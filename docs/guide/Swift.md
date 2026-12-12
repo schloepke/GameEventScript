@@ -286,7 +286,7 @@ as `GesTimerInfo` snapshots, ordered by deadline. `deadline` and `period` are
 microseconds on the host clock; `period` is 0 for a one-shot timer.
 
 A commit that would exceed the storage limit is rejected as a whole.
-`snapshotStores()` returns an immutable table per store. `printStores(_:)`
+`snapshotStores()` returns an immutable table per store. `printStores(_:format:)`
 prints owned types as a [store document](../../specs/Documents.md#stores), and
 `loadStores(_:types:)` replaces exactly those types' entries in one
 transaction; without types, they use every owned type or every type of the

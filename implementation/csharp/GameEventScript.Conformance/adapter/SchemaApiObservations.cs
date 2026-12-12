@@ -260,12 +260,29 @@ internal static class SchemaApiObservations
     }
 
     // Reads a document as generated models do: the header names an expected schema, and the entries are checked against it.
+    // A printed document also reports its text, printed as a generated model prints it, and what reading that text gives.
     private static object ReadDocument(GesSchemaSet set, JsonElement input)
     {
-        RuntimeValues.Fields(input, "text", "expected");
+        RuntimeValues.Fields(input, "text", "expected", "print");
+        var expected = input.GetProperty("expected").EnumerateArray().Select(name => name.GetString()!).ToArray();
         try
         {
-            var document = GesSchemaDocument.Read(set, input.GetProperty("text").GetString()!, input.GetProperty("expected").EnumerateArray().Select(name => name.GetString()!).ToArray());
+            var document = GesSchemaDocument.Read(set, input.GetProperty("text").GetString()!, expected);
+            if (input.GetProperty("print").ValueKind == JsonValueKind.Null) return new { schema = document.Schema, value = RuntimeValues.Encode(document.Value) };
+            var printed = GesSchemaDocument.Print(set, document.Value, DocumentApiObservations.Format(input.GetProperty("print")));
+            return new { schema = document.Schema, value = RuntimeValues.Encode(document.Value), printed, reread = ReadDocument(set, printed, expected) };
+        }
+        catch (GesDocumentException exception)
+        {
+            return new { error = new { code = exception.Code, line = exception.Line, column = exception.Column, path = exception.Path } };
+        }
+    }
+
+    private static object ReadDocument(GesSchemaSet set, string text, string[] expected)
+    {
+        try
+        {
+            var document = GesSchemaDocument.Read(set, text, expected);
             return new { schema = document.Schema, value = RuntimeValues.Encode(document.Value) };
         }
         catch (GesDocumentException exception)
@@ -279,7 +296,7 @@ internal static class SchemaApiObservations
     // of a source failure. A printed input adds the document of the last read, or of the stores created from entries.
     private static object Stores(GesSchemaSet set, JsonElement input)
     {
-        RuntimeValues.Fields(input, "files", "stores", "latest", "index", "print", "create");
+        RuntimeValues.Fields(input, "files", "stores", "latest", "index", "print", "create", "format");
         List<IReadOnlyList<GesStore>> read;
         try
         {
@@ -307,14 +324,15 @@ internal static class SchemaApiObservations
             ["sources"] = last.Count > 0 ? last[^1].Sources.Select(source => source.ToString()).ToArray() : [],
             ["indexes"] = last.Count > 0 ? Indexes(last[^1], input) : new Dictionary<string, string[]>()
         };
-        if (input.GetProperty("print").GetBoolean()) result["printed"] = GesStore.Print(last);
+        var format = input.GetProperty("format").ValueKind == JsonValueKind.Null ? null : DocumentApiObservations.Format(input.GetProperty("format"));
+        if (input.GetProperty("print").GetBoolean()) result["printed"] = GesStore.Print(last, format);
         if (input.GetProperty("create").ValueKind == JsonValueKind.Array)
         {
             try
             {
                 var created = input.GetProperty("create").EnumerateArray().Select(store => GesStore.Create(set.HandleType(store.GetProperty("type").GetString()!),
                     store.GetProperty("entries").EnumerateArray().Select(entry => (GesHandle.Parse(entry.GetProperty("handle").GetString()!), ValueApiObservations.Construct(entry.GetProperty("state")))).ToArray())).ToArray();
-                result["printed"] = GesStore.Print(created);
+                result["printed"] = GesStore.Print(created, format);
             }
             catch (ArgumentException)
             {

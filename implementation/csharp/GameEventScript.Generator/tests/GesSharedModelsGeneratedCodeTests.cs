@@ -97,6 +97,24 @@ public sealed class GesSharedModelsGeneratedCodeTests
     }
 
     [TestMethod]
+    public void PrintsBlocksOnRequest()
+    {
+        // With blocks, the shapes print as blocks and read back to the same model; without, as Maps.
+        var entity = Data.Entity.FromDocument(":Schema(:Entity)\nbody: [\n  shape: box name: 'Box', extent: 2m\n  mass: 5kg\n]\nshapes: [\n  sphere name: 'Dot', size: 2m, extent: 1m\n]\n"
+            + "look: [shape: sphere name: 'Ball', extent: 1m]\nmap: @Map:north\nrain: #snow\ncourse: #hail\n");
+        var blocks = entity.ToDocument(new GesDocumentFormat { Blocks = true });
+        StringAssert.Contains(blocks, "shape: box name: \"Box\"");
+        StringAssert.Contains(blocks, "  sphere name: \"Dot\"");
+        Assert.AreEqual(entity, Data.Entity.FromDocument(blocks));
+        Assert.IsFalse(entity.ToDocument().Contains("box name:", StringComparison.Ordinal));
+
+        // An error of converting the value is located at the part of the block that holds its path.
+        var document = GesSchemaDocument.Read(Set(), ":Schema(:Entity)\nbody: [\n  shape: box name: 'Box', extent: 2m\n  mass: 5kg\n]\nmap: @Map:north\nrain: #snow\ncourse: #hail\nlook: [shape: sphere name: 'Ball', extent: 1m]\nshapes: []\n", ["Entity"]);
+        var located = document.Locate(new GesWireException(GesWireException.OutOfRange, "body.shape.extent"));
+        Assert.AreEqual((3, 35), (located.Line, located.Column));
+    }
+
+    [TestMethod]
     public void KeepsWhatTheOtherGenerationLaysOutDifferently()
     {
         // The data generation's projection converts from the body, which the view generation does not reach, so each declares

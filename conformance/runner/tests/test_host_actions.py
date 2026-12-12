@@ -69,12 +69,13 @@ class HostActionTests(unittest.TestCase):
                 actions([broken], {'main'}, [], set())
 
     def test_print_stores_takes_types_and_a_load_the_printed_text(self):
-        for target in ({}, {'types': ['Unit', 'Part']}):
+        for target in ({}, {'types': ['Unit', 'Part']}, {'blocks': True}):
             self.assertEqual([{'operation': 'printStores', 'target': target}],
                              actions([{'printStores': target, 'expectResult': True}], {'main'}, [], set()))
         load = {'printed': True, 'types': ['Unit']}
         self.assertEqual([{'operation': 'loadStores', 'target': load}], actions([{'loadStores': load}], {'main'}, [], set()))
-        for broken in ({'printStores': 'host'}, {'printStores': {'types': ['Unit', 'Unit']}}, {'printStores': {'extra': 1}},
+        for broken in ({'printStores': 'host'}, {'printStores': {'types': ['Unit', 'Unit']}}, {'printStores': {'extra': 1}}, {'printStores': {'blocks': False}},
+                       {'loadStores': {'printed': True, 'blocks': True}},
                        {'printStores': {}, 'expectError': {'phase': 'store', 'code': 'store.typeNotInHeader'}},
                        {'loadStores': {'printed': False}}, {'loadStores': {'printed': True, 'document': 'x'}}):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):

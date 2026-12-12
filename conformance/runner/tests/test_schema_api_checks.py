@@ -191,6 +191,35 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('passed', compare(invalid, seen({'entries': [], 'printFailure': 'invalidArgument'}))[0])
         self.assertEqual('failed', compare(invalid, seen({'entries': [], 'printed': ''}))[0])
 
+    def test_printed_documents_and_store_formats_are_requested_and_compared(self):
+        case = self.cases['blocks-print-view']
+        self.assertEqual({'blocks': True}, prepare(case)['readDocument']['print'])
+        self.assertIsNone(prepare(self.cases['blocks-view-blocks'])['readDocument']['print'])
+        self.assertEqual({'blocks': True}, prepare(self.cases['blocks-print-store'])['store']['format'])
+        self.assertIsNone(prepare(self.cases['blocks-print-store-off'])['store']['format'])
+        wanted = case.expected['schema']['readDocument']
+        good = {'schema': wanted['schema'], 'value': wanted['value'], 'printed': wanted['printed'], 'reread': {'schema': wanted['schema'], 'value': wanted['value']}}
+        seen = lambda read: {'status': 'ok', 'schema': {'readDocument': read}}
+        self.assertEqual('passed', compare(case, seen(good))[0])
+        for change in ({'printed': wanted['printed'] + '\n'}, {'reread': {'error': {'code': 'document.unknownName', 'line': 1, 'column': 1, 'path': ''}}},
+                       {'reread': {'schema': wanted['schema'], 'value': {'type': ':Map', 'entries': []}}}):
+            self.assertEqual('failed', compare(case, seen({**good, **change}))[0], change)
+        broken = copy.deepcopy(case)
+        broken.expected['schema']['readDocument'].pop('printed')
+        with self.assertRaises(InvalidDocument):
+            prepare(broken)
+        broken = copy.deepcopy(self.cases['blocks-view-blocks'])
+        broken.expected['schema']['readDocument']['printed'] = ''
+        with self.assertRaises(InvalidDocument):
+            prepare(broken)
+        broken = copy.deepcopy(case)
+        broken.metadata['schemaApi']['readDocument']['print'] = {'blocks': 'yes'}
+        with self.assertRaises(InvalidDocument):
+            prepare(broken)
+        for change in (lambda c: c.update(format={'blocks': 1}), lambda c: c.update(format={'width': 3}), lambda c: c.pop('print')):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('blocks-print-store', change))
+
     def test_projection_indexes_are_requested_and_compared(self):
         case = self.cases['store-projection-index']
         self.assertEqual(['UnitDisplay', 'UnitLabel'], prepare(case)['store']['index'])

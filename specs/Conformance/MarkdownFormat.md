@@ -550,7 +550,8 @@ cannot be read reports its diagnostics in phase `store` instead, with `code`, `l
 
 `printStores` prints the host's owned stores as an embedding's
 [`PrintStores`](../HostRuntime.md#printing-stores) call does and keeps the text in the scenario; the printed layout is
-not observed. Its target is a map with the optional `types`, a list of distinct handle type names without `@`:
+not observed. Its target is a map with the optional `types`, a list of distinct handle type names without `@`, and the
+optional `blocks: true`, which prints with the blocks layout option:
 `printStores: {}` prints every owned type. With `expectResult` it reports true when the host printed and false when it
 refused the call: a type it does not own, or a call inside a native handler. `loadStores: { printed: true }` (with
 optional `types`) loads the text of the scenario's last successful print, or an empty text before any.
@@ -1198,6 +1199,12 @@ contains any of `error` (`code` with optional `line` and `column`; it stands alo
 `error`) and `network` (`canonical` and `hash` of the bound network). The contract is [GES schemas](../Schemas.md);
 networks are owned by [GES network](../Network.md), *since 0.6.0*.
 
+*Since: Unreleased —* printing. `readDocument` (`text`, `expected` schema names) reads a document as a generated model
+does; its optional `print`, `true` or a print-format mapping as for `documentApi`, also prints the read value with
+`GesSchemaDocument.Print` and those layout options. Its expectation then holds `printed`, the exact text, and the printed
+text must read back to the expected `value`. A store input's optional `format` is such a mapping for its `print` or
+`create` print.
+
 ### `networkApi`
 
 > **Since: 0.6.0**
@@ -1288,8 +1295,8 @@ Requires `document-api` and no GES source. `documentApi.text` reads
 the same repeated-text mapping as `valueApi.literal.text`. Alternatively,
 `documentApi.value` builds a document from a value with the `valueApi.value`
 encoding and an optional `schema` mapping with `kind` (`type` or `file`) and
-`name`. An optional `print` is `true` or a mapping of `indentation`, `lineWidth`
-and `prefixedUnits`; a document built from a value requires it. Printing reads
+`name`. An optional `print` is `true` or a mapping of `indentation`, `lineWidth`,
+`prefixedUnits` and `blocks` (a Boolean that printing without a schema ignores); a document built from a value requires it. Printing reads
 the printed text back with the same implementation.
 
 The expectation is a `document` mapping with exactly one outcome: the expected

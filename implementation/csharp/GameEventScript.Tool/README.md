@@ -699,6 +699,7 @@ dotnet ges document format data/drive.gesd
 dotnet ges document format data/drive.gesd --color
 dotnet ges document format data/drive.gesd -o data/drive.gesd.new
 dotnet ges document format views/main.gesd --schema schemas/ui-view.gess
+dotnet ges document format views/main.gesd --schema schemas/ui-view.gess --blocks
 dotnet ges document --help
 ```
 
@@ -714,6 +715,9 @@ successful reading; input and output must differ. Schema references are kept,
 but schema files are not read without `--schema`. With `--schema`, `document format`
 checks a document with a header against its schema first, reporting its first error as
 `check` does, and writes the values its fields read by name bare again.
+`--blocks` (only with `--schema`) writes the records of schemas with a
+[block form](../../../specs/Schemas.md#block-forms) as blocks wherever reading the block back gives the same
+record, which converts a view written as nested Maps into blocks once; without it, blocks are written as records.
 Invalid arguments use `cli.usage` with exit code `2`.
 
 > **Since: Unreleased** — `document check --schema`

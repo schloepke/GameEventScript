@@ -263,7 +263,8 @@ enum Validation {
                     // A store load names its document or the printed text; both store actions may name distinct types.
                     let target = try action.required("target")
                     if operation == "printStores" {
-                        try fields(target, [], optional: ["types"])
+                        try fields(target, [], optional: ["types", "blocks"])
+                        try require(target["blocks"] == nil || target["blocks"]?.boolValue == true)
                     } else if target["printed"] != nil {
                         try fields(target, ["printed"], optional: ["types"])
                         try require(target["printed"]?.boolValue == true)

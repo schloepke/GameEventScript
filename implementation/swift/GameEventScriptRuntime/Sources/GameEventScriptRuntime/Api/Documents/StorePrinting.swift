@@ -46,7 +46,7 @@ extension GesStore {
     }
 
     /// Prints the store as a store document of its type (specs/HostRuntime.md#printing-stores), exactly as a host that owns
-    /// the entries prints them with ``GameEventScriptHost/printStores(_:)``: entries in key order, without fields equal to
+    /// the entries prints them with ``GameEventScriptHost/printStores(_:format:)``: entries in key order, without fields equal to
     /// their default or computed fields, nested records as Maps. `read(_:roots:files:dependencies:)`
     /// reads the document back to the same entries.
     ///

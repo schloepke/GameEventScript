@@ -5,10 +5,13 @@
 """Verify actual C# ↔ Swift GES document exchange: text printed by one port reads back bit-identically in the other.
 
 Printed layout and numeric spelling may differ between ports; only the read documents are compared, against an
-independent Python oracle of exact Int64 values, Binary64 bits, units, kinds and structure.
+independent Python oracle of exact Int64 values, Binary64 bits, units, kinds and structure. Documents checked against a
+schema and printed with blocks (the `blocks-print-*` cases of api/schema-blocks.md) are exchanged too: each port reads the
+blocks the other printed to the value the corpus expects.
 """
 
 import argparse
+from copy import deepcopy
 from decimal import Decimal
 import hashlib
 import json
@@ -21,7 +24,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "conformance/runner"))
 from core.transport import execute  # noqa: E402
-from core.runner import encode  # noqa: E402
+from core.corpus import read_corpus  # noqa: E402
+from core.runner import encode, requests  # noqa: E402
 from checks.runtime_checks import value as normalize  # noqa: E402
 from checks.value_api_checks import input_value  # noqa: E402
 from checks import numeric_checks  # noqa: E402
@@ -275,6 +279,50 @@ def validate(label, expected, observed):
         raise AssertionError(f"{label}: {len(failures)} mismatching documents; first: {failures[0]}")
 
 
+def block_cases():
+    """The corpus cases that read a document against a schema and print it with blocks."""
+    cases = read_corpus([ROOT / "conformance/suites/api/schema-blocks.md"])
+    selected = [case for case in cases if (case.metadata.get("schemaApi", {}).get("readDocument") or {}).get("print", {}).get("blocks")]
+    if not selected:
+        raise AssertionError("no block printing cases")
+    return selected
+
+
+def observe_blocks(name, cases):
+    payload = requests(cases)
+    observed = execute(ADAPTERS[name], payload, timeout=300)
+    if observed.get("requestDigest") != payload["requestDigest"]:
+        raise AssertionError(f"{name}: request digest mismatch")
+    results = []
+    for case in payload["cases"]:
+        observation = observed["observations"].get(case["id"])
+        if not isinstance(observation, dict) or observation.get("status") != "ok" or "value" not in observation["schema"].get("readDocument", {}):
+            raise AssertionError(f"{name}: {case['id']} failed: {observation}")
+        results.append(observation["schema"]["readDocument"])
+    return results
+
+
+def exchange_blocks():
+    """Each port reads the blocks the other printed to the value the corpus expects; returns the exchanged documents."""
+    cases = block_cases()
+    printed = {name: [read["printed"] for read in observe_blocks(name, cases)] for name in ADAPTERS}
+    for writer, reader in [("csharp", "swift"), ("swift", "csharp")]:
+        exchanged = []
+        for case, text in zip(cases, printed[writer]):
+            copy = deepcopy(case)
+            reading = copy.metadata["schemaApi"]["readDocument"]
+            reading["text"] = text
+            del reading["print"]
+            del copy.expected["schema"]["readDocument"]["printed"]
+            exchanged.append(copy)
+        for case, read in zip(exchanged, observe_blocks(reader, exchanged)):
+            wanted = case.expected["schema"]["readDocument"]
+            if read["schema"] != wanted["schema"] or not numeric_checks.equal(normalize(wanted["value"]), input_value(read["value"]), numeric_checks.options(case)):
+                raise AssertionError(f"{writer}-to-{reader}: {case.id} reads {json.dumps(read)[:300]}")
+        print(f"{writer}-to-{reader}: {len(cases)}/{len(cases)} block documents read back to their values", flush=True)
+    return len(cases)
+
+
 def controls(expected, observed):
     """The comparator must reject value drift, unit loss, storage change, kind change and schema change."""
     document = expected[0]
@@ -335,7 +383,8 @@ def main():
         observed = observe(reader, printed[writer], printing=False)
         validate(f"{writer}-to-{reader}", expected, [o["read"] for o in observed])
         print(f"{writer}-to-{reader}: {len(expected)}/{len(expected)} documents read back bit-identically", flush=True)
-    summary.write_text(json.dumps({"status": "passed", "seed": f"{SEED:016x}", "documents": len(expected),
+    blocks = exchange_blocks()
+    summary.write_text(json.dumps({"status": "passed", "seed": f"{SEED:016x}", "documents": len(expected), "blockDocuments": blocks,
                                    "directions": 2, "negativeControls": control_count}, indent=2) + "\n", encoding="utf-8")
 
 

@@ -2376,6 +2376,10 @@ message of its `document.unknownField` says that it was read as a part of the bl
 itself stays a Map. Collecting a store's references reads each block as the same record, so a handle in a block's
 labels or body has the type of the field that holds it.
 
+Printing writes records as Maps unless the blocks layout option asks for blocks; then a record of a schema with a block
+form is written as a block wherever reading the block back gives the same record ([recommended
+layout](Documents.md#recommended-layout)).
+
 ## API
 
 ### Writer and reader

@@ -246,7 +246,7 @@ final class HostScenario {
     func printStores(_ target: Input) throws -> Bool {
         let types = try target["types"].map { try Validation.strings($0) }
         do {
-            printed = try host.printStores(types)
+            printed = try host.printStores(types, format: GesDocumentFormat(blocks: target["blocks"]?.boolValue == true))
             return true
         } catch GesApiError.invalidOperation, GesApiError.invalidArgument {
             return false

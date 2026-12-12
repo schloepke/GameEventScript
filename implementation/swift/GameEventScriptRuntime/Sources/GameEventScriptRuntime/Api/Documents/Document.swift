@@ -132,11 +132,17 @@ public struct GesDocumentFormat: Hashable, Sendable {
     /// off, every quantity uses its base unit symbol.
     public var prefixedUnits: Bool
 
+    /// Whether printing directed by a schema writes a record of a schema with a block form as a block, such as
+    /// `row gap: #s { ... }`, wherever reading that block back gives the same record; off by default, which writes records
+    /// as Maps. Printing without a schema, such as ``GesDocument/text(format:)`` or value formatting, ignores it.
+    public var blocks: Bool
+
     /// Creates layout options with the given or default values.
-    public init(indentation: Int = 2, lineWidth: Int = 100, prefixedUnits: Bool = true) {
+    public init(indentation: Int = 2, lineWidth: Int = 100, prefixedUnits: Bool = true, blocks: Bool = false) {
         self.indentation = indentation
         self.lineWidth = lineWidth
         self.prefixedUnits = prefixedUnits
+        self.blocks = blocks
     }
 }
 

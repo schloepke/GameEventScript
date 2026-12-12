@@ -83,6 +83,7 @@ ges document check content/hulls.gesd content/units.gesd --schema units.gess
 ges document check content/all.gesd --schema units.gess --store @Hull
 ges document check saves/tides.gesd --program tides.ges
 ges document format data/drive.gesd --color
+ges document format views/main.gesd --schema ui-view.gess --blocks
 ges store export content/hulls.gesd content/units.gesd --schema units.gess -o stores.json
 ges schema check bot.gess
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data data.bin
@@ -130,7 +131,7 @@ the C# CLI prints the same text.
 `path(line,column): error document.code: message`, and with `--schema <file.gess>`
 also checks each document against the schema its header names. Store files (`:Store(@Type, ...)` headers, with
 `--schema` or `--program`) are read together as the roots of one store read, of every type their headers name or only of
-the types of `--store @Type` (repeatable); the internal types of a `--program` Program are read as its host loads them. `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again. Both behave like
+the types of `--store @Type` (repeatable); the internal types of a `--program` Program are read as its host loads them. `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (only with `--schema`) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like
 the C# commands documented in the C# CLI README.
 
 `store export` reads store files as `document check` does and writes their entries as one

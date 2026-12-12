@@ -884,9 +884,10 @@ one.
 
 ### Printing stores
 
-`PrintStores(types)` (Swift `printStores(_:)`) prints the entries of handle types the
+`PrintStores(types, format)` (Swift `printStores(_:format:)`) prints the entries of handle types the
 host owns as one [store document](Documents.md#stores) that `LoadStores` reads back to
-the same entries. `types` names the types without `@`, in the order of the header and
+the same entries, with the given [layout options](Documents.md#recommended-layout); the
+blocks option writes records of state schemas with a block form as blocks. *Since: Unreleased — format.* `types` names the types without `@`, in the order of the header and
 the sections; without it, every owned type is printed in code-point order of the names,
 `@Conflict` only while it holds [parked conflicts](#parked-conflicts).
 The result is an empty Text when no type is printed. A name given twice, and a type the

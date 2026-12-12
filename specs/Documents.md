@@ -239,6 +239,8 @@ sep        = "," | line break
   after reading, a reading error later in the text comes first.
 - Highlighting judges a document with a schema header, and a store file, as such a document: their blocks are no
   errors there, and the head words read as blocks are categorized as [tags](SyntaxHighlighting.md#ges-documents).
+- Printing writes blocks only when the blocks layout option asks for them, and only where a schema directs printing
+  ([recommended layout](#recommended-layout)); otherwise a record is written as a Map, also when its text was a block.
 
 ## Strictness
 
@@ -426,7 +428,8 @@ Printed text must satisfy these rules so that every implementation can read it:
 
 - Print the header, then one root entry per line as `key: value`, in Map order. A
   formatter of document text, such as `ges document format`, keeps the entry order
-  of that text in every Map instead; entries the text does not write, such as schema
+  of that text in every Map instead, and a record written as a block or lone word keeps the order of its parts: the
+  head word's field, the positional value's, the labels', the body's; entries the text does not write, such as schema
   defaults, follow in Map order. *Since: Unreleased.*
 - Print a List, Map or the field Map of a `:Record(...)` form inline, such as
   `[a: 1, b: 2]`, when the complete line, including indentation and key, fits the
@@ -460,9 +463,26 @@ Printed text must satisfy these rules so that every implementation can read it:
   every other value keeps its explicit form. *Since: Unreleased —* A Box, Poly or Disc of the geometry library is written
   as a document writes it, the Map `[lower: ..., upper: ...]` of its corners, the List of its points and the Map
   `[center: ..., radius: ...]`, each Point in the unit of the value.
+- *Since: Unreleased —* blocks. With the blocks option, the schema-directed rule writes a record of a schema with a
+  [block form](Schemas.md#block-forms) as a [block](#blocks) wherever reading that block back gives the same record:
+  where the [block document](Schemas.md#block-documents) rule chooses the record's schema for the head word, and, for a
+  record that holds only its head word, written as a lone word, where no alternative before the record's schema could
+  read the word as another bare name (a Text or Tag with an anchor, a declared message set of that name, a dependent
+  type). Elsewhere, and for a record a store entry holds as its value, the record is a Map as before.
+  - A block is the head word, then a space and the positional value when the `block value` field is present, then the
+    other present fields except the word and the body as `label: value` parts separated by `, `, in the order of the
+    text when formatting text and in declared field order when printing a value, then ` {` and the body when the
+    `block body` field is present: each element on its own line one level deeper, without commas, and `}` on its own
+    line at the block's indentation; an empty body is `{}`.
+  - Positional and labelled values follow the schema-directed rule but are never blocks with parts or a body: a record
+    there is a Map or a lone word.
+  - A List or Map that holds a block with parts or a body is written in block form, one entry per line without commas,
+    so no comma follows a block's parts and no later entry is read as a label.
+  - Reading printed blocks gives the same records, so blocks printed from a record spelling and printed again from those
+    blocks differ only in layout.
 - Printing options: indentation (default 2 spaces, at most 100), maximum line
-  width (default 100 Unicode scalars) and prefixed units (default on). Disabling
-  prefixed units prints every Quantity with its base symbol.
+  width (default 100 Unicode scalars), prefixed units (default on) and blocks (default off). Disabling
+  prefixed units prints every Quantity with its base symbol. Printing without a schema ignores blocks.
 
 The same formatter is available for a single value. Its block form separates
 entries with commas as well as line breaks, so the result reads back with `parse`

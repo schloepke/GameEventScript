@@ -19,6 +19,8 @@ public sealed partial class GameEventScriptHost
     /// The handle type names without <c>@</c>, in section order; <see langword="null"/> prints every type the host owns in
     /// code-point order of the names, <c>@Conflict</c> only while it holds parked conflicts.
     /// </param>
+    /// <param name="format">The layout options; the defaults when <see langword="null"/>. <see cref="GesDocumentFormat.Blocks"/>
+    /// writes the records of state schemas with a block form as blocks.</param>
     /// <returns>The store document, or an empty text when no type is printed.</returns>
     /// <exception cref="ArgumentException">
     /// <paramref name="types"/> holds <see langword="null"/>, a name twice or a type the host does not own: an unknown type,
@@ -27,7 +29,7 @@ public sealed partial class GameEventScriptHost
     /// <exception cref="InvalidOperationException">
     /// The host is executing a callback, pumping, or has a paused script handler.
     /// </exception>
-    public string PrintStores(IReadOnlyList<string>? types = null)
+    public string PrintStores(IReadOnlyList<string>? types = null, GesDocumentFormat? format = null)
     {
         List<string> names;
         if (types is null)
@@ -64,7 +66,7 @@ public sealed partial class GameEventScriptHost
             stores.Add((name, state, PrintedEntries(Storage.Store(name)!, written)));
         }
 
-        return GesDocumentFormatter.PrintStores(stores, new GesDocumentFormat());
+        return GesDocumentFormatter.PrintStores(stores, format ?? new GesDocumentFormat());
     }
 
     // Whether each field of an owned store is written, in its canonical field order: an internal type writes its

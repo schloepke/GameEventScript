@@ -792,6 +792,75 @@ steps:
 
 ---
 
+## Test: a state with a block form prints blocks and loads back
+
+With blocks, the records of a state schema with a block form print as blocks inside the entry's Map, so the printed store
+loads back into the same entries.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-blocks
+sources:
+  - name: store-print-blocks.ges
+    program: main
+handles:
+  schemas: ["tags :Kind as (#column, #row, #text, #spacer)\nschema :Node as {\n  kind: :Kind block word\n  path: :Text max 32 optional block value\n  gap: :Number integer between 0 and 8 optional\n  children: :List(:Node) max 8 depth 4 optional block body\n}\nschema :ViewState as { body: :Node }\nhandle @View of :ViewState with id :Text max 32\n"]
+  resolvers: []
+  sources: [View]
+  access: { View: writable }
+  lists:
+    - type: "View"
+      handles: []
+  answers: []
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@View)\nmain: [body: [kind: #column, gap: 2, children: [[kind: #row, path: 'rows', children: [[kind: #text, path: 'label']]], [kind: #spacer]]]]\n" }
+      expectResult: true
+    - printStores: { blocks: true }
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(view as @View) {
+  emit Out(kind: view.body.kind, gap: view.body.gap, row: view.body.children[1].path, text: view.body.children[1].children[1].path, spacer: view.body.children[2].kind, logged: @Transaction[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args:
+        - { name: view, value: { type: ":Handle", value: "@View:main" } }
+    local:
+      - name: Out
+        args:
+          - { name: kind, value: { type: ":Tag", value: "column" } }
+          - { name: gap, value: { type: ":Number.int64", value: "2" } }
+          - { name: row, value: { type: ":Text", value: "rows" } }
+          - { name: text, value: { type: ":Text", value: "label" } }
+          - { name: spacer, value: { type: ":Tag", value: "spacer" } }
+          - { name: logged, value: { type: ":Number.int64", value: "2" } }
+```
+
+---
+
 ## Test: a handle whose entry a transaction removed prints and loads back
 
 A transaction may remove an entry another entry still names; the printed handle names a missing entry, and the load

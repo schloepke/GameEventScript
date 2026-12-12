@@ -84,8 +84,11 @@ def stores(raw):
 
 
 def printed(raw):
-    # The handle types to print in section order; without them every type the host owns.
-    closed(raw, {'types'}, 'store print')
+    # The handle types to print in section order; without them every type the host owns. `blocks` writes the records of
+    # state schemas with a block form as blocks.
+    closed(raw, {'types', 'blocks'}, 'store print')
+    if 'blocks' in raw and raw['blocks'] is not True:
+        raise InvalidDocument('A store print writes blocks when blocks is true')
     type_names(raw)
 
 

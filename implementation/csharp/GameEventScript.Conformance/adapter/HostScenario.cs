@@ -109,7 +109,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
     {
         try
         {
-            _printed = host.PrintStores(StoreTypes(target));
+            _printed = host.PrintStores(StoreTypes(target), new GesDocumentFormat { Blocks = target.TryGetProperty("blocks", out var blocks) && blocks.GetBoolean() });
             return true;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
@@ -184,10 +184,12 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         return true;
     }
 
-    // A store load names its document or the printed text; both store actions may name distinct types.
+    // A store load names its document or the printed text; both store actions may name distinct types, and a print may
+    // write blocks.
     private static void ValidateStoreAction(JsonElement target, bool load)
     {
-        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("document" or "printed" or "types") || (!load && p.Name != "types")))
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("document" or "printed" or "types" or "blocks")
+                || (load ? p.Name == "blocks" : p.Name is not ("types" or "blocks") || p.Name == "blocks" && p.Value.ValueKind != JsonValueKind.True)))
             throw new ArgumentException("Invalid store action.");
         var document = target.TryGetProperty("document", out var text);
         var printed = target.TryGetProperty("printed", out var flag);

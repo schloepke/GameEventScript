@@ -192,10 +192,24 @@ enum SchemaApiObservations {
     private static func text(_ bound: GesSchemaBound) -> String { bound.isParameter ? "parameter \(bound.parameter)" : "\(bound.significand)e\(bound.exponent)" }
 
     // Reads a document as generated models do: the header names an expected schema, and the entries are checked against it.
+    // A printed document also reports its text, printed as a generated model prints it, and what reading that text gives.
     private static func readDocument(_ set: GesSchemaSet, _ input: Input) throws -> [String: Any] {
+        try Validation.fields(input, ["text", "expected", "print"])
+        let expected = try input.values("expected").map { $0.stringValue ?? "" }
+        let print = input["print"].flatMap { $0 == .null ? nil : $0 }
+        return try readDocument(set, try input.text("text"), expected, print: try print.map { try DocumentApiObservations.format($0) })
+    }
+
+    private static func readDocument(_ set: GesSchemaSet, _ text: String, _ expected: [String], print: GesDocumentFormat? = nil) throws -> [String: Any] {
         do {
-            let document = try GesSchemaDocument(try input.text("text"), schemas: set, expected: input.values("expected").map { $0.stringValue ?? "" })
-            return ["schema": document.schema, "value": try RuntimeValues.encode(document.value)]
+            let document = try GesSchemaDocument(text, schemas: set, expected: expected)
+            var result: [String: Any] = ["schema": document.schema, "value": try RuntimeValues.encode(document.value)]
+            if let print {
+                let printed = try GesSchemaDocument.text(document.value, schemas: set, format: print)
+                result["printed"] = printed
+                result["reread"] = try readDocument(set, printed, expected)
+            }
+            return result
         } catch let error as GesDocumentError {
             return ["error": ["code": error.code, "line": error.line, "column": error.column, "path": error.path]]
         }
@@ -205,7 +219,8 @@ enum SchemaApiObservations {
     // of every type the last read names, with the sources of its last type, the errors of the first that fails, or the code
     // of a source failure. A printed input adds the document of the last read, or of the stores created from entries.
     private static func stores(_ set: GesSchemaSet, _ input: Input) throws -> [String: Any] {
-        try Validation.fields(input, ["files", "stores", "latest", "index", "print", "create"])
+        try Validation.fields(input, ["files", "stores", "latest", "index", "print", "create", "format"])
+        let format = try input["format"].flatMap { $0 == .null ? nil : try DocumentApiObservations.format($0) } ?? GesDocumentFormat()
         let read: [[GesStore]]
         do {
             read = try readGroups(set, input)
@@ -222,7 +237,7 @@ enum SchemaApiObservations {
             "sources": (last?.sources ?? []).map(\.description),
             "indexes": try last.map { try indexes($0, input) } ?? [:],
         ]
-        if input["print"]?.boolValue == true { result["printed"] = try GesStore.text(read.last ?? []) }
+        if input["print"]?.boolValue == true { result["printed"] = try GesStore.text(read.last ?? [], format: format) }
         if let create = input["create"]?.arrayValue {
             do {
                 let created = try create.map { store in
@@ -231,7 +246,7 @@ enum SchemaApiObservations {
                         entries: try store.values("entries").map { (try GesHandle(parsing: try $0.text("handle")), try RuntimeValues.decode(try $0.required("state"))) }
                     )
                 }
-                result["printed"] = try GesStore.text(created)
+                result["printed"] = try GesStore.text(created, format: format)
             } catch GesApiError.invalidArgument {
                 result["printFailure"] = "invalidArgument"
             }

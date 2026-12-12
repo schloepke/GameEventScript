@@ -56,6 +56,7 @@ extension Tool {
         var output: String?
         var quiet = false
         var color = false
+        var blocks = false
         var options = true
         var index = 1
         while index < arguments.count {
@@ -91,6 +92,8 @@ extension Tool {
                 let type = String(arguments[index].dropFirst())
                 if storeTypes.contains(where: { $0.utf8.elementsEqual(type.utf8) }) { throw ToolError.usage("The handle type @\(type) is given twice with --store.") }
                 storeTypes.append(type)
+            } else if options && !check && argument == "--blocks" {
+                blocks = true
             } else if options && !check && argument == "--color" {
                 color = !io.noColor
             } else if options && argument.hasPrefix("-") {
@@ -104,6 +107,7 @@ extension Tool {
         guard !paths.isEmpty else { throw ToolError.usage("Specify a document file.") }
         guard storeTypes.isEmpty || !schemaArguments.isEmpty || !programArguments.isEmpty else { throw ToolError.usage("--store needs --schema or --program.") }
         guard check || paths.count == 1 else { throw ToolError.usage("Format accepts exactly one document file.") }
+        guard !blocks || !schemaArguments.isEmpty else { throw ToolError.usage("--blocks needs --schema.") }
         if let path = output {
             guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("The output path must not be empty.") }
             output = try ToolFiles.fullPath(path)
@@ -150,7 +154,7 @@ extension Tool {
         var text: String
         // With --schema, a document with a schema header is formatted as its check reads it, bare names included.
         if let schemas = try ToolDocumentSchemas.load(schemaArguments), let header = ToolDocumentSchemas.header(input) {
-            guard let formatted = schemas.format(paths[0], input, header, GesDocumentFormat(), io) else { return 1 }
+            guard let formatted = schemas.format(paths[0], input, header, GesDocumentFormat(blocks: blocks), io) else { return 1 }
             text = formatted
         } else {
             let (formatted, failure) = try ToolDocuments.formatText(input)

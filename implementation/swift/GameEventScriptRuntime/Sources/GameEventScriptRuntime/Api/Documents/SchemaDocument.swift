@@ -19,6 +19,9 @@ public struct GesSchemaDocument {
 
     private let syntax: GesDocumentSyntax
 
+    // The values the check gave bare names and blocks, by offset: a block's or lone word's record Map.
+    private let given: [Int: GesDocumentNode]
+
     /// Reads document text whose header names one of the expected schemas and checks it against that schema.
     /// - Parameters:
     ///   - text: The document text.
@@ -74,6 +77,7 @@ public struct GesSchemaDocument {
         schema = name
         self.value = GesSchemaValues.documentShapes(declaration, value, chosen: chosen)
         self.syntax = syntax
+        given = names
     }
 
     /// Prints a Record of a schema of the set as document text with the header `:Schema(:Name)` of its type name, which
@@ -118,13 +122,22 @@ public struct GesSchemaDocument {
         var offset = 0
         for segment in error.path.split(separator: ".", omittingEmptySubsequences: false) {
             let name = segment.prefix { $0 != "[" && $0 != ":" }
-            guard let current = node, case .map(let keys, let values, _, let valueOffsets, _) = Self.entries(current), let index = keys.firstIndex(where: { GesText.scalarEqual($0, String(name)) }) else { break }
+            guard let current = node, case .map(let keys, let values, _, let valueOffsets, _) = Self.entries(resolved(current)), let index = keys.firstIndex(where: { GesText.scalarEqual($0, String(name)) }) else { break }
             node = values[index]
             offset = valueOffsets[index]
             if segment.contains("[") { break }
         }
         let (line, column) = syntax.location(offset)
         return GesDocumentError(code: error.code, line: line, column: column, path: error.path, message: "\(error) at line \(line), column \(column).")
+    }
+
+    // The record Map a checked block or lone word spells, or the node itself.
+    private func resolved(_ node: GesDocumentNode) -> GesDocumentNode {
+        switch node {
+        case .block(let block): given[block.offset] ?? node
+        case .name(_, _, _, _, let offset): given[offset] ?? node
+        default: node
+        }
     }
 
     // The entries of a Map or of a Record form.

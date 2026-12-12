@@ -459,6 +459,47 @@ schema :Loadout as {
 Types without a limit, such as `:Map` or `:Text` without `max`, are fine here. They only fail when you
 bind such a schema for encoding, with `schema.notEncodable`.
 
+> **Since: Unreleased** — blocks
+
+Tree-shaped records, such as views, read more easily as blocks. Mark the field that names the kind with
+`block word`, an optional main value with `block value` and the children with `block body`:
+
+```gess
+tags :Kind as (#column, #row, #text, #spacer)
+
+schema :Node as {
+  kind: :Kind block word
+  path: :Text max 32 optional block value
+  gap: :Number integer between 0 and 8 optional
+  children: :List(:Node) max 8 depth 4 optional block body
+}
+
+schema :View as { body: :Node }
+```
+
+A document checked against `:View` may then write each node either as a Map or as a block; both read to the
+same records:
+
+```gesd
+:Schema(:View)
+body: column gap: 2 {
+  row "rows" {
+    text "label"
+    spacer
+  }
+}
+```
+
+Formatting keeps records as Maps unless you ask for blocks. To convert existing documents once, format them
+with their schema and `--blocks`; without `--blocks` the same command turns blocks back into Maps:
+
+```sh
+ges document format views/main.gesd --schema view.gess --blocks -o views/main.gesd
+```
+
+Embeddings choose the same with the `Blocks` layout option (Swift `blocks:`) of `GesDocumentFormat` when they
+print a document against a schema, print stores or print models.
+
 ## 11. Look into encoded data
 
 `ges schema dump` makes bytes readable through the schema and names the first error with its bit:

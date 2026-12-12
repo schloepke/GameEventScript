@@ -88,14 +88,15 @@ internal static class DocumentApiObservations
         return new GesDocumentSchema(kind, input.GetProperty("name").GetString()!);
     }
 
-    private static GesDocumentFormat Format(JsonElement input)
+    internal static GesDocumentFormat Format(JsonElement input)
     {
-        if (input.ValueKind != JsonValueKind.Object || input.EnumerateObject().Any(p => p.Name is not ("indentation" or "lineWidth" or "prefixedUnits")))
+        if (input.ValueKind != JsonValueKind.Object || input.EnumerateObject().Any(p => p.Name is not ("indentation" or "lineWidth" or "prefixedUnits" or "blocks")))
             throw new ArgumentException("Invalid document print format.");
         var format = new GesDocumentFormat();
         if (input.TryGetProperty("indentation", out var indentation)) format = format with { Indentation = indentation.GetInt32() };
         if (input.TryGetProperty("lineWidth", out var width)) format = format with { LineWidth = width.GetInt32() };
         if (input.TryGetProperty("prefixedUnits", out var prefixed)) format = format with { PrefixedUnits = prefixed.GetBoolean() };
+        if (input.TryGetProperty("blocks", out var blocks)) format = format with { Blocks = blocks.GetBoolean() };
         return format;
     }
 }

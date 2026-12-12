@@ -15,7 +15,7 @@ internal static class DocumentCommand
 Usage:
   dotnet ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
   dotnet ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
-  dotnet ges document format <data.gesd> [--schema <file.gess> ...] [-o <output.gesd>] [--color]
+  dotnet ges document format <data.gesd> [--schema <file.gess> ... [--blocks]] [-o <output.gesd>] [--color]
 
 Commands:
   check   Read GES documents and report the first error of each with its line and column.
@@ -24,6 +24,8 @@ Commands:
 Options:
   --schema <file.gess> Check each document against the schema its header names, or
                        format it as that check reads it; repeatable.
+  --blocks             With --schema, format records of schemas with a block form
+                       as blocks where they read back as the same records.
   --program <file>     Read the internal stores of this Program: sources are compiled
                        together, .gesb files are read; repeatable.
   --store @<Type>      Read only this handle type from the store files; repeatable.
@@ -39,7 +41,8 @@ entry order of every Map; the output reads back to an equal document. An existin
 output file is replaced only after successful reading. The schema reference is
 kept; without --schema, schema files are not read and bare names are errors. With --schema, format checks a document
 with a header against its schema first and writes the values its fields read by
-name bare and nested records as Maps.
+name bare and nested records as Maps; with --blocks, records of schemas with a
+block form as blocks wherever reading the block back gives the same record.
 
 With --schema, check reads the given files as one schema set and checks every
 document with a header against its schema: :Schema(:Name) names a schema of the
@@ -74,6 +77,7 @@ from the schemas of --schema.
         string? outputPath = null;
         var quiet = false;
         var color = false;
+        var blocks = false;
         var parseOptions = true;
         for (var index = 1; index < arguments.Length; index++)
         {
@@ -111,6 +115,7 @@ from the schemas of --schema.
                 if (storeTypes.Contains(type)) return UsageError($"The handle type @{type} is given twice with --store.");
                 storeTypes.Add(type);
             }
+            else if (parseOptions && !check && argument == "--blocks") blocks = true;
             else if (parseOptions && !check && argument == "--color") color = Environment.GetEnvironmentVariable("NO_COLOR") is null;
             else if (parseOptions && argument.StartsWith('-')) return UsageError($"Unknown document {arguments[0]} option '{argument}'.");
             else if (string.IsNullOrWhiteSpace(argument)) return UsageError("Document paths must not be empty.");
@@ -120,6 +125,7 @@ from the schemas of --schema.
         if (paths.Count == 0) return UsageError("Specify a document file.");
         if (storeTypes.Count > 0 && schemaArguments.Count == 0 && programArguments.Count == 0) return UsageError("--store needs --schema or --program.");
         if (!check && paths.Count > 1) return UsageError("Format accepts exactly one document file.");
+        if (blocks && schemaArguments.Count == 0) return UsageError("--blocks needs --schema.");
         if (outputPath is not null && string.IsNullOrWhiteSpace(outputPath)) return UsageError("The output path must not be empty.");
         string? activePath = null;
         try
@@ -185,7 +191,7 @@ from the schemas of --schema.
                 && ToolDocumentSchemas.Header(input) is { Kind: not GesDocumentSchemaSyntax.None } formatHeader)
             {
                 activePath = paths[0];
-                if (formatSchemas.Format(paths[0], input, formatHeader, new GesDocumentFormat()) is not { } formatted) return 1;
+                if (formatSchemas.Format(paths[0], input, formatHeader, new GesDocumentFormat { Blocks = blocks }) is not { } formatted) return 1;
                 text = formatted;
             }
             else if (ToolDocuments.FormatText(input, out var error) is { } formatted) text = formatted;

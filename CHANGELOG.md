@@ -33,6 +33,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `document.unknownName`, a label that repeats the head's, positional value's or body's field `document.duplicateKey`,
   and a label that names no field `document.unknownField`, whose message says when the label was taken into a block
   after a comma. A block anywhere else reports the error it reported before.
+- Printing writes blocks on request (specs/Documents.md#recommended-layout): the new layout option C#
+  `GesDocumentFormat.Blocks`, Swift `blocks:` (default off), and `ges document format --schema … --blocks` write a record
+  of a schema with a block form as a block, or a record holding only its head word as a lone word, wherever reading it
+  back gives the same record; elsewhere, and as a store entry's value, a record stays a Map. Lists and Maps that hold a
+  block print one entry per line. The option applies to formatting against a schema, `GesStore.Print` (Swift `text`),
+  `GesSchemaDocument.Print` (Swift `text`), generated `ToDocument` (Swift `document(format:)`) and the host's
+  `PrintStores`, which takes a format now (C# `PrintStores(types, format)`, Swift `printStores(_:format:)`). Formatting
+  a block document without the option writes its records as Maps in the order of the block's parts instead of
+  alphabetically, so converting views to blocks and back is one command each. Swift `GesSchemaDocument.error(for:)`
+  now locates paths inside blocks, as C# did.
 - Generated typed code writes what it reads. A model generated with `--documents` prints itself as a document of its
   schema: C# `unit.ToDocument(format)`, Swift `unit.document(format:)`, with the header `:Schema(:Unit)` that
   `FromDocument` (Swift `init(document:)`) requires and reads back to an equal model. A typed store generated with

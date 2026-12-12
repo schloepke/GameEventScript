@@ -38,4 +38,11 @@ public sealed record GesDocumentFormat
     /// When off, every quantity uses its base unit symbol.
     /// </summary>
     public bool PrefixedUnits { get; init; } = true;
+
+    /// <summary>
+    /// Whether printing directed by a schema writes a record of a schema with a block form as a block, such as
+    /// <c>row gap: #s { ... }</c>, wherever reading that block back gives the same record; off by default, which writes
+    /// records as Maps. Printing without a schema, such as <see cref="GesDocument.Print"/> or value formatting, ignores it.
+    /// </summary>
+    public bool Blocks { get; init; }
 }

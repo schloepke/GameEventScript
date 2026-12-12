@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import GameEventScriptRuntime
 import XCTest
 
@@ -62,6 +63,31 @@ final class GeneratedSharedModelsTests: XCTestCase {
             XCTAssertEqual(error.path, "body.shape.mass")
             XCTAssertTrue(error.message.contains("'mass' was read as a part of the block 'box' that starts at line 2, column 15"), error.message)
         }
+    }
+
+    func testPrintsBlocksOnRequest() throws {
+        // With blocks, the shapes print as blocks and read back to the same model; without, as Maps.
+        let entity = try SharedData.Entity(
+            document: ":Schema(:Entity)\nbody: [\n  shape: box name: 'Box', extent: 2m\n  mass: 5kg\n]\nshapes: [\n  sphere name: 'Dot', size: 2m, extent: 1m\n]\n"
+                + "look: [shape: sphere name: 'Ball', extent: 1m]\nmap: @Map:north\nrain: #snow\ncourse: #hail\n"
+        )
+        let blocks = try entity.document(format: GesDocumentFormat(blocks: true))
+        XCTAssertTrue(blocks.contains("shape: box name: \"Box\""), blocks)
+        XCTAssertTrue(blocks.contains("  sphere name: \"Dot\""), blocks)
+        XCTAssertEqual(entity, try SharedData.Entity(document: blocks))
+        XCTAssertFalse(try entity.document().contains("box name:"))
+
+        // An error of converting the value is located at the part of the block that holds its path.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../")
+        let set = try GesSchemaSet(parsing: try String(contentsOf: root.appendingPathComponent("conformance/fixtures/SchemaGeneration/sharedmodels.gess"), encoding: .utf8))
+        let document = try GesSchemaDocument(
+            ":Schema(:Entity)\nbody: [\n  shape: box name: 'Box', extent: 2m\n  mass: 5kg\n]\nmap: @Map:north\nrain: #snow\ncourse: #hail\nlook: [shape: sphere name: 'Ball', extent: 1m]\nshapes: []\n",
+            schemas: set,
+            expected: ["Entity"]
+        )
+        let located = document.error(for: GesWireError(code: GesWireError.outOfRange, path: "body.shape.extent"))
+        XCTAssertEqual(located.line, 3)
+        XCTAssertEqual(located.column, 35)
     }
 
     func testKeepsWhatTheOtherGenerationLaysOutDifferently() {

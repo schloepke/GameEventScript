@@ -16,7 +16,7 @@ enum ToolHelp {
           ges dump <program.gesb> [-o <output.gesa>] [--addresses]
           ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
-          ges document format <data.gesd> [--schema <file.gess> ...] [-o <output.gesd>] [--color]
+          ges document format <data.gesd> [--schema <file.gess> ... [--blocks]] [-o <output.gesd>] [--color]
           ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
           ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
 
@@ -366,7 +366,7 @@ enum ToolHelp {
         Usage:
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
           ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
-          ges document format <data.gesd> [--schema <file.gess> ...] [-o <output.gesd>] [--color]
+          ges document format <data.gesd> [--schema <file.gess> ... [--blocks]] [-o <output.gesd>] [--color]
 
         Commands:
           check   Read GES documents and report the first error of each with its line and column.
@@ -375,6 +375,8 @@ enum ToolHelp {
         Options:
           --schema <file.gess> Check each document against the schema its header names, or
                                format it as that check reads it; repeatable.
+          --blocks             With --schema, format records of schemas with a block form
+                               as blocks where they read back as the same records.
           --program <file>     Read the internal stores of this Program: sources are compiled
                                together, .gesb files are read; repeatable.
           --store @<Type>      Read only this handle type from the store files; repeatable.
@@ -390,7 +392,8 @@ enum ToolHelp {
         output file is replaced only after successful reading. The schema reference is
         kept; without --schema, schema files are not read and bare names are errors. With --schema, format checks a document
         with a header against its schema first and writes the values its fields read by
-        name bare and nested records as Maps.
+        name bare and nested records as Maps; with --blocks, records of schemas with a
+        block form as blocks wherever reading the block back gives the same record.
 
         With --schema, check reads the given files as one schema set and checks every
         document with a header against its schema: :Schema(:Name) names a schema of the

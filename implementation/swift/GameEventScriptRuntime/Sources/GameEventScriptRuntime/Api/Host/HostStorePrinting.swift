@@ -6,14 +6,16 @@ extension GameEventScriptHost {
     /// which ``loadStores(_:types:)`` reads back: entries in key order, without fields equal to their default or computed
     /// fields.
     ///
-    /// - Parameter types: The handle type names without `@`, in section order; nil prints every type the host owns in
-    ///   code-point order of the names, `@Conflict` only while it holds parked conflicts.
+    /// - Parameters:
+    ///   - types: The handle type names without `@`, in section order; nil prints every type the host owns in code-point
+    ///     order of the names, `@Conflict` only while it holds parked conflicts.
+    ///   - format: The layout options; `blocks` writes the records of state schemas with a block form as blocks.
     /// - Returns: The store document, or an empty text when no type is printed.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when `types` names a type twice or a type the host does not own: an
     ///   unknown type, a cache, `@Transaction` or an internal type no loaded Program declares;
     ///   ``GesApiError/invalidOperation(_:)`` when the host is executing a callback, pumping, or has a paused script
     ///   handler; a runtime error when a native source fails to list or resolve its entries.
-    public func printStores(_ types: [String]? = nil) throws -> String {
+    public func printStores(_ types: [String]? = nil, format: GesDocumentFormat = .init()) throws -> String {
         var names: [String]
         if let types {
             var seen = Set<[UInt8]>()
@@ -36,7 +38,7 @@ extension GameEventScriptHost {
             let state = type.isInternal ? nil : type.resolved.state
             stores.append((name, state, type.names, try printedEntries(storage.store(name)!, written)))
         }
-        return GesDocumentFormatter.printStores(stores, GesDocumentFormat())
+        return GesDocumentFormatter.printStores(stores, format)
     }
 
     // Whether each field of an owned store is written, in its canonical field order: an internal type writes its

@@ -22,7 +22,7 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method System.Int32 DiscardHeld(System.Int64 source)
   method System.Int64 EntryBytesOf(System.String typeName)
   method System.Int64 StorageBytesOf(System.String typeName)
-  method System.String PrintStores(System.Collections.Generic.IReadOnlyList<System.String> types)
+  method System.String PrintStores(System.Collections.Generic.IReadOnlyList<System.String> types, GameEventScript.Api.GesDocumentFormat format)
   method System.Void CompensateChangeRequest(GameEventScript.Api.GesCompensationRequest request, GameEventScript.Api.IGesCompensationSink sink)
   method System.Void ForgetHandleStates()
   method System.Void ForgetHandleStates(GameEventScript.Api.GesHandle handle)
@@ -801,6 +801,7 @@ sealed class GameEventScript.Api.GesDocumentFormat
   method System.String ToString()
   method static System.Boolean op_Equality(GameEventScript.Api.GesDocumentFormat left, GameEventScript.Api.GesDocumentFormat right)
   method static System.Boolean op_Inequality(GameEventScript.Api.GesDocumentFormat left, GameEventScript.Api.GesDocumentFormat right)
+  property System.Boolean Blocks { get set }
   property System.Boolean PrefixedUnits { get set }
   property System.Int32 Indentation { get set }
   property System.Int32 LineWidth { get set }

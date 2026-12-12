@@ -2209,3 +2209,305 @@ schema:
     sources: []
     indexes: {}
 ```
+
+---
+
+## Test: a view prints as blocks
+
+With blocks, each record of a schema with a block form prints as a block: the head word, the positional value, the other fields as labels in declared order and the body one element per line; a lone head word stays a word and an empty body is `{}`. The printed text reads back to the same value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-view
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\ntags :UI_Kind as (#column, #row, #text, #icon, #spacer, #badge, #when)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: :Type\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  gap: :Number integer between 0 and 8 default 0\n  role: :Tag(#title, #main) optional\n  template: @UI_View optional\n  children: :List(view: @UI_View | node: :UI_Node) max 8 depth 4 optional block body\n}\nhandle @UI_View of :UI_View with id :Text max 32\n"
+  readDocument:
+    text: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #addBefore, type: :Boolean]]\nbody: column gap: 2,\n  role: #main {\n  row rows {\n    text label\n    spacer\n  }\n  when addBefore {}\n}\n"
+    expected:
+      - "UI_View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "UI_View"
+    value: {"type": ":UI_View", "entries": [{"key": "body", "value": {"type": ":Map", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "text"}}, {"key": "path", "value": {"type": ":Text", "value": "label"}}]}, {"type": ":UI_Node", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "spacer"}}]}]}}, {"key": "kind", "value": {"type": ":Tag", "value": "row"}}, {"key": "path", "value": {"type": ":Text", "value": "rows"}}]}, {"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": []}}, {"key": "kind", "value": {"type": ":Tag", "value": "when"}}, {"key": "path", "value": {"type": ":Text", "value": "addBefore"}}]}]}}, {"key": "gap", "value": {"type": ":Number.int64", "value": "2"}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}, {"key": "role", "value": {"type": ":Tag", "value": "main"}}]}}, {"key": "source", "value": {"type": ":Type", "value": "@Generator"}}, {"key": "state", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "name", "value": {"type": ":Tag", "value": "addBefore"}}, {"key": "type", "value": {"type": ":Type", "value": ":Boolean"}}]}]}}]}
+    printed: ":Schema(:UI_View)\nbody: column gap: 2, role: #main {\n  row rows {\n    text label\n    spacer\n  }\n  when addBefore {}\n}\nsource: @Generator\nstate: [[name: #addBefore, type: :Boolean]]\n"
+```
+
+---
+
+## Test: records print as the same blocks
+
+The record spelling of the previous view prints as the same blocks, so a view written as Maps converts to blocks once.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-view-records
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\ntags :UI_Kind as (#column, #row, #text, #icon, #spacer, #badge, #when)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: :Type\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  gap: :Number integer between 0 and 8 default 0\n  role: :Tag(#title, #main) optional\n  template: @UI_View optional\n  children: :List(view: @UI_View | node: :UI_Node) max 8 depth 4 optional block body\n}\nhandle @UI_View of :UI_View with id :Text max 32\n"
+  readDocument:
+    text: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #addBefore, type: :Boolean]]\nbody: [kind: #column, gap: 2, role: #main, children: [[kind: #row, path: rows, children: [[kind: #text, path: label], [kind: #spacer]]], [kind: #when, path: addBefore, children: []]]]\n"
+    expected:
+      - "UI_View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "UI_View"
+    value: {"type": ":UI_View", "entries": [{"key": "body", "value": {"type": ":Map", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "text"}}, {"key": "path", "value": {"type": ":Text", "value": "label"}}]}, {"type": ":UI_Node", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "spacer"}}]}]}}, {"key": "kind", "value": {"type": ":Tag", "value": "row"}}, {"key": "path", "value": {"type": ":Text", "value": "rows"}}]}, {"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": []}}, {"key": "kind", "value": {"type": ":Tag", "value": "when"}}, {"key": "path", "value": {"type": ":Text", "value": "addBefore"}}]}]}}, {"key": "gap", "value": {"type": ":Number.int64", "value": "2"}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}, {"key": "role", "value": {"type": ":Tag", "value": "main"}}]}}, {"key": "source", "value": {"type": ":Type", "value": "@Generator"}}, {"key": "state", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "name", "value": {"type": ":Tag", "value": "addBefore"}}, {"key": "type", "value": {"type": ":Type", "value": ":Boolean"}}]}]}}]}
+    printed: ":Schema(:UI_View)\nbody: column gap: 2, role: #main {\n  row rows {\n    text label\n    spacer\n  }\n  when addBefore {}\n}\nsource: @Generator\nstate: [[name: #addBefore, type: :Boolean]]\n"
+```
+
+---
+
+## Test: records are printed without blocks
+
+Without blocks, a view written with blocks prints its records as Maps.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-off
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\ntags :UI_Kind as (#column, #row, #text, #icon, #spacer, #badge, #when)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: :Type\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  gap: :Number integer between 0 and 8 default 0\n  role: :Tag(#title, #main) optional\n  template: @UI_View optional\n  children: :List(view: @UI_View | node: :UI_Node) max 8 depth 4 optional block body\n}\nhandle @UI_View of :UI_View with id :Text max 32\n"
+  readDocument:
+    text: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #addBefore, type: :Boolean]]\nbody: column gap: 2,\n  role: #main {\n  row rows {\n    text label\n    spacer\n  }\n  when addBefore {}\n}\n"
+    expected:
+      - "UI_View"
+    print: {}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "UI_View"
+    value: {"type": ":UI_View", "entries": [{"key": "body", "value": {"type": ":Map", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "text"}}, {"key": "path", "value": {"type": ":Text", "value": "label"}}]}, {"type": ":UI_Node", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "spacer"}}]}]}}, {"key": "kind", "value": {"type": ":Tag", "value": "row"}}, {"key": "path", "value": {"type": ":Text", "value": "rows"}}]}, {"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": []}}, {"key": "kind", "value": {"type": ":Tag", "value": "when"}}, {"key": "path", "value": {"type": ":Text", "value": "addBefore"}}]}]}}, {"key": "gap", "value": {"type": ":Number.int64", "value": "2"}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}, {"key": "role", "value": {"type": ":Tag", "value": "main"}}]}}, {"key": "source", "value": {"type": ":Type", "value": "@Generator"}}, {"key": "state", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "name", "value": {"type": ":Tag", "value": "addBefore"}}, {"key": "type", "value": {"type": ":Type", "value": ":Boolean"}}]}]}}]}
+    printed: ":Schema(:UI_View)\nbody: [\n  children: [\n    [children: [[kind: #text, path: label], [kind: #spacer]], kind: #row, path: rows]\n    [children: [], kind: #when, path: addBefore]\n  ]\n  gap: 2\n  kind: #column\n  role: #main\n]\nsource: @Generator\nstate: [[name: #addBefore, type: :Boolean]]\n"
+```
+
+---
+
+## Test: a lone word prints as a leaf
+
+A record that holds only its head word prints as that word.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-leaf
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"
+  readDocument:
+    text: ":Schema(:View)\nroot: spacer\n"
+    expected:
+      - "View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "View"
+    value: {"type": ":View", "entries": [{"key": "root", "value": {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "spacer"}}]}}]}
+    printed: ":Schema(:View)\nroot: spacer\n"
+```
+
+---
+
+## Test: a lone word that an earlier alternative reads prints as a Map
+
+An earlier path alternative of the union reads lone words, so the record `rule` prints as a Map; the path `label` stays a word.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-leaf-source-order
+schemaApi:
+  sources:
+    - "schema :Row as { label: :Text max 16, value: :Number }\nschema :N as { kind: :Tag(#label, #rule) block word }\nschema :View as { source: :Type schema, items: :List(path: :Text max 32 path in source | node: :N) max 4 }\n"
+  readDocument:
+    text: ":Schema(:View)\nsource: :Row\nitems: [label, rule]\n"
+    expected:
+      - "View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "View"
+    value: {"type": ":View", "entries": [{"key": "items", "value": {"type": ":List", "items": [{"type": ":Text", "value": "label"}, {"type": ":N", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "rule"}}]}]}}, {"key": "source", "value": {"type": ":Type", "value": ":Row"}}]}
+    printed: ":Schema(:View)\nitems: [label, [kind: #rule]]\nsource: :Row\n"
+```
+
+---
+
+## Test: records of two block forms print as their blocks
+
+Each head word chooses its form back; a positional value and a label of the chosen form print as parts.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-union-forms
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:Menu_Item) max 8 optional block body\n}\nschema :Menu_Item as {\n  kind: :Tag(#item, #separator) block word\n  label: :Text max 16 optional block value\n  shortcut: :Text max 4 optional\n}\nschema :View as { items: :List(:UI_Node | :Menu_Item) max 8 }\n"
+  readDocument:
+    text: ":Schema(:View)\nitems: [column {\n  item 'Open', shortcut: 'O'\n  separator\n}, row, item 'Quit']\n"
+    expected:
+      - "View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "View"
+    value: {"type": ":View", "entries": [{"key": "items", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Open"}}, {"key": "shortcut", "value": {"type": ":Text", "value": "O"}}]}, {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "separator"}}]}]}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}]}, {"type": ":UI_Node", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "row"}}]}, {"type": ":Menu_Item", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Quit"}}]}]}}]}
+    printed: ":Schema(:View)\nitems: [\n  column {\n    item \"Open\", shortcut: \"O\"\n    separator\n  }\n  row\n  item \"Quit\"\n]\n"
+```
+
+---
+
+## Test: a store prints its views as blocks
+
+Entries stay Map literals and their fields print as blocks; references stand beside blocks in labels and bodies, and fields equal to their defaults are left out.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-store
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\ntags :UI_Kind as (#column, #row, #text, #icon, #spacer, #badge, #when)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: :Type\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  gap: :Number integer between 0 and 8 default 0\n  role: :Tag(#title, #main) optional\n  template: @UI_View optional\n  children: :List(view: @UI_View | node: :UI_Node) max 8 depth 4 optional block body\n}\nhandle @UI_View of :UI_View with id :Text max 32\n"
+  store:
+    files:
+      - root: "content"
+        path: "views.gesd"
+        text: ":Store(@UI_View)\nsampleRow: [source: @Generator, body: row rows, template: @main {\n  text label\n}]\nmain: [\n  source: @Generator\n  body: column {\n    @sampleRow\n    spacer\n  }\n]\n"
+    stores:
+      - type: "UI_View"
+        roots:
+          - name: "content"
+            path: "views.gesd"
+    print: true
+    format: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@UI_View)\nmain: [\n  body: column gap: 0 {\n    @UI_View:sampleRow\n    spacer gap: 0\n  }\n  source: @Generator\n]\nsampleRow: [\n  body: row rows, gap: 0, template: @UI_View:main {\n    text label, gap: 0\n  }\n  source: @Generator\n]\n"
+```
+
+---
+
+## Test: a store prints its views as records by default
+
+Without blocks, the same store prints its records as Maps.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-store-off
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\ntags :UI_Kind as (#column, #row, #text, #icon, #spacer, #badge, #when)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: :Type\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  gap: :Number integer between 0 and 8 default 0\n  role: :Tag(#title, #main) optional\n  template: @UI_View optional\n  children: :List(view: @UI_View | node: :UI_Node) max 8 depth 4 optional block body\n}\nhandle @UI_View of :UI_View with id :Text max 32\n"
+  store:
+    files:
+      - root: "content"
+        path: "views.gesd"
+        text: ":Store(@UI_View)\nsampleRow: [source: @Generator, body: row rows, template: @main {\n  text label\n}]\nmain: [\n  source: @Generator\n  body: column {\n    @sampleRow\n    spacer\n  }\n]\n"
+    stores:
+      - type: "UI_View"
+        roots:
+          - name: "content"
+            path: "views.gesd"
+    print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@UI_View)\nmain: [\n  body: [children: [@UI_View:sampleRow, [gap: 0, kind: #spacer]], gap: 0, kind: #column]\n  source: @Generator\n]\nsampleRow: [\n  body: [\n    children: [[gap: 0, kind: #text, path: label]]\n    gap: 0\n    kind: #row\n    path: rows\n    template: @UI_View:main\n  ]\n  source: @Generator\n]\n"
+```
+
+---
+
+## Test: printed blocks read back to the same entries
+
+The text the store printed with blocks reads to the entries of the store it printed, values and hashes included.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-store-reread
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\ntags :UI_Kind as (#column, #row, #text, #icon, #spacer, #badge, #when)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: :Type\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  gap: :Number integer between 0 and 8 default 0\n  role: :Tag(#title, #main) optional\n  template: @UI_View optional\n  children: :List(view: @UI_View | node: :UI_Node) max 8 depth 4 optional block body\n}\nhandle @UI_View of :UI_View with id :Text max 32\n"
+  store:
+    files:
+      - root: "content"
+        path: "views.gesd"
+        text: ":Store(@UI_View)\nmain: [\n  body: column gap: 0 {\n    @UI_View:sampleRow\n    spacer gap: 0\n  }\n  source: @Generator\n]\nsampleRow: [\n  body: row rows, gap: 0, template: @UI_View:main {\n    text label, gap: 0\n  }\n  source: @Generator\n]\n"
+    stores:
+      - type: "UI_View"
+        roots:
+          - name: "content"
+            path: "views.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries: [{"id": "main", "handle": "@UI_View:main", "origin": {"root": "content", "path": "views.gesd", "line": 2, "column": 1}, "value": {"type": ":UI_View", "entries": [{"key": "body", "value": {"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":Handle", "value": "@UI_View:sampleRow"}, {"type": ":UI_Node", "entries": [{"key": "gap", "value": {"type": ":Number.int64", "value": "0"}}, {"key": "kind", "value": {"type": ":Tag", "value": "spacer"}}]}]}}, {"key": "gap", "value": {"type": ":Number.int64", "value": "0"}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}]}}, {"key": "source", "value": {"type": ":Type", "value": "@Generator"}}]}}, {"id": "sampleRow", "handle": "@UI_View:sampleRow", "origin": {"root": "content", "path": "views.gesd", "line": 9, "column": 1}, "value": {"type": ":UI_View", "entries": [{"key": "body", "value": {"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "gap", "value": {"type": ":Number.int64", "value": "0"}}, {"key": "kind", "value": {"type": ":Tag", "value": "text"}}, {"key": "path", "value": {"type": ":Text", "value": "label"}}]}]}}, {"key": "gap", "value": {"type": ":Number.int64", "value": "0"}}, {"key": "kind", "value": {"type": ":Tag", "value": "row"}}, {"key": "path", "value": {"type": ":Text", "value": "rows"}}, {"key": "template", "value": {"type": ":Handle", "value": "@UI_View:main"}}]}}, {"key": "source", "value": {"type": ":Type", "value": "@Generator"}}]}}]
+    sources: []
+    indexes: {}
+```

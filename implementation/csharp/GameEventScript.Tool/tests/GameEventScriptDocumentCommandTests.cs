@@ -116,6 +116,8 @@ public sealed class GameEventScriptDocumentCommandTests
     [DataRow("document", "check", "--schema", "a.gess", "s.gesd", "s.gesd")]
     [DataRow("document", "check", "s.gesd")]
     [DataRow("document", "format", "a.gesd", "--store", "@Unit")]
+    [DataRow("document", "format", "a.gesd", "--blocks")]
+    [DataRow("document", "check", "a.gesd", "--schema", "a.gess", "--blocks")]
     public void UsageErrorsExitWithTwo(params string[] arguments)
     {
         Write("a.gesd", Valid);
@@ -241,6 +243,29 @@ public sealed class GameEventScriptDocumentCommandTests
         var plain = Run("document", "format", "view.gesd");
         Assert.AreEqual(1, plain.ExitCode);
         StringAssert.StartsWith(plain.StandardError, "view.gesd(2,9): error document.");
+    }
+
+    /// <summary>
+    /// Verifies that format with <c>--schema</c> and <c>--blocks</c> writes the records of a schema with a block form as
+    /// blocks, which format without <c>--blocks</c> writes back as the records the document wrote as Maps.
+    /// </summary>
+    [TestMethod]
+    public void FormatWithBlocksWritesBlocks()
+    {
+        Write("view.gess", "tags :Kind as (#column, #row, #text, #spacer)\n"
+            + "schema :Node as {\n  kind: :Kind block word\n  path: :Text max 32 optional block value\n  gap: :Number integer between 0 and 8 optional\n"
+            + "  children: :List(:Node) max 8 depth 4 optional block body\n}\nschema :View as { body: :Node }\n");
+        Write("records.gesd", ":Schema(:View)\nbody: [kind: #column, gap: 2, children: [[kind: #row, path: 'rows', children: [[kind: #text, path: 'label'], [kind: #spacer]]], [kind: #row, children: []]]]\n");
+        const string blocks = ":Schema(:View)\nbody: column gap: 2 {\n  row \"rows\" {\n    text \"label\"\n    spacer\n  }\n  row {}\n}\n";
+        var formatted = Run("document", "format", "records.gesd", "--schema", "view.gess", "--blocks");
+        Assert.AreEqual(0, formatted.ExitCode, formatted.StandardError);
+        Assert.AreEqual(blocks, formatted.StandardOutput);
+
+        Write("blocks.gesd", blocks);
+        var back = Run("document", "format", "blocks.gesd", "--schema", "view.gess");
+        Assert.AreEqual(0, back.ExitCode, back.StandardError);
+        Assert.AreEqual(":Schema(:View)\nbody: [\n  kind: #column\n  gap: 2\n  children: [\n    [kind: #row, path: \"rows\", children: [[kind: #text, path: \"label\"], [kind: #spacer]]]\n"
+            + "    [kind: #row, children: []]\n  ]\n]\n", back.StandardOutput);
     }
 
     /// <summary>

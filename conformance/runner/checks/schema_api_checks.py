@@ -6,6 +6,7 @@ from core.corpus import InvalidDocument, closed
 from checks.runtime_checks import value
 from checks.value_api_checks import input_value
 from checks import numeric_checks
+from checks.document_api_checks import print_format
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
 HASH = re.compile(r'[0-9a-f]{16}')
@@ -297,9 +298,13 @@ def prepare(case):
             if not isinstance(wanted['error'].get('path', ''), str):
                 raise InvalidDocument('A read document error path is text')
         else:
-            closed(wanted, {'schema', 'value'}, 'read document result')
+            closed(wanted, {'schema', 'value', 'printed'}, 'read document result')
             text(wanted.get('schema'), 'read document schema')
             value(wanted['value'])
+            if ('printed' in wanted) != (request['readDocument']['print'] is not None):
+                raise InvalidDocument('A printed read document expects exactly its printed text')
+            if 'printed' in wanted and not isinstance(wanted['printed'], str):
+                raise InvalidDocument('A printed read document is text')
     if 'store' in expected:
         if request['store'] is None:
             raise InvalidDocument('A store expectation requires a store')
@@ -307,6 +312,8 @@ def prepare(case):
         if set(expected['store'].get('indexes', {})) != set(request['store']['index']) and 'entries' in expected['store']:
             raise InvalidDocument('Store indexes expect exactly the requested projections')
         printing = request['store']['print'] or request['store']['create'] is not None
+        if request['store']['format'] is not None and not printing:
+            raise InvalidDocument('A store print format requires printing')
         printed = 'printed' in expected['store'] or 'printFailure' in expected['store']
         if printed and not printing or printing and not printed and 'errors' not in expected['store'] and 'failure' not in expected['store']:
             raise InvalidDocument('A printed store expects exactly the printed text or its failure')
@@ -335,8 +342,9 @@ def revision(raw, label):
 # root handles with the paths of their root files; for sources, the table's root is the root handle's id, a file answers
 # with its own `version`, else the root handle's, else `latest`. `print` prints the stores of the last read as one store
 # document without a host; `create` instead creates stores from handles and states and prints them, and needs no read.
+# `format` gives the layout options of either print.
 def store_input(raw):
-    closed(raw, {'files', 'stores', 'latest', 'index', 'print', 'create'}, 'store input')
+    closed(raw, {'files', 'stores', 'latest', 'index', 'print', 'create', 'format'}, 'store input')
     if 'print' in raw and raw['print'] is not True:
         raise InvalidDocument('A store print flag is true')
     if 'print' in raw and 'create' in raw:
@@ -385,7 +393,8 @@ def store_input(raw):
         if not isinstance(roots, list):
             raise InvalidDocument('A store has a list of roots')
         read.append({'types': names, 'roots': [store_root(root, 'store root') for root in roots], 'sources': None})
-    return {'files': table, 'stores': read, 'latest': latest, 'index': index, 'print': raw.get('print', False), 'create': create}
+    return {'files': table, 'stores': read, 'latest': latest, 'index': index, 'print': raw.get('print', False), 'create': create,
+            'format': print_format(raw['format']) if 'format' in raw else None}
 
 
 # A store created from entries: its handle type and each entry's handle text and state.
@@ -515,12 +524,21 @@ def compare_store(wanted, seen, options):
     return True
 
 
+# A document read against the schema its header names; `print` also prints its value with these layout options, as a
+# generated model prints its document, and reads the printed text back.
 def read_document(raw):
-    closed(raw, {'text', 'expected'}, 'read document input')
+    closed(raw, {'text', 'expected', 'print'}, 'read document input')
     names = raw.get('expected')
     if not isinstance(names, list) or not names or any(not isinstance(name, str) for name in names):
         raise InvalidDocument('A read document names the expected schemas')
-    return {'text': text(raw.get('text'), 'read document text'), 'expected': names}
+    return {'text': text(raw.get('text'), 'read document text'), 'expected': names, 'print': print_format(raw['print']) if 'print' in raw else None}
+
+
+# The printed text is the expected one and reads back to the expected value.
+def printed_reads_back(wanted, seen, case):
+    reread = seen.get('reread')
+    return seen.get('printed') == wanted['printed'] and isinstance(reread, dict) and reread.get('schema') == wanted['schema'] \
+        and 'value' in reread and numeric_checks.equal(value(wanted['value']), input_value(reread['value']), numeric_checks.options(case))
 
 
 def contains(expected, actual):
@@ -633,6 +651,8 @@ def compare(case, observed, codec=False):
                 differ('readDocument', wanted, seen)
         elif not isinstance(seen, dict) or seen.get('schema') != wanted['schema'] or 'value' not in seen \
                 or not numeric_checks.equal(value(wanted['value']), input_value(seen['value']), numeric_checks.options(case)):
+            differ('readDocument', wanted, seen)
+        elif 'printed' in wanted and not printed_reads_back(wanted, seen, case):
             differ('readDocument', wanted, seen)
     if 'store' in expected and not compare_store(expected['store'], actual.get('store'), numeric_checks.options(case)):
         differ('store', expected['store'], actual.get('store'))

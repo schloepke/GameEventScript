@@ -191,6 +191,33 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(plain.error.hasPrefix("\(view)(2,9): error document."), plain.error)
     }
 
+    // Format with --schema and --blocks writes the records of a schema with a block form as blocks, which format without --blocks
+    // writes back as the records the document wrote as Maps.
+    func testFormatWithBlocksWritesBlocks() throws {
+        let schema = try tool.file(
+            "view.gess",
+            "tags :Kind as (#column, #row, #text, #spacer)\n"
+                + "schema :Node as {\n  kind: :Kind block word\n  path: :Text max 32 optional block value\n  gap: :Number integer between 0 and 8 optional\n"
+                + "  children: :List(:Node) max 8 depth 4 optional block body\n}\nschema :View as { body: :Node }\n"
+        )
+        let records = try tool.file(
+            "records.gesd",
+            ":Schema(:View)\nbody: [kind: #column, gap: 2, children: [[kind: #row, path: 'rows', children: [[kind: #text, path: 'label'], [kind: #spacer]]], [kind: #row, children: []]]]\n"
+        )
+        let blocks = ":Schema(:View)\nbody: column gap: 2 {\n  row \"rows\" {\n    text \"label\"\n    spacer\n  }\n  row {}\n}\n"
+        let formatted = tool.run(["document", "format", records, "--schema", schema, "--blocks"])
+        XCTAssertEqual(formatted.code, 0, formatted.error)
+        XCTAssertEqual(formatted.output, blocks)
+
+        let written = try tool.file("blocks.gesd", blocks)
+        let back = tool.run(["document", "format", written, "--schema", schema])
+        XCTAssertEqual(back.code, 0, back.error)
+        XCTAssertEqual(
+            back.output,
+            ":Schema(:View)\nbody: [\n  kind: #column\n  gap: 2\n  children: [\n    [kind: #row, path: \"rows\", children: [[kind: #text, path: \"label\"], [kind: #spacer]]]\n    [kind: #row, children: []]\n  ]\n]\n"
+        )
+    }
+
     // Each store is read after the ones before it, every error is reported with its file and position, and a valid
     // store reports its entry count.
     func testCheckReadsStoreFilesAsOneRead() throws {
@@ -306,7 +333,7 @@ final class DocumentTests: XCTestCase {
             ["document", "check", "--store", "@Unit", a], ["document", "check", "--schema", "a.gess", "--store", "Unit", a], ["document", "check", "--schema", g, a, "--store"],
             ["document", "check", "--schema", g, "--store", "@Unit"], ["document", "check", "--schema", g, "--store", "@Unit", a],
             ["document", "check", "--schema", g, "--store", "@Unit", "--store", "@Unit", s], ["document", "check", "--schema", g, s, s],
-            ["document", "check", s], ["document", "format", a, "--store", "@Unit"],
+            ["document", "check", s], ["document", "format", a, "--store", "@Unit"], ["document", "format", a, "--blocks"], ["document", "check", a, "--schema", g, "--blocks"],
         ] {
             let result = tool.run(arguments)
             XCTAssertEqual(result.code, 2, "\(arguments) \(result.error)")

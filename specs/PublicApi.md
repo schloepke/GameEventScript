@@ -788,7 +788,7 @@ with an optional schema reference, read from and printed to `.gesd` text.
 | root, schema, entries | `Value`, `Schema`, `Entries` | `value`, `schema`, `entries` |
 | schema reference | `sealed record GesDocumentSchema(GesDocumentSchemaKind Kind, string Name)` | `struct GesDocumentSchema` with `kind`, `name`, `.type(_:)`, `.file(_:)` |
 | schema kind | `enum GesDocumentSchemaKind { Type, File }` | `enum GesDocumentSchemaKind { case type, file }` |
-| layout options | `sealed record GesDocumentFormat` with `Indentation`, `LineWidth`, `PrefixedUnits` | `struct GesDocumentFormat` with `indentation`, `lineWidth`, `prefixedUnits` |
+| layout options | `sealed record GesDocumentFormat` with `Indentation`, `LineWidth`, `PrefixedUnits`, `Blocks` *(Since: Unreleased)* | `struct GesDocumentFormat` with `indentation`, `lineWidth`, `prefixedUnits`, `blocks` *(Since: Unreleased)*; `init(indentation:lineWidth:prefixedUnits:blocks:)` |
 | reading error | `GesDocumentException` with `Code`, `Line`, `Column`, `LimitName`, `Limit`, `Path` | `GesDocumentError` with `code`, `line`, `column`, `limitName`, `limit`, `path`, `message` |
 | single-value printer | `string GesValue.Format(GesDocumentFormat? format = null)` | `GesValue.formatted(_:) throws -> String` |
 
@@ -796,7 +796,10 @@ Building a document validates the root and schema as owned by the document
 specification; C# throws `ArgumentException` and Swift `GesApiError.invalidArgument`.
 A schema reference validates its name the same way. Reading throws only the
 document error, whose `Code` is one of the stable `document.*` codes; C# also
-rejects a null text and unpaired surrogates like `ParseLiteral`. `Path` (Swift `path`) is empty for a reading error and names the field of a schema check or model error, as
+rejects a null text and unpaired surrogates like `ParseLiteral`. `Blocks` (default off) applies only where a schema
+directs printing (`GesSchemaDocument.Print`, store printing, `PrintStores`, generated `ToDocument` and typed store
+`Print`): records of schemas with a [block form](Schemas.md#block-forms) are written as blocks wherever they read back as
+the same records; `GesDocument.Print` and value formatting ignore it. `Path` (Swift `path`) is empty for a reading error and names the field of a schema check or model error, as
 `GesSchemaDocument` reports them. Printing never
 fails: documents cannot contain values without literal text. The single-value
 printer rejects the same values as the document constructor: External values,
@@ -1184,7 +1187,7 @@ pumps.
 | `LastTransactionId` | The id of the latest transaction, 0 before the first one. |
 | `SnapshotStores()` | A new list of `GesStoreSnapshot` values, one per store in type-name order. Throws `InvalidOperationException` from the host's own callbacks. |
 | `LoadStores(document, types)` | [Loads](HostRuntime.md#loading-stores) the entries of the named types, without `@`, from a store document as one transaction and returns its `GesStoreLoadResult`; without `types`, every type of the header the host knows. Throws `GesStoreException` when the document cannot be read for the types, `ArgumentException` for a null or repeated name, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
-| `PrintStores(types)` | [Prints](HostRuntime.md#printing-stores) the entries of the named owned types, without `@`, as one store document that `LoadStores` reads back; without `types`, every owned type in code-point order of the names. Throws `ArgumentException` for a null or repeated name or a type the host does not own, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
+| `PrintStores(types, format)` | [Prints](HostRuntime.md#printing-stores) the entries of the named owned types, without `@`, as one store document that `LoadStores` reads back, with the layout options `format` (defaults when null); without `types`, every owned type in code-point order of the names. Throws `ArgumentException` for a null or repeated name or a type the host does not own, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
 
 `GesStoreSnapshot` is an immutable table of one store: `TypeName` (without `@`),
 `Bytes`, `FieldNames` (canonical field order, empty before the store's first write),
@@ -1202,7 +1205,7 @@ true exactly when the reason is `None`.
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
-`lastTransactionId`, `snapshotStores()`, `loadStores(_:types:)` and `printStores(_:)`, which throw `GesApiError.invalidOperation`,
+`lastTransactionId`, `snapshotStores()`, `loadStores(_:types:)` and `printStores(_:format:)`, which throw `GesApiError.invalidOperation`,
 `loadStores` also `GesStoreError` and `printStores` also `GesApiError.invalidArgument`; the load result's members are `transactionId`, `reason` and `isCommitted`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,

@@ -51,8 +51,9 @@
     }
 
     /// Reads a handle like `scan(_:_:)`; with `allowPin`, a `~` that no version follows pins the handle of a store
-    /// (specs/Documents.md#references) and `pin` is its offset, otherwise nil.
-    static func scan(_ bytes: [UInt8], _ start: Int, allowPin: Bool) -> (end: Int, parts: Parts, pin: Int?)? {
+    /// (specs/Documents.md#references) and `pin` is its offset, otherwise nil. With `braces`, inside a block body, `}`
+    /// also delimits a pin.
+    static func scan(_ bytes: [UInt8], _ start: Int, allowPin: Bool, braces: Bool = false) -> (end: Int, parts: Parts, pin: Int?)? {
         var pin: Int?
         var position = start + 1
         guard position < bytes.count, GesNames.upper(bytes[position]) else { return nil }
@@ -64,7 +65,7 @@
         var version = Version.none
         if position < bytes.count && bytes[position] == 126 {
             position += 1
-            if allowPin && (position == bytes.count || isDelimiter(bytes, position)) {
+            if allowPin && (position == bytes.count || isDelimiter(bytes, position, braces: braces)) {
                 pin = position - 1
             } else {
                 guard let read = readVersion(bytes, &position) else { return nil }
@@ -119,9 +120,9 @@
     /// Reads a handle in a document at `start`, which holds `@`. Returns nil when the text there is no well-formed
     /// handle that a document delimiter follows; otherwise its end, its identity (type, id and part, which compare keys)
     /// and whether a version or a ref follows the id. With `allowPin`, a store handle may end with a pinning `~` at
-    /// offset `pin`, otherwise nil.
-    static func read(_ bytes: [UInt8], _ start: Int, allowPin: Bool = false) -> (end: Int, identity: [Unicode.Scalar], versioned: Bool, pin: Int?)? {
-        guard let scanned = scan(bytes, start, allowPin: allowPin), scanned.end == bytes.count || isDelimiter(bytes, scanned.end) else { return nil }
+    /// offset `pin`, otherwise nil. With `braces`, inside a block body, `}` also ends the handle.
+    static func read(_ bytes: [UInt8], _ start: Int, allowPin: Bool = false, braces: Bool = false) -> (end: Int, identity: [Unicode.Scalar], versioned: Bool, pin: Int?)? {
+        guard let scanned = scan(bytes, start, allowPin: allowPin, braces: braces), scanned.end == bytes.count || isDelimiter(bytes, scanned.end, braces: braces) else { return nil }
         let parts = scanned.parts
         var identity = Array(parts.typeName.unicodeScalars)
         identity.append(":")
@@ -153,9 +154,10 @@
     }
 
     // A document delimiter ends a handle: whitespace, a separator, a closing bracket, a key colon or a comment.
-    static func isDelimiter(_ bytes: [UInt8], _ position: Int) -> Bool {
+    static func isDelimiter(_ bytes: [UInt8], _ position: Int, braces: Bool = false) -> Bool {
         switch bytes[position] {
         case 32, 9, 13, 10, 44, 93, 41, 58: return true
+        case 125: return braces
         default: return isComment(bytes, position)
         }
     }

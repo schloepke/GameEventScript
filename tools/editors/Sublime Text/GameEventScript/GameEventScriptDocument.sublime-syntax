@@ -15,6 +15,8 @@
     -
       "include": "strings"
     -
+      "include": "blocks"
+    -
       "include": "store"
     -
       "include": "handles"
@@ -22,6 +24,8 @@
       "include": "references"
     -
       "include": "forms"
+    -
+      "include": "heads"
     -
       "include": "keys"
     -
@@ -105,7 +109,7 @@
       "match": "[+-]?(?:Infinity|NaN)\\b"
       "scope": "constant.numeric.gameeventscript.document"
     -
-      "match": "[+-]?(?:\\d[\\d_]*(?:\\.\\d[\\d_]*)?|\\.\\d[\\d_]*)(?:[eE][+-]?\\d+)?(?:%|[^\\s,\\[\\]()/]*(?:/[^\\s,\\[\\]()/]+)*)?"
+      "match": "[+-]?(?:\\d[\\d_]*(?:\\.\\d[\\d_]*)?|\\.\\d[\\d_]*)(?:[eE][+-]?\\d+)?(?:%|[^\\s,\\[\\]()/{}]*(?:/[^\\s,\\[\\]()/{}]+)*)?"
       "scope": "constant.numeric.gameeventscript.document"
   "punctuation":
     -
@@ -150,3 +154,47 @@
         2: "variable.other.reference.gameeventscript.document"
         3: "variable.other.reference.gameeventscript.document"
         4: "punctuation.separator.handle.gameeventscript.document"
+  "heads":
+    -
+      "match": "(?<=[:{,\\[])[ \\t]*(?!(?:true|false|nothing)\\b)([a-z][A-Za-z0-9]*)\\b(?=[ \\t]*\\{|[ \\t]+['\"@:\\[#+\\-._A-Za-z0-9])"
+      "captures":
+        1: "entity.name.tag.block.gameeventscript.document"
+  "blocks":
+    -
+      "match": "\\{"
+      "push":
+        -
+          "match": "\\}"
+          "pop": true
+          "captures":
+            0: "punctuation.section.block.gameeventscript.document"
+        -
+          "include": "comments"
+        -
+          "include": "strings"
+        -
+          "include": "blocks"
+        -
+          "include": "store"
+        -
+          "match": "^[ \\t]*(?!(?:true|false|nothing|import|module)\\b)([a-z][A-Za-z0-9]*)\\b(?=[ \\t]*\\{|[ \\t]+['\"@:\\[#+\\-._A-Za-z0-9])"
+          "captures":
+            1: "entity.name.tag.block.gameeventscript.document"
+        -
+          "include": "handles"
+        -
+          "include": "references"
+        -
+          "include": "forms"
+        -
+          "include": "heads"
+        -
+          "include": "keys"
+        -
+          "include": "constants"
+        -
+          "include": "numbers"
+        -
+          "include": "punctuation"
+      "captures":
+        0: "punctuation.section.block.gameeventscript.document"

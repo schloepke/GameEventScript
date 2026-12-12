@@ -46,6 +46,54 @@ with patch.dict(sys.modules, sublime=sublime, sublime_plugin=plugin):
     COMPLETION = load('ges_completion_test', SUPPORT / 'ges_completions.py')
 
 
+def tokenize(grammar, text):
+    """Scope the captures of a TextMate grammar's match and begin/end rules line by line, choosing the earliest match and
+    among equal ones the first rule, as TextMate does: a small model of the engine for grammar tests."""
+    repository = grammar['repository']
+
+    def expand(patterns):
+        for pattern in patterns:
+            if 'include' in pattern:
+                yield from expand(repository[pattern['include'][1:]]['patterns'])
+            elif 'match' in pattern or 'begin' in pattern:
+                yield pattern
+            else:
+                yield from expand(pattern['patterns'])
+
+    def scoped(match, captures, name=None):
+        result = [(match.group(0), name)] if name else []
+        for group, capture in captures.items():
+            if match.group(int(group)):
+                result.append((match.group(int(group)), capture['name']))
+        return result
+
+    tokens = []
+    stack = [(None, grammar['patterns'], {})]
+    for line in text.split('\n'):
+        position = 0
+        while position <= len(line):
+            end, patterns, _ = stack[-1]
+            best = None
+            if end is not None and (found := re.compile(end).search(line, position)):
+                best = (found.start(), found, None)
+            for rule in expand(patterns):
+                found = re.compile(rule.get('match') or rule['begin']).search(line, position)
+                if found and (best is None or found.start() < best[0]):
+                    best = (found.start(), found, rule)
+            if best is None:
+                break
+            _, found, rule = best
+            if rule is None:
+                tokens.extend(scoped(found, stack.pop()[2]))
+            elif 'begin' in rule:
+                tokens.extend(scoped(found, rule.get('beginCaptures', {})))
+                stack.append((rule['end'], rule.get('patterns', []), rule.get('endCaptures', {})))
+            else:
+                tokens.extend(scoped(found, rule.get('captures', {}), rule.get('name')))
+            position = found.end() if found.end() > position else position + 1
+    return tokens
+
+
 class EditorTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js required for VS Code execution checks')
     def test_vscode_commands_and_packaged_markdown_highlighting(self):
@@ -144,6 +192,23 @@ class EditorTests(unittest.TestCase):
         self.assertEqual({'meta_content_scope': 'inner'}, value['push'][1])
         with self.assertRaises(ValueError):
             GEN.rules([{'match': '.', 'unknownFutureBehavior': True}])
+
+    def test_document_grammar_marks_block_heads_only_at_value_starts(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptDocument.tmbundle/Syntaxes/GameEventScriptDocument.tmLanguage.json').read_text())
+        heads = 'entity.name.tag.block.gameeventscript.document'
+        braces = 'punctuation.section.block.gameeventscript.document'
+        source = (":Schema(:View)\nroot: when addBefore {\n  text title, wrap: true\n  spacer\n  icon 'x'\n  row {text 5}\n}\n"
+                  "list: [row 'a', spacer]\nkey: [a: b, c: 1]\npath: fault.text\nnone: true x\nlabel: row gap: #s, role: #main\n")
+        tokens = tokenize(grammar, source)
+        self.assertEqual(['when', 'text', 'icon', 'row', 'text', 'row', 'row'], [text for text, scope in tokens if scope == heads])
+        self.assertEqual(['{', '{', '}', '}'], [text for text, scope in tokens if scope == braces])
+        store = ":Store(@Hull)\n@Hull {\n  import 'x.gesd'\n  module drone {\n    light: [armor: 20]\n  }\n}\n"
+        tokens = tokenize(grammar, store)
+        self.assertEqual([], [text for text, scope in tokens if scope == heads])
+        self.assertEqual(['{', '{', '}', '}'], [text for text, scope in tokens if scope == braces])
+        self.assertTrue(re.search(grammar['foldingStartMarker'], 'root: row {'))
+        self.assertTrue(re.search(grammar['foldingStopMarker'], '  }'))
+        self.assertFalse(re.search(grammar['foldingStartMarker'], 'root: row {}'))
 
     def test_completion_contexts_match_in_both_editors(self):
         for line, current, expected, absent in [

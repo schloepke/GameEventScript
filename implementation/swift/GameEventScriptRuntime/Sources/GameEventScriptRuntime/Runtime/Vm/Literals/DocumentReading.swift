@@ -125,6 +125,8 @@ struct GesDocumentReading {
         case .name(_, _, _, _, let offset): return names[offset].map { value($0) } ?? .nothing
         // A store replaces every reference by its handle before a value is built.
         case .reference: preconditionFailure("A reference node has no value.")
+        // Reading reports a block's pending error unless its caller asks for block nodes, which no value reading does.
+        case .block: preconditionFailure("A block node has no value.")
         }
     }
 

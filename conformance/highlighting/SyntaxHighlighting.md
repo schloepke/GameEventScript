@@ -242,6 +242,26 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name": "document blocks under a schema", "language": "gesd", "source": ":Schema(:View)\nroot: column gap: #s, role: #main {\n  text title, wrap:\n  spacer\n  when addBefore {\n    icon 'x'\n  }\n  [kind: #text]\n}\n", "expect": [{"text": "column", "kind": "tag"}, {"text": "gap", "kind": "identifier"}, {"text": "role", "kind": "identifier"}, {"text": "{", "occurrence": 0, "kind": "symbol"}, {"text": "text", "occurrence": 0, "kind": "tag"}, {"text": "title", "kind": "plain"}, {"text": "wrap", "kind": "identifier"}, {"text": "spacer", "kind": "plain"}, {"text": "when", "kind": "tag"}, {"text": "addBefore", "kind": "plain"}, {"text": "{", "occurrence": 1, "kind": "symbol"}, {"text": "icon", "kind": "tag"}, {"text": "}", "occurrence": 0, "kind": "symbol"}, {"text": "kind", "kind": "identifier"}, {"text": "}", "occurrence": 1, "kind": "symbol"}], "diagnostics": []}
+```
+
+```highlight
+{"name": "document block without a schema", "language": "gesd", "source": "root: column {\n  text title\n}\n", "expect": [{"text": "column", "kind": "plain"}, {"text": "{", "kind": "symbol"}, {"text": "}", "kind": "symbol"}], "diagnostics": [{"code": "document.unquotedText", "text": "column"}]}
+```
+
+```highlight
+{"name": "store blocks", "language": "gesd", "source": ":Store(@View)\nmain: [root: row { text 'a', spacer }]\n", "expect": [{"text": "row", "kind": "tag"}, {"text": "{", "kind": "symbol"}, {"text": "text", "kind": "tag"}, {"text": "'a'", "kind": "string"}, {"text": "spacer", "kind": "plain"}, {"text": "}", "kind": "symbol"}], "diagnostics": []}
+```
+
+```highlight
+{"name": "document block reading error", "language": "gesd", "source": ":Schema(:View)\nroot: row gap: #s extra\n", "expect": [{"text": "row", "kind": "tag"}, {"text": "gap", "kind": "identifier"}, {"text": "extra", "kind": "plain"}], "diagnostics": [{"code": "document.unexpectedToken", "text": "extra", "length": 1}]}
+```
+
+```highlight
+{"name": "document block bodies end tokens", "language": "gesd", "source": ":Schema(:View)\nroot: row {text 5}\nother: row {@Hull:a}\n", "expect": [{"text": "text", "kind": "tag"}, {"text": "5", "kind": "number"}, {"text": "}", "occurrence": 0, "kind": "symbol"}, {"text": "@Hull", "kind": "type"}, {"text": "}", "occurrence": 1, "kind": "symbol"}], "diagnostics": []}
+```
+
+```highlight
 {"name":"schema roles","language":"gess","source":"wire(world) model(view) schema :Arena as { size: :Number integer between 1 and 64 }\nwire messages Events as (Hit)\nmessage Hit()\n","expect":[{"text":"wire","occurrence":0,"kind":"keyword"},{"text":"model","kind":"keyword"},{"text":"schema","kind":"keyword"},{"text":"wire","occurrence":1,"kind":"keyword"},{"text":"messages","kind":"keyword"}],"diagnostics":[]}
 ```
 

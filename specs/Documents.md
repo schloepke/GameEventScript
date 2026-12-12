@@ -182,6 +182,65 @@ label      = LowerName | "_"
 - Highlighting judges a document with a schema header, and a store file, as such a document, so its bare names are no
   errors there.
 
+### Blocks
+
+> **Since: Unreleased**
+
+Read like bare names, a document may spell a record of a schema with a [block form](Schemas.md#block-forms) as a
+*block*: a head word, an optional positional value, labelled values and an optional body between braces.
+
+```gesd
+:Schema(:UI_View)
+root: column gap: #s, role: #main {
+  text title, wrap:
+  spacer
+  when addBefore {
+    icon 'plus'
+  }
+  [kind: #badge]
+}
+```
+
+```text
+block      = head [ parts ] [ body ]
+head       = TagName                               ; not true, false, nothing
+parts      = first { "," part }
+first      = part | positional
+part       = label ":" [ value ]                   ; a key-only label is true, as in Maps
+positional = value                                 ; a plain value or a bare name, never a block with parts or body
+label      = LowerName
+body       = "{" [ element { sep element } [ "," ] ] "}"
+element    = block | value
+sep        = "," | line break
+```
+
+- Only the reading that reads bare names reads blocks: a document checked against a schema, a store file's entries and
+  imported state documents. Plain reading (`GesDocument`, a document without a header in `document check`, `parse`)
+  reads none.
+- A block stands where a value stands outside explicit forms: a root entry's value, a Map entry's value, a List item and
+  a body element. It never stands inside an explicit form, as a positional or labelled value (both take values and bare
+  names, so a lone word is fine there), as the value of a store file's entry, which stays a Map literal, or in a header.
+- A value is a block when it starts with a word that is a TagName other than `true`, `false` and `nothing`, contains no
+  `.`, is not followed directly by `(`, and is followed either directly by `{` or by spaces or tabs and then `{` or the
+  start of a value: a quote, `@`, `:`, `[`, `#`, a digit, a sign, `.`, a letter or `_`. A comment or a line break after
+  the word ends it, so a lone word stays a [bare name](#type-directed-names).
+- The parts are an optional positional value directly after the head, then labelled values. After a comma the parts
+  continue when, after spaces, line breaks and comments, a label and its `:` follow; otherwise the comma belongs to the
+  enclosing container. A line break without a comma ends the parts, so `value time spacer` fails at `spacer`, and a
+  label repeated within one block is `document.duplicateKey` at the later label.
+- A body's `{` stands on the line of the head or of the last part. Its elements are separated like List items: a comma
+  or a line break, one trailing comma, and line breaks after `{` and before `}` are trivia. Inside a body, `}` also ends
+  an unquoted value token, a bare name and a bare handle or reference.
+- After the parts and the body, the enclosing container's separator rules apply.
+- Every text that reads as a block failed reading before, since reading rejects any token after a bare name on its
+  line. A schema check of this version gives no block a record: a document or store file that holds a block reports
+  the error reading reported for the first block's text, at the same position, also when a later reading error
+  follows. That is `document.unexpectedToken` at the token after the head word, or the head word's plain error, such as
+  `document.unquotedText`, when `{` follows it directly. Plain data is never read as a block, so no document changes
+  its meaning.
+- Highlighting judges a document with a schema header, and a store file, as such a document: their blocks are no
+  errors there, and the head words read as blocks are categorized as [tags](SyntaxHighlighting.md#ges-documents).
+
 ## Strictness
 
 A document is valid or invalid as a whole; reading never produces a partial
@@ -302,7 +361,9 @@ Documents use the fixed [literal parsing limits](HostRuntime.md#literal-parsing-
 of the public literal parsing API: at most 1,048,576 input scalars, 64 nested
 containers, 65,536 entries and items in total and a total of 10,000 Range items
 materialized into Lists. Root entries count as items; the root itself does not
-consume a nesting level. Exceeding a limit fails with `document.limitExceeded`,
+consume a nesting level. A [block](#blocks) with parts or a body counts like its Map and List spelling: the
+block one nesting level and its head one item, the positional value and each labelled value one item, the body one
+further nesting level and one item, and each element one item; a lone word counts as one item, like any value. Exceeding a limit fails with `document.limitExceeded`,
 which additionally exposes the stable limit name and its value. The position is
 line 1, column 1 for the input length, the container or item that exceeds the
 bound for nesting and items, and the `:` of the List form whose materialization

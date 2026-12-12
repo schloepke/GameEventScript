@@ -307,9 +307,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_document_reading_printing_and_errors_are_checked_only_in_python(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'documentApi']
-        self.assertEqual(123, len(cases))
+        self.assertEqual(125, len(cases))
         observed = execute(self.command, requests(cases))
-        self.assertEqual(123, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(125, verify(cases, observed)['summary']['passed'])
         failure = next(c for c in cases if c.id.endswith('unquoted-text'))
         observed['observations'][failure.id]['document']['read']['error']['column'] += 1
         self.assertEqual(1, verify(cases, observed)['summary']['failed'])

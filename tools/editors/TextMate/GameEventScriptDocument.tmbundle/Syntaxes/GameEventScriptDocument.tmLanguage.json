@@ -5,12 +5,17 @@
   "fileTypes": [
     "gesd"
   ],
+  "foldingStartMarker": "[\\[({][ \\t]*(?://.*)?$",
+  "foldingStopMarker": "^[ \\t]*[\\])}]",
   "patterns": [
     {
       "include": "#comments"
     },
     {
       "include": "#strings"
+    },
+    {
+      "include": "#blocks"
     },
     {
       "include": "#store"
@@ -23,6 +28,9 @@
     },
     {
       "include": "#forms"
+    },
+    {
+      "include": "#heads"
     },
     {
       "include": "#keys"
@@ -161,7 +169,7 @@
           "name": "constant.numeric.gameeventscript.document"
         },
         {
-          "match": "[+-]?(?:\\d[\\d_]*(?:\\.\\d[\\d_]*)?|\\.\\d[\\d_]*)(?:[eE][+-]?\\d+)?(?:%|[^\\s,\\[\\]()/]*(?:/[^\\s,\\[\\]()/]+)*)?",
+          "match": "[+-]?(?:\\d[\\d_]*(?:\\.\\d[\\d_]*)?|\\.\\d[\\d_]*)(?:[eE][+-]?\\d+)?(?:%|[^\\s,\\[\\]()/{}]*(?:/[^\\s,\\[\\]()/{}]+)*)?",
           "name": "constant.numeric.gameeventscript.document"
         }
       ]
@@ -261,6 +269,84 @@
               "name": "punctuation.separator.handle.gameeventscript.document"
             }
           }
+        }
+      ]
+    },
+    "heads": {
+      "patterns": [
+        {
+          "comment": "A block head word at a value start: after a colon, brace, bracket or comma, followed by a brace or by a space and a value.",
+          "match": "(?<=[:{,\\[])[ \\t]*(?!(?:true|false|nothing)\\b)([a-z][A-Za-z0-9]*)\\b(?=[ \\t]*\\{|[ \\t]+['\"@:\\[#+\\-._A-Za-z0-9])",
+          "captures": {
+            "1": {
+              "name": "entity.name.tag.block.gameeventscript.document"
+            }
+          }
+        }
+      ]
+    },
+    "blocks": {
+      "patterns": [
+        {
+          "comment": "Braces of a block body or of a store section or module; inside them a head word may also start a line.",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.block.gameeventscript.document"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.block.gameeventscript.document"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#blocks"
+            },
+            {
+              "include": "#store"
+            },
+            {
+              "match": "^[ \\t]*(?!(?:true|false|nothing|import|module)\\b)([a-z][A-Za-z0-9]*)\\b(?=[ \\t]*\\{|[ \\t]+['\"@:\\[#+\\-._A-Za-z0-9])",
+              "captures": {
+                "1": {
+                  "name": "entity.name.tag.block.gameeventscript.document"
+                }
+              }
+            },
+            {
+              "include": "#handles"
+            },
+            {
+              "include": "#references"
+            },
+            {
+              "include": "#forms"
+            },
+            {
+              "include": "#heads"
+            },
+            {
+              "include": "#keys"
+            },
+            {
+              "include": "#constants"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#punctuation"
+            }
+          ]
         }
       ]
     }

@@ -112,6 +112,14 @@ contains `-`. A reference such as `@hull.light~` is Identifier with its `@`, its
 Symbol. The diagnostics hold the first reading error of the file alone, never errors that need other files or the
 store; a reference in a document that is read on its own as a `GesDocument` is no highlighting error. *Since: Unreleased — stores.*
 
+A document with a schema header and a store file are read with bare names and
+[blocks](Documents.md#blocks), so neither is a highlighting error there. The head word
+of each block that reading reads before its first error is Tag; positional bare words
+stay Plain like other bare words, and labels are Identifier. Braces are Symbol in every
+document, and a `}` ends an unquoted value token and a handle. Without a header, a block keeps the
+first reading error of its text, such as `document.unquotedText` at its head word, which
+stays Plain. *Since: Unreleased — blocks.*
+
 The diagnostics hold the document's first reading error, with the code and
 position [Documents](Documents.md#errors) defines. Its range covers the token
 of `document.unquotedText`, `document.unknownUnit`, `document.ambiguousUnit` and a token's

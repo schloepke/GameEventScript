@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Categorizes GES document text token by token, also after an error: keys and labels before their colon, the schema
-// header, typed forms with their message and parameter names, scalars and comments, and in a store file its header,
-// imports, module blocks and references. The diagnostic is the reader's.
+// header, typed forms with their message and parameter names, scalars and comments, block head words and braces, and in
+// a store file its header, imports, module blocks and references. The diagnostic and the block heads are the reader's.
 enum GesDocumentHighlighting {
     private enum Context {
         case container, form, messageForm, handlerForm, seriesForm, message, handler
@@ -13,8 +13,10 @@ enum GesDocumentHighlighting {
 
     static func highlight(_ text: String, _ spans: inout GesSpanBuilder) -> [GesSpanBuilder.Diagnostic] {
         let bytes = spans.bytes
-        let store = GesDocumentReader.readStore(text)
+        let store = GesDocumentReader.readStore(text, blocks: true)
         let isStore = store.isStore
+        let document = isStore ? nil : documentSyntax(text)
+        let heads = Set(document?.blockHeads ?? store.blockHeads)
         var contexts: [Context] = []
         // Whether a module name follows, until its `{`.
         var inModuleName = false
@@ -80,10 +82,14 @@ enum GesDocumentHighlighting {
                 kind = .symbol
                 contexts.append(c == 91 ? .container : opening ?? .container)
                 first = true
-            } else if c == 93 || c == 41 {
+            } else if c == 93 || c == 41 || c == 125 {
                 position += 1
                 kind = .symbol
                 if !contexts.isEmpty { contexts.removeLast() }
+            } else if c == 123 {
+                position += 1
+                kind = .symbol
+                contexts.append(.container)
             } else if c == 44 || c == 58 {
                 position += 1
                 kind = .symbol
@@ -97,7 +103,9 @@ enum GesDocumentHighlighting {
                 position = nameEnd(bytes, position)
                 let word = String(decoding: bytes[start..<position], as: UTF8.self)
                 let context = contexts.last ?? .container
-                if ((context == .messageForm || context == .handlerForm) && firstInContext || context == .handlerSetForm) && (65...90).contains(c) {
+                if heads.contains(start) {
+                    kind = .tag
+                } else if ((context == .messageForm || context == .handlerForm) && firstInContext || context == .handlerSetForm) && (65...90).contains(c) {
                     kind = .message
                     pending = context == .messageForm ? .message : .handler
                 } else if followedByColon(bytes, position) || context == .handler {
@@ -119,16 +127,16 @@ enum GesDocumentHighlighting {
             spans.add(start, position, kind)
         }
 
-        // A document that names its schema may hold bare names, which only the schema check judges.
-        guard let diagnostic = isStore ? store.diagnostic : documentDiagnostic(text) else { return [] }
+        guard let diagnostic = document.map({ $0.diagnostic }) ?? store.diagnostic else { return [] }
         return [GesSpanBuilder.Diagnostic(code: diagnostic.code, message: GesDocumentDiagnostic.explain(diagnostic.code, limitName: diagnostic.limitName, limitValue: diagnostic.limitValue), start: diagnostic.start, end: diagnostic.end)]
     }
 
-    // The first error of a document that is no store file, read with bare names when it names a schema.
-    private static func documentDiagnostic(_ text: String) -> GesDocumentDiagnostic? {
+    // A document that is no store file, read with bare names and blocks when it names a schema: like a store file, it may
+    // hold bare names and blocks, which only the schema check judges.
+    private static func documentSyntax(_ text: String) -> GesDocumentSyntax {
         let plain = GesDocumentReader.read(text, references: true)
-        if plain.schema == .none { return plain.diagnostic }
-        return GesDocumentReader.read(text, references: true, names: true).diagnostic
+        if plain.schema == .none { return plain }
+        return GesDocumentReader.read(text, references: true, names: true, blocks: true)
     }
 
     // A token of a store file outside every bracket that the store grammar owns: braces, `import` and `module`
@@ -189,7 +197,7 @@ enum GesDocumentHighlighting {
     private static func handleSpans(_ bytes: [UInt8], _ start: Int, _ spans: inout GesSpanBuilder) -> Int {
         let typeEnd = nameEnd(bytes, start + 1)
         spans.add(start, typeEnd, .type)
-        guard let end = GesHandleLiteral.read(bytes, start, allowPin: true)?.end else { return typeEnd }
+        guard let end = GesHandleLiteral.read(bytes, start, allowPin: true, braces: true)?.end else { return typeEnd }
         var position = typeEnd
         var isPart = false
         while position < end {
@@ -253,11 +261,12 @@ enum GesDocumentHighlighting {
         return c != 46 && bytes[(position + 1)...].starts(with: "Infinity".utf8)
     }
 
-    // An unquoted value token, such as `21.4kN` or `90%`, ends at whitespace, a separator, a bracket or a comment.
+    // An unquoted value token, such as `21.4kN` or `90%`, ends at whitespace, a separator, a bracket, a closing brace or a
+    // comment.
     private static func valueEnd(_ bytes: [UInt8], _ start: Int) -> Int {
         let end = GesNumberLiteral.tokenEnd(bytes, from: start, brackets: true)
         var position = start
-        while position < end && !isComment(bytes, position) { position += 1 }
+        while position < end && !isComment(bytes, position) && bytes[position] != 125 { position += 1 }
         return position
     }
 

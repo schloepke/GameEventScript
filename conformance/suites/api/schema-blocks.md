@@ -586,3 +586,244 @@ schemaApi: {"sources": ["schema :A as { k: :Tag(#row) block word }\nschema :B as
 gesBlock: expect
 schema: {"description": {"name": "S", "kind": "Schema", "fields": [{"name": "n", "alternatives": [{"kind": "List", "max": 4, "element": [{"kind": "Reference", "schema": "A"}, {"kind": "Reference", "schema": "B"}, {"kind": "Reference", "schema": "C"}, {"kind": "Text", "max": 4}]}]}]}}
 ```
+
+---
+
+## Test: a block with a body reports the error reading reported before blocks
+
+Until a schema check gives blocks their records, a block reports the error reading reported for its text before blocks were read: `document.unexpectedToken` at the token after the head word.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-body
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: column {\n  text 'a'\n}\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 14}}}
+```
+
+---
+
+## Test: a block with a label reports the token after its head
+
+A labelled value after the head word is that token.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-label
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: row gap: 2\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 11}}}
+```
+
+---
+
+## Test: a block with a positional value reports the token after its head
+
+A positional value after the head word is that token.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-positional
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: text 'a'\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 12}}}
+```
+
+---
+
+## Test: the first block's error comes before a later reading error
+
+A later reading error, here an unclosed List, does not replace the first block's error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-first
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: row {\n}\nother: [1,\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 11}}}
+```
+
+---
+
+## Test: a head word that a brace follows directly keeps its plain error
+
+`row{}` is no bare name, so its error stays the one plain reading reports.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-adjacent-brace
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: row{}\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.unquotedText", "line": 2, "column": 7}}}
+```
+
+---
+
+## Test: a malformed block reports the token after its head
+
+The error inside the block, at `extra`, is not reported before blocks are checked.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-malformed
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: row gap: 2 extra\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 11}}}
+```
+
+---
+
+## Test: a block in a List reports the token after its head
+
+A block may stand as a List item.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-list
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: [kind: #row, children: [text 'a']]\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 36}}}
+```
+
+---
+
+## Test: a lone word stays a bare name
+
+A lone word is a bare name; where no field takes names it keeps its pending error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-leaf
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: spacer\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.unquotedText", "line": 2, "column": 7}}}
+```
+
+---
+
+## Test: the record spelling of a block form passes
+
+A schema with a block form still reads its records written as Maps.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-records
+schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"], "document": ":Schema(:View)\nroot: [kind: #column, children: [[kind: #text, path: 'a'], [kind: #spacer]]]\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"ok": true}}
+```
+
+---
+
+## Test: blocks in a store report the error reading reported before blocks
+
+A block inside an entry's Map reports `document.unexpectedToken` at the token after its head word; an entry's value is a
+Map literal, so a block there keeps the error at the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-reading-store
+schemaApi:
+  sources: ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 optional\n}\nschema :View as { root: :UI_Node }\nhandle @V of :View with id :Text max 16\n"]
+  store:
+    files:
+      - root: "a"
+        path: "nested.gesd"
+        text: ":Store(@V)\nmain: [root: row { text 'a' }]\n"
+      - root: "b"
+        path: "entry.gesd"
+        text: ":Store(@V)\nmain: row {\n}\n"
+    stores:
+      - type: "V"
+        roots:
+          - name: "a"
+            path: "nested.gesd"
+          - name: "b"
+            path: "entry.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.unexpectedToken"
+        location:
+          root: "a"
+          path: "nested.gesd"
+          line: 2
+          column: 18
+      - code: "document.unexpectedToken"
+        location:
+          root: "b"
+          path: "entry.gesd"
+          line: 2
+          column: 7
+```

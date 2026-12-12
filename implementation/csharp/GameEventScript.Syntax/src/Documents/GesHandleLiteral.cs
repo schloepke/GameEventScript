@@ -89,8 +89,9 @@ internal static class GesHandleLiteral
     internal static int Scan(string text, int start, out Parts parts) => Scan(text, start, false, out parts, out _);
 
     // Reads a handle like Scan; with `allowPin`, a `~` that no version follows pins the handle of a store
-    // (specs/Documents.md#references) and `pin` is its offset, otherwise -1.
-    internal static int Scan(string text, int start, bool allowPin, out Parts parts, out int pin)
+    // (specs/Documents.md#references) and `pin` is its offset, otherwise -1. With `braces`, inside a block body, `}` also
+    // delimits a pin.
+    internal static int Scan(string text, int start, bool allowPin, out Parts parts, out int pin, bool braces = false)
     {
         parts = default;
         pin = -1;
@@ -107,7 +108,7 @@ internal static class GesHandleLiteral
         if (position < text.Length && text[position] == '~')
         {
             position++;
-            if (allowPin && (position == text.Length || IsDelimiter(text, position))) pin = position - 1;
+            if (allowPin && (position == text.Length || IsDelimiter(text, position, braces))) pin = position - 1;
             else if (!ReadVersion(text, ref position, out version, out revision, out versionText)) return -1;
         }
 
@@ -178,13 +179,14 @@ internal static class GesHandleLiteral
     // keys; `versioned` is whether a version or a ref follows the id.
     internal static int Read(string text, int start, out string identity, out bool versioned) => Read(text, start, false, out identity, out versioned, out _);
 
-    // Reads like Read; with `allowPin`, a store handle may end with a pinning `~` at offset `pin`, otherwise -1.
-    internal static int Read(string text, int start, bool allowPin, out string identity, out bool versioned, out int pin)
+    // Reads like Read; with `allowPin`, a store handle may end with a pinning `~` at offset `pin`, otherwise -1. With
+    // `braces`, inside a block body, `}` also ends the handle.
+    internal static int Read(string text, int start, bool allowPin, out string identity, out bool versioned, out int pin, bool braces = false)
     {
         identity = "";
         versioned = false;
-        var end = Scan(text, start, allowPin, out var parts, out pin);
-        if (end < 0 || (end < text.Length && !IsDelimiter(text, end))) return -1;
+        var end = Scan(text, start, allowPin, out var parts, out pin, braces);
+        if (end < 0 || (end < text.Length && !IsDelimiter(text, end, braces))) return -1;
         var builder = new StringBuilder(parts.TypeName).Append(':');
         AppendIdentity(parts.Id, builder);
         if (parts.HasPart)
@@ -220,8 +222,8 @@ internal static class GesHandleLiteral
     }
 
     // A document delimiter ends a handle: whitespace, a separator, a closing bracket, a key colon or a comment.
-    internal static bool IsDelimiter(string text, int position)
-        => text[position] is ' ' or '\t' or '\r' or '\n' or ',' or ']' or ')' or ':' || IsComment(text, position);
+    internal static bool IsDelimiter(string text, int position, bool braces = false)
+        => text[position] is ' ' or '\t' or '\r' or '\n' or ',' or ']' or ')' or ':' || braces && text[position] == '}' || IsComment(text, position);
 
     internal static bool IsComment(string text, int position) => text[position] == '/' && position + 1 < text.Length && text[position + 1] == '/';
 

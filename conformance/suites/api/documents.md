@@ -4408,3 +4408,59 @@ document:
     line: 2
     column: 1
 ```
+
+---
+
+## Test: plain reading reads no blocks
+
+This case checks the following contract: A document read without a schema reads no [blocks](../../../specs/Documents.md#blocks): `column {` stays `document.unquotedText` at the head word. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "block-plain"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "root: column {\n  text 'a'\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "unquotedText"
+    line: 1
+    column: 7
+```
+
+---
+
+## Test: plain reading reads no blocks under a header
+
+This case checks the following contract: A schema header does not make plain reading read blocks; only a schema check reads them. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "block-plain-header"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: ":Schema(:View)\nroot: row gap: 2\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "unquotedText"
+    line: 2
+    column: 7
+```

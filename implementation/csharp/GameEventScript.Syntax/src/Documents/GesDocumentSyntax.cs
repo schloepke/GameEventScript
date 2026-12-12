@@ -34,7 +34,11 @@ internal enum GesDocumentNodeKind : byte
     Reference,
     // A bare name that only a field type gives a value, such as `fault.text` or `SetLevel(level)`, read against a schema
     // (specs/Documents.md#type-directed-names); its pending error is the one plain reading reports.
-    Name
+    Name,
+    // A block `head positional, label: value { body }` read against a schema (specs/Documents.md#blocks): the head word
+    // in Name, the labelled values in Labels, Children and KeyOffsets, the optional Positional value and Body List, the
+    // offset of the body's `{` in Offset (-1 without a body), and the error reading reported for it before blocks.
+    Block
 }
 
 // How a bare name is written.
@@ -103,6 +107,11 @@ internal sealed class GesDocumentNode
 
     internal GesDocumentDiagnostic? Pending { get; private init; }
 
+    // A block's positional value and body List, or null.
+    internal GesDocumentNode? Positional { get; private init; }
+
+    internal GesDocumentNode? Body { get; private init; }
+
     // The explicit value a schema check gives a bare name: a Text, type value, handler or handler set node.
     internal GesDocumentNode? Resolved { get; set; }
 
@@ -118,6 +127,9 @@ internal sealed class GesDocumentNode
 
     internal static GesDocumentNode BareName(GesDocumentNameForm form, string name, string[] labels, GesDocumentDiagnostic pending)
         => new(GesDocumentNodeKind.Name) { NameForm = form, Name = name, Labels = labels, Pending = pending };
+
+    internal static GesDocumentNode Block(string head, GesDocumentNode? positional, string[] labels, GesDocumentNode[] values, int[] labelOffsets, GesDocumentNode? body, int open, GesDocumentDiagnostic pending)
+        => new(GesDocumentNodeKind.Block) { Name = head, Positional = positional, Labels = labels, Children = values, KeyOffsets = labelOffsets, Body = body, Offset = open, Pending = pending };
 
     internal static GesDocumentNode Text(string value) => new(GesDocumentNodeKind.Text) { Name = value };
 
@@ -165,6 +177,8 @@ internal sealed class GesDocumentNode
         Pinned = Pinned,
         NameForm = NameForm,
         Pending = Pending,
+        Positional = Positional,
+        Body = Body,
         Resolved = Resolved
     };
 
@@ -263,6 +277,9 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
 
     // Whether a value is a bare name, which only a schema check gives a value.
     internal bool HasNames { get; init; }
+
+    // The offsets of the head words of the blocks read before any error, in text order.
+    internal int[] BlockHeads { get; init; } = [];
 
     /// <summary>The 1-based line and column of a UTF-16 offset, in Unicode scalars; CRLF is one line break and a
     /// leading byte order mark is not counted.</summary>
@@ -370,4 +387,7 @@ internal sealed class GesStoreSyntax(string text, bool isStore, string[] typeNam
     internal GesStoreItem[] Items { get; } = items;
 
     internal GesDocumentDiagnostic? Diagnostic { get; } = diagnostic;
+
+    // The offsets of the head words of the blocks read before any error, in text order.
+    internal int[] BlockHeads { get; init; } = [];
 }

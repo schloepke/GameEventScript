@@ -14,6 +14,10 @@
 	<array>
 		<string>gesd</string>
 	</array>
+	<key>foldingStartMarker</key>
+	<string>[\[({][ \t]*(?://.*)?$</string>
+	<key>foldingStopMarker</key>
+	<string>^[ \t]*[\])}]</string>
 	<key>patterns</key>
 	<array>
 		<dict>
@@ -23,6 +27,10 @@
 		<dict>
 			<key>include</key>
 			<string>#strings</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#blocks</string>
 		</dict>
 		<dict>
 			<key>include</key>
@@ -39,6 +47,10 @@
 		<dict>
 			<key>include</key>
 			<string>#forms</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#heads</string>
 		</dict>
 		<dict>
 			<key>include</key>
@@ -249,7 +261,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>[+-]?(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?(?:%|[^\s,\[\]()/]*(?:/[^\s,\[\]()/]+)*)?</string>
+					<string>[+-]?(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?(?:%|[^\s,\[\]()/{}]*(?:/[^\s,\[\]()/{}]+)*)?</string>
 					<key>name</key>
 					<string>constant.numeric.gameeventscript.document</string>
 				</dict>
@@ -404,6 +416,119 @@
 							<string>punctuation.separator.handle.gameeventscript.document</string>
 						</dict>
 					</dict>
+				</dict>
+			</array>
+		</dict>
+		<key>heads</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>comment</key>
+					<string>A block head word at a value start: after a colon, brace, bracket or comma, followed by a brace or by a space and a value.</string>
+					<key>match</key>
+					<string>(?&lt;=[:{,\[])[ \t]*(?!(?:true|false|nothing)\b)([a-z][A-Za-z0-9]*)\b(?=[ \t]*\{|[ \t]+['"@:\[#+\-._A-Za-z0-9])</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>entity.name.tag.block.gameeventscript.document</string>
+						</dict>
+					</dict>
+				</dict>
+			</array>
+		</dict>
+		<key>blocks</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>comment</key>
+					<string>Braces of a block body or of a store section or module; inside them a head word may also start a line.</string>
+					<key>begin</key>
+					<string>\{</string>
+					<key>end</key>
+					<string>\}</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.section.block.gameeventscript.document</string>
+						</dict>
+					</dict>
+					<key>endCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.section.block.gameeventscript.document</string>
+						</dict>
+					</dict>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#comments</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#strings</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#blocks</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#store</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>^[ \t]*(?!(?:true|false|nothing|import|module)\b)([a-z][A-Za-z0-9]*)\b(?=[ \t]*\{|[ \t]+['"@:\[#+\-._A-Za-z0-9])</string>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>entity.name.tag.block.gameeventscript.document</string>
+								</dict>
+							</dict>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#handles</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#references</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#forms</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#heads</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#keys</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#constants</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#numbers</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#punctuation</string>
+						</dict>
+					</array>
 				</dict>
 			</array>
 		</dict>

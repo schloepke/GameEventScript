@@ -38,6 +38,34 @@
     /// (specs/Documents.md#type-directed-names): how it is written, its name or canonical type reference text, the labels
     /// of a signature, the error plain reading reports for it, and the UTF-8 offset where it starts, which identifies it.
     case name(form: GesDocumentNameForm, name: String, labels: [String], pending: GesDocumentDiagnostic, offset: Int)
+    /// A block `head positional, label: value { body }` read against a schema (specs/Documents.md#blocks).
+    case block(Block)
+
+    /// A block of a document read against a schema: a neutral spelling of a record that only a schema check gives a value
+    /// (specs/Documents.md#blocks).
+    @_spi(Syntax) public struct Block: Sendable, Hashable {
+        /// The head word, a tag name without `#`.
+        @_spi(Syntax) public let head: String
+        /// The positional value after the head, or nil.
+        @_spi(Syntax) public let positional: GesDocumentNode?
+        /// The UTF-8 offset of the positional value, or -1.
+        @_spi(Syntax) public let positionalOffset: Int
+        /// The labels of the labelled values in written order.
+        @_spi(Syntax) public let labels: [String]
+        /// The labelled values in written order.
+        @_spi(Syntax) public let values: [GesDocumentNode]
+        /// The UTF-8 offsets of the labels and of their values.
+        @_spi(Syntax) public let labelOffsets: [Int]
+        @_spi(Syntax) public let valueOffsets: [Int]
+        /// The body as a List node, or nil without braces.
+        @_spi(Syntax) public let body: GesDocumentNode?
+        /// The UTF-8 offset of the body's `{`, or -1.
+        @_spi(Syntax) public let open: Int
+        /// The error reading reported for the text before blocks were read.
+        @_spi(Syntax) public let pending: GesDocumentDiagnostic
+        /// The UTF-8 offset of the head word, which identifies the block.
+        @_spi(Syntax) public let offset: Int
+    }
 
     /// The first bare name of a value in reading order, or nil.
     @_spi(Syntax) public static func firstName(_ node: GesDocumentNode) -> GesDocumentNode? {
@@ -147,17 +175,20 @@
     @_spi(Syntax) public let diagnostic: GesDocumentDiagnostic?
     /// Whether a value is a bare name, which only a schema check gives a value.
     @_spi(Syntax) public let hasNames: Bool
+    /// The UTF-8 offsets of the head words of the blocks read before any error, in text order.
+    @_spi(Syntax) public let blockHeads: [Int]
 
     /// The 1-based line and column of a UTF-8 offset, in Unicode scalars; CRLF is one line break and a leading byte
     /// order mark is not counted.
     @_spi(Syntax) public func location(_ offset: Int) -> (line: Int, column: Int) { Self.location(bytes, offset) }
 
-    init(bytes: [UInt8], root: GesDocumentNode?, schema: GesDocumentSchemaSyntax, diagnostic: GesDocumentDiagnostic?, hasNames: Bool = false) {
+    init(bytes: [UInt8], root: GesDocumentNode?, schema: GesDocumentSchemaSyntax, diagnostic: GesDocumentDiagnostic?, hasNames: Bool = false, blockHeads: [Int] = []) {
         self.bytes = bytes
         self.root = root
         self.schema = schema
         self.diagnostic = diagnostic
         self.hasNames = hasNames
+        self.blockHeads = blockHeads
     }
 
     /// A read document of a root in a text's UTF-8 bytes, such as a store entry's value whose references became
@@ -248,4 +279,6 @@
     @_spi(Syntax) public let headerOffset: Int
     @_spi(Syntax) public let items: [GesStoreItem]
     @_spi(Syntax) public let diagnostic: GesDocumentDiagnostic?
+    /// The UTF-8 offsets of the head words of the blocks read before any error, in text order.
+    @_spi(Syntax) public var blockHeads: [Int] = []
 }

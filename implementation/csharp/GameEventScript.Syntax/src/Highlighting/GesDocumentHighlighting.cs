@@ -8,8 +8,8 @@ using Code = GameEventScript.Syntax.GesDocumentDiagnostic;
 namespace GameEventScript.Syntax;
 
 // Categorizes GES document text token by token, also after an error: keys and labels before their colon, the schema
-// header, typed forms with their message and parameter names, scalars and comments, and in a store file its header,
-// imports, module blocks and references. The diagnostic is the reader's.
+// header, typed forms with their message and parameter names, scalars and comments, block head words and braces, and in
+// a store file its header, imports, module blocks and references. The diagnostic and the block heads are the reader's.
 internal static class GesDocumentHighlighting
 {
     private enum Context : byte
@@ -27,8 +27,13 @@ internal static class GesDocumentHighlighting
 
     internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic> diagnostics)
     {
-        var store = GesDocumentReader.ReadStore(text);
+        var store = GesDocumentReader.ReadStore(text, blocks: true);
         var isStore = store.IsStore;
+        // A document that names its schema, like a store file, may hold bare names and blocks, which only the schema
+        // check judges.
+        var document = isStore ? null : GesDocumentReader.Read(text, references: true);
+        if (document is not null && document.Schema != GesDocumentSchemaSyntax.None) document = GesDocumentReader.Read(text, references: true, names: true, blocks: true);
+        var heads = new HashSet<int>(document?.BlockHeads ?? store.BlockHeads);
         var contexts = new List<Context>();
         // Whether a module name follows, until its `{`.
         var inModuleName = false;
@@ -106,11 +111,17 @@ internal static class GesDocumentHighlighting
                 contexts.Add(c == '[' ? Context.Container : opening ?? Context.Container);
                 first = true;
             }
-            else if (c is ']' or ')')
+            else if (c is ']' or ')' or '}')
             {
                 position++;
                 kind = GesSyntaxKind.Symbol;
                 if (contexts.Count > 0) contexts.RemoveAt(contexts.Count - 1);
+            }
+            else if (c == '{')
+            {
+                position++;
+                kind = GesSyntaxKind.Symbol;
+                contexts.Add(Context.Container);
             }
             else if (c is ',' or ':')
             {
@@ -132,7 +143,8 @@ internal static class GesDocumentHighlighting
                 position = NameEnd(text, position);
                 var word = text.Substring(start, position - start);
                 var context = contexts.Count > 0 ? contexts[^1] : Context.Container;
-                if ((context is Context.MessageForm or Context.HandlerForm && firstInContext || context == Context.HandlerSetForm) && GesText.IsAsciiUpper(c))
+                if (heads.Contains(start)) kind = GesSyntaxKind.Tag;
+                else if ((context is Context.MessageForm or Context.HandlerForm && firstInContext || context == Context.HandlerSetForm) && GesText.IsAsciiUpper(c))
                 {
                     kind = GesSyntaxKind.Message;
                     pending = context == Context.MessageForm ? Context.Message : Context.Handler;
@@ -151,8 +163,7 @@ internal static class GesDocumentHighlighting
             spans.Add(start, position - start, kind);
         }
 
-        // A document that names its schema may hold bare names, which only the schema check judges.
-        var diagnostic = isStore ? store.Diagnostic : GesDocumentReader.Read(text, references: true, names: GesDocumentReader.Read(text, references: true).Schema != GesDocumentSchemaSyntax.None).Diagnostic;
+        var diagnostic = document is null ? store.Diagnostic : document.Diagnostic;
         if (diagnostic is not null)
             diagnostics.Add(new GesHighlightDiagnostic(diagnostic.Code, Code.Explain(diagnostic.Code, diagnostic.LimitName, diagnostic.LimitValue), diagnostic.Start, diagnostic.End - diagnostic.Start));
     }
@@ -225,7 +236,7 @@ internal static class GesDocumentHighlighting
     {
         var typeEnd = NameEnd(text, start + 1);
         spans.Add(start, typeEnd - start, GesSyntaxKind.Type);
-        var end = GesHandleLiteral.Read(text, start, true, out _, out _, out _);
+        var end = GesHandleLiteral.Read(text, start, true, out _, out _, out _, braces: true);
         if (end < 0) return typeEnd;
         var position = typeEnd;
         var isPart = false;
@@ -294,11 +305,12 @@ internal static class GesDocumentHighlighting
             || c != '.' && string.CompareOrdinal(text, position + 1, "Infinity", 0, 8) == 0;
     }
 
-    // An unquoted value token, such as `21.4kN` or `90%`, ends at whitespace, a separator, a bracket or a comment.
+    // An unquoted value token, such as `21.4kN` or `90%`, ends at whitespace, a separator, a bracket, a closing brace or a
+    // comment.
     private static int ValueEnd(string text, int position)
     {
         var end = GesNumberLiteral.TokenEnd(text, position, brackets: true);
-        while (position < end && !IsComment(text, position)) position++;
+        while (position < end && !IsComment(text, position) && text[position] != '}') position++;
         return position;
     }
 

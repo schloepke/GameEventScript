@@ -18,6 +18,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   step. Markers break their rules with the new `schema.invalidBlock`, and two block forms of one union that share a head
   word are `schema.invalidUnion`. Like roles, markers are no part of the canonical form, so no hash, encoding or
   generated code changes. specs/Schemas.md#block-forms.
+- Documents checked against a schema and store files read *blocks*, `head positional, label: value { body }`, the
+  spelling of a record of a schema with a block form (specs/Documents.md#blocks). This step reads and highlights them:
+  in a document with a schema header and in a store file, a block is no highlighting error, its head word is a Tag and
+  braces are Symbols; the `.gesd` TextMate grammars (also Sublime Text and TextMate Classic) mark head words at a value
+  start and gain folding markers, and VS Code pairs `{ }` in documents. The schema check gives blocks their records in a
+  later step; until then a document or store file with a block reports exactly the error it reported before, so no
+  outcome of reading or checking changes.
 - Generated typed code writes what it reads. A model generated with `--documents` prints itself as a document of its
   schema: C# `unit.ToDocument(format)`, Swift `unit.document(format:)`, with the header `:Schema(:Unit)` that
   `FromDocument` (Swift `init(document:)`) requires and reads back to an equal model. A typed store generated with

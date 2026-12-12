@@ -113,6 +113,15 @@ extension ViewsModel {
                 throw document.error(for: error)
             }
         }
+
+        /// Prints the record as GES document text with the header `:Schema(:UI_Binding)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocuments4f315fed5fcced65.set.get(), format: format)
+        }
     }
 
     /// The model of the schema `:UI_Node`: a plain value that is never encoded.
@@ -275,6 +284,15 @@ extension ViewsModel {
             } catch {
                 throw document.error(for: error)
             }
+        }
+
+        /// Prints the record as GES document text with the header `:Schema(:UI_View)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocuments4f315fed5fcced65.set.get(), format: format)
         }
     }
 
@@ -879,7 +897,7 @@ extension ViewsModel {
         }
     }
 
-    /// The schema sources of this file, which reading documents checks them against.
+    /// The schema sources of this file, against which documents are read and printed.
     enum __GesModelDocuments4f315fed5fcced65 {
         static let set = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [

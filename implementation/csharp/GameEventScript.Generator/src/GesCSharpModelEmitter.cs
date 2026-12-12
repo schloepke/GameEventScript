@@ -54,8 +54,11 @@ internal static partial class GesCSharpModelEmitter
         if (options.Bindings || valued) GesModelPlanner.CheckDecoders(layout);
         var document = new GesCodeDocument { Header = header, Prologue = prologue.ToString(), Space = space };
         var computed = GesModelPlanner.Computed(layout, GesComputedEmitter.Helper(options.Namespace, suffix), swift: false);
-        // The callee that reads a document: the schema set's, or that of the helper holding the sources of this file.
-        var documents = !options.Documents ? null : schemaSet is not null ? schemaSet.Qualified + ".ReadDocument" : "__GesModelDocuments" + suffix + ".Read";
+        // The callee that reads a document and the schema set that prints one: the schema set's, or those of the helper holding
+        // the sources of this file.
+        (string Read, string Set)? documents = !options.Documents ? null
+            : schemaSet is not null ? (schemaSet.Qualified + ".ReadDocument", schemaSet.Qualified + ".Set")
+            : ("__GesModelDocuments" + suffix + ".Read", "__GesModelDocuments" + suffix + ".Set");
         var documentType = options.Documents ? GesModelPlanner.DocumentType(layout, space) : "";
         // The document type holds a class per root with a property Value beside its static FromDocument, which a C# class of
         // either name cannot hold.
@@ -97,8 +100,8 @@ internal static partial class GesCSharpModelEmitter
         if (messages) document.Units.Add(new GesCodeUnit("", code => SchemasHolder(code, layout, schemas, schemaSet)));
         if (documents is not null && plain.Roots.Count > 0)
         {
-            document.Units.Add(new GesCodeUnit("", code => DocumentType(code, plain, documentType, documents, access, qualifier)));
-            if (schemaSet is null) document.Units.Add(new GesCodeUnit("", code => DocumentsHolder(code, layout, "__GesModelDocuments" + suffix, stores.Count > 0)));
+            document.Units.Add(new GesCodeUnit("", code => DocumentType(code, plain, documentType, documents.Value.Read, access, qualifier)));
+            if (schemaSet is null) document.Units.Add(new GesCodeUnit("", code => DocumentsHolder(code, layout, "__GesModelDocuments" + suffix)));
         }
 
         if (schemaSet?.Declared is { } setName)
@@ -178,26 +181,16 @@ internal static partial class GesCSharpModelEmitter
 
     // The schema sources of this file, parsed when a document is first read.
     // With stores it also offers the parsed set, which they look their handle types up in.
-    private static void DocumentsHolder(GesSchemaPlanner.Code code, GesModelLayout layout, string holder, bool stores)
+    private static void DocumentsHolder(GesSchemaPlanner.Code code, GesModelLayout layout, string holder)
     {
-        code.Line("/// <summary>The schema sources of this file, which reading documents checks them against.</summary>");
+        code.Line("/// <summary>The schema sources of this file, against which documents are read and printed.</summary>");
         code.Line($"internal static class {holder}");
         code.Open("{");
         code.Line("private static GesSchemaSet? __set;");
         code.Blank();
-        if (stores)
-        {
-            code.Line("internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);");
-            code.Blank();
-            code.Line("internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(");
-        }
-        else
-        {
-            code.Line("internal static GesSchemaDocument Read(string text, params string[] roots)");
-            code.Open("{");
-            code.Line("var set = __set ??= GesSchemaSet.Parse(");
-        }
-
+        code.Line("internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);");
+        code.Blank();
+        code.Line("internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(");
         code.Indent();
         for (var index = 0; index < layout.Sources.Count; index++)
         {
@@ -209,12 +202,6 @@ internal static partial class GesCSharpModelEmitter
         }
 
         code.Dedent();
-        if (!stores)
-        {
-            code.Line("return GesSchemaDocument.Read(set, text, roots);");
-            code.Close();
-        }
-
         code.Close();
     }
 
@@ -253,7 +240,7 @@ internal static partial class GesCSharpModelEmitter
         bool bindings,
         string? values,
         GesComputedEmitter computed,
-        string? documents,
+        (string Read, string Set)? documents,
         string? messageValues = null,
         string? schemas = null)
     {
@@ -272,7 +259,8 @@ internal static partial class GesCSharpModelEmitter
             foreach (var reserved in new[] { "ToExternalValue", "FromExternalValue" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null)
             foreach (var reserved in new[] { "ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName" }) names.Add((reserved, "the generated member " + reserved));
-        if (documents is not null) names.Add(("FromDocument", "the generated member FromDocument"));
+        if (documents is not null)
+            foreach (var reserved in new[] { "FromDocument", "ToDocument" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null && type.Conversions.Count > 0) names.Add(("From", "the generated member From"));
         if (messageValues is not null)
             foreach (var reserved in MessageMembers) names.Add((reserved, "the generated member " + reserved));
@@ -420,7 +408,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line("/// the schema, with the <c>document.*</c> or <c>wire.*</c> code, the line, the column and the field path.</exception>");
             code.Line($"public static {type.Name} FromDocument(string text)");
             code.Open("{");
-            code.Line($"var document = {documents}(text, {GesSchemaPlanner.Literal(type.Declared, false)});");
+            code.Line($"var document = {documents.Value.Read}(text, {GesSchemaPlanner.Literal(type.Declared, false)});");
             code.Line("try");
             code.Open("{");
             code.Line("return FromGesValue(document.Value);");
@@ -430,6 +418,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line("throw document.Locate(error);");
             code.Close();
             code.Close();
+            ToDocument(code, type, documents.Value.Set);
         }
 
         if (messageValues is not null) MessageConversions(code, type, messageValues, schemas!);
@@ -456,7 +445,7 @@ internal static partial class GesCSharpModelEmitter
         bool bindings,
         string? values,
         GesComputedEmitter computed,
-        string? documents,
+        (string Read, string Set)? documents,
         Action<GesSchemaPlanner.Code>? members = null)
     {
         var fields = GesModelPlanner.Fields(type);
@@ -472,7 +461,8 @@ internal static partial class GesCSharpModelEmitter
             foreach (var reserved in new[] { "ToExternalValue", "FromExternalValue" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null)
             foreach (var reserved in new[] { "ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName" }) names.Add((reserved, "the generated member " + reserved));
-        if (documents is not null) names.Add(("FromDocument", "the generated member FromDocument"));
+        if (documents is not null)
+            foreach (var reserved in new[] { "FromDocument", "ToDocument" }) names.Add((reserved, "the generated member " + reserved));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
         if ((bindings || values is not null) && fields.Exists(field => field.Field.Default is { Kind: GesSchemaDefaultKind.Record }) && GesModelPlanner.TopLevel(layout, swift: false).Contains(type.Name + "Defaults"))
@@ -656,7 +646,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line("/// <exception cref=\"GesDocumentException\">The text is no document, names another schema or breaks the schema.</exception>");
             code.Line($"public static {type.Name} FromDocument(string text)");
             code.Open("{");
-            code.Line($"var document = {documents}(text, {GesSchemaPlanner.Literal(type.Declared, false)});");
+            code.Line($"var document = {documents.Value.Read}(text, {GesSchemaPlanner.Literal(type.Declared, false)});");
             code.Line("try");
             code.Open("{");
             code.Line("return FromGesValue(document.Value);");
@@ -666,6 +656,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line("throw document.Locate(error);");
             code.Close();
             code.Close();
+            ToDocument(code, type, documents.Value.Set);
         }
 
         members?.Invoke(code);
@@ -1631,6 +1622,17 @@ internal static partial class GesCSharpModelEmitter
     }
 
     // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).
+    // Prints a model root as the document that its FromDocument reads back (specs/Schemas.md#model-documents).
+    private static void ToDocument(GesSchemaPlanner.Code code, GesModelType type, string set)
+    {
+        code.Blank();
+        code.Line($"/// <summary>Prints the record as GES document text with the header <c>:Schema(:{type.Declared})</c>, which <see cref=\"FromDocument\"/> reads back to an");
+        code.Line("/// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>");
+        code.Line("/// <param name=\"format\">The layout options; the defaults when null.</param>");
+        code.Line("/// <returns>LF-terminated document text with the schema header first.</returns>");
+        code.Line($"public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print({set}, ToStoredValue(), format);");
+    }
+
     private static void StoredValue(GesSchemaPlanner.Code code, string values)
     {
         code.Line("/// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:");

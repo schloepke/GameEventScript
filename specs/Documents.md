@@ -396,7 +396,9 @@ Printed text must satisfy these rules so that every implementation can read it:
   name reads back as that value: a type, a handler, a Text or Tag with an anchor, and a handler set that a message set
   of the schema set declares in the same order, the first such set in code-point order of the names. A nested record
   whose field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule;
-  every other value keeps its explicit form.
+  every other value keeps its explicit form. *Since: Unreleased —* A Box, Poly or Disc of the geometry library is written
+  as a document writes it, the Map `[lower: ..., upper: ...]` of its corners, the List of its points and the Map
+  `[center: ..., radius: ...]`, each Point in the unit of the value.
 - Printing options: indentation (default 2 spaces, at most 100), maximum line
   width (default 100 Unicode scalars) and prefixed units (default on). Disabling
   prefixed units prints every Quantity with its base symbol.

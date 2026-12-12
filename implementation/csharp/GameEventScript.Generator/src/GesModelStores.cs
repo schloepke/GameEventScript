@@ -16,6 +16,9 @@ internal sealed class GesModelStore
     internal GesModelHandle Handle = null!;
     internal List<string> Dependencies = [];
 
+    // Whether the state is a packed model, a value type that is never null.
+    internal bool Packed;
+
     // The projections of the state that the generation declares, by name, each with the name its schema set looks it up by.
     internal List<(string Name, string Lookup)> Projections = [];
 }
@@ -47,7 +50,7 @@ internal static partial class GesModelPlanner
             foreach (var dependency in reached)
                 if (GesSchemaPlanner.Camel(dependency) is "roots" or "files" or "source" or "resolver" or "dependencies")
                     throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The store type '{name}' takes the store of @{dependency} as the parameter '{GesSchemaPlanner.Camel(dependency)}', which its reading already names.");
-            stores.Add(new GesModelStore { Name = name, Handle = handle, Dependencies = [.. reached], Projections = handle.Projections.ConvertAll(projection => (projection, layout.Type(projection).Lookup)) });
+            stores.Add(new GesModelStore { Name = name, Handle = handle, Dependencies = [.. reached], Projections = handle.Projections.ConvertAll(projection => (projection, layout.Type(projection).Lookup)), Packed = layout.Type(handle.State).Packed is not null });
         }
 
         return stores;

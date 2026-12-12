@@ -168,6 +168,12 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             }
         }
 
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:Program)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocumentsde0f9d8828ecec6c.Set, ToStoredValue(), format);
+
         /// <summary>The alternatives, one sealed subclass each, in declared order.</summary>
         public abstract class PickAlternative : IEquatable<PickAlternative>
         {
@@ -363,6 +369,12 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:Scene)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocumentsde0f9d8828ecec6c.Set, ToStoredValue(), format);
     }
 
     /// <summary>
@@ -803,40 +815,38 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         }
     }
 
-    /// <summary>The schema sources of this file, which reading documents checks them against.</summary>
+    /// <summary>The schema sources of this file, against which documents are read and printed.</summary>
     internal static class __GesModelDocumentsde0f9d8828ecec6c
     {
         private static GesSchemaSet? __set;
 
-        internal static GesSchemaDocument Read(string text, params string[] roots)
-        {
-            var set = __set ??= GesSchemaSet.Parse(
-                new GesSchemaSource("freedata.gess", string.Join("\n", new[]
-                {
-                    "// Copyright 2026 Stephan Schl\u00F6pke",
-                    "// SPDX-License-Identifier: Apache-2.0",
-                    "// The fixture of the checked-in free-data code: Maps and Lists without an element type in models, with the empty default,",
-                    "// optional, as list elements and as a union alternative.",
-                    "model(freedata) schema :Program as {",
-                    "  script: :Text max 64",
-                    "  extra: :Map optional",
-                    "  layers: :List(:Map) max 4",
-                    "  pick: :Map | :Text",
-                    "  data: :Map default [:]",
-                    "  args: :List default []",
-                    "  steps: :List(:Number integer) default []",
-                    "}",
-                    "",
-                    "// A record that holds the free data of others.",
-                    "model(freedata) schema :Scene as {",
-                    "  name: :Text",
-                    "  notes: :List optional",
-                    "  programs: :List(:Program) default []",
-                    "}",
-                    "",
-                })));
-            return GesSchemaDocument.Read(set, text, roots);
-        }
+        internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);
+
+        internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+            new GesSchemaSource("freedata.gess", string.Join("\n", new[]
+            {
+                "// Copyright 2026 Stephan Schl\u00F6pke",
+                "// SPDX-License-Identifier: Apache-2.0",
+                "// The fixture of the checked-in free-data code: Maps and Lists without an element type in models, with the empty default,",
+                "// optional, as list elements and as a union alternative.",
+                "model(freedata) schema :Program as {",
+                "  script: :Text max 64",
+                "  extra: :Map optional",
+                "  layers: :List(:Map) max 4",
+                "  pick: :Map | :Text",
+                "  data: :Map default [:]",
+                "  args: :List default []",
+                "  steps: :List(:Number integer) default []",
+                "}",
+                "",
+                "// A record that holds the free data of others.",
+                "model(freedata) schema :Scene as {",
+                "  name: :Text",
+                "  notes: :List optional",
+                "  programs: :List(:Program) default []",
+                "}",
+                "",
+            })));
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

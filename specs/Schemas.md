@@ -3293,9 +3293,9 @@ it reaches, which every model set of the generation shares. Neither reads nor wr
 
 > **Since: 0.5.0**
 
-`--documents` (option `Documents`) lets generated models read GES document text, so a host that loads data files repeats
-no parsing, header check, schema check or error mapping. It includes `--values`, concerns only model code and does no file
-I/O: text goes in, a model comes out.
+`--documents` (option `Documents`) lets generated models read and write GES document text, so a host that loads and saves
+data files repeats no parsing, header check, schema check, error mapping or printing. It includes `--values`, concerns only
+model code and does no file I/O: text goes in and a model comes out, or a model goes in and text comes out.
 
 - **Per model root:** Swift `init(document text: String) throws(GesDocumentError)`, C# `static T FromDocument(string text)`.
   It requires the header `:Schema(:Name)` of the root; a missing or other header is `document.schemaMismatch` at line 1,
@@ -3303,6 +3303,14 @@ I/O: text goes in, a model comes out.
   [document checking](#document-checking) does, and converts its entries as `init(gesValue:)` does, so fields it leaves out take
   their [defaults](#defaults). A Box written as the Map of its corners, a Poly as the List of its points and a Disc as the
   Map of its centre and radius become the geometry library's values first.
+- *Since: Unreleased —* **Writing, per model root:** Swift `func document(format: GesDocumentFormat = .init()) throws -> String`,
+  C# `string ToDocument(GesDocumentFormat? format = null)`, the counterpart of reading: the header `:Schema(:Name)` that
+  reading requires, then the model's stored fields as `toStoredValue()` (C# `ToStoredValue`) gives them, in declared order
+  and in the [recommended layout](Documents.md#recommended-layout) of a checked document: nested records as Maps, values
+  that the schema reads by name bare, a Box as the Map of its corners, a Poly as the List of its points and a Disc as the
+  Map of its centre and radius. Reading the text gives an equal model. The Runtime's `GesSchemaDocument.Print` (Swift
+  `GesSchemaDocument.text(_:schemas:format:)`) does the printing; Swift throws `GesSchemaError` only when the embedded
+  schema sources no longer parse. A field named `document` (Swift) or `ToDocument` (C#) is `generate.nameCollision`.
 - **Per generation:** one type `Document` inside the namespace, which already qualifies it (Swift `Units.Document`, C#
   `Game.Units.Document`), and `ModelDocument` without a namespace, where `Document` would collide too easily: a Swift enum with one case per model root, holding its model, and a C# abstract class with one sealed subclass per
   root, named after it and holding `Value`. Its `init(document:)` (C# `FromDocument`) accepts the header of any root and
@@ -3336,6 +3344,8 @@ units.index                         // [UnitHandle], sorted by id
 units.index(UnitDisplay.self)       // [UnitHandle] with the versions of :UnitDisplay, sorted by id
 units.module("ruin", UnitDisplay.self)
 builder.withHandleResolver(units, for: units.store.type)
+let saved = try UnitStore(entries: [(handle: UnitHandle(uncheckedId: "ruin.radarTower"), state: tower)])
+let text = try GesStore.text([hulls.store, saved.store])   // one document of both types
 ```
 
 | Member | Swift | C# |
@@ -3344,6 +3354,8 @@ builder.withHandleResolver(units, for: units.store.type)
 | resolution | `resolve`, `resolveRef`, `resolveMany` and `handles(root:)` answer through the untyped store | `Resolve`, `ResolveRef`, `ResolveMany` and `Handles` answer through the untyped store |
 | read from files | `static func read(roots: [GesStoreRoot], files: some GesStoreFiles, hull: HullStore? = nil) throws -> UnitStore` | `static UnitStore Read(IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, HullStore? hull = null)` |
 | read from handles | `static func read(roots: [GesStoreSourceRoot], source: some GesStoreSource, hull: HullStore? = nil) throws -> UnitStore` | `static UnitStore Read(IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, HullStore? hull = null)` |
+| create from entries | `convenience init(entries: [(handle: UnitHandle, state: Unit)]) throws` | `static UnitStore Create(IEnumerable<(UnitHandle Handle, Unit State)> entries)` |
+| print | `func text(format: GesDocumentFormat = .init()) throws -> String` | `string Print(GesDocumentFormat? format = null)` |
 | untyped store | `store: GesStore` | `GesStore Store` |
 | roots read | `sources: [GesHandle]` | `IReadOnlyList<GesHandle> Sources` |
 | entries | `entries: [Entry]`, sorted by id | `IReadOnlyList<Entry> Entries` |
@@ -3373,6 +3385,19 @@ builder.withHandleResolver(units, for: units.store.type)
   no longer parse. Entries, modules and handles follow the untyped store's order.
 - **Resolving.** A generated store is the resolver of its handle type, as the untyped one is: register it with the
   host for `units.store.type`, and scripts read the states of its entries.
+- **Creating.** A store is also [created](Documents.md#creating-and-printing-stores) from typed
+  entries, each a handle and its model, as the untyped `GesStore.Create` (Swift `GesStore(_:entries:)`) creates one: the
+  store finds its handle type itself and passes each model's stored value (`toStoredValue()`), so the entries are checked,
+  completed with defaults, sorted and hashed exactly as there, and their origin has no root, path or position. It takes no
+  other stores: creating checks no pinned reference, as the untyped one does not. The created store has every member a
+  read one has, projections and resolution included. Errors are those of the untyped `Create`: C# `ArgumentNullException`
+  for null entries or a null state and `ArgumentException` for a handle with a projection, two handles of one id or a state
+  that does not fit; Swift `GesApiError.invalidArgument`, and `GesSchemaError` when the embedded schema sources no longer
+  parse.
+- **Printing.** `text(format:)` (C# `Print(format)`) prints the store through its untyped store, so a
+  read and a created store of the same entries print the same [store document](Documents.md#creating-and-printing-stores),
+  which reading gives back as the same entries. Several typed stores print as one document through their untyped stores:
+  `GesStore.text([hulls.store, units.store])` (C# `GesStore.Print([hulls.Store, units.Store])`).
 - The handle type of the store is the model's `<Name>Handle`, which the [reach rule](#model-types) provides. Split
   output places `<Name>Store` like `<Name>Handle`: `--split schema` gives it a file of its own named after it, and
   `--split file` puts it into the file of the source that declares the handle type. The manifest adds `stores: true`.

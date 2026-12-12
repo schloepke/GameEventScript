@@ -11,6 +11,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Generated typed code writes what it reads. A model generated with `--documents` prints itself as a document of its
+  schema: C# `unit.ToDocument(format)`, Swift `unit.document(format:)`, with the header `:Schema(:Unit)` that
+  `FromDocument` (Swift `init(document:)`) requires and reads back to an equal model. A typed store generated with
+  `--stores` is created from typed entries, C# `UnitStore.Create([(handle, unit)])`, Swift `UnitStore(entries:)`, checked
+  and stored as the untyped `GesStore.Create` does with each model's stored value, and prints itself with C#
+  `Print(format)`, Swift `text(format:)`; several typed stores print as one document with `GesStore.Print` of their
+  `Store`. The Runtime adds `GesSchemaDocument.Print(schemas, record, format)` (Swift
+  `GesSchemaDocument.text(_:schemas:format:)`), which prints a Record of a schema as such a document.
+  specs/Schemas.md#model-documents, specs/Schemas.md#model-stores, specs/PublicApi.md#schemas.
 - A document reports `document.ambiguousUnion` at a union value whose dependent alternative (`value of t`, `type at f`)
   selects a type that repeats a type name of another alternative under the union rules, such as `from: :Text max 128
   path in source | value: value of type` where `type` is `:Text`, whatever value is written; before, the value was
@@ -733,6 +742,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- `ges document format --schema` and printed stores (`GesStore.Print`, `PrintStores`) write a Box, Poly or Disc field as
+  the Map of its corners, the List of its points or the Map of its centre and radius, which reads back to the same value;
+  before, they wrote `Custom`. specs/Documents.md#recommended-layout.
 - A schema root or document header that names a named union, tag set or network, such as `:Schema(:Speed)` or the root
   `Speed`, reports that the name is that kind and no schema instead of `':Speed' is not declared.`, and `:Fire` for a
   message gets the spelling hint a message set gets (`schema.unknownName` either way).

@@ -145,6 +145,11 @@ final class GeneratedGeometryCodeTests: XCTestCase {
 
         // The document type chooses the root by the header.
         XCTAssertEqual(try GeometryModel.Document(document: zoneDocument), .zone(zone))
+
+        // A model prints its Boxes and Polys as the Maps and Lists a document writes them as, which read back to equal values.
+        let text = try zone.document()
+        XCTAssertTrue(text.contains("area: [lower: :Point("), text)
+        XCTAssertEqual(try GeometryModel.Zone(document: text), zone)
     }
 
     private func documentError(_ text: String, file: StaticString = #filePath, line: UInt = #line, _ read: (String) throws(GesDocumentError) -> Void) -> GesDocumentError? {

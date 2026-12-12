@@ -71,6 +71,8 @@ public sealed class GesViewsGeneratedCodeTests
     {
         var view = Model.UI_View.FromDocument(ViewDocument);
         Assert.AreEqual(GesTypeReference.Parse("@Generator"), view.Source);
+        // The printed document writes the values its fields read by name bare and reads back to an equal model.
+        Assert.AreEqual(view, Model.UI_View.FromDocument(view.ToDocument()));
         CollectionAssert.AreEqual(new[] { Signature("SetLevel", "level"), Signature("Stop") }, view.Actions!.Value.ToArray());
         Assert.AreEqual(GesTypeReference.Parse(":Boolean"), view.State![0].Type);
         Assert.AreEqual(GesValue.GesBoolean(true), view.State[0].Initial!.Value.ToValue());

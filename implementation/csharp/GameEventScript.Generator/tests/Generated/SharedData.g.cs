@@ -347,6 +347,12 @@ namespace GameEventScript.Tests.Generator.Shared.Data
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:Entity)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments267c3d14c9b7d8b1.Set, ToStoredValue(), format);
     }
 
     /// <summary>The plain GES values of the models of this file, as <see cref="GesSchemaValues"/> reads and writes them.</summary>
@@ -765,80 +771,78 @@ namespace GameEventScript.Tests.Generator.Shared.Data
         }
     }
 
-    /// <summary>The schema sources of this file, which reading documents checks them against.</summary>
+    /// <summary>The schema sources of this file, against which documents are read and printed.</summary>
     internal static class __GesModelDocuments267c3d14c9b7d8b1
     {
         private static GesSchemaSet? __set;
 
-        internal static GesSchemaDocument Read(string text, params string[] roots)
-        {
-            var set = __set ??= GesSchemaSet.Parse(
-                new GesSchemaSource("sharedmodels.gess", string.Join("\n", new[]
-                {
-                    "// Copyright 2026 Stephan Schl\u00F6pke",
-                    "// SPDX-License-Identifier: Apache-2.0",
-                    "// The fixture of model generations that share parts (`--use-models`): the groups view and data both reach the shape with",
-                    "// its protocol, nested tag, union and computed field, the footprint, whose computed fields read each other, the weather,",
-                    "// the tag set, the named union and the handle type, which the data generation takes from the view generation. The projection, whose conversions differ between the groups, the body that",
-                    "// only data reaches and the root of each group stay with their generation.",
-                    "tags :Precipitation as (#rain, #snow, #hail)",
-                    "",
-                    "type :Heading as :Quantity(\u00B0) | :Precipitation",
-                    "",
-                    "handle @Map with id :Text max 64",
-                    "",
-                    "abstract schema :Named as { name: :Text max 32 }",
-                    "",
-                    "schema :BodyShape as {",
-                    "  with :Named",
-                    "  kind: :Tag(#box, #sphere)",
-                    "  size: :Quantity(m) between 0m and 100m default 1m",
-                    "  extent: :Vector(m) | :Quantity(m)",
-                    "  span: :Quantity(m) computed by size * 2",
-                    "}",
-                    "",
-                    "schema :Footprint as {",
-                    "  length: :Quantity(m)",
-                    "  width: :Quantity(m)",
-                    "  cornerRadius: :Quantity(m)",
-                    "  corner: :Quantity(m) computed by clamp cornerRadius between 0m and min of `length` / 2 and width / 2",
-                    "  innerHalfLength: :Quantity(m) computed by max of `length` / 2 - corner and 0m",
-                    "  innerHalfWidth: :Quantity(m) computed by max of width / 2 - corner and 0m",
-                    "  reach: :Quantity(m) computed by sqrt(innerHalfLength\u00B2 + innerHalfWidth\u00B2) + corner",
-                    "}",
-                    "",
-                    "schema :Weather as {",
-                    "  precipitation: :Precipitation optional",
-                    "  wind: :Quantity(m/s) default 0m/s",
-                    "  gusts: :List(:Quantity(m/s)) max 8 default []",
-                    "  heading: :Heading optional",
-                    "}",
-                    "",
-                    "schema :Body as { shape: :BodyShape, mass: :Quantity(kg) }",
-                    "",
-                    "projection :BodyLook of :Body as { shape }",
-                    "",
-                    "model(view) schema :EntityView as {",
-                    "  look: :BodyLook",
-                    "  weather: :Weather optional",
-                    "  map: @Map",
-                    "  footprint: :Footprint optional",
-                    "}",
-                    "",
-                    "model(data) schema :Entity as {",
-                    "  body: :Body",
-                    "  look: :BodyLook",
-                    "  weather: :Weather default [wind: 2m/s]",
-                    "  map: @Map",
-                    "  rain: :Precipitation",
-                    "  shapes: :List(:BodyShape) max 4",
-                    "  footprint: :Footprint optional",
-                    "  course: :Heading",
-                    "}",
-                    "",
-                })));
-            return GesSchemaDocument.Read(set, text, roots);
-        }
+        internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);
+
+        internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+            new GesSchemaSource("sharedmodels.gess", string.Join("\n", new[]
+            {
+                "// Copyright 2026 Stephan Schl\u00F6pke",
+                "// SPDX-License-Identifier: Apache-2.0",
+                "// The fixture of model generations that share parts (`--use-models`): the groups view and data both reach the shape with",
+                "// its protocol, nested tag, union and computed field, the footprint, whose computed fields read each other, the weather,",
+                "// the tag set, the named union and the handle type, which the data generation takes from the view generation. The projection, whose conversions differ between the groups, the body that",
+                "// only data reaches and the root of each group stay with their generation.",
+                "tags :Precipitation as (#rain, #snow, #hail)",
+                "",
+                "type :Heading as :Quantity(\u00B0) | :Precipitation",
+                "",
+                "handle @Map with id :Text max 64",
+                "",
+                "abstract schema :Named as { name: :Text max 32 }",
+                "",
+                "schema :BodyShape as {",
+                "  with :Named",
+                "  kind: :Tag(#box, #sphere)",
+                "  size: :Quantity(m) between 0m and 100m default 1m",
+                "  extent: :Vector(m) | :Quantity(m)",
+                "  span: :Quantity(m) computed by size * 2",
+                "}",
+                "",
+                "schema :Footprint as {",
+                "  length: :Quantity(m)",
+                "  width: :Quantity(m)",
+                "  cornerRadius: :Quantity(m)",
+                "  corner: :Quantity(m) computed by clamp cornerRadius between 0m and min of `length` / 2 and width / 2",
+                "  innerHalfLength: :Quantity(m) computed by max of `length` / 2 - corner and 0m",
+                "  innerHalfWidth: :Quantity(m) computed by max of width / 2 - corner and 0m",
+                "  reach: :Quantity(m) computed by sqrt(innerHalfLength\u00B2 + innerHalfWidth\u00B2) + corner",
+                "}",
+                "",
+                "schema :Weather as {",
+                "  precipitation: :Precipitation optional",
+                "  wind: :Quantity(m/s) default 0m/s",
+                "  gusts: :List(:Quantity(m/s)) max 8 default []",
+                "  heading: :Heading optional",
+                "}",
+                "",
+                "schema :Body as { shape: :BodyShape, mass: :Quantity(kg) }",
+                "",
+                "projection :BodyLook of :Body as { shape }",
+                "",
+                "model(view) schema :EntityView as {",
+                "  look: :BodyLook",
+                "  weather: :Weather optional",
+                "  map: @Map",
+                "  footprint: :Footprint optional",
+                "}",
+                "",
+                "model(data) schema :Entity as {",
+                "  body: :Body",
+                "  look: :BodyLook",
+                "  weather: :Weather default [wind: 2m/s]",
+                "  map: @Map",
+                "  rain: :Precipitation",
+                "  shapes: :List(:BodyShape) max 4",
+                "  footprint: :Footprint optional",
+                "  course: :Heading",
+                "}",
+                "",
+            })));
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

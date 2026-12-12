@@ -13,6 +13,9 @@ struct GesModelStore {
 
     // The projections of the state that the generation declares, by name, each with the name its schema set looks it up by.
     var projections: [(name: String, lookup: String)] = []
+
+    // Whether the state is a packed model, a value type that is never null.
+    var packed = false
 }
 
 extension GesModelPlanner {
@@ -49,7 +52,7 @@ extension GesModelPlanner {
                     )
                 }
             }
-            stores.append(GesModelStore(name: name, handle: handle, dependencies: dependencies, projections: handle.projections.map { ($0, layout.type($0).lookup) }))
+            stores.append(GesModelStore(name: name, handle: handle, dependencies: dependencies, projections: handle.projections.map { ($0, layout.type($0).lookup) }, packed: layout.type(handle.state).packed != nil))
         }
         return stores
     }

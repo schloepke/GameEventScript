@@ -128,6 +128,41 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"public static {name} Read(IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source{parameters})");
         code.Line($"    => new {name}(GesStore.Read(__HandleType, roots, source, {passed}));");
         code.Blank();
+        code.Line($"/// <summary>Creates the store from typed entries, as <see cref=\"GesStore.Create\"/> does: each entry's handle and the stored value of its");
+        code.Line("/// state, checked against the state schema like a resolver's answer. The store holds the entries as reading would and prints them");
+        code.Line("/// with <see cref=\"Print\"/>: sorted by id, their handles without version or with the content hash of the state for a type");
+        code.Line("/// that declares one, and an origin without root, path or position.</summary>");
+        code.Line("/// <param name=\"entries\">The entries in any order: each handle without projection, whose version is not kept, and its state.</param>");
+        code.Line("/// <returns>The store.</returns>");
+        code.Line(store.Packed
+            ? "/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"entries\"/> is null.</exception>"
+            : "/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"entries\"/> or a state is null.</exception>");
+        code.Line("/// <exception cref=\"ArgumentException\">Thrown when a handle carries a projection, two handles have the same id, or a state does not fit");
+        code.Line("/// the state schema.</exception>");
+        code.Line($"public static {name} Create(IEnumerable<({handleType} Handle, {state} State)> entries)");
+        code.Open("{");
+        code.Line("if (entries is null) throw new ArgumentNullException(nameof(entries));");
+        code.Line("var untyped = new List<(GesHandle, GesValue)>();");
+        code.Line("foreach (var (handle, state) in entries)");
+        if (store.Packed) code.Line("    untyped.Add((handle.ToHandle(), state.ToStoredValue()));");
+        else
+        {
+            code.Open("{");
+            code.Line("if (state is null) throw new ArgumentNullException(nameof(entries));");
+            code.Line("untyped.Add((handle.ToHandle(), state.ToStoredValue()));");
+            code.Close();
+        }
+
+        code.Line($"return new {name}(GesStore.Create(__HandleType, untyped));");
+        code.Close();
+        code.Blank();
+        code.Line("/// <summary>Prints the store as a store document of its type, as <see cref=\"GesStore.Print(GesDocumentFormat)\"/> does: entries in key order,");
+        code.Line("/// without fields equal to their default or computed fields, which <c>Read</c> reads back to the same entries. Stores of several");
+        code.Line("/// types print as one document with <see cref=\"GesStore.Print(IReadOnlyList{GesStore}, GesDocumentFormat)\"/> of their <see cref=\"Store\"/>.</summary>");
+        code.Line("/// <param name=\"format\">The layout options; the defaults when null.</param>");
+        code.Line("/// <returns>The store document.</returns>");
+        code.Line("public string Print(GesDocumentFormat? format = null) => Store.Print(format);");
+        code.Blank();
         code.Line("/// <summary>Answers a read of an entry's state: its state, with its content hash for a type that declares one, or missing.</summary>");
         code.Line("/// <param name=\"call\">The call holding the handle and receiving the answer.</param>");
         code.Line("public void Resolve(GesHandleResolveCall call) => Store.Resolve(call);");

@@ -122,6 +122,12 @@ namespace GameEventScript.Tests.Generator.Store.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:Hull)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments614175444c65c71a.Set, ToStoredValue(), format);
     }
 
     /// <summary>The model of the schema <c>:Look</c>: a plain value that is never encoded and compares by value.</summary>
@@ -334,6 +340,12 @@ namespace GameEventScript.Tests.Generator.Store.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:Unit)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments614175444c65c71a.Set, ToStoredValue(), format);
     }
 
     /// <summary>The model of the schema <c>:UnitDisplay</c>: a plain value that is never encoded and compares by value.</summary>
@@ -456,6 +468,12 @@ namespace GameEventScript.Tests.Generator.Store.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:UnitDisplay)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments614175444c65c71a.Set, ToStoredValue(), format);
     }
 
     /// <summary>The model of the schema <c>:UnitLabel</c>: a plain value that is never encoded and compares by value.</summary>
@@ -571,6 +589,12 @@ namespace GameEventScript.Tests.Generator.Store.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:UnitLabel)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments614175444c65c71a.Set, ToStoredValue(), format);
     }
 
     /// <summary>A handle <c>@Hull</c>: the identity of an object of <c>:Hull</c> outside the host, with its content hash.
@@ -944,6 +968,34 @@ namespace GameEventScript.Tests.Generator.Store.Model
         public static HullStore Read(IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source)
             => new HullStore(GesStore.Read(__HandleType, roots, source, null));
 
+        /// <summary>Creates the store from typed entries, as <see cref="GesStore.Create"/> does: each entry's handle and the stored value of its
+        /// state, checked against the state schema like a resolver's answer. The store holds the entries as reading would and prints them
+        /// with <see cref="Print"/>: sorted by id, their handles without version or with the content hash of the state for a type
+        /// that declares one, and an origin without root, path or position.</summary>
+        /// <param name="entries">The entries in any order: each handle without projection, whose version is not kept, and its state.</param>
+        /// <returns>The store.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="entries"/> or a state is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when a handle carries a projection, two handles have the same id, or a state does not fit
+        /// the state schema.</exception>
+        public static HullStore Create(IEnumerable<(global::GameEventScript.Tests.Generator.Store.Model.HullHandle Handle, global::GameEventScript.Tests.Generator.Store.Model.Hull State)> entries)
+        {
+            if (entries is null) throw new ArgumentNullException(nameof(entries));
+            var untyped = new List<(GesHandle, GesValue)>();
+            foreach (var (handle, state) in entries)
+            {
+                if (state is null) throw new ArgumentNullException(nameof(entries));
+                untyped.Add((handle.ToHandle(), state.ToStoredValue()));
+            }
+            return new HullStore(GesStore.Create(__HandleType, untyped));
+        }
+
+        /// <summary>Prints the store as a store document of its type, as <see cref="GesStore.Print(GesDocumentFormat)"/> does: entries in key order,
+        /// without fields equal to their default or computed fields, which <c>Read</c> reads back to the same entries. Stores of several
+        /// types print as one document with <see cref="GesStore.Print(IReadOnlyList{GesStore}, GesDocumentFormat)"/> of their <see cref="Store"/>.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>The store document.</returns>
+        public string Print(GesDocumentFormat? format = null) => Store.Print(format);
+
         /// <summary>Answers a read of an entry's state: its state, with its content hash for a type that declares one, or missing.</summary>
         /// <param name="call">The call holding the handle and receiving the answer.</param>
         public void Resolve(GesHandleResolveCall call) => Store.Resolve(call);
@@ -1159,6 +1211,34 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="GesHandleException">Thrown when the source answers an invalid or another version of a root.</exception>
         public static UnitStore Read(IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, global::GameEventScript.Tests.Generator.Store.Model.HullStore? hull = null)
             => new UnitStore(GesStore.Read(__HandleType, roots, source, __Dependencies(hull)));
+
+        /// <summary>Creates the store from typed entries, as <see cref="GesStore.Create"/> does: each entry's handle and the stored value of its
+        /// state, checked against the state schema like a resolver's answer. The store holds the entries as reading would and prints them
+        /// with <see cref="Print"/>: sorted by id, their handles without version or with the content hash of the state for a type
+        /// that declares one, and an origin without root, path or position.</summary>
+        /// <param name="entries">The entries in any order: each handle without projection, whose version is not kept, and its state.</param>
+        /// <returns>The store.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="entries"/> or a state is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when a handle carries a projection, two handles have the same id, or a state does not fit
+        /// the state schema.</exception>
+        public static UnitStore Create(IEnumerable<(global::GameEventScript.Tests.Generator.Store.Model.UnitHandle Handle, global::GameEventScript.Tests.Generator.Store.Model.Unit State)> entries)
+        {
+            if (entries is null) throw new ArgumentNullException(nameof(entries));
+            var untyped = new List<(GesHandle, GesValue)>();
+            foreach (var (handle, state) in entries)
+            {
+                if (state is null) throw new ArgumentNullException(nameof(entries));
+                untyped.Add((handle.ToHandle(), state.ToStoredValue()));
+            }
+            return new UnitStore(GesStore.Create(__HandleType, untyped));
+        }
+
+        /// <summary>Prints the store as a store document of its type, as <see cref="GesStore.Print(GesDocumentFormat)"/> does: entries in key order,
+        /// without fields equal to their default or computed fields, which <c>Read</c> reads back to the same entries. Stores of several
+        /// types print as one document with <see cref="GesStore.Print(IReadOnlyList{GesStore}, GesDocumentFormat)"/> of their <see cref="Store"/>.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>The store document.</returns>
+        public string Print(GesDocumentFormat? format = null) => Store.Print(format);
 
         /// <summary>Answers a read of an entry's state: its state, with its content hash for a type that declares one, or missing.</summary>
         /// <param name="call">The call holding the handle and receiving the answer.</param>
@@ -1586,7 +1666,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
         }
     }
 
-    /// <summary>The schema sources of this file, which reading documents checks them against.</summary>
+    /// <summary>The schema sources of this file, against which documents are read and printed.</summary>
     internal static class __GesModelDocuments614175444c65c71a
     {
         private static GesSchemaSet? __set;

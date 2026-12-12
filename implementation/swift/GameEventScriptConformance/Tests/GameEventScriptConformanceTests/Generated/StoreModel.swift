@@ -57,6 +57,15 @@ extension StoreModel {
                 throw document.error(for: error)
             }
         }
+
+        /// Prints the record as GES document text with the header `:Schema(:Hull)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocuments614175444c65c71a.set.get(), format: format)
+        }
     }
 
     /// The model of the schema `:Look`: a plain value that is never encoded.
@@ -142,6 +151,15 @@ extension StoreModel {
                 throw document.error(for: error)
             }
         }
+
+        /// Prints the record as GES document text with the header `:Schema(:Unit)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocuments614175444c65c71a.set.get(), format: format)
+        }
     }
 
     /// The model of the schema `:UnitDisplay`: a plain value that is never encoded.
@@ -195,6 +213,15 @@ extension StoreModel {
                 throw document.error(for: error)
             }
         }
+
+        /// Prints the record as GES document text with the header `:Schema(:UnitDisplay)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocuments614175444c65c71a.set.get(), format: format)
+        }
     }
 
     /// The model of the schema `:UnitLabel`: a plain value that is never encoded.
@@ -243,6 +270,15 @@ extension StoreModel {
             } catch {
                 throw document.error(for: error)
             }
+        }
+
+        /// Prints the record as GES document text with the header `:Schema(:UnitLabel)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocuments614175444c65c71a.set.get(), format: format)
         }
     }
 
@@ -543,6 +579,30 @@ extension StoreModel {
             try HullStore(GesStore.read(try __GesModelDocuments614175444c65c71a.set.get().handleType("Hull"), roots: roots, source: source))
         }
 
+        /// Creates the store from typed entries, as `GesStore(_:entries:)` does: each entry's handle and the stored value of its state,
+        /// checked against the state schema like a resolver's answer. The store holds the entries as reading would and prints them with
+        /// ``text(format:)``: sorted by id, their handles without version or with the content hash of the state for a type that declares
+        /// one, and an origin without root, path or position.
+        ///
+        /// - Parameter entries: The entries in any order: each handle without projection, whose version is not kept, and its state.
+        /// - Throws: `GesApiError.invalidArgument` when a handle carries a projection, two handles have the same id, or a state does not
+        ///   fit the state schema; `GesSchemaError` when the embedded schema sources no longer parse.
+        convenience init(entries: [(handle: HullHandle, state: Hull)]) throws {
+            let type = try __GesModelDocuments614175444c65c71a.set.get().handleType("Hull")
+            try self.init(GesStore(type, entries: entries.map { (handle: $0.handle.toHandle(), state: $0.state.toStoredValue()) }))
+        }
+
+        /// Prints the store as a store document of its type, as `GesStore.text(format:)` does: entries in key order, without fields
+        /// equal to their default or computed fields, which `read` reads back to the same entries. Stores of several types print as one
+        /// document with `GesStore.text(_:format:)` of their `store`.
+        ///
+        /// - Parameter format: The layout options.
+        /// - Returns: The store document.
+        /// - Throws: `GesApiError.invalidOperation` only for a network cache, which this store never wraps.
+        func text(format: GesDocumentFormat = .init()) throws -> String {
+            try store.text(format: format)
+        }
+
         /// Answers a read of an entry's state: its state, with its content hash for a type that declares one, or missing.
         /// - Parameter call: The call holding the handle and receiving the answer.
         func resolve(_ call: GesHandleResolveCall) throws {
@@ -722,6 +782,30 @@ extension StoreModel {
         ///   `GesSchemaError` when the embedded schema sources no longer parse.
         static func read(roots: [GesStoreSourceRoot], source: some GesStoreSource, hull: HullStore? = nil) throws -> UnitStore {
             try UnitStore(GesStore.read(try __GesModelDocuments614175444c65c71a.set.get().handleType("Unit"), roots: roots, source: source, dependencies: dependencies(hull: hull)))
+        }
+
+        /// Creates the store from typed entries, as `GesStore(_:entries:)` does: each entry's handle and the stored value of its state,
+        /// checked against the state schema like a resolver's answer. The store holds the entries as reading would and prints them with
+        /// ``text(format:)``: sorted by id, their handles without version or with the content hash of the state for a type that declares
+        /// one, and an origin without root, path or position.
+        ///
+        /// - Parameter entries: The entries in any order: each handle without projection, whose version is not kept, and its state.
+        /// - Throws: `GesApiError.invalidArgument` when a handle carries a projection, two handles have the same id, or a state does not
+        ///   fit the state schema; `GesSchemaError` when the embedded schema sources no longer parse.
+        convenience init(entries: [(handle: UnitHandle, state: Unit)]) throws {
+            let type = try __GesModelDocuments614175444c65c71a.set.get().handleType("Unit")
+            try self.init(GesStore(type, entries: entries.map { (handle: $0.handle.toHandle(), state: $0.state.toStoredValue()) }))
+        }
+
+        /// Prints the store as a store document of its type, as `GesStore.text(format:)` does: entries in key order, without fields
+        /// equal to their default or computed fields, which `read` reads back to the same entries. Stores of several types print as one
+        /// document with `GesStore.text(_:format:)` of their `store`.
+        ///
+        /// - Parameter format: The layout options.
+        /// - Returns: The store document.
+        /// - Throws: `GesApiError.invalidOperation` only for a network cache, which this store never wraps.
+        func text(format: GesDocumentFormat = .init()) throws -> String {
+            try store.text(format: format)
         }
 
         /// Answers a read of an entry's state: its state, with its content hash for a type that declares one, or missing.
@@ -1047,7 +1131,7 @@ extension StoreModel {
         }
     }
 
-    /// The schema sources of this file, which reading documents checks them against.
+    /// The schema sources of this file, against which documents are read and printed.
     enum __GesModelDocuments614175444c65c71a {
         static let set = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [

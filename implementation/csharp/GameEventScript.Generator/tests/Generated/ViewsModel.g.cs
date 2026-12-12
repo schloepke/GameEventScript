@@ -241,6 +241,12 @@ namespace GameEventScript.Tests.Generator.Views.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:UI_Binding)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments4f315fed5fcced65.Set, ToStoredValue(), format);
     }
 
     /// <summary>The model of the schema <c>:UI_Node</c>: a plain value that is never encoded and compares by value.</summary>
@@ -597,6 +603,12 @@ namespace GameEventScript.Tests.Generator.Views.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:UI_View)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments4f315fed5fcced65.Set, ToStoredValue(), format);
     }
 
     /// <summary>A handle <c>@Generator</c>: the identity of an object of <c>:GeneratorState</c> outside the host.
@@ -1354,68 +1366,66 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
     }
 
-    /// <summary>The schema sources of this file, which reading documents checks them against.</summary>
+    /// <summary>The schema sources of this file, against which documents are read and printed.</summary>
     internal static class __GesModelDocuments4f315fed5fcced65
     {
         private static GesSchemaSet? __set;
 
-        internal static GesSchemaDocument Read(string text, params string[] roots)
-        {
-            var set = __set ??= GesSchemaSet.Parse(
-                new GesSchemaSource("views.gess", string.Join("\n", new[]
-                {
-                    "// Copyright 2026 Stephan Schl\u00F6pke",
-                    "// SPDX-License-Identifier: Apache-2.0",
-                    "// The fixture of the checked-in view code: models of documents that name a type, a handler set and handlers, with paths",
-                    "// and values whose type another field decides.",
-                    "schema :GeneratorState as {",
-                    "  level: :Percentage",
-                    "  mode: :Tag(#eco, #boost)",
-                    "}",
-                    "",
-                    "handle @Generator of :GeneratorState with id :Number integer between 0 and 7",
-                    "",
-                    "message SetLevel(level: :Percentage)",
-                    "message Stop()",
-                    "messages GeneratorActions as (SetLevel, Stop)",
-                    "",
-                    "model(views) schema :UI_View as {",
-                    "  source: :Type handle",
-                    "  actions: :HandlerSet optional",
-                    "  state: :List(:UI_Variable) max 16 optional",
-                    "  body: :UI_Node",
-                    "}",
-                    "",
-                    "schema :UI_Variable as {",
-                    "  name: :Text max 32 key",
-                    "  type: :Type",
-                    "  initial: value of type optional",
-                    "}",
-                    "",
-                    "schema :UI_Node as {",
-                    "  path: :Text max 128 path in source with roots state relative optional",
-                    "  initial: type at path optional",
-                    "  send: :Handler in actions optional",
-                    "  arguments: :List(:UI_Argument) max 8 covering send optional",
-                    "  children: :List(:UI_Node) max 8 depth 6 optional",
-                    "}",
-                    "",
-                    "schema :UI_Argument as {",
-                    "  name: :Text max 32 argument of send",
-                    "  value: type at name",
-                    "}",
-                    "",
-                    "// A record whose fields need a value.",
-                    "model(views) schema :UI_Binding as {",
-                    "  kind: :Type of @Generator",
-                    "  event: :Handler",
-                    "  events: :HandlerSet",
-                    "  held: value of kind",
-                    "}",
-                    "",
-                })));
-            return GesSchemaDocument.Read(set, text, roots);
-        }
+        internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);
+
+        internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+            new GesSchemaSource("views.gess", string.Join("\n", new[]
+            {
+                "// Copyright 2026 Stephan Schl\u00F6pke",
+                "// SPDX-License-Identifier: Apache-2.0",
+                "// The fixture of the checked-in view code: models of documents that name a type, a handler set and handlers, with paths",
+                "// and values whose type another field decides.",
+                "schema :GeneratorState as {",
+                "  level: :Percentage",
+                "  mode: :Tag(#eco, #boost)",
+                "}",
+                "",
+                "handle @Generator of :GeneratorState with id :Number integer between 0 and 7",
+                "",
+                "message SetLevel(level: :Percentage)",
+                "message Stop()",
+                "messages GeneratorActions as (SetLevel, Stop)",
+                "",
+                "model(views) schema :UI_View as {",
+                "  source: :Type handle",
+                "  actions: :HandlerSet optional",
+                "  state: :List(:UI_Variable) max 16 optional",
+                "  body: :UI_Node",
+                "}",
+                "",
+                "schema :UI_Variable as {",
+                "  name: :Text max 32 key",
+                "  type: :Type",
+                "  initial: value of type optional",
+                "}",
+                "",
+                "schema :UI_Node as {",
+                "  path: :Text max 128 path in source with roots state relative optional",
+                "  initial: type at path optional",
+                "  send: :Handler in actions optional",
+                "  arguments: :List(:UI_Argument) max 8 covering send optional",
+                "  children: :List(:UI_Node) max 8 depth 6 optional",
+                "}",
+                "",
+                "schema :UI_Argument as {",
+                "  name: :Text max 32 argument of send",
+                "  value: type at name",
+                "}",
+                "",
+                "// A record whose fields need a value.",
+                "model(views) schema :UI_Binding as {",
+                "  kind: :Type of @Generator",
+                "  event: :Handler",
+                "  events: :HandlerSet",
+                "  held: value of kind",
+                "}",
+                "",
+            })));
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

@@ -197,6 +197,11 @@ public sealed class GesGeometryGeneratedCodeTests
         // The document type chooses the root by the header.
         var document = Model.Document.FromDocument(ZoneDocument);
         Assert.AreEqual(zone, ((Model.Document.Zone)document).Value);
+
+        // A model prints its Boxes and Polys as the Maps and Lists a document writes them as, which read back to equal values.
+        var text = zone.ToDocument();
+        StringAssert.Contains(text, "area: [lower: :Point(");
+        Assert.AreEqual(zone, Model.Zone.FromDocument(text));
     }
 
     [TestMethod]

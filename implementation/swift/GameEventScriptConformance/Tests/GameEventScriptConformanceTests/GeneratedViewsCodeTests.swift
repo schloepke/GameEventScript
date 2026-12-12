@@ -27,6 +27,8 @@ final class GeneratedViewsCodeTests: XCTestCase {
 
     func testModelsReadDocumentsWithBareNames() throws {
         let view = try ViewsModel.UI_View(document: viewDocument)
+        // The printed document writes the values its fields read by name bare and reads back to an equal model.
+        XCTAssertEqual(try ViewsModel.UI_View(document: try view.document()), view)
         XCTAssertEqual(view.source, type("@Generator"))
         XCTAssertEqual(view.actions?.signatures, [signature("SetLevel", "level"), signature("Stop")])
         XCTAssertEqual(view.state?[0].type, type(":Boolean"))

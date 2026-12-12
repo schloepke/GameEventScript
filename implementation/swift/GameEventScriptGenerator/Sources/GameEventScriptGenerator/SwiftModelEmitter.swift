@@ -37,8 +37,17 @@ enum GesSwiftModelEmitter {
         )
         document.extended = extended
         let computed = GesModelPlanner.computed(layout, GesComputedEmitter.helper(options.namespace, suffix), swift: true)
-        // The call that reads a document up to its roots: the schema set's, or that of the helper holding the sources of this file.
-        let documents = !options.documents ? nil : schemaSet.map { $0.qualified + ".readDocument(text, roots: [" } ?? "__GesModelDocuments" + suffix + ".read(text, ["
+        // The call that reads a document up to its roots and the throwing expression of the schema set that prints one: the schema
+        // set's, or those of the helper holding the sources of this file.
+        let holder = "__GesModelDocuments" + suffix
+        let documents: (read: String, set: String)?
+        if !options.documents {
+            documents = nil
+        } else if let schemaSet {
+            documents = (schemaSet.qualified + ".readDocument(text, roots: [", schemaSet.qualified + ".set")
+        } else {
+            documents = (holder + ".read(text, [", holder + ".set.get()")
+        }
         let documentType = options.documents ? try GesModelPlanner.documentType(layout, document.space) : ""
         // Model messages and sets convert to and from messages through the values enum, which they need without --values.
         let messages = layout.types.contains { $0.kind != .schema }
@@ -95,7 +104,7 @@ enum GesSwiftModelEmitter {
         if valued { document.units.append(GesCodeUnit(owner: "") { code in valueConversions(&code, layout, values, support, computed) }) }
         if messages { document.units.append(GesCodeUnit(owner: "") { code in schemasHolder(&code, layout, schemas, schemaSet) }) }
         if let documents, !plain.roots.isEmpty {
-            document.units.append(GesCodeUnit(owner: "") { code in documentTypeDeclaration(&code, plain, documentType, documents, access) })
+            document.units.append(GesCodeUnit(owner: "") { code in documentTypeDeclaration(&code, plain, documentType, documents.read, access) })
             if schemaSet == nil { document.units.append(GesCodeUnit(owner: "") { code in documentsHolder(&code, layout, "__GesModelDocuments" + suffix) }) }
         }
         if let setName = schemaSet?.declared {
@@ -147,7 +156,7 @@ enum GesSwiftModelEmitter {
 
     // The schema sources of this file, parsed when a document is first read.
     private static func documentsHolder(_ code: inout Code, _ layout: GesModelLayout, _ holder: String) {
-        code.line("/// The schema sources of this file, which reading documents checks them against.")
+        code.line("/// The schema sources of this file, against which documents are read and printed.")
         code.open("enum \(holder) {")
         code.open("static let set = Result<GesSchemaSet, any Error> {")
         code.open("try GesSchemaSet(sources: [")
@@ -197,7 +206,7 @@ enum GesSwiftModelEmitter {
         bindings: Bool,
         values: String?,
         computed: GesComputedEmitter,
-        documents: String?,
+        documents: (read: String, set: String)?,
         messageValues: String? = nil,
         schemas: String? = nil
     ) throws(GesGeneratorError) {
@@ -222,6 +231,7 @@ enum GesSwiftModelEmitter {
         GesComputedEmitter.names(type.derived, type.name, swift: true, &names)
         if bindings { names.append(("externalValue", "the generated member externalValue")) }
         if values != nil { names += ["toGesValue", "toStoredValue", "schemaName"].map { ($0, "the generated member " + $0) } }
+        if documents != nil { names.append(("document", "the generated member document")) }
         if messageValues != nil { names.append(("toMessage", "the generated member toMessage")) }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
@@ -313,13 +323,14 @@ enum GesSwiftModelEmitter {
             code.line("/// - Throws: `GesDocumentError` when the text is no document, names another schema (`document.schemaMismatch`), or breaks the")
             code.line("///   schema, with the `document.*` or `wire.*` code, the line, the column and the field path.")
             code.open("\(access)init(document text: String) throws(GesDocumentError) {")
-            code.line("let document = try \(documents)\(GesSchemaPlanner.literal(type.declared, swift: true))])")
+            code.line("let document = try \(documents.read)\(GesSchemaPlanner.literal(type.declared, swift: true))])")
             code.open("do {")
             code.line("self = try Self(gesValue: document.value)")
             code.close("} catch {")
             code.line("    throw document.error(for: error)")
             code.line("}")
             code.close()
+            documentText(&code, type, access, documents.set)
         }
         if let messageValues, let schemas { messageConversions(&code, type, access, messageValues, schemas) }
         for field in fields { try declarations(&code, field.value, access) }
@@ -348,7 +359,7 @@ enum GesSwiftModelEmitter {
         _ access: String,
         bindings: Bool,
         values: String?,
-        documents: String?,
+        documents: (read: String, set: String)?,
         wireMembers: [String] = []
     ) throws(GesGeneratorError) {
         let fields = GesModelPlanner.fields(type)
@@ -366,6 +377,7 @@ enum GesSwiftModelEmitter {
         for constant in type.constants { names.append((constant.name, "the let " + constant.name)) }
         if bindings { names.append(("externalValue", "the generated member externalValue")) }
         if values != nil { names += ["toGesValue", "toStoredValue", "schemaName"].map { ($0, "the generated member " + $0) } }
+        if documents != nil { names.append(("document", "the generated member document")) }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
         }
@@ -506,13 +518,14 @@ enum GesSwiftModelEmitter {
             code.line("/// Reads a record from GES document text with the header `:Schema(:\(type.name))`, as the records of this file do.")
             code.line("/// - Throws: `GesDocumentError` when the text is no document, names another schema or breaks the schema.")
             code.open("\(access)init(document text: String) throws(GesDocumentError) {")
-            code.line("let document = try \(documents)\(GesSchemaPlanner.literal(type.declared, swift: true))])")
+            code.line("let document = try \(documents.read)\(GesSchemaPlanner.literal(type.declared, swift: true))])")
             code.open("do {")
             code.line("self = try Self(gesValue: document.value)")
             code.close("} catch {")
             code.line("    throw document.error(for: error)")
             code.line("}")
             code.close()
+            documentText(&code, type, access, documents.set)
         }
         for field in fields { try declarations(&code, field.value, access) }
         code.close()
@@ -929,6 +942,19 @@ enum GesSwiftModelEmitter {
             code.close()
             conversions(&code, type.name, fields, helper: "GesTypes", support: support, plain: false, emitted: &emitted)
         }
+        code.close()
+    }
+
+    // Prints a model root as the document that its init(document:) reads back (specs/Schemas.md#model-documents).
+    private static func documentText(_ code: inout Code, _ type: GesModelType, _ access: String, _ set: String) {
+        code.blank()
+        code.line("/// Prints the record as GES document text with the header `:Schema(:\(type.declared))`, which `init(document:)` reads back to an")
+        code.line("/// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.")
+        code.line("/// - Parameter format: The layout options.")
+        code.line("/// - Returns: LF-terminated document text with the schema header first.")
+        code.line("/// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.")
+        code.open("\(access)func document(format: GesDocumentFormat = .init()) throws -> String {")
+        code.line("try GesSchemaDocument.text(toStoredValue(), schemas: \(set), format: format)")
         code.close()
     }
 

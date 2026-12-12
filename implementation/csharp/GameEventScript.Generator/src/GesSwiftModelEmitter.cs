@@ -42,8 +42,11 @@ internal static partial class GesSwiftModelEmitter
         };
         document.Extended = extended;
         var computed = GesModelPlanner.Computed(layout, GesComputedEmitter.Helper(options.Namespace, suffix), swift: true);
-        // The call that reads a document up to its roots: the schema set's, or that of the helper holding the sources of this file.
-        var documents = !options.Documents ? null : schemaSet is not null ? schemaSet.Qualified + ".readDocument(text, roots: [" : "__GesModelDocuments" + suffix + ".read(text, [";
+        // The call that reads a document up to its roots and the throwing expression of the schema set that prints one: the schema
+        // set's, or those of the helper holding the sources of this file.
+        (string Read, string Set)? documents = !options.Documents ? null
+            : schemaSet is not null ? (schemaSet.Qualified + ".readDocument(text, roots: [", schemaSet.Qualified + ".set")
+            : ("__GesModelDocuments" + suffix + ".read(text, [", "__GesModelDocuments" + suffix + ".set.get()");
         var documentType = options.Documents ? GesModelPlanner.DocumentType(layout, document.Space) : "";
         // Model messages and sets convert to and from messages through the values enum, which they need without --values.
         var messages = layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema);
@@ -83,7 +86,7 @@ internal static partial class GesSwiftModelEmitter
         if (messages) document.Units.Add(new GesCodeUnit("", code => SchemasHolder(code, layout, schemas, schemaSet)));
         if (documents is not null && plain.Roots.Count > 0)
         {
-            document.Units.Add(new GesCodeUnit("", code => DocumentType(code, plain, documentType, documents, access)));
+            document.Units.Add(new GesCodeUnit("", code => DocumentType(code, plain, documentType, documents.Value.Read, access)));
             if (schemaSet is null) document.Units.Add(new GesCodeUnit("", code => DocumentsHolder(code, layout, "__GesModelDocuments" + suffix)));
         }
 
@@ -140,7 +143,7 @@ internal static partial class GesSwiftModelEmitter
     // The schema sources of this file, parsed when a document is first read.
     private static void DocumentsHolder(GesSchemaPlanner.Code code, GesModelLayout layout, string holder)
     {
-        code.Line("/// The schema sources of this file, which reading documents checks them against.");
+        code.Line("/// The schema sources of this file, against which documents are read and printed.");
         code.Open($"enum {holder} {{");
         code.Open("static let set = Result<GesSchemaSet, any Error> {");
         code.Open("try GesSchemaSet(sources: [");
@@ -190,7 +193,7 @@ internal static partial class GesSwiftModelEmitter
         code.Close();
     }
 
-    private static void Record(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, bool bindings, string? values, GesComputedEmitter computed, string? documents, string? messageValues = null, string? schemas = null)
+    private static void Record(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, bool bindings, string? values, GesComputedEmitter computed, (string Read, string Set)? documents, string? messageValues = null, string? schemas = null)
     {
         if (type.Packed is not null)
         {
@@ -217,6 +220,7 @@ internal static partial class GesSwiftModelEmitter
         if (bindings) names.Add(("externalValue", "the generated member externalValue"));
         if (values is not null)
             foreach (var reserved in new[] { "toGesValue", "toStoredValue", "schemaName" }) names.Add((reserved, "the generated member " + reserved));
+        if (documents is not null) names.Add(("document", "the generated member document"));
         if (messageValues is not null) names.Add(("toMessage", "the generated member toMessage"));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
@@ -318,13 +322,14 @@ internal static partial class GesSwiftModelEmitter
             code.Line("/// - Throws: `GesDocumentError` when the text is no document, names another schema (`document.schemaMismatch`), or breaks the");
             code.Line("///   schema, with the `document.*` or `wire.*` code, the line, the column and the field path.");
             code.Open($"{access}init(document text: String) throws(GesDocumentError) {{");
-            code.Line($"let document = try {documents}{GesSchemaPlanner.Literal(type.Declared, true)}])");
+            code.Line($"let document = try {documents.Value.Read}{GesSchemaPlanner.Literal(type.Declared, true)}])");
             code.Open("do {");
             code.Line("self = try Self(gesValue: document.value)");
             code.Close("} catch {");
             code.Line("    throw document.error(for: error)");
             code.Line("}");
             code.Close();
+            Document(code, type, access, documents.Value.Set);
         }
 
         if (messageValues is not null) MessageConversions(code, type, access, messageValues, schemas!);
@@ -347,7 +352,7 @@ internal static partial class GesSwiftModelEmitter
     // A packed schema's model: a struct whose one stored property is its word, with a property per field at its bits, so that
     // `MemoryLayout<T>.stride` is the word's size and a list of them is a dense array; wire code of the schema holds the same
     // word. Hashable and equality compare the word; Codable writes the fields by name.
-    private static void PackedRecord(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, bool bindings, string? values, string? documents, string[]? wireMembers = null)
+    private static void PackedRecord(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, bool bindings, string? values, (string Read, string Set)? documents, string[]? wireMembers = null)
     {
         var fields = GesModelPlanner.Fields(type);
         var wire = type.Packed!.Type(type.Name);
@@ -366,6 +371,7 @@ internal static partial class GesSwiftModelEmitter
         if (bindings) names.Add(("externalValue", "the generated member externalValue"));
         if (values is not null)
             foreach (var reserved in new[] { "toGesValue", "toStoredValue", "schemaName" }) names.Add((reserved, "the generated member " + reserved));
+        if (documents is not null) names.Add(("document", "the generated member document"));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
         if ((bindings || values is not null) && fields.Exists(field => field.Field.Default is { Kind: GesSchemaDefaultKind.Record }) && GesModelPlanner.TopLevel(layout, swift: true).Contains(type.Name + "Defaults"))
@@ -518,13 +524,14 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"/// Reads a record from GES document text with the header `:Schema(:{type.Name})`, as the records of this file do.");
             code.Line("/// - Throws: `GesDocumentError` when the text is no document, names another schema or breaks the schema.");
             code.Open($"{access}init(document text: String) throws(GesDocumentError) {{");
-            code.Line($"let document = try {documents}{GesSchemaPlanner.Literal(type.Declared, true)}])");
+            code.Line($"let document = try {documents.Value.Read}{GesSchemaPlanner.Literal(type.Declared, true)}])");
             code.Open("do {");
             code.Line("self = try Self(gesValue: document.value)");
             code.Close("} catch {");
             code.Line("    throw document.error(for: error)");
             code.Line("}");
             code.Close();
+            Document(code, type, access, documents.Value.Set);
         }
 
         foreach (var field in fields) Declarations(code, field.Value, access);
@@ -937,6 +944,20 @@ internal static partial class GesSwiftModelEmitter
         code.Line($"var record = {type}({string.Join(", ", arguments)})");
         foreach (var index in kept) code.Line($"record.{Member(fields[index].Base)} = field{index.ToString(CultureInfo.InvariantCulture)}");
         code.Line("return record");
+    }
+
+    // Prints a model root as the document that its init(document:) reads back (specs/Schemas.md#model-documents).
+    private static void Document(GesSchemaPlanner.Code code, GesModelType type, string access, string set)
+    {
+        code.Blank();
+        code.Line($"/// Prints the record as GES document text with the header `:Schema(:{type.Declared})`, which `init(document:)` reads back to an");
+        code.Line("/// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.");
+        code.Line("/// - Parameter format: The layout options.");
+        code.Line("/// - Returns: LF-terminated document text with the schema header first.");
+        code.Line("/// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.");
+        code.Open($"{access}func document(format: GesDocumentFormat = .init()) throws -> String {{");
+        code.Line($"try GesSchemaDocument.text(toStoredValue(), schemas: {set}, format: format)");
+        code.Close();
     }
 
     // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).

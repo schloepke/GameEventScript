@@ -158,6 +158,12 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:Reach)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments8946028ff0621cf2.Set, ToStoredValue(), format);
     }
 
     /// <summary>The model of the schema <c>:Zone</c>: a plain value that is never encoded and compares by value.</summary>
@@ -313,6 +319,12 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
                 throw document.Locate(error);
             }
         }
+
+        /// <summary>Prints the record as GES document text with the header <c>:Schema(:Zone)</c>, which <see cref="FromDocument"/> reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.</summary>
+        /// <param name="format">The layout options; the defaults when null.</param>
+        /// <returns>LF-terminated document text with the schema header first.</returns>
+        public string ToDocument(GesDocumentFormat? format = null) => GesSchemaDocument.Print(__GesModelDocuments8946028ff0621cf2.Set, ToStoredValue(), format);
     }
 
     /// <summary>
@@ -721,59 +733,57 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         }
     }
 
-    /// <summary>The schema sources of this file, which reading documents checks them against.</summary>
+    /// <summary>The schema sources of this file, against which documents are read and printed.</summary>
     internal static class __GesModelDocuments8946028ff0621cf2
     {
         private static GesSchemaSet? __set;
 
-        internal static GesSchemaDocument Read(string text, params string[] roots)
-        {
-            var set = __set ??= GesSchemaSet.Parse(
-                new GesSchemaSource("geometry.gess", string.Join("\n", new[]
-                {
-                    "// Copyright 2026 Stephan Schl\u00F6pke",
-                    "// SPDX-License-Identifier: Apache-2.0",
-                    "// The fixture of the checked-in geometry code: Boxes, Polys and Discs with and without axis blocks, optional, as a union",
-                    "// alternative and as list elements, in wire records with deltas and in models.",
-                    "wire(geometry) model(geometry) schema :Zone as {",
-                    "  id: :Number integer between 0 and 255 key",
-                    "  area: :Box(m) {",
-                    "    x between 0m and 100m step 1m delta within 3m",
-                    "    y between 0m and 3m step 1m",
-                    "  }",
-                    "  bounds: :Box optional",
-                    "  outline: :Poly(m) max 3 {",
-                    "    x between 0m and 100m step 1m",
-                    "    y between 0m and 3m step 1m",
-                    "  }",
-                    "  free: :Poly max 4",
-                    "  pick: :Box(m) | :Nothing",
-                    "  rings: :List(:Poly(m) max 2) max 2",
-                    "}",
-                    "",
-                    "// A Disc with a full block, without one, with the radius alone and without the radius.",
-                    "wire(geometry) model(geometry) schema :Reach as {",
-                    "  zone: :Disc(m) {",
-                    "    x between 0m and 100m step 1m delta within 3m",
-                    "    y between 0m and 3m step 1m",
-                    "    radius between 0m and 7m step 1m",
-                    "  }",
-                    "  free: :Disc optional",
-                    "  aura: :Disc(m) {",
-                    "    radius between 0m and 10m step 1cm",
-                    "  }",
-                    "  mark: :Disc(m) {",
-                    "    x between 0m and 100m step 1m",
-                    "  }",
-                    "  pick: :Disc(m) | :Nothing",
-                    "  rings: :List(:Disc(m) {",
-                    "    radius between 0m and 3m step 1m",
-                    "  }) max 2",
-                    "}",
-                    "",
-                })));
-            return GesSchemaDocument.Read(set, text, roots);
-        }
+        internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);
+
+        internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+            new GesSchemaSource("geometry.gess", string.Join("\n", new[]
+            {
+                "// Copyright 2026 Stephan Schl\u00F6pke",
+                "// SPDX-License-Identifier: Apache-2.0",
+                "// The fixture of the checked-in geometry code: Boxes, Polys and Discs with and without axis blocks, optional, as a union",
+                "// alternative and as list elements, in wire records with deltas and in models.",
+                "wire(geometry) model(geometry) schema :Zone as {",
+                "  id: :Number integer between 0 and 255 key",
+                "  area: :Box(m) {",
+                "    x between 0m and 100m step 1m delta within 3m",
+                "    y between 0m and 3m step 1m",
+                "  }",
+                "  bounds: :Box optional",
+                "  outline: :Poly(m) max 3 {",
+                "    x between 0m and 100m step 1m",
+                "    y between 0m and 3m step 1m",
+                "  }",
+                "  free: :Poly max 4",
+                "  pick: :Box(m) | :Nothing",
+                "  rings: :List(:Poly(m) max 2) max 2",
+                "}",
+                "",
+                "// A Disc with a full block, without one, with the radius alone and without the radius.",
+                "wire(geometry) model(geometry) schema :Reach as {",
+                "  zone: :Disc(m) {",
+                "    x between 0m and 100m step 1m delta within 3m",
+                "    y between 0m and 3m step 1m",
+                "    radius between 0m and 7m step 1m",
+                "  }",
+                "  free: :Disc optional",
+                "  aura: :Disc(m) {",
+                "    radius between 0m and 10m step 1cm",
+                "  }",
+                "  mark: :Disc(m) {",
+                "    x between 0m and 100m step 1m",
+                "  }",
+                "  pick: :Disc(m) | :Nothing",
+                "  rings: :List(:Disc(m) {",
+                "    radius between 0m and 3m step 1m",
+                "  }) max 2",
+                "}",
+                "",
+            })));
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>

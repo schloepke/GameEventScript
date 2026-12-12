@@ -76,6 +76,39 @@ public struct GesSchemaDocument {
         self.syntax = syntax
     }
 
+    /// Prints a Record of a schema of the set as document text with the header `:Schema(:Name)` of its type name, which
+    /// ``init(_:schemas:expected:)`` reads back to the same Record, as generated models print their documents.
+    ///
+    /// The text holds its fields in Record order in the recommended layout of a checked document
+    /// (specs/Documents.md#recommended-layout): nested records as Maps, the values its fields read by name bare, and a Box,
+    /// Poly or Disc of the geometry library as the Map or List a document writes it as.
+    /// - Parameters:
+    ///   - record: The Record with its stored fields, as a model's `toStoredValue()` gives it.
+    ///   - schemas: The schema set that declares the Record's schema.
+    ///   - format: The layout options.
+    /// - Returns: LF-terminated document text with the schema header first.
+    /// - Throws: `GesApiError.invalidArgument` when `record` is no Record of a concrete schema of the set, or holds a value
+    ///   without readable literal text, such as another External value.
+    public static func text(_ record: GesValue, schemas: GesSchemaSet, format: GesDocumentFormat = .init()) throws(GesApiError) -> String {
+        guard record.kind == .record, let name = record.customTypeName, GesDocumentSchema.isRecordTypeName(name) else {
+            throw GesApiError.invalidArgument("A document of a schema prints a Record of that schema.")
+        }
+        let declaration: GesResolvedDeclaration
+        do {
+            declaration = try schemas.typeDeclaration(name)
+        } catch {
+            throw GesApiError.invalidArgument("The schema set declares no :\(name).")
+        }
+        if declaration.kind != .schema || declaration.isAbstract {
+            throw GesApiError.invalidArgument(":\(name) is no schema that describes a document.")
+        }
+        guard record.asMap!.keyStorage.allSatisfy(GesNames.plain) else { throw GesApiError.invalidArgument("A document Record needs field names as keys.") }
+        guard GesDocumentFormatter.isPrintable(record, handles: true, geometry: true) else {
+            throw GesApiError.invalidArgument("A document cannot contain External values other than geometry, Dice rolls below 1, Handlers of a system endpoint or Records without a type name.")
+        }
+        return GesDocumentFormatter.printChecked(typeHeader: true, name, record, declaration, schemas.names, nil, format)
+    }
+
     /// Places an error of converting ``value`` into a model at the value of its path in the document: the deepest entry the
     /// path names, and a List for an element of it, since paths name no index.
     /// - Parameter error: The conversion error.

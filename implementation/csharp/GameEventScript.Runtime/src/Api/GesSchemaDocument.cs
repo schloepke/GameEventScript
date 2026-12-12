@@ -79,6 +79,44 @@ public sealed class GesSchemaDocument
     }
 
     /// <summary>
+    /// Prints a Record of a schema of the set as document text with the header <c>:Schema(:Name)</c> of its type name, which
+    /// <see cref="Read"/> reads back to the same Record, as generated models print their documents: its fields in Record order
+    /// in the recommended layout of a checked document, nested records as Maps, the values its fields read by name bare, and a
+    /// Box, Poly or Disc of the geometry library as the Map or List a document writes it as (specs/Documents.md#recommended-layout).
+    /// </summary>
+    /// <param name="schemas">The schema set that declares the Record's schema.</param>
+    /// <param name="record">The Record with its stored fields, as a model's <c>ToStoredValue</c> gives it.</param>
+    /// <param name="format">The layout options; the defaults when <see langword="null"/>.</param>
+    /// <returns>LF-terminated document text with the schema header first.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="schemas"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="record"/> is no Record of a concrete schema of the set, or holds a
+    /// value without readable literal text, such as another External value.</exception>
+    public static string Print(GesSchemaSet schemas, GesValue record, GesDocumentFormat? format = null)
+    {
+        if (schemas is null) throw new ArgumentNullException(nameof(schemas));
+        if (record.ObjectValue is not GesCustomObject custom || !GesDocumentSchema.IsRecordTypeName(custom.TypeName))
+            throw new ArgumentException("A document of a schema prints a Record of that schema.", nameof(record));
+        GesResolvedDeclaration declaration;
+        try
+        {
+            declaration = schemas.TypeDeclaration(custom.TypeName);
+        }
+        catch (GesSchemaException)
+        {
+            throw new ArgumentException($"The schema set declares no :{custom.TypeName}.", nameof(record));
+        }
+
+        if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract)
+            throw new ArgumentException($":{custom.TypeName} is no schema that describes a document.", nameof(record));
+        for (var index = 0; index < custom.Map.Length; index++)
+            if (!GesText.IsFieldName(custom.Map.KeyAt(index)))
+                throw new ArgumentException("A document Record needs field names as keys.", nameof(record));
+        if (!GesDocumentFormatter.IsPrintable(in record, handles: true, geometry: true))
+            throw new ArgumentException("A document cannot contain External values other than geometry, Dice rolls below 1, Records without a type name or Handlers of a system endpoint.", nameof(record));
+        return GesDocumentFormatter.PrintChecked(true, custom.TypeName, record, declaration, null, format ?? new GesDocumentFormat());
+    }
+
+    /// <summary>
     /// Places an error of converting <see cref="Value"/> into a model at the value of its path in the document: the deepest
     /// entry the path names, and a List for an element of it, since paths name no index.
     /// </summary>

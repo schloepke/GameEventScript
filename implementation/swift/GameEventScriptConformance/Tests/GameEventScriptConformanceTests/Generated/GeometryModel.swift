@@ -80,6 +80,15 @@ extension GeometryModel {
                 throw document.error(for: error)
             }
         }
+
+        /// Prints the record as GES document text with the header `:Schema(:Reach)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocuments8946028ff0621cf2.set.get(), format: format)
+        }
     }
 
     /// The model of the schema `:Zone`: a plain value that is never encoded.
@@ -153,6 +162,15 @@ extension GeometryModel {
             } catch {
                 throw document.error(for: error)
             }
+        }
+
+        /// Prints the record as GES document text with the header `:Schema(:Zone)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocuments8946028ff0621cf2.set.get(), format: format)
         }
     }
 
@@ -474,7 +492,7 @@ extension GeometryModel {
         }
     }
 
-    /// The schema sources of this file, which reading documents checks them against.
+    /// The schema sources of this file, against which documents are read and printed.
     enum __GesModelDocuments8946028ff0621cf2 {
         static let set = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [

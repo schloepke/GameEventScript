@@ -85,6 +85,15 @@ extension FreeDataModel {
             }
         }
 
+        /// Prints the record as GES document text with the header `:Schema(:Program)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocumentsde0f9d8828ecec6c.set.get(), format: format)
+        }
+
         /// The alternatives, in declared order.
         enum PickAlternative: Hashable, Sendable, Codable {
             /// The alternative `:Map`.
@@ -149,6 +158,15 @@ extension FreeDataModel {
             } catch {
                 throw document.error(for: error)
             }
+        }
+
+        /// Prints the record as GES document text with the header `:Schema(:Scene)`, which `init(document:)` reads back to an
+        /// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.
+        /// - Parameter format: The layout options.
+        /// - Returns: LF-terminated document text with the schema header first.
+        /// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.
+        func document(format: GesDocumentFormat = .init()) throws -> String {
+            try GesSchemaDocument.text(toStoredValue(), schemas: __GesModelDocumentsde0f9d8828ecec6c.set.get(), format: format)
         }
     }
 
@@ -478,7 +496,7 @@ extension FreeDataModel {
         }
     }
 
-    /// The schema sources of this file, which reading documents checks them against.
+    /// The schema sources of this file, against which documents are read and printed.
     enum __GesModelDocumentsde0f9d8828ecec6c {
         static let set = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [

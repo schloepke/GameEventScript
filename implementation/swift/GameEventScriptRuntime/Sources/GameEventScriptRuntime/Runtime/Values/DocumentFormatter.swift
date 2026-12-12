@@ -30,7 +30,7 @@ enum GesDocumentFormatter {
         _ record: GesValue,
         _ schema: GesResolvedDeclaration,
         _ names: GesSchemaSet.Names,
-        _ root: GesDocumentNode,
+        _ root: GesDocumentNode?,
         _ format: GesDocumentFormat
     ) -> String {
         var output = ":Schema(" + (typeHeader ? ":" + schemaName : GesText.quoted(schemaName)) + ")\n"
@@ -80,26 +80,38 @@ enum GesDocumentFormatter {
     }
 
     // Values whose literal text reads back: no External values or Handlers of a system endpoint, positive Dice rolls
-    // and Record type names that follow the TypeName grammar, at every level. Only documents read handles back.
-    static func isPrintable(_ value: GesValue, handles: Bool = false) -> Bool {
+    // and Record type names that follow the TypeName grammar, at every level. Only documents read handles back; with
+    // `geometry`, the geometry library's values print as the Maps and Lists a checked document reads back as them.
+    static func isPrintable(_ value: GesValue, handles: Bool = false, geometry: Bool = false) -> Bool {
         switch value.kind {
-        case .list: return value.listValue!.allSatisfy { isPrintable($0, handles: handles) }
-        case .map: return isPrintable(value.asMap!, handles: handles)
-        case .record: return GesNames.type(value.customTypeName!) && isPrintable(value.asMap!, handles: handles)
+        case .list: return value.listValue!.allSatisfy { isPrintable($0, handles: handles, geometry: geometry) }
+        case .map: return isPrintable(value.asMap!, handles: handles, geometry: geometry)
+        case .record: return GesNames.type(value.customTypeName!) && isPrintable(value.asMap!, handles: handles, geometry: geometry)
         case .dice: return value.diceRolls!.allSatisfy { $0 > 0 }
         case .message:
             let message = value.messageValue!
-            return (0..<message.arguments.count).allSatisfy { isPrintable(message.arguments[$0], handles: handles) }
+            return (0..<message.arguments.count).allSatisfy { isPrintable(message.arguments[$0], handles: handles, geometry: geometry) }
         case .handler: return !GesNames.systemEndpoint(value.signatureValue!.name)
         case .handle: return handles
-        case .external: return false
+        case .external: return geometry && Self.geometry(value) != nil
         default: return true
         }
     }
 
     // Only documents read handles back, as values and as Map keys.
-    private static func isPrintable(_ map: GesValueMap, handles: Bool) -> Bool {
-        (handles || map.handleStorage.isEmpty) && map.values.allSatisfy { isPrintable($0, handles: handles) }
+    private static func isPrintable(_ map: GesValueMap, handles: Bool, geometry: Bool) -> Bool {
+        (handles || map.handleStorage.isEmpty) && map.values.allSatisfy { isPrintable($0, handles: handles, geometry: geometry) }
+    }
+
+    // A Box as the Map of its corners, a Poly as the List of its points and a Disc as the Map of its centre and radius, in
+    // the unit of the value, as a checked document writes them (specs/Schemas.md#geometry); nil for any other value.
+    private static func geometry(_ value: GesValue) -> GesValue? {
+        switch value.externalValue {
+        case let box as GesGeometryLibrary.BoxValue: .map(keys: ["lower", "upper"], values: [box.box.min.value(unit: box.unit), box.box.max.value(unit: box.unit)])
+        case let poly as GesGeometryLibrary.PolyValue: .list(poly.poly.points.map { $0.value(unit: poly.unit) })
+        case let disc as GesGeometryLibrary.DiscValue: .map(keys: ["center", "radius"], values: [disc.disc.center.value(unit: disc.unit), .float(disc.disc.radius, unit: disc.unit)])
+        default: nil
+        }
     }
 
     // Writes a value inline when it fits from the current column, otherwise a non-empty container in block form.
@@ -117,6 +129,10 @@ enum GesDocumentFormatter {
         _ types: [GesResolvedType]?,
         _ node: GesDocumentNode?
     ) {
+        if let shape = geometry(value) {
+            write(&output, shape, level: level, column: column, format, commas: commas, names, types, node)
+            return
+        }
         guard isBlockContainer(value) else {
             _ = inline(&output, value, format, stop: .max, names, types, node)
             return
@@ -195,6 +211,7 @@ enum GesDocumentFormatter {
         _ types: [GesResolvedType]?,
         _ node: GesDocumentNode?
     ) -> Bool {
+        if let shape = geometry(value) { return inline(&output, shape, format, stop: stop, names, types, node) }
         let bounded = stop != .max
         if let names, let bare = bare(value, names, types) {
             output += bare

@@ -53,6 +53,48 @@ final class GeneratedStoreCodeTests: XCTestCase {
         XCTAssertEqual(store.store.type.name, "Unit")
     }
 
+    func testWritesDocumentsAndStoresThatReadBackToTheSameEntries() throws {
+        let hulls = try hulls()
+        let store = try StoreModel.UnitStore.read(roots: [GesStoreRoot(name: "content", path: "units.gesd")], files: units, hull: hulls)
+
+        // A model prints the document that init(document:) and the document type read back.
+        let gnabblo = try XCTUnwrap(store["drone.gnabblo"]).value
+        let text = try gnabblo.document()
+        XCTAssertTrue(text.hasPrefix(":Schema(:Unit)\n"), text)
+        XCTAssertEqual(try StoreModel.Unit(document: text), gnabblo)
+        XCTAssertEqual(try StoreModel.Document(document: text), .unit(gnabblo))
+        XCTAssertEqual(try StoreModel.Unit(document: try gnabblo.document(format: GesDocumentFormat(indentation: 4, lineWidth: 20))), gnabblo)
+
+        // A store created from typed entries in any order holds them as the read one does and prints the same document.
+        let created = try StoreModel.UnitStore(entries: store.entries.reversed().map { (handle: $0.handle, state: $0.value) })
+        XCTAssertEqual(created.entries.map(\.id), store.entries.map(\.id))
+        XCTAssertEqual(created.entries.map(\.handle), store.entries.map(\.handle))
+        XCTAssertEqual(created.entries.map(\.value), store.entries.map(\.value))
+        XCTAssertEqual(created.index, store.index)
+        XCTAssertEqual(created.index(StoreModel.UnitDisplay.self), store.index(StoreModel.UnitDisplay.self))
+        XCTAssertEqual(created.entries[0].origin.sourceName, "")
+        XCTAssertEqual(created.store.type.name, "Unit")
+        XCTAssertEqual(try created.text(), try store.text())
+        XCTAssertEqual(try created.text(), try created.store.text())
+
+        // Reading the printed store gives the same entries back.
+        let reread = try StoreModel.UnitStore.read(roots: [GesStoreRoot(name: "content", path: "units.gesd")], files: Files(("content", "units.gesd", try created.text())), hull: hulls)
+        XCTAssertEqual(reread.entries.map(\.id), created.entries.map(\.id))
+        XCTAssertEqual(reread.entries.map(\.handle), created.entries.map(\.handle))
+        XCTAssertEqual(reread.entries.map(\.value), created.entries.map(\.value))
+
+        // Several typed stores print as one document through their untyped stores.
+        let createdHulls = try StoreModel.HullStore(entries: [(handle: StoreModel.HullHandle(uncheckedId: "light"), state: StoreModel.Hull(name: "Light", armor: 20))])
+        XCTAssertTrue(try GesStore.text([createdHulls.store, created.store]).hasPrefix(":Store(@Hull, @Unit)\n"))
+
+        // Entries are checked as the untyped store checks them.
+        let light = StoreModel.HullHandle(uncheckedId: "light")
+        XCTAssertThrowsError(try StoreModel.HullStore(entries: [(light, StoreModel.Hull(name: "Light", armor: 20)), (light, StoreModel.Hull(name: "Other", armor: 30))]))
+        XCTAssertThrowsError(try StoreModel.HullStore(entries: [(light, StoreModel.Hull(name: "Light", armor: 2000))]))
+        XCTAssertThrowsError(try StoreModel.UnitStore(entries: [(store.index(StoreModel.UnitDisplay.self)[0], gnabblo)]))
+        XCTAssertTrue(try StoreModel.HullStore(entries: []).entries.isEmpty)
+    }
+
     func testNarrowsEntriesToProjectionsAndIndexesTheirVersions() throws {
         let files = Files(
             (

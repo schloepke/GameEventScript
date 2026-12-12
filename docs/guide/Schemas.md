@@ -886,6 +886,21 @@ let display = units["scout"].map { Model.UnitDisplay($0.value) }
 let shown = units.index(Model.UnitDisplay.self)     // handles with the versions of :UnitDisplay
 ```
 
+Writing is symmetric to reading. A model generated with `--documents` (which `--stores` includes) prints the document
+its `init(document:)` reads back, and a typed store is created from typed entries and prints the store document its
+`read` reads back. Several typed stores print as one document through their untyped `store`:
+
+```swift
+let tower = try Model.Unit(document: text)
+let saved = try tower.document()                    // ":Schema(:Unit)\n..."
+let edited = try Model.UnitStore(entries: [(handle: Model.UnitHandle(uncheckedId: "ruin.radarTower"), state: tower)])
+let file = try edited.text()                        // ":Store(@Unit)\n..."
+let both = try GesStore.text([hulls.store, edited.store])
+```
+
+C# names them `tower.ToDocument()`, `UnitStore.Create([(handle, tower)])`, `edited.Print()` and
+`GesStore.Print([hulls.Store, edited.Store])`.
+
 See [Projections](../../specs/Schemas.md#projections),
 [Filtered projections](../../specs/Schemas.md#filtered-projections) and
 [Model stores](../../specs/Schemas.md#model-stores).

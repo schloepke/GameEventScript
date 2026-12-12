@@ -276,7 +276,10 @@ The result is a resolver of its type, so the host can register it with `WithHand
 list its entries. The way back needs no host either: `GesStore.Create(type, entries)` (Swift `GesStore(type, entries:)`)
 builds a store from handles and states, for example the rows of a database, and `store.Print()` (Swift `store.text()`)
 or `GesStore.Print(stores)` for several types writes the store document a host would print for the same entries
-([creating and printing stores](../../specs/Documents.md#creating-and-printing-stores)). Both CLIs check store files
+([creating and printing stores](../../specs/Documents.md#creating-and-printing-stores)). A typed store generated with
+`--stores` does the same with models: `UnitStore.Create([(handle, unit)]).Print()` (Swift
+`UnitStore(entries:).text()`), and `GesStore.Print([hulls.Store, units.Store])` prints several typed stores as one
+document ([model stores](../../specs/Schemas.md#model-stores)). Both CLIs check store files
 against the schema:
 
 ```sh

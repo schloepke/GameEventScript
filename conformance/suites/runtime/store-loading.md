@@ -726,6 +726,72 @@ steps:
 
 ---
 
+## Test: a state with geometry prints and loads back
+
+A Box, Poly or Disc field prints as the Map of its corners, the List of its points and the Map of its centre and radius,
+as a document writes them, so the printed store loads back into the same entries.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-geometry
+sources:
+  - name: store-print-geometry.ges
+    program: main
+handles:
+  schemas: ["schema :ZoneState as { area: :Box(m), outline: :Poly(m), reach: :Disc(m) }\nhandle @Zone of :ZoneState with id :Text max 32\n"]
+  resolvers: []
+  sources: [Zone]
+  access: { Zone: writable }
+  lists:
+    - type: "Zone"
+      handles: []
+  answers: []
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@Zone)\nnorth: [area: [lower: :Point(0m, 0m), upper: :Point(4m, 2m)], outline: [:Point(0m, 0m), :Point(4m, 0m), :Point(0m, 2m)], reach: [center: :Point(1m, 1m), radius: 3m]]\n" }
+      expectResult: true
+    - printStores: {}
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(zone as @Zone) {
+  emit Out(upper: zone.area.upper, center: zone.reach.center, radius: zone.reach.radius)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args:
+        - { name: zone, value: { type: ":Handle", value: "@Zone:north" } }
+    local:
+      - name: Out
+        args:
+          - { name: upper, value: { type: ":Point", x: "4", y: "2", z: "0", unit: ":meter" } }
+          - { name: center, value: { type: ":Point", x: "1", y: "1", z: "0", unit: ":meter" } }
+          - { name: radius, value: { type: ":Quantity.int64", value: "3", unit: ":meter" } }
+```
+
+---
+
 ## Test: a handle whose entry a transaction removed prints and loads back
 
 A transaction may remove an entry another entry still names; the printed handle names a missing entry, and the load

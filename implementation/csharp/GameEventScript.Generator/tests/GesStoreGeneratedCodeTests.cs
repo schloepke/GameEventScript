@@ -66,6 +66,47 @@ public sealed class GesStoreGeneratedCodeTests
     }
 
     [TestMethod]
+    public void WritesDocumentsAndStoresThatReadBackToTheSameEntries()
+    {
+        var hulls = Hulls();
+        var units = Model.UnitStore.Read([new GesStoreRoot("content", "units.gesd")], UnitFiles, hull: hulls);
+
+        // A model prints the document that FromDocument and the document type read back.
+        var gnabblo = units["drone.gnabblo"]!.Value;
+        var text = gnabblo.ToDocument();
+        StringAssert.StartsWith(text, ":Schema(:Unit)\n");
+        Assert.AreEqual(gnabblo, Model.Unit.FromDocument(text));
+        Assert.AreEqual(gnabblo, ((Model.Document.Unit)Model.Document.FromDocument(text)).Value);
+        Assert.AreEqual(gnabblo, Model.Unit.FromDocument(gnabblo.ToDocument(new GesDocumentFormat { LineWidth = 20, Indentation = 4 })));
+
+        // A store created from typed entries in any order holds them as the read one does and prints the same document.
+        var created = Model.UnitStore.Create(units.Entries.Reverse().Select(entry => (entry.Handle, entry.Value)));
+        CollectionAssert.AreEqual(units.Entries.Select(entry => (entry.Id, entry.Handle, entry.Value)).ToArray(), created.Entries.Select(entry => (entry.Id, entry.Handle, entry.Value)).ToArray());
+        CollectionAssert.AreEqual(units.Index.ToArray(), created.Index.ToArray());
+        CollectionAssert.AreEqual(units.UnitDisplayIndex.ToArray(), created.UnitDisplayIndex.ToArray());
+        Assert.AreEqual("", created.Entries[0].Origin.SourceName);
+        Assert.AreEqual("Unit", created.Store.Type.Name);
+        Assert.AreEqual(units.Print(), created.Print());
+        Assert.AreEqual(created.Store.Print(), created.Print());
+
+        // Reading the printed store gives the same entries back.
+        var reread = Model.UnitStore.Read([new GesStoreRoot("content", "units.gesd")], new Files(("content", "units.gesd", created.Print())), hull: hulls);
+        CollectionAssert.AreEqual(created.Entries.Select(entry => (entry.Id, entry.Handle, entry.Value)).ToArray(), reread.Entries.Select(entry => (entry.Id, entry.Handle, entry.Value)).ToArray());
+
+        // Several typed stores print as one document through their untyped stores.
+        var hullsCreated = Model.HullStore.Create([(new Model.HullHandle("light"), new Model.Hull("Light", 20))]);
+        StringAssert.StartsWith(GesStore.Print([hullsCreated.Store, created.Store]), ":Store(@Hull, @Unit)\n");
+
+        // Entries are checked as the untyped store checks them.
+        Assert.ThrowsExactly<ArgumentNullException>(() => Model.UnitStore.Create(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Model.HullStore.Create([(new Model.HullHandle("light"), null!)]));
+        Assert.ThrowsExactly<ArgumentException>(() => Model.HullStore.Create([(new Model.HullHandle("light"), new Model.Hull("Light", 20)), (new Model.HullHandle("light"), new Model.Hull("Other", 30))]));
+        Assert.ThrowsExactly<ArgumentException>(() => Model.HullStore.Create([(new Model.HullHandle("light"), new Model.Hull("Light", 2000))]));
+        Assert.ThrowsExactly<ArgumentException>(() => Model.UnitStore.Create([(units.UnitDisplayIndex[0], gnabblo)]));
+        Assert.IsEmpty(Model.HullStore.Create([]).Entries);
+    }
+
+    [TestMethod]
     public void NarrowsEntriesToProjectionsAndIndexesTheirVersions()
     {
         var files = new Files(("content", "units.gesd", ":Store(@Unit)\nscout: [name: 'Scout', hull: @Hull:light~, escorts: [], speed: 120m/s, look: [icon: 'eye']]\n"

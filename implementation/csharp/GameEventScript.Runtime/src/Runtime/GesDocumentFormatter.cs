@@ -42,7 +42,7 @@ internal static class GesDocumentFormatter
 
     // Writes a document checked against its schema (specs/Documents.md#recommended-layout): its header, then the
     // fields of its record, whose values its fields read by name are written bare and whose nested records are Maps.
-    internal static string PrintChecked(bool typeHeader, string schemaName, GesValue record, GesResolvedDeclaration schema, GesDocumentNode root, GesDocumentFormat format)
+    internal static string PrintChecked(bool typeHeader, string schemaName, GesValue record, GesResolvedDeclaration schema, GesDocumentNode? root, GesDocumentFormat format)
     {
         var builder = new StringBuilder(":Schema(");
         if (typeHeader) builder.Append(':').Append(schemaName);
@@ -110,19 +110,20 @@ internal static class GesDocumentFormatter
     }
 
     // Values whose literal text reads back: no External values or Handlers of a system endpoint, positive Dice rolls
-    // and Record type names that follow the TypeName grammar, at every level. Only documents read handles back.
-    internal static bool IsPrintable(in GesValue value, bool handles = false)
+    // and Record type names that follow the TypeName grammar, at every level. Only documents read handles back; with
+    // `geometry`, the geometry library's values print as the Maps and Lists a checked document reads back as them.
+    internal static bool IsPrintable(in GesValue value, bool handles = false, bool geometry = false)
     {
         switch (value.Kind)
         {
             case List when value.ObjectValue is GesValue[] list:
                 foreach (var item in list)
-                    if (!IsPrintable(in item, handles)) return false;
+                    if (!IsPrintable(in item, handles, geometry)) return false;
                 return true;
             case Map when value.ObjectValue is GesValueMap map:
-                return IsPrintable(map, handles);
-            case Custom:
-                return value.ObjectValue is GesCustomObject record && GesText.IsTypeName(record.TypeName) && IsPrintable(record.Map, handles);
+                return IsPrintable(map, handles, geometry);
+            case Custom when value.ObjectValue is GesCustomObject record:
+                return GesText.IsTypeName(record.TypeName) && IsPrintable(record.Map, handles, geometry);
             case Dice:
                 if (value.ObjectValue is int[] rolls)
                     foreach (var roll in rolls)
@@ -130,7 +131,7 @@ internal static class GesDocumentFormatter
                 return true;
             case Message when value.ObjectValue is GameEventScriptMessage message:
                 for (var i = 0; i < message.Arguments.Count; i++)
-                    if (!IsPrintable(message.Arguments[i], handles)) return false;
+                    if (!IsPrintable(message.Arguments[i], handles, geometry)) return false;
                 return true;
             case Nothing or GesBytecodeTypeKind.Boolean or Integer or Float or Percentage or Tag or Text or Bytes or Vector or Point
                 or GesBytecodeTypeKind.Range or Series or GesBytecodeTypeKind.Type or GesBytecodeTypeKind.HandlerSet:
@@ -140,19 +141,38 @@ internal static class GesDocumentFormatter
             case Handler:
                 return value.ObjectValue is GesMessageSignature signature && !GesSystemEndpoints.IsSystemEndpointName(signature.Name);
             default:
-                return false;
+                return geometry && Geometry(in value) is not null;
         }
     }
 
-    private static bool IsPrintable(GesValueMap map, bool handles)
+    private static bool IsPrintable(GesValueMap map, bool handles, bool geometry)
     {
         if (map.HasHandleKeys && !handles) return false;
         for (var i = 0; i < map.Length; i++)
         {
             var item = map.ValueAt(i);
-            if (!IsPrintable(in item, handles)) return false;
+            if (!IsPrintable(in item, handles, geometry)) return false;
         }
         return true;
+    }
+
+    // A Box as the Map of its corners, a Poly as the List of its points and a Disc as the Map of its centre and radius, in
+    // the unit of the value, as a checked document writes them (specs/Schemas.md#geometry); null for any other value.
+    private static GesValue? Geometry(in GesValue value)
+    {
+        switch (value.ExternalValue)
+        {
+            case GesGeometryLibrary.BoxValue box:
+                return GesValue.GesMap(["lower", "upper"], [box.Box.Min.ToValue(box.Unit), box.Box.Max.ToValue(box.Unit)]);
+            case GesGeometryLibrary.PolyValue poly:
+                var points = new GesValue[poly.Poly.Points.Count];
+                for (var index = 0; index < points.Length; index++) points[index] = poly.Poly.Points[index].ToValue(poly.Unit);
+                return GesValue.GesList(points);
+            case GesGeometryLibrary.DiscValue disc:
+                return GesValue.GesMap(["center", "radius"], [disc.Disc.Center.ToValue(disc.Unit), GesValue.GesFloat(disc.Disc.Radius, disc.Unit)]);
+            default:
+                return null;
+        }
     }
 
     // Writes a value inline when it fits from the current column, otherwise a non-empty container in block form.
@@ -170,6 +190,7 @@ internal static class GesDocumentFormatter
         GesResolvedType[]? types,
         GesDocumentNode? node)
     {
+        if (Geometry(in value) is { } shape) value = shape;
         if (!IsBlockContainer(in value))
         {
             AppendInline(builder, in value, format, int.MaxValue, scope, types, node);
@@ -255,6 +276,7 @@ internal static class GesDocumentFormatter
     // stop UTF-16 units or contains a line break, because it then cannot be printed inline.
     private static bool AppendInline(StringBuilder builder, in GesValue value, GesDocumentFormat format, int stop, GesFileScope? scope, GesResolvedType[]? types, GesDocumentNode? node)
     {
+        if (Geometry(in value) is { } shape) return AppendInline(builder, in shape, format, stop, scope, types, node);
         if (scope is not null && Bare(in value, scope, types) is { } bare)
         {
             builder.Append(bare);

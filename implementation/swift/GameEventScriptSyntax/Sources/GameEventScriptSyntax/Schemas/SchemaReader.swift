@@ -740,10 +740,32 @@
             _ = word()
             marker = .key
         }
+        // `block word`, `block value` or `block body`, only in this slot and never on a message argument or set parameter.
+        var block = GesSchemaBlockPart.none
+        var blockOffset = 0
+        skipSpaces()
+        if !message && atWord("block") {
+            blockOffset = position
+            _ = word()
+            skipSpaces()
+            if atWord("word") {
+                block = .word
+            } else if atWord("value") {
+                block = .value
+            } else if atWord("body") {
+                block = .body
+            } else {
+                throw failure("A block marker is 'block word', 'block value' or 'block body'.")
+            }
+            _ = word()
+        }
         var fallback: GesSchemaDefaultSyntax?
         skipSpaces()
         if atWord("computed") {
             if message { throw failure("A message argument is not computed.") }
+            if block != .none {
+                throw Failure(offset: blockOffset, message: "A computed field is never written in a document, so it takes no block marker.", code: GesSchemaDiagnostic.invalidBlock)
+            }
             _ = word()
             skipSpaces()
             try expectWord("by")
@@ -760,7 +782,10 @@
             skipSpaces()
             fallback = try defaultValue(start)
         }
-        return GesSchemaFieldSyntax(name: fieldName, unlabeled: unlabeled, alternatives: alternatives, marker: marker, defaultValue: fallback, offset: offset)
+        var result = GesSchemaFieldSyntax(name: fieldName, unlabeled: unlabeled, alternatives: alternatives, marker: marker, defaultValue: fallback, offset: offset)
+        result.block = block
+        result.blockOffset = blockOffset
+        return result
     }
 
     /// A tag, `true`, `false`, a record literal, or a value: a number, a constant, or the name of a let or a sibling field.

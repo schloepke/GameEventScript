@@ -108,6 +108,7 @@ enum SchemaApiObservations {
                 if field.isUnlabeled { entry["unlabeled"] = true }
                 if field.isOptional { entry["optional"] = true }
                 if field.isKey { entry["key"] = true }
+                if field.block != .none { entry["block"] = field.block.rawValue }
                 if let fallback = field.defaultValue { entry["default"] = describeDefault(fallback) }
                 return entry
             }

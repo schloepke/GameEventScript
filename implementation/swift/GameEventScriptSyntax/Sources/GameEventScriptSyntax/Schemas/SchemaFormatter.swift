@@ -352,6 +352,12 @@
         output += "\(field.name): "
         union(field.alternatives, &output, indent, broken: broken)
         if field.marker == .optional { output += " optional" } else if field.marker == .key { output += " key" }
+        switch field.block {
+        case .none: break
+        case .word: output += " block word"
+        case .value: output += " block value"
+        case .body: output += " block body"
+        }
         if let computed = field.computed {
             output += " computed by "
             expression(computed, 0, &output)

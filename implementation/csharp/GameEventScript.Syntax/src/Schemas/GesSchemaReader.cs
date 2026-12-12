@@ -885,11 +885,25 @@ internal sealed partial class GesSchemaSourceReader
             marker = GesSchemaFieldMarker.Key;
         }
 
+        // `block word`, `block value` or `block body`, only in this slot and never on a message argument or set parameter.
+        var block = GesSchemaBlockPart.None;
+        var blockOffset = 0;
+        SkipSpaces();
+        if (!message && AtWord("block"))
+        {
+            blockOffset = _position;
+            ReadWord();
+            SkipSpaces();
+            block = AtWord("word") ? GesSchemaBlockPart.Word : AtWord("value") ? GesSchemaBlockPart.Value : AtWord("body") ? GesSchemaBlockPart.Body : throw Failure("A block marker is 'block word', 'block value' or 'block body'.");
+            ReadWord();
+        }
+
         GesSchemaDefaultSyntax? fallback = null;
         SkipSpaces();
         if (AtWord("computed"))
         {
             if (message) throw Failure("A message argument is not computed.");
+            if (block != GesSchemaBlockPart.None) throw new SyntaxFailure(blockOffset, "A computed field is never written in a document, so it takes no block marker.", Code.InvalidBlock);
             ReadWord();
             SkipSpaces();
             ExpectWord("by");
@@ -907,7 +921,7 @@ internal sealed partial class GesSchemaSourceReader
             fallback = ReadDefault(start);
         }
 
-        return new GesSchemaFieldSyntax { Name = name, Unlabeled = unlabeled, Alternatives = alternatives, Marker = marker, Default = fallback, Offset = offset };
+        return new GesSchemaFieldSyntax { Name = name, Unlabeled = unlabeled, Alternatives = alternatives, Marker = marker, Block = block, BlockOffset = blockOffset, Default = fallback, Offset = offset };
     }
 
     // A tag, `true`, `false`, a record literal, or a value: a number, a constant, or the name of a let or a sibling field.

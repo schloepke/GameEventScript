@@ -17,5 +17,10 @@
     {"name": "Internal store", "trigger": "ges-handle", "body": "handle @${1:Unit} of :${2:Unit} with id :Number integer between ${3:1} and ${4:999}$0"},
     {"name": "Transaction", "trigger": "ges-transaction", "body": "transaction {\n\t$0\n}"},
     {"name": "Change request handler", "trigger": "ges-change-request", "body": "on changeRequest(request) for @${1:Type} {\n\t$0\n\taccept\n}"}
+  ],
+  "schemaSnippets": [
+    {"name": "Block head word", "trigger": "gess-block-word", "body": "block word$0"},
+    {"name": "Block positional value", "trigger": "gess-block-value", "body": "block value$0"},
+    {"name": "Block body", "trigger": "gess-block-body", "body": "block body$0"}
   ]
 }

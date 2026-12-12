@@ -101,6 +101,22 @@ public enum GesSchemaTypeBound : byte
     Named
 }
 
+/// <summary>The part of a block that a field fills, as its <c>block</c> marker names it (specs/Schemas.md#block-forms).</summary>
+public enum GesSchemaBlockPart : byte
+{
+    /// <summary>No marker: in a block, the field is written as a labelled value.</summary>
+    None,
+
+    /// <summary><c>block word</c>: the closed Tag whose tags, written without <c>#</c>, are the head words of a block.</summary>
+    Word,
+
+    /// <summary><c>block value</c>: the field a block's positional value fills.</summary>
+    Value,
+
+    /// <summary><c>block body</c>: the List the elements between a block's braces fill.</summary>
+    Body
+}
+
 /// <summary>How a dependent field relates to its anchor, the field its constraint names.</summary>
 public enum GesSchemaAnchorKind : byte
 {

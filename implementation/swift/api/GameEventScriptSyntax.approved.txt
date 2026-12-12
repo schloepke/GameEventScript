@@ -29,6 +29,10 @@ relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaAncho
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaAnchorKind :: enum GesSchemaAnchorKind","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaAnchorKind :: enum GesSchemaAnchorKind","target":"Swift.RawRepresentable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaAnchorKind :: enum GesSchemaAnchorKind","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaBlockPart :: enum GesSchemaBlockPart","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaBlockPart :: enum GesSchemaBlockPart","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaBlockPart :: enum GesSchemaBlockPart","target":"Swift.RawRepresentable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaBlockPart :: enum GesSchemaBlockPart","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaTypeBound :: enum GesSchemaTypeBound","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaTypeBound :: enum GesSchemaTypeBound","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSchemaTypeBound :: enum GesSchemaTypeBound","target":"Swift.RawRepresentable"}
@@ -50,6 +54,7 @@ relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesSyntaxLangu
 symbol {"access":"public","declaration":"case ampere","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.ampere"}
 symbol {"access":"public","declaration":"case any","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeBound.any"}
 symbol {"access":"public","declaration":"case argument","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaAnchorKind.argument"}
+symbol {"access":"public","declaration":"case body","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaBlockPart.body"}
 symbol {"access":"public","declaration":"case boolean","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.boolean"}
 symbol {"access":"public","declaration":"case box","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.box"}
 symbol {"access":"public","declaration":"case builtin","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSyntaxKind.builtin"}
@@ -125,6 +130,7 @@ symbol {"access":"public","declaration":"case newtonSecondPerMeter","kind":"swif
 symbol {"access":"public","declaration":"case none","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesHandleVersionKind.none"}
 symbol {"access":"public","declaration":"case none","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.none"}
 symbol {"access":"public","declaration":"case none","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaAnchorKind.none"}
+symbol {"access":"public","declaration":"case none","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaBlockPart.none"}
 symbol {"access":"public","declaration":"case nothing","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.nothing"}
 symbol {"access":"public","declaration":"case number","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.number"}
 symbol {"access":"public","declaration":"case number","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSyntaxKind.number"}
@@ -157,6 +163,7 @@ symbol {"access":"public","declaration":"case text","kind":"swift.enum.case","pa
 symbol {"access":"public","declaration":"case type","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.type"}
 symbol {"access":"public","declaration":"case type","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSyntaxKind.type"}
 symbol {"access":"public","declaration":"case typeAt","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaAnchorKind.typeAt"}
+symbol {"access":"public","declaration":"case value","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaBlockPart.value"}
 symbol {"access":"public","declaration":"case valueOf","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaAnchorKind.valueOf"}
 symbol {"access":"public","declaration":"case vector","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.vector"}
 symbol {"access":"public","declaration":"case volt","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.volt"}
@@ -164,12 +171,14 @@ symbol {"access":"public","declaration":"case watt","kind":"swift.enum.case","pa
 symbol {"access":"public","declaration":"case wattPerKelvin","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.wattPerKelvin"}
 symbol {"access":"public","declaration":"case wattPerMeterKelvin","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.wattPerMeterKelvin"}
 symbol {"access":"public","declaration":"case wattPerSquareMeter","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.wattPerSquareMeter"}
+symbol {"access":"public","declaration":"case word","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaBlockPart.word"}
 symbol {"access":"public","declaration":"enum GesAnsiRenderer","kind":"swift.enum","path":"GameEventScriptSyntax.GesAnsiRenderer"}
 symbol {"access":"public","declaration":"enum GesConflictPolicy","kind":"swift.enum","path":"GameEventScriptSyntax.GesConflictPolicy"}
 symbol {"access":"public","declaration":"enum GesHandleVersionKind","kind":"swift.enum","path":"GameEventScriptSyntax.GesHandleVersionKind"}
 symbol {"access":"public","declaration":"enum GesHighlightingError","kind":"swift.enum","path":"GameEventScriptSyntax.GesHighlightingError"}
 symbol {"access":"public","declaration":"enum GesQuantityUnit","kind":"swift.enum","path":"GameEventScriptSyntax.GesQuantityUnit"}
 symbol {"access":"public","declaration":"enum GesSchemaAnchorKind","kind":"swift.enum","path":"GameEventScriptSyntax.GesSchemaAnchorKind"}
+symbol {"access":"public","declaration":"enum GesSchemaBlockPart","kind":"swift.enum","path":"GameEventScriptSyntax.GesSchemaBlockPart"}
 symbol {"access":"public","declaration":"enum GesSchemaTypeBound","kind":"swift.enum","path":"GameEventScriptSyntax.GesSchemaTypeBound"}
 symbol {"access":"public","declaration":"enum GesSchemaTypeKind","kind":"swift.enum","path":"GameEventScriptSyntax.GesSchemaTypeKind"}
 symbol {"access":"public","declaration":"enum GesSyntaxKind","kind":"swift.enum","path":"GameEventScriptSyntax.GesSyntaxKind"}
@@ -179,6 +188,7 @@ symbol {"access":"public","declaration":"func highlight(_ text: String) -> GesHi
 symbol {"access":"public","declaration":"init(language: GesSyntaxLanguage = .ges, maxInputLength: Int = 262_144) throws","kind":"swift.init","path":"GameEventScriptSyntax.GesSyntaxHighlighter.init(language:maxInputLength:)"}
 symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesQuantityUnit.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesSchemaAnchorKind.init(rawValue:)"}
+symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesSchemaBlockPart.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesSchemaTypeBound.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesSchemaTypeKind.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesSyntaxKind.init(rawValue:)"}

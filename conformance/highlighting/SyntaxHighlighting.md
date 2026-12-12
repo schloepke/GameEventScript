@@ -238,6 +238,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema block markers","language":"gess","source":"schema :N as {\n  kind: :Tag(#row, #text) block word\n  value: :Text max 8 optional block value\n  body: :List(:N) max 4 depth 3 optional block body\n  block: :Number\n  word: :Boolean default block\n}\n","expect":[{"text":"block","occurrence":0,"kind":"keyword"},{"text":"word","occurrence":0,"kind":"keyword"},{"text":"value","occurrence":0,"kind":"identifier"},{"text":"block","occurrence":1,"kind":"keyword"},{"text":"value","occurrence":1,"kind":"keyword"},{"text":"body","occurrence":0,"kind":"identifier"},{"text":"block","occurrence":2,"kind":"keyword"},{"text":"body","occurrence":1,"kind":"keyword"},{"text":"block","occurrence":3,"kind":"identifier"},{"text":"word","occurrence":1,"kind":"identifier"},{"text":"block","occurrence":4,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema roles","language":"gess","source":"wire(world) model(view) schema :Arena as { size: :Number integer between 1 and 64 }\nwire messages Events as (Hit)\nmessage Hit()\n","expect":[{"text":"wire","occurrence":0,"kind":"keyword"},{"text":"model","kind":"keyword"},{"text":"schema","kind":"keyword"},{"text":"wire","occurrence":1,"kind":"keyword"},{"text":"messages","kind":"keyword"}],"diagnostics":[]}
 ```
 

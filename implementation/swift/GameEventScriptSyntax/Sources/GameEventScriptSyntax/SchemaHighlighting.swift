@@ -69,8 +69,11 @@ enum GesSchemaHighlighting {
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
-                // `named` only after `:Type`. A separate typed local keeps the expression below the type checker's limit.
+                // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it. Separate
+                // typed locals keep the expression below the type checker's limit.
                 let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
+                let blockPart: Bool = word == "word" || word == "value" || word == "body"
+                let block: Bool = word == "block" && ["word", "value", "body"].contains(nextWord(bytes, position)) || previous == "block" && blockPart
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
@@ -82,6 +85,7 @@ enum GesSchemaHighlighting {
                     || word == "type" && nextWord(bytes, position) == "at" || word == "in" && (previous == "path" || previous == "name" || afterHandler)
                     || previous == "with" && word == "roots" || previous == "relative" && word == "to"
                     || enclosing
+                    || block
                     || (word == "relative" || word == "covering") && !followedByColon(bytes, position)
                 kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
                 previous = word

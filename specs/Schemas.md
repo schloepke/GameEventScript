@@ -87,7 +87,8 @@ taken       = LowerName [ ":" LowerName { "." LowerName } ]
 let         = "let" LowerName "be" ( literal | "$" ConstantName )
 message     = "message" MessageName "(" [ argument { "," argument } ] ")" [ "tags" tagset ]
 messages    = "messages" MessageName [ "(" argument { "," argument } ")" ] "as" "(" MessageName { "," MessageName } ")"
-field       = LowerName ":" union [ "optional" | "key" ] [ "default" fallback | "computed" "by" expression ]
+field       = LowerName ":" union [ "optional" | "key" ] [ block ] [ "default" fallback | "computed" "by" expression ]
+block       = "block" ( "word" | "value" | "body" )
 argument    = [ "_" ] LowerName ":" union [ "optional" ] [ "default" fallback ]
 
 union       = alternative { "|" alternative }
@@ -372,6 +373,8 @@ A field or argument has one of these markers at most:
   bit. It applies to the whole union, and only to a field or argument, not to a list element.
 - **`key`** marks the [key](#keys) of a schema.
 
+A field of a schema may additionally carry a [block marker](#block-forms), after `optional` or `key`.
+
 Types:
 
 | Type | Values |
@@ -402,6 +405,54 @@ Types:
 
 A schema, message or message set cannot take the name of a built-in type of this table, nor
 `Record`, the language's type of all Records.
+
+### Block forms
+
+> **Since: Unreleased**
+
+A *block form* lets a document spell a record of a schema as a block: a head word, an optional positional value, labelled
+values and an optional body between braces. The block markers of a schema's fields declare it:
+
+```gess
+tags :UI_Kind as (#column, #row, #text, #spacer)
+
+schema :UI_Node as {
+  kind: :UI_Kind block word
+  path: :UI_Path optional block value
+  children: :List(view: @UI_View | node: :UI_Node) max 64 depth 24 optional block body
+  gap: :Gap optional
+}
+```
+
+- **`block word`** marks the field whose tags, written without `#`, are the schema's *head words*. Its single type is a
+  closed Tag: `:Tag(#a, ...)`, a tag set `:Name`, or a named type whose single alternative is one of these. It may be
+  `optional` or `key` and take a default.
+- **`block value`** marks the field a block's positional value fills; it may have any type.
+- **`block body`** marks the field the elements between a block's braces fill; its single type is a `:List(...)`, with or
+  without `max`, `exactly`, `depth` or `covering`.
+- All other fields are written as labelled values.
+
+A schema has a block form when its fields, after [`with`](#declarations) composition, carry exactly one `block word`. It
+carries at most one `block value` and one `block body`, and only beside a `block word`. `with` copies a field's marker
+with the field, also under `all optional`, so an abstract schema can lend a block form; `without` that leaves out the
+word field of a taken `block value` or `block body` breaks the rule at the `with`. A projection has no block form: its
+fields carry no marker.
+
+`block` is contextual: it is a marker only in its slot after the union and `optional` or `key`, and `word`, `value` and
+`body` are read only directly after it, so fields, lets and labels may still be named `block`, `word`, `value` or `body`.
+A message argument or a set parameter has no marker slot. The marker stays on the line of its field and follows the last
+alternative of a union across lines.
+
+Head words choose among the block forms of a union: two alternatives with a block form of one union — of a field, a List
+element or a handle Map value, after [named unions](#declarations) are flattened — share no head word, or it is
+`schema.invalidUnion` at the later alternative. Alternatives without a block form take no part. The rules need only the
+declarations and are checked when the set is read.
+
+Block markers change no value: they are not part of the [canonical form](#canonical-form), so adding, changing or
+removing a marker changes neither the schema hash, the binding hash, a handle or network hash nor any content hash, and
+no wire format, layout or generated code. Two sets that differ only in markers therefore have equal hashes; a hash does
+not say whether a reader accepts blocks. [Formatting](#tools) prints the markers and the [description](#description)
+exposes them.
 
 ### Geometry
 
@@ -1417,7 +1468,8 @@ the other declaration.*
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
 | `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, or a `covering` List has an element without an `argument of` field *Since: Unreleased.* |
 | `schema.invalidRoot` | a field that `name in` names is no List of one schema with one `:Text` or open `:Tag` key, or one that `with roots` names also has no `:Type` field *Since: Unreleased.* |
-| `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional` |
+| `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word |
+| `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: Unreleased.* |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |
 | `schema.tooWide` | a quantized field exceeds the [limits](#quantization), a bound or default of a fractional field or a fractional let becomes infinite or zero in binary64, or Flags have more than 64 members |
 | `schema.tooLarge` | the [largest encoding](#largest-encoding) exceeds its limit or overflows, or a [network](Network.md#declaration) has too many routes |
@@ -1620,7 +1672,7 @@ marker, in this order: `integer`, `between <a> <b>` or `wrapping between <a> <b>
 `field <name>` for a sibling, `[]` for an empty List, or a record literal: `[:]`, which is also an empty Map, or `[<name>: <value>, ...]` with the named fields in the order of
 their schema, each value written like a default and a nested record literal again in brackets. A union writes its alternatives in
 source order with ` | ` between them, also inside `List(...)`; the marker follows the last
-one. Unit names are the
+one. A [block marker](#block-forms) is not written, like a [role](#roles), so it changes no hash. Unit names are the
 [portable names](Language.md#quantities). A bound is a number or a parameter name.
 
 A number is its exact decimal value in base units, written `<significand>e<exponent>`:
@@ -2399,7 +2451,8 @@ not use it:
 - `Name`, `Kind` (`Schema`, `Message` or `Messages`), `Hash` and `CanonicalForm`;
 - `Parameters`, the reached parameters in ascending name order, each with `Name`, `Kind` and `Unit`;
 - `Fields`, the fields or arguments in declared order, each with `Name`, `IsUnlabeled`,
-  `IsOptional`, `IsKey`, `Alternatives` and `Default`, a `GesSchemaDefaultInfo` with `Kind` (`Number`, `Boolean`, `Tag`,
+  `IsOptional`, `IsKey`, `Block` (a `GesSchemaBlockPart`: `None`, `Word`, `Value` or `Body`, as its
+  [block marker](#block-forms) names it; Swift `block`) *Since: Unreleased — `Block`*, `Alternatives` and `Default`, a `GesSchemaDefaultInfo` with `Kind` (`Number`, `Boolean`, `Tag`,
   `Field` or `Record`), the exact `Number`, the `Boolean`, the `Name` of a tag without `#` or of the sibling, and the
   `Entries` of a record literal in the field order of its schema, each a `GesSchemaDefaultEntryInfo` with `Name` and
   `Value`, or null;

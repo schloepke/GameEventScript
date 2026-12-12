@@ -597,6 +597,8 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.AreEqual(16, Run("schema", "hash", "drone.gess", "--root", "Drone").StandardOutput.Trim().Length);
         Write("dice.gess", "schema :S as { d: :Dice max 2 between 1 and 6, e: :Dice, t: :Tag max 3, u: :Text max 1 | :Nothing }\n");
         Assert.AreEqual("schema :S as {\n  d: :Dice max 2 between 1 and 6\n  e: :Dice\n  t: :Tag max 3\n  u: :Text max 1 | :Nothing\n}\n", Run("schema", "format", "dice.gess").StandardOutput);
+        Write("blocks.gess", "schema :N as { kind: :Tag(#row) block word, path: :Text max 8 optional block value, children: :List(:N) max 4 depth 2 optional   block   body }\n");
+        Assert.AreEqual("schema :N as {\n  kind: :Tag(#row) block word\n  path: :Text max 8 optional block value\n  children: :List(:N) max 4 depth 2 optional block body\n}\n", Run("schema", "format", "blocks.gess").StandardOutput);
         var format = Run("schema", "format", "drone.gess");
         StringAssert.Contains(format.StandardOutput, "x: :Quantity(m) between 0m and 2km step 1cm");
         Assert.IsFalse(format.StandardOutput.Contains("// note", StringComparison.Ordinal));

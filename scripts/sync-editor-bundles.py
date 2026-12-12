@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EDITORS = ROOT / 'tools/editors'
 NOTICE = 'Copyright 2026 Stephan Schlöpke\nSPDX-License-Identifier: Apache-2.0'
 SCOPE = 'source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string'
+SCHEMA_SCOPE = 'source.gameeventscript.schema - comment - string'
 
 
 def captures(value):
@@ -96,6 +97,9 @@ def generate():
     output[vscode / 'snippets/ges.json'] = json.dumps({
         snippet['name']: {'prefix': snippet['trigger'], 'body': snippet['body'].split('\n'), 'description': snippet['name']}
         for snippet in data['snippets']}, indent=2) + '\n'
+    output[vscode / 'snippets/gess.json'] = json.dumps({
+        snippet['name']: {'prefix': snippet['trigger'], 'body': snippet['body'].split('\n'), 'description': snippet['name']}
+        for snippet in data['schemaSnippets']}, indent=2) + '\n'
     sublime = EDITORS / 'Sublime Text/GameEventScript'
     output[sublime / 'completions.json'] = completion_text
     output[sublime / 'ges_completions.py'] = (support / 'ges_completions.py').read_text()
@@ -120,6 +124,11 @@ def generate():
                 if title == 'Check':
                     command['keyEquivalent'] = '@b'
                 output[bundle / 'Commands' / (title + '.tmCommand')] = plist(command)
+            if name == 'GameEventScriptSchema':
+                for snippet in data['schemaSnippets']:
+                    output[bundle / 'Snippets' / (snippet['trigger'] + '.tmSnippet')] = plist({
+                        'name': snippet['name'], 'uuid': identity(snippet['trigger']), 'scope': SCHEMA_SCOPE,
+                        'tabTrigger': snippet['trigger'], 'content': snippet['body']})
             if name != 'GameEventScript':
                 continue
             for file in ('completions.json', 'complete.pl'):
@@ -132,10 +141,10 @@ def generate():
                 output[bundle / 'Snippets' / (snippet['trigger'] + '.tmSnippet')] = plist({
                     'name': snippet['name'], 'uuid': identity(snippet['trigger']), 'scope': SCOPE,
                     'tabTrigger': snippet['trigger'], 'content': snippet['body']})
-    for snippet in data['snippets']:
+    for snippet, scope in [(item, SCOPE) for item in data['snippets']] + [(item, SCHEMA_SCOPE) for item in data['schemaSnippets']]:
         output[sublime / (snippet['trigger'] + '.sublime-snippet')] = ('<!-- ' + NOTICE.replace('\n', ' -->\n<!-- ') + ' -->\n<snippet>\n'
             + '<content>' + escape(snippet['body']) + '</content>\n<tabTrigger>' + snippet['trigger']
-            + '</tabTrigger>\n<scope>' + SCOPE + '</scope>\n<description>' + snippet['name'] + '</description>\n</snippet>\n')
+            + '</tabTrigger>\n<scope>' + scope + '</scope>\n<description>' + snippet['name'] + '</description>\n</snippet>\n')
     build = {'cmd': ['ges', 'check', '$file'], 'selector': 'source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - source.gameeventscript.schema',
              'working_dir': '$file_path', 'env': {'NO_COLOR': '1'}, 'encoding': 'utf-8',
              'file_regex': r'^(.*)\(([0-9]+),([0-9]+)\): (.*)$',

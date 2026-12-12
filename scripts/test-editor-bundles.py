@@ -130,7 +130,7 @@ class EditorTests(unittest.TestCase):
         for item in contributions['snippets']:
             self.assertIn(item['language'], languages)
             snippets = json.loads((root / item['path']).read_text())
-            self.assertEqual({snippet['trigger'] for snippet in DATA['snippets']},
+            self.assertEqual({snippet['trigger'] for snippet in DATA['snippets' if item['language'] == 'ges' else 'schemaSnippets']},
                              {snippet['prefix'] for snippet in snippets.values()})
 
     def test_generated_files_match_and_scope_captures_are_preserved(self):

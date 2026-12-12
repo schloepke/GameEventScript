@@ -1444,6 +1444,11 @@ sealed class GameEventScript.Api.GesSchemaAxisInfo
   property System.Boolean IsInteger { get }
   property System.Boolean IsWrapping { get }
   property System.String Name { get }
+enum GameEventScript.Api.GesSchemaBlockPart
+  enum-field None = 0
+  enum-field Word = 1
+  enum-field Value = 2
+  enum-field Body = 3
 struct GameEventScript.Api.GesSchemaBound
   method System.Double? ToDouble()
   property System.Boolean IsParameter { get }
@@ -1510,6 +1515,7 @@ struct GameEventScript.Api.GesSchemaField
   property System.String Path { get }
 sealed class GameEventScript.Api.GesSchemaFieldInfo
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaType> Alternatives { get }
+  property GameEventScript.Api.GesSchemaBlockPart Block { get }
   property GameEventScript.Api.GesSchemaDefaultInfo Default { get }
   property System.Boolean IsKey { get }
   property System.Boolean IsOptional { get }

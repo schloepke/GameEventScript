@@ -356,6 +356,7 @@ public sealed class GesSchemaFieldInfo
         IsUnlabeled = field.Unlabeled;
         IsOptional = field.Marker == GesSchemaFieldMarker.Optional;
         IsKey = field.Marker == GesSchemaFieldMarker.Key;
+        Block = field.Block;
         Alternatives = GesSchema.Types(field.Alternatives);
         Default = field.Default is { } fallback ? new GesSchemaDefaultInfo(fallback) : null;
     }
@@ -371,6 +372,11 @@ public sealed class GesSchemaFieldInfo
 
     /// <summary>Gets whether the field is the key of its schema.</summary>
     public bool IsKey { get; }
+
+    /// <summary>Gets the part of a block the field fills, as its <c>block</c> marker names it, or
+    /// <see cref="GesSchemaBlockPart.None"/>. Markers only choose how a document may spell the record: they are not part of
+    /// the canonical form or any hash, and a projection's fields carry none.</summary>
+    public GesSchemaBlockPart Block { get; }
 
     /// <summary>Gets the types of the field: one, or the alternatives of a union in source order.</summary>
     public GesReadOnlyArray<GesSchemaType> Alternatives { get; }

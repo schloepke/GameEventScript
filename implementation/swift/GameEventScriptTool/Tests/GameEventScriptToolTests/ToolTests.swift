@@ -430,6 +430,11 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(run(["schema", "hash", source, "--root", "Drone"]).output.count, 17)
         let dice = try file("dice.gess", "schema :S as { d: :Dice max 2 between 1 and 6, e: :Dice, t: :Tag max 3, u: :Text max 1 | :Nothing }\n")
         XCTAssertEqual(run(["schema", "format", dice]).output, "schema :S as {\n  d: :Dice max 2 between 1 and 6\n  e: :Dice\n  t: :Tag max 3\n  u: :Text max 1 | :Nothing\n}\n")
+        let blocks = try file("blocks.gess", "schema :N as { kind: :Tag(#row) block word, path: :Text max 8 optional block value, children: :List(:N) max 4 depth 2 optional   block   body }\n")
+        XCTAssertEqual(
+            run(["schema", "format", blocks]).output,
+            "schema :N as {\n  kind: :Tag(#row) block word\n  path: :Text max 8 optional block value\n  children: :List(:N) max 4 depth 2 optional block body\n}\n"
+        )
         let format = run(["schema", "format", source])
         XCTAssertTrue(format.output.contains("x: :Quantity(m) between 0m and 2km step 1cm"))
         XCTAssertFalse(format.output.contains("// note"))

@@ -173,6 +173,7 @@ internal static class SchemaApiObservations
             if (field.IsUnlabeled) entry["unlabeled"] = true;
             if (field.IsOptional) entry["optional"] = true;
             if (field.IsKey) entry["key"] = true;
+            if (field.Block != GesSchemaBlockPart.None) entry["block"] = field.Block.ToString();
             if (field.Default is { } fallback) entry["default"] = DescribeDefault(fallback);
 
             return entry;

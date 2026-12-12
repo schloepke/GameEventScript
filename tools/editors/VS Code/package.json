@@ -115,6 +115,10 @@
       {
         "language": "ges",
         "path": "./snippets/ges.json"
+      },
+      {
+        "language": "gess",
+        "path": "./snippets/gess.json"
       }
     ],
     "commands": [

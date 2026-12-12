@@ -203,6 +203,9 @@ public struct GesSchemaFieldInfo: Sendable {
     public let isOptional: Bool
     /// Whether the field is the key of its schema.
     public let isKey: Bool
+    /// The part of a block the field fills, as its `block` marker names it, or `.none`. Markers only choose how a document may
+    /// spell the record: they are not part of the canonical form or any hash, and a projection's fields carry none.
+    public let block: GesSchemaBlockPart
     /// The types of the field: one, or the alternatives of a union in source order.
     public let alternatives: [GesSchemaType]
     /// The value the field takes when a value or document leaves it out, or nil when it has none.
@@ -213,6 +216,7 @@ public struct GesSchemaFieldInfo: Sendable {
         isUnlabeled = field.unlabeled
         isOptional = field.marker == .optional
         isKey = field.marker == .key
+        block = field.block
         alternatives = field.alternatives.map(GesSchemaType.init)
         defaultValue = field.defaultValue.map(GesSchemaDefaultInfo.init)
     }

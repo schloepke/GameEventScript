@@ -255,6 +255,11 @@ internal sealed class GesSchemaFieldSyntax
 
     internal GesSchemaFieldMarker Marker { get; init; }
 
+    // The part of a block the field fills, `block word`, `block value` or `block body`, and where its `block` starts.
+    internal GesSchemaBlockPart Block { get; init; }
+
+    internal int BlockOffset { get; init; }
+
     internal GesSchemaDefaultSyntax? Default { get; init; }
 
     // The expression of a field written `computed by`, which is never encoded.
@@ -536,6 +541,7 @@ internal sealed class GesSchemaDiagnostic
     internal const string InvalidProjection = "schema.invalidProjection";
     internal const string InvalidAnchor = "schema.invalidAnchor";
     internal const string InvalidRoot = "schema.invalidRoot";
+    internal const string InvalidBlock = "schema.invalidBlock";
 
     internal GesSchemaDiagnostic(string code, string text, int offset, string message)
     {

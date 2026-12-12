@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Schema fields take block markers, `block word`, `block value` and `block body`, which give a schema a *block form*:
+  the tags of its `block word` field (a closed Tag) are its head words, `block value` names the field of a positional
+  value and `block body` the List of a body. This step reads, checks, formats and highlights the markers and describes
+  them (C# `GesSchemaFieldInfo.Block` of the new `GesSchemaBlockPart`, Swift `block`); documents read blocks in a later
+  step. Markers break their rules with the new `schema.invalidBlock`, and two block forms of one union that share a head
+  word are `schema.invalidUnion`. Like roles, markers are no part of the canonical form, so no hash, encoding or
+  generated code changes. specs/Schemas.md#block-forms.
 - Generated typed code writes what it reads. A model generated with `--documents` prints itself as a document of its
   schema: C# `unit.ToDocument(format)`, Swift `unit.document(format:)`, with the header `:Schema(:Unit)` that
   `FromDocument` (Swift `init(document:)`) requires and reads back to an equal model. A typed store generated with

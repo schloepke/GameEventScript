@@ -92,7 +92,7 @@ internal static class GesSchemaHighlighting
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
-                // `named` only after `:Type`.
+                // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it.
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash"
@@ -101,7 +101,8 @@ internal static class GesSchemaHighlighting
                     || word is "path" or "name" && NextWord(text, position) == "in" || word is "argument" or "value" && NextWord(text, position) == "of"
                     || word == "type" && NextWord(text, position) == "at" || word == "in" && (previous is "path" or "name" || afterHandler)
                     || previous == "with" && word == "roots" || previous == "relative" && word == "to" || previous == "to" && word == "enclosing"
-                    || word is "relative" or "covering" && !FollowedByColon(text, position) || word == "named" && afterType;
+                    || word is "relative" or "covering" && !FollowedByColon(text, position) || word == "named" && afterType
+                    || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body";
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 previous = word;
                 afterHandler = false;

@@ -1,0 +1,23 @@
+{
+  "Block head word": {
+    "prefix": "gess-block-word",
+    "body": [
+      "block word$0"
+    ],
+    "description": "Block head word"
+  },
+  "Block positional value": {
+    "prefix": "gess-block-value",
+    "body": [
+      "block value$0"
+    ],
+    "description": "Block positional value"
+  },
+  "Block body": {
+    "prefix": "gess-block-body",
+    "body": [
+      "block body$0"
+    ],
+    "description": "Block body"
+  }
+}

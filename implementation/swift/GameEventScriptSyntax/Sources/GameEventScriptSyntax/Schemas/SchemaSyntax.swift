@@ -69,6 +69,18 @@ public enum GesSchemaTypeBound: String, Sendable, Equatable {
     case named = "Named"
 }
 
+/// The part of a block that a field fills, as its `block` marker names it (specs/Schemas.md#block-forms).
+public enum GesSchemaBlockPart: String, Sendable, Equatable {
+    /// No marker: in a block, the field is written as a labelled value.
+    case none = "None"
+    /// `block word`: the closed Tag whose tags, written without `#`, are the head words of a block.
+    case word = "Word"
+    /// `block value`: the field a block's positional value fills.
+    case value = "Value"
+    /// `block body`: the List the elements between a block's braces fill.
+    case body = "Body"
+}
+
 /// How a dependent field relates to its anchor, the field its constraint names (specs/Schemas.md#dependent-fields).
 public enum GesSchemaAnchorKind: String, Sendable, Equatable {
     /// No anchor.
@@ -316,6 +328,9 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public let unlabeled: Bool
     @_spi(Syntax) public let alternatives: [GesSchemaTypeSyntax]
     @_spi(Syntax) public let marker: GesSchemaFieldMarker
+    /// The part of a block the field fills, `block word`, `block value` or `block body`, and where its `block` starts.
+    @_spi(Syntax) public var block = GesSchemaBlockPart.none
+    @_spi(Syntax) public var blockOffset = 0
     @_spi(Syntax) public let defaultValue: GesSchemaDefaultSyntax?
     @_spi(Syntax) public let offset: Int
     /// The expression of a field written `computed by`, which is never encoded.
@@ -607,6 +622,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public static let invalidProjection = "schema.invalidProjection"
     @_spi(Syntax) public static let invalidAnchor = "schema.invalidAnchor"
     @_spi(Syntax) public static let invalidRoot = "schema.invalidRoot"
+    @_spi(Syntax) public static let invalidBlock = "schema.invalidBlock"
 
     @_spi(Syntax) public let code: String
     /// The UTF-8 offset of the error.

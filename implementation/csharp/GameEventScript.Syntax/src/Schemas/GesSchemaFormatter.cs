@@ -267,6 +267,7 @@ internal static class GesSchemaFormatter
         Union(field.Alternatives, builder, indent, broken);
         if (field.Marker == GesSchemaFieldMarker.Optional) builder.Append(" optional");
         else if (field.Marker == GesSchemaFieldMarker.Key) builder.Append(" key");
+        if (field.Block != GesSchemaBlockPart.None) builder.Append(" block ").Append(field.Block == GesSchemaBlockPart.Word ? "word" : field.Block == GesSchemaBlockPart.Value ? "value" : "body");
         if (field.Computed is { } computed)
         {
             builder.Append(" computed by ");

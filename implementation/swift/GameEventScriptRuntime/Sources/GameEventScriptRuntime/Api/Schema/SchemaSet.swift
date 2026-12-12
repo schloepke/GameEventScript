@@ -86,6 +86,9 @@ public final class GesSchemaSet: @unchecked Sendable {
             var path: [GesResolvedDeclaration] = []
             try compose(declaration, &path, &composed)
         }
+        for declaration in ordered {
+            for field in declaration.fields { try field.scope.checkBlockUnion(field.alternatives) }
+        }
         var visited: [ObjectIdentifier: Int] = [:]
         for declaration in ordered {
             var path: [GesResolvedDeclaration] = []
@@ -508,6 +511,9 @@ struct GesResolvedField {
     var defaultValue: GesResolvedDefault?
     /// The file that declares the field, whose constants, parameters and positions it uses, also where `with` takes it.
     let scope: GesFileScope
+    /// The part of a block the field fills and where its marker stands (specs/Schemas.md#block-forms); a projection takes none.
+    var block = GesSchemaBlockPart.none
+    var blockOffset = 0
 }
 
 /// The default of a field: an exact number in base units, a Boolean, a tag, the name of a sibling field, or a record literal.
@@ -540,6 +546,8 @@ final class GesResolvedDeclaration {
     /// The schemas it takes with `with`, in declared order, each with its `with`.
     var takes: [(schema: GesResolvedDeclaration, with: GesSchemaWithSyntax)] = []
     var members: [GesResolvedDeclaration] = []
+    /// The head words of a schema with a block form, the tags of its `block word` field; nil without one.
+    var headWords: [String]?
     /// The anchors of dependent fields that neither it nor the records it reaches hold, for an enclosing record or the root
     /// check (specs/Schemas.md#dependent-fields).
     var openAnchors: [GesAnchorNeed] = []
@@ -952,7 +960,9 @@ final class GesFileScope {
                             marker: marker,
                             offset: field.offset,
                             defaultValue: with.allOptional ? nil : field.defaultValue,
-                            scope: field.scope
+                            scope: field.scope,
+                            block: field.block,
+                            blockOffset: field.blockOffset
                         )
                     )
                     origins.append(with.offset)
@@ -975,6 +985,7 @@ final class GesFileScope {
                 throw error(Code.invalidDefault, origins[index], "'\(field.name)' defaults to '\(fallback.name)', which 'without' leaves out.")
             }
         }
+        try composeBlock(declaration, merged, origins)
         declaration.fields = merged
         declaration.takes = takes
         declaration.computed = try Self.resolveComputed(declaration, computedEntries(declaration, all), &names)
@@ -1254,7 +1265,88 @@ final class GesFileScope {
         if field.marker == .optional && alternatives.count > 1 && alternatives.contains(where: { $0.kind == .nothing }) {
             throw error(Code.invalidUnion, field.offset, "A union with Nothing already holds an absent value; it is not optional as well.")
         }
-        return GesResolvedField(name: field.name, unlabeled: field.unlabeled, alternatives: alternatives, marker: field.marker, offset: field.offset, scope: self)
+        try checkBlock(field, alternatives)
+        return GesResolvedField(
+            name: field.name,
+            unlabeled: field.unlabeled,
+            alternatives: alternatives,
+            marker: field.marker,
+            offset: field.offset,
+            scope: self,
+            block: field.block,
+            blockOffset: field.blockOffset
+        )
+    }
+
+    /// The type a block marker needs: `block word` a closed Tag without the literal words, `block body` a single List.
+    private func checkBlock(_ field: GesSchemaFieldSyntax, _ alternatives: [GesResolvedType]) throws {
+        if field.block == .word {
+            guard alternatives.count == 1, alternatives[0].kind == .tag, let tags = alternatives[0].tags else {
+                throw error(Code.invalidBlock, field.blockOffset, "A block word is a closed Tag: :Tag(#a, ...), a tag set or a named type of one of these.")
+            }
+            for tag in tags where tag == "true" || tag == "false" || tag == "nothing" {
+                throw error(Code.invalidBlock, field.blockOffset, "'#\(tag)' cannot be a head word, since '\(tag)' keeps its literal meaning in a document.")
+            }
+        } else if field.block == .body && !(alternatives.count == 1 && alternatives[0].kind == .list) {
+            throw error(Code.invalidBlock, field.blockOffset, "A block body is a single :List(...).")
+        }
+    }
+
+    /// A schema has a block form when its composed fields carry exactly one `block word`; `block value` and `block body` stand
+    /// at most once each and only beside it. Its head words are the word field's tags. An error from composition alone stands
+    /// at the `with`.
+    private func composeBlock(_ declaration: GesResolvedDeclaration, _ fields: [GesResolvedField], _ origins: [Int]) throws {
+        var seen: Set<String> = []
+        var word: GesResolvedField?
+        var lone = -1
+        for (index, field) in fields.enumerated() where field.block != .none {
+            let offset = origins[index] >= 0 ? origins[index] : field.blockOffset
+            let part = Self.partName(field.block)
+            if !seen.insert(part).inserted {
+                throw error(Code.invalidBlock, offset, "'\(declaration.name)' already has a field marked 'block \(part)'.")
+            }
+            if field.block == .word {
+                word = field
+            } else if lone < 0 {
+                lone = index
+            }
+        }
+        if word == nil && lone >= 0 {
+            throw error(
+                Code.invalidBlock,
+                origins[lone] >= 0 ? origins[lone] : fields[lone].blockOffset,
+                "'\(declaration.name)' has no field marked 'block word', so it has no block form for 'block \(Self.partName(fields[lone].block))'."
+            )
+        }
+        declaration.headWords = word?.alternatives[0].tags
+    }
+
+    static func partName(_ part: GesSchemaBlockPart) -> String {
+        switch part {
+        case .word: "word"
+        case .value: "value"
+        case .body: "body"
+        case .none: ""
+        }
+    }
+
+    /// Two block-form alternatives of one union share no head word, so a block's head chooses among them; checked for every
+    /// union of the set's fields, List elements and Map values once every schema is composed, in the file that declares the
+    /// field.
+    func checkBlockUnion(_ alternatives: [GesResolvedType]) throws {
+        if alternatives.count > 1 {
+            var words: Set<String> = []
+            for alternative in alternatives {
+                guard alternative.kind == .reference, let heads = alternative.reference?.headWords else { continue }
+                for head in heads where words.contains(head) {
+                    throw error(Code.invalidUnion, alternative.offset, "Two block forms of a union share the head word '\(head)'; a block's head chooses among them.")
+                }
+                words.formUnion(heads)
+            }
+        }
+        for alternative in alternatives {
+            if let element = alternative.element { try checkBlockUnion(element) }
+        }
     }
 
     /// The declaration of a named union that a written alternative names, or nil.

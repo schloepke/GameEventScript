@@ -309,6 +309,9 @@ public sealed class GesSchemaSet
         var composed = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in _ordered)
             if (declaration.Kind == GesSchemaKind.Schema) Compose(declaration, [], composed);
+        foreach (var declaration in _ordered)
+            foreach (var field in declaration.Fields)
+                field.Scope.CheckBlockUnion(field.Alternatives);
         var visited = new Dictionary<GesResolvedDeclaration, int>();
         foreach (var declaration in _ordered) CheckNesting(declaration, [], visited);
         foreach (var file in files) file.ResolveRecordDefaults();
@@ -555,6 +558,11 @@ internal sealed class GesResolvedField
 
     internal GesSchemaFieldMarker Marker { get; init; }
 
+    // The part of a block the field fills and where its marker stands (specs/Schemas.md#block-forms); a projection takes none.
+    internal GesSchemaBlockPart Block { get; init; }
+
+    internal int BlockOffset { get; init; }
+
     internal GesResolvedDefault? Default { get; set; }
 
     internal int Offset { get; init; }
@@ -623,6 +631,9 @@ internal sealed class GesResolvedDeclaration
     internal string[] Tags { get; init; } = [];
 
     internal GesResolvedDeclaration[] Members { get; set; } = [];
+
+    // The head words of a schema with a block form, the tags of its `block word` field; null without one.
+    internal string[]? HeadWords { get; set; }
 
     // The anchors of dependent fields that neither it nor the records it reaches hold, for an enclosing record or the root
     // check (specs/Schemas.md#dependent-fields).
@@ -1060,6 +1071,8 @@ internal sealed partial class GesFileScope
                         Unlabeled = field.Unlabeled,
                         Alternatives = field.Alternatives,
                         Marker = marker,
+                        Block = field.Block,
+                        BlockOffset = field.BlockOffset,
                         Default = with.AllOptional ? null : field.Default,
                         Offset = field.Offset,
                         Scope = field.Scope
@@ -1087,6 +1100,7 @@ internal sealed partial class GesFileScope
         for (var index = 0; index < merged.Count; index++)
             if (origins[index] >= 0 && merged[index].Default is { Kind: GesSchemaDefaultKind.Field } fallback && !merged.Exists(field => field.Name == fallback.Name))
                 throw Error(Code.InvalidDefault, origins[index], $"'{merged[index].Name}' defaults to '{fallback.Name}', which 'without' leaves out.");
+        ComposeBlock(declaration, merged, origins);
         declaration.Fields = merged.ToArray();
         declaration.Takes = takes.ToArray();
         declaration.Computed = ResolveComputed(declaration, ComputedEntries(declaration, all), names);
@@ -1415,7 +1429,81 @@ internal sealed partial class GesFileScope
 
         if (field.Marker == GesSchemaFieldMarker.Optional && alternatives.Length > 1 && Array.Exists(alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
             throw Error(Code.InvalidUnion, field.Offset, "A union with Nothing already holds an absent value; it is not optional as well.");
-        return new GesResolvedField { Name = field.Name, Unlabeled = field.Unlabeled, Alternatives = alternatives, Marker = field.Marker, Offset = field.Offset, Scope = this };
+        CheckBlock(field, alternatives);
+        return new GesResolvedField { Name = field.Name, Unlabeled = field.Unlabeled, Alternatives = alternatives, Marker = field.Marker, Block = field.Block, BlockOffset = field.BlockOffset, Offset = field.Offset, Scope = this };
+    }
+
+    // The type a block marker needs: `block word` a closed Tag without the literal words, `block body` a single List.
+    private void CheckBlock(GesSchemaFieldSyntax field, GesResolvedType[] alternatives)
+    {
+        if (field.Block == GesSchemaBlockPart.Word)
+        {
+            if (alternatives is not [{ Kind: GesSchemaTypeKind.Tag, Tags: { } tags }])
+                throw Error(Code.InvalidBlock, field.BlockOffset, "A block word is a closed Tag: :Tag(#a, ...), a tag set or a named type of one of these.");
+            foreach (var tag in tags)
+                if (tag is "true" or "false" or "nothing")
+                    throw Error(Code.InvalidBlock, field.BlockOffset, $"'#{tag}' cannot be a head word, since '{tag}' keeps its literal meaning in a document.");
+        }
+        else if (field.Block == GesSchemaBlockPart.Body && alternatives is not [{ Kind: GesSchemaTypeKind.List }])
+        {
+            throw Error(Code.InvalidBlock, field.BlockOffset, "A block body is a single :List(...).");
+        }
+    }
+
+    // A schema has a block form when its composed fields carry exactly one `block word`; `block value` and `block body` stand
+    // at most once each and only beside it. Its head words are the word field's tags. An error from composition alone stands
+    // at the `with`.
+    private void ComposeBlock(GesResolvedDeclaration declaration, List<GesResolvedField> fields, List<int> origins)
+    {
+        var first = new int[4];
+        GesResolvedField? word = null;
+        var lone = -1;
+        for (var index = 0; index < fields.Count; index++)
+        {
+            var field = fields[index];
+            if (field.Block == GesSchemaBlockPart.None) continue;
+            var offset = origins[index] >= 0 ? origins[index] : field.BlockOffset;
+            var part = (int)field.Block;
+            if (first[part]++ > 0)
+                throw Error(Code.InvalidBlock, offset, $"'{declaration.Name}' already has a field marked 'block {PartName(field.Block)}'.");
+            if (field.Block == GesSchemaBlockPart.Word) word = field;
+            else if (lone < 0) lone = index;
+        }
+
+        if (word is null && lone >= 0)
+            throw Error(Code.InvalidBlock, origins[lone] >= 0 ? origins[lone] : fields[lone].BlockOffset,
+                $"'{declaration.Name}' has no field marked 'block word', so it has no block form for 'block {PartName(fields[lone].Block)}'.");
+        declaration.HeadWords = word?.Alternatives[0].Tags;
+    }
+
+    internal static string PartName(GesSchemaBlockPart part) => part switch
+    {
+        GesSchemaBlockPart.Word => "word",
+        GesSchemaBlockPart.Value => "value",
+        GesSchemaBlockPart.Body => "body",
+        _ => ""
+    };
+
+    // Two block-form alternatives of one union share no head word, so a block's head chooses among them; checked for every
+    // union of the set's fields, List elements and Map values once every schema is composed, in the file that declares the
+    // field.
+    internal void CheckBlockUnion(GesResolvedType[] alternatives)
+    {
+        if (alternatives.Length > 1)
+        {
+            var words = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var alternative in alternatives)
+            {
+                if (alternative.Kind != GesSchemaTypeKind.Reference || alternative.Reference?.HeadWords is not { } heads) continue;
+                foreach (var head in heads)
+                    if (words.Contains(head))
+                        throw Error(Code.InvalidUnion, alternative.Offset, $"Two block forms of a union share the head word '{head}'; a block's head chooses among them.");
+                foreach (var head in heads) words.Add(head);
+            }
+        }
+
+        foreach (var alternative in alternatives)
+            if (alternative.Element is { } element) CheckBlockUnion(element);
     }
 
     // The type name that tells union alternatives apart (specs/Schemas.md#rules): for a Quantity with its unit, and a named tag

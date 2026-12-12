@@ -1418,6 +1418,16 @@ internal sealed partial class GesFileScope
         return new GesResolvedField { Name = field.Name, Unlabeled = field.Unlabeled, Alternatives = alternatives, Marker = field.Marker, Offset = field.Offset, Scope = this };
     }
 
+    // The type name that tells union alternatives apart (specs/Schemas.md#rules): for a Quantity with its unit, and a named tag
+    // set is a Tag. `@Name` and `@Name~` share their name, so one union never holds both. A document checks the types its
+    // dependent alternatives select by the same name.
+    internal static string AlternativeKey(GesResolvedType type) => type.Kind switch
+    {
+        GesSchemaTypeKind.Reference => ":" + type.ReferenceName,
+        GesSchemaTypeKind.Handle => "@" + type.ReferenceName,
+        _ => GesSchemaType.AlternativeTypeName(type.Kind, "", type.Unit, true)
+    };
+
     // The declaration of a named union that a written alternative names, or null.
     private GesSchemaDeclarationSyntax? NamedUnion(GesSchemaTypeSyntax type)
         => type.Kind == GesSchemaTypeKind.Reference && _tagSets.TryGetValue(type.Name, out var named) && named.Kind == GesSchemaDeclarationKind.Union ? named : null;
@@ -1473,15 +1483,7 @@ internal sealed partial class GesFileScope
             for (var index = start; index < result.Count; index++)
             {
                 var type = result[index];
-                // The type name decides, for a Quantity with its unit, and a named tag set is a Tag.
-                // `@Name` and `@Name~` share their name, so one union never holds both.
-                var name = type.Kind switch
-                {
-                    GesSchemaTypeKind.Reference => ":" + type.ReferenceName,
-                    GesSchemaTypeKind.Handle => "@" + type.ReferenceName,
-                    _ => GesSchemaType.AlternativeTypeName(type.Kind, "", type.Unit, true)
-                };
-                if (!seen.Add(name))
+                if (!seen.Add(AlternativeKey(type)))
                     throw type.Kind == GesSchemaTypeKind.Handle
                         && result.Exists(other => other != type && other.Kind == GesSchemaTypeKind.Handle && other.Handle == type.Handle && other.Projection != type.Projection)
                         ? Error(Code.InvalidProjection, type.Offset, $"A union holds '@{type.ReferenceName}' with two projections or with and without one.")

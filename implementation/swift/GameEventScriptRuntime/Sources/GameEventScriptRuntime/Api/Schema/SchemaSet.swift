@@ -824,6 +824,17 @@ final class GesFileScope {
         }
     }
 
+    // The type name that tells union alternatives apart (specs/Schemas.md#rules): for a Quantity with its unit, and a named tag
+    // set is a Tag. `@Name` and `@Name~` share their name, so one union never holds both. A document checks the types its
+    // dependent alternatives select by the same name.
+    static func alternativeKey(_ type: GesResolvedType) -> String {
+        switch type.kind {
+        case .reference: ":" + type.referenceName
+        case .handle: "@" + type.referenceName
+        default: GesSchemaType.alternativeTypeName(type.kind, "", type.unit, byUnit: true)
+        }
+    }
+
     // Whether a name is a named type, `type :Name as ...`, rather than a tag set or another declaration.
     private func isNamedType(_ name: String) -> Bool { !name.isEmpty && tagSets[name]?.kind == .union }
 
@@ -1295,12 +1306,7 @@ final class GesFileScope {
             if !union { continue }
             for index in start..<result.count {
                 let type = result[index]
-                // The type name decides, for a Quantity with its unit, and a named tag set is a Tag.
-                // `@Name` and `@Name~` share their name, so one union never holds both.
-                let name =
-                    type.kind == .reference
-                    ? ":" + type.referenceName : type.kind == .handle ? "@" + type.referenceName : GesSchemaType.alternativeTypeName(type.kind, "", type.unit, byUnit: true)
-                if !seen.insert(name).inserted {
+                if !seen.insert(Self.alternativeKey(type)).inserted {
                     let projected =
                         type.kind == .handle
                         && result.contains { $0 !== type && $0.kind == .handle && $0.handle === type.handle && $0.projection !== type.projection }

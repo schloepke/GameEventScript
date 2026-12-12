@@ -1339,7 +1339,12 @@ schema :UI_Argument as {
   form a cycle are `schema.cycle`.
 - A dependent constraint makes no key and takes no default. A union holds one dependent value at most, which repeats the
   type name, and a `:Text` or `:Tag` with an anchor repeats its type name: to tell a text from a path, give each its own schema with one
-  field, such as `[text: "Pressure"]` and `[path: fault.text]`.
+  field, such as `[text: "Pressure"]` and `[path: fault.text]`. A dependent alternative has no type until a document gives
+  it one, so the schema check accepts `from: :Text max 128 path in source | value: value of type`; in a document, the
+  types such an alternative selects, those `type at f` takes or `value of t` holds, join the union's other alternatives
+  under the [union rules](#rules), and two that repeat a type name, such as `:Text` held by `type` beside the path's
+  Text, make the union `document.ambiguousUnion` at the value, whatever value is written, since no value could say which
+  alternative it is. An alternative whose anchor gives no type takes no part. *Since: Unreleased — ambiguous unions.*
 - In a document, a record's fields are checked in document order, except that a field comes before the fields that
   name it: its own record's dependent fields, and the fields whose nested records hold dependent fields that look it up
   outside their own record. Enclosing records are checked first. Bare names stand for these values as in
@@ -1355,6 +1360,7 @@ schema :UI_Argument as {
   | `document.missingArgument` | a label of the handler has no element of a covering List the document holds, even an empty one; an optional covering List that is absent or `nothing` is not checked | the List |
   | `document.duplicateName` | two entries of a root list declare one name | the second name |
   | `document.ambiguousName` | a path's first segment is declared by two roots, or by a root and a field of the type it would start in | the value |
+  | `document.ambiguousUnion` | the types a dependent alternative of a union selects repeat a type name of another alternative under the [union rules](#rules) | the value |
 
 - A value that a block, a change request or a host writes into a state is checked by the rules of its own type, outside
   any document: a `:Type` value names what the set declares within the field's bound, a named type as in a document, a `:HandlerSet` field takes any

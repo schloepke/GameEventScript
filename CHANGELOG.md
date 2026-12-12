@@ -11,6 +11,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- A document reports `document.ambiguousUnion` at a union value whose dependent alternative (`value of t`, `type at f`)
+  selects a type that repeats a type name of another alternative under the union rules, such as `from: :Text max 128
+  path in source | value: value of type` where `type` is `:Text`, whatever value is written; before, the value was
+  accepted and `ges store export` lost which alternative it was. specs/Schemas.md#dependent-fields.
 - Named types are type values: a `:Type` field of a document or store takes `:Username` for `type :Username as :Text
   max 24`, also a named union, and `value of` checks the value with the named type's constraints. The new kind `:Type
   named` takes only named types, and `:Type of :Name` also bounds a field to one named type (C# `GesSchemaTypeBound.Named`

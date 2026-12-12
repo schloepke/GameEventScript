@@ -245,6 +245,7 @@ internal sealed partial class GesSchemaDocumentCheck
             return;
         }
 
+        Ambiguous(alternatives, value);
         foreach (var alternative in alternatives)
         {
             var key = KeyOf(alternative, value);

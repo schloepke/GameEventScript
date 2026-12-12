@@ -12,6 +12,7 @@ extension GesSchemaDocumentCheck {
     static let duplicateArgument = "document.duplicateArgument"
     static let duplicateName = "document.duplicateName"
     static let ambiguousName = "document.ambiguousName"
+    static let ambiguousUnion = "document.ambiguousUnion"
 
     // A record being checked, inside the records that enclose it: the values of its fields checked so far with where they
     // start, and what each of its path, name and argument fields selects.
@@ -179,6 +180,35 @@ extension GesSchemaDocumentCheck {
         }
         guard let held = nearest(type.anchorName).value else { throw missing(type.anchorName, start) }
         try union(typesFor(Self.text(held.node)), value, start)
+    }
+
+    // A union with a dependent alternative whose selected types repeat a type name of another alternative, by the rule the schema
+    // check applies to fixed alternatives, cannot tell its values apart, whatever value the document writes. A dependent
+    // alternative whose anchor gives no type takes no part.
+    func ambiguous(_ alternatives: [GesResolvedType], _ start: Int) throws {
+        if !alternatives.contains(where: { $0.kind == .dependent }) { return }
+        var seen: Set<String> = []
+        for alternative in alternatives {
+            let types = alternative.kind == .dependent ? selected(alternative) ?? [] : [alternative]
+            for type in types where type.kind != .dependent {
+                let key = GesFileScope.alternativeKey(type)
+                if !seen.insert(key).inserted {
+                    let name = key.hasPrefix(":") ? String(key.dropFirst()) : key
+                    throw fail(Self.ambiguousUnion, start, detail: "two alternatives of the union are \(name) here, so a value cannot tell them apart")
+                }
+            }
+        }
+    }
+
+    // The types a dependent type selects in the document: those `type at f` takes or `value of t` holds; nil without them.
+    private func selected(_ type: GesResolvedType) -> [GesResolvedType]? {
+        if type.anchor == .typeAt {
+            let (anchor, frame, _) = nearest(type.anchorName)
+            guard anchor != nil, let selection = frame!.selected[type.anchorName] else { return nil }
+            return selection.types
+        }
+        guard let held = nearest(type.anchorName).value, case .typeValue = held.node else { return nil }
+        return typesFor(Self.text(held.node))
     }
 
     // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes; a Tag

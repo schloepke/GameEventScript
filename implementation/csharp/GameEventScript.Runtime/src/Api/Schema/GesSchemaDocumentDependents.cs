@@ -18,6 +18,8 @@ internal sealed partial class GesSchemaDocumentCheck
     internal const string DuplicateName = "document.duplicateName";
     internal const string AmbiguousName = "document.ambiguousName";
 
+    internal const string AmbiguousUnion = "document.ambiguousUnion";
+
     // A record being checked, inside the records that enclose it: the values of its fields checked so far, and what each of its
     // path, name and argument fields selects.
     private sealed class Frame(GesResolvedDeclaration schema, Frame? outer)
@@ -171,6 +173,38 @@ internal sealed partial class GesSchemaDocumentCheck
         var (held, _, _) = Anchor(type.AnchorName);
         if (held is null) throw Missing(type.AnchorName, value);
         Union(TypesFor(held.Name), value);
+    }
+
+    // A union with a dependent alternative whose selected types repeat a type name of another alternative, by the rule the schema
+    // check applies to fixed alternatives, cannot tell its values apart, whatever value the document writes. A dependent
+    // alternative whose anchor gives no type takes no part.
+    private void Ambiguous(GesResolvedType[] alternatives, GesDocumentNode value)
+    {
+        if (!Array.Exists(alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Dependent)) return;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var alternative in alternatives)
+        {
+            var types = alternative.Kind == GesSchemaTypeKind.Dependent ? Selected(alternative) : [alternative];
+            foreach (var type in types ?? [])
+            {
+                if (type.Kind == GesSchemaTypeKind.Dependent) continue;
+                var key = GesFileScope.AlternativeKey(type);
+                if (!seen.Add(key)) throw Fail(AmbiguousUnion, value.Start, detail: $"two alternatives of the union are {key.TrimStart(':')} here, so a value cannot tell them apart");
+            }
+        }
+    }
+
+    // The types a dependent type selects in the document: those `type at f` takes or `value of t` holds; null without them.
+    private GesResolvedType[]? Selected(GesResolvedType type)
+    {
+        if (type.Anchor == GesSchemaAnchorKind.TypeAt)
+        {
+            var (anchor, frame, _) = Anchor(type.AnchorName);
+            return anchor is not null && frame!.Selected.TryGetValue(type.AnchorName, out var selection) ? selection.Types : null;
+        }
+
+        var (held, _, _) = Anchor(type.AnchorName);
+        return held is { Kind: GesDocumentNodeKind.TypeValue } ? TypesFor(held.Name) : null;
     }
 
     // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes; a Tag

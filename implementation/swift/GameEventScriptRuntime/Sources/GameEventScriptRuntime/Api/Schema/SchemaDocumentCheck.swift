@@ -230,6 +230,7 @@ struct GesSchemaDocumentCheck {
     func union(_ alternatives: [GesResolvedType], _ written: GesDocumentNode, _ start: Int) throws {
         let value = Self.resolved(written, start)
         if alternatives.count == 1 { return try type(alternatives[0], value, start) }
+        try ambiguous(alternatives, start)
         for alternative in alternatives {
             let attempt = attemptOf(alternative, value, start)
             if let holds = attempts.holds[attempt] {

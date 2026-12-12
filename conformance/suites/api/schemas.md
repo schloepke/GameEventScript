@@ -32147,6 +32147,171 @@ schema:
 
 ---
 
+## Test: a value of type that repeats a fixed alternative
+
+A union of a `path in` Text and `value of type` cannot tell a Text value from a path where the document's `type` is `:Text`: `document.ambiguousUnion` at the value, whatever it writes. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-value-of
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\nstate: [[name: #a, type: :Text, initial: \"x\"]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.ambiguousUnion"
+      line: 3
+      column: 42
+```
+
+---
+
+## Test: a value of type that differs from the fixed alternatives
+
+With `type` `:Number` the alternatives stay apart, and the value is checked as usual.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-distinct
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\nstate: [[name: #a, type: :Number, initial: 3], [name: #b, type: :Number, initial: age]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an ambiguous union reports also a value that fits
+
+The error does not depend on the value: a path written where `type` is `:Text` is ambiguous too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-path
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\nstate: [[name: #a, type: :Text, initial: user]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.ambiguousUnion"
+      line: 3
+      column: 42
+```
+
+---
+
+## Test: type at that repeats a fixed alternative
+
+`type at path` that selects a Text field beside a fixed `:Text` alternative is ambiguous.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-type-at
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: user\nat: \"x\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.ambiguousUnion"
+      line: 4
+      column: 5
+```
+
+---
+
+## Test: type at that selects another type
+
+`type at path` that selects a Number stands apart from the Text alternative.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-type-at-distinct
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: age\nat: 3\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: type at that selects a handle beside a Text
+
+A handle selected beside a fixed Text is no repeat.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-type-at-handle
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: owner\nat: \"x\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
 ## Test: a bare word in a plain Text field
 
 A Text without anchor takes no bare name: the error is the one plain reading reports.

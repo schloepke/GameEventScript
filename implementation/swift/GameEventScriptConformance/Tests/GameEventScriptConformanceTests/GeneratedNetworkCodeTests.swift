@@ -27,6 +27,7 @@ final class GeneratedNetworkCodeTests: XCTestCase {
         XCTAssertEqual(network.routes[0].index, NetworkWire.Game.clientSendsCommands)
         XCTAssertEqual(network.routes[1].index, NetworkWire.Game.serverPublishesWorld)
         XCTAssertEqual(network.routes[2].index, NetworkWire.Game.serverSendsChunk)
+        XCTAssertEqual(network.routes[3].index, NetworkWire.Game.serverPublishesLobby)
         XCTAssertEqual(network.routes[1].rateMicroseconds, NetworkWire.Game.serverPublishesWorldEveryMicroseconds)
         XCTAssertEqual(50_000, NetworkWire.Game.serverPublishesWorldEveryMicroseconds)
     }
@@ -96,6 +97,7 @@ final class GeneratedNetworkCodeTests: XCTestCase {
         case .disconnected(let code, let detail, let byPeer): "disconnected \(code) \(detail) \(byPeer)"
         case .world(let world): "world \(world.tick) \(world.x)"
         case .chunk(let chunk): "chunk \(chunk.index)"
+        case .lobby(let lobby): "lobby \(lobby.players)"
         case .tick(let number): "tick \(number)"
         case .transferProgress, .transferCancelled: "transfer"
         case .received: "received"
@@ -159,6 +161,38 @@ final class GeneratedNetworkCodeTests: XCTestCase {
 
         XCTAssertThrowsError(try server.publishTick { _ in throw Failure() })
         XCTAssertEqual(try server.publishTick { _ in }, .queued, "A throwing body closes its tick.")
+    }
+
+    func testTypedServerEndUnpublishesAReliableTopic() throws {
+        let pair = try GesNetworkPair.synchronous(network: try bound(), token: Array("t".utf8))
+        defer { pair.release() }
+        let client = try NetworkWire.Game.Client(pair.client)
+        let server = try NetworkWire.Game.Server(pair.server)
+        var events: [String] = []
+        try client.poll { _ in }
+
+        var lobby = NetworkWire.Lobby()
+        lobby.players = 2
+        XCTAssertEqual(try server.publish(lobby), .queued)
+        try client.poll { events.append(Self.describe($0)) }
+        XCTAssertEqual(events, ["lobby 2", "received"])
+        events.removeAll()
+
+        // A subscription that starts again receives the kept state until the topic is unpublished.
+        try server.unsubscribe(client: 0, topic: .lobby)
+        try server.subscribe(client: 0, topic: .lobby)
+        try client.poll { events.append(Self.describe($0)) }
+        XCTAssertEqual(events, ["lobby 2", "received"])
+        events.removeAll()
+        try server.unsubscribe(client: 0, topic: .lobby)
+        try server.unpublish(.lobby)
+        try server.unpublish(.lobby)
+        try server.subscribe(client: 0, topic: .lobby)
+        try client.poll { events.append(Self.describe($0)) }
+        XCTAssertEqual(events, [])
+
+        // A latest topic keeps no state for later subscriptions to forget.
+        XCTAssertThrowsError(try server.unpublish(.world))
     }
 
     func testTypedEndRejectsAnotherNetworkAndClosesOnAnUndecodablePayload() throws {

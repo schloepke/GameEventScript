@@ -1466,6 +1466,13 @@ enum GesCSharpEmitter {
             code.line("/// <param name=\"client\">The client.</param>")
             code.line("/// <param name=\"topic\">The topic.</param>")
             code.line("public void Unsubscribe(int client, Topic topic) => End.Unsubscribe(client, (int)topic);")
+            if end.hasReliableTopics {
+                code.blank()
+                code.line("/// <summary>Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing until the next publication. Sends nothing.</summary>")
+                code.line("/// <param name=\"topic\">The topic.</param>")
+                code.line("/// <exception cref=\"global::System.ArgumentException\">The topic is no reliable topic.</exception>")
+                code.line("public void Unpublish(Topic topic) => End.Unpublish((int)topic);")
+            }
         }
         code.blank()
         code.line("private int __tick_count;")

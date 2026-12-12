@@ -27,6 +27,9 @@ struct GesNetworkEndPlan {
 
     var hasTopics: Bool { outgoing.contains { $0.verb == "publishes" } }
 
+    // Whether the side publishes a reliable topic, whose kept state the server's typed end can forget.
+    var hasReliableTopics: Bool { outgoing.contains { $0.verb == "publishes" && $0.deliveryClass == "reliable" } }
+
     // The events that the end reports besides its received routes: those of every end of the side and those of its stores.
     var fixed: [String] {
         var events = client ? Self.clientEvents : Self.serverEvents

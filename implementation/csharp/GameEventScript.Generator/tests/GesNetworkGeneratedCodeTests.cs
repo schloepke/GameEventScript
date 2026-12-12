@@ -27,6 +27,7 @@ public sealed class GesNetworkGeneratedCodeTests
         Assert.AreEqual(Wire.Game.ClientSendsCommands, network.Routes[0].Index);
         Assert.AreEqual(Wire.Game.ServerPublishesWorld, network.Routes[1].Index);
         Assert.AreEqual(Wire.Game.ServerSendsChunk, network.Routes[2].Index);
+        Assert.AreEqual(Wire.Game.ServerPublishesLobby, network.Routes[3].Index);
         Assert.AreEqual(Wire.Game.ServerPublishesWorldEveryMicroseconds, network.Routes[1].RateMicroseconds);
     }
 
@@ -84,6 +85,8 @@ public sealed class GesNetworkGeneratedCodeTests
         public void OnWorld(in Wire.World value) => Events.Add($"world {value.Tick} {value.X}");
 
         public void OnChunk(in Wire.Chunk value) => Events.Add($"chunk {value.Index}");
+
+        public void OnLobby(in Wire.Lobby value) => Events.Add($"lobby {value.Players}");
 
         public void OnTick(int number) => Events.Add($"tick {number}");
     }
@@ -163,6 +166,38 @@ public sealed class GesNetworkGeneratedCodeTests
         Assert.ThrowsExactly<InvalidOperationException>(() => server.BeginTick());
         second.Dispose();
         server.BeginTick().Dispose();
+    }
+
+    [TestMethod]
+    public void TypedServerEndUnpublishesAReliableTopic()
+    {
+        using var pair = GesNetworkPair.Synchronous(Bound(), "t"u8);
+        var client = new Wire.Game.Client(pair.Client);
+        var server = new Wire.Game.Server(pair.Server);
+        var handler = new ClientHandler();
+        client.Poll(ref handler);
+        handler.Events.Clear();
+
+        Assert.AreEqual(GesNetworkSendStatus.Queued, server.Publish(new Wire.Lobby { Players = 2 }));
+        client.Poll(ref handler);
+        CollectionAssert.AreEqual(new[] { "lobby 2" }, handler.Events);
+        handler.Events.Clear();
+
+        // A subscription that starts again receives the kept state until the topic is unpublished.
+        server.Unsubscribe(0, Wire.Game.Server.Topic.Lobby);
+        server.Subscribe(0, Wire.Game.Server.Topic.Lobby);
+        client.Poll(ref handler);
+        CollectionAssert.AreEqual(new[] { "lobby 2" }, handler.Events);
+        handler.Events.Clear();
+        server.Unsubscribe(0, Wire.Game.Server.Topic.Lobby);
+        server.Unpublish(Wire.Game.Server.Topic.Lobby);
+        server.Unpublish(Wire.Game.Server.Topic.Lobby);
+        server.Subscribe(0, Wire.Game.Server.Topic.Lobby);
+        client.Poll(ref handler);
+        CollectionAssert.AreEqual(Array.Empty<string>(), handler.Events);
+
+        // A latest topic keeps no state for later subscriptions to forget.
+        Assert.ThrowsExactly<ArgumentException>(() => server.Unpublish(Wire.Game.Server.Topic.World));
     }
 
     [TestMethod]

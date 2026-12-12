@@ -1373,6 +1373,15 @@ internal static partial class GesSwiftEmitter
                     code.Line("/// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.");
                     code.Line($"{access}func {verb}(client: Int, topic: Topic) throws {{ try end.{verb}(client: client, route: topic.rawValue) }}");
                 }
+
+                if (end.HasReliableTopics)
+                {
+                    code.Blank();
+                    code.Line("/// Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing until the next publication. Sends nothing.");
+                    code.Line("/// - Parameter topic: The topic.");
+                    code.Line("/// - Throws: `GesApiError.invalidArgument` when the topic is no reliable topic.");
+                    code.Line($"{access}func unpublish(_ topic: Topic) throws {{ try end.unpublish(route: topic.rawValue) }}");
+                }
             }
 
             code.Blank();

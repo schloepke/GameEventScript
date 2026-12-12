@@ -11,6 +11,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- The generated typed server end forgets a reliable topic's kept state by topic: `Unpublish(Topic)` (Swift
+  `unpublish(_:)`), for example `server.Unpublish(Game.Server.Topic.Lobby)`, instead of
+  `server.End.Unpublish((int)Game.Server.Topic.Lobby)`. Both generators emit it when the server publishes a reliable
+  topic; a latest topic is an argument error, as for the untyped end. specs/Schemas.md#typed-ends.
 - The TypeScript client turns wire records into GES values and back: `GesSchemaValues.decode` now also decodes a
   message into a `GameEventScriptMessage` value (arguments in signature order under their labels, set tags) and a
   message set into the Message of its member (with parameters, a Message of the set's name with the argument

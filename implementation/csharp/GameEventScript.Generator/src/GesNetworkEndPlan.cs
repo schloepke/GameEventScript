@@ -62,6 +62,17 @@ internal sealed class GesNetworkEndPlan
         }
     }
 
+    // Whether the side publishes a reliable topic, whose kept state the server's typed end can forget.
+    internal bool HasReliableTopics
+    {
+        get
+        {
+            foreach (var route in Topics)
+                if (route.Class == "reliable") return true;
+            return false;
+        }
+    }
+
     // The events that the end reports besides its received routes: those of every end of the side and those of its stores.
     internal List<string> Fixed
     {

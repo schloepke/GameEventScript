@@ -1413,6 +1413,14 @@ internal static partial class GesCSharpEmitter
                 code.Line("/// <param name=\"client\">The client.</param>");
                 code.Line("/// <param name=\"topic\">The topic.</param>");
                 code.Line("public void Unsubscribe(int client, Topic topic) => End.Unsubscribe(client, (int)topic);");
+                if (end.HasReliableTopics)
+                {
+                    code.Blank();
+                    code.Line("/// <summary>Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing until the next publication. Sends nothing.</summary>");
+                    code.Line("/// <param name=\"topic\">The topic.</param>");
+                    code.Line("/// <exception cref=\"global::System.ArgumentException\">The topic is no reliable topic.</exception>");
+                    code.Line("public void Unpublish(Topic topic) => End.Unpublish((int)topic);");
+                }
             }
 
             code.Blank();

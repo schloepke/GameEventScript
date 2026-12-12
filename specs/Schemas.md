@@ -2781,7 +2781,9 @@ send status; a record that does not encode fails like its own write. A message-s
 [parameters](#set-parameters) also takes its [case](#message-cases); one with parameters takes the set record only, which
 holds them. *Since: Unreleased — set parameters.* The methods allocate nothing for a record. The typed end also forwards closing, and on the server
 refusing, per-client closing, and, when the side publishes topics, subscribing and unsubscribing with the nested enum
-`Topic` of its topics.
+`Topic` of its topics. When the server publishes a reliable topic, its typed end also forgets a topic's kept state with
+`Unpublish(Topic)` (Swift `unpublish(_:)`), which forwards to [`Unpublish`](Network.md#ends) and like it rejects a latest
+topic (C# `ArgumentException`, Swift `GesApiError.invalidArgument`). *Since: Unreleased — `Unpublish(Topic)`.*
 
 **Ticks.** A side that publishes topics opens a [tick](Network.md#ticks) through its typed end. The nested `Tick` offers
 `Publish` per topic and `Include(Topic)`. C# `BeginTick()` returns it as a `readonly struct` whose `Dispose` closes the

@@ -173,9 +173,9 @@ A topic is a state, not a stream of events: a receiver may skip states, start wi
 receive the last one again. The server end keeps the last state of every topic. A client whose
 subscription to a `reliable` topic starts, when it connects or later, receives that state at once,
 so a lobby published as `server publishes :Lobby reliable` reaches a client that connects after the
-last login. When the state no longer holds, `server.End.Unpublish((int)Game.Server.Topic.Lobby)` (Swift
-`try server.end.unpublish(route: Game.Server.Topic.lobby.rawValue)`) forgets it, so later clients
-receive nothing until the next publish; clients that hold it keep it. Send events that every client
+last login. When the state no longer holds, the typed end's `server.Unpublish(Game.Server.Topic.Lobby)`
+(Swift `try server.unpublish(.lobby)`) forgets it, so later clients receive nothing until the next
+publish; clients that hold it keep it. Send events that every client
 must see exactly once, such as a chat line, as messages of a `sends` route instead. `latest` topics
 reach a later client with the next tick that includes them (below). *Since: Unreleased.*
 

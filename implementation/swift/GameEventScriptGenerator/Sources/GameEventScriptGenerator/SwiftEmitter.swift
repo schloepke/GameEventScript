@@ -1341,6 +1341,13 @@ enum GesSwiftEmitter {
                 code.line("/// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.")
                 code.line("\(access)func \(verb)(client: Int, topic: Topic) throws { try end.\(verb)(client: client, route: topic.rawValue) }")
             }
+            if end.hasReliableTopics {
+                code.blank()
+                code.line("/// Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing until the next publication. Sends nothing.")
+                code.line("/// - Parameter topic: The topic.")
+                code.line("/// - Throws: `GesApiError.invalidArgument` when the topic is no reliable topic.")
+                code.line("\(access)func unpublish(_ topic: Topic) throws { try end.unpublish(route: topic.rawValue) }")
+            }
         }
         code.blank()
         code.line("/// Opens a tick, runs the body with it and closes it, also when the body throws: the tick's publications arrive together.")

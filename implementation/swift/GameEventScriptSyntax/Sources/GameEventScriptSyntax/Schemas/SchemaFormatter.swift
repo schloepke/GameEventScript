@@ -452,7 +452,7 @@
             if !type.boundName.isEmpty {
                 output += " of " + (type.bound == .handle ? "@" : ":") + type.boundName
             } else if type.bound != .any {
-                output += type.bound == .handle ? " handle" : " schema"
+                output += type.bound == .handle ? " handle" : type.bound == .schema ? " schema" : " named"
             }
             return
         case .dependent:

@@ -301,6 +301,144 @@ schema: {"handle": {"canonical": "gess1\nhandle X\nid Number integer between 0e0
 
 ---
 
+## Test: an id of a named type
+
+An id may name a named type of one alternative that is an id; the canonical form and hash are those of the id written in place. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-id-named
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\ntype :TargetId as :Number integer between 0 and 65535\nhandle @Target of :Contact with id :TargetId\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Target\nid Number integer between 0e0 65535e0\nversion none\n", "hash": "a804d14c26ff9903"}}
+```
+
+---
+
+## Test: an id through named types
+
+A named type may name another one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-id-named-chain
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\ntype :Name as :Login\ntype :Login as :Text max 16\nhandle @X of :Contact with id :Name\n"]
+  handle: "X"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle X\nid Text max 16\nversion none\n", "hash": "48e1645baf92553f"}}
+```
+
+---
+
+## Test: a part of a named type
+
+A part follows the rule of an id.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-part-named
+schemaApi:
+  sources: ["schema :S as { a: :Boolean }\nhandle @Root of :S with id :Number integer between 0 and 9\ntype :Slot as :Number integer between 0 and 15\nhandle @Part of :S attached to @Root with part :Slot\n"]
+  handle: "Part"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Part attached Root\npart Number integer between 0e0 15e0\nhandle Root\nid Number integer between 0e0 9e0\nversion none\n", "hash": "e391b862497f2078"}}
+```
+
+---
+
+## Test: an id of a named union
+
+A named type of several alternatives is no id.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-id-named-union
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\ntype :Id as :Text max 8 | :Number integer between 0 and 9\nhandle @X of :Contact with id :Id\n"]
+  handle: "X"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle"}}
+```
+
+---
+
+## Test: an id of a named type of another kind
+
+The single alternative of the named type must be an id itself.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-id-named-kind
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\ntype :Id as :Text\nhandle @X of :Contact with id :Id\n"]
+  handle: "X"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle"}}
+```
+
+---
+
+## Test: an id of a schema
+
+A schema is no id.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-id-schema
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @X of :Contact with id :Contact\n"]
+  handle: "X"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle"}}
+```
+
+---
+
 ## Test: the removed block form
 
 A handle type is written with clauses; the block `as { id: …, version: … }` is a syntax error that names them. *Since: Unreleased.*

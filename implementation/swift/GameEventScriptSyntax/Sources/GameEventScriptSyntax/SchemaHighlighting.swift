@@ -18,6 +18,8 @@ enum GesSchemaHighlighting {
         var previous = ""
         // Whether the token before the current one, spaces aside, is the type `:Handler`, which `in` may follow.
         var afterHandler = false
+        // Whether that token is the type `:Type`, which `named` may follow.
+        var afterType = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
             position = 3
@@ -35,6 +37,7 @@ enum GesSchemaHighlighting {
                 spans.add(start, position, .type)
                 previous = ""
                 afterHandler = bytes[start..<position].elementsEqual(":Handler".utf8)
+                afterType = bytes[start..<position].elementsEqual(":Type".utf8)
                 continue
             } else if byte == 64 && GesNames.upper(next) {
                 // A handle type `@Name`, with a directly following projection `(:Name)` and `~` for its version.
@@ -65,9 +68,9 @@ enum GesSchemaHighlighting {
                 // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
-                // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label.
-                // A separate typed local keeps the expression below the type checker's limit.
-                let enclosing: Bool = previous == "to" && word == "enclosing"
+                // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
+                // `named` only after `:Type`. A separate typed local keeps the expression below the type checker's limit.
+                let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
@@ -83,6 +86,7 @@ enum GesSchemaHighlighting {
                 kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
                 previous = word
                 afterHandler = false
+                afterType = false
                 spans.add(start, position, kind)
                 continue
             } else {
@@ -92,6 +96,7 @@ enum GesSchemaHighlighting {
             if kind != .plain || (byte != 32 && byte != 9 && byte != 13 && byte != 10) {
                 previous = ""
                 afterHandler = false
+                afterType = false
             }
             spans.add(start, position, kind)
         }

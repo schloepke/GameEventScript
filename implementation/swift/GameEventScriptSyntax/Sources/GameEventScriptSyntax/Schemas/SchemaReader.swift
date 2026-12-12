@@ -547,7 +547,13 @@
         return false
     }
 
-    /// An id or part: `:Number integer between a and b` or `:Text max n`; the bounds' values are checked on loading.
+    /// The rule an id or part breaks, which the set repeats for a named type.
+    public static func handleKeyRule(_ role: String) -> String {
+        "An \(role) is :Number integer between two literals or constants, :Text max with a number, or a named type of one such alternative."
+    }
+
+    /// An id or part: `:Number integer between a and b`, `:Text max n` or a named type, whose single alternative the set checks
+    /// like these; the bounds' values are checked on loading.
     private mutating func handleKey(_ role: String) throws -> GesSchemaTypeSyntax {
         let start = position
         if position >= bytes.count || bytes[position] != 58 { throw failure("Expected ':'.") }
@@ -560,15 +566,10 @@
                 constraints.integer && !constraints.wrapping && constraints.lower != nil && constraints.step == nil && constraints.delta == nil
                 && constraints.lower!.name.isEmpty && constraints.upper!.name.isEmpty
         case .text: valid = type.max != nil
+        case .reference: valid = true
         default: valid = false
         }
-        if !valid {
-            throw Failure(
-                offset: start,
-                message: "An \(role) is :Number integer between two literals or constants, or :Text max with a number.",
-                code: Code.invalidHandle
-            )
-        }
+        if !valid { throw Failure(offset: start, message: Self.handleKeyRule(role), code: Code.invalidHandle) }
         skipSpaces()
         return type
     }
@@ -1015,10 +1016,15 @@
         return result
     }
 
-    // `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name` or `:Type of :Name`.
+    // `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name` or `:Type of :Name`; the set decides whether
+    // `:Name` is a schema or a named type.
     private mutating func typeBound(_ type: inout GesSchemaTypeSyntax) throws {
-        if atWord("handle") || atWord("schema") {
-            type.bound = word() == "handle" ? .handle : .schema
+        if atWord("handle") || atWord("schema") || atWord("named") {
+            switch word() {
+            case "handle": type.bound = .handle
+            case "schema": type.bound = .schema
+            default: type.bound = .named
+            }
             skipSpaces()
             return
         }

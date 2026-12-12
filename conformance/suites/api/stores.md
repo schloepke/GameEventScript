@@ -1521,6 +1521,109 @@ schema:
 
 ---
 
+## Test: a named type as the type of a store entry's value
+
+A `:Type` field of a store entry takes a named type of the set, and `value of` checks the value with the named type's constraints. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-named-type-value
+schemaApi:
+  sources: ["type :Username as :Text max 24\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nmodel(ui) schema :Form as { state: :List(:Draft) max 8 }\nhandle @Form of :Form with id :Text max 32\n"]
+  store:
+    files:
+      - root: "content"
+        path: "forms.gesd"
+        text: ":Store(@Form)\nlogin: [state: [[name: #user, type: :Username, initial: \"ab\"]]]\n"
+    stores:
+      - type: "Form"
+        roots:
+          - name: "content"
+            path: "forms.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "login"
+        handle: "@Form:login"
+        origin:
+          root: "content"
+          path: "forms.gesd"
+          line: 2
+          column: 1
+        value:
+          type: ":Form"
+          entries:
+            - key: "state"
+              value:
+                type: ":List"
+                items:
+                  - type: ":Draft"
+                    entries:
+                      - key: "initial"
+                        value:
+                          type: ":Text"
+                          value: "ab"
+                      - key: "name"
+                        value:
+                          type: ":Tag"
+                          value: "user"
+                      - key: "type"
+                        value:
+                          type: ":Type"
+                          value: ":Username"
+```
+
+---
+
+## Test: a value beyond the named type of a store entry
+
+A text longer than the named type allows is reported at its field path, as for the field written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-named-type-value-too-long
+schemaApi:
+  sources: ["type :Username as :Text max 24\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nmodel(ui) schema :Form as { state: :List(:Draft) max 8 }\nhandle @Form of :Form with id :Text max 32\n"]
+  store:
+    files:
+      - root: "content"
+        path: "forms.gesd"
+        text: ":Store(@Form)\nlogin: [state: [[name: #user, type: :Username, initial: \"abcdefghijklmnopqrstuvwxyz\"]]]\n"
+    stores:
+      - type: "Form"
+        roots:
+          - name: "content"
+            path: "forms.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.outOfRange"
+        location:
+          root: "content"
+          path: "forms.gesd"
+          line: 2
+          column: 57
+        fieldPath: "state[].initial"
+```
+
+---
+
 ## Test: an entry value that is no Map
 
 An entry whose value is no Map literal is `document.unexpectedToken` at its start.

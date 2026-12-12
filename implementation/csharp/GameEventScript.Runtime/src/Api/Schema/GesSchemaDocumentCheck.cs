@@ -554,18 +554,24 @@ internal sealed partial class GesSchemaDocumentCheck
                     return UnknownName;
                 }
 
-                var fits = type.Bound != GesSchemaTypeBound.Schema && (type.BoundHandle is null || type.BoundHandle == handle)
+                var fits = type.Bound is GesSchemaTypeBound.Any or GesSchemaTypeBound.Handle && (type.BoundHandle is null || type.BoundHandle == handle)
                     && (type.Bound == GesSchemaTypeBound.Any || handle.State is not null)
                     && (projection is null || handle.State is { } state && projection.IsProjection && projection.Narrows(state));
                 return fits ? null : FieldType;
             case GesTypeReferenceCategory.Custom:
+                // Schemas and named types share the data namespace; `:Type named` takes only named types, `:Type of :Name` only
+                // that one.
+                if (scope.NamedType(reference.Name) is not null)
+                    return type.Bound == GesSchemaTypeBound.Any || type.Bound == GesSchemaTypeBound.Named && (type.BoundNamed.Length == 0 || type.BoundNamed == reference.Name)
+                        ? null
+                        : FieldType;
                 if (scope.SchemaNamed(reference.Name) is not { } schema)
                 {
-                    detail = $"the set declares no schema ':{reference.Name}'";
+                    detail = $"the set declares no schema or type ':{reference.Name}'";
                     return UnknownName;
                 }
 
-                return type.Bound == GesSchemaTypeBound.Handle || type.BoundHandle is not null
+                return type.Bound is GesSchemaTypeBound.Handle or GesSchemaTypeBound.Named || type.BoundHandle is not null
                     || type.BoundSchema is { } bound && schema != bound && !schema.Narrows(bound)
                     ? FieldType
                     : null;

@@ -116,6 +116,7 @@ symbol {"access":"public","declaration":"case meterPerSecond","kind":"swift.enum
 symbol {"access":"public","declaration":"case meterPerSecondSquared","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.meterPerSecondSquared"}
 symbol {"access":"public","declaration":"case module","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSyntaxKind.module"}
 symbol {"access":"public","declaration":"case name","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaAnchorKind.name"}
+symbol {"access":"public","declaration":"case named","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeBound.named"}
 symbol {"access":"public","declaration":"case newton","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.newton"}
 symbol {"access":"public","declaration":"case newtonMeter","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.newtonMeter"}
 symbol {"access":"public","declaration":"case newtonPerMeter","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.newtonPerMeter"}

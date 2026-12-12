@@ -226,6 +226,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema named type values","language":"gess","source":"type :Name as :Text max 8\nschema :V as {\n  named: :Type named\n  user: :Type of :Name\n}\nhandle @P with id :Name\n","expect":[{"text":"named","occurrence":0,"kind":"identifier"},{"text":"named","occurrence":1,"kind":"keyword"},{"text":":Type","occurrence":0,"kind":"type"},{"text":"of","kind":"keyword"},{"text":":Name","occurrence":1,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema enclosing paths and tag names","language":"gess","source":"schema :N as {\n  at: :Text path in source relative to enclosing path\n  set: :Tag max 8 name in state\n  enclosing: :Boolean\n}\n","expect":[{"text":"relative","kind":"keyword"},{"text":"to","kind":"keyword"},{"text":"enclosing","occurrence":0,"kind":"keyword"},{"text":"path","occurrence":1,"kind":"identifier"},{"text":":Tag","kind":"type"},{"text":"name","kind":"keyword"},{"text":"in","occurrence":1,"kind":"keyword"},{"text":"state","kind":"identifier"},{"text":"enclosing","occurrence":1,"kind":"identifier"}],"diagnostics":[]}
 ```
 

@@ -119,6 +119,9 @@ public struct GesSchemaType: Sendable {
     public let handleType: GesHandleType?
     /// The kind of type a `.type` holds; `.any` for every other type (specs/Schemas.md#dependent-fields).
     public let bound: GesSchemaTypeBound
+    /// The named type a `.type` written `:Type of :Name` names, `type :Name as ...`, or an empty string; a schema it names is
+    /// ``schema``.
+    public let boundType: String
     /// How a dependent field relates to its anchor: a `.text` path, name or argument, a `.handler` in a set, a `.dependent`
     /// value or a covering `.list`; `.none` without one.
     public let anchorKind: GesSchemaAnchorKind
@@ -163,6 +166,7 @@ public struct GesSchemaType: Sendable {
         isVersioned = type.versioned
         projection = type.projection?.schema
         bound = type.bound
+        boundType = type.boundNamed
         anchorKind = type.anchor
         anchor = type.anchorName
         roots = type.roots

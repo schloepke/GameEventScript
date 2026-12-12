@@ -11,6 +11,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Named types are type values: a `:Type` field of a document or store takes `:Username` for `type :Username as :Text
+  max 24`, also a named union, and `value of` checks the value with the named type's constraints. The new kind `:Type
+  named` takes only named types, and `:Type of :Name` also bounds a field to one named type (C# `GesSchemaTypeBound.Named`
+  and `GesSchemaType.BoundType`, Swift `.named` and `boundType`). A handle's id or part may be a named type whose single
+  alternative is an id, with the hash and encoding of the id written in place. A type value the set does not declare
+  names schemas and types in its message. specs/Schemas.md#dependent-fields, specs/Schemas.md#handles.
 - The generated typed server end forgets a reliable topic's kept state by topic: `Unpublish(Topic)` (Swift
   `unpublish(_:)`), for example `server.Unpublish(Game.Server.Topic.Lobby)`, instead of
   `server.End.Unpublish((int)Game.Server.Topic.Lobby)`. Both generators emit it when the server publishes a reliable

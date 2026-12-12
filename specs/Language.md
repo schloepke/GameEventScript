@@ -2526,6 +2526,11 @@ kind. There is no dynamic `is` or `as` with a type value: compare with
 `type of value = t`. `as :Text`, `parse`, `parse strict` and documents read and
 write `:Type(reference)`; `parse` does not resolve the name inside it.
 
+A custom name may also name a [named type](Schemas.md#dependent-fields) of a schema set, such as `:Type(:Username)` for
+`type :Username as :Text max 24`, which a `:Type` field of a document or a store takes. It stays a name: a value carries
+no type name at run time, so `type of "ab"` is `:Type(:Text)` and `type of v = :Type(:Username)` is always false, and
+`:Type(:Username)` is not equal to `:Type(:Text)`. *Since: Unreleased — named types.*
+
 ### Handler sets
 
 > **Since: Unreleased**

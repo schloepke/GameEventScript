@@ -508,12 +508,14 @@ internal sealed class GesResolvedType
     // type written in place.
     internal string Named { get; set; } = "";
 
-    // The kind of type a `:Type` holds, and the handle type or schema of `:Type of @Name` or `:Type of :Name`.
+    // The kind of type a `:Type` holds, and the handle type, schema or named type of `:Type of @Name` or `:Type of :Name`.
     internal GesSchemaTypeBound Bound { get; init; }
 
     internal GesResolvedHandle? BoundHandle { get; init; }
 
     internal GesResolvedDeclaration? BoundSchema { get; init; }
+
+    internal string BoundNamed { get; init; } = "";
 
     // The anchor of a dependent field (specs/Schemas.md#dependent-fields) and where its name stands.
     internal GesSchemaAnchorKind Anchor { get; init; }
@@ -915,7 +917,7 @@ internal sealed partial class GesFileScope
 
             if (syntax.Revision is { } revision) handle.Revision = ResolveRevision(revision, all);
             if (syntax.Id is null) continue;
-            handle.Id = ResolveType(syntax.Id, all);
+            handle.Id = ResolveHandleKey(syntax.Id, all, syntax.Root.Length > 0 ? "part" : "id");
             if (handle.Id.Kind == GesSchemaTypeKind.Number)
                 foreach (var bound in new[] { handle.Id.Constraints.Lower!, handle.Id.Constraints.Upper! })
                     if (bound.IsParameter) throw Error(Code.InvalidHandle, bound.Offset, "A handle type's bounds are literals or constants, never parameters.");
@@ -923,6 +925,23 @@ internal sealed partial class GesFileScope
                         throw Error(Code.InvalidHandle, bound.Offset, "An integer id or part lies within 18 digits.");
         }
     }
+
+    // An id or part as written, or a named type whose single alternative is one, through other named types too; it resolves to
+    // that alternative, so the canonical form, hash and wire are those of the type written in place.
+    private GesResolvedType ResolveHandleKey(GesSchemaTypeSyntax syntax, Dictionary<string, GesResolvedDeclaration> all, string role)
+    {
+        if (syntax.Kind != GesSchemaTypeKind.Reference) return ResolveType(syntax, all);
+        if (!IsNamedType(syntax.Name) || _unions.Resolve(syntax.Name, all, this, syntax.Offset) is not [var only] || !IsHandleKey(only))
+            throw Error(Code.InvalidHandle, syntax.Offset, GesSchemaSourceReader.HandleKeyRule(role));
+        return ResolveType(syntax, all);
+    }
+
+    private static bool IsHandleKey(GesResolvedType type) => type.Kind switch
+    {
+        GesSchemaTypeKind.Number => type.Constraints is { Integer: true, Wrapping: false, Lower: not null, Upper: not null, Step: null, Delta: null },
+        GesSchemaTypeKind.Text => type.Max is not null,
+        _ => false
+    };
 
     // `revision` is an integer Number without a range, `revision max n` one between 0 and n, whose maximum lies within 18 digits.
     private GesResolvedType ResolveRevision(GesSchemaTypeSyntax revision, Dictionary<string, GesResolvedDeclaration> all)
@@ -1550,6 +1569,7 @@ internal sealed partial class GesFileScope
         Bound = type.Bound,
         BoundHandle = type.BoundHandle,
         BoundSchema = type.BoundSchema,
+        BoundNamed = type.BoundNamed,
         Anchor = type.Anchor,
         AnchorName = type.AnchorName,
         AnchorOffset = offset,
@@ -1653,6 +1673,8 @@ internal sealed partial class GesFileScope
 
         var constraints = ResolveConstraints(type.Constraints, type.Unit, type.Kind == GesSchemaTypeKind.Percentage, type.Offset);
         if (type.Kind == GesSchemaTypeKind.Dice) GesSchemaBinder.CheckDice(this, constraints, type.Offset, null);
+        // `:Type of :Name` names a schema or, in the same data namespace, a named type.
+        var boundNamed = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Schema && IsNamedType(type.BoundName) ? type.BoundName : "";
         return new GesResolvedType
         {
             Kind = type.Kind,
@@ -1667,9 +1689,10 @@ internal sealed partial class GesFileScope
             Reference = reference,
             ReferenceName = type.Name,
             Handle = type.Key.Length > 0 ? Handle(type.Key, type.KeyOffset) : null,
-            Bound = type.Bound,
+            Bound = boundNamed.Length > 0 ? GesSchemaTypeBound.Named : type.Bound,
             BoundHandle = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Handle && type.BoundName.Length > 0 ? Handle(type.BoundName, type.BoundOffset) : null,
-            BoundSchema = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Schema && type.BoundName.Length > 0 ? BoundSchema(type, all) : null,
+            BoundSchema = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Schema && type.BoundName.Length > 0 && boundNamed.Length == 0 ? BoundSchema(type, all) : null,
+            BoundNamed = boundNamed,
             Anchor = type.Anchor,
             AnchorName = type.AnchorName,
             AnchorOffset = type.AnchorOffset,
@@ -1684,10 +1707,17 @@ internal sealed partial class GesFileScope
         };
     }
 
-    // The schema `:Type of :Name` names; a tag set, named type, message or network is no schema.
+    // The schema `:Type of :Name` names where it names no named type; a tag set, message or network is neither.
     private GesResolvedDeclaration BoundSchema(GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
         => all.TryGetValue(type.BoundName, out var schema) && schema.Kind == GesSchemaKind.Schema ? schema
-            : throw Error(Code.UnknownName, type.BoundOffset, $"Schema '{type.BoundName}' is not declared.");
+            : throw Error(Code.UnknownName, type.BoundOffset, $"Schema or named type '{type.BoundName}' is not declared.");
+
+    // Whether a name is a named type, `type :Name as ...`, rather than a tag set or another declaration.
+    private bool IsNamedType(string name) => name.Length > 0 && _tagSets.TryGetValue(name, out var named) && named.Kind == GesSchemaDeclarationKind.Union;
+
+    // The alternatives of a named type of the set, as a type value names it; null for any other name. Every named type is
+    // resolved once the set is read.
+    internal GesResolvedType[]? NamedType(string name) => IsNamedType(name) ? _unions.Resolved(name) : null;
 
     // A named union belongs to no schema and is the same for every file that uses it, so it names no let and no parameter.
     private GesSchemaException NamedUnionValue(string name, int offset)
@@ -2162,7 +2192,8 @@ internal static class GesSchemaCanonical
                 builder.Append("Type");
                 if (type.BoundHandle is { } boundHandle) builder.Append(" of @").Append(boundHandle.Name);
                 else if (type.BoundSchema is { } boundSchema) builder.Append(" of ").Append(boundSchema.Name);
-                else if (type.Bound != GesSchemaTypeBound.Any) builder.Append(type.Bound == GesSchemaTypeBound.Handle ? " handle" : " schema");
+                else if (type.BoundNamed.Length > 0) builder.Append(" of ").Append(type.BoundNamed);
+                else if (type.Bound != GesSchemaTypeBound.Any) builder.Append(type.Bound switch { GesSchemaTypeBound.Handle => " handle", GesSchemaTypeBound.Schema => " schema", _ => " named" });
                 break;
             case GesSchemaTypeKind.Dependent:
                 builder.Append(type.Anchor == GesSchemaAnchorKind.TypeAt ? "type at " : "value of ").Append(type.AnchorName);

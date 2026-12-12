@@ -104,7 +104,7 @@ type        = ":Boolean"
             | "@" TypeName [ "(" ":" TypeName ")" ] [ "~" ]
             | ":Map" "(" "@" TypeName ( "→" | "->" ) union ")" [ "max" maximum ]
             | ":Map" | ":Range" | ":Series" | ":Message" | ":Handler" [ "in" LowerName ] | ":Nothing"
-            | ":Type" [ "handle" | "schema" | "of" ( "@" TypeName | ":" TypeName ) ] | ":HandlerSet"
+            | ":Type" [ "handle" | "schema" | "named" | "of" ( "@" TypeName | ":" TypeName ) ] | ":HandlerSet"
             | "type" "at" LowerName | "value" "of" LowerName
 textanchor  = "path" "in" LowerName [ "with" "roots" LowerName { "," LowerName } ]
               [ "relative" [ "to" [ "enclosing" ] LowerName ] ]
@@ -288,8 +288,10 @@ A source is a sequence of declarations in any order; a reference may come before
   in its file, without the lets of a schema, so its bounds, steps and maxima are literals or constants, never lets or
   [parameters](#set-parameters) (`schema.invalidUnion` at the name), and it holds no List with `depth`
   (`schema.invalidConstraint`). A named type that reaches itself through the types it names is `schema.cycle` at the
-  name that closes the cycle; a named union where only a single type stands, such as a handle's id, is
-  `schema.invalidUnion`. It is no root and takes no role. There are no generic types. [Generated code](#model-types)
+  name that closes the cycle; a named union where only a single type stands is `schema.invalidUnion`, except as a
+  handle's id or part, which is `schema.invalidHandle` ([handles](#handles)). It is no root and takes no role. A named
+  type, also a named union, is a [type value](#dependent-fields) of its own name: `:Username` names `type :Username as
+  :Text max 24`, not `:Text`. There are no generic types. [Generated code](#model-types)
   declares one model type per named union and none for a named type of one alternative; the [generation](#generation-layout)
   and [model layouts](#model-layout) keep the name of a named type of one alternative where it is used, as `named`.
   *Since: Unreleased.*
@@ -394,7 +396,7 @@ Types:
 | `T \| U` | a value of one of the alternatives; see [rules](#rules) |
 | `:Nothing` | `nothing`, which is useful as an alternative |
 | `:Map`, `:Range`, `:Series`, `:Message`, `:Handler` | a value of that kind |
-| `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name`, `:Type of :Name` | a [type value](Language.md#type-values), of any kind or of the kind named; see [dependent fields](#dependent-fields) |
+| `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | a [type value](Language.md#type-values), of any kind or of the kind named; see [dependent fields](#dependent-fields) |
 | `:HandlerSet` | a [handler set](Language.md#handler-sets) |
 | `:Handler in f`, `:Text … path in f`, `:Text … name in f`, `:Tag … name in f`, `:Text … argument of f`, `type at f`, `value of f` | a value that depends on the field `f`; see [dependent fields](#dependent-fields) |
 
@@ -870,7 +872,11 @@ and `:ContentHash`, are `schema.syntax`, with a message that names the new form.
 - `keyed by @Root [with part <type>]`: by a root object's id and a part, as an object of its own.
 
 An id or part is an `integer` Number with a closed range or a Text with `max`; its bounds are literals or file
-constants, never lets or parameters, since a handle type is no schema. Ids are unique per handle type, not across
+constants, never lets or parameters, since a handle type is no schema. It may also be a [named type](#declarations) whose
+single alternative is such an id, also through other named types: `type :Username as :Text max 24` allows `with id
+:Username`. The id is then that alternative written in place, with the same canonical form, hash and encoding; a named
+type of several alternatives or of another type, a schema, a tag set or any other name is `schema.invalidHandle`.
+*Since: Unreleased — named types.* Ids are unique per handle type, not across
 types: `@Drone` 3 and `@Target` 3 are different handles. A type with a root has no id of its own, and a type with
 `with id` has no root.
 
@@ -1277,10 +1283,11 @@ schema :UI_Argument as {
 
 | Type | Values | Anchor |
 | --- | --- | --- |
-| `:Type` | a type value of any kind | — |
+| `:Type` | a type value of any kind, also a named type | — |
 | `:Type handle` | `@Name` or `@Name(:P)` of a handle type | — |
 | `:Type schema` | `:Name` of a schema or projection | — |
-| `:Type of @Name`, `:Type of :Name` | that handle type, also through a projection, or that schema or a projection of it | — |
+| `:Type named` | `:Name` of a [named type](#declarations), also a named union | — |
+| `:Type of @Name`, `:Type of :Name` | that handle type, also through a projection, that schema or a projection of it, or that named type | — |
 | `:HandlerSet` | a handler set, which a message set of the schema set names | — |
 | `:Handler in f` | a signature of the set that `f` holds | a `:HandlerSet` |
 | `:Text … path in f` | a path of fields in the type that `f` holds | a `:Type` or `:Handler in` field, or a union of them |
@@ -1290,6 +1297,17 @@ schema :UI_Argument as {
 | `value of f` | a value of the type that `f` holds | a `:Type` field of the same record |
 | `:List(T) … covering f` | one element for each label of the handler that `f` holds | a `:Handler in` field |
 
+- A type value names a built-in type, a schema or projection, a handle type or a [named type](#declarations) of the set;
+  schemas and named types share the data namespace, so `:Name` names whichever the set declares, and `:Type of :Name`
+  bounds the field to that schema or named type. A tag set is no type value. A named type keeps its name and its
+  constraints: `value of t` where `t` holds `:Username`, declared `type :Username as :Text max 24`, takes a Text of at most
+  24 bytes and reports a longer one as the field `:Text max 24` would, and a named union takes a value of any of its
+  alternatives. Type values are equal when their canonical texts are, so `:Username` differs from `:Text max 24`, which
+  is no type value at all, and from `:Text`. A `path in`, `name in` or `argument of` field that selects a field declared
+  `:Username` selects `:Username`, the name written at the field as in the [layouts](#generation-layout), and a `type
+  at` field takes a value of it; a field declared `:Text max 24` selects `:Text` with that constraint. A value carries
+  no type name at run time, so `type of "ab"` stays `:Type(:Text)` ([type values](Language.md#type-values)).
+  *Since: Unreleased — named types.*
 - An anchor is looked up in the field's own record, then in the records that enclose it, outward along the way from
   the root; the nearest field of that name wins. A List or Map element belongs to the record of its field. Fields of
   siblings, other entries and other documents are never searched, so a node deep in a recursive List finds its view's
@@ -1339,7 +1357,7 @@ schema :UI_Argument as {
   | `document.ambiguousName` | a path's first segment is declared by two roots, or by a root and a field of the type it would start in | the value |
 
 - A value that a block, a change request or a host writes into a state is checked by the rules of its own type, outside
-  any document: a `:Type` value names what the set declares within the field's bound, a `:HandlerSet` field takes any
+  any document: a `:Type` value names what the set declares within the field's bound, a named type as in a document, a `:HandlerSet` field takes any
   handler set, an anchored value is checked as its base type and a `type at` or `value of` value takes any data with a
   literal text. Anchors are not followed there.
 
@@ -1382,7 +1400,7 @@ the other declaration.*
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, or a schema, message or message set takes the name of a built-in type or `Record` |
-| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
+| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, `:Type of :Name` names neither a schema nor a named type, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, or sibling `relative to` paths do |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
@@ -1406,7 +1424,7 @@ the other declaration.*
 | `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) gives no Boolean |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, or a second `owns` or `subscribes` names the same handle type |
-| `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, `versioned by hash(#ges)` without a state, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
+| `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
 | `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in another view ([Network](Network.md#declaration)) *Since: Unreleased.* |
 | `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set or longer than `max`, has another kind than its field, stands on a key, a union or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
 
@@ -1584,7 +1602,7 @@ The variable of a projection is not written, so renaming it keeps the hash.
 | `@Name`, `@Name~` | `@Name`, `@Name~` |
 | `@Name(:P)`, `@Name(:P)~` | `@Name(P)`, `@Name(P)~` *Since: Unreleased.* |
 | `:Map(@Name → T) max n` | `Map(@Name -> <T>) max <n>`; `Map(@Name -> <T>)` without `max` |
-| `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type of @Name`, `Type of Name` *Since: Unreleased.* |
+| `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type named`, `Type of @Name`, `Type of Name`, where `Name` is a schema or a named type *Since: Unreleased.* |
 | `:HandlerSet`, `:Handler in f` | `HandlerSet`, `Handler in <f>` |
 | `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written; `Text … name in <f>`, `Tag … name in <f>`, `Text … argument of <f>` |
 | `type at f`, `value of f` | `type at <f>`, `value of <f>` |

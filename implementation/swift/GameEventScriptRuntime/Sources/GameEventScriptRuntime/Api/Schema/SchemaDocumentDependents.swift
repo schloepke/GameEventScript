@@ -178,7 +178,7 @@ extension GesSchemaDocumentCheck {
             return try union(selection.types, value, start)
         }
         guard let held = nearest(type.anchorName).value else { throw missing(type.anchorName, start) }
-        try union([typeFor(Self.text(held.node))], value, start)
+        try union(typesFor(Self.text(held.node)), value, start)
     }
 
     // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes; a Tag
@@ -364,20 +364,27 @@ extension GesSchemaDocumentCheck {
     // The selection of a type value: the type itself, and the record a path continues in.
     private func typed(_ text: String) -> Selection {
         if text.isEmpty { return Selection(types: [], schema: nil) }
-        let type = typeFor(text)
-        let schema: GesResolvedDeclaration? =
-            switch type.kind {
-            case .reference: type.reference
-            case .handle: type.projection ?? type.handle?.state
-            default: nil
+        let types = typesFor(text)
+        var schema: GesResolvedDeclaration?
+        if types.count == 1 {
+            switch types[0].kind {
+            case .reference: schema = types[0].reference
+            case .handle: schema = types[0].projection ?? types[0].handle?.state
+            default: schema = nil
             }
-        return Selection(types: [type], schema: schema)
+        }
+        return Selection(types: types, schema: schema)
     }
 
-    // The schema type a type value names, built once per text.
-    private func typeFor(_ text: String) -> GesResolvedType {
+    // The schema types a type value names, built once per text: one, or the alternatives of a named type with their
+    // constraints.
+    private func typesFor(_ text: String) -> [GesResolvedType] {
         if let known = attempts.typeValues[text] { return known }
         let reference = GesTypeReferenceText.parse(text)!
+        if reference.category == .custom, let named = names.namedType(reference.name) {
+            attempts.typeValues[text] = named
+            return named
+        }
         let type: GesResolvedType
         switch reference.category {
         case .handle:
@@ -422,8 +429,8 @@ extension GesSchemaDocumentCheck {
                 offset: 0
             )
         }
-        attempts.typeValues[text] = type
-        return type
+        attempts.typeValues[text] = [type]
+        return [type]
     }
 
     private static func builtIn(_ name: String) -> GesSchemaTypeKind {

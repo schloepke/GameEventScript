@@ -95,7 +95,10 @@ public enum GesSchemaTypeBound : byte
     Handle,
 
     /// <summary>A schema or projection: <c>:Type schema</c>, or <c>:Type of :Name</c> for one schema and its projections.</summary>
-    Schema
+    Schema,
+
+    /// <summary>A named type, <c>type :Name as ...</c>: <c>:Type named</c>, or <c>:Type of :Name</c> for one named type.</summary>
+    Named
 }
 
 /// <summary>How a dependent field relates to its anchor, the field its constraint names.</summary>

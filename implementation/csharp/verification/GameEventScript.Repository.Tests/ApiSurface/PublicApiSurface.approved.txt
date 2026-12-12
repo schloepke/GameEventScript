@@ -1587,6 +1587,7 @@ sealed class GameEventScript.Api.GesSchemaType
   property System.Int32 Depth { get }
   property System.Int64? Max { get }
   property System.String Anchor { get }
+  property System.String BoundType { get }
   property System.String Label { get }
   property System.String Named { get }
   property System.String RelativeTo { get }
@@ -1597,6 +1598,7 @@ enum GameEventScript.Api.GesSchemaTypeBound
   enum-field Any = 0
   enum-field Handle = 1
   enum-field Schema = 2
+  enum-field Named = 3
 enum GameEventScript.Api.GesSchemaTypeKind
   enum-field Boolean = 0
   enum-field Number = 1

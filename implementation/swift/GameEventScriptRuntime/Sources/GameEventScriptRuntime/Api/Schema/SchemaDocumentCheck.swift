@@ -94,7 +94,7 @@ struct GesSchemaDocumentCheck {
         // (SchemaDocumentDependents.swift).
         var frame: Frame?
         var contextual: [ObjectIdentifier: Bool] = [:]
-        var typeValues: [String: GesResolvedType] = [:]
+        var typeValues: [String: [GesResolvedType]] = [:]
         var ranks: [ObjectIdentifier: [String: Int]] = [:]
         // The argument each element of a covering List names, innermost List last.
         var arguments: [(anchor: String, found: [(label: String, start: Int)])] = []
@@ -517,14 +517,19 @@ struct GesSchemaDocumentCheck {
                 projection = names.schemaNamed(projectionName)
                 if projection == nil { return (unknownName, "the set declares no projection ':\(projectionName)'") }
             }
-            var fits = type.bound != .schema && (type.boundHandle == nil || type.boundHandle === handle) && (type.bound == .any || handle.state != nil)
+            var fits = (type.bound == .any || type.bound == .handle) && (type.boundHandle == nil || type.boundHandle === handle) && (type.bound == .any || handle.state != nil)
             if fits, let projection {
                 if let state = handle.state { fits = projection.isProjection && projection.narrows(state) } else { fits = false }
             }
             return fits ? nil : (fieldType, "")
         case .custom:
-            guard let schema = names.schemaNamed(reference.name) else { return (unknownName, "the set declares no schema ':\(reference.name)'") }
-            if type.bound == .handle || type.boundHandle != nil { return (fieldType, "") }
+            // Schemas and named types share the data namespace; `:Type named` takes only named types, `:Type of :Name` only that one.
+            if names.namedType(reference.name) != nil {
+                let fits = type.bound == .any || type.bound == .named && (type.boundNamed.isEmpty || type.boundNamed == reference.name)
+                return fits ? nil : (fieldType, "")
+            }
+            guard let schema = names.schemaNamed(reference.name) else { return (unknownName, "the set declares no schema or type ':\(reference.name)'") }
+            if type.bound == .handle || type.bound == .named || type.boundNamed != "" || type.boundHandle != nil { return (fieldType, "") }
             if let bound = type.boundSchema, schema !== bound && !schema.narrows(bound) { return (fieldType, "") }
             return nil
         default:

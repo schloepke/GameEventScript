@@ -27,6 +27,8 @@ internal static class GesSchemaHighlighting
         var previous = "";
         // Whether the token before the current one, spaces aside, is the type `:Handler`, which `in` may follow.
         var afterHandler = false;
+        // Whether that token is the type `:Type`, which `named` may follow.
+        var afterType = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
         while (position < text.Length)
         {
@@ -45,6 +47,7 @@ internal static class GesSchemaHighlighting
                 spans.Add(start, position - start, kind);
                 previous = "";
                 afterHandler = string.CompareOrdinal(text, start, ":Handler", 0, position - start) == 0 && position - start == 8;
+                afterType = string.CompareOrdinal(text, start, ":Type", 0, position - start) == 0 && position - start == 5;
                 continue;
             }
             else if (c == '@' && position + 1 < text.Length && GesText.IsAsciiUpper(text[position + 1]))
@@ -88,7 +91,8 @@ internal static class GesSchemaHighlighting
                 // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
-                // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label.
+                // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
+                // `named` only after `:Type`.
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash"
@@ -97,10 +101,11 @@ internal static class GesSchemaHighlighting
                     || word is "path" or "name" && NextWord(text, position) == "in" || word is "argument" or "value" && NextWord(text, position) == "of"
                     || word == "type" && NextWord(text, position) == "at" || word == "in" && (previous is "path" or "name" || afterHandler)
                     || previous == "with" && word == "roots" || previous == "relative" && word == "to" || previous == "to" && word == "enclosing"
-                    || word is "relative" or "covering" && !FollowedByColon(text, position);
+                    || word is "relative" or "covering" && !FollowedByColon(text, position) || word == "named" && afterType;
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 previous = word;
                 afterHandler = false;
+                afterType = false;
                 spans.Add(start, position - start, kind);
                 continue;
             }
@@ -114,6 +119,7 @@ internal static class GesSchemaHighlighting
             {
                 previous = "";
                 afterHandler = false;
+                afterType = false;
             }
             spans.Add(start, position - start, kind);
         }

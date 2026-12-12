@@ -68,7 +68,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         for file in files { file.shareNames(tagSets, unions) }
         for file in files { try file.shareConstants(shared) }
         for file in files { try file.resolveHandles(declarations, handles) }
-        let names = GesSchemaSet.Names(schemas: declarations, messages: messages, handles: handles)
+        let names = GesSchemaSet.Names(schemas: declarations, messages: messages, handles: handles, unionNames: unionNames, unions: unions)
         self.names = names
         let handleTypes = orderedHandles.map { handle in
             let type = GesHandleType(handle, declarations, names)
@@ -452,10 +452,11 @@ final class GesResolvedType {
     var depth = 0
     // Whether a List was written `exactly n`: it always holds max elements (specs/Schemas.md#fixed-lists).
     var exact = false
-    // The kind of type a `:Type` holds, and the handle type or schema of `:Type of @Name` or `:Type of :Name`.
+    // The kind of type a `:Type` holds, and the handle type, schema or named type of `:Type of @Name` or `:Type of :Name`.
     var bound = GesSchemaTypeBound.any
     var boundHandle: GesResolvedHandle?
     var boundSchema: GesResolvedDeclaration?
+    var boundNamed = ""
     // The anchor of a dependent field (specs/Schemas.md#dependent-fields) and where its name stands.
     var anchor = GesSchemaAnchorKind.none
     var anchorName = ""
@@ -788,7 +789,7 @@ final class GesFileScope {
             }
             if let revision = syntax.revision { handle.revision = try resolveRevision(revision, all) }
             guard let idSyntax = syntax.id else { continue }
-            let id = try resolveType(idSyntax, all)
+            let id = try resolveHandleKey(idSyntax, all, syntax.root.isEmpty ? "id" : "part")
             handle.id = id
             if id.kind == .number {
                 for bound in [id.constraints.lower!, id.constraints.upper!] {
@@ -800,6 +801,31 @@ final class GesFileScope {
             }
         }
     }
+
+    // An id or part as written, or a named type whose single alternative is one, through other named types too; it resolves to
+    // that alternative, so the canonical form, hash and wire are those of the type written in place.
+    private func resolveHandleKey(_ syntax: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration], _ role: String) throws -> GesResolvedType {
+        if syntax.kind != .reference { return try resolveType(syntax, all) }
+        guard isNamedType(syntax.name) else { throw error(Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role)) }
+        let alternatives = try unions.resolve(syntax.name, all, self, syntax.offset)
+        guard alternatives.count == 1, Self.isHandleKey(alternatives[0]) else {
+            throw error(Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role))
+        }
+        return try resolveType(syntax, all)
+    }
+
+    private static func isHandleKey(_ type: GesResolvedType) -> Bool {
+        switch type.kind {
+        case .number:
+            let constraints = type.constraints
+            return constraints.integer && !constraints.wrapping && constraints.lower != nil && constraints.upper != nil && constraints.step == nil && constraints.delta == nil
+        case .text: return type.max != nil
+        default: return false
+        }
+    }
+
+    // Whether a name is a named type, `type :Name as ...`, rather than a tag set or another declaration.
+    private func isNamedType(_ name: String) -> Bool { !name.isEmpty && tagSets[name]?.kind == .union }
 
     // `revision` is an integer Number without a range, `revision max n` one between 0 and n, whose maximum lies within 18 digits.
     private func resolveRevision(_ revision: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedType {
@@ -1361,6 +1387,7 @@ final class GesFileScope {
         copy.bound = type.bound
         copy.boundHandle = type.boundHandle
         copy.boundSchema = type.boundSchema
+        copy.boundNamed = type.boundNamed
         copy.anchor = type.anchor
         copy.anchorName = type.anchorName
         copy.anchorOffset = offset
@@ -1510,7 +1537,13 @@ final class GesFileScope {
         resolved.bound = type.bound
         if type.kind == .type && !type.boundName.isEmpty {
             if type.bound == .handle { resolved.boundHandle = try handle(type.boundName, type.boundOffset) }
-            if type.bound == .schema { resolved.boundSchema = try boundSchema(type, all) }
+            // `:Type of :Name` names a schema or, in the same data namespace, a named type.
+            if type.bound == .schema && isNamedType(type.boundName) {
+                resolved.bound = .named
+                resolved.boundNamed = type.boundName
+            } else if type.bound == .schema {
+                resolved.boundSchema = try boundSchema(type, all)
+            }
         }
         resolved.anchor = type.anchor
         resolved.anchorName = type.anchorName
@@ -1525,10 +1558,10 @@ final class GesFileScope {
         return resolved
     }
 
-    // The schema `:Type of :Name` names; a tag set, named type, message or network is no schema.
+    // The schema `:Type of :Name` names where it names no named type; a tag set, message or network is neither.
     private func boundSchema(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
         guard let schema = all[type.boundName], schema.kind == .schema else {
-            throw error(Code.unknownName, type.boundOffset, "Schema '\(type.boundName)' is not declared.")
+            throw error(Code.unknownName, type.boundOffset, "Schema or named type '\(type.boundName)' is not declared.")
         }
         return schema
     }
@@ -1974,8 +2007,10 @@ enum GesSchemaCanonical {
                 output += " of @" + boundHandle.name
             } else if let boundSchema = type.boundSchema {
                 output += " of " + boundSchema.name
+            } else if !type.boundNamed.isEmpty {
+                output += " of " + type.boundNamed
             } else if type.bound != .any {
-                output += type.bound == .handle ? " handle" : " schema"
+                output += type.bound == .handle ? " handle" : type.bound == .schema ? " schema" : " named"
             }
         case .dependent: output += (type.anchor == .typeAt ? "type at " : "value of ") + type.anchorName
         case .reference: output += type.referenceName
@@ -2017,11 +2052,28 @@ extension GesSchemaSet {
         private let schemas: [String: GesResolvedDeclaration]
         private let messages: [String: GesResolvedDeclaration]
         private let handles: [String: GesResolvedHandle]
+        private let unionNames: Set<String>
+        private let unions: GesNamedUnions?
 
-        init(schemas: [String: GesResolvedDeclaration] = [:], messages: [String: GesResolvedDeclaration] = [:], handles: [String: GesResolvedHandle] = [:]) {
+        init(
+            schemas: [String: GesResolvedDeclaration] = [:],
+            messages: [String: GesResolvedDeclaration] = [:],
+            handles: [String: GesResolvedHandle] = [:],
+            unionNames: Set<String> = [],
+            unions: GesNamedUnions? = nil
+        ) {
             self.schemas = schemas
             self.messages = messages
             self.handles = handles
+            self.unionNames = unionNames
+            self.unions = unions
+        }
+
+        /// The alternatives of a named type of the set, as a type value names it; nil for any other name. Every named type is
+        /// resolved once the set is read.
+        func namedType(_ name: String) -> [GesResolvedType]? {
+            guard unionNames.contains(name), let unions else { return nil }
+            return unions.resolvedTypes(name)
         }
 
         /// A schema or projection of the set by name, as a type value names it.

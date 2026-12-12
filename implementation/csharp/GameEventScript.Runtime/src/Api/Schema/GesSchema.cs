@@ -211,6 +211,7 @@ public sealed class GesSchemaType
         Bound = type.Bound;
         if (type.BoundHandle is { } boundHandle) HandleType = boundHandle.Public;
         if (type.BoundSchema is { } boundSchema) Schema = boundSchema.Public;
+        BoundType = type.BoundNamed;
         AnchorKind = type.Anchor;
         Anchor = type.AnchorName;
         Roots = new GesReadOnlyArray<string>(type.Roots);
@@ -312,6 +313,10 @@ public sealed class GesSchemaType
     /// <summary>Gets the kind of type a <see cref="GesSchemaTypeKind.Type"/> holds; <see cref="GesSchemaTypeBound.Any"/> for every
     /// other type (specs/Schemas.md#dependent-fields).</summary>
     public GesSchemaTypeBound Bound { get; }
+
+    /// <summary>Gets the named type a <see cref="GesSchemaTypeKind.Type"/> written <c>:Type of :Name</c> names, <c>type :Name as
+    /// ...</c>, or an empty string; a schema it names is <see cref="Schema"/>.</summary>
+    public string BoundType { get; }
 
     /// <summary>Gets how a dependent field relates to its anchor: a <see cref="GesSchemaTypeKind.Text"/> path, name or argument,
     /// a <see cref="GesSchemaTypeKind.Handler"/> in a set, a <see cref="GesSchemaTypeKind.Dependent"/> value or a covering

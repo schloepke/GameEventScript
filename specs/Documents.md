@@ -171,8 +171,8 @@ label      = LowerName | "_"
   name, a Map's free data, the arguments of an explicit form, and plain reading itself, so no document changes its
   meaning. `true`, `false`, `nothing` and number tokens keep their literal meaning; a path segment spelled like one is
   quoted.
-- A type value, bare or explicit, names what the schema set declares: a schema or projection, a handle type, a
-  built-in type. A name the set does not declare is `document.unknownName`; a type of the wrong kind for the field's
+- A type value, bare or explicit, names what the schema set declares: a schema or projection, a
+  [named type](Schemas.md#dependent-fields), a handle type, a built-in type. A name the set does not declare is `document.unknownName`; a type of the wrong kind for the field's
   bound is `document.fieldType`. A bare message set the set does not declare is `document.unknownName`, a message
   `document.fieldType`.
 - [Store files](#stores) read their entries and imported state documents this way, since each entry is checked

@@ -30745,6 +30745,47 @@ schema:
 
 ---
 
+## Test: named type fields
+
+`:Type named` holds a named type, and `:Type of :Name` one named type, as it holds one schema. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-type-named
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\nschema :T as {\n  named: :Type named\n  user: :Type of :Username\n}\n"
+  root: "T"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield named Type named\nfield user Type of Username\n"
+  hash: "4987b9ca0e091051"
+  description:
+    name: "T"
+    kind: "Schema"
+    fields:
+      - name: "named"
+        alternatives:
+          - kind: "Type"
+            bound: "Named"
+      - name: "user"
+        alternatives:
+          - kind: "Type"
+            bound: "Named"
+            boundType: "Username"
+```
+
+---
+
 ## Test: a relative path and a sibling path
 
 A relative path reads in the type the enclosing `path` selects; `relative to` reads in a sibling's.
@@ -31740,6 +31781,368 @@ schema:
       code: "document.fieldType"
       line: 2
       column: 9
+```
+
+---
+
+## Test: a named type as a type value
+
+A `:Type` field takes a named type, which `value of` checks with its constraints. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-value
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #user, type: :Username, initial: \"ab\"]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a value beyond a named type's constraints
+
+`value of` a named type `:Text max 24` reports a longer text as it reports one for the field written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-constraint
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #user, type: :Username, initial: \"abcdefghijklmnopqrstuvwxyz\"]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 2
+      column: 49
+```
+
+---
+
+## Test: a named union as a type value
+
+A named type of several alternatives is a type value too; a value takes any of them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-union
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #wide, type: :Size, initial: 3em], [name: #gap, type: :Size, initial: 4dp]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a value outside a named union
+
+A value of no alternative of the named union does not fit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-union-mismatch
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #wide, type: :Size, initial: 3m]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 45
+```
+
+---
+
+## Test: an unknown type value
+
+A type value that names neither a schema nor a named type of the set is unknown.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-unknown
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #user, type: :Nope]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 29
+```
+
+---
+
+## Test: a named type kind
+
+`:Type named` takes named types, also named unions.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-kind
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nnamed: :Size\nuser: :Username\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a schema where a named type stands
+
+`:Type named` takes no schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-kind-schema
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nnamed: :Login\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a built-in type where a named type stands
+
+`:Type named` takes no built-in type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-kind-builtin
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nnamed: :Text\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: another named type
+
+`:Type of :Username` takes only that named type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-of-named
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nuser: :Size\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 7
+```
+
+---
+
+## Test: a named type where a schema stands
+
+`:Type schema` takes no named type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-schema-named
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Username\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: type at a field of a named type
+
+`type at` a field declared `:Username` selects `:Username` with its constraints.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-at-named-field
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: user\nvalue: \"ab\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: type at a field of a named type, too long
+
+The selected named type keeps its constraints.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-at-named-field-constraint
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: user\nvalue: \"abcdefghijklmnopqrstuvwxyz\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 4
+      column: 8
+```
+
+---
+
+## Test: type at a root of a named type
+
+A root whose type is a named type selects it like a field of that type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-at-named-root
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #handle, type: :Username]]\nsource: :Login\npath: handle\nvalue: \"ab\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
 ```
 
 ---

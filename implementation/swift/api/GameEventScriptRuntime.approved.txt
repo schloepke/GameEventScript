@@ -1446,6 +1446,7 @@ symbol {"access":"public","declaration":"let bindingHash: UInt64","kind":"swift.
 symbol {"access":"public","declaration":"let bindings: GesBindingSegment","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptProgram.bindings"}
 symbol {"access":"public","declaration":"let boolean: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaDefaultInfo.boolean"}
 symbol {"access":"public","declaration":"let bound: GesSchemaTypeBound","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.bound"}
+symbol {"access":"public","declaration":"let boundType: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.boundType"}
 symbol {"access":"public","declaration":"let boundView: GesBoundSchema","kind":"swift.property","path":"GameEventScriptRuntime.GesNetworkStore.boundView"}
 symbol {"access":"public","declaration":"let buildMetadata: GesBuildMetadataSegment?","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptProgram.buildMetadata"}
 symbol {"access":"public","declaration":"let byteCount: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaDecoded.byteCount"}

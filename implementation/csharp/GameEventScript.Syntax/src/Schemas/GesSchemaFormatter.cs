@@ -594,7 +594,7 @@ internal static class GesSchemaFormatter
             case GesSchemaTypeKind.Type:
                 builder.Append(":Type");
                 if (type.BoundName.Length > 0) builder.Append(" of ").Append(type.Bound == GesSchemaTypeBound.Handle ? '@' : ':').Append(type.BoundName);
-                else if (type.Bound != GesSchemaTypeBound.Any) builder.Append(type.Bound == GesSchemaTypeBound.Handle ? " handle" : " schema");
+                else if (type.Bound != GesSchemaTypeBound.Any) builder.Append(type.Bound switch { GesSchemaTypeBound.Handle => " handle", GesSchemaTypeBound.Schema => " schema", _ => " named" });
                 return;
             case GesSchemaTypeKind.Dependent:
                 builder.Append(type.Anchor == GesSchemaAnchorKind.TypeAt ? "type at " : "value of ").Append(type.AnchorName);

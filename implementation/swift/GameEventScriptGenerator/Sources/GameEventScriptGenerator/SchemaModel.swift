@@ -656,8 +656,14 @@ enum GesModelLayoutBuilder {
         case .type:
             value.kind = .typeValue
             value.constraint =
-                if let bound = type.handleType { " of @" + bound.name } else if let schema = type.schema { " of :" + schema.name } else {
-                    type.bound == .handle ? " handle" : type.bound == .schema ? " schema" : ""
+                if let bound = type.handleType {
+                    " of @" + bound.name
+                } else if let schema = type.schema {
+                    " of :" + schema.name
+                } else if !type.boundType.isEmpty {
+                    " of :" + type.boundType
+                } else {
+                    type.bound == .handle ? " handle" : type.bound == .schema ? " schema" : type.bound == .named ? " named" : ""
                 }
         case .handler:
             value.kind = .handler

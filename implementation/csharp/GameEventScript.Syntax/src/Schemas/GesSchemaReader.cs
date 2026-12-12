@@ -576,7 +576,12 @@ internal sealed partial class GesSchemaSourceReader
         return false;
     }
 
-    // An id or part: `:Number integer between a and b` or `:Text max n`; the bounds' values are checked on loading.
+    // The rule an id or part breaks, which the set repeats for a named type.
+    internal static string HandleKeyRule(string role)
+        => $"An {role} is :Number integer between two literals or constants, :Text max with a number, or a named type of one such alternative.";
+
+    // An id or part: `:Number integer between a and b`, `:Text max n` or a named type, whose single alternative the set checks
+    // like these; the bounds' values are checked on loading.
     private GesSchemaTypeSyntax ReadHandleKey(string role)
     {
         var start = _position;
@@ -587,9 +592,10 @@ internal sealed partial class GesSchemaSourceReader
             GesSchemaTypeKind.Number => type.Constraints is { Integer: true, Wrapping: false, Lower: not null, Step: null, Delta: null }
                 && type.Constraints.Lower.Name.Length == 0 && type.Constraints.Upper!.Name.Length == 0,
             GesSchemaTypeKind.Text => type.Max is not null,
+            GesSchemaTypeKind.Reference => true,
             _ => false
         };
-        if (!valid) throw new SyntaxFailure(start, $"An {role} is :Number integer between two literals or constants, or :Text max with a number.", Code.InvalidHandle);
+        if (!valid) throw new SyntaxFailure(start, HandleKeyRule(role), Code.InvalidHandle);
         SkipSpaces();
         return type;
     }
@@ -1173,12 +1179,13 @@ internal sealed partial class GesSchemaSourceReader
         }
     }
 
-    // `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name` or `:Type of :Name`.
+    // `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name` or `:Type of :Name`; the set decides whether
+    // `:Name` is a schema or a named type.
     private GesSchemaTypeSyntax ReadTypeBound(int offset)
     {
-        if (AtWord("handle") || AtWord("schema"))
+        if (AtWord("handle") || AtWord("schema") || AtWord("named"))
         {
-            var bound = ReadWord() == "handle" ? GesSchemaTypeBound.Handle : GesSchemaTypeBound.Schema;
+            var bound = ReadWord() switch { "handle" => GesSchemaTypeBound.Handle, "schema" => GesSchemaTypeBound.Schema, _ => GesSchemaTypeBound.Named };
             SkipSpaces();
             return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Type, Bound = bound, Offset = offset };
         }

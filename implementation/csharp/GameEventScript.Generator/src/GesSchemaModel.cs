@@ -807,8 +807,10 @@ internal static class GesModelLayoutBuilder
                 value.Kind = GesModelKind.TypeValue;
                 value.Constraint = type.HandleType is { } bound ? " of @" + bound.Name
                     : type.Schema is { } schema ? " of :" + schema.Name
+                    : type.BoundType.Length > 0 ? " of :" + type.BoundType
                     : type.Bound == GesSchemaTypeBound.Handle ? " handle"
-                    : type.Bound == GesSchemaTypeBound.Schema ? " schema" : "";
+                    : type.Bound == GesSchemaTypeBound.Schema ? " schema"
+                    : type.Bound == GesSchemaTypeBound.Named ? " named" : "";
                 break;
             case GesSchemaTypeKind.Handler:
                 value.Kind = GesModelKind.Handler;

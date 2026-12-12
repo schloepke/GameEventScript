@@ -65,6 +65,8 @@ public enum GesSchemaTypeBound: String, Sendable, Equatable {
     case handle = "Handle"
     /// A schema or projection: `:Type schema`, or `:Type of :Name` for one schema and its projections.
     case schema = "Schema"
+    /// A named type, `type :Name as ...`: `:Type named`, or `:Type of :Name` for one named type.
+    case named = "Named"
 }
 
 /// How a dependent field relates to its anchor, the field its constraint names (specs/Schemas.md#dependent-fields).

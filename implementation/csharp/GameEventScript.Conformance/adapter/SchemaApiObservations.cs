@@ -213,6 +213,7 @@ internal static class SchemaApiObservations
         if (type.Schema is { } schema) result["schema"] = schema.Name;
         if (type.Kind == GesSchemaTypeKind.Type && type.HandleType is { } handle) result["handleType"] = handle.Name;
         if (type.Bound != GesSchemaTypeBound.Any) result["bound"] = type.Bound.ToString();
+        if (type.BoundType.Length > 0) result["boundType"] = type.BoundType;
         if (type.AnchorKind != GesSchemaAnchorKind.None)
         {
             result["anchorKind"] = type.AnchorKind.ToString();

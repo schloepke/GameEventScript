@@ -49,7 +49,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
     private Frame? _frame;
     private readonly Dictionary<GesResolvedType, bool> _contextual = new();
-    private readonly Dictionary<string, GesResolvedType> _typeValues = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, GesResolvedType[]> _typeValues = new(StringComparer.Ordinal);
     private readonly Dictionary<GesResolvedDeclaration, Dictionary<string, int>> _ranks = new();
 
     // The argument each element of a covering List names, innermost List last.
@@ -170,7 +170,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
         var (held, _, _) = Anchor(type.AnchorName);
         if (held is null) throw Missing(type.AnchorName, value);
-        Union([TypeFor(held.Name)], value);
+        Union(TypesFor(held.Name), value);
     }
 
     // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes; a Tag
@@ -383,21 +383,25 @@ internal sealed partial class GesSchemaDocumentCheck
     private Selection Typed(string text)
     {
         if (text.Length == 0) return new Selection([], null);
-        var type = TypeFor(text);
-        var schema = type.Kind switch
-        {
-            GesSchemaTypeKind.Reference => type.Reference,
-            GesSchemaTypeKind.Handle => type.Projection ?? type.Handle?.State,
-            _ => null
-        };
-        return new Selection([type], schema);
+        var types = TypesFor(text);
+        var schema = types is [var type]
+            ? type.Kind switch
+            {
+                GesSchemaTypeKind.Reference => type.Reference,
+                GesSchemaTypeKind.Handle => type.Projection ?? type.Handle?.State,
+                _ => null
+            }
+            : null;
+        return new Selection(types, schema);
     }
 
-    // The schema type a type value names, built once per text.
-    private GesResolvedType TypeFor(string text)
+    // The schema types a type value names, built once per text: one, or the alternatives of a named type with their
+    // constraints.
+    private GesResolvedType[] TypesFor(string text)
     {
         if (_typeValues.TryGetValue(text, out var known)) return known;
         var reference = GesTypeReferenceText.Parse(text)!.Value;
+        if (reference.Category == GesTypeReferenceCategory.Custom && _scope.NamedType(reference.Name) is { } named) return _typeValues[text] = named;
         var type = reference.Category switch
         {
             GesTypeReferenceCategory.Handle => new GesResolvedType
@@ -415,7 +419,7 @@ internal sealed partial class GesSchemaDocumentCheck
             },
             _ => new GesResolvedType { Kind = BuiltIn(reference.Name), Unit = reference.Unit }
         };
-        return _typeValues[text] = type;
+        return _typeValues[text] = [type];
     }
 
     private static GesSchemaTypeKind BuiltIn(string name) => name switch

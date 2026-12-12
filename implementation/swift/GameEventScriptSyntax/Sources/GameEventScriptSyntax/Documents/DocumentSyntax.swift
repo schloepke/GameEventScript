@@ -65,12 +65,29 @@
         @_spi(Syntax) public let pending: GesDocumentDiagnostic
         /// The UTF-8 offset of the head word, which identifies the block.
         @_spi(Syntax) public let offset: Int
+
+        /// A copy with other parts, which a store uses to replace references.
+        @_spi(Syntax) public func with(positional: GesDocumentNode?, values: [GesDocumentNode], body: GesDocumentNode?) -> Block {
+            Block(
+                head: head,
+                positional: positional,
+                positionalOffset: positionalOffset,
+                labels: labels,
+                values: values,
+                labelOffsets: labelOffsets,
+                valueOffsets: valueOffsets,
+                body: body,
+                open: open,
+                pending: pending,
+                offset: offset
+            )
+        }
     }
 
-    /// The first bare name of a value in reading order, or nil.
+    /// The first bare name or block of a value in reading order, or nil; a block comes before its parts.
     @_spi(Syntax) public static func firstName(_ node: GesDocumentNode) -> GesDocumentNode? {
         switch node {
-        case .name: return node
+        case .name, .block: return node
         case .list(let items, _), .handlerSet(let items): return firstName(items)
         case .map(_, let values, _, _, _): return firstName(values)
         case .form(_, _, let arguments, _), .message(_, _, let arguments, _): return firstName(arguments)

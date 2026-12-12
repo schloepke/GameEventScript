@@ -77,6 +77,26 @@ public sealed class GesSharedModelsGeneratedCodeTests
     }
 
     [TestMethod]
+    public void ReadsADocumentWrittenWithBlocks()
+    {
+        // The shape's kind is its block word, so a shape may be written as a block: the same records, the same model.
+        const string records = ":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\nlook: [shape: [name: 'Ball', kind: #sphere, extent: 1m]]\n"
+            + "map: @Map:north\nrain: #snow\nshapes: [[name: 'Cone', kind: #box, extent: 1m], [name: 'Dot', kind: #sphere, size: 2m, extent: 1m]]\ncourse: #hail\n";
+        const string blocks = ":Schema(:Entity)\nbody: [\n  shape: box name: 'Box', extent: 2m\n  mass: 5kg\n]\nlook: [shape: sphere name: 'Ball', extent: 1m]\n"
+            + "map: @Map:north\nrain: #snow\nshapes: [\n  box name: 'Cone', extent: 1m\n  sphere name: 'Dot',\n    size: 2m, extent: 1m\n]\ncourse: #hail\n";
+        var entity = Data.Entity.FromDocument(blocks);
+        Assert.AreEqual(Data.Entity.FromDocument(records), entity);
+        Assert.AreEqual(View.BodyShape.KindTag.Sphere, entity.Shapes[1].Kind);
+        Assert.AreEqual(2, entity.Shapes[1].Size);
+
+        // After a comma a label continues the block, so the Map's next field becomes a part of the shape.
+        var error = Assert.ThrowsExactly<GesDocumentException>(() => Data.Entity.FromDocument(":Schema(:Entity)\nbody: [shape: box name: 'Box', extent: 2m, mass: 5kg]\n"));
+        Assert.AreEqual("document.unknownField", error.Code);
+        Assert.AreEqual("body.shape.mass", error.Path);
+        StringAssert.Contains(error.Message, "'mass' was read as a part of the block 'box' that starts at line 2, column 15");
+    }
+
+    [TestMethod]
     public void KeepsWhatTheOtherGenerationLaysOutDifferently()
     {
         // The data generation's projection converts from the body, which the view generation does not reach, so each declares

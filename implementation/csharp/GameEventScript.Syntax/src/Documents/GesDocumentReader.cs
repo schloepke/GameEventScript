@@ -24,38 +24,33 @@ internal sealed class GesDocumentReader
     private readonly bool _references;
     // Whether a value that is no literal may be a bare name a schema check reads (specs/Documents.md#type-directed-names).
     private readonly bool _names;
-    // Whether blocks are returned as block nodes; otherwise the first block's pending error is the reading error, the
-    // error reading reported for that text before blocks were read (specs/Documents.md#blocks).
-    private readonly bool _blocks;
     // How many explicit forms enclose the value being read; their arguments take no bare names.
     private int _forms;
     // How many block bodies enclose the value being read; there `}` also ends a token.
     private int _bodies;
     private bool _hasNames;
-    private GesDocumentDiagnostic? _firstBlock;
     private readonly List<int> _blockHeads = [];
     private int _position;
     private int _items;
     private GesDocumentDiagnostic? _error;
 
-    private GesDocumentReader(string text, bool references, bool names = false, bool blocks = false)
+    private GesDocumentReader(string text, bool references, bool names = false)
     {
         _text = text;
         _references = references;
         _names = names;
-        _blocks = blocks;
     }
 
     // Reads a document; with `references`, a state document of a store entry, whose values may be references. With
     // `names`, for a schema check, a value that is no literal but a bare name becomes a name node and a block a block
-    // node. Without `blocks`, a document with a block reports the block's pending error instead.
-    internal static GesDocumentSyntax Read(string text, bool references = false, bool names = false, bool blocks = false)
+    // node (specs/Documents.md#blocks).
+    internal static GesDocumentSyntax Read(string text, bool references = false, bool names = false)
     {
         if (GesText.CountScalars(text) > MaximumInputScalars)
             return new GesDocumentSyntax(text, null, GesDocumentSchemaSyntax.None, "", InputLimit());
-        var reader = new GesDocumentReader(text, references, names, blocks);
+        var reader = new GesDocumentReader(text, references, names);
         var root = reader.ReadDocument(out var schema, out var schemaName);
-        var error = reader.BlockError() ?? reader._error;
+        var error = reader._error;
         return new GesDocumentSyntax(text, error is null ? root : null, schema, schemaName, error ?? (root is null ? reader.Error(Code.InvalidLiteral, reader._position) : null))
         {
             HasNames = reader._hasNames,
@@ -63,22 +58,19 @@ internal sealed class GesDocumentReader
         };
     }
 
-    // The pending error of the first block when blocks are not returned.
-    private GesDocumentDiagnostic? BlockError() => _blocks ? null : _firstBlock;
-
     private static GesDocumentDiagnostic InputLimit() => new(Code.LimitExceeded, 0, 0, "MaxLiteralInputScalars", MaximumInputScalars);
 
     // Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it. Its entries
-    // are checked against their state schemas, so a value that is no literal but a bare name becomes a name node.
-    // Without `blocks`, a store file with a block reports the block's pending error.
-    internal static GesStoreSyntax ReadStore(string text, bool blocks = false)
+    // are checked against their state schemas, so a value that is no literal but a bare name becomes a name node and a
+    // block a block node.
+    internal static GesStoreSyntax ReadStore(string text)
     {
         if (GesText.CountScalars(text) > MaximumInputScalars) return new GesStoreSyntax(text, true, [], 0, [], InputLimit());
-        var reader = new GesDocumentReader(text, references: true, names: true, blocks);
+        var reader = new GesDocumentReader(text, references: true, names: true);
         var items = new List<GesStoreItem>();
         var typeNames = new List<string>();
         reader.ReadStoreFile(items, typeNames, out var isStore, out var headerOffset);
-        return new GesStoreSyntax(text, isStore, typeNames.ToArray(), headerOffset, items.ToArray(), reader.BlockError() ?? reader._error)
+        return new GesStoreSyntax(text, isStore, typeNames.ToArray(), headerOffset, items.ToArray(), reader._error)
         {
             BlockHeads = reader._blockHeads.ToArray()
         };
@@ -579,7 +571,6 @@ internal sealed class GesDocumentReader
         _position = headEnd;
         while (_text[_position] is ' ' or '\t') _position++;
         var pending = _position == headEnd ? plain : Error(Code.UnexpectedToken, _position);
-        _firstBlock ??= pending;
         _blockHeads.Add(start);
         if (depth >= MaximumDepth) return Limit("MaxLiteralDepth", MaximumDepth, start);
         if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, start);

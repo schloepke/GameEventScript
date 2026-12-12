@@ -112,13 +112,14 @@ internal sealed class GesDocumentNode
 
     internal GesDocumentNode? Body { get; private init; }
 
-    // The explicit value a schema check gives a bare name: a Text, type value, handler or handler set node.
+    // The explicit value a schema check gives a bare name: a Text, type value, handler or handler set node; for a block or a
+    // lone word that spells a record, the record's Map node (specs/Schemas.md#document-checking).
     internal GesDocumentNode? Resolved { get; set; }
 
-    // The first bare name of a value in reading order, or null.
+    // The first bare name or block of a value in reading order, or null; a block comes before its parts.
     internal static GesDocumentNode? FirstName(GesDocumentNode node)
     {
-        if (node.Kind == GesDocumentNodeKind.Name) return node;
+        if (node.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block) return node;
         foreach (var child in node.Children)
             if (FirstName(child) is { } name)
                 return name;
@@ -179,6 +180,21 @@ internal sealed class GesDocumentNode
         Pending = Pending,
         Positional = Positional,
         Body = Body,
+        Resolved = Resolved
+    };
+
+    // A copy of a block with other parts, which a store uses to replace references.
+    internal GesDocumentNode WithParts(GesDocumentNode? positional, GesDocumentNode[] children, GesDocumentNode? body) => new(Kind)
+    {
+        Name = Name,
+        Labels = Labels,
+        Children = children,
+        Start = Start,
+        KeyOffsets = KeyOffsets,
+        Offset = Offset,
+        Pending = Pending,
+        Positional = positional,
+        Body = body,
         Resolved = Resolved
     };
 

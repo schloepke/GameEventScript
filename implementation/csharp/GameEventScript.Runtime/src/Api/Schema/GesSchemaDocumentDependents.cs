@@ -152,9 +152,9 @@ internal sealed partial class GesSchemaDocumentCheck
         return (null, null, null);
     }
 
-    // A value as checked: a bare name's given value, a form's constructed one.
+    // A value as checked: a bare name's given value, a block's record, a form's constructed one.
     private GesDocumentNode Given(GesDocumentNode value)
-        => value.Kind == GesDocumentNodeKind.Name ? _names.TryGetValue(value, out var given) ? given : value : Resolved(value);
+        => value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block ? _names.TryGetValue(value, out var given) ? given : value : Resolved(value);
 
     private Failure Missing(string anchor, GesDocumentNode value)
         => Fail(MissingAnchor, value.Start, detail: $"the document gives '{anchor}' no value");
@@ -238,7 +238,7 @@ internal sealed partial class GesSchemaDocumentCheck
         var typed = Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }])?.Name ?? "";
         foreach (var item in Resolved(list).Children)
         {
-            if (GesSchemaDocument.Entries(Resolved(item)) is not { } fields) continue;
+            if (GesSchemaDocument.Entries(Given(item)) is not { } fields) continue;
             var keyIndex = Array.IndexOf(fields.Labels, key);
             var typeIndex = typed.Length > 0 ? Array.IndexOf(fields.Labels, typed) : -1;
             if (keyIndex < 0) continue;

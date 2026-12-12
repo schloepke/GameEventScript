@@ -142,9 +142,10 @@ extension GesSchemaDocumentCheck {
         return (nil, nil, nil)
     }
 
-    // A value as checked: a bare name's given value, a form's constructed one.
+    // A value as checked: a bare name's given value, a block's record, a form's constructed one.
     private func given(_ value: GesDocumentNode, _ start: Int) -> GesDocumentNode {
         if case .name(_, _, _, _, let offset) = value { return attempts.names[offset] ?? value }
+        if case .block(let block) = value { return attempts.names[block.offset] ?? value }
         return Self.resolved(value, start)
     }
 
@@ -238,7 +239,7 @@ extension GesSchemaDocumentCheck {
         let typed = schema.fields.first { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }?.name ?? ""
         guard case .list(let items, let offsets) = Self.resolved(list.node, list.start) else { return entries }
         for (index, item) in items.enumerated() {
-            guard let fields = GesSchemaDocument.entries(Self.resolved(item, offsets[index])), case .map(let keys, let values, _, let valueOffsets, _) = fields,
+            guard let fields = GesSchemaDocument.entries(given(item, offsets[index])), case .map(let keys, let values, _, let valueOffsets, _) = fields,
                 let keyIndex = keys.firstIndex(of: key)
             else { continue }
             let name = given(values[keyIndex], valueOffsets[keyIndex])

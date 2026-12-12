@@ -13,7 +13,7 @@ enum GesDocumentHighlighting {
 
     static func highlight(_ text: String, _ spans: inout GesSpanBuilder) -> [GesSpanBuilder.Diagnostic] {
         let bytes = spans.bytes
-        let store = GesDocumentReader.readStore(text, blocks: true)
+        let store = GesDocumentReader.readStore(text)
         let isStore = store.isStore
         let document = isStore ? nil : documentSyntax(text)
         let heads = Set(document?.blockHeads ?? store.blockHeads)
@@ -136,7 +136,7 @@ enum GesDocumentHighlighting {
     private static func documentSyntax(_ text: String) -> GesDocumentSyntax {
         let plain = GesDocumentReader.read(text, references: true)
         if plain.schema == .none { return plain }
-        return GesDocumentReader.read(text, references: true, names: true, blocks: true)
+        return GesDocumentReader.read(text, references: true, names: true)
     }
 
     // A token of a store file outside every bracket that the store grammar owns: braces, `import` and `module`

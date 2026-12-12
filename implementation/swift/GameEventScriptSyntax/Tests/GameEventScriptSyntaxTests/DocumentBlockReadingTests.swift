@@ -10,7 +10,7 @@ import XCTest
 final class DocumentBlockReadingTests: XCTestCase {
     func testBlockNodesHoldHeadPartsAndBody() throws {
         let text = ":Schema(:V)\nroot: column gap: 2, // more\n  wrap: {\n  text 'a', spacer\n  [k: 1]\n}\n"
-        let syntax = GesDocumentReader.read(text, names: true, blocks: true)
+        let syntax = GesDocumentReader.read(text, names: true)
         XCTAssertNil(syntax.diagnostic)
         let column = try Self.block(Self.rootValue(syntax, "root"))
         XCTAssertEqual(column.head, "column")
@@ -30,28 +30,29 @@ final class DocumentBlockReadingTests: XCTestCase {
         XCTAssertEqual(syntax.blockHeads, [Self.offset(text, "column"), Self.offset(text, "text")])
     }
 
-    func testWithoutBlocksTheFirstBlockReportsItsPendingError() {
+    func testOnlyNamesModeReadsBlocks() {
         let text = ":Schema(:V)\nroot: row gap: 2 extra\nother: [1,\n"
-        let syntax = GesDocumentReader.read(text, names: true)
-        XCTAssertNil(syntax.root)
-        XCTAssertEqual(syntax.diagnostic?.code, GesDocumentDiagnostic.unexpectedToken)
-        XCTAssertEqual(syntax.diagnostic?.start, Self.offset(text, "gap"))
-        let read = GesDocumentReader.read(text, names: true, blocks: true)
+        let plain = GesDocumentReader.read(text)
+        XCTAssertNil(plain.root)
+        XCTAssertEqual(plain.diagnostic?.code, GesDocumentDiagnostic.unquotedText)
+        XCTAssertEqual(plain.diagnostic?.start, Self.offset(text, "row"))
+        // A malformed block reports its own reading error.
+        let read = GesDocumentReader.read(text, names: true)
+        XCTAssertEqual(read.diagnostic?.code, GesDocumentDiagnostic.unexpectedToken)
         XCTAssertEqual(read.diagnostic?.start, Self.offset(text, "extra"))
-        XCTAssertEqual(GesDocumentReader.readStore(":Store(@V)\nmain: [root: row {}]\n").diagnostic?.code, GesDocumentDiagnostic.unexpectedToken)
-        XCTAssertNil(GesDocumentReader.readStore(":Store(@V)\nmain: [root: row {}]\n", blocks: true).diagnostic)
+        XCTAssertNil(GesDocumentReader.readStore(":Store(@V)\nmain: [root: row {}]\n").diagnostic)
     }
 
     func testCommasEndPartsUnlessALabelFollows() throws {
-        let list = GesDocumentReader.read("a: [row 'x', spacer]\n", names: true, blocks: true)
+        let list = GesDocumentReader.read("a: [row 'x', spacer]\n", names: true)
         guard case .list(let items, _) = try Self.rootValue(list, "a") else { return XCTFail("list") }
         XCTAssertEqual(items.count, 2)
-        let greedy = GesDocumentReader.read("a: row gap: 2, b: 1\n", names: true, blocks: true)
+        let greedy = GesDocumentReader.read("a: row gap: 2, b: 1\n", names: true)
         XCTAssertEqual(try Self.block(Self.rootValue(greedy, "a")).labels, ["gap", "b"])
-        let repeated = GesDocumentReader.read("a: row gap: 2, gap: 3\n", names: true, blocks: true)
+        let repeated = GesDocumentReader.read("a: row gap: 2, gap: 3\n", names: true)
         XCTAssertEqual(repeated.diagnostic?.code, GesDocumentDiagnostic.duplicateKey)
         XCTAssertEqual(repeated.diagnostic?.start, 15)
-        let positional = GesDocumentReader.read("a: when addBefore {\n}\n", names: true, blocks: true)
+        let positional = GesDocumentReader.read("a: when addBefore {\n}\n", names: true)
         let when = try Self.block(Self.rootValue(positional, "a"))
         XCTAssertEqual(when.head, "when")
         guard case .name(.word, "addBefore", _, _, _)? = when.positional else { return XCTFail("positional") }
@@ -63,7 +64,7 @@ final class DocumentBlockReadingTests: XCTestCase {
             [32, 33].map { "a: " + String(repeating: "row {\n", count: $0) + "spacer" + String(repeating: "\n}", count: $0) + "\n" }
             + [32, 33].map { "a: " + String(repeating: "[word: #row, body: [", count: $0) + "1" + String(repeating: "]]", count: $0) + "\n" }
         let outcomes = Self.onSmallStack {
-            texts.map { GesDocumentReader.read($0, names: true, blocks: true).diagnostic?.limitName ?? "value" }
+            texts.map { GesDocumentReader.read($0, names: true).diagnostic?.limitName ?? "value" }
         }
         XCTAssertEqual(outcomes, ["value", "MaxLiteralDepth", "value", "MaxLiteralDepth"])
     }

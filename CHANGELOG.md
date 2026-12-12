@@ -22,9 +22,17 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   spelling of a record of a schema with a block form (specs/Documents.md#blocks). This step reads and highlights them:
   in a document with a schema header and in a store file, a block is no highlighting error, its head word is a Tag and
   braces are Symbols; the `.gesd` TextMate grammars (also Sublime Text and TextMate Classic) mark head words at a value
-  start and gain folding markers, and VS Code pairs `{ }` in documents. The schema check gives blocks their records in a
-  later step; until then a document or store file with a block reports exactly the error it reported before, so no
-  outcome of reading or checking changes.
+  start and gain folding markers, and VS Code pairs `{ }` in documents.
+- The schema check gives blocks their records (specs/Schemas.md#block-documents): where a schema with a block form is
+  expected, or a union with one such alternative or several that the head word chooses among, a block, or a lone head
+  word, is the record whose word field holds the head, whose value field holds the positional value, whose labels are
+  its fields and whose body field holds the body's elements; a missing body leaves the field absent, `{}` is the empty
+  List. `CheckDocument`, `GesSchemaDocument.Read`, generated `FromDocument` (Swift `init(document:)`), stores, the host's
+  `LoadStores` and `ges document check --schema` read such documents to the same values as their record spelling. A
+  positional value or body that the schema has no field for is the new `document.invalidBlock`; an unknown head word is
+  `document.unknownName`, a label that repeats the head's, positional value's or body's field `document.duplicateKey`,
+  and a label that names no field `document.unknownField`, whose message says when the label was taken into a block
+  after a comma. A block anywhere else reports the error it reported before.
 - Generated typed code writes what it reads. A model generated with `--documents` prints itself as a document of its
   schema: C# `unit.ToDocument(format)`, Swift `unit.document(format:)`, with the header `:Schema(:Unit)` that
   `FromDocument` (Swift `init(document:)`) requires and reads back to an equal model. A typed store generated with

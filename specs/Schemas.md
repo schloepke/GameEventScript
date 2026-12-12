@@ -2317,6 +2317,65 @@ facing: #north
   declared kind and unit, otherwise the check fails with `schema.unitMismatch`.
 - Printing a schema prints `.gess` source; printing a document is unchanged.
 
+### Block documents
+
+> **Since: Unreleased**
+
+A [block](Documents.md#blocks), or a lone word as a *leaf*, spells a record of a schema `S` with a
+[block form](#block-forms) where the expected type is `S`, a union with exactly one alternative that has a block form,
+or a union with several, among which the head word chooses the one whose head words contain it. A block with parts or a
+body tries only that alternative. A leaf takes part in the union rule for [bare names](Documents.md#type-directed-names):
+alternatives in source order, so an earlier alternative that reads the word, such as a `path in` Text, takes it.
+
+```gesd
+:Schema(:UI_View)
+source: @Generator
+body: column gap: 2,
+  role: #main {
+  text level, size: 12
+  row rows, set: showAll {
+    text label, at: value
+    spacer
+  }
+  @UI_View:sampleRow
+  [kind: #badge, path: level]
+}
+```
+
+- The block is checked as the Map of its record: the head word as the tag of the `block word` field, the positional
+  value as the `block value` field, each label as the field it names, and the body's elements as the List of the
+  `block body` field, at the positions of the text. A missing positional value or body leaves its field absent, so it
+  takes its default or must be optional; `{}` is the empty List. Field order, anchors, defaults, union choice,
+  [dependent fields](#dependent-fields) and paths follow the record: a block's body elements belong to the record of its
+  body field, and document order within a block is head, positional value, labels, body.
+- Body elements are checked against the element type of the body field: blocks, leaves and every other value it takes,
+  such as Maps, explicit records and handles, also mixed. A body of a [recursive](#recursion) List descends one level per
+  block, so `document.tooDeep` stands at the `{` of the first List one level too deep.
+- A model, a store and the value a document reads to hold the record, as for a bare name the check resolved, so a
+  document written with blocks reads to the same value as its record spelling.
+- Anywhere else, including free `:Map` and `:List` data, `:Type`, an explicit form's arguments and a schema without a
+  block form, a block keeps the error reading reported for its text before blocks were read: `document.unexpectedToken`
+  at the token after the head word, or the head word's plain error, such as `document.unquotedText`, when `{` follows it
+  directly; a leaf keeps its bare name's error.
+
+| Code | Reported when | Position |
+| --- | --- | --- |
+| `document.unknownName` | the head is no head word of the expected schema, or of any block form of the expected union | the head |
+| `document.invalidBlock` | a positional value where the schema has no `block value` field, or a body where it has no `block body` field | the positional value; the `{` |
+| `document.duplicateKey` | a label names the word field, or the value or body field that the positional value or the body already gives | the label, or the `{` when the body follows the label |
+| `document.unknownField` | a label names no field of the schema | the label |
+| `document.missingField` | a required field without default is missing | the head |
+
+A label repeated within a block and a second positional value are reading errors (`document.duplicateKey`,
+`document.unexpectedToken`); every other field error is the record's, at the part that causes it, with the record's
+path, such as `body.children[].kind`. Since a label after a comma continues a block's parts, a field of the enclosing
+Map written after a block on its line becomes a label of the block; when it names no field of the block's schema, the
+message of its `document.unknownField` says that it was read as a part of the block and where that starts.
+
+[Store](Documents.md#stores) entries and imported state documents read blocks inside their states; an entry's value
+itself stays a Map. Collecting a store's references reads each block as the same record, so a handle in a block's
+labels or body has the type of the field that holds it.
+
 ## API
 
 ### Writer and reader

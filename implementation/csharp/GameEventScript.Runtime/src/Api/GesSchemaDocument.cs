@@ -142,9 +142,10 @@ public sealed class GesSchemaDocument
         return new GesDocumentException(error.Code, line, column, path: error.Path, message: $"{error.Message} at line {line}, column {column}.");
     }
 
-    // The entries of a Map or of a Record form.
+    // The entries of a Map, of a Record form, or of the record a checked block or lone word spells.
     internal static GesDocumentNode? Entries(GesDocumentNode node)
     {
+        if (node.Kind is GesDocumentNodeKind.Block or GesDocumentNodeKind.Name && node.Resolved is { Kind: GesDocumentNodeKind.Map } record) return record;
         if (node.Kind == GesDocumentNodeKind.Map) return node;
         if (node.Kind != GesDocumentNodeKind.Form || node.Name != "record" || GesLiteralForms.Positions("record", node.Labels) is not { } positions) return null;
         var fields = node.Children[Array.IndexOf(positions, 1)];

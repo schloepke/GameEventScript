@@ -12,9 +12,6 @@
     private let references: Bool
     // Whether a value that is no literal may be a bare name a schema check reads (specs/Documents.md#type-directed-names).
     private let names: Bool
-    // Whether blocks are returned as block nodes; otherwise the first block's pending error is the reading error, the
-    // error reading reported for that text before blocks were read (specs/Documents.md#blocks).
-    private let blocks: Bool
     // How many explicit forms enclose the value being read; their arguments take no bare names.
     private var forms = 0
     // How many block bodies enclose the value being read; there `}` also ends a token.
@@ -22,40 +19,35 @@
     private var hasNames = false
     private var position = 0, items = 0
     private var error: GesDocumentDiagnostic?
-    private var firstBlock: GesDocumentDiagnostic?
     private var blockHeads: [Int] = []
 
-    private init(_ bytes: [UInt8], references: Bool, names: Bool = false, blocks: Bool = false) {
+    private init(_ bytes: [UInt8], references: Bool, names: Bool = false) {
         self.bytes = bytes
         self.references = references
         self.names = names
-        self.blocks = blocks
     }
 
     /// Reads a document; with `references`, a state document of a store entry, whose values may be references. With
     /// `names`, for a schema check, a value that is no literal but a bare name becomes a name node and a block a block
-    /// node. Without `blocks`, a document with a block reports the block's pending error instead.
-    @_spi(Syntax) public static func read(_ text: String, references: Bool = false, names: Bool = false, blocks: Bool = false) -> GesDocumentSyntax {
+    /// node (specs/Documents.md#blocks).
+    @_spi(Syntax) public static func read(_ text: String, references: Bool = false, names: Bool = false) -> GesDocumentSyntax {
         let bytes = Array(text.utf8)
         if text.unicodeScalars.count > 1_048_576 { return GesDocumentSyntax(bytes: bytes, root: nil, schema: .none, diagnostic: inputLimit()) }
-        var reader = Self(bytes, references: references, names: names, blocks: blocks)
+        var reader = Self(bytes, references: references, names: names)
         let (root, schema) = reader.document()
-        let diagnostic = reader.blockError ?? reader.error ?? (root == nil ? reader.diagnostic(Code.invalidLiteral, reader.position) : nil)
+        let diagnostic = reader.error ?? (root == nil ? reader.diagnostic(Code.invalidLiteral, reader.position) : nil)
         return GesDocumentSyntax(bytes: bytes, root: diagnostic == nil ? root : nil, schema: schema, diagnostic: diagnostic, hasNames: reader.hasNames, blockHeads: reader.blockHeads)
     }
-
-    // The pending error of the first block when blocks are not returned.
-    private var blockError: GesDocumentDiagnostic? { blocks ? nil : firstBlock }
 
     private static func inputLimit() -> GesDocumentDiagnostic { Code(Code.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: 1_048_576) }
 
     /// Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it. Its entries
-    /// are checked against their state schemas, so a value that is no literal but a bare name becomes a name node.
-    /// Without `blocks`, a store file with a block reports the block's pending error.
-    @_spi(Syntax) public static func readStore(_ text: String, blocks: Bool = false) -> GesStoreSyntax {
+    /// are checked against their state schemas, so a value that is no literal but a bare name becomes a name node and a
+    /// block a block node.
+    @_spi(Syntax) public static func readStore(_ text: String) -> GesStoreSyntax {
         let bytes = Array(text.utf8)
         if text.unicodeScalars.count > 1_048_576 { return GesStoreSyntax(bytes: bytes, isStore: true, typeNames: [], headerOffset: 0, items: [], diagnostic: inputLimit()) }
-        var reader = Self(bytes, references: true, names: true, blocks: blocks)
+        var reader = Self(bytes, references: true, names: true)
         var items: [GesStoreItem] = []
         var typeNames: [String] = []
         let (isStore, headerOffset) = reader.storeFile(&items, &typeNames)
@@ -65,7 +57,7 @@
             typeNames: typeNames,
             headerOffset: headerOffset,
             items: items,
-            diagnostic: reader.blockError ?? reader.error,
+            diagnostic: reader.error,
             blockHeads: reader.blockHeads
         )
     }
@@ -505,7 +497,6 @@
         position = headEnd
         while bytes[position] == 32 || bytes[position] == 9 { position += 1 }
         let pending = position == headEnd ? plain : diagnostic(Code.unexpectedToken, position)
-        if firstBlock == nil { firstBlock = pending }
         blockHeads.append(start)
         if depth >= 64 { return setLimit("MaxLiteralDepth", 64, start) }
         if items >= 65536 { return setLimit("MaxLiteralItems", 65536, start) }

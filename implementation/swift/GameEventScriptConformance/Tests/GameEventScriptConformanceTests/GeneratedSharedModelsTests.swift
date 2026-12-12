@@ -42,6 +42,28 @@ final class GeneratedSharedModelsTests: XCTestCase {
         XCTAssertEqual(try SharedView.EntityView(gesValue: view.toGesValue()), view)
     }
 
+    func testReadsADocumentWrittenWithBlocks() throws {
+        // The shape's kind is its block word, so a shape may be written as a block: the same records, the same model.
+        let records =
+            ":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\nlook: [shape: [name: 'Ball', kind: #sphere, extent: 1m]]\n"
+            + "map: @Map:north\nrain: #snow\nshapes: [[name: 'Cone', kind: #box, extent: 1m], [name: 'Dot', kind: #sphere, size: 2m, extent: 1m]]\ncourse: #hail\n"
+        let blocks =
+            ":Schema(:Entity)\nbody: [\n  shape: box name: 'Box', extent: 2m\n  mass: 5kg\n]\nlook: [shape: sphere name: 'Ball', extent: 1m]\n"
+            + "map: @Map:north\nrain: #snow\nshapes: [\n  box name: 'Cone', extent: 1m\n  sphere name: 'Dot',\n    size: 2m, extent: 1m\n]\ncourse: #hail\n"
+        let entity = try SharedData.Entity(document: blocks)
+        XCTAssertEqual(entity, try SharedData.Entity(document: records))
+        XCTAssertEqual(entity.shapes[1].kind, .sphere)
+        XCTAssertEqual(entity.shapes[1].size, 2)
+
+        // After a comma a label continues the block, so the Map's next field becomes a part of the shape.
+        XCTAssertThrowsError(try SharedData.Entity(document: ":Schema(:Entity)\nbody: [shape: box name: 'Box', extent: 2m, mass: 5kg]\n")) { error in
+            guard let error = error as? GesDocumentError else { return XCTFail("\(error)") }
+            XCTAssertEqual(error.code, "document.unknownField")
+            XCTAssertEqual(error.path, "body.shape.mass")
+            XCTAssertTrue(error.message.contains("'mass' was read as a part of the block 'box' that starts at line 2, column 15"), error.message)
+        }
+    }
+
     func testKeepsWhatTheOtherGenerationLaysOutDifferently() {
         // The data generation's projection converts from the body, which the view generation does not reach, so each declares
         // its own and the data generation's narrows the body.

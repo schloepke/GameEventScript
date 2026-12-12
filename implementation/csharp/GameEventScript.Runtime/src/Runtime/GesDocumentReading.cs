@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Collections.Generic;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Syntax;
@@ -162,6 +163,19 @@ internal static class GesDocumentReading
             }
             // A bare name has the value a schema check gave it; until then it stands for nothing.
             case GesDocumentNodeKind.Name: return node.Resolved is { } resolved ? Value(resolved) : GesValue.GesNothing();
+            // A block has the value of the record the check gave it; until then its parts are read, so that their forms
+            // construct, and stand for a List of them (specs/Documents.md#blocks).
+            case GesDocumentNodeKind.Block:
+            {
+                if (node.Resolved is { } record) return Value(record);
+                var parts = new List<GesValue>();
+                if (node.Positional is { } positional) parts.Add(Value(positional));
+                foreach (var child in node.Children) parts.Add(Value(child));
+                if (node.Body is { } body) parts.Add(Value(body));
+                var list = new GesValue();
+                list.SetList(parts.ToArray());
+                return list;
+            }
             // A store replaces every reference by its handle before a value is built.
             default: throw new InvalidOperationException($"A {node.Kind} node has no value.");
         }

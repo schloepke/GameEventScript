@@ -194,10 +194,9 @@ In the mode that reads bare names, the reader also reads [blocks](Documents.md#b
 into neutral block nodes: the head word and its offset, the optional positional value,
 the labelled values with their offsets, and the optional body as a List with the offset
 of its `{`, together with the error reading reported for the block's text before blocks
-were read. A block node is no value; only a schema check gives it one. Each read lists
-the offsets of the head words it read, which highlighting categorizes. Unless a caller
-asks for the block nodes, as highlighting does, the first block's pending error is the
-reading error, so Runtime's reading and checking report it.
+were read. A block node is no value; only Runtime's [schema check](Schemas.md#block-documents)
+gives it one, as the record it spells, or reports that pending error. Each read lists
+the offsets of the head words it read, which highlighting categorizes.
 
 ## Verification
 

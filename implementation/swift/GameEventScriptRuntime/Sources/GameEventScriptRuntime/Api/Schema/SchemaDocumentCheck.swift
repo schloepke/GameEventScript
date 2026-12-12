@@ -18,6 +18,15 @@ struct GesSchemaDocumentCheck {
         let path: String
         // What the value breaks beyond its code, such as `deeper than depth 3`; empty for most codes.
         var detail = ""
+        // The offset of the block a label was read into, whose location the detail names; -1 for other failures.
+        var within = -1
+
+        // The detail with the location of the block a label was read into.
+        func detail(_ syntax: GesDocumentSyntax) -> String {
+            if within < 0 { return detail }
+            let (line, column) = syntax.location(within)
+            return detail + " that starts at line \(line), column \(column); end the block before it or move it before the block"
+        }
     }
 
     // An answer of an alternative for a value; a type with dependent fields answers within one record, since its anchors decide.
@@ -52,6 +61,12 @@ struct GesSchemaDocumentCheck {
             self.position = position
             self.alternatives = alternatives.map(ObjectIdentifier.init)
         }
+    }
+
+    // A block or lone word by its offset, spelled for a schema.
+    struct SpelledKey: Hashable {
+        let offset: Int
+        let schema: ObjectIdentifier
     }
 
     // A union that chose an alternative for a value at its exact path.
@@ -90,6 +105,8 @@ struct GesSchemaDocumentCheck {
         var names: [Int: GesDocumentNode] = [:]
         var named: [(name: Int, replaced: GesDocumentNode?)] = []
         var madeNames: [Attempt: [(name: Int, value: GesDocumentNode)]] = [:]
+        // The record Map each block or lone word spells for a schema, by its offset and the schema.
+        var spelled: [SpelledKey: GesDocumentNode] = [:]
         // The record being checked, inside the records that enclose it, and the caches of dependent fields
         // (SchemaDocumentDependents.swift).
         var frame: Frame?
@@ -116,7 +133,7 @@ struct GesSchemaDocumentCheck {
                 sourceName: "",
                 line: line,
                 column: column,
-                message: "The document breaks its schema (\(failure.code)) at line \(line), column \(column)\(failure.detail.isEmpty ? "" : ": " + failure.detail)."
+                message: "The document breaks its schema (\(failure.code)) at line \(line), column \(column)\(failure.detail.isEmpty ? "" : ": " + failure.detail(syntax))."
             )
         }
     }
@@ -139,7 +156,7 @@ struct GesSchemaDocumentCheck {
         let (line, column) = syntax.location(failure.offset)
         if failure.detail.isEmpty { return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path), [:], [:]) }
         let field = failure.path.isEmpty ? "" : ", field '\(failure.path)'"
-        let message = "Invalid GES document (\(failure.code)) at line \(line), column \(column)\(field): \(failure.detail)."
+        let message = "Invalid GES document (\(failure.code)) at line \(line), column \(column)\(field): \(failure.detail(syntax))."
         return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path, message: message), [:], [:])
     }
 
@@ -192,7 +209,15 @@ struct GesSchemaDocumentCheck {
 
     private static func entry(_ position: String, _ key: String) -> String { position + "[" + key + "]" }
 
-    private func fields(_ keys: [String], _ values: [GesDocumentNode], _ keyOffsets: [Int], _ valueOffsets: [Int], start: Int, _ schema: GesResolvedDeclaration) throws {
+    private func fields(
+        _ keys: [String],
+        _ values: [GesDocumentNode],
+        _ keyOffsets: [Int],
+        _ valueOffsets: [Int],
+        start: Int,
+        _ schema: GesResolvedDeclaration,
+        block: GesDocumentNode.Block? = nil
+    ) throws {
         let level = attempts.levels[ObjectIdentifier(schema)] ?? 0
         attempts.levels[ObjectIdentifier(schema)] = level + 1
         defer { attempts.levels[ObjectIdentifier(schema)] = level == 0 ? nil : level }
@@ -205,7 +230,7 @@ struct GesSchemaDocumentCheck {
         // (specs/Schemas.md#dependent-fields).
         for index in ordered(keys, schema) {
             let key = keys[index]
-            guard let field = schema.fields.first(where: { GesText.scalarEqual($0.name, key) }) else { throw fail(Self.unknownField, keyOffsets[index], path: Self.join(attempts.path, key)) }
+            guard let field = schema.fields.first(where: { GesText.scalarEqual($0.name, key) }) else { throw unknown(key, keyOffsets[index], block) }
             seen.insert(field.name)
             let written = values[index]
             let start = valueOffsets[index]
@@ -226,12 +251,37 @@ struct GesSchemaDocumentCheck {
         }
     }
 
+    // A label that names no field. A label a block took after a comma may have been meant for the container that holds the
+    // block, so the detail says where the block starts (specs/Documents.md#blocks).
+    private func unknown(_ label: String, _ offset: Int, _ block: GesDocumentNode.Block?) -> Failure {
+        let path = Self.join(attempts.path, label)
+        guard let block, offset > (block.positional != nil ? block.positionalOffset : block.labelOffsets[0]) else { return fail(Self.unknownField, offset, path: path) }
+        var failure = fail(
+            Self.unknownField,
+            offset,
+            path: path,
+            detail: "'\(label)' was read as a part of the block '\(block.head)'"
+        )
+        failure.within = block.offset
+        return failure
+    }
+
     // The first alternative that holds decides; a single type reports its own error.
     func union(_ alternatives: [GesResolvedType], _ written: GesDocumentNode, _ start: Int) throws {
         let value = Self.resolved(written, start)
         if alternatives.count == 1 { return try type(alternatives[0], value, start) }
         try ambiguous(alternatives, start)
+        // A block stands only for a block-form alternative, which its head chooses; a dependent alternative may select one.
+        var form: GesResolvedType?
+        var isBlock = false
+        if case .block(let block) = value {
+            isBlock = true
+            let (alternative, forms) = GesSchemaBlocks.alternative(alternatives, block.head)
+            form = alternative
+            if form == nil && forms > 1 { throw fail(Self.unknownName, start, detail: "no block form of the union has the head word '\(block.head)'") }
+        }
         for alternative in alternatives {
+            if isBlock && alternative !== form && (form != nil || alternative.kind != .dependent) { continue }
             let attempt = attemptOf(alternative, value, start)
             if let holds = attempts.holds[attempt] {
                 if !holds { continue }
@@ -271,6 +321,7 @@ struct GesSchemaDocumentCheck {
         // alternative that takes no bare name got no further than one of another kind.
         var pendingCode: String?
         if case .name(_, _, _, let pending, _) = value { pendingCode = pending.code }
+        if case .block(let block) = value { pendingCode = block.pending.code }
         var furthest: Failure?
         for alternative in alternatives {
             guard let failure = attempts.failures[attemptOf(alternative, value, start)] else { continue }
@@ -298,6 +349,7 @@ struct GesSchemaDocumentCheck {
     // The failure of a value its type does not read: the error plain reading reports for a bare name, else a field type error.
     func mismatch(_ value: GesDocumentNode, _ start: Int) -> Failure {
         if case .name(_, _, _, let pending, _) = value { return fail(pending.code, pending.start) }
+        if case .block(let block) = value { return fail(block.pending.code, block.pending.start) }
         return fail(Self.fieldType, start)
     }
 
@@ -322,6 +374,7 @@ struct GesSchemaDocumentCheck {
 
     private func type(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int) throws {
         if type.kind == .dependent { return try dependent(type, value, start) }
+        if case .block(let block) = value { return try spelled(type, block.head, block, offset: block.offset, pending: block.pending) }
         if case .name(let form, let name, let labels, let pending, let offset) = value { return try bare(type, form, name, labels, pending, offset) }
 
         func require(_ holds: Bool) throws { if !holds { throw fail(Self.fieldType, start) } }
@@ -490,6 +543,9 @@ struct GesSchemaDocumentCheck {
             if let failure = GesSchemaRules.utf8(type, name) { throw fail(failure, offset) }
             give(offset, .text(name))
             try anchored(type, offset, name)
+        case .reference where form == .word && type.reference?.headWords != nil:
+            // A lone word is a leaf block of a schema with a block form (specs/Schemas.md#blocks).
+            try spelled(type, name, nil, offset: offset, pending: pending)
         case .tag where form == .word && type.anchor != .none:
             // A declared name written bare, `showHistory` for `#showHistory`.
             if name.contains(".") { throw fail(Self.fieldType, offset, detail: "'\(name)' is no tag name") }
@@ -499,6 +555,27 @@ struct GesSchemaDocumentCheck {
         default:
             throw fail(pending.code, pending.start)
         }
+    }
+
+    // A block or a lone word where a schema with a block form is expected stands for the record it spells, which the check
+    // gives it as its value, by its offset, and checks; anywhere else it keeps the error plain reading reports.
+    private func spelled(_ type: GesResolvedType, _ head: String, _ block: GesDocumentNode.Block?, offset: Int, pending: GesDocumentDiagnostic) throws {
+        guard type.kind == .reference, let schema = type.reference, schema.headWords != nil else { throw fail(pending.code, pending.start) }
+        let key = SpelledKey(offset: offset, schema: ObjectIdentifier(schema))
+        let record: GesDocumentNode
+        if let known = attempts.spelled[key] {
+            record = known
+        } else {
+            do {
+                record = try GesSchemaBlocks.record(head, block, offset: offset, schema)
+            } catch {
+                throw fail(error.code, error.offset, detail: error.detail)
+            }
+            attempts.spelled[key] = record
+        }
+        give(offset, record)
+        guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _) = record else { return }
+        try fields(keys, values, keyOffsets, valueOffsets, start: offset, schema, block: block)
     }
 
     // A type value of a `:Type` field: a name the set declares, of the kind the field's bound takes.
@@ -542,6 +619,7 @@ struct GesSchemaDocumentCheck {
     private func noNames(_ value: GesDocumentNode) throws {
         switch value {
         case .name(_, _, _, let pending, _): throw fail(pending.code, pending.start)
+        case .block(let block): throw fail(block.pending.code, block.pending.start)
         case .list(let items, _): for item in items { try noNames(item) }
         case .map(_, let values, _, _, _): for item in values { try noNames(item) }
         case .form(_, _, let arguments, _), .message(_, _, let arguments, _): for item in arguments { try noNames(item) }

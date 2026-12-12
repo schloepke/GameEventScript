@@ -15,7 +15,7 @@ public sealed class DocumentBlockReadingTests
     public void BlockNodesHoldHeadPartsAndBody()
     {
         const string text = ":Schema(:V)\nroot: column gap: 2, // more\n  wrap: {\n  text 'a', spacer\n  [k: 1]\n}\n";
-        var syntax = GesDocumentReader.Read(text, names: true, blocks: true);
+        var syntax = GesDocumentReader.Read(text, names: true);
         Assert.IsNull(syntax.Diagnostic);
         var column = RootValue(syntax, "root");
         Assert.AreEqual(GesDocumentNodeKind.Block, column.Kind);
@@ -37,27 +37,29 @@ public sealed class DocumentBlockReadingTests
     }
 
     [TestMethod]
-    public void WithoutBlocksTheFirstBlockReportsItsPendingError()
+    public void OnlyNamesModeReadsBlocks()
     {
         const string text = ":Schema(:V)\nroot: row gap: 2 extra\nother: [1,\n";
+        var plain = GesDocumentReader.Read(text);
+        Assert.IsNull(plain.Root);
+        Assert.AreEqual(GesDocumentDiagnostic.UnquotedText, plain.Diagnostic!.Code);
+        Assert.AreEqual(text.IndexOf("row", StringComparison.Ordinal), plain.Diagnostic.Start);
+        // A malformed block reports its own reading error.
         var syntax = GesDocumentReader.Read(text, names: true);
-        Assert.IsNull(syntax.Root);
         Assert.AreEqual(GesDocumentDiagnostic.UnexpectedToken, syntax.Diagnostic!.Code);
-        Assert.AreEqual(text.IndexOf("gap", StringComparison.Ordinal), syntax.Diagnostic.Start);
-        Assert.AreEqual(text.IndexOf("extra", StringComparison.Ordinal), GesDocumentReader.Read(text, names: true, blocks: true).Diagnostic!.Start);
-        Assert.AreEqual(GesDocumentDiagnostic.UnexpectedToken, GesDocumentReader.ReadStore(":Store(@V)\nmain: [root: row {}]\n").Diagnostic!.Code);
-        Assert.IsNull(GesDocumentReader.ReadStore(":Store(@V)\nmain: [root: row {}]\n", blocks: true).Diagnostic);
+        Assert.AreEqual(text.IndexOf("extra", StringComparison.Ordinal), syntax.Diagnostic.Start);
+        Assert.IsNull(GesDocumentReader.ReadStore(":Store(@V)\nmain: [root: row {}]\n").Diagnostic);
     }
 
     [TestMethod]
     public void CommasEndPartsUnlessALabelFollows()
     {
-        Assert.HasCount(2, RootValue(GesDocumentReader.Read("a: [row 'x', spacer]\n", names: true, blocks: true), "a").Children);
-        CollectionAssert.AreEqual(new[] { "gap", "b" }, RootValue(GesDocumentReader.Read("a: row gap: 2, b: 1\n", names: true, blocks: true), "a").Labels);
-        var repeated = GesDocumentReader.Read("a: row gap: 2, gap: 3\n", names: true, blocks: true);
+        Assert.HasCount(2, RootValue(GesDocumentReader.Read("a: [row 'x', spacer]\n", names: true), "a").Children);
+        CollectionAssert.AreEqual(new[] { "gap", "b" }, RootValue(GesDocumentReader.Read("a: row gap: 2, b: 1\n", names: true), "a").Labels);
+        var repeated = GesDocumentReader.Read("a: row gap: 2, gap: 3\n", names: true);
         Assert.AreEqual(GesDocumentDiagnostic.DuplicateKey, repeated.Diagnostic!.Code);
         Assert.AreEqual(15, repeated.Diagnostic.Start);
-        var when = RootValue(GesDocumentReader.Read("a: when addBefore {\n}\n", names: true, blocks: true), "a");
+        var when = RootValue(GesDocumentReader.Read("a: when addBefore {\n}\n", names: true), "a");
         Assert.AreEqual("when", when.Name);
         Assert.AreEqual(GesDocumentNodeKind.Name, when.Positional!.Kind);
         Assert.AreEqual("addBefore", when.Positional.Name);
@@ -69,7 +71,7 @@ public sealed class DocumentBlockReadingTests
     {
         static string Nested(int count) => "a: " + string.Concat(Enumerable.Repeat("row {\n", count)) + "spacer" + string.Concat(Enumerable.Repeat("\n}", count)) + "\n";
         static string Maps(int count) => "a: " + string.Concat(Enumerable.Repeat("[word: #row, body: [", count)) + "1" + string.Concat(Enumerable.Repeat("]]", count)) + "\n";
-        var outcomes = new[] { Nested(32), Nested(33), Maps(32), Maps(33) }.Select(text => GesDocumentReader.Read(text, names: true, blocks: true).Diagnostic?.LimitName ?? "value");
+        var outcomes = new[] { Nested(32), Nested(33), Maps(32), Maps(33) }.Select(text => GesDocumentReader.Read(text, names: true).Diagnostic?.LimitName ?? "value");
         CollectionAssert.AreEqual(new[] { "value", "MaxLiteralDepth", "value", "MaxLiteralDepth" }, outcomes.ToArray());
     }
 

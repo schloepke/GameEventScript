@@ -1117,6 +1117,11 @@ public final class GesStore: GesHandleResolver {
                 }
             case .message(_, _, let arguments, _):
                 for argument in arguments { collect(pending, argument, [], &counter) }
+            case .block(let block):
+                // A block's parts have the types of the fields they fill in the block-form schemas its head names.
+                if let positional = block.positional { collect(pending, positional, GesSchemaBlocks.partTypes(types, block.head, .value), &counter) }
+                for (index, part) in block.values.enumerated() { collect(pending, part, GesSchemaBlocks.partTypes(types, block.head, .none, block.labels[index]), &counter) }
+                if let body = block.body { collect(pending, body, GesSchemaBlocks.partTypes(types, block.head, .body), &counter) }
             default:
                 break
             }
@@ -1328,8 +1333,12 @@ public final class GesStore: GesHandleResolver {
         private mutating func checkInternal(_ pending: Pending, _ syntax: GesDocumentSyntax, _ root: GesDocumentNode) -> Bool {
             let file = pending.valueFile
             // An internal type has no schema, which alone gives bare names a meaning; each keeps its plain reading error.
-            if case .name(_, _, _, let error, _)? = GesDocumentNode.firstName(root) {
-                reportDocument(file, error)
+            let first = GesDocumentNode.firstName(root)
+            var plain: GesDocumentDiagnostic?
+            if case .name(_, _, _, let error, _)? = first { plain = error }
+            if case .block(let block)? = first { plain = block.pending }
+            if let plain {
+                reportDocument(file, plain)
                 return false
             }
             let written: GesValue
@@ -1382,6 +1391,11 @@ public final class GesStore: GesHandleResolver {
                 return .form(type: type, labels: labels, arguments: arguments.map { replace($0, replacements, typeNames, &counter) }, offset: offset)
             case .message(let name, let labels, let arguments, let offset):
                 return .message(name: name, labels: labels, arguments: arguments.map { replace($0, replacements, typeNames, &counter) }, offset: offset)
+            case .block(let block):
+                let positional = block.positional.map { replace($0, replacements, typeNames, &counter) }
+                let values = block.values.map { replace($0, replacements, typeNames, &counter) }
+                let body = block.body.map { replace($0, replacements, typeNames, &counter) }
+                return .block(block.with(positional: positional, values: values, body: body))
             default:
                 return node
             }

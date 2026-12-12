@@ -512,7 +512,7 @@ extension SharedData {
                     "",
                     "schema :BodyShape as {",
                     "  with :Named",
-                    "  kind: :Tag(#box, #sphere)",
+                    "  kind: :Tag(#box, #sphere) block word",
                     "  size: :Quantity(m) between 0m and 100m default 1m",
                     "  extent: :Vector(m) | :Quantity(m)",
                     "  span: :Quantity(m) computed by size * 2",

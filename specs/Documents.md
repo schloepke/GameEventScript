@@ -233,11 +233,10 @@ sep        = "," | line break
   an unquoted value token, a bare name and a bare handle or reference.
 - After the parts and the body, the enclosing container's separator rules apply.
 - Every text that reads as a block failed reading before, since reading rejects any token after a bare name on its
-  line. A schema check of this version gives no block a record: a document or store file that holds a block reports
-  the error reading reported for the first block's text, at the same position, also when a later reading error
-  follows. That is `document.unexpectedToken` at the token after the head word, or the head word's plain error, such as
-  `document.unquotedText`, when `{` follows it directly. Plain data is never read as a block, so no document changes
-  its meaning.
+  line, so plain data is never read as a block and no document changes its meaning. Reading only builds the block; the
+  [schema check](Schemas.md#block-documents) gives it a record where a schema with a block form is expected, and a
+  block anywhere else keeps the error reading reported for its text before blocks were read. Since blocks are checked
+  after reading, a reading error later in the text comes first.
 - Highlighting judges a document with a schema header, and a store file, as such a document: their blocks are no
   errors there, and the head words read as blocks are categorized as [tags](SyntaxHighlighting.md#ges-documents).
 
@@ -338,6 +337,7 @@ order, which evaluates arguments before their form and siblings left to right.
 | `document.misplacedSchemaHeader` | a header follows the first entry or another header | the `:` of that header |
 | `document.invalidHandle` | a value or key starting with `@` is not a well-formed handle, or a handle key has a version or ref | the `@` |
 | `document.unexpectedModule` | a `module` block appears outside a [store](#stores) file *Since: Unreleased.* | the word `module` |
+| `document.invalidBlock` | the [schema check](Schemas.md#block-documents) finds a positional value or a body in a block whose schema has no `block value` or `block body` field *Since: Unreleased.* | the positional value; the `{` |
 | `document.limitExceeded` | a literal parsing limit is exceeded | see below |
 
 The token of `document.unquotedText`, `document.unknownUnit`, `document.ambiguousUnit` and

@@ -30,6 +30,9 @@ internal sealed partial class GesSchemaDocumentCheck
 
         // The value path of the field that fails, as the value path and generated code name it, such as `units[].name`.
         internal string Path { get; } = path;
+
+        // The offset of the block a label was read into, whose location the detail names; -1 for other failures.
+        internal int Within { get; init; } = -1;
     }
 
     private readonly GesSchemaParameters? _parameters;
@@ -73,6 +76,10 @@ internal sealed partial class GesSchemaDocumentCheck
     private readonly List<(GesDocumentNode Name, GesDocumentNode? Replaced)> _named = new();
     private readonly Dictionary<Key, (GesDocumentNode Name, GesDocumentNode Value)[]> _madeNames = new();
 
+    // The record Map each block or lone word spells for a schema, and the block of each such Map.
+    private readonly Dictionary<(GesDocumentNode Node, GesResolvedDeclaration Schema), GesDocumentNode> _spelled = new();
+    private readonly Dictionary<GesDocumentNode, GesDocumentNode> _blocks = new();
+
     // The path of the value being checked, and its exact path with list indices.
     private string _path = "";
     private string _position = "";
@@ -90,7 +97,7 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (Run(root, schema, parameters, 0, out _) is not { } failure) return;
         var (line, column) = GesDocumentSyntax.Location(text, failure.Offset);
-        var detail = failure.Detail.Length == 0 ? "" : ": " + failure.Detail;
+        var detail = failure.Detail.Length == 0 ? "" : ": " + Detail(text, failure);
         throw new GesSchemaException(failure.Code, "", line, column, $"The document breaks its schema ({failure.Code}) at line {line}, column {column}{detail}.");
     }
 
@@ -113,7 +120,15 @@ internal sealed partial class GesSchemaDocumentCheck
         if (failure.Detail.Length == 0) return new GesDocumentException(failure.Code, line, column, path: failure.Path);
         var field = failure.Path.Length == 0 ? "" : $", field '{failure.Path}'";
         return new GesDocumentException(failure.Code, line, column, path: failure.Path,
-            message: $"Invalid GES document ({failure.Code}) at line {line}, column {column}{field}: {failure.Detail}.");
+            message: $"Invalid GES document ({failure.Code}) at line {line}, column {column}{field}: {Detail(text, failure)}.");
+    }
+
+    // The detail of a failure, with the location of the block a label was read into.
+    private static string Detail(string text, Failure failure)
+    {
+        if (failure.Within < 0) return failure.Detail;
+        var (line, column) = GesDocumentSyntax.Location(text, failure.Within);
+        return $"{failure.Detail} that starts at line {line}, column {column}; end the block before it or move it before the block";
     }
 
     // The first failure, or null with the alternative that held for each union of several.
@@ -209,7 +224,7 @@ internal sealed partial class GesSchemaDocumentCheck
         foreach (var index in Ordered(map, schema))
         {
             var field = Array.Find(schema.Fields, candidate => candidate.Name == map.Labels[index]);
-            if (field is null) throw Fail(UnknownField, map.KeyOffsets[index], Join(_path, map.Labels[index]));
+            if (field is null) throw Unknown(map, index);
             seen.Add(field.Name);
             var value = map.Children[index];
             frame.Current = field.Name;
@@ -224,6 +239,20 @@ internal sealed partial class GesSchemaDocumentCheck
         foreach (var field in schema.Fields)
             if (!seen.Contains(field.Name) && GesSchemaRules.Required(field))
                 throw Fail(MissingField, start, Join(_path, field.Name));
+    }
+
+    // A label that names no field. A label a block took after a comma may have been meant for the container that holds the
+    // block, so the detail says where the block starts (specs/Documents.md#blocks).
+    private Failure Unknown(GesDocumentNode map, int index)
+    {
+        var label = map.Labels[index];
+        var offset = map.KeyOffsets[index];
+        var path = Join(_path, label);
+        if (!_blocks.TryGetValue(map, out var block) || offset <= (block.Positional?.Start ?? block.KeyOffsets[0])) return Fail(UnknownField, offset, path);
+        return new Failure(UnknownField, offset, path, $"'{label}' was read as a part of the block '{block.Name}'")
+        {
+            Within = block.Start
+        };
     }
 
     private void Union(GesResolvedField field, GesDocumentNode value)
@@ -246,8 +275,17 @@ internal sealed partial class GesSchemaDocumentCheck
         }
 
         Ambiguous(alternatives, value);
+        // A block stands only for a block-form alternative, which its head chooses; a dependent alternative may select one.
+        GesResolvedType? form = null;
+        if (value.Kind == GesDocumentNodeKind.Block)
+        {
+            form = GesSchemaBlocks.Alternative(alternatives, value.Name, out var forms);
+            if (form is null && forms > 1) throw Fail(UnknownName, value.Start, detail: $"no block form of the union has the head word '{value.Name}'");
+        }
+
         foreach (var alternative in alternatives)
         {
+            if (value.Kind == GesDocumentNodeKind.Block && alternative != form && (form is not null || alternative.Kind != GesSchemaTypeKind.Dependent)) continue;
             var key = KeyOf(alternative, value);
             if (!_holds.TryGetValue(key, out var holds))
             {
@@ -301,14 +339,14 @@ internal sealed partial class GesSchemaDocumentCheck
         foreach (var alternative in alternatives)
         {
             if (!_failures.TryGetValue(KeyOf(alternative, value), out var failure)) continue;
-            var rejected = failure.Code == FieldType || value.Kind == GesDocumentNodeKind.Name && failure.Code == value.Pending!.Code;
+            var rejected = failure.Code == FieldType || value.Pending is { } pending && failure.Code == pending.Code;
             if (rejected && failure.Offset == value.Start && failure.Path == _path) continue;
             if (furthest is null || failure.Offset > furthest.Offset) furthest = failure;
         }
 
         if (furthest is not null) throw furthest;
-        // A bare name no alternative reads keeps the error plain reading reports.
-        if (value.Kind == GesDocumentNodeKind.Name) throw Pending(value);
+        // A bare name or block no alternative reads keeps the error plain reading reports.
+        if (value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block) throw Pending(value);
         throw Fail(FieldType, value.Start);
     }
 
@@ -372,6 +410,12 @@ internal sealed partial class GesSchemaDocumentCheck
         if (type.Kind == GesSchemaTypeKind.Dependent)
         {
             Dependent(type, value);
+            return;
+        }
+
+        if (value.Kind == GesDocumentNodeKind.Block)
+        {
+            Spelled(type, value);
             return;
         }
 
@@ -513,6 +557,10 @@ internal sealed partial class GesSchemaDocumentCheck
                 Name(name, text);
                 Anchored(type, name, name.Name);
                 break;
+            // A lone word is a leaf block of a schema with a block form (specs/Schemas.md#blocks).
+            case GesSchemaTypeKind.Reference when name.NameForm == GesDocumentNameForm.Word && type.Reference?.HeadWords is not null:
+                Spelled(type, name);
+                break;
             case GesSchemaTypeKind.Tag when name.NameForm == GesDocumentNameForm.Word && type.Anchor != GesSchemaAnchorKind.None:
                 // A declared name written bare, `showHistory` for `#showHistory`.
                 if (name.Name.IndexOf('.') >= 0) throw Fail(FieldType, name.Start, detail: $"'{name.Name}' is no tag name");
@@ -525,6 +573,24 @@ internal sealed partial class GesSchemaDocumentCheck
             default:
                 throw Pending(name);
         }
+    }
+
+    // A block or a lone word where a schema with a block form is expected stands for the record it spells, which the check
+    // gives it as its value and checks; anywhere else it keeps the error plain reading reports.
+    private void Spelled(GesResolvedType type, GesDocumentNode node)
+    {
+        if (type.Kind != GesSchemaTypeKind.Reference || type.Reference!.HeadWords is null) throw Pending(node);
+        var schema = type.Reference;
+        if (!_spelled.TryGetValue((node, schema), out var record))
+        {
+            var spelled = GesSchemaBlocks.Record(node, schema);
+            if (spelled.Record is null) throw Fail(spelled.Code, spelled.Offset, detail: spelled.Detail);
+            _spelled[(node, schema)] = record = spelled.Record;
+            if (node.Kind == GesDocumentNodeKind.Block) _blocks[record] = node;
+        }
+
+        Name(node, record);
+        Fields(record, schema, node.Start);
     }
 
     // A type value of a `:Type` field: a name the set declares, of the kind the field's bound takes.
@@ -584,7 +650,7 @@ internal sealed partial class GesSchemaDocumentCheck
     // A value no type reads, whose bare names keep the errors plain reading reports.
     private void NoNames(GesDocumentNode value)
     {
-        if (value.Kind == GesDocumentNodeKind.Name) throw Pending(value);
+        if (value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block) throw Pending(value);
         foreach (var child in value.Children) NoNames(child);
     }
 
@@ -721,6 +787,6 @@ internal sealed partial class GesSchemaDocumentCheck
     private void Require(GesDocumentNode value, bool holds)
     {
         if (holds) return;
-        throw value.Kind == GesDocumentNodeKind.Name ? Pending(value) : Fail(FieldType, value.Start);
+        throw value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block ? Pending(value) : Fail(FieldType, value.Start);
     }
 }

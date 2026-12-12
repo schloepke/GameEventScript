@@ -1182,6 +1182,16 @@ public sealed partial class GesStore : IGesHandleResolver
         // may have; their handle types name the store of a short reference (specs/Documents.md#references).
         private void Collect(Pending pending, GesDocumentNode node, List<GesResolvedType> types)
         {
+            if (node.Kind == GesDocumentNodeKind.Block)
+            {
+                // A block's parts have the types of the fields they fill in the block-form schemas its head names.
+                if (node.Positional is { } positional) Collect(pending, positional, GesSchemaBlocks.PartTypes(types, node.Name, GesSchemaBlockPart.Value, ""));
+                for (var index = 0; index < node.Children.Length; index++)
+                    Collect(pending, node.Children[index], GesSchemaBlocks.PartTypes(types, node.Name, GesSchemaBlockPart.None, node.Labels[index]));
+                if (node.Body is { } body) Collect(pending, body, GesSchemaBlocks.PartTypes(types, node.Name, GesSchemaBlockPart.Body, ""));
+                return;
+            }
+
             if (node.Kind == GesDocumentNodeKind.Reference && !node.Pinned && TakesTypeName(types)) pending.TypeNames.Add(node);
             else if (node.Kind == GesDocumentNodeKind.Reference) Resolve(pending, node, -1, node.Name, node.Start, node.Pinned, HandleTypes(types, false));
             else if (node.Kind == GesDocumentNodeKind.Handle) ResolveHandle(pending, node, -1, node.Name, node.Start, node.Pinned);
@@ -1541,6 +1551,16 @@ public sealed partial class GesStore : IGesHandleResolver
                 var handle = GesDocumentNode.Handle(text);
                 handle.Start = node.Start;
                 return handle;
+            }
+
+            if (node.Kind == GesDocumentNodeKind.Block)
+            {
+                var positional = node.Positional is { } written ? Replace(written, replacements, keys, names) : null;
+                var parts = Array.ConvertAll(node.Children, child => Replace(child, replacements, keys, names));
+                var body = node.Body is { } list ? Replace(list, replacements, keys, names) : null;
+                var same = positional == node.Positional && body == node.Body;
+                for (var index = 0; same && index < parts.Length; index++) same = ReferenceEquals(parts[index], node.Children[index]);
+                return same ? node : node.WithParts(positional, parts, body);
             }
 
             if (node.Children.Length == 0) return node;

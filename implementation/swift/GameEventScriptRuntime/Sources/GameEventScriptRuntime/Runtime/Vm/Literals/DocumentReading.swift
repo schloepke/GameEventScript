@@ -6,7 +6,8 @@
 /// Builds the value of a document that the Syntax reader has read; explicit forms construct here.
 struct GesDocumentReading {
     private var nodes: [GesLiteralNode] = []
-    // The value a schema check gave each bare name, by its offset (specs/Documents.md#type-directed-names).
+    // The value a schema check gave each bare name, and the record it gave each block, by its offset
+    // (specs/Documents.md#type-directed-names).
     private var names: [Int: GesDocumentNode] = [:]
 
     /// Throws GesDocumentError for invalid text or an exceeded literal parsing limit.
@@ -125,8 +126,15 @@ struct GesDocumentReading {
         case .name(_, _, _, _, let offset): return names[offset].map { value($0) } ?? .nothing
         // A store replaces every reference by its handle before a value is built.
         case .reference: preconditionFailure("A reference node has no value.")
-        // Reading reports a block's pending error unless its caller asks for block nodes, which no value reading does.
-        case .block: preconditionFailure("A block node has no value.")
+        // A block has the value of the record the check gave it; until then its parts are read, so that their forms construct,
+        // and stand for a List of them (specs/Documents.md#blocks).
+        case .block(let block):
+            if let record = names[block.offset] { return value(record) }
+            var parts: [GesValue] = []
+            if let positional = block.positional { parts.append(value(positional)) }
+            for part in block.values { parts.append(value(part)) }
+            if let body = block.body { parts.append(value(body)) }
+            return .list(parts)
         }
     }
 

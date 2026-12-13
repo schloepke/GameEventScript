@@ -320,6 +320,10 @@ public final class GesHandleType: @unchecked Sendable {
     @_spi(Compiler) public func findProjection(_ name: String) -> GesSchema? { projections.first { $0.name == name } }
 
     /// The nodes of the type on its own, with its version when it has one, which schema code generation lays out.
+    /// The named type the id or part is written as, without `:`, as a field's `named`; a part-less type's is its root's id.
+    /// Empty for one written in place.
+    @_spi(Generator) public var keyNamed: String { resolved?.id.named ?? "" }
+
     @_spi(Generator) public func bindNodes() throws -> (nodes: [GesSchemaNode], infos: [GesSchemaNodeInfo]) { try GesSchemaBinder.bindHandle(resolved) }
 
     private static func key(_ type: GesResolvedType) -> GesHandleKey {

@@ -310,6 +310,9 @@ TYPESCRIPT_GOLDENS = (
 )
 # The layouts of the role fixture, which both CLIs must print identically.
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])
+# Handle ids and parts of named types, which both layouts name and the model layout lists: (files, selection).
+NAMED_IDS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/namedids.gess"
+FIXTURE_LAYOUTS = (([NAMED_IDS_FIXTURE.name], ["--model", "view"]), ([NAMED_IDS_FIXTURE.name], ["--root", "View"]))
 
 
 def stale_goldens(csharp, swift):
@@ -423,10 +426,11 @@ def set_outputs(csharp, swift, work):
 
 
 def role_layouts(csharp, swift):
-    """The role fixture's layouts by group, compared between the CLIs."""
+    """The role fixture's layouts by group and the fixture layouts, compared between the CLIs."""
     differences = []
-    for selection in ROLE_LAYOUTS:
-        runs = [subprocess.run([*command, "schema", "layout", *ROLE_FILES, *selection], cwd=ROLES, capture_output=True, check=False, timeout=TIMEOUT_SECONDS) for command in (csharp, swift)]
+    runs_of = [(ROLES, ROLE_FILES, selection) for selection in ROLE_LAYOUTS] + [(NAMED_IDS_FIXTURE.parent, files, selection) for files, selection in FIXTURE_LAYOUTS]
+    for directory, files, selection in runs_of:
+        runs = [subprocess.run([*command, "schema", "layout", *files, *selection], cwd=directory, capture_output=True, check=False, timeout=TIMEOUT_SECONDS) for command in (csharp, swift)]
         found = difference(outcome(runs[0]), outcome(runs[1])) or (None if runs[0].returncode == 0 else f"C# failed: {runs[0].stderr.decode('utf-8', 'replace').strip()}")
         if found:
             differences.append(f"layout {' '.join(selection)}: {found}")
@@ -488,7 +492,7 @@ def main():
         + role_layouts(["dotnet", str(args.csharp)], [str(args.swift)]) + splits
     for line in differences:
         print(line)
-    print(f"{len(items)} schema inputs, {2 * len(items)} layouts and {3 * len(items)} generated sources, {len(ROLE_LAYOUTS)} role layouts, {2 * len(SPLIT_OUTPUTS)} split outputs, {len(SET_OUTPUTS)} schema set outputs, {len(WARNING_RUNS)} warning runs, {len(GOLDENS) + len(TYPESCRIPT_GOLDENS)} checked-in files: {len(differences)} port differences")
+    print(f"{len(items)} schema inputs, {2 * len(items)} layouts and {3 * len(items)} generated sources, {len(ROLE_LAYOUTS) + len(FIXTURE_LAYOUTS)} role and fixture layouts, {2 * len(SPLIT_OUTPUTS)} split outputs, {len(SET_OUTPUTS)} schema set outputs, {len(WARNING_RUNS)} warning runs, {len(GOLDENS) + len(TYPESCRIPT_GOLDENS)} checked-in files: {len(differences)} port differences")
     return 1 if differences else 0
 
 

@@ -143,3 +143,18 @@ test("decoding rejects data that does not end with the message", () => {
     assert.throws(() => GesSchemaValues.decode(layout.schema("Commands"), bytes("051e00")), wireError(GesWireError.invalidPadding, ""));
     assert.throws(() => GesSchemaValues.decode(layout.schema("ChangeDisplay"), bytes("05")), (error) => error instanceof GesWireError && error.code === GesWireError.truncated);
 });
+
+test("a handle's id or part keeps the named type it is written as", () => {
+    // `ges schema layout --root View` of `type :WorkflowQuery as :Text max 32`, `type :Slot as :Number integer between 0
+    // and 15`, `@WorkflowList with id :WorkflowQuery`, `@Entry keyed by @WorkflowList with part :Slot` and `@Plain with id
+    // :Text max 8`.
+    const handles = GesSchemaLayout.parse(
+        '{"layout":1,"roots":["View"],"parameters":[],"types":[{"name":"View","kind":"schema","hash":"686df36093becfd0","bindingHash":"2fd72e702533f67e","bindingHashDepends":[],"maxByteCount":76,"maxByteCountDepends":[],"fields":[{"name":"list","path":"list","optional":false,"key":false,"unlabeled":false,"encoding":{"kind":"handle","name":"WorkflowList","versioned":false}},{"name":"entry","path":"entry","optional":false,"key":false,"unlabeled":false,"encoding":{"kind":"handle","name":"Entry","versioned":false}},{"name":"plain","path":"plain","optional":false,"key":false,"unlabeled":false,"encoding":{"kind":"handle","name":"Plain","versioned":false}}]}],"handles":[{"name":"Entry","hash":"978ff683ec4989d5","state":"WorkflowList","form":"keyed","root":"WorkflowList","part":{"kind":"integer","named":"Slot","type":"Number","unit":"none","range":true,"wrapping":false,"lower":0,"maxIndex":15,"width":4,"deltaRange":0,"deltaWidth":0,"depends":[]},"version":{"kind":"revision","encoding":{"kind":"integer","type":"Number","unit":"none","range":false,"wrapping":false,"lower":0,"maxIndex":18446744073709551615,"width":64,"deltaRange":0,"deltaWidth":0,"depends":[]}}},{"name":"Plain","hash":"fbf06051682bb32c","state":"WorkflowList","id":{"kind":"text","tagName":false,"maxCount":8,"width":4},"version":{"kind":"none"}},{"name":"WorkflowList","hash":"edecaf3cc751e77c","state":"WorkflowList","id":{"kind":"text","named":"WorkflowQuery","tagName":false,"maxCount":32,"width":6},"version":{"kind":"revision","encoding":{"kind":"integer","type":"Number","unit":"none","range":false,"wrapping":false,"lower":0,"maxIndex":18446744073709551615,"width":64,"deltaRange":0,"deltaWidth":0,"depends":[]}}}]}',
+    );
+    assert.equal(handles.handleType("WorkflowList").id.named, "WorkflowQuery");
+    assert.equal(handles.handleType("WorkflowList").id.maxLength, 32);
+    assert.equal(handles.handleType("Entry").id.named, "WorkflowQuery");
+    assert.equal(handles.handleType("Entry").part!.named, "Slot");
+    assert.equal(handles.handleType("Entry").part!.maximum, 15n);
+    assert.equal(handles.handleType("Plain").id.named, "");
+});

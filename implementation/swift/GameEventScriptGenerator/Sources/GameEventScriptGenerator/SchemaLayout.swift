@@ -529,6 +529,8 @@ enum GesSchemaLayoutBuilder {
         }
         if type.version != .none { index = nodes[index].next }
         if handle.hasPart { handle.part = key(nodes[index]) }
+        // An id or part written as a named type keeps its name, as a field's encoding does; a part-less type's is its root's.
+        (handle.part ?? handle.id)!.named = type.keyNamed
         return handle
     }
 

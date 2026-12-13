@@ -3744,6 +3744,16 @@ set one with `kind` `messages`, its parameters as `fields` when it has any and `
 `schema`, which only a generation with a model set writes. *Since: Unreleased.* When a type reaches a handle type, the layout adds `handles` last, ordered by name, each with `name`, `hash`,
 `state` (left out for a stateless type), `version` (`none`, `revision`, `sha1`, `sha256` or `ges`; an attached type's
 is its root's), for a type with a root `form` (`attached` or `keyed`) and `root`, and `part` or, without one, `id`, a key with `kind` `integer` and `lower` and `upper` or `kind` `text` and `max`. *Since: Unreleased* — handles.
+A key written as a [named type](#declarations) has `named` after `kind`, as a field's type does: `with id :WorkflowQuery`
+with `type :WorkflowQuery as :Text max 32` gives `{"kind": "text", "named": "WorkflowQuery", "max": 32}`; a part-less type's
+`id` is its root's and names what the root's id names. When a value names a named type of one alternative, the layout adds
+`namedTypes` after `handles`, ordered by name: every named type that a field, List element, Map value or union alternative of
+the layout's types and protocols, a handle's `id` or `part`, or another listed named type's own type names, each with `name`
+and `type`, the type it stands for as its declaration writes it, in the form of a field's type with paths that start at the
+named type (`[]` for a List's element). Its `named` is the named type that declaration names in turn, as `type :Notice as
+:FieldError` gives `FieldError`, which is listed too. A named union of several alternatives is not listed; its `union`
+names it where it is used. A client reads the type of a name the schemas declare from `namedTypes`, whichever value names
+it. *Since: Unreleased* — named types.
 *Since: Unreleased* — projections: a [projection](#projections) type adds `conversions` after `takes`, one per source the
 generation declares, nearest first, each with `source` and `paths`, the path of every taken field from that source's root
 as `.`-joined field names in field order; a handle adds `projections`, the generated projections of its state, ordered by
@@ -3777,7 +3787,9 @@ exact decimals. Hashes are 16 lowercase hexadecimal digits, and a binary64 value
   `keyed`), then `id` (an `integer` or `text` encoding) or for a type with a root and a part `root` and `part` instead,
   a part-less type writing `root` before its root's `id`, and `version` (`kind` `none`, `revision` with the `integer`
   encoding, `sha1`, `sha256` or `ges`), which an attached type with a part leaves out; a part-less attached type writes
-  its root's. *Since: Unreleased.*
+  its root's. *Since: Unreleased.* An `id` or `part` written as a [named type](#declarations) has `named` like any other
+  encoding; the generation layout lists no named types, which the [model layout](#model-layout) does. *Since:
+  Unreleased* — named types.
 - A parameter has `name`, `type` (`Number`, `Quantity` or `Percentage`), `unit` (the portable
   unit name, or `none`) and `value`, the exact decimal of its value in base units as the binding
   hash spells it. Parameters are reached by any root and ordered by name.

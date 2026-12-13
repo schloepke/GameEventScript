@@ -182,6 +182,10 @@ public sealed class GesHandleType
 
     internal GesResolvedHandle Resolved => _handle;
 
+    // The named type the id or part is written as, without `:`, as a field's `Named`; a part-less type's is its root's id.
+    // Empty for one written in place and for an internal type.
+    internal string KeyNamed => IsInternal ? "" : _handle.Id.Named;
+
     // The state schema bound without parameters, which encodes change bases (specs/HostRuntime.md#change-bases); null when
     // it needs parameters or has no bound, and the bases hash the state's JSON instead. Hosts on other threads may share
     // the type, so the result is published once as one reference.

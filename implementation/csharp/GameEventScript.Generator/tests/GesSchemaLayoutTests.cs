@@ -136,10 +136,84 @@ public sealed class GesSchemaLayoutTests
         var layout = GesSchemaGenerator.Layout(set, ["Form"], new GesSchemaParameters());
         var model = GesSchemaGenerator.ModelLayout(set, ["Form"]);
         CollectionAssert.AreEqual(expected, Named(layout));
-        CollectionAssert.AreEqual(expected, Named(model));
+        var namedTypes = model.IndexOf("\"namedTypes\"", StringComparison.Ordinal);
+        CollectionAssert.AreEqual(expected, Named(model[..namedTypes]));
         Assert.Contains("\"kind\": \"text\",\n            \"named\": \"FieldError\",\n            \"tagName\": false", layout);
         Assert.Contains("\"kind\": \"text\",\n            \"named\": \"FieldError\",\n            \"max\": 128", model);
         Assert.Contains("\"union\": \"Result\"", model);
+        // The model lists the named types of one alternative it names, each as its declaration writes it; a named union stays
+        // in place. The generation layout lists none.
+        Assert.AreEqual(
+            """
+              "namedTypes": [
+                {
+                  "name": "FieldError",
+                  "type": {
+                    "kind": "text",
+                    "max": 128
+                  }
+                },
+                {
+                  "name": "Notice",
+                  "type": {
+                    "kind": "text",
+                    "named": "FieldError",
+                    "max": 128
+                  }
+                },
+                {
+                  "name": "Status",
+                  "type": {
+                    "kind": "number",
+                    "type": "Number",
+                    "unit": "none",
+                    "integer": true,
+                    "wrapping": false,
+                    "lower": "0e0",
+                    "upper": "9e0",
+                    "step": null
+                  }
+                }
+              ]
+            }
+
+            """,
+            model[(namedTypes - 2)..]);
+        Assert.DoesNotContain("namedTypes", layout);
+    }
+
+    [TestMethod]
+    public void HandleIdsKeepTheNamedTypeTheyWereWrittenAs()
+    {
+        var set = GesSchemaSet.Parse("""
+            type :WorkflowQuery as :Text max 32
+            type :Query as :WorkflowQuery
+            type :Slot as :Number integer between 0 and 15
+            schema :WorkflowList as { title: :Text max 8 }
+            handle @WorkflowList of :WorkflowList with id :Query versioned by revision
+            handle @Entry of :WorkflowList keyed by @WorkflowList with part :Slot versioned by revision
+            handle @Notes of :WorkflowList attached to @WorkflowList
+            handle @Plain of :WorkflowList with id :Text max 8
+            schema :View as { list: @WorkflowList, entry: @Entry, notes: @Notes, plain: @Plain }
+            """);
+        var model = GesSchemaGenerator.ModelLayout(set, ["View"]);
+        var layout = GesSchemaGenerator.Layout(set, ["View"], new GesSchemaParameters());
+        // The part, the part-less type's root id, the id; then the named types: the id's definition names WorkflowQuery,
+        // which no value names directly.
+        CollectionAssert.AreEqual(new[] { "Slot", "Query", "Query", "WorkflowQuery" }, Named(model));
+        CollectionAssert.AreEqual(new[] { "Slot", "Query", "Query" }, Named(layout));
+        Assert.Contains("\"id\": {\n        \"kind\": \"text\",\n        \"named\": \"Query\",\n        \"max\": 32\n      }", model);
+        Assert.Contains("\"part\": {\n        \"kind\": \"integer\",\n        \"named\": \"Slot\",\n        \"lower\": 0,", model);
+        Assert.Contains("\"id\": {\n        \"kind\": \"text\",\n        \"max\": 8\n      }", model);
+        Assert.Contains("\"id\": {\n        \"kind\": \"text\",\n        \"named\": \"Query\",\n        \"tagName\": false,", layout);
+        Assert.Contains("\"part\": {\n        \"kind\": \"integer\",\n        \"named\": \"Slot\",\n        \"type\": \"Number\",", layout);
+        Assert.Contains("\"name\": \"Slot\",\n      \"type\": {\n        \"kind\": \"number\",", model);
+        Assert.Contains("\"name\": \"WorkflowQuery\",\n      \"type\": {\n        \"kind\": \"text\",\n        \"max\": 32\n      }", model);
+
+        // A root that is the state of a handle type with a Text id reaches that type and so its id's named types; a root that
+        // names none lists none.
+        Assert.Contains("\"namedTypes\"", GesSchemaGenerator.ModelLayout(set, ["WorkflowList"]));
+        Assert.DoesNotContain("namedTypes", GesSchemaGenerator.ModelLayout(GesSchemaSet.Parse("type :Unused as :Text max 4\nschema :S as { a: :Text max 4 }\n"), ["S"]));
     }
 
     private static string[] Named(string json)

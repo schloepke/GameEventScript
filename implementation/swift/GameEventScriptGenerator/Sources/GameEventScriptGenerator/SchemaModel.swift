@@ -36,6 +36,10 @@ struct GesModelLayout {
 
     // The namespace of the models this generation uses (`--use-models`), or nil.
     var usedModels: String?
+
+    // The named types of one alternative that the layout names (`named` of a value, a handle's id or part, or another named
+    // type's definition), each with the type it stands for as its declaration writes it, by name.
+    var namedTypes: [String: GesModelField] = [:]
 }
 
 struct GesModelType {
@@ -98,6 +102,10 @@ struct GesModelHandle {
     var partlessRoot: String?
     var keyed = false
 
+    // The named type the id or part is written as (a part-less type's is its root's id), as a field's `named`; empty for one
+    // written in place.
+    var named = ""
+
     // The projections of the state that the layout holds, by name.
     var projections: [String] = []
 
@@ -123,7 +131,8 @@ struct GesModelHandle {
             root: handle.part == nil ? nil : handle.root?.name,
             part: handle.part,
             partlessRoot: handle.part == nil ? handle.root?.name : nil,
-            keyed: handle.isKeyed
+            keyed: handle.isKeyed,
+            named: handle.keyNamed
         )
     }
 }
@@ -309,7 +318,33 @@ enum GesModelLayoutBuilder {
             layout.protocols.append(protocolType)
         }
         renameLent(layout)
+        try namedTypes(set, &layout)
         return layout
+    }
+
+    // Collects the named types the layout names, through the definitions of those it finds, so that every name of a value
+    // resolves in the layout, also one that only a handle's id names.
+    private static func namedTypes(_ set: GesSchemaSet, _ layout: inout GesModelLayout) throws {
+        var pending: [String] = []
+        for type in layout.types {
+            for field in type.fields { names(field.value, &pending) }
+        }
+        for protocolType in layout.protocols {
+            for field in protocolType.fields { names(field.value, &pending) }
+        }
+        for handle in layout.handles where !handle.named.isEmpty { pending.append(handle.named) }
+        while let name = pending.popLast() {
+            guard layout.namedTypes[name] == nil, let definition = set.namedType(name) else { continue }
+            let field = try self.field(name, "", [definition])
+            layout.namedTypes[name] = field
+            names(field.value, &pending)
+        }
+    }
+
+    private static func names(_ value: GesModelValue, _ names: inout [String]) {
+        if !value.named.isEmpty { names.append(value.named) }
+        if let element = value.element { self.names(element.value, &names) }
+        for alternative in value.alternatives { self.names(alternative.value, &names) }
     }
 
     // A field that a schema lends with `with` takes one member name in its interface or protocol and in every type that takes
@@ -770,6 +805,19 @@ enum GesModelLayoutJson {
             for handle in layout.handles { self.handle(&json, handle) }
             json.endArray()
         }
+        // Likewise only a model that names a named type of one alternative lists it.
+        if !layout.namedTypes.isEmpty {
+            json.beginArray("namedTypes")
+            for name in layout.namedTypes.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
+                let named = layout.namedTypes[name]!
+                json.beginObject()
+                json.string("name", named.name)
+                json.key("type")
+                value(&json, named.value)
+                json.endObject()
+            }
+            json.endArray()
+        }
         json.endObject()
         return json.text + "\n"
     }
@@ -829,11 +877,11 @@ enum GesModelLayoutJson {
         if let root = handle.root {
             json.string("root", root)
             json.key("part")
-            key(&json, handle.part!)
+            key(&json, handle.part!, named: handle.named)
         } else {
             if let partless = handle.partlessRoot { json.string("root", partless) }
             json.key("id")
-            key(&json, handle.id!)
+            key(&json, handle.id!, named: handle.named)
         }
         if !handle.projections.isEmpty { json.strings("projections", handle.projections) }
         json.endObject()
@@ -864,13 +912,16 @@ enum GesModelLayoutJson {
         return json.text
     }
 
-    private static func key(_ json: inout GesSchemaLayoutJson.Writer, _ key: GesHandleKey) {
+    // An id or part, with `named` after `kind` like a field's type when it is written as a named type.
+    private static func key(_ json: inout GesSchemaLayoutJson.Writer, _ key: GesHandleKey, named: String) {
         json.beginValueObject()
         if key.isText {
             json.string("kind", "text")
+            if !named.isEmpty { json.string("named", named) }
             json.number("max", key.maxLength)
         } else {
             json.string("kind", "integer")
+            if !named.isEmpty { json.string("named", named) }
             json.number("lower", key.minimum)
             json.number("upper", key.maximum)
         }

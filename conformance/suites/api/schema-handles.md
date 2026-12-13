@@ -370,6 +370,31 @@ schema: {"handle": {"canonical": "gess1\nhandle Part attached Root\npart Number 
 
 ---
 
+## Test: named ids and parts on the wire
+
+An id and a part of named types encode like the types written in place; the generation layout names them. *Since:
+Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-named-encode
+schemaApi:
+  sources: ["schema :S as { a: :Boolean }\ntype :Query as :Text max 8\ntype :Slot as :Number integer between 0 and 15\nhandle @Root of :S with id :Query\nhandle @Part of :S keyed by @Root with part :Slot\nwire schema :Seen as { root: @Root, part: @Part }\n"]
+  root: "Seen"
+  encode: {"type": ":Seen", "entries": [{"key": "part", "value": {"type": ":Handle", "value": "@Part:ab/3"}}, {"key": "root", "value": {"type": ":Handle", "value": "@Root:ab"}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "122626616203"}}
+```
+
+---
+
 ## Test: an id of a named union
 
 A named type of several alternatives is no id.

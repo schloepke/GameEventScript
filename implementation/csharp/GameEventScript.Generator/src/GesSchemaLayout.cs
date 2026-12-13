@@ -602,6 +602,8 @@ internal static class GesSchemaLayoutBuilder
 
         if (type.Version != GesHandleVersionKind.None) index = nodes[index].Next;
         if (handle.HasPart) handle.Part = Key(in nodes[index]);
+        // An id or part written as a named type keeps its name, as a field's encoding does; a part-less type's is its root's.
+        (handle.Part ?? handle.Id)!.Named = type.KeyNamed;
         return handle;
     }
 

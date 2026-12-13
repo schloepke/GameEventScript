@@ -52,6 +52,10 @@ internal sealed class GesModelLayout
 
     // The namespace of the models this generation uses (`--use-models`), or null.
     internal string? UsedModels { get; set; }
+
+    // The named types of one alternative that the layout names (`named` of a value, a handle's id or part, or another named
+    // type's definition), each with the type it stands for as its declaration writes it, by name.
+    internal SortedDictionary<string, GesModelField> NamedTypes { get; } = new(StringComparer.Ordinal);
 }
 
 internal sealed class GesModelType
@@ -124,6 +128,10 @@ internal sealed class GesModelHandle
     internal string? PartlessRoot;
     internal bool Keyed;
 
+    // The named type the id or part is written as (a part-less type's is its root's id), as a field's `named`; empty for one
+    // written in place.
+    internal string Named = "";
+
     // The projections of the state that the layout holds, by name.
     internal List<string> Projections = [];
 
@@ -150,7 +158,8 @@ internal sealed class GesModelHandle
             Root = handle.Part is null ? null : handle.Root?.Name,
             Part = handle.Part ?? default,
             PartlessRoot = handle.Part is null ? handle.Root?.Name : null,
-            Keyed = handle.IsKeyed
+            Keyed = handle.IsKeyed,
+            Named = handle.KeyNamed
         };
 }
 
@@ -370,7 +379,37 @@ internal static class GesModelLayoutBuilder
         }
 
         RenameLent(layout);
+        NamedTypes(set, layout);
         return layout;
+    }
+
+    // Collects the named types the layout names, through the definitions of those it finds, so that every name of a value
+    // resolves in the layout, also one that only a handle's id names.
+    private static void NamedTypes(GesSchemaSet set, GesModelLayout layout)
+    {
+        var pending = new List<string>();
+        foreach (var type in layout.Types)
+            foreach (var field in type.Fields) Names(field.Value, pending);
+        foreach (var protocol in layout.Protocols)
+            foreach (var field in protocol.Fields) Names(field.Value, pending);
+        foreach (var handle in layout.Handles)
+            if (handle.Named.Length > 0) pending.Add(handle.Named);
+        while (pending.Count > 0)
+        {
+            var name = pending[pending.Count - 1];
+            pending.RemoveAt(pending.Count - 1);
+            if (layout.NamedTypes.ContainsKey(name) || set.NamedType(name) is not { } definition) continue;
+            var field = Field(name, "", new GesReadOnlyArray<GesSchemaType>([definition]));
+            layout.NamedTypes.Add(name, field);
+            Names(field.Value, pending);
+        }
+    }
+
+    private static void Names(GesModelValue value, List<string> names)
+    {
+        if (value.Named.Length > 0) names.Add(value.Named);
+        if (value.Element is { } element) Names(element.Value, names);
+        foreach (var alternative in value.Alternatives) Names(alternative.Value, names);
     }
 
     // The named unions that alternatives hold by name, also as a List element or Map value, each laid out once.
@@ -935,6 +974,22 @@ internal static class GesModelLayoutJson
             json.EndArray();
         }
 
+        // Likewise only a model that names a named type of one alternative lists it.
+        if (layout.NamedTypes.Count > 0)
+        {
+            json.BeginArray("namedTypes");
+            foreach (var named in layout.NamedTypes.Values)
+            {
+                json.BeginObject();
+                json.String("name", named.Name);
+                json.Key("type");
+                Value(json, named.Value);
+                json.EndObject();
+            }
+
+            json.EndArray();
+        }
+
         json.EndObject();
         return json.ToString();
     }
@@ -1006,13 +1061,13 @@ internal static class GesModelLayoutJson
         {
             json.String("root", root);
             json.Key("part");
-            Key(json, handle.Part);
+            Key(json, handle.Part, handle.Named);
         }
         else
         {
             if (handle.PartlessRoot is { } partless) json.String("root", partless);
             json.Key("id");
-            Key(json, handle.Id);
+            Key(json, handle.Id, handle.Named);
         }
 
         if (handle.Projections.Count > 0) json.Strings("projections", handle.Projections);
@@ -1048,17 +1103,20 @@ internal static class GesModelLayoutJson
         return json.ToString();
     }
 
-    private static void Key(GesSchemaLayoutJson.Writer json, GesHandleKey key)
+    // An id or part, with `named` after `kind` like a field's type when it is written as a named type.
+    private static void Key(GesSchemaLayoutJson.Writer json, GesHandleKey key, string named)
     {
         json.BeginValueObject();
         if (key.IsText)
         {
             json.String("kind", "text");
+            if (named.Length > 0) json.String("named", named);
             json.Number("max", key.MaxLength);
         }
         else
         {
             json.String("kind", "integer");
+            if (named.Length > 0) json.String("named", named);
             json.Number("lower", key.Minimum);
             json.Number("upper", key.Maximum);
         }

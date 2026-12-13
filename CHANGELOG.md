@@ -11,6 +11,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- A handle's `id` or `part` written as a named type (`with id :WorkflowQuery`) keeps its name in both layouts, as a
+  field's type does: `{"kind": "text", "named": "WorkflowQuery", "max": 32}`. The model layout (`ges schema layout
+  --model`) also lists `namedTypes` after `handles`: every named type of one alternative that a field, element,
+  alternative, handle id or part or another listed named type names, each with the type it stands for, so a client finds
+  the type and constraints of a declared name, such as a UI state holding the id it subscribes to, even when no field uses
+  it. The TypeScript `GesLayoutHandleKey` reports the name as `named`. Generated code, hashes and encodings are unchanged.
 - The TypeScript `GesSchemaLayout.parse` (and its constructor) also reads a model layout (`ges schema layout --model
   <group>`, `"model": 1`), reported by `isModel`. It carries each computed field's checked expression as the generation
   layout does, so `withComputedFields` and `GesStaticStore.read(json, layout)` derive the same computed fields from it,

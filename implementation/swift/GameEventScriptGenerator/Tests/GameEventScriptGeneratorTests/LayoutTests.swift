@@ -138,10 +138,85 @@ final class LayoutTests: XCTestCase {
         let layout = try GesSchemaGenerator.layout(set, roots: ["Form"], parameters: GesSchemaParameters())
         let model = try GesSchemaGenerator.modelLayout(set, roots: ["Form"])
         XCTAssertEqual(named(layout), expected)
-        XCTAssertEqual(named(model), expected)
+        let namedTypes = try XCTUnwrap(model.range(of: "\"namedTypes\""))
+        XCTAssertEqual(named(String(model[..<namedTypes.lowerBound])), expected)
         XCTAssertTrue(layout.contains("\"kind\": \"text\",\n            \"named\": \"FieldError\",\n            \"tagName\": false"))
         XCTAssertTrue(model.contains("\"kind\": \"text\",\n            \"named\": \"FieldError\",\n            \"max\": 128"))
         XCTAssertTrue(model.contains("\"union\": \"Result\""))
+        // The model lists the named types of one alternative it names, each as its declaration writes it; a named union stays
+        // in place. The generation layout lists none.
+        XCTAssertEqual(
+            String(model[model.index(namedTypes.lowerBound, offsetBy: -2)...]),
+            """
+              "namedTypes": [
+                {
+                  "name": "FieldError",
+                  "type": {
+                    "kind": "text",
+                    "max": 128
+                  }
+                },
+                {
+                  "name": "Notice",
+                  "type": {
+                    "kind": "text",
+                    "named": "FieldError",
+                    "max": 128
+                  }
+                },
+                {
+                  "name": "Status",
+                  "type": {
+                    "kind": "number",
+                    "type": "Number",
+                    "unit": "none",
+                    "integer": true,
+                    "wrapping": false,
+                    "lower": "0e0",
+                    "upper": "9e0",
+                    "step": null
+                  }
+                }
+              ]
+            }
+
+            """
+        )
+        XCTAssertFalse(layout.contains("namedTypes"))
+    }
+
+    func testHandleIdsKeepTheNamedTypeTheyWereWrittenAs() throws {
+        let set = try GesSchemaSet(
+            parsing: """
+                type :WorkflowQuery as :Text max 32
+                type :Query as :WorkflowQuery
+                type :Slot as :Number integer between 0 and 15
+                schema :WorkflowList as { title: :Text max 8 }
+                handle @WorkflowList of :WorkflowList with id :Query versioned by revision
+                handle @Entry of :WorkflowList keyed by @WorkflowList with part :Slot versioned by revision
+                handle @Notes of :WorkflowList attached to @WorkflowList
+                handle @Plain of :WorkflowList with id :Text max 8
+                schema :View as { list: @WorkflowList, entry: @Entry, notes: @Notes, plain: @Plain }
+                """
+        )
+        let model = try GesSchemaGenerator.modelLayout(set, roots: ["View"])
+        let layout = try GesSchemaGenerator.layout(set, roots: ["View"], parameters: GesSchemaParameters())
+        // The part, the part-less type's root id, the id; then the named types: the id's definition names WorkflowQuery,
+        // which no value names directly.
+        XCTAssertEqual(named(model), ["Slot", "Query", "Query", "WorkflowQuery"])
+        XCTAssertEqual(named(layout), ["Slot", "Query", "Query"])
+        XCTAssertTrue(model.contains("\"id\": {\n        \"kind\": \"text\",\n        \"named\": \"Query\",\n        \"max\": 32\n      }"))
+        XCTAssertTrue(model.contains("\"part\": {\n        \"kind\": \"integer\",\n        \"named\": \"Slot\",\n        \"lower\": 0,"))
+        XCTAssertTrue(model.contains("\"id\": {\n        \"kind\": \"text\",\n        \"max\": 8\n      }"))
+        XCTAssertTrue(layout.contains("\"id\": {\n        \"kind\": \"text\",\n        \"named\": \"Query\",\n        \"tagName\": false,"))
+        XCTAssertTrue(layout.contains("\"part\": {\n        \"kind\": \"integer\",\n        \"named\": \"Slot\",\n        \"type\": \"Number\","))
+        XCTAssertTrue(model.contains("\"name\": \"Slot\",\n      \"type\": {\n        \"kind\": \"number\","))
+        XCTAssertTrue(model.contains("\"name\": \"WorkflowQuery\",\n      \"type\": {\n        \"kind\": \"text\",\n        \"max\": 32\n      }"))
+        // A root that is the state of a handle type with a Text id reaches that type and so its id's named types; a root that
+        // names none lists none.
+        XCTAssertTrue(try GesSchemaGenerator.modelLayout(set, roots: ["WorkflowList"]).contains("\"namedTypes\""))
+        let unused = try GesSchemaSet(parsing: "type :Unused as :Text max 4\nschema :S as { a: :Text max 4 }\n")
+        XCTAssertFalse(try GesSchemaGenerator.modelLayout(unused, roots: ["S"]).contains("namedTypes"))
     }
 
     private func named(_ json: String) -> [String] {

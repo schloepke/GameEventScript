@@ -2157,6 +2157,8 @@ model layouts in the TypeScript client.* Box, Disc and Poly fields, stored or co
 `visible`, its canonical prefix form, empty without one; the client sets no party values and applies no rule, which
 generated code tests with `<Network>.is<Type>Visible` ([generated visibility
 rules](Schemas.md#generated-visibility-rules)). *Since: Unreleased — party values in the layout reader.*
+`GesSchemaLayout.handleType(name)` reports the [named type](Schemas.md#declarations) an `id` or `part` is written as in
+`GesLayoutHandleKey.named`, without `:`, empty for one written in place. *Since: Unreleased — named handle ids.*
 
 API misuse throws `GesApiError`; invalid input data throws the error with the stable code of
 its format. Every operation is synchronous apart from the transport's own events, which the

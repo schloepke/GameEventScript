@@ -52,6 +52,8 @@ public sealed class GesSchemaSet
     // Handle types, always written with `@`, have a namespace of their own.
     private readonly Dictionary<string, GesResolvedHandle> _handles = new(StringComparer.Ordinal);
     private readonly List<GesResolvedHandle> _orderedHandles = [];
+    // The named types of all sources, resolved once the set is read.
+    private GesNamedUnions _namedTypes = new();
 
     private GesSchemaSet(List<GesSchemaSource> sources) => _sources = sources;
 
@@ -270,6 +272,11 @@ public sealed class GesSchemaSet
     internal string RootName(GesSchema schema)
         => !NamesBoth(schema.Name) ? schema.Name : schema.Kind == GesSchemaKind.Schema ? ":" + schema.Name : schema.Name + "()";
 
+    // The type a named type of one alternative stands for, as its declaration writes it: its `Named` is the named type that
+    // declaration names in turn, if any. Null for a named union of several alternatives and for any other name.
+    internal GesSchemaType? NamedType(string name)
+        => _unionNames.Contains(name) && _namedTypes.Resolved(name) is [var only] ? new GesSchemaType(only) : null;
+
     internal GesResolvedDeclaration? FindSchema(string name)
         => _declarations.TryGetValue(name, out var declaration) && declaration.Kind == GesSchemaKind.Schema ? declaration : null;
 
@@ -305,6 +312,7 @@ public sealed class GesSchemaSet
 
         HandleTypes = new GesReadOnlyArray<GesHandleType>(handleTypes);
         unions.ResolveAll(_declarations);
+        _namedTypes = unions;
         foreach (var file in files) file.Resolve(_declarations, _messages);
         var composed = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in _ordered)

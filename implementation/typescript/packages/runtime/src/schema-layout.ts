@@ -209,6 +209,8 @@ export interface GesLayoutHandleKey {
     readonly minimum: bigint;
     /** The largest integer. */
     readonly maximum: bigint;
+    /** The named type the key is written as, without `:`, such as `WorkflowQuery`; empty for one written in place. */
+    readonly named: string;
 }
 
 /** A handle type of a generation layout (specs/Schemas.md#generation-layout). */
@@ -741,11 +743,12 @@ function unit(value: LayoutValue | undefined): GesQuantityUnit {
 }
 
 function handleKey(encoding: LayoutObject): GesLayoutHandleKey {
-    if (encoding["kind"] === "text") return { isText: true, maxLength: integer(encoding["maxCount"], "maxCount"), minimum: 0n, maximum: 0n };
+    const named = encoding["named"] === undefined ? "" : text(encoding["named"], "named");
+    if (encoding["kind"] === "text") return { isText: true, maxLength: integer(encoding["maxCount"], "maxCount"), minimum: 0n, maximum: 0n, named };
     if (encoding["kind"] !== "integer") fail("A handle key is an integer or a Text.");
-    if (encoding["range"] !== true) return { isText: false, maxLength: 0, minimum: -(1n << 63n), maximum: (1n << 63n) - 1n };
+    if (encoding["range"] !== true) return { isText: false, maxLength: 0, minimum: -(1n << 63n), maximum: (1n << 63n) - 1n, named };
     const lower = big(encoding["lower"], "lower");
-    return { isText: false, maxLength: 0, minimum: lower, maximum: lower + big(encoding["maxIndex"], "maxIndex") };
+    return { isText: false, maxLength: 0, minimum: lower, maximum: lower + big(encoding["maxIndex"], "maxIndex"), named };
 }
 
 /** @internal The bits a value needs, 0 for 0. */

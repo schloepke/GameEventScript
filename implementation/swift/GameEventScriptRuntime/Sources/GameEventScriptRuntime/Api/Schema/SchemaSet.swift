@@ -198,6 +198,13 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// The handle type, named without `@`, must be declared.
     @_spi(Generator) public func handleSourceName(of name: String) -> String { handles[name]!.scope.sourceName }
 
+    /// The type a named type of one alternative stands for, as its declaration writes it: its `named` is the named type that
+    /// declaration names in turn, if any. Nil for a named union of several alternatives and for any other name.
+    @_spi(Generator) public func namedType(_ name: String) -> GesSchemaType? {
+        guard let types = names.namedType(name), types.count == 1 else { return nil }
+        return GesSchemaType(types[0])
+    }
+
     /// Checks a GES document against the schema of its header: a type name, or for a file name the one schema of the source
     /// with that name that no other schema of it refers to. `GesSchema.checkDocument` ignores the header.
     /// - Parameters:

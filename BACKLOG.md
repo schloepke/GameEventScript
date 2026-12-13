@@ -99,6 +99,13 @@ here.
     per-address limits (specs/Network.md#api) count all clients as one. A configured list of trusted proxy addresses
     would take the client address from `Forwarded`/`X-Forwarded-For` (WebSocket) or the PROXY protocol (TCP) only on
     their connections. Deferred until a public deployment behind a proxy needs it.
+  - party visibility follow-ups (specs/Network.md#party-values, #visibility-rules; deferred by the accepted design):
+    handlers that run for a party: set the VM party from the message's source, so that reads of owned types apply that
+    connection's visibility rule (the state cache keys by party already) (Q14); party values that are Lists (sets of
+    handles such as "what my sensors have seen", "my squad"), Records, Text or unions, with membership operators in rules
+    (Q2); rules on handle declarations and projections; visibility of attached types; a shared or per-party cached index
+    instead of filtering every answer (Q10); rejecting change requests to invisible entries at the GES level; and a rule
+    analysis that limits the re-test after a party change to the entries whose deciding fields can change the answer.
 - Extend packed schemas (specs/Schemas.md#packed-schemas): `optional` fields as a presence bit, spatial fields with
   fixed axes, computed fields over the word, and a block copy of a List of packed records between the bit reader or
   writer and an array of words when the bit position is byte-aligned, which needs new public bit-primitive API. Also a

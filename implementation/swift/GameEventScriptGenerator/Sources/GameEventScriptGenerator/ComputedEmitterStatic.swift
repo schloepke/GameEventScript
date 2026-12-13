@@ -173,7 +173,7 @@ extension GesComputedEmitter {
             let facts = Facts(value, value)
             facts.unrepresentable = node.literal.kind == .integer && Swift.abs(value) > Self.limit
             return facts
-        case .field, .item:
+        case .field, .item, .`self`, .party:
             return read(node, analysis)
         case .negate:
             let a = analyze(children[0], analysis)
@@ -411,12 +411,14 @@ extension GesComputedEmitter {
     private func read(_ node: GesComputedNode, _ analysis: Analysis) -> Facts {
         let owner = node.op == .item ? analysis.element : analysis.owner
         if node.type == .record { return Facts() }
+        // A party value is absent until the embedding sets it.
+        let absent = node.mayBeAbsent || node.op == .party
         if Self.isIdentity(node.type) {
             let facts = Facts()
-            facts.mayBeNothing = node.mayBeAbsent
+            facts.mayBeNothing = absent
             return facts
         }
-        let reach = access.reach("", owner, node.path)
+        let reach = node.op == .party ? reachOf(node, "") : access.reach("", owner, node.path)
         let facts: Facts
         if !reach.computedName.isEmpty {
             if let known = analyze(reach.computedOwner, target(reach)) {
@@ -429,7 +431,7 @@ extension GesComputedEmitter {
         } else {
             facts = node.type == .boolean ? Facts() : Self.declared(reach)
         }
-        facts.mayBeNothing = facts.mayBeNothing || node.mayBeAbsent
+        facts.mayBeNothing = facts.mayBeNothing || absent
         return facts
     }
 
@@ -584,7 +586,7 @@ extension GesComputedEmitter {
             // A negative literal is a negation, which a following member access would otherwise bind first.
             let text = literal(node)
             return Text(text, text.hasPrefix("-") ? 9 : 10)
-        case .field, .item:
+        case .field, .item, .`self`, .party:
             return fieldText(node, want, root)
         case .negate:
             let operand = emit(children[0], .plain, root)
@@ -738,7 +740,7 @@ extension GesComputedEmitter {
 
     /// A read: a member converted to binary64, NaN where an optional field on the way is absent; Booleans stay Booleans.
     private func fieldText(_ node: GesComputedNode, _ want: Want, _ root: String) -> Text {
-        let reach = access.reach(self.root(node, root), owner(node), node.path)
+        let reach = reachOf(node, root)
         let conditions = reach.conditions.filter { $0.step >= node.present }.map(\.condition)
         let when = conditions.joined(separator: " && ")
         if !reach.computedName.isEmpty {
@@ -816,8 +818,8 @@ extension GesComputedEmitter {
         // The fallback is emitted only in the form that uses it.
         let right = { self.emit(children[1], .plain, root) }
         // An optional field that is only ever absent reads its fallback directly.
-        if (children[0].op == .field || children[0].op == .item) && children[0].type != .record {
-            let reach = access.reach(self.root(children[0], root), owner(children[0]), children[0].path)
+        if (children[0].op == .field || children[0].op == .item || children[0].op == .party) && children[0].type != .record {
+            let reach = reachOf(children[0], root)
             if reach.computedName.isEmpty && reach.conditions.count + (reach.nullable ? 1 : 0) > 0 && (reach.conditions.isEmpty || !reach.nullable) {
                 let conditions = reach.conditions.filter { $0.step >= children[0].present }.map(\.condition)
                 let member = double(reach, reach.text).value
@@ -837,8 +839,8 @@ extension GesComputedEmitter {
         let facts = self.facts[ObjectIdentifier(child)]!
         if !facts.mayBeNothing { return Text("true", 10) }
         // A stored field is nothing only where it is absent, which its presence flags or its optional value tell.
-        if child.op == .field || child.op == .item {
-            let reach = access.reach(self.root(child, root), owner(child), child.path)
+        if child.op == .field || child.op == .item || child.op == .party {
+            let reach = reachOf(child, root)
             if reach.computedName.isEmpty {
                 if reach.nullable { return Text(reach.text + notNull, 5) }
                 let conditions = reach.conditions.filter { $0.step >= child.present }.map(\.condition)
@@ -853,7 +855,7 @@ extension GesComputedEmitter {
     /// A sum adds the projected elements from left to right; binary64 from 0 gives the bits of the virtual machine, which
     /// starts with the first element and has no negative zero.
     private func staticSum(_ node: GesComputedNode, _ root: String) -> Text {
-        let selfName = swift ? "self" : "this"
+        let selfName = recordRoot
         let list = access.reach(selfName, owner, node.children[0].path).text
         let name = "__\(field)Sum\(sums.count)"
         let previous = element
@@ -868,19 +870,19 @@ extension GesComputedEmitter {
         element = previous
         var body = ""
         if ts {
-            body += "private \(name)(): number {\n"
+            body += helperHead(name, "number") + "\n"
             body += "    let sum = 0;\n"
             body += "    for (const item of \(list)) sum += \(value);\n"
             body += "    return sum;\n"
             body += "}"
         } else if swift {
-            body += "private func \(name)() -> Double {\n"
+            body += helperHead(name, "Double") + "\n"
             body += "    var sum = 0.0\n"
             body += "    for item in \(list) { sum += \(value) }\n"
             body += "    return sum\n"
             body += "}"
         } else {
-            body += "private double \(name)()\n"
+            body += helperHead(name, "double") + "\n"
             body += "{\n"
             body += "    var sum = 0.0;\n"
             body += "    foreach (var item in \(list)) sum += \(value);\n"
@@ -888,6 +890,17 @@ extension GesComputedEmitter {
             body += "}"
         }
         sums.append(body)
-        return Text("\(ts ? "this." : "")\(name)()", 10)
+        return Text(helperCall(name), 10)
     }
+
+    /// Whether binding cannot prove binary64 to give the bits of the virtual machine for a rule, which then keeps the dynamic
+    /// form; the facts of its nodes serve `staticRule`.
+    func ruleIsRisky(_ node: GesComputedNode, _ owner: String) -> Bool {
+        let analysis = Analysis(owner)
+        _ = analyze(node, analysis)
+        return analysis.risky
+    }
+
+    /// The plain Boolean of a rule in the static form, after `ruleIsRisky`.
+    func staticRule(_ node: GesComputedNode, _ root: String) -> String { emit(node, .plain, root).value }
 }

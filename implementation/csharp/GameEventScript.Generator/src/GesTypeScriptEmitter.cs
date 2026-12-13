@@ -79,7 +79,9 @@ internal sealed partial class GesTypeScriptEmitter
     internal static GesCodeDocument Emit(GesSchemaLayout layout, List<GesPlanType> types, GesSchemaGenerateOptions options, string? networkLayout = null)
     {
         var emitter = new GesTypeScriptEmitter(layout);
-        var computed = layout.Types.Exists(type => type.Computed.Length > 0);
+        // Visibility rules use the helper of computed fields as computed fields do.
+        var rules = GesRulePlan.All(layout, types);
+        var computed = layout.Types.Exists(type => type.Computed.Length > 0) || rules.Count > 0;
         if (computed) emitter._computed = GesSchemaPlanner.ComputedTypeScript(types, ComputedHelper, emitter.IsBig);
         var document = new GesCodeDocument
         {
@@ -110,16 +112,15 @@ internal sealed partial class GesTypeScriptEmitter
         if (computed)
         {
             var values = emitter._computed!.NeedsValues(types.FindAll(type => !type.IsItem).ConvertAll(type => (type.Name, type.Layout.Computed)));
+            foreach (var network in layout.Networks)
+                foreach (var (_, rule) in emitter.Rules(network, types)) values |= emitter._computed.IsDynamic(rule);
+            var expressions = types.ConvertAll(type => type.Layout.Computed);
+            expressions.Add(rules.ConvertAll(rule => rule.Rule).ToArray());
             document.Units.Add(new GesCodeUnit("", code =>
             {
                 emitter.Declare(ComputedHelper, "the helper of computed fields");
                 if (values) emitter.Declare(ComputedHelper + "Value", "the values of computed fields");
-                GesComputedLibrary.WriteTypeScript(
-                    code,
-                    ComputedHelper,
-                    values,
-                    GesComputedEmitter.UsesMath(types.ConvertAll(type => type.Layout.Computed)),
-                    GesComputedEmitter.UsesSpatial(types.ConvertAll(type => type.Layout.Computed)));
+                GesComputedLibrary.WriteTypeScript(code, ComputedHelper, values, GesComputedEmitter.UsesMath(expressions), GesComputedEmitter.UsesSpatial(expressions));
             }));
         }
 

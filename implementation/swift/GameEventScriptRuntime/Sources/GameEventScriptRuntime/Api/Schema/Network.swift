@@ -135,6 +135,25 @@ public final class GesNetwork: @unchecked Sendable {
     /// The party values in declared order, each with its name and its type in the canonical form.
     @_spi(Generator) public var partyTypes: [(name: String, type: String)] { parties.map { ($0.name, $0.canonicalType) } }
 
+    /// The party values in declared order as generated code holds them: name, type (`.handle`, `.boolean`, `.tag`, `.number`,
+    /// `.quantity` or `.percentage`), the handle type's name without `@` (empty otherwise), the closed set of a Tag in
+    /// declared order (empty otherwise), whether a number is whole, its unit and its declared bounds, infinite without one.
+    @_spi(Generator) public var partyDescriptions: [(name: String, kind: GesSchemaTypeKind, handle: String, tags: [String], isInteger: Bool, unit: GesQuantityUnit, lower: Double, upper: Double)] {
+        parties.map { party in
+            let type = party.type
+            return (
+                name: party.name,
+                kind: type.kind,
+                handle: type.handle?.name ?? "",
+                tags: type.tags ?? [],
+                isInteger: type.constraints.integer,
+                unit: type.unit,
+                lower: type.constraints.lower.map { Double($0.value.canonical)! } ?? -Double.infinity,
+                upper: type.constraints.upper.map { Double($0.value.canonical)! } ?? Double.infinity
+            )
+        }
+    }
+
     init(name: String, routes: [GesNetworkRoute], owners: [GesNetworkOwner], subscriptions: [GesHandleType], parties: [GesResolvedParty]) {
         self.parties = parties
         self.name = name

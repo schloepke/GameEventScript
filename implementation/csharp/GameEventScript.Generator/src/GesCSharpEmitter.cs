@@ -98,13 +98,20 @@ internal static partial class GesCSharpEmitter
         }
         var sets = GesSchemaPlanner.TagSets(types, context.Global);
         foreach (var (name, tags) in sets) document.Units.Add(new GesCodeUnit(name, code => TagSetDeclaration(code, name, tags, access)));
-        foreach (var network in layout.Networks) document.Units.Add(new GesCodeUnit(network.Name, code => Network(code, network, access, schemaSet?.Qualified, root =>
+        var rules = new List<GesComputedRule>();
+        foreach (var network in layout.Networks)
         {
-            // A packed root that the models declare is their struct; its wire members extend it.
-            var type = types.Find(candidate => candidate.Name == root)!;
-            var shared = type.Layout.PackedWidth > 0 && packed is null;
-            return new NetworkRoot((shared ? models : context.Global) + root, context.Global + root + (shared ? "Wire" : ""), type);
-        })));
+            var networkRules = Rules(layout, network, types, context.Global);
+            foreach (var (_, rule) in networkRules) rules.Add(rule);
+            document.Units.Add(new GesCodeUnit(network.Name, code => Network(code, network, access, schemaSet?.Qualified, root =>
+            {
+                // A packed root that the models declare is their struct; its wire members extend it.
+                var type = types.Find(candidate => candidate.Name == root)!;
+                var shared = type.Layout.PackedWidth > 0 && packed is null;
+                return new NetworkRoot((shared ? models : context.Global) + root, context.Global + root + (shared ? "Wire" : ""), type);
+            }, networkRules, context.Computed, handles)));
+        }
+
         context.TopLevel = GesSchemaPlanner.TopLevel(types, sets, layout.Networks);
         if (options.Models is null)
             foreach (var handle in layout.Handles) context.TopLevel.Add(GesModelPlanner.HandleName(handle.Name));
@@ -115,14 +122,19 @@ internal static partial class GesCSharpEmitter
         if (schemaSet?.Declared is { } setName)
             document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteCSharp(code, setName, access, layout.Sources, layout.Parameters, layout.Networks.Count > 0)));
         else if (options.Values && schemaSet is null) document.Units.Add(new GesCodeUnit("", code => ValuesHolder(code, layout, holder, options.Split != GesSchemaSplit.None)));
-        if (layout.Types.Exists(type => type.Computed.Length > 0))
+        // Visibility rules use the helper of computed fields as computed fields do.
+        if (layout.Types.Exists(type => type.Computed.Length > 0) || rules.Count > 0)
+        {
+            var expressions = types.ConvertAll(type => type.Layout.Computed);
+            expressions.Add(rules.ConvertAll(rule => rule.Rule).ToArray());
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
                 context.Computed.HelperName,
                 swift: false,
-                context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))),
-                GesComputedEmitter.UsesMath(types.ConvertAll(type => type.Layout.Computed)),
-                GesComputedEmitter.UsesSpatial(types.ConvertAll(type => type.Layout.Computed)))));
+                context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))) || rules.Exists(context.Computed.IsDynamic),
+                GesComputedEmitter.UsesMath(expressions),
+                GesComputedEmitter.UsesSpatial(expressions))));
+        }
         return document;
     }
 
@@ -1210,7 +1222,8 @@ internal static partial class GesCSharpEmitter
 
     // The constants of a network, its hash, the index of each route and the rate of each topic that has one, a function
     // per route that encodes its root and sends or publishes it, and the typed ends with their handler interfaces.
-    private static void Network(GesSchemaPlanner.Code code, GesLayoutNetwork network, string access, string? schemaSet, Func<string, NetworkRoot> roots)
+    private static void Network(GesSchemaPlanner.Code code, GesLayoutNetwork network, string access, string? schemaSet, Func<string, NetworkRoot> roots,
+        List<(GesRulePlan Plan, GesComputedRule Rule)> rules, GesComputedEmitter computed, string handles)
     {
         var client = GesNetworkEndPlan.Plan(network, client: true);
         var server = GesNetworkEndPlan.Plan(network, client: false);
@@ -1256,6 +1269,8 @@ internal static partial class GesCSharpEmitter
             code.Line($"    => connection.{verb}({route.Name}, buffer.Slice(0, value.Write(buffer)));");
         }
 
+        if (network.Parties.Length > 0) PartyStruct(code, network, handles);
+        RuleFunctions(code, rules, computed, handles);
         foreach (var end in new[] { client, server })
         {
             TypedEnd(code, network, end, roots);
@@ -1399,6 +1414,7 @@ internal static partial class GesCSharpEmitter
         code.Line(isClient ? "/// <summary>Closes the connection with a detail.</summary>" : "/// <summary>Closes every current connection with a detail; the end still accepts new clients.</summary>");
         code.Line($"/// <param name=\"detail\">The detail sent to the {(isClient ? "server" : "clients")}.</param>");
         code.Line("public void Close(string detail) => End.Close(detail);");
+        if (GesRulePlan.SetsParty(network, isClient)) SetParty(code, isClient);
         if (end.HasTopics)
         {
             if (!isClient)

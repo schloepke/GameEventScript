@@ -146,7 +146,7 @@ public enum GesSchemaGenerator {
                 names.remove(name)
                 if layout.roots.contains(name) { names.insert(name + "Wire") }
             }
-            if !wireSpace.isEmpty && layout.types.contains(where: { !$0.computed.isEmpty }) { names.insert(GesComputedEmitter.helper(options.namespace, "")) }
+            if !wireSpace.isEmpty && (layout.types.contains(where: { !$0.computed.isEmpty }) || !GesRulePlan.all(layout, types).isEmpty) { names.insert(GesComputedEmitter.helper(options.namespace, "")) }
             wireNames = names
             var modelNames = models.map { GesModelPlanner.topLevel($0, swift: options.language == .swift) } ?? []
             for name in packed { modelNames.insert(name) }

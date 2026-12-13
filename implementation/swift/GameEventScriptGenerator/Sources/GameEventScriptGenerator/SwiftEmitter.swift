@@ -43,7 +43,9 @@ enum GesSwiftEmitter {
         if !layout.networks.isEmpty { prologue.line("import GameEventScriptNetwork") }
         let schemaSet = try GesSchemaSetReference.from(options)
         for module in options.imports { prologue.line("import " + module) }
-        if GesComputedEmitter.usesMath(types.map(\.layout.computed)) { GesComputedLibrary.mathImport(&prologue) }
+        var expressions = types.map(\.layout.computed)
+        for network in layout.networks { expressions += GesRulePlan.of(layout, network, types).map { [$0.rule] } }
+        if GesComputedEmitter.usesMath(expressions) { GesComputedLibrary.mathImport(&prologue) }
         prologue.blank()
         let header = GesSchemaPlanner.header(layout)
         let holder = schemaSet?.qualified ?? "__GesSchemas" + GesSchemaPlanner.suffix(header, options)
@@ -164,15 +166,28 @@ enum GesSwiftEmitter {
         for set in sets {
             document.units.append(GesCodeUnit(owner: set.name) { code in tagSetDeclaration(&code, set.name, set.tags, access) })
         }
+        var rules: [GesComputedRule] = []
         for network in layout.networks {
+            let networkRules = self.rules(layout, network, types)
+            rules.append(contentsOf: networkRules.map(\.rule))
+            let computed = context.computed
             document.units.append(
                 GesCodeUnit(owner: network.name) { code in
-                    try self.network(&code, network, access, schemaSet?.qualified) { root in
-                        // A packed root that the models declare has its wire members in an enum `<Name>Wire`.
-                        let type = types.first { $0.name == root }!
-                        let shared = type.layout.packedWidth > 0 && packed == nil
-                        return NetworkRoot(type: shared ? models + root : root, wire: shared ? root + "Wire" : nil, plan: type)
-                    }
+                    try self.network(
+                        &code,
+                        network,
+                        access,
+                        schemaSet?.qualified,
+                        { root in
+                            // A packed root that the models declare has its wire members in an enum `<Name>Wire`.
+                            let type = types.first { $0.name == root }!
+                            let shared = type.layout.packedWidth > 0 && packed == nil
+                            return NetworkRoot(type: shared ? models + root : root, wire: shared ? root + "Wire" : nil, plan: type)
+                        },
+                        networkRules,
+                        computed,
+                        models
+                    )
                 }
             )
         }
@@ -185,11 +200,12 @@ enum GesSwiftEmitter {
         } else if options.values && schemaSet == nil {
             document.units.append(GesCodeUnit(owner: "", write: { code in valuesHolder(&code, layout, holder, shared: shared) }, outside: true))
         }
-        if layout.types.contains(where: { !$0.computed.isEmpty }) {
+        // Visibility rules use the helper of computed fields as computed fields do.
+        if layout.types.contains(where: { !$0.computed.isEmpty }) || !rules.isEmpty {
             let computed = context.computed
-            let values = computed.needsValues(types.map { ($0.name, $0.layout.computed) })
-            let math = GesComputedEmitter.usesMath(types.map(\.layout.computed))
-            let spatial = GesComputedEmitter.usesSpatial(types.map(\.layout.computed))
+            let values = computed.needsValues(types.map { ($0.name, $0.layout.computed) }) || rules.contains { computed.isDynamic($0) }
+            let math = GesComputedEmitter.usesMath(expressions)
+            let spatial = GesComputedEmitter.usesSpatial(expressions)
             document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: true, values: values, math: math, spatial: spatial) })
         }
         return document
@@ -1084,7 +1100,16 @@ enum GesSwiftEmitter {
 
     // The constants of a network, its hash, the index of each route and the rate of each topic that has one, and a
     // function per route that encodes its root and sends or publishes it.
-    static func network(_ code: inout Code, _ network: GesLayoutNetwork, _ access: String, _ schemaSet: String?, _ roots: (String) -> NetworkRoot) throws(GesGeneratorError) {
+    static func network(
+        _ code: inout Code,
+        _ network: GesLayoutNetwork,
+        _ access: String,
+        _ schemaSet: String?,
+        _ roots: (String) -> NetworkRoot,
+        _ rules: [(plan: GesRulePlan, rule: GesComputedRule)],
+        _ computed: GesComputedEmitter,
+        _ handles: String
+    ) throws(GesGeneratorError) {
         code.line("/// The network `:\(network.name)`: its hash, the index of each route, the rate of each topic that has one and a typed function per route.")
         code.open("\(access)enum \(network.name) {")
         code.line("/// The network hash over the routes and their bound roots, which the handshake compares.")
@@ -1128,6 +1153,8 @@ enum GesSwiftEmitter {
             code.line("return connection.\(verb)(route: \(GesSchemaPlanner.camel(route.name)), payload: UnsafeRawBufferPointer(rebasing: buffer[..<count]))")
             code.close()
         }
+        if !network.parties.isEmpty { try partyStruct(&code, network, access, handles) }
+        ruleFunctions(&code, rules, computed, access, handles)
         for client in [true, false] {
             let end = try GesNetworkEndPlan.plan(network, client: client)
             typedEnd(&code, network, end, access, roots)
@@ -1254,6 +1281,7 @@ enum GesSwiftEmitter {
         code.line(isClient ? "/// Closes the connection with a detail." : "/// Closes every current connection with a detail; the end still accepts new clients.")
         code.line("/// - Parameter detail: The detail sent to the \(isClient ? "server" : "clients").")
         code.line("\(access)func close(_ detail: String) { end.close(detail) }")
+        if GesRulePlan.setsParty(network, client: isClient) { setParty(&code, client: isClient, access) }
         if end.hasTopics { tickMembers(&code, end, access, roots) }
         code.blank()
         code.line("/// Polls the end and hands every event to the closure. Never blocks.")

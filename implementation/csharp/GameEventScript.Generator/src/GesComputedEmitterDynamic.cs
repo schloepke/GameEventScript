@@ -162,6 +162,8 @@ internal sealed partial class GesComputedEmitter
                 };
             case GesComputedOp.Field or GesComputedOp.Item:
                 return Read(Root(node, root), Owner(node), node.Path, node.Type == GesComputedType.Percentage, IsSpatial(node.Type) ? node.Type : null);
+            case GesComputedOp.Party:
+                return Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", ReachOf(node, root).Text);
             case GesComputedOp.Vector or GesComputedOp.Point:
                 return Call(node.Op.ToString(), Expression(children[0], root), Expression(children[1], root), Expression(children[2], root));
             case GesComputedOp.Add or GesComputedOp.Subtract when IsSpatial(node.Type):
@@ -279,7 +281,8 @@ internal sealed partial class GesComputedEmitter
             case GesComputedOp.HasValue:
             {
                 var child = children[0];
-                if (IsIdentity(child.Type) && child.Op == GesComputedOp.Literal) return Call("Boolean", "true");
+                if (IsIdentity(child.Type) && child.Op is GesComputedOp.Literal or GesComputedOp.Self) return Call("Boolean", "true");
+                if (child.Op == GesComputedOp.Party) return Call("Boolean", ReachOf(child, root).Text + NotNull);
                 if (child.Type != GesComputedType.Record && !IsIdentity(child.Type)) return Call("Has", Expression(child, root));
                 return Call("Boolean", Present(Root(child, root), Owner(child), child.Path));
             }
@@ -312,7 +315,7 @@ internal sealed partial class GesComputedEmitter
         var body = new StringBuilder();
         if (_ts)
         {
-            body.Append($"private {name}(): GesPoly | undefined {{\n");
+            body.Append(HelperHead(name, "GesPoly | undefined") + "\n");
             body.Append("    const points: GesPoint[] = [];\n");
             body.Append($"    for (const item of {list}) {{\n");
             body.Append($"        const point = {value};\n");
@@ -324,7 +327,7 @@ internal sealed partial class GesComputedEmitter
         }
         else if (_swift)
         {
-            body.Append($"private func {name}() -> GesPoly? {{\n");
+            body.Append(HelperHead(name, "GesPoly?") + "\n");
             body.Append("    var points: [GesPoint] = []\n");
             body.Append($"    for item in {list} {{\n");
             body.Append($"        guard let point = {value} as GesPoint? else {{ return nil }}\n");
@@ -335,7 +338,7 @@ internal sealed partial class GesComputedEmitter
         }
         else
         {
-            body.Append($"private GesPoly? {name}()\n");
+            body.Append(HelperHead(name, "GesPoly?") + "\n");
             body.Append("{\n");
             body.Append("    var points = new List<GesPoint>();\n");
             body.Append($"    foreach (var item in {list})\n");
@@ -349,7 +352,7 @@ internal sealed partial class GesComputedEmitter
         }
 
         _sums.Add(body.ToString());
-        return $"{(_ts ? "this." : "")}{name}()";
+        return HelperCall(name);
     }
 
     // A sum adds the projected elements from left to right, starting with the first one, and is the integer 0 for none.
@@ -364,7 +367,7 @@ internal sealed partial class GesComputedEmitter
         var body = new StringBuilder();
         if (_ts)
         {
-            body.Append($"private {name}(): {ValueType} {{\n");
+            body.Append(HelperHead(name, ValueType) + "\n");
             body.Append($"    let sum = {_helper}.integer(0n);\n");
             body.Append("    let first = true;\n");
             body.Append($"    for (const item of {list}) {{\n");
@@ -377,7 +380,7 @@ internal sealed partial class GesComputedEmitter
         }
         else if (_swift)
         {
-            body.Append($"private func {name}() -> {_helper}.Value {{\n");
+            body.Append(HelperHead(name, _helper + ".Value") + "\n");
             body.Append($"    var sum = {_helper}.integer(0)\n");
             body.Append("    var first = true\n");
             body.Append($"    for item in {list} {{\n");
@@ -390,7 +393,7 @@ internal sealed partial class GesComputedEmitter
         }
         else
         {
-            body.Append($"private {_helper}.Value {name}()\n");
+            body.Append(HelperHead(name, _helper + ".Value") + "\n");
             body.Append("{\n");
             body.Append($"    var sum = {_helper}.Integer(0);\n");
             body.Append("    var first = true;\n");
@@ -406,7 +409,7 @@ internal sealed partial class GesComputedEmitter
         }
 
         _sums.Add(body.ToString());
-        return $"{(_ts ? "this." : "")}{name}()";
+        return HelperCall(name);
     }
 
     // The test that an optional value is present.

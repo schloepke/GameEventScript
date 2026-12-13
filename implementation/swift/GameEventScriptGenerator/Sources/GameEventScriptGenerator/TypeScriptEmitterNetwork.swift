@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Generator) import GameEventScriptRuntime
 
 // A network in TypeScript: its constants, the bound network, a typed send per client route and the typed client end, the
 // only end of the TypeScript port. The bound network comes from the network's generation layout, which the module holds as
@@ -50,6 +50,8 @@ extension GesTypeScriptEmitter {
         }
 
         for route in routes { members.append(("client\(route.verb == "publishes" ? "Publish" : "Send")\(route.root)", "the function of the route \(route.spelling)")) }
+        let rules = self.rules(network, types)
+        for (plan, rule) in rules { members.append((rule.function, "the visibility rule function of @\(plan.handle)")) }
         for reserved in Self.staticReserved { members.append((reserved, "a member that every TypeScript class has")) }
         try GesSchemaPlanner.unique(name, members)
 
@@ -60,6 +62,10 @@ extension GesTypeScriptEmitter {
         code.blank()
         try clientEnd(&code, network, end, clientName, eventName, root, isSet, constant)
         code.blank()
+        if !network.parties.isEmpty {
+            try partyInterface(&code, network)
+            code.blank()
+        }
         try declare(name, "the network :\(name)")
         code.line("/** The network `:\(name)`: its hash, the index of each route, the rate of each topic that has one, a typed send per client route and its client end. */")
         code.open("export class \(name) {")
@@ -100,6 +106,7 @@ extension GesTypeScriptEmitter {
             code.close()
         }
 
+        ruleFunctions(&code, rules)
         code.close()
         code.blank()
         code.line("/** The types of the network `:\(name)`. */")
@@ -108,6 +115,10 @@ extension GesTypeScriptEmitter {
         code.line("export type Client = \(clientName);")
         code.line("/** An event of the typed client end. */")
         code.line("export type ClientEvent = \(eventName);")
+        if !network.parties.isEmpty {
+            code.line("/** The party values the visibility rules read. */")
+            code.line("export type Party = \(name)_Party;")
+        }
         code.close()
     }
 
@@ -399,5 +410,65 @@ extension GesTypeScriptEmitter {
         }
 
         return String(text)
+    }
+}
+
+extension GesTypeScriptEmitter {
+    /// The rules of a network that the generation tests, each with what its expression reads.
+    func rules(_ network: GesLayoutNetwork, _ types: [GesPlanType]) -> [(plan: GesRulePlan, rule: GesComputedRule)] {
+        let parties = GesPartyPlan.of(network)
+        return GesRulePlan.of(layout, network, types).map { plan in
+            (plan, plan.computed(parties, plan.state.name, GesSchemaPlanner.camel, camel: true, typescript: true, network.name))
+        }
+    }
+
+    /// The interface of a network's party values: one optional member per value. A client sets no party values; it reads
+    /// them to predict what an owner shows.
+    func partyInterface(_ code: inout Code, _ network: GesLayoutNetwork) throws(GesGeneratorError) {
+        let name = network.name + "_Party"
+        try declare(name, "the party values of the network :\(network.name)")
+        code.line("/** The party values of `:\(network.name)`, which the visibility rules of its stores read: each value is absent until set. */")
+        code.open("export interface \(name) {")
+        for party in GesPartyPlan.of(network) {
+            let type: String
+            switch party.kind {
+            case .handle: type = GesModelPlanner.handleName(party.handle)
+            case .boolean: type = "boolean"
+            case .tag: type = party.tags.map(Self.quote).joined(separator: " | ")
+            default: type = party.big ? "bigint" : "number"
+            }
+            code.line("/** The party value `\(party.name)`, \(GesCSharpEmitter.partyDescription(party)). */")
+            code.line("readonly \(GesSchemaPlanner.camel(party.name))?: \(type);")
+        }
+        code.close()
+    }
+
+    /// The static function per rule that tests it as the owner does.
+    func ruleFunctions(_ code: inout Code, _ rules: [(plan: GesRulePlan, rule: GesComputedRule)]) {
+        for (plan, rule) in rules {
+            var helpers: [String] = []
+            let text = computed!.rule(rule, &helpers)
+            code.blank()
+            code.line("/**")
+            code.line(" * Tests the visibility rule of `@\(plan.handle)`, `\(GesComputedEmitter.replace(plan.rule.spelling, "*/", "*\\/"))`, as the owner does for")
+            code.line(" * the other side: true where the rule is true, false where it is false or gives nothing.")
+            // A network without party values has no party type, and its rules read none. A parameter the rule does not read
+            // starts with an underscore, which unused-parameter checks skip.
+            let party = !rule.parties.isEmpty
+            let handle = rule.reads(.`self`) ? "handle" : "_handle"
+            let values = rule.reads(.party) ? "party" : "_party"
+            code.line(" * @param state - The entry's full state.")
+            code.line(" * @param \(handle) - The entry's handle, `self`; its version does not count.")
+            if party { code.line(" * @param \(values) - The party values of the other side.") }
+            code.line(" * @returns Whether the other side sees the entry.")
+            code.line(" */")
+            code.open("static \(rule.function)(state: \(rule.stateType), \(handle): \(GesModelPlanner.handleName(plan.handle))\(party ? ", \(values): \(rule.holder)_Party" : "")): boolean {")
+            code.line("return \(text);")
+            code.close()
+            for helper in helpers {
+                code.blank()
+                for line in helper.split(separator: "\n", omittingEmptySubsequences: false) { code.line(String(line)) }
+            }
+        }
     }
 }

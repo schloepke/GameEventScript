@@ -183,7 +183,7 @@ internal sealed partial class GesComputedEmitter
                 facts.Unrepresentable = node.Literal.Kind == GesComputedKind.Integer && Math.Abs(value) > Limit;
                 return facts;
             }
-            case GesComputedOp.Field or GesComputedOp.Item:
+            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Self or GesComputedOp.Party:
                 return Read(node, analysis);
             case GesComputedOp.Negate:
             {
@@ -431,8 +431,11 @@ internal sealed partial class GesComputedEmitter
     {
         var owner = node.Op == GesComputedOp.Item ? analysis.Element : analysis.Owner;
         if (node.Type == GesComputedType.Record) return new Facts();
-        if (IsIdentity(node.Type)) return new Facts { MayBeNothing = node.MayBeAbsent };
-        var reach = _access.Reach("", owner, node.Path);
+
+        // A party value is absent until the embedding sets it.
+        var absent = node.MayBeAbsent || node.Op == GesComputedOp.Party;
+        if (IsIdentity(node.Type)) return new Facts { MayBeNothing = absent };
+        var reach = node.Op == GesComputedOp.Party ? ReachOf(node, "") : _access.Reach("", owner, node.Path);
         Facts facts;
         if (reach.ComputedName.Length > 0)
         {
@@ -442,7 +445,7 @@ internal sealed partial class GesComputedEmitter
         }
         else facts = node.Type == GesComputedType.Boolean ? new Facts() : Declared(reach, node.Type == GesComputedType.Percentage);
 
-        facts.MayBeNothing |= node.MayBeAbsent;
+        facts.MayBeNothing |= absent;
         return facts;
     }
 
@@ -602,7 +605,7 @@ internal sealed partial class GesComputedEmitter
                     var literal = Literal(node);
                     return new Text(literal, literal.StartsWith("-", System.StringComparison.Ordinal) ? 9 : 10);
                 }
-            case GesComputedOp.Field or GesComputedOp.Item:
+            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Self or GesComputedOp.Party:
                 return Field(node, want, root);
             case GesComputedOp.Negate:
             {
@@ -839,7 +842,7 @@ internal sealed partial class GesComputedEmitter
     // A read: a member converted to binary64, NaN where an optional field on the way is absent; Booleans stay Booleans.
     private Text Field(GesComputedNode node, Want want, string root)
     {
-        var reach = _access.Reach(Root(node, root), Owner(node), node.Path);
+        var reach = ReachOf(node, root);
         var conditions = new List<string>();
         foreach (var (step, condition) in reach.Conditions)
             if (step >= node.Present) conditions.Add(condition);
@@ -937,9 +940,9 @@ internal sealed partial class GesComputedEmitter
         Text Right() => Emit(children[1], Want.Plain, root);
 
         // An optional field that is only ever absent reads its fallback directly.
-        if (children[0].Op is GesComputedOp.Field or GesComputedOp.Item && children[0].Type != GesComputedType.Record)
+        if (children[0].Op is GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Party && children[0].Type != GesComputedType.Record)
         {
-            var reach = _access.Reach(Root(children[0], root), Owner(children[0]), children[0].Path);
+            var reach = ReachOf(children[0], root);
             if (reach.ComputedName.Length == 0 && reach.Conditions.Count + (reach.Nullable ? 1 : 0) > 0 && (reach.Conditions.Count == 0 || !reach.Nullable))
             {
                 var conditions = new List<string>();
@@ -966,9 +969,9 @@ internal sealed partial class GesComputedEmitter
         if (!facts.MayBeNothing) return new Text("true", 10);
 
         // A stored field is nothing only where it is absent, which its presence flags or its optional value tell.
-        if (child.Op is GesComputedOp.Field or GesComputedOp.Item)
+        if (child.Op is GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Party)
         {
-            var reach = _access.Reach(Root(child, root), Owner(child), child.Path);
+            var reach = ReachOf(child, root);
             if (reach.ComputedName.Length == 0)
             {
                 if (reach.Nullable) return new Text(reach.Text + NotNull, 5);
@@ -988,7 +991,7 @@ internal sealed partial class GesComputedEmitter
     // starts with the first element and has no negative zero.
     private Text StaticSum(GesComputedNode node, string root)
     {
-        var self = _swift ? "self" : "this";
+        var self = RecordRoot;
         var list = _access.Reach(self, _owner, node.Children[0].Path).Text;
         var name = $"__{_field}Sum{_sums.Count.ToString(CultureInfo.InvariantCulture)}";
         var previous = _element;
@@ -1005,7 +1008,7 @@ internal sealed partial class GesComputedEmitter
         var body = new StringBuilder();
         if (_ts)
         {
-            body.Append($"private {name}(): number {{\n");
+            body.Append(HelperHead(name, "number") + "\n");
             body.Append("    let sum = 0;\n");
             body.Append($"    for (const item of {list}) sum += {value};\n");
             body.Append("    return sum;\n");
@@ -1013,7 +1016,7 @@ internal sealed partial class GesComputedEmitter
         }
         else if (_swift)
         {
-            body.Append($"private func {name}() -> Double {{\n");
+            body.Append(HelperHead(name, "Double") + "\n");
             body.Append("    var sum = 0.0\n");
             body.Append($"    for item in {list} {{ sum += {value} }}\n");
             body.Append("    return sum\n");
@@ -1021,7 +1024,7 @@ internal sealed partial class GesComputedEmitter
         }
         else
         {
-            body.Append($"private double {name}()\n");
+            body.Append(HelperHead(name, "double") + "\n");
             body.Append("{\n");
             body.Append("    var sum = 0.0;\n");
             body.Append($"    foreach (var item in {list}) sum += {value};\n");
@@ -1030,6 +1033,6 @@ internal sealed partial class GesComputedEmitter
         }
 
         _sums.Add(body.ToString());
-        return new Text($"{(_ts ? "this." : "")}{name}()", 10);
+        return new Text(HelperCall(name), 10);
     }
 }

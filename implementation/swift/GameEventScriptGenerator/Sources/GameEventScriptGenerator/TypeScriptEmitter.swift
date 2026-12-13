@@ -79,7 +79,9 @@ extension GesTypeScriptEmitter {
 
     static func emit(_ layout: GesSchemaLayout, _ types: [GesPlanType], _ options: GesSchemaGenerateOptions, _ networkLayout: String? = nil) throws(GesGeneratorError) -> GesCodeDocument {
         let emitter = GesTypeScriptEmitter(layout)
-        let computed = layout.types.contains { !$0.computed.isEmpty }
+        // Visibility rules use the helper of computed fields as computed fields do.
+        let rules = GesRulePlan.all(layout, types)
+        let computed = layout.types.contains { !$0.computed.isEmpty } || !rules.isEmpty
         if computed { emitter.computed = GesSchemaPlanner.computedTypeScript(types, computedHelper, emitter.isBig) }
         var document = GesCodeDocument()
         document.header = GesSchemaPlanner.header(layout)
@@ -110,7 +112,11 @@ extension GesTypeScriptEmitter {
         var topLevel = GesSchemaPlanner.topLevel(types, sets, layout.networks)
         for handle in layout.handles { topLevel.insert(GesModelPlanner.handleName(handle.name)) }
         if computed {
-            let values = emitter.computed!.needsValues(types.filter { !$0.isItem }.map { ($0.name, $0.layout.computed) })
+            var values = emitter.computed!.needsValues(types.filter { !$0.isItem }.map { ($0.name, $0.layout.computed) })
+            for network in layout.networks {
+                for (_, rule) in emitter.rules(network, types) where emitter.computed!.isDynamic(rule) { values = true }
+            }
+            let expressions = types.map(\.layout.computed) + [rules.map(\.rule)]
             document.units.append(
                 GesCodeUnit(owner: "") { code in
                     try emitter.declare(computedHelper, "the helper of computed fields")
@@ -119,8 +125,8 @@ extension GesTypeScriptEmitter {
                         &code,
                         computedHelper,
                         values,
-                        GesComputedEmitter.usesMath(types.map(\.layout.computed)),
-                        GesComputedEmitter.usesSpatial(types.map(\.layout.computed))
+                        GesComputedEmitter.usesMath(expressions),
+                        GesComputedEmitter.usesSpatial(expressions)
                     )
                 }
             )

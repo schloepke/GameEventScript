@@ -40,6 +40,8 @@ struct GesLayoutNetwork {
     var subscriptions: [GesLayoutSubscription] = []
     // The party values in declared order, each with its type in the canonical form.
     var parties: [(name: String, type: String)] = []
+    // The party values in declared order as generated code holds them.
+    var partyPlans: [GesPartyPlan] = []
 }
 
 // One `subscribes` route: the subscribing side, `client` or `server`, and the handle type's name without `@`.
@@ -376,6 +378,8 @@ enum GesSchemaLayoutBuilder {
                 }
                 for owner in network.owners { reach(owner.handle, &reached, &handles) }
                 for type in network.subscriptions { reach(type, &reached, &handles) }
+                // A handle party value is held as its handle type's identity.
+                for party in network.partyDescriptions where party.kind == .handle { reach(try set.handleType(party.handle), &reached, &handles) }
                 continue
             }
             let schema = try set.schema(root)
@@ -463,7 +467,15 @@ enum GesSchemaLayoutBuilder {
                 subscriptions.append(GesLayoutSubscription(side: owner.side == .client ? "server" : "client", handle: type.name))
             }
         }
-        return GesLayoutNetwork(name: network.name, hash: try network.bind(parameters: parameters).hash, routes: routes, owners: owners, subscriptions: subscriptions, parties: network.partyTypes)
+        return GesLayoutNetwork(
+            name: network.name,
+            hash: try network.bind(parameters: parameters).hash,
+            routes: routes,
+            owners: owners,
+            subscriptions: subscriptions,
+            parties: network.partyTypes,
+            partyPlans: network.partyDescriptions.map(GesPartyPlan.init)
+        )
     }
 
     // Names order by their UTF-16 code units, as the C# port's ordinal comparison does.

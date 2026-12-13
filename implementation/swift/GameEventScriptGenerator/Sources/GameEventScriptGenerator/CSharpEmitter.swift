@@ -116,15 +116,28 @@ enum GesCSharpEmitter {
         for set in sets {
             document.units.append(GesCodeUnit(owner: set.name) { code in tagSetDeclaration(&code, set.name, set.tags, access) })
         }
+        var rules: [GesComputedRule] = []
         for network in layout.networks {
+            let networkRules = self.rules(layout, network, types, context.global)
+            rules.append(contentsOf: networkRules.map(\.rule))
+            let computed = context.computed
             document.units.append(
                 GesCodeUnit(owner: network.name) { code in
-                    try self.network(&code, network, access, schemaSet?.qualified) { root in
-                        // A packed root that the models declare is their struct; its wire members extend it.
-                        let type = types.first { $0.name == root }!
-                        let shared = type.layout.packedWidth > 0 && packed == nil
-                        return NetworkRoot(type: (shared ? models : context.global) + root, owner: context.global + root + (shared ? "Wire" : ""), plan: type)
-                    }
+                    try self.network(
+                        &code,
+                        network,
+                        access,
+                        schemaSet?.qualified,
+                        { root in
+                            // A packed root that the models declare is their struct; its wire members extend it.
+                            let type = types.first { $0.name == root }!
+                            let shared = type.layout.packedWidth > 0 && packed == nil
+                            return NetworkRoot(type: (shared ? models : context.global) + root, owner: context.global + root + (shared ? "Wire" : ""), plan: type)
+                        },
+                        networkRules,
+                        computed,
+                        handles
+                    )
                 }
             )
         }
@@ -136,11 +149,13 @@ enum GesCSharpEmitter {
         } else if options.values && schemaSet == nil {
             document.units.append(GesCodeUnit(owner: "") { code in valuesHolder(&code, layout, holder, shared: shared) })
         }
-        if layout.types.contains(where: { !$0.computed.isEmpty }) {
+        // Visibility rules use the helper of computed fields as computed fields do.
+        if layout.types.contains(where: { !$0.computed.isEmpty }) || !rules.isEmpty {
             let computed = context.computed
-            let values = computed.needsValues(types.map { ($0.name, $0.layout.computed) })
-            let math = GesComputedEmitter.usesMath(types.map(\.layout.computed))
-            let spatial = GesComputedEmitter.usesSpatial(types.map(\.layout.computed))
+            let values = computed.needsValues(types.map { ($0.name, $0.layout.computed) }) || rules.contains { computed.isDynamic($0) }
+            let expressions = types.map(\.layout.computed) + [rules.map(\.rule)]
+            let math = GesComputedEmitter.usesMath(expressions)
+            let spatial = GesComputedEmitter.usesSpatial(expressions)
             document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: false, values: values, math: math, spatial: spatial) })
         }
         return document
@@ -1152,7 +1167,16 @@ enum GesCSharpEmitter {
 
     // The constants of a network, its hash, the index of each route and the rate of each topic that has one, a function
     // per route that encodes its root and sends or publishes it, and the typed ends with their handler interfaces.
-    static func network(_ code: inout Code, _ network: GesLayoutNetwork, _ access: String, _ schemaSet: String?, _ roots: (String) -> NetworkRoot) throws(GesGeneratorError) {
+    static func network(
+        _ code: inout Code,
+        _ network: GesLayoutNetwork,
+        _ access: String,
+        _ schemaSet: String?,
+        _ roots: (String) -> NetworkRoot,
+        _ rules: [(plan: GesRulePlan, rule: GesComputedRule)],
+        _ computed: GesComputedEmitter,
+        _ handles: String
+    ) throws(GesGeneratorError) {
         let client = try GesNetworkEndPlan.plan(network, client: true)
         let server = try GesNetworkEndPlan.plan(network, client: false)
         code.line("/// <summary>The network <c>:\(network.name)</c>: its hash, the index of each route, the rate of each topic that has one, a typed function per route and the typed ends.</summary>")
@@ -1191,6 +1215,8 @@ enum GesCSharpEmitter {
             code.line("public static GesNetworkSendStatus \(GesSchemaPlanner.pascal(route.side))\(verb)\(route.root)(GesNetworkConnection connection, in \(roots(route.type).type) value, Span<byte> buffer)")
             code.line("    => connection.\(verb)(\(route.name), buffer.Slice(0, value.Write(buffer)));")
         }
+        if !network.parties.isEmpty { try partyStruct(&code, network, handles) }
+        ruleFunctions(&code, rules, computed, handles)
         for end in [client, server] {
             typedEnd(&code, network, end, roots)
             endHandler(&code, network, end, roots)
@@ -1320,6 +1346,7 @@ enum GesCSharpEmitter {
         code.line(isClient ? "/// <summary>Closes the connection with a detail.</summary>" : "/// <summary>Closes every current connection with a detail; the end still accepts new clients.</summary>")
         code.line("/// <param name=\"detail\">The detail sent to the \(isClient ? "server" : "clients").</param>")
         code.line("public void Close(string detail) => End.Close(detail);")
+        if GesRulePlan.setsParty(network, client: isClient) { setParty(&code, client: isClient) }
         if end.hasTopics { tickMembers(&code, end, roots) }
         code.blank()
         code.line("/// <summary>Polls the end and hands every event to the handler's typed methods. Never blocks.</summary>")

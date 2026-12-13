@@ -123,6 +123,9 @@ internal sealed class GesNetworkEndPlan
         // The members of the network type, in each language's spelling, must not repeat one another.
         names.Add((swift ? "hash" : "Hash", "the network hash constant"));
         names.Add((swift ? "bound" : "Bound", "the bound network property"));
+        if (network.Parties.Length > 0) names.Add(("Party", $"{GesSchemaPlanner.NestedTypeOrigin}of the party values"));
+        foreach (var owner in network.Owners)
+            if (owner.Visibility is not null) names.Add((GesRulePlan.Function(owner.Handle, swift), $"the visibility rule function of @{owner.Handle}"));
         foreach (var route in network.Routes)
         {
             var label = $"the route {route.Side} {route.Verb} {route.Written}";

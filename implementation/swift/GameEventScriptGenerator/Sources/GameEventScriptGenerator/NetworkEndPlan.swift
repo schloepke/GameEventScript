@@ -81,6 +81,10 @@ struct GesNetworkEndPlan {
         // The members of the network type, in each language's spelling, must not repeat one another.
         names.append((swift ? "hash" : "Hash", "the network hash constant"))
         names.append((swift ? "bound" : "Bound", "the bound network property"))
+        if !network.parties.isEmpty { names.append(("Party", "\(GesSchemaPlanner.nestedTypeOrigin)of the party values")) }
+        for owner in network.owners where owner.visibility != nil {
+            names.append((GesRulePlan.function(owner.handle, camel: swift), "the visibility rule function of @\(owner.handle)"))
+        }
         for route in network.routes {
             let label = "the route \(route.side) \(route.verb) \(route.written)"
             let constant = swift ? GesSchemaPlanner.camel(route.name) : route.name

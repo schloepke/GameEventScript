@@ -42,7 +42,10 @@ internal static partial class GesSwiftEmitter
         if (layout.Networks.Count > 0) prologue.Line("import GameEventScriptNetwork");
         var schemaSet = GesSchemaSetReference.From(options);
         foreach (var module in options.Imports) prologue.Line("import " + module);
-        if (GesComputedEmitter.UsesMath(types.ConvertAll(type => type.Layout.Computed))) GesComputedLibrary.MathImport(prologue);
+        var expressions = types.ConvertAll(type => type.Layout.Computed);
+        foreach (var network in layout.Networks)
+            foreach (var plan in GesRulePlan.Of(layout, network, types)) expressions.Add([plan.Rule]);
+        if (GesComputedEmitter.UsesMath(expressions)) GesComputedLibrary.MathImport(prologue);
         prologue.Blank();
         var header = GesSchemaPlanner.Header(layout);
         var holder = schemaSet?.Qualified ?? "__GesSchemas" + GesSchemaPlanner.Suffix(header, options);
@@ -110,12 +113,19 @@ internal static partial class GesSwiftEmitter
         }
         var sets = GesSchemaPlanner.TagSets(types, "");
         foreach (var (name, tags) in sets) document.Units.Add(new GesCodeUnit(name, code => TagSetDeclaration(code, name, tags, access)));
-        foreach (var network in layout.Networks) document.Units.Add(new GesCodeUnit(network.Name, code => Network(code, network, access, schemaSet?.Qualified, root =>
+        var rules = new List<GesComputedRule>();
+        foreach (var network in layout.Networks)
         {
-            // A packed root that the models declare has its wire members in an enum `<Name>Wire`.
-            var type = types.Find(candidate => candidate.Name == root)!;
-            return new NetworkRoot(type.Layout.PackedWidth > 0 && packed is null ? models + root : root, type.Layout.PackedWidth > 0 && packed is null ? root + "Wire" : null, type);
-        })));
+            var networkRules = Rules(layout, network, types);
+            foreach (var (_, rule) in networkRules) rules.Add(rule);
+            document.Units.Add(new GesCodeUnit(network.Name, code => Network(code, network, access, schemaSet?.Qualified, root =>
+            {
+                // A packed root that the models declare has its wire members in an enum `<Name>Wire`.
+                var type = types.Find(candidate => candidate.Name == root)!;
+                return new NetworkRoot(type.Layout.PackedWidth > 0 && packed is null ? models + root : root, type.Layout.PackedWidth > 0 && packed is null ? root + "Wire" : null, type);
+            }, networkRules, context.Computed, models)));
+        }
+
         context.TopLevel = GesSchemaPlanner.TopLevel(types, sets, layout.Networks);
         if (options.Models is null)
             foreach (var handle in layout.Handles) context.TopLevel.Add(GesModelPlanner.HandleName(handle.Name));
@@ -157,14 +167,15 @@ internal static partial class GesSwiftEmitter
         if (schemaSet?.Declared is { } setName)
             document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, layout.Parameters, layout.Networks.Count > 0)));
         else if (options.Values && schemaSet is null) document.Units.Add(new GesCodeUnit("", code => ValuesHolder(code, layout, holder, shared), outside: true));
-        if (layout.Types.Exists(type => type.Computed.Length > 0))
+        // Visibility rules use the helper of computed fields as computed fields do.
+        if (layout.Types.Exists(type => type.Computed.Length > 0) || rules.Count > 0)
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
                 context.Computed.HelperName,
                 swift: true,
-                context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))),
-                GesComputedEmitter.UsesMath(types.ConvertAll(type => type.Layout.Computed)),
-                GesComputedEmitter.UsesSpatial(types.ConvertAll(type => type.Layout.Computed)))));
+                context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))) || rules.Exists(context.Computed.IsDynamic),
+                GesComputedEmitter.UsesMath(expressions),
+                GesComputedEmitter.UsesSpatial(expressions))));
         return document;
     }
 
@@ -1172,7 +1183,8 @@ internal static partial class GesSwiftEmitter
         internal string Initial => Wire is null ? Type + "()" : Type + "(uncheckedRawValue: 0)";
     }
 
-    private static void Network(GesSchemaPlanner.Code code, GesLayoutNetwork network, string access, string? schemaSet, Func<string, NetworkRoot> roots)
+    private static void Network(GesSchemaPlanner.Code code, GesLayoutNetwork network, string access, string? schemaSet, Func<string, NetworkRoot> roots,
+        List<(GesRulePlan Plan, GesComputedRule Rule)> rules, GesComputedEmitter computed, string handles)
     {
         code.Line($"/// The network `:{network.Name}`: its hash, the index of each route, the rate of each topic that has one and a typed function per route.");
         code.Open($"{access}enum {network.Name} {{");
@@ -1222,6 +1234,9 @@ internal static partial class GesSwiftEmitter
             code.Line($"return connection.{verb}(route: {GesSchemaPlanner.Camel(route.Name)}, payload: UnsafeRawBufferPointer(rebasing: buffer[..<count]))");
             code.Close();
         }
+
+        if (network.Parties.Length > 0) PartyStruct(code, network, access, handles);
+        RuleFunctions(code, rules, computed, access, handles);
 
         foreach (var client in new[] { true, false })
         {
@@ -1359,6 +1374,7 @@ internal static partial class GesSwiftEmitter
         code.Line(isClient ? "/// Closes the connection with a detail." : "/// Closes every current connection with a detail; the end still accepts new clients.");
         code.Line($"/// - Parameter detail: The detail sent to the {(isClient ? "server" : "clients")}.");
         code.Line($"{access}func close(_ detail: String) {{ end.close(detail) }}");
+        if (GesRulePlan.SetsParty(network, isClient)) SetParty(code, isClient, access);
         if (end.HasTopics)
         {
             if (!isClient)

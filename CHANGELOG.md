@@ -26,9 +26,17 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   re-tests what the other side holds or has subscribed and pushes what became visible or hidden in one frame per
   store, before any message sent after the call. Clearing the values at logout is the embedding's duty. Resolvers read
   the values as `PartyValues` (Swift `partyValues`), and `GesSchemaValues.IsVisible` (Swift `isVisible`) tests a rule
-  for one entry. The rule test of a warmed owner allocates nothing. specs/Network.md#party-values,
-  specs/Network.md#visibility-rules.
-- Computed fields compare closed tags and handles with `=` and `<>`: `kind = #boss`, `kind = rank` across two tag sets
+  for one entry. The rule test of a warmed owner allocates nothing. Generated code holds the values in the network's
+  `Party` type (C# `readonly struct`, Swift `struct`, TypeScript interface `<Network>_Party`), typed ends of an owning
+  side set them with `SetParty(in Party)` or `SetParty(client, in Party)` (Swift `setParty(_:)`,
+  `setParty(_:client:)`), and each rule whose state the generation holds becomes a static `Is<Type>Visible(state,
+  handle, party)` (Swift and TypeScript `is<Type>Visible`) that answers as `IsVisible` does, in plain code where the
+  analysis of computed fields proves it exact; networks without party values or rules generate unchanged code. The
+  TypeScript layout reader reads `parties` and each owner's `visible`; the client sets no values and applies no rule.
+  The guide explains party values beside stores (docs/guide/Network.md). specs/Network.md#party-values,
+  specs/Network.md#visibility-rules, specs/Schemas.md#generated-party-values,
+  specs/Schemas.md#generated-visibility-rules.
+- Computed fields compare closed tags and handles with `=` and `<>`, which visibility rules build on: `kind = #boss`, `kind = rank` across two tag sets
   and `owner = viewer`, which compares the handles' identity and ignores the version, so a party view can write
   `(isPublic or owner = viewer) default false`. An absent operand gives nothing, which the three-valued `or` lets a true
   side decide, as in scripts. The runtimes of C#, Swift and TypeScript evaluate them, and both generators emit plain

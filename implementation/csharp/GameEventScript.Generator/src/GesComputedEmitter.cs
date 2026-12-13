@@ -161,9 +161,9 @@ internal sealed partial class GesComputedEmitter
         : field.IsSpatial ? "with NaN parts where the expression gives nothing" : "NaN where the expression gives nothing";
 
     // The source spelling of the expression, as the formatter prints it.
-    private static string Spelling(GesResolvedComputed field) => GesSchemaFormatter.Expression(field.Syntax.Computed!);
+    internal static string Spelling(GesResolvedComputed field) => GesSchemaFormatter.Expression(field.Syntax.Computed!);
 
-    private static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+    internal static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
     private void Summary(GesSchemaPlanner.Code code, GesResolvedComputed field)
     {
@@ -289,7 +289,7 @@ internal sealed partial class GesComputedEmitter
     private string IdentityOperand(GesComputedNode operand, string root, bool guarded, List<string> present)
     {
         if (operand.Op == GesComputedOp.Literal) return "";
-        var reach = _access.Reach(Root(operand, root), Owner(operand), operand.Path);
+        var reach = ReachOf(operand, root);
         foreach (var (step, condition) in reach.Conditions)
             if (!guarded || step >= operand.Present) present.Add(condition);
         if (!reach.Nullable) return reach.Text;

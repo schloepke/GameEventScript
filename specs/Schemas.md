@@ -3006,6 +3006,73 @@ try client.poll { event in
 }
 ```
 
+### Generated party values
+
+> **Since: Unreleased**
+
+A network root with [party values](Network.md#party-values) generates one type for them, nested in the network type:
+C# `readonly struct Party` and Swift `struct Party: Hashable, Sendable`, with one optional member per value in declared
+order (C# PascalCase, Swift camelCase), absent (`null`, `nil`) until set. A handle value holds the generated handle type
+of its handle type, whose version does not count; a Boolean is `bool`/`Bool`; a Tag value a nested enum
+`<Name>Tag` of its closed set in declared order, also for a named tag set; a whole number `long`/`Int64`, a fractional one
+and a Quantity `double`/`Double` in the declared unit, a Percentage its ratio. C# takes the values as optional constructor
+parameters, Swift as an initializer with `nil` defaults and mutable properties. `ToGesValue()` (Swift `toGesValue()`)
+returns the Map that [`SetParty`](Network.md#party-values) takes: each present value by its name, empty when none is,
+a Quantity with its unit. A name the type and its members would share fails with `generate.nameCollision`, as does
+`Party` beside another member of the network type.
+
+The typed end of a side that owns a store with a [visibility rule](#generated-visibility-rules) sets the other side's
+values with them: the client end `SetParty(in Party)` (Swift `setParty(_:) throws`), the server end
+`SetParty(int client, in Party)` (Swift `setParty(_:client:) throws`). They forward to the connection's or the server
+end's `SetParty` and fail as it does. Clearing the values at logout stays the embedding's duty: it sets `default` (Swift
+`Party()`).
+
+TypeScript generates the interface `<Network>_Party` (also `<Network>.Party`) with one optional `readonly` member per
+value: the handle class, `boolean`, the string literal union of a Tag's set, and `number` or, for an integer without a
+range or beyond ±(2^53−1), `bigint`. The TypeScript client sets no party values and applies no rule; it reads them to
+predict what an owner shows.
+
+```gess
+network :Account as {
+  party viewer: @Profile
+  server owns @Profile visible where card.isPublic or self = party.viewer
+}
+```
+
+```csharp
+public static class Account
+{
+    public readonly struct Party
+    {
+        public Party(ProfileHandle? viewer = null) { Viewer = viewer; }
+        public ProfileHandle? Viewer { get; }
+        public GesValue ToGesValue() { … }
+    }
+
+    public static bool IsProfileVisible(in Profile state, ProfileHandle handle, in Party party)
+        => state.Card.IsPublic || party.Viewer != null && handle == party.Viewer.Value;
+}
+```
+
+### Generated visibility rules
+
+> **Since: Unreleased**
+
+Per owned handle type with a [visibility rule](Network.md#visibility-rules) whose state record the generation holds (a
+root of the generation, or reached from one, and not packed), the network type gets a static function that tests the rule
+as the owner does: C# `static bool Is<Type>Visible(in State state, <Type>Handle handle, in Party party)`, Swift
+`static func is<Type>Visible(_ state: State, handle: <Type>Handle, party: Party) -> Bool` and TypeScript
+`static is<Type>Visible(state, handle, party): boolean`. A network without party values omits the `party` parameter.
+`state` is the entry's full state as a wire record, `handle` its handle, which `self` reads without its version, and
+`party` the values of the other side. The result is `GesSchemaValues.IsVisible` (Swift `isVisible`) for the same
+state, handle and values: true only where the rule is true, false where it is false or gives nothing. A party value
+that is absent gives nothing, which the three-valued `and` and `or` take as the virtual machine does, so `card.isPublic
+or self = party.viewer` shows a public profile without a viewer, while a private one stays hidden until the viewer is
+its owner. The function follows the [computed fields](#computed-fields) exactly: the same analysis chooses the plain
+binary64 or Boolean form where the bits provably match, else the dynamic form over `GesComputed`, and sums and polygons
+become private static helpers of the network type. An owned type whose state the generation does not hold gets no
+function; generate with the state schema as an additional root. Networks without rules generate unchanged code.
+
 ### Schema sets
 
 > **Since: 0.6.0**

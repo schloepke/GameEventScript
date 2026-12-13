@@ -132,6 +132,8 @@ extension GesComputedEmitter {
             }
         case .field, .item:
             return read(self.root(node, root), owner(node), node.path, percentage: node.type == .percentage, spatial: node.type.isSpatial ? node.type : nil)
+        case .party:
+            return call(node.type == .percentage ? "ReadPercentage" : "Read", reachOf(node, root).text)
         case .vector, .point:
             return call(Self.opName(node.op), expression(children[0], root), expression(children[1], root), expression(children[2], root))
         case .add where node.type.isSpatial, .subtract where node.type.isSpatial:
@@ -230,7 +232,8 @@ extension GesComputedEmitter {
             return "(\(value) switch { { Kind: not 0 } \(name) => \(name), _ => \(operand) })"
         case .hasValue:
             let child = children[0]
-            if Self.isIdentity(child.type) && child.op == .literal { return call("Boolean", "true") }
+            if Self.isIdentity(child.type) && (child.op == .literal || child.op == .`self`) { return call("Boolean", "true") }
+            if child.op == .party { return call("Boolean", reachOf(child, root).text + notNull) }
             if child.type != .record && !Self.isIdentity(child.type) { return call("Has", expression(child, root)) }
             return call("Boolean", present(self.root(child, root), owner(child), child.path))
         case .count:
@@ -255,7 +258,7 @@ extension GesComputedEmitter {
         element = previous
         var body = ""
         if ts {
-            body += "private \(name)(): GesPoly | undefined {\n"
+            body += helperHead(name, "GesPoly | undefined") + "\n"
             body += "    const points: GesPoint[] = [];\n"
             body += "    for (const item of \(list)) {\n"
             body += "        const point = \(value);\n"
@@ -265,7 +268,7 @@ extension GesComputedEmitter {
             body += "    return new GesPoly(points);\n"
             body += "}"
         } else if swift {
-            body += "private func \(name)() -> GesPoly? {\n"
+            body += helperHead(name, "GesPoly?") + "\n"
             body += "    var points: [GesPoint] = []\n"
             body += "    for item in \(list) {\n"
             body += "        guard let point = \(value) as GesPoint? else { return nil }\n"
@@ -274,7 +277,7 @@ extension GesComputedEmitter {
             body += "    return GesPoly(points)\n"
             body += "}"
         } else {
-            body += "private GesPoly? \(name)()\n"
+            body += helperHead(name, "GesPoly?") + "\n"
             body += "{\n"
             body += "    var points = new List<GesPoint>();\n"
             body += "    foreach (var item in \(list))\n"
@@ -287,7 +290,7 @@ extension GesComputedEmitter {
             body += "}"
         }
         sums.append(body)
-        return "\(ts ? "this." : "")\(name)()"
+        return helperCall(name)
     }
 
     /// A sum adds the projected elements from left to right, starting with the first one, and is the integer 0 for none.
@@ -300,7 +303,7 @@ extension GesComputedEmitter {
         element = previous
         var body = ""
         if ts {
-            body += "private \(name)(): \(valueType) {\n"
+            body += helperHead(name, valueType) + "\n"
             body += "    let sum = \(helper).integer(0n);\n"
             body += "    let first = true;\n"
             body += "    for (const item of \(list)) {\n"
@@ -311,7 +314,7 @@ extension GesComputedEmitter {
             body += "    return sum;\n"
             body += "}"
         } else if swift {
-            body += "private func \(name)() -> \(helper).Value {\n"
+            body += helperHead(name, helper + ".Value") + "\n"
             body += "    var sum = \(helper).integer(0)\n"
             body += "    var first = true\n"
             body += "    for item in \(list) {\n"
@@ -322,7 +325,7 @@ extension GesComputedEmitter {
             body += "    return sum\n"
             body += "}"
         } else {
-            body += "private \(helper).Value \(name)()\n"
+            body += helperHead(name, helper + ".Value") + "\n"
             body += "{\n"
             body += "    var sum = \(helper).Integer(0);\n"
             body += "    var first = true;\n"
@@ -337,6 +340,6 @@ extension GesComputedEmitter {
             body += "}"
         }
         sums.append(body)
-        return "\(ts ? "this." : "")\(name)()"
+        return helperCall(name)
     }
 }

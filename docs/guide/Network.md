@@ -775,6 +775,67 @@ for example because the connection closed, is settled by the client host's timeo
 requests](../../specs/Network.md#change-requests) and [Host runtime](../../specs/HostRuntime.md#change-requests) define
 the rules; [Keep and change state with stores](Stores.md) shows the script side.
 
+### Party values and visibility rules
+
+A filtered projection hides the same objects from every client. When what a client may see depends on *who* it is, the
+network declares *party values*, which the owner sets per connection after its own login, and a *visibility rule* on the
+`owns` route that reads them:
+
+```gess
+schema :ProfileCard as {
+  isPublic: :Boolean
+}
+schema :ProfileState as {
+  name: :Text max 32
+  card: :ProfileCard
+}
+handle @Profile of :ProfileState with id :Text max 32
+
+wire schema :Directory as {
+  profiles: :List(@Profile) max 16
+}
+
+network :Account as {
+  party viewer: @Profile
+  server publishes :Directory reliable
+  server owns @Profile visible where card.isPublic or self = party.viewer
+}
+```
+
+The rule reads the entry's full state, `self` (the entry's handle, without its version) and `party.viewer`. A client
+sees every public profile and its own private one; the server leaves the others out of its index and answers them
+`notVisible`, as for a filtered projection.
+
+**Hiding needs false or nothing.** The rule hides an entry only when it is false or gives nothing, and `or` and `and` are
+three-valued as in scripts: before the viewer is set, `party.viewer` is nothing, so `card.isPublic or self = party.viewer`
+is still true for a public profile, while a private one stays hidden. An absent party value inside a subexpression
+therefore does not hide what another part of the rule shows.
+
+**Set the values after login.** The generated typed end sets them with the generated `Account.Party`; values never
+travel, and setting them again re-tests what the client holds and pushes what became visible and `notVisible` markers
+for what no longer is:
+
+```csharp
+server.SetParty(client, new Account.Party(viewer: new ProfileHandle(login.Name)));
+```
+
+```swift
+try server.setParty(Account.Party(viewer: try ProfileHandle(id: login.name)), client: client)
+```
+
+GES authenticates no one: clearing the values at logout is the host's duty, with `SetParty(client, default)` (Swift
+`setParty(Account.Party(), client: client)`), or the client keeps seeing what the old values showed. The generated
+`Account.IsProfileVisible(state, handle, party)` (Swift `isProfileVisible`, TypeScript `Account.isProfileVisible`) tests the
+rule as the owner does, for example to check a rule in tests or to predict what a client sees; the generation holds
+it when the state schema is one of its roots, as in `ges schema generate account.gess --root Account --root ProfileState`.
+
+**What party values are for.** Party values describe rights and accounts: a profile, a role, a team, an admin flag. They
+change rarely, and each change re-tests the stores whose rules read it. What changes every tick, such as which units a
+player currently sees around its camera, belongs to the engine's interest management, not to party values. A rule that
+hides an entry answers `notVisible`, which tells the client that the entry exists; a rule hides contents, not existence.
+[Party values](../../specs/Network.md#party-values) and [visibility rules](../../specs/Network.md#visibility-rules) define
+the rules; [generated party values](../../specs/Schemas.md#generated-party-values) the generated members.
+
 ## Next steps
 
 - [GES network](../../specs/Network.md) defines the handshake, the limits, the wire format and

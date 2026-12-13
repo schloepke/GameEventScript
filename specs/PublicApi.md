@@ -963,6 +963,17 @@ schema sets or shared models; those fail with `generate.usage`.
 `generate.clientOwnedStore` for each network whose client owns stores when TypeScript is generated (see
 [TypeScript networks](Schemas.md#typescript)). Generation itself never warns, and C# and Swift give no warnings.
 
+> **Since: Unreleased** — party values and visibility rules
+
+The generated code of a network with [party values](Network.md#party-values) holds them in the nested type `Party`
+(C# `readonly struct`, Swift `struct`, TypeScript interface `<Network>_Party`) with `ToGesValue()` (Swift `toGesValue()`)
+for `SetParty`, and the typed end of a side that owns a store with a rule gets `SetParty(in Party)` or
+`SetParty(int client, in Party)` (Swift `setParty(_:)`, `setParty(_:client:)`). Each owned type with a
+[visibility rule](Network.md#visibility-rules) whose state record the generation holds gets the static
+`Is<Type>Visible(state, handle, party)` (Swift and TypeScript `is<Type>Visible`), which answers as
+`GesSchemaValues.IsVisible` does ([generated party values](Schemas.md#generated-party-values),
+[generated visibility rules](Schemas.md#generated-visibility-rules)). Networks without them generate unchanged code.
+
 > **Since: 0.5.0** — roles and models
 
 `WireRoots` and `ModelRoots` list the [roots of a group](Schemas.md#roles) in declaration order, empty when it has none.
@@ -2138,6 +2149,11 @@ rules, as C# `GesSchemaValues.Decode` does; `decodeState` leaves them out. `GesS
 them to a value of stored fields, and a `GesNetworkCache` entry and, with a layout, `GesStaticStore.read(json, layout)`
 hold them too, while content hashes cover only the stored fields. *Since: Unreleased — computed fields in the TypeScript
 client.* Box, Disc and Poly fields, stored or computed, decode with `GesApiError` and encode with `wire.typeMismatch`.
+`GesSchemaLayout.network(name)` also reads a network's [party values](Network.md#party-values) as `parties` (each
+`name` and canonical `type`, empty without any) and each owner's [visibility rule](Network.md#visibility-rules) as
+`visible`, its canonical prefix form, empty without one; the client sets no party values and applies no rule, which
+generated code tests with `<Network>.is<Type>Visible` ([generated visibility
+rules](Schemas.md#generated-visibility-rules)). *Since: Unreleased — party values in the layout reader.*
 
 API misuse throws `GesApiError`; invalid input data throws the error with the stable code of
 its format. Every operation is synchronous apart from the transport's own events, which the

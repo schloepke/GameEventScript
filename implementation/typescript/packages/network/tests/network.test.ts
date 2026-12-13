@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GesApiError, GesVirtualClock } from "../../runtime/src/index.js";
+import { GesApiError, GesSchemaLayout, GesVirtualClock } from "../../runtime/src/index.js";
 import * as DeflateModule from "../src/deflate.js";
 import * as Sha256Module from "../src/sha256.js";
 import * as WireModule from "../src/wire.js";
@@ -157,6 +157,18 @@ test("an invalid retry stays malformed", () => {
         connection.receive(packet, 0);
         assert.equal(events(connection).at(-1)!.code, GesNetworkCodes.malformed);
     }
+});
+
+test("the layout reader reads party values and visibility rules, which the client does not apply", () => {
+    const parsed = JSON.parse(layout) as { networks: { owners?: unknown[]; parties?: unknown[] }[] };
+    assert.deepEqual(new GesSchemaLayout(parsed).network("Files").parties, []);
+    parsed.networks[0]!.parties = [{ name: "viewer", type: "@Pack" }, { name: "admin", type: "Boolean" }];
+    const rule = { op: "or", type: "Boolean", unit: "none", children: [{ op: "party", type: "Boolean", unit: "none", path: ["admin"] }, { op: "literal", type: "Boolean", unit: "none", value: "false" }] };
+    parsed.networks[0]!.owners = [{ side: "server", handle: "Pack", visible: { canonical: "(or (party admin) false)", rule } }, { side: "client", handle: "Note" }];
+    const read = new GesSchemaLayout(parsed).network("Files");
+    assert.deepEqual(read.parties, [{ name: "viewer", type: "@Pack" }, { name: "admin", type: "Boolean" }]);
+    assert.equal(read.owners[0]!.visible, "(or (party admin) false)");
+    assert.equal(read.owners[1]!.visible, "");
 });
 
 test("an owner of a handle type the layout lacks is rejected", () => {

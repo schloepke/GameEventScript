@@ -58,6 +58,8 @@ final class GesComputedEmitter {
     let helper: String
     let access: any GesComputedAccess
     var sums: [String] = []
+    /// The rule being written, or nil while a record's computed fields are.
+    var rule: GesComputedRule?
     var owner = ""
     var field = ""
     var element = ""
@@ -324,7 +326,7 @@ final class GesComputedEmitter {
     /// The value of an operand of a tag or handle comparison; the conditions of its presence are added to `present`.
     private func identityOperand(_ operand: GesComputedNode, _ root: String, _ guarded: Bool, _ present: inout [String]) -> String {
         if operand.op == .literal { return "" }
-        let reach = access.reach(self.root(operand, root), owner(operand), operand.path)
+        let reach = reachOf(operand, root)
         for (step, condition) in reach.conditions where !guarded || step >= operand.present { present.append(condition) }
         if !reach.nullable { return reach.text }
         // An optional model member is unwrapped where `has value` has not proven the whole path present already.

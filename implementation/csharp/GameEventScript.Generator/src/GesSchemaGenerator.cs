@@ -192,7 +192,7 @@ public static class GesSchemaGenerator
                 if (layout.Roots.Contains(name)) wireNames.Add(name + "Wire");
             }
 
-            if (wireSpace.Count > 0 && layout.Types.Exists(type => type.Computed.Length > 0)) wireNames.Add(GesComputedEmitter.Helper(options.Namespace, ""));
+            if (wireSpace.Count > 0 && (layout.Types.Exists(type => type.Computed.Length > 0) || GesRulePlan.All(layout, types).Count > 0)) wireNames.Add(GesComputedEmitter.Helper(options.Namespace, ""));
             var modelNames = models is null ? new HashSet<string>(StringComparer.Ordinal) : GesModelPlanner.TopLevel(models, options.Language == GesSchemaLanguage.Swift);
             foreach (var name in packed) modelNames.Add(name);
             var common = 0;

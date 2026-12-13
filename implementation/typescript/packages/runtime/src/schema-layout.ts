@@ -168,6 +168,11 @@ export interface GesLayoutNetwork {
     readonly owners: readonly GesLayoutOwner[];
     /** The `subscribes` routes in ascending scalar order of the handle type's name. */
     readonly subscriptions: readonly GesLayoutSubscription[];
+    /**
+     * The party values in declared order, each with its name and its type in the canonical form (specs/Network.md#party-values);
+     * a client sets none and applies no visibility rule.
+     */
+    readonly parties: readonly { readonly name: string; readonly type: string }[];
 }
 
 /** An `owns` route of a layout's network. */
@@ -182,6 +187,8 @@ export interface GesLayoutOwner {
     readonly sendingState: boolean;
     /** Whether the owner takes change requests from the other side (`accepting changes from`). */
     readonly acceptingChanges: boolean;
+    /** The owner's visibility rule in the prefix form of the canonical form (specs/Network.md#visibility-rules); empty without one. */
+    readonly visible: string;
 }
 
 /** A `subscribes` route of a layout's network. */
@@ -288,11 +295,16 @@ export class GesSchemaLayout {
                     projection: owner["projection"] === undefined ? "" : text(owner["projection"], "projection"),
                     sendingState: owner["sendingState"] === true,
                     acceptingChanges: owner["acceptingChanges"] === true,
+                    visible: owner["visible"] === undefined ? "" : text(object(owner["visible"], "visible")["canonical"], "canonical"),
                 };
             }),
             subscriptions: (found["subscriptions"] === undefined ? [] : array(found["subscriptions"], "subscriptions")).map((raw) => {
                 const subscription = object(raw, "subscription");
                 return { side: choice(subscription["side"], ["client", "server"] as const), handle: text(subscription["handle"], "handle") };
+            }),
+            parties: (found["parties"] === undefined ? [] : array(found["parties"], "parties")).map((raw) => {
+                const party = object(raw, "party");
+                return { name: text(party["name"], "name"), type: text(party["type"], "type") };
             }),
         };
     }

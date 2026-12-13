@@ -62,6 +62,8 @@ internal sealed partial class GesTypeScriptEmitter
         }
 
         foreach (var route in routes) members.Add(($"client{(route.Verb == "publishes" ? "Publish" : "Send")}{route.Root}", $"the function of the route {route.Spelling}"));
+        var rules = Rules(network, types);
+        foreach (var (plan, rule) in rules) members.Add((rule.Function, $"the visibility rule function of @{plan.Handle}"));
         foreach (var reserved in StaticReserved) members.Add((reserved, "a member that every TypeScript class has"));
         GesSchemaPlanner.Unique(name, members);
 
@@ -72,6 +74,12 @@ internal sealed partial class GesTypeScriptEmitter
         code.Blank();
         ClientEnd(code, network, end, clientName, eventName, Root, IsSet, Constant);
         code.Blank();
+        if (network.Parties.Length > 0)
+        {
+            PartyInterface(code, network);
+            code.Blank();
+        }
+
         Declare(name, $"the network :{name}");
         code.Line($"/** The network `:{name}`: its hash, the index of each route, the rate of each topic that has one, a typed send per client route and its client end. */");
         code.Open($"export class {name} {{");
@@ -114,6 +122,7 @@ internal sealed partial class GesTypeScriptEmitter
             code.Close();
         }
 
+        RuleFunctions(code, rules);
         code.Close();
         code.Blank();
         code.Line($"/** The types of the network `:{name}`. */");
@@ -122,6 +131,12 @@ internal sealed partial class GesTypeScriptEmitter
         code.Line($"export type Client = {clientName};");
         code.Line("/** An event of the typed client end. */");
         code.Line($"export type ClientEvent = {eventName};");
+        if (network.Parties.Length > 0)
+        {
+            code.Line("/** The party values the visibility rules read. */");
+            code.Line($"export type Party = {name}_Party;");
+        }
+
         code.Close();
     }
 
@@ -404,5 +419,70 @@ internal sealed partial class GesTypeScriptEmitter
         }
 
         return text.ToString();
+    }
+    // The rules of a network that the generation tests, each with what its expression reads.
+    private List<(GesRulePlan Plan, GesComputedRule Rule)> Rules(GesLayoutNetwork network, List<GesPlanType> types)
+    {
+        var parties = GesPartyPlan.Of(network);
+        var rules = new List<(GesRulePlan, GesComputedRule)>();
+        foreach (var plan in GesRulePlan.Of(_layout, network, types))
+            rules.Add((plan, plan.Computed(parties, plan.State.Name, GesSchemaPlanner.Camel, camel: true, typescript: true, network.Name)));
+        return rules;
+    }
+
+    // The interface of a network's party values: one optional member per value. A client sets no party values; it reads
+    // them to predict what an owner shows.
+    private void PartyInterface(GesSchemaPlanner.Code code, GesLayoutNetwork network)
+    {
+        var name = network.Name + "_Party";
+        Declare(name, $"the party values of the network :{network.Name}");
+        code.Line($"/** The party values of `:{network.Name}`, which the visibility rules of its stores read: each value is absent until set. */");
+        code.Open($"export interface {name} {{");
+        foreach (var party in GesPartyPlan.Of(network))
+        {
+            var type = party.Kind switch
+            {
+                GesSchemaTypeKind.Handle => GesModelPlanner.HandleName(party.Handle),
+                GesSchemaTypeKind.Boolean => "boolean",
+                GesSchemaTypeKind.Tag => string.Join(" | ", Array.ConvertAll(party.Tags, Quote)),
+                _ => party.Big ? "bigint" : "number"
+            };
+            code.Line($"/** The party value `{party.Name}`, {GesCSharpEmitter.PartyDescription(party)}. */");
+            code.Line($"readonly {GesSchemaPlanner.Camel(party.Name)}?: {type};");
+        }
+
+        code.Close();
+    }
+
+    // The static function per rule that tests it as the owner does.
+    private void RuleFunctions(GesSchemaPlanner.Code code, List<(GesRulePlan Plan, GesComputedRule Rule)> rules)
+    {
+        foreach (var (plan, rule) in rules)
+        {
+            var helpers = new List<string>();
+            var text = _computed!.Rule(rule, helpers);
+            code.Blank();
+            code.Line("/**");
+            code.Line($" * Tests the visibility rule of `@{plan.Handle}`, `{GesComputedEmitter.Spelling(plan.Rule).Replace("*/", "*\\/")}`, as the owner does for");
+            code.Line(" * the other side: true where the rule is true, false where it is false or gives nothing.");
+            // A network without party values has no party type, and its rules read none. A parameter the rule does not read
+            // starts with an underscore, which unused-parameter checks skip.
+            var party = rule.Parties.Count > 0;
+            var handle = rule.Reads(GesComputedOp.Self) ? "handle" : "_handle";
+            var values = rule.Reads(GesComputedOp.Party) ? "party" : "_party";
+            code.Line(" * @param state - The entry's full state.");
+            code.Line($" * @param {handle} - The entry's handle, `self`; its version does not count.");
+            if (party) code.Line($" * @param {values} - The party values of the other side.");
+            code.Line(" * @returns Whether the other side sees the entry.");
+            code.Line(" */");
+            code.Open($"static {rule.Function}(state: {rule.StateType}, {handle}: {GesModelPlanner.HandleName(plan.Handle)}{(party ? $", {values}: {rule.Class}_Party" : "")}): boolean {{");
+            code.Line($"return {text};");
+            code.Close();
+            foreach (var helper in helpers)
+            {
+                code.Blank();
+                foreach (var line in helper.Split('\n')) code.Line(line);
+            }
+        }
     }
 }

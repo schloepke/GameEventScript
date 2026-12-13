@@ -467,6 +467,10 @@ internal static class GesSchemaLayoutBuilder
                 foreach (var owner in network.Owners) Reach(owner.Handle, reached, handles);
                 foreach (var type in network.Subscriptions) Reach(type, reached, handles);
 
+                // A handle party value is held as its handle type's identity.
+                foreach (var party in network.Parties)
+                    if (party.Type.Handle is { } handle) Reach(set.HandleType(handle.Name), reached, handles);
+
                 continue;
             }
 

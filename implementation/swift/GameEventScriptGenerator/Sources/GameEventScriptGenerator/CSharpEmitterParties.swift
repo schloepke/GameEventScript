@@ -152,12 +152,12 @@ extension GesCSharpEmitter {
         }
     }
 
-    /// The typed SetParty of an end whose side owns a store with a rule.
+    /// The typed SetParty of an end of a network with party values.
     static func setParty(_ code: inout Code, client: Bool) {
         code.blank()
         code.line("/// <summary>")
         code.line("/// Sets all party values of the \(client ? "server" : "client") at once, as <see cref=\"GesNetworkConnection.SetParty\"/>: a value that is absent becomes absent,")
-        code.line("/// and the visibility rules re-test what the other side holds. Clear them at logout with <c>default</c>.")
+        code.line("/// and the stores this side owns re-test what the other side holds. Clear them at logout with <c>default</c>.")
         code.line("/// </summary>")
         if !client { code.line("/// <param name=\"client\">The client.</param>") }
         code.line("/// <param name=\"party\">The party values.</param>")

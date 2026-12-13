@@ -47,6 +47,18 @@ public sealed class GesNetworkPartyTests
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
     }
 
+    // A resolver that runs an action inside its listing call and lists one profile.
+    private sealed class Listing(Action action) : IGesHandleResolver
+    {
+        public void Resolve(GesHandleResolveCall call) => call.SetState(State((string)call.Handle.Id.AsText(), true));
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root)
+        {
+            action();
+            return [GesHandle.Create("Profile", GesValue.GesText("ann"))];
+        }
+    }
+
     [TestMethod]
     public void PartyValuesAreCheckedKeptWithoutVersionAndForgottenOnClose()
     {
@@ -88,6 +100,30 @@ public sealed class GesNetworkPartyTests
             }
         }));
         pair.Client.Connection.Resolve([GesHandle.Create("Profile", GesValue.GesText("ann"))]);
+        for (var round = 0; round < 4; round++) pair.Advance(1000);
+        Assert.IsInstanceOfType<InvalidOperationException>(failure);
+        Assert.AreEqual(0, server.Party.AsMap()!.Length);
+    }
+
+    [TestMethod]
+    public void SetPartyFromInsideAListingIsAUsageError()
+    {
+        var network = Network();
+        using var pair = GesNetworkPair.Synchronous(network, "t"u8);
+        var server = pair.Server.Connection(0);
+        Exception? failure = null;
+        server.Own(Profile(network), new Listing(() =>
+        {
+            try
+            {
+                server.SetParty(Viewer("ann"));
+            }
+            catch (InvalidOperationException exception)
+            {
+                failure = exception;
+            }
+        }));
+        Assert.AreEqual(GesNetworkSendStatus.Queued, pair.Client.Connection.Fetch(Profile(network), ""));
         for (var round = 0; round < 4; round++) pair.Advance(1000);
         Assert.IsInstanceOfType<InvalidOperationException>(failure);
         Assert.AreEqual(0, server.Party.AsMap()!.Length);

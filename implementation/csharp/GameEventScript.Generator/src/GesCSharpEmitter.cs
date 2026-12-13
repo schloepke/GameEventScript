@@ -1414,7 +1414,7 @@ internal static partial class GesCSharpEmitter
         code.Line(isClient ? "/// <summary>Closes the connection with a detail.</summary>" : "/// <summary>Closes every current connection with a detail; the end still accepts new clients.</summary>");
         code.Line($"/// <param name=\"detail\">The detail sent to the {(isClient ? "server" : "clients")}.</param>");
         code.Line("public void Close(string detail) => End.Close(detail);");
-        if (GesRulePlan.SetsParty(network, isClient)) SetParty(code, isClient);
+        if (GesRulePlan.SetsParty(network)) SetParty(code, isClient);
         if (end.HasTopics)
         {
             if (!isClient)

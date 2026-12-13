@@ -120,11 +120,11 @@ extension GesSwiftEmitter {
         }
     }
 
-    /// The typed setParty of an end whose side owns a store with a rule.
+    /// The typed setParty of an end of a network with party values.
     static func setParty(_ code: inout Code, client: Bool, _ access: String) {
         code.blank()
         code.line("/// Sets all party values of the \(client ? "server" : "client") at once, as `GesNetworkConnection.setParty(_:)`: a value that is absent")
-        code.line("/// becomes absent, and the visibility rules re-test what the other side holds. Clear them at logout with `Party()`.")
+        code.line("/// becomes absent, and the stores this side owns re-test what the other side holds. Clear them at logout with `Party()`.")
         if client {
             code.line("/// - Parameter party: The party values.")
         } else {

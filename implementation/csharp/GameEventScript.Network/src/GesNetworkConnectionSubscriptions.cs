@@ -164,7 +164,7 @@ public sealed partial class GesNetworkConnection
         if (target.Kind == GesSubscriptionKind.Entry) identities.Add(target.Handle!);
         else
         {
-            if (GesHandleStates.Handles(binding, null) is not { } handles) return WriteSubscriptionAnswer(index, number, SubscriptionNotEnumerable);
+            if (ListHandles(binding) is not { } handles) return WriteSubscriptionAnswer(index, number, SubscriptionNotEnumerable);
             foreach (var handle in handles)
             {
                 if (handle is null || handle.TypeName != link.Type.Name) throw GesHandleStates.InvalidHandles(link.Type, "a handle of another type");

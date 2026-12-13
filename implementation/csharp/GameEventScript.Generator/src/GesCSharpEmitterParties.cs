@@ -179,13 +179,13 @@ internal static partial class GesCSharpEmitter
         }
     }
 
-    // The typed SetParty of an end whose side owns a store with a rule.
+    // The typed SetParty of an end of a network with party values.
     private static void SetParty(GesSchemaPlanner.Code code, bool client)
     {
         code.Blank();
         code.Line("/// <summary>");
         code.Line($"/// Sets all party values of the {(client ? "server" : "client")} at once, as <see cref=\"GesNetworkConnection.SetParty\"/>: a value that is absent becomes absent,");
-        code.Line("/// and the visibility rules re-test what the other side holds. Clear them at logout with <c>default</c>.");
+        code.Line("/// and the stores this side owns re-test what the other side holds. Clear them at logout with <c>default</c>.");
         code.Line("/// </summary>");
         if (!client) code.Line("/// <param name=\"client\">The client.</param>");
         code.Line("/// <param name=\"party\">The party values.</param>");

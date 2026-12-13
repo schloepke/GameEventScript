@@ -297,7 +297,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
     private sealed class Objects : IGesHandleResolver
     {
         private readonly List<GesHandle> _handles = [];
-        private readonly Dictionary<GesHandle, (GesValue State, long? Revision, bool Visible)> _objects = [];
+        private readonly Dictionary<GesHandle, (GesValue State, long? Revision, bool Visible, string? VisibleIf)> _objects = [];
         private readonly bool _enumerable;
         private readonly (List<string> Lines, string Side)? _log;
 
@@ -320,7 +320,8 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
             _objects[handle] = (
                 GesValue.ParseLiteral(raw.GetProperty("state").GetString()!),
                 raw.TryGetProperty("revision", out var revision) ? revision.GetInt64() : null,
-                !raw.TryGetProperty("visible", out var visible) || visible.GetBoolean());
+                !raw.TryGetProperty("visible", out var visible) || visible.GetBoolean(),
+                raw.TryGetProperty("visibleIf", out var visibleIf) ? visibleIf.GetString() : null);
             return created;
         }
 
@@ -329,11 +330,14 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
             if (_objects.Remove(handle)) _handles.Remove(handle);
         }
 
+        // Whether the call's party values hold the Boolean party value of the name as true.
+        private static bool Allows(GesHandleResolveCall call, string name) => call.PartyValues.AsMap()?.Get(name) is { } value && value.Equals(GesValue.GesBoolean(true));
+
         public void Resolve(GesHandleResolveCall call)
         {
             if (_partyLog is { } partyLog) partyLog.Lines.Add($"{partyLog.Side} partyValues {Key(call.Handle.Id)} {call.PartyValues.ToJson()}");
             if (!_objects.TryGetValue(call.Handle, out var entry)) call.SetMissing();
-            else if (!entry.Visible) call.SetNotVisible();
+            else if (!entry.Visible || entry.VisibleIf is { } party && !Allows(call, party)) call.SetNotVisible();
             else if (_log is { } log && entry.Revision is { } held && call.HeldVersion.ValueKind == GesBytecodeTypeKind.Integer && call.HeldVersion.AsInteger() == held)
             {
                 log.Lines.Add($"{log.Side} unchanged {Key(call.Handle.Id)}");

@@ -18,10 +18,12 @@ extension GesNetworkConnection {
     /// Sets all party values of the other side's party at once (specs/Network.md#party-values), which the visibility rules
     /// of the stores this side owns read (specs/Network.md#visibility-rules). A value the call does not name, or names with
     /// `nothing`, becomes absent; Nothing or an empty Map clears all. Values never travel. Setting the values the connection
-    /// holds already does nothing. Otherwise, while connected, the call re-tests at once every entry of a store whose rule
-    /// reads a changed value that the other side holds or that its subscriptions cover, and queues, per store, one pushed
-    /// frame with the entries that became visible and `notVisible` markers for the held entries that no longer are, so that a
-    /// message sent after the call arrives after them. Before the handshake the values are kept for it; once the connection
+    /// holds already does nothing. Otherwise, while connected, the call re-tests at once every entry of every store this side
+    /// owns, with a rule or not, because each resolve call passes the party values and a resolver may hide entries by them:
+    /// the entries the other side holds and those its subscriptions cover, resolved without the held versions. It queues, per
+    /// store with a change, one pushed frame with the entries that became visible or changed and `notVisible` markers for the
+    /// held entries that no longer are, so that a message sent after the call arrives after them; a store whose answers did
+    /// not change pushes nothing. Before the handshake the values are kept for it; once the connection
     /// closed the call has no effect, and a closed connection forgets its values.
     ///
     /// GES authenticates no party: the embedding sets the values after its own login and must clear them at logout itself,
@@ -32,23 +34,24 @@ extension GesNetworkConnection {
     /// - Throws: `GesApiError.invalidArgument` when the values are no Map or Record, name a value the network does not
     ///   declare, or hold a value that does not fit its declared type (a handle of its type, a Boolean, a tag of its closed
     ///   set, a number of its kind, unit and range); nothing changes. `GesApiError.invalidOperation` when the call comes from
-    ///   inside a resolver this connection runs.
+    ///   inside a resolver this connection runs, while it resolves or lists entries.
     public func setParty(_ values: GesValue) throws {
         if resolverDepth > 0 { throw GesApiError.invalidOperation("Party values cannot change while a resolver of the connection runs.") }
         let checked = try GesSchemaValues.checkedPartyValues(network.network, values)
         if state == .closed { return }
         let map = checked.asMap!
-        let previous = partyMap
-        if previous == map { return }
+        if partyMap == map { return }
         partyValues = checked
         partyMap = map
         if state != .connected { return }
+        // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
+        // entries by them on its own (specs/Network.md#party-values).
         var index = 0
         while index < storeLinks.count && state == .connected {
             let link = storeLinks[index]
             let store = index
             index += 1
-            guard link.owner, let binding = link.binding, link.store.hasVisibilityRule, Self.readsChanged(link.store.ruleParties, previous, map) else { continue }
+            guard link.owner, let binding = link.binding else { continue }
             _ = serving(link) { try retest(store, link, binding) }
         }
     }
@@ -67,7 +70,7 @@ extension GesNetworkConnection {
             }
             // A store or root target covers what the resolver lists; one that cannot list was refused at subscribe time.
             if !listing {
-                listed = try GesHandleStates.handles(binding, nil)
+                listed = try listHandles(binding)
                 listing = true
             }
             for handle in listed ?? [] {
@@ -94,10 +97,5 @@ extension GesNetworkConnection {
     func forgetParty() {
         partyValues = Self.noPartyValues
         partyMap = Self.noPartyValues.asMap!
-    }
-
-    // Whether a rule reads a party value that differs between the two sets.
-    private static func readsChanged(_ names: [String], _ previous: GesValueMap, _ current: GesValueMap) -> Bool {
-        names.contains { previous.get($0) != current.get($0) }
     }
 }

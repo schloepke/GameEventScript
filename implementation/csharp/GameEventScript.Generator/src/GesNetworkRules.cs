@@ -112,11 +112,7 @@ internal sealed class GesRulePlan
         return plans;
     }
 
-    // Whether the side of an end owns a store with a rule, so that its typed end sets the party values.
-    internal static bool SetsParty(GesLayoutNetwork network, bool client)
-    {
-        if (network.Parties.Length == 0) return false;
-        var side = client ? "client" : "server";
-        return network.Owners.Exists(owner => owner.Side == side && owner.Visibility is not null);
-    }
+    // Whether the typed ends of a network set the party values: every end of a network with party values does, since the
+    // rules and resolvers of any store its side owns read them.
+    internal static bool SetsParty(GesLayoutNetwork network) => network.Parties.Length > 0;
 }

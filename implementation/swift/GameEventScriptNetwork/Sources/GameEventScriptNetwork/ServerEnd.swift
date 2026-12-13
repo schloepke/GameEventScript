@@ -252,9 +252,9 @@ public final class GesNetworkServerEnd {
         _ = after(.queued)
     }
 
-    /// Sets all party values of a client, as `GesNetworkConnection.setParty(_:)`: the visibility rules of the stores the
-    /// server owns read them, and a change pushes what it shows or hides to that client before any message sent after the
-    /// call. GES authenticates no party: the embedding sets the values after its login and must clear them at logout itself,
+    /// Sets all party values of a client, as `GesNetworkConnection.setParty(_:)`: the visibility rules and resolvers of the
+    /// stores the server owns read them, and a change re-tests every owned store and pushes what it shows or hides to that
+    /// client before any message sent after the call. GES authenticates no party: the embedding sets the values after its login and must clear them at logout itself,
     /// for example with `setParty(.nothing, client:)` (specs/Network.md#party-values).
     /// - Parameters:
     ///   - values: A Map or Record keyed by party values of the network, or Nothing to clear all.

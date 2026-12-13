@@ -23,12 +23,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   a resolver's own `missing` and `notVisible` stand, and one that answers a projected store with the view instead of
   the full state fails with `network.storeFailed`. `SetParty(values)` on a connection (Swift `setParty(_:)`) and
   `SetParty(client, values)` on the server end set all values at once, checked against their declared types; a change
-  re-tests what the other side holds or has subscribed and pushes what became visible or hidden in one frame per
-  store, before any message sent after the call. Clearing the values at logout is the embedding's duty. Resolvers read
+  re-tests, in every owned store (with a rule or not, since resolvers read the values too), what the other side holds or
+  has subscribed and pushes what became visible or hidden in one frame per store with a change, before any message sent
+  after the call; a resolver that lists entries or answers them cannot change the values. Clearing the values at logout is the embedding's duty. Resolvers read
   the values as `PartyValues` (Swift `partyValues`), and `GesSchemaValues.IsVisible` (Swift `isVisible`) tests a rule
   for one entry. The rule test of a warmed owner allocates nothing. Generated code holds the values in the network's
-  `Party` type (C# `readonly struct`, Swift `struct`, TypeScript interface `<Network>_Party`), typed ends of an owning
-  side set them with `SetParty(in Party)` or `SetParty(client, in Party)` (Swift `setParty(_:)`,
+  `Party` type (C# `readonly struct`, Swift `struct`, TypeScript interface `<Network>_Party`), typed C# and Swift ends of
+  either side set them with `SetParty(in Party)` or `SetParty(client, in Party)` (Swift `setParty(_:)`,
   `setParty(_:client:)`), and each rule whose state the generation holds becomes a static `Is<Type>Visible(state,
   handle, party)` (Swift and TypeScript `is<Type>Visible`) that answers as `IsVisible` does, in plain code where the
   analysis of computed fields proves it exact; networks without party values or rules generate unchanged code. The

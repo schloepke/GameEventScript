@@ -1346,7 +1346,7 @@ enum GesCSharpEmitter {
         code.line(isClient ? "/// <summary>Closes the connection with a detail.</summary>" : "/// <summary>Closes every current connection with a detail; the end still accepts new clients.</summary>")
         code.line("/// <param name=\"detail\">The detail sent to the \(isClient ? "server" : "clients").</param>")
         code.line("public void Close(string detail) => End.Close(detail);")
-        if GesRulePlan.setsParty(network, client: isClient) { setParty(&code, client: isClient) }
+        if GesRulePlan.setsParty(network) { setParty(&code, client: isClient) }
         if end.hasTopics { tickMembers(&code, end, roots) }
         code.blank()
         code.line("/// <summary>Polls the end and hands every event to the handler's typed methods. Never blocks.</summary>")

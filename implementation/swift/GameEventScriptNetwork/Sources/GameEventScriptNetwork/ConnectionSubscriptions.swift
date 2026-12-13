@@ -136,7 +136,7 @@ extension GesNetworkConnection {
         if target.kind == .entry {
             identities.append(target.handle!)
         } else {
-            guard let handles = try GesHandleStates.handles(binding, nil) else { return writeSubscriptionAnswer(index, number, Self.subscriptionNotEnumerable) }
+            guard let handles = try listHandles(binding) else { return writeSubscriptionAnswer(index, number, Self.subscriptionNotEnumerable) }
             for handle in handles {
                 if handle.typeName != link.type.name { throw GesHandleStates.invalidHandles(link.type, "a handle of another type") }
                 let identity = handle.withView(.nothing, "")

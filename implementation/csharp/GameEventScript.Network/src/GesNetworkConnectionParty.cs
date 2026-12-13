@@ -40,10 +40,12 @@ public sealed partial class GesNetworkConnection
     /// Sets all party values of the other side's party at once (specs/Network.md#party-values), which the visibility rules
     /// of the stores this side owns read (specs/Network.md#visibility-rules). A value the call does not name, or names with
     /// <c>nothing</c>, becomes absent; Nothing or an empty Map clears all. Values never travel. Setting the values the
-    /// connection holds already does nothing. Otherwise, while connected, the call re-tests at once every entry of a store
-    /// whose rule reads a changed value that the other side holds or that its subscriptions cover, and queues, per store, one
-    /// pushed frame with the entries that became visible and <c>notVisible</c> markers for the held entries that no longer
-    /// are, so that a message sent after the call arrives after them. Before the handshake the values are kept for it;
+    /// connection holds already does nothing. Otherwise, while connected, the call re-tests at once every entry of every store
+    /// this side owns, with a rule or not, because each resolve call passes the party values and a resolver may hide entries
+    /// by them: the entries the other side holds and those its subscriptions cover, resolved without the held versions. It
+    /// queues, per store with a change, one pushed frame with the entries that became visible or changed and
+    /// <c>notVisible</c> markers for the held entries that no longer are, so that a message sent after the call arrives after
+    /// them; a store whose answers did not change pushes nothing. Before the handshake the values are kept for it;
     /// once the connection closed the call has no effect, and a closed connection forgets its values.
     /// <para>
     /// GES authenticates no party: the embedding sets the values after its own login and must clear them at logout itself,
@@ -57,24 +59,26 @@ public sealed partial class GesNetworkConnection
     /// <exception cref="ArgumentException">The values are no Map or Record, name a value the network does not declare, or
     /// hold a value that does not fit its declared type (a handle of its type, a Boolean, a tag of its closed set, a number
     /// of its kind, unit and range); nothing changes.</exception>
-    /// <exception cref="InvalidOperationException">The call comes from inside a resolver this connection runs.</exception>
+    /// <exception cref="InvalidOperationException">The call comes from inside a resolver this connection runs, while it
+    /// resolves or lists entries.</exception>
     public void SetParty(GesValue values)
     {
         if (_resolverDepth > 0) throw new InvalidOperationException("Party values cannot change while a resolver of the connection runs.");
         var party = GesSchemaValues.PartyValues(Network.Network.Parties, values, nameof(values));
         if (State == GesNetworkState.Closed) return;
         var map = party.AsMap()!;
-        var previous = _partyMap;
-        if (SameParty(previous, map)) return;
+        if (SameParty(_partyMap, map)) return;
         _partyValues = party;
         _partyMap = map;
         if (State != GesNetworkState.Connected) return;
+        // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
+        // entries by them on its own (specs/Network.md#party-values).
         for (var index = 0; index < _storeLinks.Length && State == GesNetworkState.Connected; index++)
         {
             var link = _storeLinks[index];
-            if (!link.Owner || link.Binding is not { } binding || link.Store.Visibility is not { } rule) continue;
-            if (!ReadsChanged(link.RuleParties ??= RuleParties(rule.Expression), previous, map)) continue;
-            Serving(link, () => Retest(index, link, binding));
+            if (!link.Owner || link.Binding is not { } binding) continue;
+            var store = index;
+            Serving(link, () => Retest(store, link, binding));
         }
     }
 
@@ -98,7 +102,7 @@ public sealed partial class GesNetworkConnection
             // A store or root target covers what the resolver lists; one that cannot list was refused at subscribe time.
             if (!listing)
             {
-                listed = GesHandleStates.Handles(binding, null);
+                listed = ListHandles(binding);
                 listing = true;
             }
 
@@ -142,33 +146,5 @@ public sealed partial class GesNetworkConnection
         for (var index = 0; index < left.Length; index++)
             if (!string.Equals(left.KeyAt(index), right.KeyAt(index), StringComparison.Ordinal) || !left.ValueAt(index).Equals(right.ValueAt(index))) return false;
         return true;
-    }
-
-    // Whether a rule reads a party value that differs between the two sets.
-    private static bool ReadsChanged(string[] names, GesValueMap previous, GesValueMap current)
-    {
-        foreach (var name in names)
-        {
-            var before = previous.Get(name);
-            var after = current.Get(name);
-            if (before is null != after is null || before is { } old && !old.Equals(after!.Value)) return true;
-        }
-
-        return false;
-    }
-
-    // The names of the party values a rule reads, each once.
-    private static string[] RuleParties(GesComputedNode node)
-    {
-        var names = new List<string>();
-        var pending = new Stack<GesComputedNode>();
-        pending.Push(node);
-        while (pending.TryPop(out var current))
-        {
-            if (current.Op == GesComputedOp.Party && !names.Contains(current.Path[0])) names.Add(current.Path[0]);
-            foreach (var child in current.Children) pending.Push(child);
-        }
-
-        return names.ToArray();
     }
 }

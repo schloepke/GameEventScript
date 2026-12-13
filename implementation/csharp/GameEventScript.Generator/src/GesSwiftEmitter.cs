@@ -1374,7 +1374,7 @@ internal static partial class GesSwiftEmitter
         code.Line(isClient ? "/// Closes the connection with a detail." : "/// Closes every current connection with a detail; the end still accepts new clients.");
         code.Line($"/// - Parameter detail: The detail sent to the {(isClient ? "server" : "clients")}.");
         code.Line($"{access}func close(_ detail: String) {{ end.close(detail) }}");
-        if (GesRulePlan.SetsParty(network, isClient)) SetParty(code, isClient, access);
+        if (GesRulePlan.SetsParty(network)) SetParty(code, isClient, access);
         if (end.HasTopics)
         {
             if (!isClient)

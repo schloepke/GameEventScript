@@ -153,25 +153,28 @@ as the viewer's position or what it currently sees: interest management of that 
 decides what it publishes ([extension points](Schemas.md#extension-points)), not to a rule that is tested per entry and party.
 
 `SetParty(values)` (Swift `setParty(_:)`) sets all party values of a connection at once, on the side that owns stores
-with rules; the server end sets those of one client with `SetParty(client, values)` (Swift `setParty(_:client:)`).
+with rules or with resolvers that read them; the server end sets those of one client with `SetParty(client, values)` (Swift `setParty(_:client:)`).
 `values` is a Map or Record keyed by party values of the network: a value it does not name, or names with `nothing`,
 becomes absent, so Nothing or an empty Map clears all. Each value must fit its declared type: a handle of its type (a
 version it carries is dropped, as an `@Name` field drops it), a Boolean, a tag of its closed set, or a number of its
 kind and unit that is whole for `integer` and lies in the range; anything else, a name the network does not declare or
 values that are no Map or Record is an argument error that changes nothing. A call from inside a resolver the
-connection runs is a usage error. `Party` (Swift `party`) returns the values set, as a Map in key order. Setting values
+connection runs, while it resolves or lists entries, is a usage error. `Party` (Swift `party`) returns the values set, as a Map in key order. Setting values
 equal to those the connection holds does nothing. Before the handshake the connection keeps the values for it; after
 it closed a call has no effect, and a closed connection forgets its values.
 
 GES authenticates no party. The embedding sets the values after its own login and must clear them at logout itself,
 for example with `SetParty(nothing)`: until then the other side keeps seeing what the old values showed.
 
-When the values change while connected, the owner re-tests at once, per store whose rule reads a changed value, every
-entry the other side holds and every entry its [subscriptions](#store-subscriptions) cover, and queues one pushed frame
-per store with the entries that became visible, in full, and `notVisible` markers for the held entries that no longer
-are, as a commit's push does. The frame is queued during the call, so a message sent after the call arrives after it.
-The resolver answers these reads without held versions, since what the other side holds was tested with the old values;
-a store whose rule reads no changed value pushes nothing.
+When the values change while connected, the owner re-tests at once, in every store it owns with a resolver, with a
+[visibility rule](#visibility-rules) or without, every entry the other side holds and every entry its
+[subscriptions](#store-subscriptions) cover: each resolve call passes the party values, so a resolver may hide entries by
+values no rule reads. It queues one pushed frame per store with the entries that became visible or changed, in full or
+as deltas, and `notVisible` markers for the held entries that no longer are, as a commit's push does. The frames are
+queued during the call, so a message sent after the call arrives after them. The resolver answers these reads without
+held versions, since what the other side holds was answered for the old values; a store whose answers did not change
+pushes nothing. Party values change rarely, so the owner does not narrow the re-test to the stores whose rules read a
+changed value.
 
 ### Visibility rules
 

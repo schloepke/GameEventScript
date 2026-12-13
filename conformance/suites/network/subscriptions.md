@@ -1287,9 +1287,9 @@ network:
 
 ---
 
-## Test: Equal party values and values no rule reads push nothing
+## Test: Equal party values and unchanged answers push nothing
 
-Setting the viewer the connection holds already does nothing, and a change of `level`, which no rule reads, re-tests nothing: no pushed frame arrives.
+Setting the viewer the connection holds already does nothing. A change of `level`, which no rule reads, re-tests every entry the client holds, because a resolver may read it; no answer changes, so no pushed frame arrives.
 
 ### Case description
 
@@ -1340,6 +1340,72 @@ network:
     - "client cache Profile 2"
     - "client entry ann - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"red\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"ann\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
     - "client entry bob - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"blue\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bob\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A party change re-tests a store without a rule whose resolver hides by party values
+
+The store of `@Secret` has no visibility rule, but its resolver answers `plan` `notVisible` unless the party value `admin` is `true`. Revoking `admin` pushes `plan` `notVisible`; granting it again pushes `plan` in full. `memo`, which the resolver always shows, travels in neither push.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-resolver-party-push
+networkApi:
+  sources: ["schema :Secret as { name: :Text max 16 }\nhandle @Secret of :Secret with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Vault as {\n  party admin: :Boolean\n  server sends :Note reliable\n  server owns @Secret\n}\n"]
+  network: "Vault"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Secret", "objects": [{"id": "memo", "state": ":Record(\"Secret\", [name: \"memo\"])"}, {"id": "plan", "state": ":Record(\"Secret\", [name: \"plan\"])", "visibleIf": "admin"}]}}
+    - {"setParty": {"side": "server", "values": "admin: true"}}
+    - {"storeSubscribe": {"side": "client", "type": "Secret"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"setParty": {"side": "server", "values": "admin: false"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Secret"}}
+    - {"setParty": {"side": "server", "values": "admin: true"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Secret"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server setParty"
+    - "client storeSubscribe true"
+    - "client store 0"
+    - "client cacheAdded memo"
+    - "client cacheAdded plan"
+    - "server setParty"
+    - "client store 0"
+    - "client storeChange removed plan"
+    - "client cacheRemoved plan notVisible"
+    - "client cache Secret 1"
+    - "client entry memo - {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"memo\"}}],\"name\":\"Secret\",\"type\":\"Record\"},\"version\":1}"
+    - "server setParty"
+    - "client store 0"
+    - "client storeChange created plan"
+    - "client cacheAdded plan"
+    - "client cache Secret 2"
+    - "client entry memo - {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"memo\"}}],\"name\":\"Secret\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry plan - {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"plan\"}}],\"name\":\"Secret\",\"type\":\"Record\"},\"version\":1}"
 ```
 
 ---

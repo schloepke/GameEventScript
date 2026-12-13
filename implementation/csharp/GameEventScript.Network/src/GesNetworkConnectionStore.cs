@@ -328,7 +328,7 @@ public sealed partial class GesNetworkConnection
         _storeIdentities.Clear();
         if (link.Binding is { } binding)
         {
-            foreach (var handle in GesHandleStates.Handles(binding, null) ?? [])
+            foreach (var handle in ListHandles(binding) ?? [])
             {
                 if (handle is null || handle.TypeName != link.Type.Name) throw GesHandleStates.InvalidHandles(link.Type, "a handle of another type");
                 var identity = handle.WithView(default, "");
@@ -470,6 +470,20 @@ public sealed partial class GesNetworkConnection
         _storeBody.Clear();
         _storeCount = 0;
         return EnqueueOwnerFrame(index);
+    }
+
+    // Asks the resolver for the handles it lists, null when it cannot list them; a party change from inside it is a usage error.
+    private IReadOnlyList<GesHandle>? ListHandles(GesHandleBinding binding)
+    {
+        _resolverDepth++;
+        try
+        {
+            return GesHandleStates.Handles(binding, null);
+        }
+        finally
+        {
+            _resolverDepth--;
+        }
     }
 
     // Asks the resolver for the states of the identities at once and checks each answer into _storeStates. Each call passes

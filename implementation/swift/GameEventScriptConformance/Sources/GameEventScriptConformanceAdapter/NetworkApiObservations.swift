@@ -427,7 +427,7 @@ enum NetworkApiObservations {
     // object's revision and logs "side unchanged id".
     private final class Objects: GesHandleResolver {
         private var order: [GesHandle] = []
-        private var objects: [GesHandle: (state: GesValue, revision: Int64?, visible: Bool)] = [:]
+        private var objects: [GesHandle: (state: GesValue, revision: Int64?, visible: Bool, visibleIf: String?)] = [:]
         private let enumerable: Bool
         private let log: (lines: Log, side: String)?
         // Traces the party values each resolve call passes: "side partyValues id json".
@@ -446,7 +446,8 @@ enum NetworkApiObservations {
             let created = objects[handle] == nil
             if created { order.append(handle) }
             let visible = try item["visible"].map(NetworkApiObservations.boolean) ?? true
-            objects[handle] = (try GesValue(literal: item.text("state")), try item["revision"].map(NetworkApiObservations.integer), visible)
+            let visibleIf = item["visibleIf"]?.stringValue
+            objects[handle] = (try GesValue(literal: item.text("state")), try item["revision"].map(NetworkApiObservations.integer), visible, visibleIf)
             return created
         }
 
@@ -457,7 +458,8 @@ enum NetworkApiObservations {
         func resolve(_ call: GesHandleResolveCall) throws {
             if let partyLog { partyLog.lines.lines.append("\(partyLog.side) partyValues \(NetworkApiObservations.key(call.handle.id)) \(try call.partyValues.json())") }
             guard let entry = objects[call.handle] else { return try call.setMissing() }
-            if !entry.visible { return try call.setNotVisible() }
+            // An object visible only to a party whose Boolean party value of the name is true.
+            if !entry.visible || entry.visibleIf.map({ call.partyValues.asMap?.get($0) != .boolean(true) }) == true { return try call.setNotVisible() }
             if let log, let revision = entry.revision, call.heldVersion.integerValue == revision {
                 log.lines.lines.append("\(log.side) unchanged \(NetworkApiObservations.key(call.handle.id))")
                 return try call.setUnchanged()

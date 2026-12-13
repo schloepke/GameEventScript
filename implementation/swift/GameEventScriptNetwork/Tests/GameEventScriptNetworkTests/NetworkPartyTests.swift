@@ -52,6 +52,22 @@ final class NetworkPartyTests: XCTestCase {
         func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
     }
 
+    // A resolver that runs an action inside its listing call and lists one profile.
+    private final class Listing: GesHandleResolver {
+        let action: () -> Void
+
+        init(_ action: @escaping () -> Void) { self.action = action }
+
+        func resolve(_ call: GesHandleResolveCall) throws {
+            try call.setState(NetworkPartyTests.state(call.handle.id.textValue!, true))
+        }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? {
+            action()
+            return [NetworkPartyTests.profile("ann")]
+        }
+    }
+
     func testPartyValuesAreCheckedKeptWithoutVersionAndForgottenOnClose() throws {
         let connection = try GesNetworkConnection.makeServer(network: network(), now: 0, options: .plain)
         XCTAssertEqual(connection.party.asMap?.length, 0)
@@ -88,6 +104,28 @@ final class NetworkPartyTests: XCTestCase {
             }
         )
         _ = try pair.client.connection.resolve([Self.profile("ann")])
+        for _ in 0..<4 { try pair.advance(by: 1000) }
+        guard case .invalidOperation = failure as? GesApiError else { return XCTFail("Expected invalidOperation, got \(String(describing: failure)).") }
+        XCTAssertEqual(server.party.asMap?.length, 0)
+    }
+
+    func testSetPartyFromInsideAListingIsAUsageError() throws {
+        let network = try network()
+        let pair = try GesNetworkPair.synchronous(network: network, token: Array("t".utf8))
+        defer { pair.release() }
+        let server = try pair.server.connection(client: 0)
+        var failure: (any Error)?
+        try server.own(
+            network.stores[0].type,
+            resolver: Listing {
+                do {
+                    try server.setParty(Self.viewer("ann"))
+                } catch {
+                    failure = error
+                }
+            }
+        )
+        XCTAssertEqual(try pair.client.connection.fetch(network.stores[0].type, module: ""), .queued)
         for _ in 0..<4 { try pair.advance(by: 1000) }
         guard case .invalidOperation = failure as? GesApiError else { return XCTFail("Expected invalidOperation, got \(String(describing: failure)).") }
         XCTAssertEqual(server.party.asMap?.length, 0)

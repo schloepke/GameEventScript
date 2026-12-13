@@ -123,6 +123,24 @@ public sealed class GesSchemaSetGenerateTests
     }
 
     [TestMethod]
+    public void EveryEndOfANetworkWithPartyValuesSetsThem()
+    {
+        // No store has a rule, but resolvers read the party values too, so both typed ends set them; a client that sends
+        // nothing still generates.
+        var set = GesSchemaSet.Parse("schema :Secret as { name: :Text max 16 }\nhandle @Secret of :Secret with id :Text max 32\nwire schema :Note as { value: :Boolean }\n"
+            + "network :Vault as {\n  party admin: :Boolean\n  server publishes :Note reliable\n  server owns @Secret\n}\n");
+        var csharp = GesSchemaGenerator.Generate(set, ["Vault"], new GesSchemaParameters(), new() { Language = GesSchemaLanguage.CSharp });
+        StringAssert.Contains(csharp, "public void SetParty(in Party party) => End.Connection.SetParty(party.ToGesValue());");
+        StringAssert.Contains(csharp, "public void SetParty(int client, in Party party) => End.SetParty(client, party.ToGesValue());");
+        var swift = GesSchemaGenerator.Generate(set, ["Vault"], new GesSchemaParameters(), new() { Language = GesSchemaLanguage.Swift });
+        StringAssert.Contains(swift, "func setParty(_ party: Party) throws { try end.connection.setParty(party.toGesValue()) }");
+        StringAssert.Contains(swift, "func setParty(_ party: Party, client: Int) throws { try end.setParty(party.toGesValue(), client: client) }");
+        var typescript = GesSchemaGenerator.Generate(set, ["Vault"], new GesSchemaParameters(), new() { Language = GesSchemaLanguage.TypeScript });
+        Assert.IsFalse(typescript.Contains("setParty", StringComparison.Ordinal), "The TypeScript client sets no party values.");
+        Assert.IsFalse(typescript.Contains("__buffer", StringComparison.Ordinal), "A client that sends nothing has no buffer.");
+    }
+
+    [TestMethod]
     public void AMessageSuffixNamesModelMessages()
     {
         // A component and the command of its system share a name in one model group.

@@ -269,9 +269,9 @@ public sealed class GesNetworkServerEnd : IDisposable
     public void Unsubscribe(int client, int route) => Find(client).Link.Connection.Unsubscribe(route);
 
     /// <summary>
-    /// Sets all party values of a client, as <see cref="GesNetworkConnection.SetParty"/>: the visibility rules of the stores
-    /// the server owns read them, and a change pushes what it shows or hides to that client before any message sent after
-    /// the call. GES authenticates no party: the embedding sets the values after its login and must clear them at logout
+    /// Sets all party values of a client, as <see cref="GesNetworkConnection.SetParty"/>: the visibility rules and resolvers
+    /// of the stores the server owns read them, and a change re-tests every owned store and pushes what it shows or hides to
+    /// that client before any message sent after the call. GES authenticates no party: the embedding sets the values after its login and must clear them at logout
     /// itself, for example with <c>SetParty(client, default)</c> (specs/Network.md#party-values).
     /// </summary>
     /// <param name="client">The end-local client id.</param>

@@ -967,7 +967,7 @@ schema sets or shared models; those fail with `generate.usage`.
 
 The generated code of a network with [party values](Network.md#party-values) holds them in the nested type `Party`
 (C# `readonly struct`, Swift `struct`, TypeScript interface `<Network>_Party`) with `ToGesValue()` (Swift `toGesValue()`)
-for `SetParty`, and the typed end of a side that owns a store with a rule gets `SetParty(in Party)` or
+for `SetParty`, and every typed C# and Swift end of such a network gets `SetParty(in Party)` or
 `SetParty(int client, in Party)` (Swift `setParty(_:)`, `setParty(_:client:)`). Each owned type with a
 [visibility rule](Network.md#visibility-rules) whose state record the generation holds gets the static
 `Is<Type>Visible(state, handle, party)` (Swift and TypeScript `is<Type>Visible`), which answers as

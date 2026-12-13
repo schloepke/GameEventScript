@@ -102,6 +102,23 @@ final class GenerateTests: XCTestCase {
         XCTAssertTrue(try generate(network("Void", "Game"), "Game", .csharp).contains("Void"))
     }
 
+    func testEveryEndOfANetworkWithPartyValuesSetsThem() throws {
+        // No store has a rule, but resolvers read the party values too, so both typed ends set them; a client that sends
+        // nothing still generates.
+        let source =
+            "schema :Secret as { name: :Text max 16 }\nhandle @Secret of :Secret with id :Text max 32\nwire schema :Note as { value: :Boolean }\n"
+            + "network :Vault as {\n  party admin: :Boolean\n  server publishes :Note reliable\n  server owns @Secret\n}\n"
+        let csharp = try generate(source, "Vault", .csharp)
+        XCTAssertTrue(csharp.contains("public void SetParty(in Party party) => End.Connection.SetParty(party.ToGesValue());"))
+        XCTAssertTrue(csharp.contains("public void SetParty(int client, in Party party) => End.SetParty(client, party.ToGesValue());"))
+        let swift = try generate(source, "Vault", .swift)
+        XCTAssertTrue(swift.contains("func setParty(_ party: Party) throws { try end.connection.setParty(party.toGesValue()) }"))
+        XCTAssertTrue(swift.contains("func setParty(_ party: Party, client: Int) throws { try end.setParty(party.toGesValue(), client: client) }"))
+        let typescript = try generate(source, "Vault", .typescript)
+        XCTAssertFalse(typescript.contains("setParty"), "The TypeScript client sets no party values.")
+        XCTAssertFalse(typescript.contains("__buffer"), "A client that sends nothing has no buffer.")
+    }
+
     func testRouteDocumentationSpellsTheDeclaredRoute() throws {
         // A message set goes by its bare name, a schema with `:`, and a rate in the largest of s and ms that writes it exactly.
         let source =

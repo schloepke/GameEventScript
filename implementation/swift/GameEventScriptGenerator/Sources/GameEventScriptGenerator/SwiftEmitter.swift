@@ -1281,7 +1281,7 @@ enum GesSwiftEmitter {
         code.line(isClient ? "/// Closes the connection with a detail." : "/// Closes every current connection with a detail; the end still accepts new clients.")
         code.line("/// - Parameter detail: The detail sent to the \(isClient ? "server" : "clients").")
         code.line("\(access)func close(_ detail: String) { end.close(detail) }")
-        if GesRulePlan.setsParty(network, client: isClient) { setParty(&code, client: isClient, access) }
+        if GesRulePlan.setsParty(network) { setParty(&code, client: isClient, access) }
         if end.hasTopics { tickMembers(&code, end, access, roots) }
         code.blank()
         code.line("/// Polls the end and hands every event to the closure. Never blocks.")

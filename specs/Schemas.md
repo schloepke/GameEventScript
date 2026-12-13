@@ -3021,8 +3021,8 @@ returns the Map that [`SetParty`](Network.md#party-values) takes: each present v
 a Quantity with its unit. A name the type and its members would share fails with `generate.nameCollision`, as does
 `Party` beside another member of the network type.
 
-The typed end of a side that owns a store with a [visibility rule](#generated-visibility-rules) sets the other side's
-values with them: the client end `SetParty(in Party)` (Swift `setParty(_:) throws`), the server end
+Every typed C# and Swift end of a network with party values sets the other side's values with them, since the
+[visibility rules](#generated-visibility-rules) and the resolvers of any store the side owns read them: the client end `SetParty(in Party)` (Swift `setParty(_:) throws`), the server end
 `SetParty(int client, in Party)` (Swift `setParty(_:client:) throws`). They forward to the connection's or the server
 end's `SetParty` and fail as it does. Clearing the values at logout stays the embedding's duty: it sets `default` (Swift
 `Party()`).

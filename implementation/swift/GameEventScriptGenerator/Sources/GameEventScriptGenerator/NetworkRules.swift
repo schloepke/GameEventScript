@@ -93,10 +93,7 @@ struct GesRulePlan {
     /// The rules of every network of the layout.
     static func all(_ layout: GesSchemaLayout, _ types: [GesPlanType]) -> [GesRulePlan] { layout.networks.flatMap { of(layout, $0, types) } }
 
-    /// Whether the side of an end owns a store with a rule, so that its typed end sets the party values.
-    static func setsParty(_ network: GesLayoutNetwork, client: Bool) -> Bool {
-        if network.parties.isEmpty { return false }
-        let side = client ? "client" : "server"
-        return network.owners.contains { $0.side == side && $0.visibility != nil }
-    }
+    /// Whether the typed ends of a network set the party values: every end of a network with party values does, since the
+    /// rules and resolvers of any store its side owns read them.
+    static func setsParty(_ network: GesLayoutNetwork) -> Bool { !network.parties.isEmpty }
 }

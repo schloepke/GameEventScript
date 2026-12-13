@@ -167,7 +167,8 @@ internal sealed partial class GesTypeScriptEmitter
         code.Open($"export class {clientName} {{");
         code.Line("/** The wrapped end. */");
         code.Line("readonly end: GesNetworkClientEnd;");
-        code.Line("private readonly __buffer: Uint8Array;");
+        // The buffer the records are encoded into; a client that sends nothing has none, which noUnusedLocals would reject.
+        if (end.Outgoing.Count > 0) code.Line("private readonly __buffer: Uint8Array;");
         foreach (var route in end.Outgoing)
             if (isSet(route)) code.Line($"private readonly {Scratch(route)} = new {root(route).Name}();");
         code.Blank();
@@ -186,7 +187,7 @@ internal sealed partial class GesTypeScriptEmitter
             if (!sizes.Contains(size)) sizes.Add(size);
         }
 
-        code.Line($"this.__buffer = new Uint8Array({sizes.Count switch { 0 => "0", 1 => sizes[0], _ => $"Math.max({string.Join(", ", sizes)})" }});");
+        if (sizes.Count > 0) code.Line($"this.__buffer = new Uint8Array({(sizes.Count == 1 ? sizes[0] : $"Math.max({string.Join(", ", sizes)})")});");
         code.Close();
         code.Blank();
         code.Line("/**");

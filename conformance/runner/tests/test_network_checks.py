@@ -125,14 +125,16 @@ class NetworkInputTests(unittest.TestCase):
     def test_store_steps_reach_the_adapter(self):
         request = prepare(self.case('handshake-loopback', options={'maxStoreBytes': 64}, steps=[
             {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 'a.b', 'state': ':Unit(hp: 1)', 'revision': 3},
-                                                                    {'id': 4, 'part': 'x', 'state': 'nothing', 'visible': False}]}},
+                                                                    {'id': 4, 'part': 'x', 'state': 'nothing', 'visible': False},
+                                                                    {'id': 5, 'state': 'nothing', 'visibleIf': 'admin'}]}},
             {'fetch': {'side': 'client', 'type': 'Unit'}},
             {'resolve': {'side': 'client', 'handles': [{'type': 'Unit', 'id': 'a.b'}, {'type': 'Unit', 'id': -1, 'part': 2}]}},
             {'read': {'side': 'client', 'type': 'Unit'}}]))
         self.assertEqual(64, request['options']['maxStoreBytes'])
         steps = request['steps']
         self.assertEqual('own', steps[0]['action'])
-        self.assertEqual(2, len(steps[0]['objects']))
+        self.assertEqual(3, len(steps[0]['objects']))
+        self.assertEqual('admin', steps[0]['objects'][2]['visibleIf'])
         self.assertEqual({'action': 'fetch', 'side': 'client', 'type': 'Unit', 'module': ''}, steps[1])
         self.assertEqual({'action': 'resolve', 'side': 'client', 'handles': [{'type': 'Unit', 'id': 'a.b'}, {'type': 'Unit', 'id': -1, 'part': 2}]}, steps[2])
         self.assertEqual({'action': 'read', 'side': 'client', 'type': 'Unit'}, steps[3])
@@ -140,6 +142,7 @@ class NetworkInputTests(unittest.TestCase):
                      {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1}]}},
                      {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1.5, 'state': 'nothing'}]}},
                      {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1, 'state': 'nothing', 'visible': 0}]}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1, 'state': 'nothing', 'visibleIf': 1}]}},
                      {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1, 'state': 'nothing', 'hp': 1}]}},
                      {'fetch': {'side': 'client'}}, {'fetch': {'side': 'client', 'type': 'Unit', 'module': 1}},
                      {'resolve': {'side': 'client'}}, {'resolve': {'side': 'client', 'handles': [{'type': 'Unit'}]}},

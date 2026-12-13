@@ -158,7 +158,8 @@ extension GesTypeScriptEmitter {
         code.open("export class \(clientName) {")
         code.line("/** The wrapped end. */")
         code.line("readonly end: GesNetworkClientEnd;")
-        code.line("private readonly __buffer: Uint8Array;")
+        // The buffer the records are encoded into; a client that sends nothing has none, which noUnusedLocals would reject.
+        if !end.outgoing.isEmpty { code.line("private readonly __buffer: Uint8Array;") }
         for route in end.outgoing where isSet(route) { code.line("private readonly \(scratch(route)) = new \(root(route).name)();") }
         code.blank()
         code.line("/**")
@@ -175,13 +176,7 @@ extension GesTypeScriptEmitter {
             if !sizes.contains(size) { sizes.append(size) }
         }
 
-        let size =
-            switch sizes.count {
-            case 0: "0"
-            case 1: sizes[0]
-            default: "Math.max(\(sizes.joined(separator: ", ")))"
-            }
-        code.line("this.__buffer = new Uint8Array(\(size));")
+        if !sizes.isEmpty { code.line("this.__buffer = new Uint8Array(\(sizes.count == 1 ? sizes[0] : "Math.max(\(sizes.joined(separator: ", ")))"));") }
         code.close()
         code.blank()
         code.line("/**")

@@ -830,7 +830,8 @@ rule as the owner does, for example to check a rule in tests or to predict what 
 it when the state schema is one of its roots, as in `ges schema generate account.gess --root Account --root ProfileState`.
 
 **What party values are for.** Party values describe rights and accounts: a profile, a role, a team, an admin flag. They
-change rarely, and each change re-tests the stores whose rules read it. What changes every tick, such as which units a
+change rarely, and each change re-tests every store the side owns, since a resolver may hide entries by a party value
+no rule reads. What changes every tick, such as which units a
 player currently sees around its camera, belongs to the engine's interest management, not to party values. A rule that
 hides an entry answers `notVisible`, which tells the client that the entry exists; a rule hides contents, not existence.
 [Party values](../../specs/Network.md#party-values) and [visibility rules](../../specs/Network.md#visibility-rules) define

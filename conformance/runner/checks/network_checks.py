@@ -68,7 +68,7 @@ def owned_objects(objects):
     if not isinstance(objects, list):
         raise InvalidDocument('An own step lists objects')
     for item in objects:
-        closed(item, {'id', 'part', 'state', 'revision', 'visible'}, 'owned object')
+        closed(item, {'id', 'part', 'state', 'revision', 'visible', 'visibleIf'}, 'owned object')
         key(item.get('id'), 'object id')
         if 'part' in item:
             key(item['part'], 'object part')
@@ -77,6 +77,8 @@ def owned_objects(objects):
             integer(item['revision'], 'revision', -2**63, 2**63 - 1)
         if 'visible' in item and type(item['visible']) is not bool:
             raise InvalidDocument('visible is true or false')
+        if 'visibleIf' in item:
+            text(item['visibleIf'], 'visibleIf party value')
     return objects
 
 

@@ -234,7 +234,7 @@ extension GesNetworkConnection {
         storeIdentities.removeAll(keepingCapacity: true)
         storeStates.removeAll(keepingCapacity: true)
         if let binding = link.binding {
-            for handle in try GesHandleStates.handles(binding, nil) ?? [] {
+            for handle in try listHandles(binding) ?? [] {
                 if handle.typeName != link.type.name { throw GesHandleStates.invalidHandles(link.type, "a handle of another type") }
                 let identity = handle.withView(.nothing, "")
                 if Link.inModule(GesStore.entryId(identity), module) { storeIdentities.append(identity) }
@@ -361,6 +361,13 @@ extension GesNetworkConnection {
         storeBody.clear()
         storeCount = 0
         return enqueueOwnerFrame(index)
+    }
+
+    // Asks the resolver for the handles it lists, nil when it cannot list them; a party change from inside it is a usage error.
+    func listHandles(_ binding: GesHandleBinding) throws -> [GesHandle]? {
+        resolverDepth += 1
+        defer { resolverDepth -= 1 }
+        return try GesHandleStates.handles(binding, nil)
     }
 
     // Asks the resolver for the states of the identities at once and checks each answer into storeStates. Each call passes the

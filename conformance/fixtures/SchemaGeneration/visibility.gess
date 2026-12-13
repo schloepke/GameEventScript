@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The fixture of the generated party values and visibility rules: Doctrine's account network, whose profiles are public or
 // seen by their owner, a member rule over every kind of party value, a guild rule in the dynamic form with a sum, and a note
-// store the client owns, whose state the C# and Swift generations do not hold.
+// store the client owns, whose state the C# and Swift generations do not hold. The client sends nothing, so its TypeScript
+// end has no encode buffer, which `noUnusedLocals` would reject.
 tags :Rank as (#guest, #member, #admin)
 
 wire schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }
@@ -41,7 +42,6 @@ network :Account as {
   party level: :Number integer between 0 and 99
   party reach: :Quantity(m) between 0m and 100m
   party share: :Percentage
-  client sends :Lobby reliable
   server publishes :Lobby reliable
   server owns @Profile visible where card.isPublic or self = party.viewer
   server owns @Member visible where party.admin or card.team = party.team and level >= party.level or

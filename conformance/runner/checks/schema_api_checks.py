@@ -101,12 +101,28 @@ def external_inputs(raw):
         raise InvalidDocument('A failing code is the code of a deliberate fault on a failing field')
 
 
+def visible_input(raw):
+    """A visibility test of a network store: the store's handle type, an entry's full state and handle, and party values."""
+    closed(raw, {'store', 'state', 'self', 'party'}, 'visibility test')
+    if not {'store', 'state', 'self'} <= set(raw):
+        raise InvalidDocument('A visibility test has a store, a state and self')
+    self_value = input_value(raw['self'])
+    if self_value.get('type') != ':Handle':
+        raise InvalidDocument('self is a handle')
+    return {
+        'store': text(raw['store'], 'store'),
+        'state': input_value(raw['state']),
+        'self': self_value,
+        'party': input_value(raw['party']) if 'party' in raw else None,
+    }
+
+
 def prepare(case):
     if case.sources or case.steps or case.assembler is not None:
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store', 'visible'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -129,6 +145,8 @@ def prepare(case):
         raise InvalidDocument('A dump baseline requires a dump')
     if 'contentHash' in raw and 'handle' not in raw:
         raise InvalidDocument('A content hash requires a handle type')
+    if 'visible' in raw and 'network' not in raw:
+        raise InvalidDocument('A visibility test requires a network')
     request = {
         'sources': sources,
         'root': text(raw['root'], 'root') if 'root' in raw else None,
@@ -158,10 +176,11 @@ def prepare(case):
         'handle': text(raw['handle'], 'handle') if 'handle' in raw else None,
         'contentHash': input_value(raw['contentHash']) if 'contentHash' in raw else None,
         'store': store_input(raw['store']) if 'store' in raw else None,
+        'visible': visible_input(raw['visible']) if 'visible' in raw else None,
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store'}, 'schema result')
+    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store', 'visible'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -179,6 +198,8 @@ def prepare(case):
         text(expected['network']['canonical'], 'network canonical')
         if not isinstance(expected['network']['hash'], str) or not HASH.fullmatch(expected['network']['hash']):
             raise InvalidDocument('Invalid hash')
+    if 'visible' in expected and (request['visible'] is None or type(expected['visible']) is not bool):
+        raise InvalidDocument('A visibility expectation is a Boolean and requires a visibility test')
     if 'handle' in expected:
         if request['handle'] is None:
             raise InvalidDocument('A handle expectation requires a handle type')
@@ -586,7 +607,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store'}, 'schema observation')
+    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store', 'visible'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded') if key in expected}
@@ -600,7 +621,7 @@ def compare(case, observed, codec=False):
     if 'error' in actual:
         differ('error', None, actual['error'])
         return 'failed', differences
-    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'network', 'handle'):
+    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'network', 'handle', 'visible'):
         if key in expected and actual.get(key) != expected[key]:
             differ(key, expected[key], actual.get(key))
     if 'contentHash' in expected:

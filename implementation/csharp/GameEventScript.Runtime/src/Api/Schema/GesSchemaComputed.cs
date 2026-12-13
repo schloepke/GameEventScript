@@ -67,7 +67,11 @@ internal enum GesComputedOp : byte
     Poly,
     PolyOf,
     Part,
-    PointCount
+    PointCount,
+
+    // The handle of the entry a visibility rule tests, and a party value (Path[0]) of its network.
+    Self,
+    Party
 }
 
 // The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, a record or list
@@ -578,6 +582,12 @@ internal abstract class GesComputedScope
     internal abstract int Count(string[] path);
 
     internal abstract GesComputedScope Element(string[] path, int index);
+
+    // The handle of the entry a visibility rule tests; nothing outside a rule.
+    internal virtual GesComputedValue Self() => GesComputedValue.Nothing;
+
+    // A party value of the network whose visibility rule reads it; nothing where it is not set and outside a rule.
+    internal virtual GesComputedValue Party(string name) => GesComputedValue.Nothing;
 }
 
 internal static class GesComputedEvaluation
@@ -593,6 +603,10 @@ internal static class GesComputedEvaluation
                 return scope.Read(node.Path, node.Type == GesComputedType.Percentage);
             case GesComputedOp.Item:
                 return item!.Read(node.Path, node.Type == GesComputedType.Percentage);
+            case GesComputedOp.Self:
+                return scope.Self();
+            case GesComputedOp.Party:
+                return scope.Party(node.Path[0]);
             case GesComputedOp.Negate when node.Type == GesComputedType.Vector:
                 return GesComputedSpatial.Negate(Evaluate(children[0], scope, item));
             case GesComputedOp.Negate:
@@ -753,6 +767,12 @@ internal static class GesComputedCanonical
                 builder.Append(node.Op == GesComputedOp.Field ? "field" : "item");
                 foreach (var name in node.Path) builder.Append(' ').Append(name);
                 break;
+            case GesComputedOp.Self:
+                builder.Append("self");
+                break;
+            case GesComputedOp.Party:
+                builder.Append("party ").Append(node.Path[0]);
+                break;
             case GesComputedOp.Part:
                 builder.Append("part ").Append(node.Path[0]).Append(' ');
                 Write(node.Children[0], builder);
@@ -838,6 +858,8 @@ internal static class GesComputedCanonical
         GesComputedOp.PolyOf => "polyOf",
         GesComputedOp.Part => "part",
         GesComputedOp.PointCount => "pointCount",
+        GesComputedOp.Self => "self",
+        GesComputedOp.Party => "party",
         _ => "literal"
     };
 }

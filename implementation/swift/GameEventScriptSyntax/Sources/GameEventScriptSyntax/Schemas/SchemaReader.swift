@@ -281,6 +281,13 @@
             var carrying = 0
             while !consume(125) {
                 let routeOffset = position
+                // A route starts with its side, so `party` declares a party value.
+                if atWord("party") {
+                    result.parties.append(try party())
+                    try endEntry(125)
+                    skipSeparators()
+                    continue
+                }
                 let route = try route()
                 if !route.owns && !route.subscribes {
                     carrying += 1
@@ -583,6 +590,28 @@
     /// `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
     /// `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server]` or
     /// `client|server subscribes @Handle` on one line.
+    /// `party name: type`, a party value of a network: one type without a union, marker or default.
+    private mutating func party() throws -> GesSchemaPartySyntax {
+        _ = word()
+        skipSpaces()
+        let offset = position
+        let partyName = try name(GesNames.plain, "party value name")
+        skipSpaces()
+        try expect(58)
+        skipSpaces()
+        let partyType = try type()
+        skipSpaces()
+        return GesSchemaPartySyntax(name: partyName, type: partyType, offset: offset)
+    }
+
+    /// `visible where rule` after a route that is no owns route, which has no rule.
+    private func rejectVisibility() throws {
+        if atWord("visible") { throw Failure(offset: position, message: "Only an owns route has a visibility rule.", code: Code.invalidRoute) }
+    }
+
+    /// `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
+    /// `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server] [visible where rule]` or
+    /// `client|server subscribes @Handle` on one line; only the rule, the last clause, may continue on later lines.
     private mutating func route() throws -> GesSchemaRouteSyntax {
         var result = GesSchemaRouteSyntax()
         result.offset = position
@@ -596,6 +625,7 @@
             result.rootOffset = position
             result.root = try handleName()
             skipSpaces()
+            try rejectVisibility()
             result.server = side == "server"
             result.subscribes = true
             return result
@@ -631,6 +661,15 @@
                 if result.changesFrom != "client" && result.changesFrom != "server" { throw Failure(offset: result.changesOffset, message: "Expected 'client' or 'server'.") }
                 skipSpaces()
             }
+            if atWord("visible") {
+                result.visibilityOffset = position
+                _ = word()
+                skipSpaces()
+                try expectWord("where")
+                skipTrivia()
+                expressionNesting = 0
+                result.visibility = try readExpression()
+            }
             result.server = side == "server"
             result.owns = true
             return result
@@ -658,7 +697,9 @@
             skipSpaces()
             if position < bytes.count && GesNames.lower(bytes[position]) { throw failure("A rate is a literal or a constant.") }
             result.rate = try value()
+            skipSpaces()
         }
+        try rejectVisibility()
         result.server = side == "server"
         result.publishes = verb == "publishes"
         return result

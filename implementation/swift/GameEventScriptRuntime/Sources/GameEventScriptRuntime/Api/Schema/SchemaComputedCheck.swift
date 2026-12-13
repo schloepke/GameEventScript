@@ -79,12 +79,58 @@ extension GesFileScope {
         let current: GesResolvedComputed
         var variable = ""
         var element: Checked?
+        /// The entry and the network of a visibility rule, which alone reads `self` and `party.name`; nil elsewhere.
+        let visibility: VisibilityContext?
 
-        init(_ declaration: GesResolvedDeclaration, _ earlier: [GesResolvedComputed], _ current: GesResolvedComputed) {
+        init(_ declaration: GesResolvedDeclaration, _ earlier: [GesResolvedComputed], _ current: GesResolvedComputed, visibility: VisibilityContext? = nil) {
             self.declaration = declaration
             self.earlier = earlier
             self.current = current
+            self.visibility = visibility
         }
+    }
+
+    /// What `self` and `party.name` mean in the visibility rule of an owned type: the type's handle and the network's party
+    /// values.
+    private struct VisibilityContext {
+        let handle: String
+        let network: String
+        let parties: [GesResolvedParty]
+    }
+
+    /// Checks the visibility rule of `owns @X visible where rule` (specs/Network.md#visibility-rules) like a computed Boolean
+    /// of the type's full state: it reads the state's fields, computed ones included, the constants of the network's file,
+    /// `self`, the entry's handle, and `party.name`, a party value of the network. A party value is absent until the
+    /// embedding sets it, which hides an entry whose rule then gives nothing, so only the state's optional fields need a guard.
+    func resolveVisibility(_ handle: GesResolvedHandle, _ route: GesSchemaRouteSyntax, _ network: String, _ parties: [GesResolvedParty]) throws -> GesResolvedComputed {
+        let state = handle.state!
+        let syntax = route.visibility!
+        let rule = GesResolvedComputed(
+            name: "",
+            kind: .boolean,
+            unit: .none,
+            isOptional: false,
+            offset: route.visibilityOffset,
+            scope: self,
+            syntax: GesSchemaFieldSyntax(offset: route.visibilityOffset, computed: syntax),
+            lets: []
+        )
+        let context = Context(state, state.computed, rule, visibility: VisibilityContext(handle: handle.name, network: network, parties: parties))
+        let result = try check(syntax, context).node
+        if result.type != .boolean {
+            throw error(Code.invalidExpression, syntax.offset, "The visibility rule of '@\(handle.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
+        }
+        try checkAlone(syntax, result, true)
+        Self.guardReads(result, [])
+        if result.mayBeAbsent {
+            throw error(
+                Code.computedMayBeAbsent,
+                syntax.offset,
+                "The visibility rule of '@\(handle.name)' reads an optional field that may be absent; guard it with has value or give a fallback with default."
+            )
+        }
+        rule.expression = result
+        return rule
     }
 
     /// Checks the computed fields of a composed schema in order: own ones where they stand and taken ones where their `with`
@@ -284,6 +330,22 @@ extension GesFileScope {
             return Checked(node: Self.literal(constant.value, constant.unit, constant.isPercent))
         case .name:
             return try name(syntax, context)
+        case .`self`:
+            guard let entry = context.visibility else {
+                throw error(Code.invalidExpression, syntax.offset, "self reads the entry only in a visibility rule; a field named self is written `self`.")
+            }
+            let node = GesComputedNode(.`self`, .handle)
+            node.handleType = entry.handle
+            return Checked(node: node)
+        case .party:
+            guard let visibility = context.visibility else {
+                throw error(Code.invalidExpression, syntax.offset, "party reads a party value only in a visibility rule; a field named party is written `party`.")
+            }
+            guard let found = visibility.parties.first(where: { $0.name == syntax.name }) else {
+                throw error(Code.unknownName, syntax.offset, "'\(syntax.name)' is no party value of '\(visibility.network)'.")
+            }
+            // A party value may be absent, but its read never asks for a guard: a rule that gives nothing hides the entry.
+            return Checked(node: Self.typeNode(found.type, .party, [found.name]).0)
         case .member:
             let target = try check(children[0], context)
             if target.node.type.isSpatial { return try part(syntax, target.node) }

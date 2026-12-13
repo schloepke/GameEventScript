@@ -901,11 +901,17 @@ final class GesFileScope {
             }
             if declaration.kind != .schema { try resolveArgumentDefaults(declaration) }
         }
-        // A declaration holds its scope, so the scope lets go of them once they are resolved.
+        // A declaration holds its scope, so the scope lets go of them once they are resolved; the party values of a network
+        // still name tag sets and named types, so a file that declares some keeps the names until its networks are resolved.
         own = []
-        self.tagSets = [:]
-        unions = GesNamedUnions()
+        if !networkSyntaxes.contains(where: { !$0.parties.isEmpty }) { releaseNames() }
         lets = [:]
+    }
+
+    /// Lets go of the tag sets and named types the file's declarations resolve against.
+    func releaseNames() {
+        tagSets = [:]
+        unions = GesNamedUnions()
     }
 
     /// A let is a literal or a file constant. Its name differs from the fields and other lets of its schema and from the
@@ -1537,6 +1543,12 @@ final class GesFileScope {
         throw error(Code.invalidProjection, type.projectionOffset, "':\(type.projection)' is no projection of '@\(type.name)', whose state is ':\(state.name)'.")
     }
 
+    /// The type of a network's party value, resolved like a field type without lets.
+    func resolvePartyType(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedType {
+        lets.removeAll()
+        return try resolveType(type, all)
+    }
+
     private func resolveType(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedType {
         if type.kind == .handle {
             let handle = try self.handle(type.name, type.offset)
@@ -1805,6 +1817,9 @@ enum GesSchemaCanonical {
 
     // An id, part or revision type: `Number` with its constraints or `Text max n`.
     static func writeHandleType(_ type: GesResolvedType, _ output: inout String) { writeType(type, &output) }
+
+    // The type of a network's party value, as a field writes it.
+    static func writePartyType(_ type: GesResolvedType, _ output: inout String) { writeType(type, &output) }
 
     static func reach(_ declaration: GesResolvedDeclaration, _ declarations: inout [GesResolvedDeclaration], _ parameters: inout [String: GesSchemaTypeSyntax]) throws {
         var reached = Reached(declarations: declarations, parameters: parameters, order: nil)

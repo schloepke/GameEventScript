@@ -93,6 +93,11 @@
                 output += "\n"
             case .network:
                 output += "network :\(declaration.name) as {\n"
+                for party in declaration.parties {
+                    output += "  party \(party.name): "
+                    type(party.type, &output, "  ")
+                    output += "\n"
+                }
                 for route in declaration.routes {
                     if route.subscribes {
                         output += "  \(route.server ? "server" : "client") subscribes @\(route.root)\n"
@@ -103,6 +108,10 @@
                         if !route.projection.isEmpty { output += " as :\(route.projection)" }
                         if route.sendingState { output += " sending state" }
                         if !route.changesFrom.isEmpty { output += " accepting changes from \(route.changesFrom)" }
+                        if let rule = route.visibility {
+                            output += " visible where "
+                            expression(rule, 0, &output)
+                        }
                         output += "\n"
                         continue
                     }
@@ -193,7 +202,10 @@
         case .boolean: output += node.boolean ? "true" : "false"
         case .constant: output += "$" + node.name
         case .tag: output += "#" + node.name
-        case .name: output += quoted(node.name)
+        // A field named self or party is quoted where the bare word reads the entry or the party.
+        case .name: output += node.name == "self" || node.name == "party" ? "`" + node.name + "`" : quoted(node.name)
+        case .`self`: output += "self"
+        case .party: output += "party." + quoted(node.name)
         case .member:
             expression(children[0], 10, &output)
             output += "." + quoted(node.name)

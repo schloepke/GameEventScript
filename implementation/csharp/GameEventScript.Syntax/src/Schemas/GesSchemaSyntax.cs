@@ -83,6 +83,23 @@ internal sealed class GesSchemaRouteSyntax
 
     internal int ChangesOffset { get; init; }
 
+    // The rule of `owns @Target visible where rule`, which decides per entry and party whether the owner shows an entry to the
+    // other side, and where `visible` starts; null without one.
+    internal GesSchemaExpressionSyntax? Visibility { get; init; }
+
+    internal int VisibilityOffset { get; init; }
+
+    internal int Offset { get; init; }
+}
+
+// A party value of a network, `party viewer: @Profile`: a value the embedding sets per connection, which visibility rules read as
+// `party.viewer`.
+internal sealed class GesSchemaPartySyntax
+{
+    internal string Name { get; init; } = "";
+
+    internal GesSchemaTypeSyntax Type { get; init; } = null!;
+
     internal int Offset { get; init; }
 }
 
@@ -296,7 +313,13 @@ internal enum GesSchemaExpressionKind : byte
     Select,
 
     // A tag literal `#name` (Name), which `=` and `<>` compare with a closed Tag.
-    Tag
+    Tag,
+
+    // `self`, the handle of the entry a visibility rule tests.
+    Self,
+
+    // `party.name` (Name), a party value of the network a visibility rule reads.
+    Party
 }
 
 internal enum GesSchemaBinaryOperator : byte
@@ -450,6 +473,9 @@ internal sealed class GesSchemaDeclarationSyntax
 
     // The routes of a network in declared order.
     internal GesSchemaRouteSyntax[] Routes { get; init; } = [];
+
+    // The party values of a network in declared order.
+    internal GesSchemaPartySyntax[] Parties { get; init; } = [];
 
     // The fields a projection takes from its source, which State names, in written order; TakesAll without `as { … }`,
     // where the projection takes every stored field of its source under its own name.

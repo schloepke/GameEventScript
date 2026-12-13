@@ -101,6 +101,22 @@ internal static class GesSchemaLayoutJson
                 }
 
                 json.EndArray();
+                if (network.Parties.Length > 0)
+                {
+                    json.BeginArray("parties");
+                    foreach (var party in network.Parties)
+                    {
+                        json.BeginObject();
+                        json.String("name", party.Name);
+                        var type = new StringBuilder();
+                        GesSchemaCanonical.WritePartyType(party.Type, type);
+                        json.String("type", type.ToString());
+                        json.EndObject();
+                    }
+
+                    json.EndArray();
+                }
+
                 if (network.Owners.Count > 0)
                 {
                     json.BeginArray("owners");
@@ -112,6 +128,18 @@ internal static class GesSchemaLayoutJson
                         if (owner.Projection.Length > 0) json.String("projection", owner.Projection);
                         if (owner.SendingState) json.Boolean("sendingState", true);
                         if (owner.AcceptingChanges) json.Boolean("acceptingChanges", true);
+                        if (owner.Visibility is { } rule)
+                        {
+                            json.Key("visible");
+                            json.BeginValueObject();
+                            var canonical = new StringBuilder();
+                            GesComputedCanonical.Write(rule.Expression, canonical);
+                            json.String("canonical", canonical.ToString());
+                            json.Key("rule");
+                            Expression(json, rule.Expression, element: false);
+                            json.EndObject();
+                        }
+
                         json.EndObject();
                     }
 
@@ -239,7 +267,7 @@ internal static class GesSchemaLayoutJson
                     : node.Type == GesComputedType.Tag ? (string)node.Literal.Shape! : node.Decimal.Canonical);
                 json.Boolean("integer", node.Literal.Kind == GesComputedKind.Integer);
                 break;
-            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Part:
+            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Part or GesComputedOp.Party:
                 json.Strings("path", node.Path);
                 break;
             case GesComputedOp.Add or GesComputedOp.Subtract or GesComputedOp.Multiply or GesComputedOp.Divide:

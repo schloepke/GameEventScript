@@ -323,6 +323,25 @@ extension GesSchemaSourceReader {
             }
             return try checked(GesSchemaExpressionSyntax(.function, offset: offset, name: function, children: arguments))
         }
+        // `self` and `party.name` read the entry and the party of a visibility rule; a field of either name is written in
+        // backticks.
+        if atWord("self") {
+            _ = word()
+            return GesSchemaExpressionSyntax(.`self`, offset: offset)
+        }
+        if atWord("party") {
+            _ = word()
+            if !at(".") || position + 1 >= bytes.count || !(GesNames.lower(bytes[position + 1]) || bytes[position + 1] == 96) {
+                throw Failure(
+                    offset: offset,
+                    message: "party reads a party value as party.name; a field named party is written `party`.",
+                    code: GesSchemaDiagnostic.invalidExpression
+                )
+            }
+            position += 1
+            let party = at("`") ? try readQuotedName() : try name(GesNames.plain, "party value name")
+            return GesSchemaExpressionSyntax(.party, offset: offset, name: party)
+        }
         if at("`") { return GesSchemaExpressionSyntax(.name, offset: offset, name: try readQuotedName()) }
         if GesNames.lower(bytes[position]) {
             let written = try name(GesNames.plain, "name")

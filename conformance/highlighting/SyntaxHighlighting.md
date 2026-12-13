@@ -286,6 +286,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema party values and a visibility rule","language":"gess","source":"schema :C as { isPublic: :Boolean, party: :Boolean, visible: :Boolean, self: :Boolean }\nhandle @U of :C with id :Text max 8\nwire schema :W as { u: @U }\nnetwork :G as {\n  party viewer: @U\n  server publishes :W latest\n  server owns @U visible where isPublic or `party` or\n    self = party.viewer\n}\n","expect":[{"text":"party","occurrence":0,"kind":"identifier"},{"text":"visible","occurrence":0,"kind":"identifier"},{"text":"self","occurrence":0,"kind":"identifier"},{"text":"party","occurrence":1,"kind":"keyword"},{"text":"viewer","occurrence":0,"kind":"identifier"},{"text":"visible","occurrence":1,"kind":"keyword"},{"text":"where","kind":"keyword"},{"text":"`party`","kind":"identifier"},{"text":"self","occurrence":1,"kind":"keyword"},{"text":"party","occurrence":3,"kind":"keyword"},{"text":"viewer","occurrence":1,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema handle conflict policy","language":"gess","source":"schema :C as { keep: :Boolean, overwrite: :Boolean }\nhandle @U of :C with id :Text max 8 versioned by revision\n  conflicts keep max 8 without overwrite\nhandle @V with id :Text max 8 conflicts reject\n","expect":[{"text":"keep","occurrence":0,"kind":"identifier"},{"text":"overwrite","occurrence":0,"kind":"identifier"},{"text":"conflicts","occurrence":0,"kind":"keyword"},{"text":"keep","occurrence":1,"kind":"keyword"},{"text":"max","occurrence":1,"kind":"keyword"},{"text":"8","occurrence":2,"kind":"number"},{"text":"without","kind":"keyword"},{"text":"overwrite","occurrence":1,"kind":"keyword"},{"text":"reject","kind":"keyword"}],"diagnostics":[]}
 ```
 

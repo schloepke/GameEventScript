@@ -1153,3 +1153,907 @@ schemaApi:
 gesBlock: expect
 schema: {"error": {"code": "schema.invalidHandle", "line": 10, "column": 20}}
 ```
+
+---
+
+## Test: party values and a visibility rule in the network hash
+
+Each party value writes a `party` line with its name and canonical type after the routes and before the `owns` lines; the `owns` line ends with ` visible` and the rule's prefix form, in which `self` is `(self)` and a party read `(party name)`. A party read needs no guard although the value may be absent.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Account\nroute server publishes Lobby reliable 0 2588d3a9ed271c60\nparty viewer @Profile\nowns server Profile 42354fc5df388e0f 6e5a9a6cfc4b1bdd visible (or (field card isPublic) (equal (self) (party viewer)))\nstore Profile server Profile 67ca02a5439a1931\n", "hash": "06463ccc3d40623a"}}
+```
+
+---
+
+## Test: a rule continues across lines
+
+The rule is the last clause of its route and may continue after an operator, a keyword or a comma; parties and routes may share lines separated by commas. The canonical form and hash equal those of `network-visibility`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-lines
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile, server publishes :Lobby reliable\n  server owns @Profile visible where card.isPublic or\n    // the owner sees a private profile\n    self =\n      party.viewer\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Account\nroute server publishes Lobby reliable 0 2588d3a9ed271c60\nparty viewer @Profile\nowns server Profile 42354fc5df388e0f 6e5a9a6cfc4b1bdd visible (or (field card isPublic) (equal (self) (party viewer)))\nstore Profile server Profile 67ca02a5439a1931\n", "hash": "06463ccc3d40623a"}}
+```
+
+---
+
+## Test: party values of every allowed type
+
+A handle type, a Boolean, a closed Tag written in place or as a tag set, a Number with `integer` and a range, a Quantity and a Percentage; each `party` line keeps the declared order. A rule may stand beside a projection, `sending state` and `accepting changes`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-types
+schemaApi:
+  sources: ["tags :Rank as (#guest, #member, #admin)\nschema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nprojection :ProfileName of :Profile as { name }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  party admin: :Boolean\n  party team: :Tag(#red, #blue, #green)\n  party rank: :Rank\n  party level: :Number integer between 0 and 99\n  party reach: :Quantity(m) between 0m and 100m\n  party share: :Percentage\n  server publishes :Lobby reliable\n  server owns @Profile as :ProfileName sending state accepting changes from client visible where party.admin or card.team = party.team and level >= party.level or party.rank = #admin\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Account\nroute server publishes Lobby reliable 0 2588d3a9ed271c60\nparty viewer @Profile\nparty admin Boolean\nparty team Tag(#red #blue #green)\nparty rank Tag(#guest #member #admin)\nparty level Number integer between 0e0 99e0\nparty reach Quantity(meter) between 0e0 1e2\nparty share Percentage\nowns server Profile 42354fc5df388e0f 6e5a9a6cfc4b1bdd as ProfileName 1b17b43da0ef40f4 sending accepting visible (or (or (party admin) (and (equal (field card team) (party team)) (greaterOrEqual (field level) (party level)))) (equal (party rank) (tag admin)))\nstore Profile server ProfileName f069c2dd6432546f sending accepting\n", "hash": "0546fceb46a734e7"}}
+```
+
+---
+
+## Test: a network without party values and rules keeps its hash
+
+The same network without the party value and the rule writes no `party` line and an `owns` line without `visible`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-without
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Profile\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Account\nroute server publishes Lobby reliable 0 2588d3a9ed271c60\nowns server Profile 42354fc5df388e0f 6e5a9a6cfc4b1bdd\nstore Profile server Profile 67ca02a5439a1931\n", "hash": "d82a84703c0e8e42"}}
+```
+
+---
+
+## Test: a public entry is visible without party values
+
+`card.isPublic or self = party.viewer` is true for a public card although the viewer is absent: `true or nothing` is true.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-public-unset
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": true}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: a private entry is hidden without party values
+
+For a private card the rule gives `false or nothing`, which is nothing, so the entry is hidden.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-private-unset
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}, "party": {"type": ":Map", "entries": []}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a private entry is visible to its owner
+
+The viewer is the entry's own handle, so the rule is true.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-private-owner
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}, "party": {"type": ":Map", "entries": [{"key": "viewer", "value": {"type": ":Handle", "value": "@Profile:4"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: handle equality ignores the version
+
+A viewer `@Profile:4~9` equals the entry `@Profile:4`, as GES handle equality ignores the version.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-private-owner-version
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}, "party": {"type": ":Map", "entries": [{"key": "viewer", "value": {"type": ":Handle", "value": "@Profile:4~9"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: a private entry is hidden from another party
+
+The viewer `@Profile:5` is another profile, so the rule is false.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-private-stranger
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}, "party": {"type": ":Map", "entries": [{"key": "viewer", "value": {"type": ":Handle", "value": "@Profile:5"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a negated comparison hides everything while unset
+
+`not (self = party.viewer)` is nothing while the viewer is absent, which hides even a public entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-negated-unset
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where not (self = party.viewer)\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": true}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a negated comparison with a set viewer
+
+With another viewer `not (self = party.viewer)` is true.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-negated-stranger
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where not (self = party.viewer)\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": true}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}, "party": {"type": ":Map", "entries": [{"key": "viewer", "value": {"type": ":Handle", "value": "@Profile:5"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: tag and number party values
+
+A red profile of level 12 is visible to a red party of level 20.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-tag-number
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.team = party.team and level <= party.level\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": true}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}, "party": {"type": ":Map", "entries": [{"key": "team", "value": {"type": ":Tag", "value": "red"}}, {"key": "level", "value": {"type": ":Number.int64", "value": "20"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: another tag hides the entry
+
+A red profile is hidden from a blue party.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-tag-other
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.team = party.team and level <= party.level\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": true}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}, "party": {"type": ":Map", "entries": [{"key": "team", "value": {"type": ":Tag", "value": "blue"}}, {"key": "level", "value": {"type": ":Number.int64", "value": "20"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a rule reads the full state
+
+The rule reads the computed field `senior` and the stored field `self`, written in backticks, which the view `:ProfileName` does not share; the computed field is derived from the state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-full-state
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nprojection :ProfileName of :Profile as { name }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99, senior: :Boolean computed by level >= 10, self: :Boolean }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Profile as :ProfileName visible where senior and `self`\n}\n"]
+  network: "Account"
+  visible: {"store": "Profile", "state": {"type": ":Profile", "entries": [{"key": "card", "value": {"type": ":ProfileCard", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": true}}, {"key": "team", "value": {"type": ":Tag", "value": "red"}}]}}, {"key": "level", "value": {"type": ":Number.int64", "value": "12"}}, {"key": "name", "value": {"type": ":Text", "value": "ada"}}, {"key": "self", "value": {"type": ":Boolean", "value": true}}]}, "self": {"type": ":Handle", "value": "@Profile:4"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: visible takes where
+
+`visible` without `where` is `schema.syntax`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-without-where
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Profile visible card.isPublic\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 7, "column": 32}}
+```
+
+---
+
+## Test: a party value has a type
+
+`party viewer` without `:` and a type is `schema.syntax`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-without-type
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 6, "column": 15}}
+```
+
+---
+
+## Test: a party value takes no marker
+
+A party value is absent until it is set, so `optional` after its type is `schema.syntax`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-optional
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile optional\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 6, "column": 26}}
+```
+
+---
+
+## Test: a party value takes no default
+
+`default` after a party value's type is `schema.syntax`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-default
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party admin: :Boolean default false\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 6, "column": 25}}
+```
+
+---
+
+## Test: party reads a party value with a name
+
+A bare `party` is `schema.invalidExpression`; a field named `party` is written in backticks.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-bare
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Profile visible where party\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 7, "column": 38}}
+```
+
+---
+
+## Test: only an owns route has a rule
+
+`visible where` after a `sends` route is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-on-sends
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  server publishes :Lobby reliable visible where true\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 6, "column": 36}}
+```
+
+---
+
+## Test: a subscribes route has no rule
+
+`visible where` after a `subscribes` route is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-on-subscribes
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Profile\n  client subscribes @Profile visible where card.isPublic\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 8, "column": 30}}
+```
+
+---
+
+## Test: a rule needs state
+
+A rule on an owned type without state is `schema.invalidRoute` at `visible`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-stateless
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nhandle @Seat with id :Number integer between 0 and 9\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Seat visible where true\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 8, "column": 21}}
+```
+
+---
+
+## Test: a rule over a type with an attached store
+
+A type with a rule whose attached type has a store in the network is `schema.invalidRoute` at `visible`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-attached
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nschema :Badge as { label: :Text max 8 }\nhandle @ProfileBadge of :Badge attached to @Profile with part :Number integer between 0 and 3\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Profile visible where card.isPublic\n  client subscribes @ProfileBadge\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 9, "column": 24}}
+```
+
+---
+
+## Test: a party value is no Text
+
+A party value of type `:Text` is `schema.invalidRoute` at the type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-text
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party name: :Text max 16\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 6, "column": 15}}
+```
+
+---
+
+## Test: a party handle has no version
+
+`@Profile~` as a party value's type is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-pinned
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile~\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 6, "column": 17}}
+```
+
+---
+
+## Test: a party tag is closed
+
+An open `:Tag max 8` is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-open-tag
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party team: :Tag max 8\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 6, "column": 15}}
+```
+
+---
+
+## Test: a party number has no step
+
+A party number with `step` is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-step
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party level: :Number between 0 and 99 step 0.5\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 6, "column": 16}}
+```
+
+---
+
+## Test: a party value is no List
+
+A List of handles is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-list
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party squad: :List(@Profile) max 4\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 6, "column": 16}}
+```
+
+---
+
+## Test: a party value is named once
+
+Two party values `viewer` are `schema.duplicateName` at the second.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-duplicate
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  party viewer: :Boolean\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateName", "line": 7, "column": 9}}
+```
+
+---
+
+## Test: a party handle type is declared
+
+A party value of an undeclared handle type is `schema.unknownName`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-unknown-handle
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Player\n  server publishes :Lobby reliable\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 6, "column": 17}}
+```
+
+---
+
+## Test: a rule reads declared party values
+
+`party.owner` names no party value, `schema.unknownName`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-unknown
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where self = party.owner\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 8, "column": 45}}
+```
+
+---
+
+## Test: a rule names state fields
+
+`hidden` is no field of the state, `schema.unknownName`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-view-field
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Profile visible where hidden\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 7, "column": 38}}
+```
+
+---
+
+## Test: a rule is a Boolean
+
+A rule that gives a Number is `schema.invalidExpression`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-number
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  server publishes :Lobby reliable\n  server owns @Profile visible where level + 1\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 7, "column": 38}}
+```
+
+---
+
+## Test: self compares with handles of its type
+
+`self = party.seat` compares `@Profile` with `@Seat`, `schema.invalidExpression`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-handle-types
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nhandle @Seat with id :Number integer between 0 and 9\nnetwork :Account as {\n  party seat: @Seat\n  server publishes :Lobby reliable\n  server owns @Profile visible where self = party.seat\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 9, "column": 45}}
+```
+
+---
+
+## Test: party handles take no order
+
+`party.viewer < self` orders handles, `schema.invalidExpression`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-party-order
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where party.viewer < self\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 8, "column": 38}}
+```
+
+---
+
+## Test: self belongs to visibility rules
+
+`self` in a computed field is `schema.invalidExpression`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-self-in-computed
+schemaApi:
+  sources: ["schema :Card as { open: :Boolean, mine: :Boolean computed by self = self }\n"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 1, "column": 62}}
+```
+
+---
+
+## Test: party belongs to visibility rules
+
+`party.viewer` in a computed field is `schema.invalidExpression`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-in-computed
+schemaApi:
+  sources: ["schema :Card as { open: :Boolean, mine: :Boolean computed by open or party.admin }\n"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 1, "column": 70}}
+```
+
+---
+
+## Test: party belongs to visibility rules, not to projections
+
+`party.admin` in a filtered projection's rule is `schema.invalidExpression`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-party-in-filter
+schemaApi:
+  sources: ["schema :Card as { open: :Boolean }\nprojection :OpenCard of :Card where open or party.admin\n"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 2, "column": 45}}
+```
+
+---
+
+## Test: state reads keep their guard
+
+An optional state field read without a guard is `schema.computedMayBeAbsent`, unlike a party read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-may-be-absent
+schemaApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard, level: :Number integer between 0 and 99, hidden: :Boolean optional }\nhandle @Profile of :Profile with id :Number integer between 0 and 999 versioned by revision max 100\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Account as {\n  party viewer: @Profile\n  server publishes :Lobby reliable\n  server owns @Profile visible where hidden or self = party.viewer\n}\n"]
+  network: "Account"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.computedMayBeAbsent", "line": 8, "column": 38}}
+```

@@ -149,6 +149,30 @@ class SchemaApiExternalInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 prepare(self.store_case('store-handle-roots', expected=expected))
 
+    def test_visibility_tests_are_requested_and_compared(self):
+        case = self.cases['network-visibility-private-owner']
+        request = prepare(case)['visible']
+        self.assertEqual('Profile', request['store'])
+        self.assertEqual(':Handle', request['self']['type'])
+        self.assertIsNotNone(request['party'])
+        self.assertIsNone(prepare(self.cases['network-visibility-public-unset'])['visible']['party'])
+        raw = case.metadata['schemaApi']['visible']
+        for wrong in ({**raw, 'extra': 1}, {k: v for k, v in raw.items() if k != 'self'}, {**raw, 'self': raw['state']}, 'x'):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case('network-visibility-private-owner', visible=wrong))
+        without_network = copy.deepcopy(case)
+        del without_network.metadata['schemaApi']['network']
+        with self.assertRaises(InvalidDocument):
+            prepare(without_network)
+        for expected in ('true', 1, None):
+            wrong = copy.deepcopy(case)
+            wrong.expected['schema']['visible'] = expected
+            with self.assertRaises(InvalidDocument):
+                prepare(wrong)
+        seen = lambda visible: {'status': 'ok', 'schema': {**copy.deepcopy(case.expected['schema']), 'visible': visible}}
+        self.assertEqual('passed', compare(case, seen(True))[0])
+        self.assertEqual('failed', compare(case, seen(False))[0])
+
     def test_sources_and_failures_are_compared(self):
         case = self.cases['store-handle-roots']
         wanted = dict(case.expected['schema']['store'])

@@ -1205,6 +1205,12 @@ does; its optional `print`, `true` or a print-format mapping as for `documentApi
 text must read back to the expected `value`. A store input's optional `format` is such a mapping for its `print` or
 `create` print.
 
+*Since: Unreleased —* visibility rules. `visible` tests the [visibility rule](../Network.md#visibility-rules) of a
+store of `network`: `store` names its handle type without `@`, `state` is an entry's full state and `self` its
+`:Handle`, both in the `valueApi.value` transport, and the optional `party` holds the party values as a Map or Record;
+without it no party value is set. The expectation `visible` is the Boolean the rule gives, true where the store's
+owner shows the entry.
+
 ### `networkApi`
 
 > **Since: 0.6.0**

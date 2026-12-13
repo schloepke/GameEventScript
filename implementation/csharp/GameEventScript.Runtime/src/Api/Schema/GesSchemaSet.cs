@@ -1928,6 +1928,9 @@ internal static class GesSchemaCanonical
     // An id, part or revision type: `Number` with its constraints or `Text max n`.
     internal static void WriteHandleType(GesResolvedType type, StringBuilder builder) => WriteType(type, builder);
 
+    // The type of a network's party value, as a field writes it.
+    internal static void WritePartyType(GesResolvedType type, StringBuilder builder) => WriteType(type, builder);
+
     internal static void Reach(GesResolvedDeclaration declaration, List<GesResolvedDeclaration> declarations, SortedDictionary<string, GesSchemaTypeSyntax> parameters)
         => Reach(declaration, new Reached(declarations, parameters, null));
 

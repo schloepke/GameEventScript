@@ -75,6 +75,16 @@ enum GesSchemaLayoutJson {
                     json.endObject()
                 }
                 json.endArray()
+                if !network.parties.isEmpty {
+                    json.beginArray("parties")
+                    for party in network.parties {
+                        json.beginObject()
+                        json.string("name", party.name)
+                        json.string("type", party.type)
+                        json.endObject()
+                    }
+                    json.endArray()
+                }
                 if !network.owners.isEmpty {
                     json.beginArray("owners")
                     for owner in network.owners {
@@ -84,6 +94,14 @@ enum GesSchemaLayoutJson {
                         if !owner.projection.isEmpty { json.string("projection", owner.projection) }
                         if owner.sendingState { json.boolean("sendingState", true) }
                         if owner.acceptingChanges { json.boolean("acceptingChanges", true) }
+                        if let rule = owner.visibility {
+                            json.key("visible")
+                            json.beginValueObject()
+                            json.string("canonical", rule.expression)
+                            json.key("rule")
+                            expression(&json, rule.tree, element: false)
+                            json.endObject()
+                        }
                         json.endObject()
                     }
                     json.endArray()
@@ -181,7 +199,7 @@ enum GesSchemaLayoutJson {
         case .literal:
             json.string("value", node.type == .boolean ? (node.literal.kind == .true ? "true" : "false") : node.type == .tag ? node.literal.tagName : node.decimal.canonical)
             json.boolean("integer", node.literal.kind == .integer)
-        case .field, .item, .part:
+        case .field, .item, .part, .party:
             json.strings("path", node.path)
         case .add, .subtract, .multiply, .divide:
             json.boolean("first", node.first)

@@ -4,6 +4,7 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("GameEventScript.Compiler")]
+[assembly: InternalsVisibleTo("GameEventScript.ConformanceAdapter")]
 [assembly: InternalsVisibleTo("GameEventScript.CSharpBridge")]
 [assembly: InternalsVisibleTo("GameEventScript.Generator")]
 [assembly: InternalsVisibleTo("GameEventScript.Network")]

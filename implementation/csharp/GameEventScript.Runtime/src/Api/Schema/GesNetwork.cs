@@ -81,8 +81,11 @@ public sealed class GesNetworkRoute
 /// <summary>An <c>owns</c> route of a network: the side that owns the objects of a handle type. Immutable.</summary>
 public sealed class GesNetworkOwner
 {
-    internal GesNetworkOwner(GesNetworkSide side, GesHandleType handle, GesSchema? projection, bool sendsState, bool acceptsChanges)
+    internal GesNetworkOwner(GesNetworkSide side, GesHandleType handle, GesSchema? projection, bool sendsState, bool acceptsChanges, GesResolvedComputed? visibility = null,
+        int visibilityOffset = 0)
     {
+        Visibility = visibility;
+        VisibilityOffset = visibilityOffset;
         Side = side;
         Handle = handle;
         Projection = projection;
@@ -108,13 +111,30 @@ public sealed class GesNetworkOwner
     /// requests to the type from it (specs/HostRuntime.md#change-requests); without it, it rejects them with
     /// <see cref="GesTransactionReason.NoRight"/>.</summary>
     public bool AcceptsChanges { get; }
+
+    // The checked rule of `visible where rule` (specs/Network.md#visibility-rules) and where `visible` starts; null without one.
+    internal GesResolvedComputed? Visibility { get; }
+
+    internal int VisibilityOffset { get; }
+}
+
+// A party value of a network (specs/Network.md#party-values): its name and type, a handle type, a Boolean, a closed Tag or a
+// number.
+internal sealed class GesResolvedParty
+{
+    internal string Name { get; init; } = "";
+
+    internal GesResolvedType Type { get; init; } = null!;
+
+    internal int Offset { get; init; }
 }
 
 /// <summary>A network declaration: the routes of one client–server pair. Immutable; it can be bound any number of times.</summary>
 public sealed class GesNetwork
 {
-    internal GesNetwork(string name, GesNetworkRoute[] routes, GesNetworkOwner[] owners, GesHandleType[] subscriptions)
+    internal GesNetwork(string name, GesNetworkRoute[] routes, GesNetworkOwner[] owners, GesHandleType[] subscriptions, GesResolvedParty[] parties)
     {
+        Parties = parties;
         Name = name;
         Routes = new GesReadOnlyArray<GesNetworkRoute>(routes);
         Owners = new GesReadOnlyArray<GesNetworkOwner>(owners);
@@ -137,6 +157,9 @@ public sealed class GesNetwork
     /// </summary>
     public GesReadOnlyArray<GesHandleType> Subscriptions { get; }
 
+    // The party values in declared order (specs/Network.md#party-values).
+    internal GesResolvedParty[] Parties { get; }
+
     /// <summary>Binds every route root with the same parameter values.</summary>
     /// <param name="parameters">The values of the parameters the roots reach, if they reach any.</param>
     /// <returns>The immutable bound network.</returns>
@@ -157,8 +180,10 @@ public sealed class GesNetwork
 public sealed class GesNetworkStore
 {
     internal GesNetworkStore(int index, int channel, GesHandleType type, GesNetworkSide side, GesSchema view, GesBoundSchema boundView, bool sendsState, bool acceptsChanges,
-        bool subscribed)
+        bool subscribed, GesResolvedComputed? visibility = null, GesResolvedParty[]? parties = null)
     {
+        Visibility = visibility;
+        Parties = parties ?? [];
         AcceptsChanges = acceptsChanges;
         Subscribed = subscribed;
         Index = index;
@@ -199,6 +224,11 @@ public sealed class GesNetworkStore
     /// (<c>subscribes</c>, specs/Network.md#static-subscriptions).</summary>
     public bool Subscribed { get; }
 
+    // The owner's visibility rule of the store's type and the network's party values it reads; null without a rule.
+    internal GesResolvedComputed? Visibility { get; }
+
+    internal GesResolvedParty[] Parties { get; }
+
     // The stores of a network: every owned type with state in the order of the owns routes, then every type with state attached
     // to an owned root that a route root, a store view or a subscribes route reaches, by name. Each view is bound with the
     // network's parameters.
@@ -208,6 +238,33 @@ public sealed class GesNetworkStore
         foreach (var owner in network.Owners) owned[owner.Handle.Resolved] = owner;
         var subscribed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var type in network.Subscriptions) subscribed.Add(type.Name);
+        var stores = new List<GesNetworkStore>();
+        var routeCount = network.Routes.Count;
+        foreach (var owner in network.Owners)
+        {
+            if (owner.Handle.Resolved.State is not { } state) continue;
+            var view = owner.Projection ?? state.Public;
+            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, owner.Handle, owner.Side, view, view.Bind(parameters), owner.SendsState, owner.AcceptsChanges,
+                subscribed.Contains(owner.Handle.Name), owner.Visibility, network.Parties));
+        }
+
+        foreach (var handle in Attached(network))
+        {
+            var root = owned[handle.Root!];
+            var view = handle.State!.Public;
+            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, handle.Public, root.Side, view, view.Bind(parameters), root.SendsState, root.AcceptsChanges,
+                subscribed.Contains(handle.Name)));
+        }
+
+        return stores.ToArray();
+    }
+
+    // The types with state attached to an owned root that a route root, a store view or a subscribes route reaches, by name: the
+    // network's attached stores, which follow the owned stores.
+    internal static ICollection<GesResolvedHandle> Attached(GesNetwork network)
+    {
+        var owned = new Dictionary<GesResolvedHandle, GesNetworkOwner>();
+        foreach (var owner in network.Owners) owned[owner.Handle.Resolved] = owner;
         var declarations = new List<GesResolvedDeclaration>();
         foreach (var route in network.Routes) declarations.Add(route.Root.Declaration);
         foreach (var owner in network.Owners)
@@ -229,25 +286,7 @@ public sealed class GesNetworkStore
             }
         }
 
-        var stores = new List<GesNetworkStore>();
-        var routeCount = network.Routes.Count;
-        foreach (var owner in network.Owners)
-        {
-            if (owner.Handle.Resolved.State is not { } state) continue;
-            var view = owner.Projection ?? state.Public;
-            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, owner.Handle, owner.Side, view, view.Bind(parameters), owner.SendsState, owner.AcceptsChanges,
-                subscribed.Contains(owner.Handle.Name)));
-        }
-
-        foreach (var handle in attached.Values)
-        {
-            var root = owned[handle.Root!];
-            var view = handle.State!.Public;
-            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, handle.Public, root.Side, view, view.Bind(parameters), root.SendsState, root.AcceptsChanges,
-                subscribed.Contains(handle.Name)));
-        }
-
-        return stores.ToArray();
+        return attached.Values;
     }
 }
 
@@ -351,6 +390,14 @@ public sealed class GesBoundNetwork
                 .Append(GesSchemaCanonical.Hex(roots[index].BindingHash)).Append('\n');
         }
 
+        // One line per party value in declared order (specs/Network.md#network-hash).
+        foreach (var party in network.Parties)
+        {
+            text.Append("party ").Append(party.Name).Append(' ');
+            GesSchemaCanonical.WritePartyType(party.Type, text);
+            text.Append('\n');
+        }
+
         foreach (var owner in network.Owners)
         {
             text.Append("owns ")
@@ -361,6 +408,12 @@ public sealed class GesBoundNetwork
             if (owner.Projection is { } projection) text.Append(" as ").Append(projection.Name).Append(' ').Append(GesSchemaCanonical.Hex(projection.Hash));
             if (owner.SendsState) text.Append(" sending");
             if (owner.AcceptsChanges) text.Append(" accepting");
+            if (owner.Visibility is { } rule)
+            {
+                text.Append(" visible ");
+                GesComputedCanonical.Write(rule.Expression, text);
+            }
+
             text.Append('\n');
         }
 
@@ -398,6 +451,7 @@ internal sealed partial class GesFileScope
     {
         foreach (var syntax in _networks)
         {
+            var parties = ResolveParties(syntax, all);
             var routes = new List<GesNetworkRoute>(syntax.Routes.Length);
             var owners = new List<GesNetworkOwner>();
             var carried = new List<(GesSchemaRouteSyntax Syntax, GesResolvedDeclaration Root)>();
@@ -427,7 +481,16 @@ internal sealed partial class GesFileScope
                             throw Error(Code.InvalidProjection, route.ProjectionOffset, $"':{route.Projection}' is no projection of the state of '@{route.Root}'.");
                     }
 
-                    owners.Add(new GesNetworkOwner(route.Server ? GesNetworkSide.Server : GesNetworkSide.Client, handle.Public, projection?.Public, route.SendingState, route.ChangesFrom.Length > 0));
+                    GesResolvedComputed? visibility = null;
+                    if (route.Visibility is not null)
+                    {
+                        if (handle.State is null)
+                            throw Error(Code.InvalidRoute, route.VisibilityOffset, $"'@{route.Root}' has no state for a visibility rule to read.");
+                        visibility = ResolveVisibility(handle, route, syntax.Name, parties);
+                    }
+
+                    owners.Add(new GesNetworkOwner(route.Server ? GesNetworkSide.Server : GesNetworkSide.Client, handle.Public, projection?.Public, route.SendingState, route.ChangesFrom.Length > 0,
+                        visibility, route.VisibilityOffset));
                     continue;
                 }
 
@@ -476,8 +539,44 @@ internal sealed partial class GesFileScope
 
             owners.Sort((left, right) => string.CompareOrdinal(left.Handle.Name, right.Handle.Name));
             var subscriptions = Subscriptions(syntax, owners);
-            networks.Add(new GesNetwork(syntax.Name, routes.ToArray(), owners.ToArray(), subscriptions));
+            var network = new GesNetwork(syntax.Name, routes.ToArray(), owners.ToArray(), subscriptions, parties);
+            // An attached store would have to follow its root's visibility, which needs the root's state per entry.
+            foreach (var attached in GesNetworkStore.Attached(network))
+                if (owners.Find(owner => owner.Handle.Resolved == attached.Root && owner.Visibility is not null) is { } ruled)
+                    throw Error(Code.InvalidRoute, ruled.VisibilityOffset,
+                        $"'@{attached.Name}' is attached to '@{ruled.Handle.Name}' and has a store in the network, which a visibility rule cannot cover.");
+            networks.Add(network);
         }
+    }
+
+    // The party values of a network in declared order: each named once, a handle type without '~' and projection, a Boolean, a
+    // closed Tag, or a Number, Quantity or Percentage with at most `integer` and a range of literals or constants.
+    private GesResolvedParty[] ResolveParties(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        var parties = new List<GesResolvedParty>(syntax.Parties.Length);
+        _lets.Clear();
+        foreach (var party in syntax.Parties)
+        {
+            if (parties.Exists(other => other.Name == party.Name))
+                throw Error(Code.DuplicateName, party.Offset, $"The network declares the party value '{party.Name}' twice.");
+            var type = ResolveType(party.Type, all);
+            var constraints = type.Constraints;
+            var valid = type.Kind switch
+            {
+                GesSchemaTypeKind.Boolean => true,
+                GesSchemaTypeKind.Handle => type.Projection is null && !type.Versioned,
+                GesSchemaTypeKind.Tag => type.Tags is not null && type.Anchor == GesSchemaAnchorKind.None,
+                GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity or GesSchemaTypeKind.Percentage => !constraints.Wrapping && constraints.Step is null && constraints.Delta is null
+                    && constraints.Lower is not { IsParameter: true } && constraints.Upper is not { IsParameter: true },
+                _ => false
+            };
+            if (!valid)
+                throw Error(Code.InvalidRoute, party.Type.Offset,
+                    "A party value is a handle without '~' and projection, a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants.");
+            parties.Add(new GesResolvedParty { Name = party.Name, Type = type, Offset = party.Offset });
+        }
+
+        return parties.ToArray();
     }
 
     // The handle types of the subscribes routes by name: each has state and the other side owns it, directly or through its root.

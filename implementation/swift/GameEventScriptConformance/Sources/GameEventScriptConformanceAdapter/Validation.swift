@@ -91,9 +91,16 @@ enum Validation {
                             "dump", "dumpBaseline",
                             "deltaEncode",
                             "deltaDecode", "describe", "document", "readDocument", "network", "handle", "contentHash", "store",
+                            "visible",
                         ]
                     )
                     if api["contentHash"] != nil && api["contentHash"] != .null { try value(api.required("contentHash")) }
+                    if let visible = api["visible"], visible != .null {
+                        try Self.fields(visible, ["store", "state", "self", "party"])
+                        try value(visible.required("state"))
+                        try value(visible.required("self"))
+                        if visible["party"] != .null { try value(visible.required("party")) }
+                    }
                 case "networkApi":
                     try require(try array(test.required("sources")).isEmpty)
                     try NetworkApiObservations.validate(api)

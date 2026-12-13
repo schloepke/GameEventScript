@@ -327,6 +327,7 @@ internal sealed partial class GesSchemaSourceReader
                 SkipTrivia();
                 Expect('{');
                 var routes = new List<GesSchemaRouteSyntax>();
+                var parties = new List<GesSchemaPartySyntax>();
                 SkipSeparators();
                 if (_position < _text.Length && _text[_position] == '}') throw Failure("A network has at least one route.");
                 // Owns and subscribes routes carry no payload and do not count towards the route limit.
@@ -334,6 +335,15 @@ internal sealed partial class GesSchemaSourceReader
                 while (!Consume('}'))
                 {
                     var routeOffset = _position;
+                    // A route starts with its side, so `party` declares a party value.
+                    if (AtWord("party"))
+                    {
+                        parties.Add(ReadParty());
+                        EndEntry('}');
+                        SkipSeparators();
+                        continue;
+                    }
+
                     var route = ReadRoute();
                     if (!route.Owns && !route.Subscribes && ++carrying > MaximumRoutes) throw new SyntaxFailure(routeOffset, "A network has at most 64 routes.", Code.TooLarge);
                     routes.Add(route);
@@ -343,7 +353,7 @@ internal sealed partial class GesSchemaSourceReader
 
                 if (carrying == 0) throw new SyntaxFailure(offset, "A network has at least one route that sends or publishes.");
 
-                return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Network, Name = name, Offset = offset, Routes = routes.ToArray() };
+                return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Network, Name = name, Offset = offset, Routes = routes.ToArray(), Parties = parties.ToArray() };
             }
             case "handle":
                 return ReadHandle(offset);
@@ -682,9 +692,30 @@ internal sealed partial class GesSchemaSourceReader
         return ReadName(GesText.IsTypeName, "handle type name");
     }
 
+    // `party name: type`, a party value of a network: one type without a union, marker or default.
+    private GesSchemaPartySyntax ReadParty()
+    {
+        ReadWord();
+        SkipSpaces();
+        var offset = _position;
+        var name = ReadName(GesText.IsFieldName, "party value name");
+        SkipSpaces();
+        Expect(':');
+        SkipSpaces();
+        var type = ReadType();
+        SkipSpaces();
+        return new GesSchemaPartySyntax { Name = name, Type = type, Offset = offset };
+    }
+
+    // `visible where rule` after a route that is no owns route, which has no rule.
+    private void RejectVisibility()
+    {
+        if (AtWord("visible")) throw new SyntaxFailure(_position, "Only an owns route has a visibility rule.", Code.InvalidRoute);
+    }
+
     // `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
-    // `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server]` or
-    // `client|server subscribes @Handle` on one line.
+    // `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server] [visible where rule]` or
+    // `client|server subscribes @Handle` on one line; only the rule, the last clause, may continue on later lines.
     private GesSchemaRouteSyntax ReadRoute()
     {
         var offset = _position;
@@ -699,6 +730,7 @@ internal sealed partial class GesSchemaSourceReader
             var handleOffset = _position;
             var handle = ReadHandleName();
             SkipSpaces();
+            RejectVisibility();
             return new GesSchemaRouteSyntax { Server = side == "server", Subscribes = true, Root = handle, RootOffset = handleOffset, Offset = offset };
         }
 
@@ -744,6 +776,19 @@ internal sealed partial class GesSchemaSourceReader
                 SkipSpaces();
             }
 
+            GesSchemaExpressionSyntax? visibility = null;
+            var visibilityOffset = 0;
+            if (AtWord("visible"))
+            {
+                visibilityOffset = _position;
+                ReadWord();
+                SkipSpaces();
+                ExpectWord("where");
+                SkipContinuation();
+                _expressionNesting = 0;
+                visibility = ReadExpression();
+            }
+
             return new GesSchemaRouteSyntax
             {
                 Server = side == "server",
@@ -755,7 +800,9 @@ internal sealed partial class GesSchemaSourceReader
                 ProjectionOffset = projectionOffset,
                 SendingState = sending,
                 ChangesFrom = changesFrom,
-                ChangesOffset = changesOffset
+                ChangesOffset = changesOffset,
+                Visibility = visibility,
+                VisibilityOffset = visibilityOffset
             };
         }
 
@@ -785,8 +832,10 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
             if (_position < _text.Length && GesText.IsAsciiLower(_text[_position])) throw Failure("A rate is a literal or a constant.");
             rate = ReadValue();
+            SkipSpaces();
         }
 
+        RejectVisibility();
         return new GesSchemaRouteSyntax { Server = side == "server", Publishes = verb == "publishes", Root = root, IsMessage = isMessage, RootOffset = rootOffset, Class = routeClass, ClassOffset = classOffset, Rate = rate, Offset = offset };
     }
 

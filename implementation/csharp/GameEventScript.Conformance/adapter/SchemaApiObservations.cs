@@ -40,11 +40,19 @@ internal static class SchemaApiObservations
             "network",
             "handle",
             "contentHash",
-            "store");
+            "store",
+            "visible");
         if (input.GetProperty("encode").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("encode"));
         if (input.GetProperty("baseline").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("baseline"));
         if (input.GetProperty("complete").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("complete"));
         if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("contentHash"));
+        if (input.GetProperty("visible") is { ValueKind: JsonValueKind.Object } visible)
+        {
+            RuntimeValues.Fields(visible, "store", "state", "self", "party");
+            _ = ValueApiObservations.Construct(visible.GetProperty("state"));
+            _ = ValueApiObservations.Construct(visible.GetProperty("self"));
+            if (visible.GetProperty("party").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(visible.GetProperty("party"));
+        }
     }
 
     internal static object Run(JsonElement input)
@@ -81,6 +89,7 @@ internal static class SchemaApiObservations
             {
                 var network = set.Network(networkName).Bind(parameters);
                 result["network"] = new { canonical = network.CanonicalForm, hash = network.Hash.ToString("x16") };
+                if (input.GetProperty("visible") is { ValueKind: JsonValueKind.Object } visible) result["visible"] = Visible(network, visible);
             }
 
             if (input.GetProperty("handle").GetString() is { } handleName)
@@ -503,6 +512,15 @@ internal static class SchemaApiObservations
         {
             return new { error = new { code = exception.Code, path = exception.Path } };
         }
+    }
+
+    // Whether the owner of a store shows an entry with the given state and handle to a party with the given values.
+    private static bool Visible(GesBoundNetwork network, JsonElement input)
+    {
+        var store = network.FindStore(input.GetProperty("store").GetString()!) ?? throw new InvalidOperationException("The network has no such store.");
+        var party = input.GetProperty("party").ValueKind == JsonValueKind.Null ? default : ValueApiObservations.Construct(input.GetProperty("party"));
+        var handle = ValueApiObservations.Construct(input.GetProperty("self")).Handle ?? throw new InvalidOperationException("self is a handle.");
+        return GesSchemaValues.IsVisible(store, ValueApiObservations.Construct(input.GetProperty("state")), handle, party);
     }
 
     private static object ContentHash(GesHandleType handle, JsonElement input)

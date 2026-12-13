@@ -2,10 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 // Reads schema sources and binds them, then encodes, decodes and checks documents as a case requests.
 enum SchemaApiObservations {
+    /// Whether the owner of a store shows an entry with the given state and handle to a party with the given values.
+    private static func visible(_ network: GesBoundNetwork, _ input: Input) throws -> Bool {
+        guard let store = network.findStore(input["store"]?.stringValue ?? "") else { throw ConformanceExecutionError.invalidInput("The network has no such store.") }
+        var party = GesValue.nothing
+        if let raw = input["party"], raw != .null { party = try RuntimeValues.decode(raw) }
+        guard let handle = try RuntimeValues.decode(input.required("self")).handleValue else { throw ConformanceExecutionError.invalidInput("self is a handle.") }
+        return try GesSchemaValues.isVisible(store, state: RuntimeValues.decode(input.required("state")), handle: handle, partyValues: party)
+    }
+
     static func run(_ input: Input) throws -> [String: Any] {
         var result: [String: Any] = [:]
         do {
@@ -35,6 +44,7 @@ enum SchemaApiObservations {
             if let name = input["network"]?.stringValue {
                 let network = try set.network(name).bind(parameters: parameters)
                 result["network"] = ["canonical": network.canonicalForm, "hash": hex(network.hash)]
+                if let visible = input["visible"], visible.objectValue != nil { result["visible"] = try self.visible(network, visible) }
             }
             if let name = input["handle"]?.stringValue {
                 let handle = try set.handleType(name)

@@ -11,6 +11,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Networks declare party values and visibility rules: `party viewer: @Profile` declares a value the embedding will set
+  per connection (a handle type, Boolean, closed Tag or number), and `server owns @Profile visible where card.isPublic
+  or self = party.viewer` gives the owned store a rule that reads the full state, `self` (the entry's handle) and
+  `party.name`. An entry is visible only when the rule is true, so an unset viewer still sees public cards. Both enter
+  the network hash (`party` lines, `visible <rule>` on the `owns` line) and the generation layout (`parties`, an owner's
+  `visible`); schema and wire hashes are unchanged. Both readers, formatters, highlighters and the TextMate grammars know
+  the syntax; `self` and `party` are reserved in computed expressions, so fields of these names are read in backticks.
+  The runtimes evaluate a rule for given values; owners apply it in a later step. specs/Network.md#party-values,
+  specs/Network.md#visibility-rules.
 - Computed fields compare closed tags and handles with `=` and `<>`: `kind = #boss`, `kind = rank` across two tag sets
   and `owner = viewer`, which compares the handles' identity and ignores the version, so a party view can write
   `(isPublic or owner = viewer) default false`. An absent operand gives nothing, which the three-valued `or` lets a true

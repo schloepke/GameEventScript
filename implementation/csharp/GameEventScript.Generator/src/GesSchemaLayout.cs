@@ -66,8 +66,12 @@ internal sealed class GesSchemaLayout
 }
 
 // A network root: its hash bound with the layout's parameters and its routes in declared order.
-internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRoute> routes, List<GesLayoutOwner> owners, List<GesLayoutSubscription> subscriptions)
+internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRoute> routes, List<GesLayoutOwner> owners, List<GesLayoutSubscription> subscriptions,
+    GesResolvedParty[] parties)
 {
+    // The party values in declared order.
+    internal GesResolvedParty[] Parties { get; } = parties;
+
     // The `owns` routes in ascending scalar order of the handle type's name.
     internal List<GesLayoutOwner> Owners { get; } = owners;
 
@@ -82,9 +86,12 @@ internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRo
 }
 
 // One `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
-// reads, empty without one, whether the owner sends state along and whether it accepts changes from the other side.
-internal sealed class GesLayoutOwner(string side, string handle, string projection, bool sendingState, bool acceptingChanges)
+// reads, empty without one, whether the owner sends state along, whether it accepts changes from the other side, and its
+// visibility rule, null without one.
+internal sealed class GesLayoutOwner(string side, string handle, string projection, bool sendingState, bool acceptingChanges, GesResolvedComputed? visibility)
 {
+    internal GesResolvedComputed? Visibility { get; } = visibility;
+
     internal string Side { get; } = side;
 
     internal string Handle { get; } = handle;
@@ -527,7 +534,7 @@ internal static class GesSchemaLayoutBuilder
             routes.Add(new GesLayoutRoute(route.Index, route.Side == GesNetworkSide.Client ? "client" : "server", route.Verb == GesNetworkVerb.Sends ? "sends" : "publishes",
                 route.Root.Name, TypeName(route.Root, messageSuffix), set.RootName(route.Root), route.Root.Kind == GesSchemaKind.Schema, GesBoundNetwork.ClassName(route.DeliveryClass), route.RateMicroseconds));
         var owners = new List<GesLayoutOwner>();
-        foreach (var owner in network.Owners) owners.Add(new GesLayoutOwner(owner.Side == GesNetworkSide.Client ? "client" : "server", owner.Handle.Name, owner.Projection?.Name ?? "", owner.SendsState, owner.AcceptsChanges));
+        foreach (var owner in network.Owners) owners.Add(new GesLayoutOwner(owner.Side == GesNetworkSide.Client ? "client" : "server", owner.Handle.Name, owner.Projection?.Name ?? "", owner.SendsState, owner.AcceptsChanges, owner.Visibility));
         owners.Sort((first, second) => string.CompareOrdinal(first.Handle, second.Handle));
         var subscriptions = new List<GesLayoutSubscription>();
         foreach (var type in network.Subscriptions)
@@ -538,7 +545,7 @@ internal static class GesSchemaLayoutBuilder
                 if (owner.Handle.Resolved == owned) subscriptions.Add(new GesLayoutSubscription(owner.Side == GesNetworkSide.Client ? "server" : "client", type.Name));
         }
 
-        return new GesLayoutNetwork(network.Name, network.Bind(parameters).Hash, routes, owners, subscriptions);
+        return new GesLayoutNetwork(network.Name, network.Bind(parameters).Hash, routes, owners, subscriptions, network.Parties);
     }
 
     private static void Reach(GesSchema schema, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles)

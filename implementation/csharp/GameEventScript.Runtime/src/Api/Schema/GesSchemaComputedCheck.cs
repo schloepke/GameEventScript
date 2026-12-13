@@ -84,6 +84,19 @@ internal sealed partial class GesFileScope
         internal string Variable { get; set; } = "";
 
         internal Checked? Element { get; set; }
+
+        // The entry and the network of a visibility rule, which alone reads `self` and `party.name`; null elsewhere.
+        internal VisibilityContext? Visibility { get; init; }
+    }
+
+    // What `self` and `party.name` mean in the visibility rule of an owned type: the type's handle and the network's party values.
+    private sealed class VisibilityContext(string handle, string network, GesResolvedParty[] parties)
+    {
+        internal string Handle { get; } = handle;
+
+        internal string Network { get; } = network;
+
+        internal GesResolvedParty[] Parties { get; } = parties;
     }
 
     // Checks the computed fields of a composed schema in order: own ones where they stand and taken ones where their `with`
@@ -150,6 +163,34 @@ internal sealed partial class GesFileScope
         Guard(result, []);
         if (result.MayBeAbsent)
             throw Error(Code.ComputedMayBeAbsent, syntax.Filter!.Offset, $"The rule of '{projection.Name}' reads an optional field that may be absent; guard it with has value or give a fallback with default.");
+        rule.Expression = result;
+        return rule;
+    }
+
+    // Checks the visibility rule of `owns @X visible where rule` (specs/Network.md#visibility-rules) like a computed Boolean of
+    // the type's full state: it reads the state's fields, computed ones included, the constants of the network's file, `self`,
+    // the entry's handle, and `party.name`, a party value of the network. A party value is absent until the embedding sets
+    // it, which hides an entry whose rule then gives nothing, so only the state's optional fields need a guard.
+    internal GesResolvedComputed ResolveVisibility(GesResolvedHandle handle, GesSchemaRouteSyntax route, string network, GesResolvedParty[] parties)
+    {
+        var state = handle.State!;
+        var syntax = route.Visibility!;
+        var rule = new GesResolvedComputed
+        {
+            Name = "",
+            Kind = GesSchemaTypeKind.Boolean,
+            Offset = route.VisibilityOffset,
+            Scope = this,
+            Syntax = new GesSchemaFieldSyntax { Computed = syntax, Offset = route.VisibilityOffset }
+        };
+        var context = new ComputedContext(state, new List<GesResolvedComputed>(state.Computed), rule) { Visibility = new VisibilityContext(handle.Name, network, parties) };
+        var result = CheckExpression(syntax, context).Node;
+        if (result.Type != GesComputedType.Boolean)
+            throw Error(Code.InvalidExpression, syntax.Offset, $"The visibility rule of '@{handle.Name}' gives a {Describe(result)}; a rule is a Boolean.");
+        CheckAlone(syntax, result, alone: true);
+        Guard(result, []);
+        if (result.MayBeAbsent)
+            throw Error(Code.ComputedMayBeAbsent, syntax.Offset, $"The visibility rule of '@{handle.Name}' reads an optional field that may be absent; guard it with has value or give a fallback with default.");
         rule.Expression = result;
         return rule;
     }
@@ -296,6 +337,19 @@ internal sealed partial class GesFileScope
                 return new Checked(Literal(constant.Value, constant.Unit, constant.IsPercent));
             case GesSchemaExpressionKind.Name:
                 return Name(syntax, context);
+            case GesSchemaExpressionKind.Self:
+                if (context.Visibility is not { } entry)
+                    throw Error(Code.InvalidExpression, syntax.Offset, "self reads the entry only in a visibility rule; a field named self is written `self`.");
+                return new Checked(new GesComputedNode { Op = GesComputedOp.Self, Type = GesComputedType.Handle, HandleType = entry.Handle });
+            case GesSchemaExpressionKind.Party:
+            {
+                if (context.Visibility is not { } visibility)
+                    throw Error(Code.InvalidExpression, syntax.Offset, "party reads a party value only in a visibility rule; a field named party is written `party`.");
+                if (Array.Find(visibility.Parties, party => party.Name == syntax.Name) is not { } found)
+                    throw Error(Code.UnknownName, syntax.Offset, $"'{syntax.Name}' is no party value of '{visibility.Network}'.");
+                // A party value may be absent, but its read never asks for a guard: a rule that gives nothing hides the entry.
+                return new Checked(TypeNode(found.Type, GesComputedOp.Party, [found.Name], syntax.Offset, out _, out _));
+            }
             case GesSchemaExpressionKind.Member:
             {
                 var target = CheckExpression(children[0], context);

@@ -100,6 +100,13 @@ internal static class GesSchemaFormatter
                 }
                 case GesSchemaDeclarationKind.Network:
                     builder.Append("network :").Append(declaration.Name).Append(" as {\n");
+                    foreach (var party in declaration.Parties)
+                    {
+                        builder.Append("  party ").Append(party.Name).Append(": ");
+                        Type(party.Type, builder, "  ");
+                        builder.Append('\n');
+                    }
+
                     foreach (var route in declaration.Routes)
                     {
                         if (route.Subscribes)
@@ -114,6 +121,12 @@ internal static class GesSchemaFormatter
                             if (route.Projection.Length > 0) builder.Append(" as :").Append(route.Projection);
                             if (route.SendingState) builder.Append(" sending state");
                             if (route.ChangesFrom.Length > 0) builder.Append(" accepting changes from ").Append(route.ChangesFrom);
+                            if (route.Visibility is { } rule)
+                            {
+                                builder.Append(" visible where ");
+                                Expression(rule, 0, builder);
+                            }
+
                             builder.Append('\n');
                             continue;
                         }
@@ -347,6 +360,15 @@ internal static class GesSchemaFormatter
                 builder.Append('#').Append(expression.Name);
                 break;
             case GesSchemaExpressionKind.Name:
+                // A field named self or party is quoted where the bare word reads the entry or the party.
+                if (expression.Name is "self" or "party") builder.Append('`').Append(expression.Name).Append('`');
+                else Name(expression.Name, builder);
+                break;
+            case GesSchemaExpressionKind.Self:
+                builder.Append("self");
+                break;
+            case GesSchemaExpressionKind.Party:
+                builder.Append("party.");
                 Name(expression.Name, builder);
                 break;
             case GesSchemaExpressionKind.Member:

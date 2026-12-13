@@ -38,6 +38,8 @@ struct GesLayoutNetwork {
     var owners: [GesLayoutOwner] = []
     // The `subscribes` routes in ascending scalar order of the handle type's name.
     var subscriptions: [GesLayoutSubscription] = []
+    // The party values in declared order, each with its type in the canonical form.
+    var parties: [(name: String, type: String)] = []
 }
 
 // One `subscribes` route: the subscribing side, `client` or `server`, and the handle type's name without `@`.
@@ -47,13 +49,15 @@ struct GesLayoutSubscription {
 }
 
 // One `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
-// reads, empty without one, whether the owner sends state along and whether it accepts changes from the other side.
+// reads, empty without one, whether the owner sends state along, whether it accepts changes from the other side, and its
+// visibility rule, nil without one.
 struct GesLayoutOwner {
     var side: String
     var handle: String
     var projection: String
     var sendingState: Bool
     var acceptingChanges: Bool
+    var visibility: GesSchemaComputedFieldInfo?
 }
 
 // A handle type: its name without `@`, its handle hash, its state schema's type name (empty without state) and the encodings of
@@ -440,7 +444,16 @@ enum GesSchemaLayoutBuilder {
                 rateMicroseconds: route.rateMicroseconds
             )
         }
-        var owners = network.owners.map { GesLayoutOwner(side: $0.side == .client ? "client" : "server", handle: $0.handle.name, projection: $0.projection?.name ?? "", sendingState: $0.sendsState, acceptingChanges: $0.acceptsChanges) }
+        var owners = network.owners.map { owner in
+            GesLayoutOwner(
+                side: owner.side == .client ? "client" : "server",
+                handle: owner.handle.name,
+                projection: owner.projection?.name ?? "",
+                sendingState: owner.sendsState,
+                acceptingChanges: owner.acceptsChanges,
+                visibility: owner.visibility
+            )
+        }
         owners.sort { ordinal($0.handle, $1.handle) }
         var subscriptions: [GesLayoutSubscription] = []
         for type in network.subscriptions {
@@ -450,7 +463,7 @@ enum GesSchemaLayoutBuilder {
                 subscriptions.append(GesLayoutSubscription(side: owner.side == .client ? "server" : "client", handle: type.name))
             }
         }
-        return GesLayoutNetwork(name: network.name, hash: try network.bind(parameters: parameters).hash, routes: routes, owners: owners, subscriptions: subscriptions)
+        return GesLayoutNetwork(name: network.name, hash: try network.bind(parameters: parameters).hash, routes: routes, owners: owners, subscriptions: subscriptions, parties: network.partyTypes)
     }
 
     // Names order by their UTF-16 code units, as the C# port's ordinal comparison does.

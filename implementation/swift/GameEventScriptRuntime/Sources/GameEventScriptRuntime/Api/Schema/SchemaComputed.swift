@@ -131,6 +131,10 @@
     case part
     /// `.points[:count]` of a Poly.
     case pointCount
+    /// `self`, the handle of the entry a visibility rule tests.
+    case `self`
+    /// `party.name`, a party value (the path's only name) of the network whose visibility rule reads it.
+    case party
 
     /// The name in the canonical form and the layouts.
     @_spi(Generator) public var name: String {
@@ -192,6 +196,8 @@
         case .polyOf: "polyOf"
         case .part: "part"
         case .pointCount: "pointCount"
+        case .`self`: "self"
+        case .party: "party"
         }
     }
 
@@ -745,6 +751,18 @@ protocol GesComputedScope {
     func count(_ path: [String]) -> Int
 
     func element(_ path: [String], _ index: Int) -> any GesComputedScope
+
+    /// The handle of the entry a visibility rule tests; nothing outside a rule.
+    func entry() -> GesComputedValue
+
+    /// A party value of the network whose visibility rule reads it; nothing where it is not set and outside a rule.
+    func party(_ name: String) -> GesComputedValue
+}
+
+extension GesComputedScope {
+    func entry() -> GesComputedValue { .nothing }
+
+    func party(_ name: String) -> GesComputedValue { .nothing }
 }
 
 enum GesComputedEvaluation {
@@ -757,6 +775,10 @@ enum GesComputedEvaluation {
             return scope.read(node.path, percentage: node.type == .percentage)
         case .item:
             return item!.read(node.path, percentage: node.type == .percentage)
+        case .`self`:
+            return scope.entry()
+        case .party:
+            return scope.party(node.path[0])
         case .negate where node.type == .vector:
             return GesComputedSpatial.negate(evaluate(children[0], scope, item))
         case .negate:
@@ -897,6 +919,8 @@ enum GesComputedCanonical {
         case .part:
             output += "part " + node.path[0] + " "
             write(node.children[0], &output)
+        case .party:
+            output += "party " + node.path[0]
         default:
             output += node.op.name
             for child in node.children {

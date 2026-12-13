@@ -52,15 +52,18 @@ network :Game as {
 The [schema grammar](Schemas.md#grammar) reads it:
 
 ```text
-network = "network" ":" TypeName "as" "{" route { route } "}"
+network = "network" ":" TypeName "as" "{" ( route | party ) { sep ( route | party ) } "}"
 route   = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
           ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ] | "owns" "@" TypeName
           [ "as" ":" TypeName ] [ "sending" "state" ] [ "accepting" "changes" "from" ( "client" | "server" ) ]
+          [ "visible" "where" expression ]
           | "subscribes" "@" TypeName )
+party   = "party" LowerName ":" type
 ```
 
-Routes are separated by commas or line breaks; repeated and trailing separators are
-allowed. Each route stays on one line.
+Routes and party values are separated by commas or line breaks; repeated and trailing separators are
+allowed. Each route stays on one line; only a visibility rule, the last clause of its route, may continue on later lines
+where a [computed expression](Schemas.md#computed-fields) may, after an operator, a keyword or a comma.
 
 - **Side.** `client` routes go from the client to the server, `server` routes the other
   way.
@@ -103,6 +106,9 @@ allowed. Each route stays on one line.
   [static subscription](#static-subscriptions). Like `owns` it carries no payload, has no class, rate, route index or
   channel and does not count towards the route limit; a network names a handle type in at most one `subscribes` route.
   *Since: Unreleased.*
+- **`party`** declares a [party value](#party-values): `party viewer: @Profile`. It is no route. *Since: Unreleased.*
+- **`visible where`** after `owns` gives the type's store a [visibility rule](#visibility-rules): `server owns @Profile
+  visible where card.isPublic or self = party.viewer`. *Since: Unreleased.*
 - A side names a root at most once per verb.
 - A network holds 1 to 64 routes that send or publish. The position of a route, counting from 0, is its
   route index; its channel on the wire is the index plus 1. A network without such a route, even with `owns` routes, is `schema.syntax`, like an
@@ -121,6 +127,61 @@ nowhere in a network.
 | `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, a `subscribes` route names a type without state, or a route from the owner of a projected handle type pins a handle of it with a revision version (`@X(:P)~`); reported at the route's root |
 | `schema.invalidProjection` | the projection of an `owns` route does not narrow the handle type's state (reported at the projection), or a route from the owner carries a handle of that type in a view that is not the projection or one that narrows it (reported at the route's root) |
 | `schema.tooLarge` | a network has more than 64 routes |
+| `schema.duplicateName` | a network declares a party value twice (reported at the second name) *Since: Unreleased.* |
+
+### Party values
+
+> **Since: Unreleased**
+
+A party value is a value about the party at the other end of a connection that the embedding knows and the
+[visibility rules](#visibility-rules) of the network read: who the viewer is, which role, team or level it holds.
+`party name: type` declares one; several lines declare several, in declared order, each name once. A party line is no
+route: it carries no payload, has no class, rate, route index or channel and does not count towards the route limit.
+Party values belong to the network, not to a side: a rule on a `client owns` route reads the values the client's
+embedding sets for its connection to the server.
+
+The type is a declared handle type `@Name` without `~` and projection, `:Boolean`, a closed Tag (`:Tag(#a, …)`, a tag
+set or a named type of one), or a `:Number`, `:Quantity(unit)` or `:Percentage` with at most `integer` and a range
+whose bounds are literals or constants. A party value is one type: no union, no `optional`, no `default`. Any other
+type, such as a Text, an open Tag, a List, a Record, a step, `delta within`, `wrapping` or a parameter bound, is
+`schema.invalidRoute` at the type.
+
+A party value is absent until the embedding sets it on the connection; values never travel. They describe the party's
+rights and account, such as a profile, a role or a team, which change rarely, at login, logout or a promotion. They
+are not meant for what changes every tick, such
+as the viewer's position or what it currently sees: interest management of that kind belongs to the engine, which
+decides what it publishes ([extension points](Schemas.md#extension-points)), not to a rule that is tested per entry and party.
+
+### Visibility rules
+
+> **Since: Unreleased**
+
+`visible where rule` after `owns @Name` decides per entry and party whether the owner shows an entry of the type's store
+to the other side; it never changes an entry's content, encoding or version. The rule is a
+[computed expression](Schemas.md#computed-fields) that gives a Boolean and reads:
+
+- the fields of the type's **full state**, stored and computed, by their names and paths, never only the fields of the
+  view `as :P` the other side reads, so a rule may test a field the view does not share;
+- `self`, the entry's handle, a handle of the route's type that is never absent;
+- `party.name`, a [party value](#party-values) of this network;
+- the constants of the network's file.
+
+An entry is visible only when the rule is **true**: false and nothing hide it. The three-valued `and`, `or` and `not`
+of scripts decide what an absent value gives, and an unset party value is absent: `card.isPublic or self = party.viewer`
+shows a public card to every party, even one whose viewer is not set, and a private card to nobody until the viewer is
+set, then to its owner alone; `not (self = party.viewer)` hides every entry while the viewer is not set. Reading a party
+value therefore never needs a guard, while an optional field of the state still does, as in a computed field.
+
+The rule is part of the network hash. In this version a network declares, checks and hashes it, and the runtimes
+evaluate it for an entry, its handle and given party values; the owner's reads do not apply it yet.
+
+| Code | Condition |
+| --- | --- |
+| `schema.invalidRoute` | `visible where` follows a `sends`, `publishes` or `subscribes` route, the owned type has no state (reported at `visible`), the network has a store of a type attached to the owned type (reported at `visible`), or a party value has a type it cannot have (reported at the type) |
+| `schema.unknownName` | `party.name` names no party value of the network |
+| `schema.invalidExpression` | the rule gives no Boolean or reads what a computed expression cannot; `self` or `party.name` stands outside a visibility rule, or `party` without `.name` |
+| `schema.computedMayBeAbsent` | the rule reads an optional field of the state that may be absent without `has value` or `default` |
+| `schema.syntax` | `visible` without `where`, a party value without `:` and type, with `optional`, a `default` or a union |
 
 ### Binding
 
@@ -141,17 +202,28 @@ network <TypeName>
 route <client|server> <sends|publishes> <RootName> <class> <rate> <binding hash>
 ```
 
-One `route` line follows per route in route order, then one `owns` line per `owns` route in ascending scalar order of
-the handle type's name *(Since: Unreleased)*:
+One `route` line follows per route in route order, then one `party` line per [party value](#party-values) in declared
+order *(Since: Unreleased)*:
 
 ```text
-owns <client|server> <HandleName> <handle hash> <state hash> [as <ProjectionName> <projection hash>] [sending] [accepting]
+party <name> <type>
+```
+
+`<type>` is written as the [canonical form](Schemas.md#canonical-form) writes a field type, such as `@Profile`,
+`Boolean`, `Tag(#red #blue)` or `Number integer between 0e0 99e0`; a tag set or named type is written as the type it
+stands for. Then one `owns` line follows per `owns` route in ascending scalar order of the handle type's name
+*(Since: Unreleased)*:
+
+```text
+owns <client|server> <HandleName> <handle hash> <state hash> [as <ProjectionName> <projection hash>] [sending] [accepting] [visible <rule>]
 ```
 
 `<handle hash>` is the [handle hash](Schemas.md#canonical-form) and `<state hash>` the schema hash of the state schema,
 each as 16 lowercase hexadecimal digits, so both sides agree on the identity and the state of each owned type.
 `as` and the schema hash of the projection follow only with a projection, `sending` only with `sending state` and
-`accepting` only with `accepting changes from`, so an `owns` route without them keeps its line. One `store` line per [store](#stores) follows in store order:
+`accepting` only with `accepting changes from`, so an `owns` route without them keeps its line. `visible` and the
+[visibility rule](#visibility-rules) in the [prefix form](Schemas.md#canonical-form) of computed expressions follow only
+with a rule, and a network without party values and rules keeps its hash *(Since: Unreleased)*. One `store` line per [store](#stores) follows in store order:
 
 ```text
 store <HandleName> <client|server> <ViewName> <view binding hash> [sending] [accepting] [subscribed]

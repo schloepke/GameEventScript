@@ -219,6 +219,18 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The side of `owns @Target accepting changes from client|server`, whose change requests the owner takes; empty without one.
     @_spi(Syntax) public var changesFrom = ""
     @_spi(Syntax) public var changesOffset = 0
+    /// The rule of `owns @Target visible where rule`, which decides per entry and party whether the owner shows an entry to the
+    /// other side, and where `visible` starts; nil without one.
+    @_spi(Syntax) public var visibility: GesSchemaExpressionSyntax?
+    @_spi(Syntax) public var visibilityOffset = 0
+    @_spi(Syntax) public var offset = 0
+}
+
+/// A party value of a network, `party viewer: @Profile`: a value the embedding sets per connection, which visibility rules read
+/// as `party.viewer`.
+@_spi(Syntax) public struct GesSchemaPartySyntax: Sendable {
+    @_spi(Syntax) public var name = ""
+    @_spi(Syntax) public var type: GesSchemaTypeSyntax
     @_spi(Syntax) public var offset = 0
 }
 
@@ -404,6 +416,10 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case select
     /// A tag literal `#name` with its name in `name`, which `=` and `<>` compare with a closed Tag.
     case tag
+    /// `self`, the handle of the entry a visibility rule tests.
+    case `self`
+    /// `party.name` with the name in `name`, a party value of the network a visibility rule reads.
+    case party
 }
 
 /// The binary operators of computed expressions.
@@ -546,6 +562,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var memberOffsets: [Int] = []
     /// The routes of a network in declared order.
     @_spi(Syntax) public var routes: [GesSchemaRouteSyntax] = []
+    /// The party values of a network in declared order.
+    @_spi(Syntax) public var parties: [GesSchemaPartySyntax] = []
     /// The fields a projection takes from its source, which `state` names, in written order; `takesAll` without `as { … }`,
     /// where the projection takes every stored field of its source under its own name.
     @_spi(Syntax) public var taken: [GesSchemaTakenSyntax] = []

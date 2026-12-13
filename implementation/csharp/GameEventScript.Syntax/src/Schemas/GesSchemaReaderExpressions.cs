@@ -407,6 +407,24 @@ internal sealed partial class GesSchemaSourceReader
             return Function(function, offset, arguments.ToArray());
         }
 
+        // `self` and `party.name` read the entry and the party of a visibility rule; a field of either name is written in
+        // backticks.
+        if (AtWord("self"))
+        {
+            ReadWord();
+            return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Self, Offset = offset };
+        }
+
+        if (AtWord("party"))
+        {
+            ReadWord();
+            if (!At(".") || _position + 1 >= _text.Length || !(GesText.IsAsciiLower(_text[_position + 1]) || _text[_position + 1] == '`'))
+                throw new SyntaxFailure(offset, "party reads a party value as party.name; a field named party is written `party`.", Code.InvalidExpression);
+            _position++;
+            var party = At("`") ? ReadQuotedName() : ReadName(GesText.IsFieldName, "party value name");
+            return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Party, Name = party, Offset = offset };
+        }
+
         if (At("`")) return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Name, Name = ReadQuotedName(), Offset = offset };
         if (GesText.IsAsciiLower(_text[_position]))
         {

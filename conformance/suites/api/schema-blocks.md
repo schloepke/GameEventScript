@@ -2595,6 +2595,35 @@ schema: {"readDocument": {"schema": "View", "value": {"type": ":View", "entries"
 
 ---
 
+## Test: a word an earlier dependent alternative may read keeps its quotes
+
+A dependent alternative before the path alternative tries the word first, with the types the document selects; here it
+selects a block form whose head word is `label`, so a bare word would read back as that record and the Text prints quoted.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-text-after-dependent
+schemaApi:
+  sources:
+    - "schema :Row as { label: :Text max 16, value: :Number }\nschema :N as { kind: :Tag(#label, #rule) block word }\nschema :View as { source: :Type schema, shape: :Type schema, target: value of shape | :Text max 32 path in source }\n"
+  readDocument:
+    text: ":Schema(:View)\nsource: :Row\nshape: :N\ntarget: 'label'\n"
+    expected:
+      - "View"
+    print: {}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"schema": "View", "value": {"type": ":View", "entries": [{"key": "shape", "value": {"type": ":Type", "value": ":N"}}, {"key": "source", "value": {"type": ":Type", "value": ":Row"}}, {"key": "target", "value": {"type": ":Text", "value": "label"}}]}, "printed": ":Schema(:View)\nshape: :N\nsource: :Row\ntarget: \"label\"\n"}}
+```
+
+---
+
 ## Test: a word read before the block form prints bare
 
 Where the path alternative comes first, the lone word reads as the Text, so it prints bare.

@@ -35,7 +35,7 @@ enum GesDocumentFormatter {
     ) -> String {
         var output = ":Schema(" + (typeHeader ? ":" + schemaName : GesText.quoted(schemaName)) + ")\n"
         let entries = record.asMap!
-        for (index, node) in order(entries, root) {
+        for (index, node) in order(entries, root, schema) {
             let key = keyText(entries, index) + ": "
             output += key
             write(&output, entries.value(at: index), level: 0, column: key.unicodeScalars.count, format, commas: false, names, entryTypes(entries, index, schema, nil), node, places(format, names))
@@ -206,8 +206,13 @@ enum GesDocumentFormatter {
         guard let target, let schema = target.reference, let words = schema.headWords, let word = GesSchemaBlocks.field(schema, .word), let tag = map.get(word.name), tag.kind == .tag,
             let head = tag.textValue, !head.unicodeScalars.contains("."), words.contains(head)
         else { return nil }
-        for index in 0..<map.length where !schema.fields.contains(where: { GesText.scalarEqual($0.name, map.key(at: index)) }) { return nil }
-        let leaf = map.length == 1
+        // Computed fields are never written, so they take no part of the block.
+        var stored = 0
+        for index in 0..<map.length where !isComputed(schema, map.key(at: index)) {
+            guard schema.fields.contains(where: { GesText.scalarEqual($0.name, map.key(at: index)) }) else { return nil }
+            stored += 1
+        }
+        let leaf = stored == 1
         if !leaf {
             guard place == .full, let chosen = GesSchemaBlocks.alternative(types, head).alternative, chosen.kind == .reference, chosen.reference === schema else { return nil }
             return (schema, false)
@@ -244,7 +249,7 @@ enum GesDocumentFormatter {
         let positional = GesSchemaBlocks.field(schema, .value)
         let body = GesSchemaBlocks.field(schema, .body)
         let fields = recordNode(node, schema)
-        var order = order(map, fields)
+        var order = order(map, fields, schema)
         if fields == nil {
             let rank: (Int) -> Int = { index in schema.fields.firstIndex { GesText.scalarEqual($0.name, map.key(at: index)) } ?? -1 }
             order.sort { rank($0.index) < rank($1.index) }
@@ -306,15 +311,20 @@ enum GesDocumentFormatter {
         _ node: GesDocumentNode?,
         _ place: BlockPlace
     ) {
+        let order = order(map, node, record)
+        if order.isEmpty {
+            output += "[:]"
+            return
+        }
         output += "[\n"
         var written = 0
-        for (index, entry) in order(map, node) {
+        for (index, entry) in order {
             let key = keyText(map, index) + ": "
             output += indent(level + 1, format) + key
             let entryTypes = Self.entryTypes(map, index, record, types)
             write(&output, map.value(at: index), level: level + 1, column: (level + 1) * spaces(format) + key.unicodeScalars.count, format, commas: commas, names, entryTypes, entry, place)
             written += 1
-            output += commas && written < map.length ? ",\n" : "\n"
+            output += commas && written < order.count ? ",\n" : "\n"
         }
         output += indent(level, format) + "]"
     }
@@ -403,13 +413,14 @@ enum GesDocumentFormatter {
         _ node: GesDocumentNode?,
         _ place: BlockPlace
     ) -> Bool {
-        if map.length == 0 {
+        let order = order(map, node, record)
+        if order.isEmpty {
             output += "[:]"
             return stop == .max || output.unicodeScalars.count <= stop
         }
         output += "["
         var first = true
-        for (index, entry) in order(map, node) {
+        for (index, entry) in order {
             if !first { output += ", " }
             first = false
             output += keyText(map, index) + ": "
@@ -461,18 +472,21 @@ enum GesDocumentFormatter {
             return nil
         }
         guard let text, GesDocumentReader.readsAsStoreName(text, form) else { return nil }
-        // A word an earlier block-form alternative takes as a lone word would read back as its record.
+        // A word an earlier block-form or dependent alternative could take would read back as another value.
         guard form != .word || !takenAsLeaf(types, text, value.kind == .handlerSet ? .handlerSet : value.kind == .tag ? .tag : .text) else { return nil }
         return text
     }
 
-    // Whether an alternative before the first one of `kind` that reads a bare word (an anchored Text or Tag, a message set) is a
-    // schema with a block form whose head words contain the word, which reading the lone word back would give its record, since
-    // a lone word takes the first alternative in source order that reads it (specs/Schemas.md#block-documents).
+    // Whether an alternative before the first one of `kind` that reads a bare word (an anchored Text or Tag, a message set)
+    // could take the word first, since a bare word takes the first alternative in source order that reads it
+    // (specs/Schemas.md#block-documents): a schema with a block form whose head words contain the word, which reading the
+    // lone word back would give its record, or a dependent type, whose types the document selects (conservative, as for
+    // lone words in blockOf).
     private static func takenAsLeaf(_ types: [GesResolvedType], _ word: String, _ kind: GesSchemaTypeKind) -> Bool {
         for type in types {
             if type.kind == kind && (kind == .handlerSet || type.anchor != .none) { return false }
             if type.kind == .reference, let words = type.reference?.headWords, words.contains(word) { return true }
+            if type.kind == .dependent { return true }
         }
         return false
     }
@@ -508,11 +522,16 @@ enum GesDocumentFormatter {
     }
 
     // The entries of a Map in the order of its syntax node, each with the node of its value: first the keys the text
-    // wrote, in their order, then any other entry (a schema default) in Map order. Without a Map node, Map order.
-    private static func order(_ map: GesValueMap, _ node: GesDocumentNode?) -> [(index: Int, node: GesDocumentNode?)] {
+    // wrote, in their order, then any other entry (a schema default) in Map order. Without a Map node, Map order. The
+    // computed fields of `record`, the schema whose fields the Map holds, are left out: a document never writes them
+    // (specs/Schemas.md#computed-fields), and reading rejects one.
+    private static func order(_ map: GesValueMap, _ node: GesDocumentNode?, _ record: GesResolvedDeclaration? = nil) -> [(index: Int, node: GesDocumentNode?)] {
         var order: [(index: Int, node: GesDocumentNode?)] = []
         order.reserveCapacity(map.length)
         var used = [Bool](repeating: false, count: map.length)
+        if let record, !record.computed.isEmpty {
+            for index in 0..<map.length { used[index] = isComputed(record, map.key(at: index)) }
+        }
         if case .map(let keys, let values, _, _, let handleKeys) = node {
             for (position, key) in keys.enumerated() {
                 let index = position < handleKeys.count && handleKeys[position] ? (try? GesHandle(parsing: key)).flatMap { map.indexOfHandle($0) } : map.indexOfKey(key)
@@ -523,6 +542,11 @@ enum GesDocumentFormatter {
         }
         for index in 0..<map.length where !used[index] { order.append((index, nil)) }
         return order
+    }
+
+    // Whether a key names a computed field of the schema.
+    static func isComputed(_ record: GesResolvedDeclaration?, _ key: String) -> Bool {
+        record?.computed.contains { GesText.scalarEqual($0.name, key) } == true
     }
 
     // The node of a List element, when the node is a List of the same length.

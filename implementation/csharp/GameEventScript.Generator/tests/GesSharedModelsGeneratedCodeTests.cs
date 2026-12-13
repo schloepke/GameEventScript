@@ -135,6 +135,32 @@ public sealed class GesSharedModelsGeneratedCodeTests
     }
 
     [TestMethod]
+    public void PrintingLeavesOutComputedFields()
+    {
+        // A value with computed fields, as decoding or an internal store's state gives it, prints its stored fields only, at
+        // the root and in nested records, Lists and blocks, so that the text reads back.
+        var entity = Data.Entity.FromDocument(":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\n"
+            + "look: [shape: [name: 'Ball', kind: #sphere, extent: 1m]]\nmap: @Map:north\nrain: #snow\nshapes: [[name: 'Cone', kind: #box, extent: 1m]]\n"
+            + "footprint: [length: 4m, width: 2m, cornerRadius: 50cm]\ncourse: #hail\n");
+        var value = entity.ToGesValue();
+        var footprint = value.AsMap()!.Get("footprint")!.Value.AsMap()!;
+        Assert.IsNotNull(footprint.Get("reach"));
+        foreach (var blocks in new[] { false, true })
+        {
+            var format = new GesDocumentFormat { Blocks = blocks };
+            var printed = GesSchemaDocument.Print(Set(), value, format);
+            Assert.AreEqual(entity.ToDocument(format), printed);
+            Assert.IsFalse(printed.Contains("span", StringComparison.Ordinal), printed);
+            Assert.IsFalse(printed.Contains("reach", StringComparison.Ordinal), printed);
+            Assert.AreEqual(entity, Data.Entity.FromDocument(printed));
+        }
+
+        // A key that is neither a stored nor a computed field is still rejected.
+        var extra = GesValue.ParseLiteral(":Record(\"Entity\", [rain: #snow, course: #hail, span: 1m])");
+        StringAssert.Contains(Assert.ThrowsExactly<ArgumentException>(() => GesSchemaDocument.Print(Set(), extra)).Message, "span");
+    }
+
+    [TestMethod]
     public void KeepsWhatTheOtherGenerationLaysOutDifferently()
     {
         // The data generation's projection converts from the body, which the view generation does not reach, so each declares

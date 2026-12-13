@@ -83,14 +83,17 @@ public sealed class GesSchemaDocument
     /// <see cref="Read"/> reads back to the same Record, as generated models print their documents: its fields in Record order
     /// in the recommended layout of a checked document, nested records as Maps, the values its fields read by name bare, and a
     /// Box, Poly or Disc of the geometry library as the Map or List a document writes it as (specs/Documents.md#recommended-layout).
+    /// Computed fields, which a document never writes, are left out of the Record and of every nested record whose schema is
+    /// known, as a decoded value or an internal store's state holds them.
     /// </summary>
     /// <param name="schemas">The schema set that declares the Record's schema.</param>
-    /// <param name="record">The Record with its stored fields, as a model's <c>ToStoredValue</c> gives it.</param>
+    /// <param name="record">The Record with its stored fields, as a model's <c>ToStoredValue</c> gives it, and optionally its
+    /// computed fields.</param>
     /// <param name="format">The layout options; the defaults when <see langword="null"/>.</param>
     /// <returns>LF-terminated document text with the schema header first.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="schemas"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="record"/> is no Record of a concrete schema of the set, holds a key
-    /// its schema declares no field for, or holds a value without readable literal text, such as another External value.</exception>
+    /// its schema declares neither a stored nor a computed field for, or holds a value without readable literal text, such as another External value.</exception>
     public static string Print(GesSchemaSet schemas, GesValue record, GesDocumentFormat? format = null)
     {
         if (schemas is null) throw new ArgumentNullException(nameof(schemas));
@@ -112,8 +115,8 @@ public sealed class GesSchemaDocument
         {
             var key = custom.Map.KeyAt(index);
             if (!GesText.IsFieldName(key)) throw new ArgumentException("A document Record needs field names as keys.", nameof(record));
-            // Reading rejects a field the schema does not declare, so printing does too.
-            if (Array.Find(declaration.Fields, field => field.Name == key) is null)
+            // Reading rejects a field the schema does not declare, so printing does too; computed fields are left out.
+            if (Array.Find(declaration.Fields, field => field.Name == key) is null && !GesDocumentFormatter.IsComputed(declaration, key))
                 throw new ArgumentException($":{custom.TypeName} declares no field '{key}'.", nameof(record));
         }
         if (!GesDocumentFormatter.IsPrintable(in record, handles: true, geometry: true))

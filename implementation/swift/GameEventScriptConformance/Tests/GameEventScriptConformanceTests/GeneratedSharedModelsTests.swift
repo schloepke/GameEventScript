@@ -111,6 +111,35 @@ final class GeneratedSharedModelsTests: XCTestCase {
         }
     }
 
+    func testPrintingLeavesOutComputedFields() throws {
+        // A value with computed fields, as decoding or an internal store's state gives it, prints its stored fields only, at the
+        // root and in nested records, Lists and blocks, so that the text reads back.
+        let entity = try SharedData.Entity(
+            document: ":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\n"
+                + "look: [shape: [name: 'Ball', kind: #sphere, extent: 1m]]\nmap: @Map:north\nrain: #snow\nshapes: [[name: 'Cone', kind: #box, extent: 1m]]\n"
+                + "footprint: [length: 4m, width: 2m, cornerRadius: 50cm]\ncourse: #hail\n"
+        )
+        let value = entity.toGesValue()
+        XCTAssertNotNil(value.asMap?.get("footprint")?.asMap?.get("reach"))
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../")
+        let set = try GesSchemaSet(parsing: try String(contentsOf: root.appendingPathComponent("conformance/fixtures/SchemaGeneration/sharedmodels.gess"), encoding: .utf8))
+        for blocks in [false, true] {
+            let format = GesDocumentFormat(blocks: blocks)
+            let printed = try GesSchemaDocument.text(value, schemas: set, format: format)
+            XCTAssertEqual(try entity.document(format: format), printed)
+            XCTAssertFalse(printed.contains("span"), printed)
+            XCTAssertFalse(printed.contains("reach"), printed)
+            XCTAssertEqual(entity, try SharedData.Entity(document: printed))
+        }
+
+        // A key that is neither a stored nor a computed field is still rejected.
+        let extra = try GesValue(literal: ":Record(\"Entity\", [rain: #snow, course: #hail, span: 1m])")
+        XCTAssertThrowsError(try GesSchemaDocument.text(extra, schemas: set)) { error in
+            guard case GesApiError.invalidArgument(let message) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(message.contains("span"), message)
+        }
+    }
+
     func testKeepsWhatTheOtherGenerationLaysOutDifferently() {
         // The data generation's projection converts from the body, which the view generation does not reach, so each declares
         // its own and the data generation's narrows the body.

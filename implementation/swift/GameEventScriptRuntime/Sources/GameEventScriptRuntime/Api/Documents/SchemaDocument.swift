@@ -85,14 +85,16 @@ public struct GesSchemaDocument {
     ///
     /// The text holds its fields in Record order in the recommended layout of a checked document
     /// (specs/Documents.md#recommended-layout): nested records as Maps, the values its fields read by name bare, and a Box,
-    /// Poly or Disc of the geometry library as the Map or List a document writes it as.
+    /// Poly or Disc of the geometry library as the Map or List a document writes it as. Computed fields, which a document never
+    /// writes, are left out of the Record and of every nested record whose schema is known, as a decoded value or an internal
+    /// store's state holds them.
     /// - Parameters:
-    ///   - record: The Record with its stored fields, as a model's `toStoredValue()` gives it.
+    ///   - record: The Record with its stored fields, as a model's `toStoredValue()` gives it, and optionally its computed fields.
     ///   - schemas: The schema set that declares the Record's schema.
     ///   - format: The layout options.
     /// - Returns: LF-terminated document text with the schema header first.
     /// - Throws: `GesApiError.invalidArgument` when `record` is no Record of a concrete schema of the set, holds a key its
-    ///   schema declares no field for, or holds a value without readable literal text, such as another External value.
+    ///   schema declares neither a stored nor a computed field for, or holds a value without readable literal text, such as another External value.
     public static func text(_ record: GesValue, schemas: GesSchemaSet, format: GesDocumentFormat = .init()) throws(GesApiError) -> String {
         guard record.kind == .record, let name = record.customTypeName, GesDocumentSchema.isRecordTypeName(name) else {
             throw GesApiError.invalidArgument("A document of a schema prints a Record of that schema.")
@@ -107,8 +109,10 @@ public struct GesSchemaDocument {
             throw GesApiError.invalidArgument(":\(name) is no schema that describes a document.")
         }
         guard record.asMap!.keyStorage.allSatisfy(GesNames.plain) else { throw GesApiError.invalidArgument("A document Record needs field names as keys.") }
-        // Reading rejects a field the schema does not declare, so printing does too.
-        if let key = record.asMap!.keyStorage.first(where: { key in !declaration.fields.contains { GesText.scalarEqual($0.name, key) } }) {
+        // Reading rejects a field the schema does not declare, so printing does too; computed fields are left out.
+        if let key = record.asMap!.keyStorage.first(where: { key in
+            !declaration.fields.contains { GesText.scalarEqual($0.name, key) } && !GesDocumentFormatter.isComputed(declaration, key)
+        }) {
             throw GesApiError.invalidArgument(":\(name) declares no field '\(key)'.")
         }
         guard GesDocumentFormatter.isPrintable(record, handles: true, geometry: true) else {

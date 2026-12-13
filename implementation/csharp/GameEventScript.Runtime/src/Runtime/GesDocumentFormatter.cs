@@ -49,7 +49,7 @@ internal static class GesDocumentFormatter
         else GesTextLiteralReader.AppendQuoted(builder, schemaName);
         builder.Append(")\n");
         var entries = record.ObjectValue is GesCustomObject custom ? custom.Map : (GesValueMap)record.ObjectValue!;
-        foreach (var (i, node) in Order(entries, root))
+        foreach (var (i, node) in Order(entries, root, schema))
         {
             var start = builder.Length;
             AppendKey(builder, entries, i);
@@ -293,10 +293,16 @@ internal static class GesDocumentFormatter
             return null;
         var head = tag.AsText();
         if (head.IndexOf('.') >= 0 || Array.IndexOf(words, head) < 0) return null;
+        // Computed fields are never written, so they take no part of the block.
+        var stored = 0;
         for (var index = 0; index < map.Length; index++)
-            if (Array.Find(schema.Fields, field => field.Name == map.KeyAt(index)) is null)
-                return null;
-        leaf = map.Length == 1;
+        {
+            if (IsComputed(schema, map.KeyAt(index))) continue;
+            if (Array.Find(schema.Fields, field => field.Name == map.KeyAt(index)) is null) return null;
+            stored++;
+        }
+
+        leaf = stored == 1;
         if (!leaf) return place == BlockPlace.Full && GesSchemaBlocks.Alternative(types, head, out _) == target ? schema : null;
         foreach (var type in types)
         {
@@ -325,7 +331,7 @@ internal static class GesDocumentFormatter
         var positional = GesSchemaBlocks.Field(schema, GesSchemaBlockPart.Value);
         var body = GesSchemaBlocks.Field(schema, GesSchemaBlockPart.Body);
         var fields = RecordNode(node, schema);
-        var order = Order(map, fields);
+        var order = Order(map, fields, schema);
         if (fields is null)
             order.Sort((left, right) => Array.FindIndex(schema.Fields, field => field.Name == map.KeyAt(left.Index))
                 .CompareTo(Array.FindIndex(schema.Fields, field => field.Name == map.KeyAt(right.Index))));
@@ -404,16 +410,23 @@ internal static class GesDocumentFormatter
         GesDocumentNode? node,
         BlockPlace place)
     {
+        var order = Order(map, node, record);
+        if (order.Count == 0)
+        {
+            builder.Append("[:]");
+            return;
+        }
+
         builder.Append("[\n");
         var written = 0;
-        foreach (var (i, entry) in Order(map, node))
+        foreach (var (i, entry) in order)
         {
             Indent(builder, level + 1, format);
             var start = builder.Length;
             AppendKey(builder, map, i);
             builder.Append(": ");
             WriteValue(builder, map.ValueAt(i), level + 1, (level + 1) * format.Indentation + ScalarLength(builder, start), format, commas, scope, EntryTypes(map, i, record, types), entry, place);
-            if (commas && ++written < map.Length) builder.Append(',');
+            if (commas && ++written < order.Count) builder.Append(',');
             builder.Append('\n');
         }
         Indent(builder, level, format);
@@ -513,14 +526,15 @@ internal static class GesDocumentFormatter
         GesDocumentNode? node,
         BlockPlace place)
     {
-        if (map.Length == 0)
+        var order = Order(map, node, record);
+        if (order.Count == 0)
         {
             builder.Append("[:]");
             return builder.Length <= stop;
         }
         builder.Append('[');
         var first = true;
-        foreach (var (i, entry) in Order(map, node))
+        foreach (var (i, entry) in order)
         {
             if (!first) builder.Append(", ");
             first = false;
@@ -568,19 +582,22 @@ internal static class GesDocumentFormatter
         }
 
         if (text is null || !GesDocumentReader.ReadsAsStoreName(text, form)) return null;
-        // A word an earlier block-form alternative takes as a lone word would read back as its record.
+        // A word an earlier block-form or dependent alternative could take would read back as another value.
         return form != GesDocumentNameForm.Word || !TakenAsLeaf(types, text, value.Kind == GesBytecodeTypeKind.HandlerSet ? GesSchemaTypeKind.HandlerSet : value.Kind == Tag ? GesSchemaTypeKind.Tag : GesSchemaTypeKind.Text) ? text : null;
     }
 
-    // Whether an alternative before the first one of `kind` that reads a bare word (an anchored Text or Tag, a message set) is
-    // a schema with a block form whose head words contain the word, which reading the lone word back would give its record,
-    // since a lone word takes the first alternative in source order that reads it (specs/Schemas.md#block-documents).
+    // Whether an alternative before the first one of `kind` that reads a bare word (an anchored Text or Tag, a message set)
+    // could take the word first, since a bare word takes the first alternative in source order that reads it
+    // (specs/Schemas.md#block-documents): a schema with a block form whose head words contain the word, which reading the
+    // lone word back would give its record, or a dependent type, whose types the document selects (conservative, as for
+    // lone words in BlockOf).
     private static bool TakenAsLeaf(GesResolvedType[] types, string word, GesSchemaTypeKind kind)
     {
         foreach (var type in types)
         {
             if (type.Kind == kind && (kind == GesSchemaTypeKind.HandlerSet || type.Anchor != GesSchemaAnchorKind.None)) return false;
             if (type.Kind == GesSchemaTypeKind.Reference && type.Reference?.HeadWords is { } words && Array.IndexOf(words, word) >= 0) return true;
+            if (type.Kind == GesSchemaTypeKind.Dependent) return true;
         }
         return false;
     }
@@ -633,11 +650,16 @@ internal static class GesDocumentFormatter
     }
 
     // The entries of a Map in the order of its syntax node, each with the node of its value: first the keys the text
-    // wrote, in their order, then any other entry (a schema default) in Map order. Without a Map node, Map order.
-    private static List<(int Index, GesDocumentNode? Node)> Order(GesValueMap map, GesDocumentNode? node)
+    // wrote, in their order, then any other entry (a schema default) in Map order. Without a Map node, Map order. The
+    // computed fields of `record`, the schema whose fields the Map holds, are left out: a document never writes them
+    // (specs/Schemas.md#computed-fields), and reading rejects one.
+    private static List<(int Index, GesDocumentNode? Node)> Order(GesValueMap map, GesDocumentNode? node, GesResolvedDeclaration? record = null)
     {
         var order = new List<(int, GesDocumentNode?)>(map.Length);
         var used = new bool[map.Length];
+        if (record is { Computed.Length: > 0 })
+            for (var i = 0; i < map.Length; i++)
+                used[i] = IsComputed(record, map.KeyAt(i));
         if (node is { Kind: GesDocumentNodeKind.Map } mapNode)
             for (var j = 0; j < mapNode.Labels.Length; j++)
             {
@@ -650,6 +672,16 @@ internal static class GesDocumentFormatter
         for (var i = 0; i < map.Length; i++)
             if (!used[i]) order.Add((i, null));
         return order;
+    }
+
+    // Whether a key names a computed field of the schema.
+    internal static bool IsComputed(GesResolvedDeclaration? record, string key)
+    {
+        if (record is null) return false;
+        foreach (var computed in record.Computed)
+            if (computed.Name == key)
+                return true;
+        return false;
     }
 
     // The node of a List element, when the node is a List of the same length.

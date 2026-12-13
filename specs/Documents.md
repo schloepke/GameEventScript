@@ -460,8 +460,9 @@ Printed text must satisfy these rules so that every implementation can read it:
 - The schema-directed rule writes a value by its [bare name](#type-directed-names) where its field reads one and the
   name reads back as that value: a type, a handler, a Text or Tag with an anchor, and a handler set that a message set
   of the schema set declares in the same order, the first such set in code-point order of the names. *Since: Unreleased
-  —* A word that an alternative before the one reading the name, a schema with a [block form](Schemas.md#block-forms)
-  whose head words contain it, would read as a lone word keeps its explicit form, such as `'spacer'`. A nested record
+  —* A word that an alternative before the one reading the name could read first keeps its explicit form, such as
+  `'spacer'`: a schema with a [block form](Schemas.md#block-forms) whose head words contain it, which would read it as a
+  lone word, or a [dependent type](Schemas.md#dependent-fields), whose types the document selects. A nested record
   whose field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule;
   every other value keeps its explicit form. *Since: Unreleased —* A Box, Poly or Disc of the geometry library is written
   as a document writes it, the Map `[lower: ..., upper: ...]` of its corners, the List of its points and the Map

@@ -915,8 +915,10 @@ its entries in Record order in the [recommended layout](Documents.md#recommended
 records as Maps and the values the schema reads by name bare, as `ges document format --schema` writes them, and a Box,
 Poly or Disc of the geometry library as the Map of its corners, the List of its points or the Map of its centre and radius,
 which `Read` turns back into the same values. It takes the stored fields, as a model's `ToStoredValue` gives them, and
-checks no constraint. A value that is no Record of such a schema, a key that is no field name or a value without literal
-text other than geometry is `ArgumentException` (Swift `GesApiError.invalidArgument`).
+checks no constraint; computed fields, as `ToGesValue`, decoding or an internal store's state give them, are left out of
+the Record and of every nested record whose schema it knows, since a document never writes them. A value that is no
+Record of such a schema, a key that is no field name, a key its schema declares neither a stored nor a computed field
+for, or a value without literal text other than geometry is `ArgumentException` (Swift `GesApiError.invalidArgument`).
 
 `GesSyntaxLanguage` adds `Gess` (Swift `.gess`) for highlighting schema sources.
 

@@ -76,10 +76,8 @@ internal sealed partial class GesSchemaDocumentCheck
     private readonly List<(GesDocumentNode Name, GesDocumentNode? Replaced)> _named = new();
     private readonly Dictionary<Key, (GesDocumentNode Name, GesDocumentNode Value)[]> _madeNames = new();
 
-    // The record Map each block or lone word spells for a schema, and the block of each such Map with the schema of the
-    // record whose field holds the block directly, or null when a List, a body or another value holds it.
+    // The record Map each block or lone word spells for a schema.
     private readonly Dictionary<(GesDocumentNode Node, GesResolvedDeclaration Schema), GesDocumentNode> _spelled = new();
-    private readonly Dictionary<GesDocumentNode, (GesDocumentNode Block, GesResolvedDeclaration? Enclosing)> _blocks = new();
 
     // The path of the value being checked, and its exact path with list indices.
     private string _path = "";
@@ -187,14 +185,16 @@ internal sealed partial class GesSchemaDocumentCheck
 
     private static string Entry(string position, string key) => position + "[" + key + "]";
 
-    // A missing field is reported where the value that lacks it starts.
-    private void Fields(GesDocumentNode map, GesResolvedDeclaration schema, int start)
+    // A missing field is reported where the value that lacks it starts. `block` is the block that spells the record, and
+    // `enclosing` the schema of the record whose field holds that block directly, or null when a List, a body or another
+    // value holds it.
+    private void Fields(GesDocumentNode map, GesResolvedDeclaration schema, int start, GesDocumentNode? block = null, GesResolvedDeclaration? enclosing = null)
     {
         _levels.TryGetValue(schema, out var level);
         _levels[schema] = level + 1;
         try
         {
-            CheckFields(map, schema, start);
+            CheckFields(map, schema, start, block, enclosing);
         }
         finally
         {
@@ -203,13 +203,13 @@ internal sealed partial class GesSchemaDocumentCheck
         }
     }
 
-    private void CheckFields(GesDocumentNode map, GesResolvedDeclaration schema, int start)
+    private void CheckFields(GesDocumentNode map, GesResolvedDeclaration schema, int start, GesDocumentNode? block, GesResolvedDeclaration? enclosing)
     {
         var outer = _frame;
         var frame = _frame = new Frame(schema, outer);
         try
         {
-            CheckEntries(map, schema, start, frame);
+            CheckEntries(map, schema, start, frame, block, enclosing);
         }
         finally
         {
@@ -219,13 +219,13 @@ internal sealed partial class GesSchemaDocumentCheck
 
     // Checks the entries of a record: in document order, except that a field the record's own dependent fields name is checked
     // before them (specs/Schemas.md#dependent-fields).
-    private void CheckEntries(GesDocumentNode map, GesResolvedDeclaration schema, int start, Frame frame)
+    private void CheckEntries(GesDocumentNode map, GesResolvedDeclaration schema, int start, Frame frame, GesDocumentNode? block, GesResolvedDeclaration? enclosing)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var index in Ordered(map, schema))
         {
             var field = Array.Find(schema.Fields, candidate => candidate.Name == map.Labels[index]);
-            if (field is null) throw Unknown(map, index);
+            if (field is null) throw Unknown(map, index, block, enclosing);
             seen.Add(field.Name);
             var value = map.Children[index];
             frame.Current = field.Name;
@@ -245,14 +245,13 @@ internal sealed partial class GesSchemaDocumentCheck
 
     // A label that names no field. A label a block took after a comma may have been meant for the record that holds the
     // block, so when that record declares the label, the detail says where the block starts (specs/Schemas.md#block-documents).
-    private Failure Unknown(GesDocumentNode map, int index)
+    private Failure Unknown(GesDocumentNode map, int index, GesDocumentNode? block, GesResolvedDeclaration? enclosing)
     {
         var label = map.Labels[index];
         var offset = map.KeyOffsets[index];
         var path = Join(_path, label);
-        if (!_blocks.TryGetValue(map, out var taken) || taken.Enclosing is not { } enclosing || Array.Find(enclosing.Fields, field => field.Name == label) is null)
+        if (block is null || enclosing is null || Array.Find(enclosing.Fields, field => field.Name == label) is null)
             return Fail(UnknownField, offset, path);
-        var block = taken.Block;
         if (offset <= (block.Positional?.Start ?? block.KeyOffsets[0])) return Fail(UnknownField, offset, path);
         return new Failure(UnknownField, offset, path, $"'{label}' was read as a part of the block '{block.Name}'")
         {
@@ -591,12 +590,12 @@ internal sealed partial class GesSchemaDocumentCheck
             var spelled = GesSchemaBlocks.Record(node, schema);
             if (spelled.Record is null) throw Fail(spelled.Code, spelled.Offset, detail: spelled.Detail);
             _spelled[(node, schema)] = record = spelled.Record;
-            // A block the field of a record holds directly may have taken a label meant for that record.
-            if (node.Kind == GesDocumentNodeKind.Block) _blocks[record] = (node, _frame is { } frame && frame.CurrentStart == node.Start ? frame.Schema : null);
         }
 
         Name(node, record);
-        Fields(record, schema, node.Start);
+        // A block the field of a record holds directly may have taken a label meant for that record, decided at each check.
+        var block = node.Kind == GesDocumentNodeKind.Block ? node : null;
+        Fields(record, schema, node.Start, block, block is not null && _frame is { } frame && frame.CurrentStart == node.Start ? frame.Schema : null);
     }
 
     // A type value of a `:Type` field: a name the set declares, of the kind the field's bound takes.

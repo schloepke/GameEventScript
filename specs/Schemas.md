@@ -3427,8 +3427,10 @@ model code and does no file I/O: text goes in and a model comes out, or a model 
   and in the [recommended layout](Documents.md#recommended-layout) of a checked document: nested records as Maps, values
   that the schema reads by name bare, a Box as the Map of its corners, a Poly as the List of its points and a Disc as the
   Map of its centre and radius. Reading the text gives an equal model. The Runtime's `GesSchemaDocument.Print` (Swift
-  `GesSchemaDocument.text(_:schemas:format:)`) does the printing and rejects a Record that holds a key its schema
-  declares no field for (C# `ArgumentException`, Swift `GesApiError.invalidArgument`), since reading would reject the
+  `GesSchemaDocument.text(_:schemas:format:)`) does the printing. It leaves out [computed fields](#computed-fields),
+  which a document never writes, of the Record and of every nested record whose schema it knows, as a decoded value or
+  an internal store's state holds them, and rejects a Record that holds a key its schema declares neither a stored nor
+  a computed field for (C# `ArgumentException`, Swift `GesApiError.invalidArgument`), since reading would reject the
   text; Swift throws `GesSchemaError` only when the embedded
   schema sources no longer parse. A field named `document` (Swift) or `ToDocument` (C#) is `generate.nameCollision`.
 - **Per generation:** one type `Document` inside the namespace, which already qualifies it (Swift `Units.Document`, C#

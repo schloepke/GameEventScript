@@ -774,6 +774,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- `GesSchemaDocument.Print` (Swift `GesSchemaDocument.text(_:schemas:format:)`) leaves out computed fields, at the root
+  and in every nested record whose schema it knows, instead of rejecting a Record that holds one, such as a decoded value,
+  a model's `ToGesValue` or an internal store's state; schema-directed printing of stores leaves them out the same way.
+  A document never writes computed fields, and reading rejects one. specs/Schemas.md#model-documents.
+- Schema-directed printing also keeps the quotes of an anchored Text or Tag, and the explicit form of a message set,
+  after an earlier dependent union alternative, which the document's selected types may let read the bare word first,
+  such as `'label'` in `value of shape | :Text path in source` with `shape: :N`. specs/Documents.md#recommended-layout.
 - Schema-directed printing (`ges document format --schema`, `GesSchemaDocument.Print`, generated `ToDocument`, printed
   stores) keeps the quotes of an anchored Text or Tag, and the explicit form of a message set, whose word an earlier
   union alternative with a block form takes as a lone word, such as `'spacer'` in `:UI_Node | :Text path in source`;

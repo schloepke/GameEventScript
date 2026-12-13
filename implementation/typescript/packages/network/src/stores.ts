@@ -811,7 +811,8 @@ export class StoreLinks {
             sha256(GesSchemaValues.contentHashInput(value), this.hash);
             if (!equalBytes(this.hash, version)) return this.fail(GesNetworkCodes.malformed, "An entry's content hash differs.");
             const answer = link.type.version === "ges" ? GesValue.bytes(version) : native;
-            puts.set(id, new GesStoreEntry(id, identity.withVersion(answer), value, version, native, encoded));
+            // The content hash covers the stored fields; the state a view reads also holds the computed ones.
+            puts.set(id, new GesStoreEntry(id, identity.withVersion(answer), GesSchemaValues.withComputed(view, value), version, native, encoded));
             removes.delete(id);
         }
         return cursor.atEnd || this.fail(GesNetworkCodes.malformed);

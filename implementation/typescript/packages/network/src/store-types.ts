@@ -18,7 +18,10 @@ export class GesStoreEntry {
      * `hash(#ges)`, the native version for a revision or SHA type, none otherwise.
      */
     readonly handle: GesHandle;
-    /** The view state, a Record of the view's name without computed fields. */
+    /**
+     * The view state, a Record of the view's name with the computed fields of its schema at every depth
+     * (specs/Schemas.md#computed-fields), which the content hash leaves out.
+     */
     readonly value: GesValue;
     /** The SHA-256 content hash of the view state (specs/Schemas.md#content-hash), 32 bytes. */
     readonly contentHash: Uint8Array;

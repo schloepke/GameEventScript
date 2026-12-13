@@ -551,11 +551,11 @@ CODEC_EXCLUDED = {'encodeExternal', 'baselineExternal', 'externalFields', 'faili
 GEOMETRY = re.compile(r':(?:Box|Disc|Poly)\b')
 
 
-def codec_case(case):
+def codec_case(case, computed=False):
     """Whether the value codec of a type bound from a generation layout answers a schemaApi case (capability schema-values):
-    its sources bind and its root encodes or decodes without the excluded inputs, Box, Disc or Poly types, whose values only
-    a host holds, or a decoded value with computed fields, which only the schema derives. Only `encoded` and `decoded` are
-    compared."""
+    its sources bind and its root encodes or decodes without the excluded inputs or Box, Disc or Poly types, whose values only
+    a host holds. A decoded value with computed fields counts only with `computed` (capability schema-computed), whose
+    environment derives them from the expressions the layout carries. Only `encoded` and `decoded` are compared."""
     raw = case.metadata.get('schemaApi')
     expected = case.expected.get('schema')
     if not isinstance(raw, dict) or not isinstance(expected, dict) or 'error' in expected or 'root' not in raw:
@@ -567,7 +567,14 @@ def codec_case(case):
     sources = [source for source in raw.get('sources', []) if isinstance(source, str)]
     if any(GEOMETRY.search(source) for source in sources):
         return False
-    return 'decoded' not in expected or not any('computed by' in source for source in sources)
+    return computed or not computed_case(case)
+
+
+def computed_case(case):
+    """Whether a schemaApi case decodes a value whose schemas declare computed fields."""
+    expected = case.expected.get('schema')
+    sources = case.metadata.get('schemaApi', {}).get('sources', [])
+    return isinstance(expected, dict) and 'decoded' in expected and any(isinstance(source, str) and 'computed by' in source for source in sources)
 
 
 def compare(case, observed, codec=False):

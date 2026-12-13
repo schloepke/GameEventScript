@@ -38,13 +38,15 @@ internal sealed partial class GesSchemaDocumentCheck
         internal int CurrentStart { get; set; } = -1;
     }
 
-    // What a path, name or argument selects: the union a `type at` value checks against, and the record type a path continues
-    // in, null when it ends there.
-    private sealed class Selection(GesResolvedType[] types, GesResolvedDeclaration? schema)
+    // What a path, name or argument selects: the union a `type at` value checks against, the record type a path continues
+    // in, null when it ends there, and the Vector, Point, Box or Disc type whose parts a path continues in.
+    private sealed class Selection(GesResolvedType[] types, GesResolvedDeclaration? schema, GesResolvedType? spatial = null)
     {
         internal GesResolvedType[] Types { get; } = types;
 
         internal GesResolvedDeclaration? Schema { get; } = schema;
+
+        internal GesResolvedType? Spatial { get; } = spatial;
     }
 
     // An answer of an alternative for a value; a type with dependent fields answers within one record, since its anchors
@@ -350,7 +352,7 @@ internal sealed partial class GesSchemaDocumentCheck
         var start = Start(type, value, root is null);
         if (root is { } found)
         {
-            if (start is not null && Array.Exists(start.Fields, field => field.Name == segments[0]))
+            if (start is not null && (Array.Exists(start.Fields, field => field.Name == segments[0]) || Array.Exists(start.Computed, field => field.Name == segments[0])))
                 throw Fail(AmbiguousName, value.Start, detail: $"'{segments[0]}' is declared by '{found.Root}' and is a field of :{start.Name}");
             var selection = Typed(found.Type);
             return Walk(selection, segments, 1, value, text);
@@ -360,19 +362,58 @@ internal sealed partial class GesSchemaDocumentCheck
         return Walk(new Selection([], start), segments, 0, value, text);
     }
 
-    // Follows the segments from a selection through record fields; only the last may select a List, union, handle or Map.
+    // Follows the segments from a selection through record fields, computed ones read-only, and the parts of a Vector, Point,
+    // Box or Disc; only the last may select a List, union, handle or Map. A computed field holds no record to continue in.
     private Selection Walk(Selection selection, string[] segments, int from, GesDocumentNode value, string text)
     {
         for (var index = from; index < segments.Length; index++)
         {
-            if (selection.Schema is not { } schema || Array.Find(schema.Fields, field => field.Name == segments[index]) is not { } field)
-                throw Fail(UnknownName, value.Start, detail: $"'{text}' names no field '{segments[index]}'");
-            selection = new Selection(field.Alternatives, field.Alternatives is [{ Kind: GesSchemaTypeKind.Reference } only] ? only.Reference : null);
-            // A path continues only in a record; the field it selects may hold a List of records, which a relative path enters.
-            if (index == segments.Length - 1) selection = new Selection(field.Alternatives, RecordOf(field));
+            var name = segments[index];
+            if (selection.Spatial is { } spatial)
+            {
+                if (Part(spatial, name) is not { } part) throw Fail(UnknownName, value.Start, detail: $"'{text}' names no part '{name}'");
+                selection = new Selection([part], null, SpatialOf(part));
+            }
+            else if (selection.Schema is { } schema && Array.Find(schema.Fields, field => field.Name == name) is { } field)
+            {
+                // A path continues only in a record; the field it selects may hold a List of records, which a relative path enters.
+                var last = index == segments.Length - 1;
+                selection = new Selection(field.Alternatives, last ? RecordOf(field) : field.Alternatives is [{ Kind: GesSchemaTypeKind.Reference } only] ? only.Reference : null,
+                    field.Alternatives is [var alone] ? SpatialOf(alone) : null);
+            }
+            else if (selection.Schema is { } record && Array.Find(record.Computed, computed => computed.Name == name) is { } computed)
+            {
+                var type = new GesResolvedType { Kind = computed.Kind, Unit = computed.Unit };
+                selection = new Selection([type], null, SpatialOf(type));
+            }
+            else
+            {
+                throw Fail(UnknownName, value.Start, detail: $"'{text}' names no field '{name}'");
+            }
         }
 
         return selection;
+    }
+
+    // The type itself when a path may continue in its parts: a Vector, Point, Box or Disc.
+    private static GesResolvedType? SpatialOf(GesResolvedType type)
+        => type.Kind is GesSchemaTypeKind.Vector or GesSchemaTypeKind.Point or GesSchemaTypeKind.Box or GesSchemaTypeKind.Disc ? type : null;
+
+    // A part of a spatial type as computed fields read it: x, y and z of a Vector or Point in its unit, lower, upper and center
+    // Points and the size Vector of a Box, the center Point and radius of a Disc; null for no part.
+    private static GesResolvedType? Part(GesResolvedType spatial, string name)
+    {
+        var number = spatial.Unit == GesQuantityUnit.UnitNone ? GesSchemaTypeKind.Number : GesSchemaTypeKind.Quantity;
+        GesSchemaTypeKind? kind = (spatial.Kind, name) switch
+        {
+            (GesSchemaTypeKind.Vector or GesSchemaTypeKind.Point, "x" or "y" or "z") => number,
+            (GesSchemaTypeKind.Box, "lower" or "upper" or "center") => GesSchemaTypeKind.Point,
+            (GesSchemaTypeKind.Box, "size") => GesSchemaTypeKind.Vector,
+            (GesSchemaTypeKind.Disc, "center") => GesSchemaTypeKind.Point,
+            (GesSchemaTypeKind.Disc, "radius") => number,
+            _ => null
+        };
+        return kind is { } found ? new GesResolvedType { Kind = found, Unit = spatial.Unit } : null;
     }
 
     // The record type a path starts in: the selection of the nearest enclosing path of the same field, or of g for `relative to

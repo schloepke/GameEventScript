@@ -15,7 +15,7 @@
 # A static store test reads the checked-in store export with generated models, and a model test pins optional and
 # required Lists. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
 # together, of runtime and the static store and of runtime with the encoder entry point, and fails when the runtime
-# exceeds 28,672 bytes (28 KiB) or runtime and network client exceed 51,200 bytes (50 KiB).
+# exceeds 30,720 bytes (30 KiB) or runtime and network client exceed 55,296 bytes (54 KiB).
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -108,8 +108,8 @@ done
 
 # Size budgets in bytes min+gzip (gzip -9): the runtime alone, and runtime with the network client, which a browser
 # game loads. Exceeding one fails; each report shows the remaining headroom.
-runtime_budget=28672
-client_budget=51200
+runtime_budget=30720
+client_budget=55296
 measure() {
     # measure <label> <bundle> [budget]
     minified=$(wc -c < "$2" | tr -d ' ')

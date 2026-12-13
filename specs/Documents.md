@@ -845,7 +845,9 @@ leaves its host and has no export. The export is one JSON document:
   - `handle`: the entry's handle as a `Handle` value object of [value JSON](MessageFormat.md#value-objects), with the
     version the store model gives it: the content hash for a type `versioned by hash(#ges)`, none otherwise;
   - `state`: the entry's state as a value object, the Record of the state type with the schema's defaults applied, as the
-    store holds it;
+    store holds it, with only its stored fields: a reader that holds the [generation layout](Schemas.md#generation-layout)
+    derives [computed fields](Schemas.md#computed-fields) from it as decoding does (TypeScript
+    `GesStaticStore.read(json, layout)`); *Since: Unreleased — derived computed fields.*
   - `contentHash`: the [content hash](Schemas.md#content-hash) of the state, for every type, as 64 lowercase hexadecimal
     digits.
 - Writers write compact JSON as [product JSON](MessageFormat.md#envelope-and-canonical-writing) does: no whitespace,

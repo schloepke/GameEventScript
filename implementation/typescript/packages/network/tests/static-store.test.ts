@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GesApiError, GesHandle, GesMessageFormatError, GesValue } from "../../runtime/src/index.js";
+import { GesApiError, GesHandle, GesMessageFormatError, GesSchemaLayout, GesValue } from "../../runtime/src/index.js";
 import { GesStaticStore, GesStoreError, GesSubscriptionTarget, type GesStoreSource } from "../src/index.js";
 
 const hashA = "a".repeat(64);
@@ -45,6 +45,24 @@ test("a static store reads every store of an export in id order", () => {
     assert.deepEqual(slots!.handles(GesHandle.create("Crew", GesValue.integer(7n))).map(String), ["@Slot:7/belt"]);
     assert.deepEqual(slots!.handles(GesHandle.create("Unit", GesValue.integer(7n))), []);
     assert.equal(slots!.entry("8/belt")!.value.get("label").textValue, "Other");
+});
+
+test("with a generation layout, each state holds the computed fields the export leaves out", () => {
+    // `ges schema layout unit.gess --root Unit` of:
+    //
+    //     schema :Unit as { label: :Text max 8, hp: :Number integer between 0 and 100, hurt: :Boolean computed by hp < 50 }
+    //     handle @Unit of :Unit with id :Text max 16
+    const layout = GesSchemaLayout.parse('{"layout":1,"roots":["Unit"],"parameters":[],"types":[{"name":"Unit","kind":"schema","hash":"dea69fe2dd82fbb6","bindingHash":"5a369c048f62c133","bindingHashDepends":[],"maxByteCount":10,"maxByteCountDepends":[],"fields":[{"name":"label","path":"label","optional":false,"key":false,"unlabeled":false,"encoding":{"kind":"text","tagName":false,"maxCount":8,"width":4}},{"name":"hp","path":"hp","optional":false,"key":false,"unlabeled":false,"encoding":{"kind":"integer","type":"Number","unit":"none","range":true,"wrapping":false,"lower":0,"maxIndex":100,"width":7,"deltaRange":0,"deltaWidth":0,"depends":[]}}],"computed":[{"name":"hurt","type":"Boolean","unit":"none","optional":false,"canonical":"(less (field hp) (number 5e1))","expression":{"op":"less","type":"Boolean","unit":"none","children":[{"op":"field","type":"Number","unit":"none","path":["hp"]},{"op":"literal","type":"Number","unit":"none","value":"5e1","integer":true}]}}]}]}');
+    const state = (hp: number): string =>
+        `{"entries":[{"key":"hp","value":{"type":"Number","unit":"","value":"${hp}"}},{"key":"label","value":{"type":"Text","value":"U"}}],"name":"Unit","type":"Record"}`;
+    const json = `{"stores":[{"entries":[{"contentHash":"${hashA}","handle":${handle("Unit", "a")},"state":${state(20)}},
+        {"contentHash":"${hashA}","handle":${handle("Unit", "b")},"state":${state(80)}}],"type":"Unit"}],"version":1}`;
+    const [units] = GesStaticStore.read(json, layout);
+    assert.equal(units!.entry("a")!.value.get("hurt").asBoolean, true);
+    assert.equal(units!.entry("b")!.value.get("hurt").asBoolean, false);
+    assert.equal(units!.entry("b")!.value.get("hp").integerValue, 80n);
+    // Without a layout the states stay as exported.
+    assert.equal(GesStaticStore.read(json)[0]!.entry("a")!.value.get("hurt").isNothing, true);
 });
 
 test("requests answer at once, listeners never hear, changes are read-only", () => {

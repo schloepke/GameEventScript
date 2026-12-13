@@ -139,7 +139,8 @@ enum GesSchemaLayoutJson {
         json.endObject()
     }
 
-    /// Only a schema with computed fields carries them: each with its type and its checked expression tree.
+    /// Only a schema with computed fields carries them: each with its type, the canonical form of its expression and its checked
+    /// expression tree.
     static func computed(_ json: inout Writer, _ computed: [GesSchemaComputedFieldInfo]) {
         if computed.isEmpty { return }
         json.beginArray("computed")
@@ -149,6 +150,7 @@ enum GesSchemaLayoutJson {
             json.string("type", field.kind.rawValue)
             json.string("unit", field.unit.rawValue)
             json.boolean("optional", field.isOptional)
+            json.string("canonical", field.expression)
             json.key("expression")
             expression(&json, field.tree, element: false)
             json.endObject()

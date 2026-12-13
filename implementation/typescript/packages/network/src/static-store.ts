@@ -5,7 +5,7 @@
 // the reads of a network cache over data that never changes, without an owner to ask. Nothing of the connection is
 // needed, so a client that only reads static stores bundles this module without the network client.
 
-import { GesApiError, GesError, GesMessageFormatError, GesValue, GesValueJson, type GesHandle, type GesJsonNode } from "@gameeventscript/runtime";
+import { GesApiError, GesError, GesMessageFormatError, GesValue, GesValueJson, type GesHandle, type GesJsonNode, type GesSchemaLayout } from "@gameeventscript/runtime";
 import {
     GesStoreEntry,
     entryId,
@@ -91,11 +91,15 @@ export class GesStaticStore implements GesStoreSource {
 
     /**
      * Reads every store of a store export, in the export's order. Each handle and state is read under the limits of value
-     * JSON; the document itself has no length limit. Neither the states nor the content hashes are checked.
+     * JSON; the document itself has no length limit. Neither the states nor the content hashes are checked. With a
+     * generation layout, each state holds the computed fields (specs/Schemas.md#computed-fields) of every Record whose type
+     * the layout holds, as {@link GesSchemaLayout.withComputedFields} derives them; the export carries only stored fields.
      * @throws {@link GesMessageFormatError} `message.invalidJson` for invalid JSON, `message.unsupportedVersion` for another
      * version and `message.invalidValue` for any other violation of the export's structure (specs/Documents.md#store-exports).
+     * @throws {@link GesApiError} when a computed field of the layout is a Box, Disc or Poly, which have no value in the
+     * TypeScript client.
      */
-    static read(json: string): GesStaticStore[] {
+    static read(json: string, layout?: GesSchemaLayout): GesStaticStore[] {
         const root = object(GesValueJson.read(json), ["stores", "version"]);
         if (root.get("version") !== 1n) throw new GesMessageFormatError("message.unsupportedVersion");
         const stores: GesStaticStore[] = [];
@@ -113,7 +117,8 @@ export class GesStaticStore implements GesStoreSource {
                 const id = entryId(handle);
                 if (ids.has(id)) invalid();
                 ids.add(id);
-                entries.push(new GesStoreEntry(id, handle, GesValueJson.decode(entry.get("state")!), hash(entry.get("contentHash")), GesValue.nothing, empty));
+                const state = GesValueJson.decode(entry.get("state")!);
+                entries.push(new GesStoreEntry(id, handle, layout === undefined ? state : layout.withComputedFields(state), hash(entry.get("contentHash")), GesValue.nothing, empty));
             }
             stores.push(new GesStaticStore(typeName, rootTypeName, entries));
         }

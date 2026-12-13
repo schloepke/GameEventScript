@@ -24,7 +24,7 @@ import { networkApi } from "./network.js";
 import { schemaApi } from "./schema.js";
 import { array, construct, encode, encodeMessage, fields, fromEntries, text, type Json, type JsonObject } from "./transport.js";
 
-const capabilities = ["value-api", "message-api", "network-api", "schema-values"];
+const capabilities = ["value-api", "message-api", "network-api", "schema-values", "schema-computed"];
 const supportedKinds = ["valueApi", "messageApi", "networkApi", "schemaApi"];
 const implementation = { id: "typescript", version: "0.0.0" };
 const maxBytes = 32 * 1024 * 1024;

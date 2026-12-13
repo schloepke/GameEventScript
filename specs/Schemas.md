@@ -1368,6 +1368,15 @@ schema :UI_Argument as {
   declares. An anchor that is a union reads in whichever alternative the document holds; a type without fields, such as
   `:Number`, starts no path. Only a
   field of a single schema type opens a further segment; a List, union, handle or Map ends a path.
+- A path also names the [computed fields](#computed-fields) of a schema or projection, read-only, with their declared
+  type, so `when canAddFavorite` selects `:Boolean` and a `type at` field takes a Boolean. A field of a single Vector,
+  Point, Box or Disc type, stored or computed, continues in its parts as computed fields read them: `x`, `y` and `z` of a
+  Vector or Point, a Number or a Quantity of its unit (`size.x` of a `:Vector(m)` selects `:Quantity(m)`), `lower`,
+  `upper` and `center`, Points, and `size`, a Vector, of a Box, `center` and `radius` of a Disc; a Poly has no parts. A
+  computed field holds no record, so a segment after a computed scalar, like `canAddFavorite.x`, or a part a spatial type
+  lacks, is `document.unknownName`, and a relative path or `relative to` never starts in one. A root's or anchor's fields
+  and computed fields share one namespace, so a computed name also makes a root of that name ambiguous.
+  *Since: Unreleased — computed fields and spatial parts in paths.*
 - A keyed List is a `:List` of one schema with one `key` field of type `:Text` or of an open `:Tag` (`:Tag` or
   `:Tag max n`), whose value is the name an entry declares. `name in f` takes one of those names; a Tag is written
   `#showAll` where its entry declares it and bare, `showAll`, or as `#showAll` where a `:Tag … name in f` field names it.
@@ -3685,10 +3694,11 @@ exact decimals. Hashes are 16 lowercase hexadecimal digits, and a binary64 value
 any, then `members` and `memberWidth`; a schema
   or message adds `fields`, a schema with [lets](#declarations) `constants`, a schema with
   [computed fields](#computed-fields) `computed`, and a message `tags`. A constant has `name`, `type` and `unit` as a
-  parameter, `value`, its exact decimal in base units, and `integer`. A computed field has `name`, `type` (`Number`,
-  `Quantity`, `Percentage` or `Boolean`), `unit`, `optional` and `expression`, a node with `op` (the names of the
-  [canonical form](#canonical-form), and `literal`, `field` and `item`), `type` (`Number`, `Percentage`, `Boolean`, `Record`
-  or `List`) and `unit`; a literal adds `value` (an exact decimal, `true` or `false`) and `integer`, a path `path`, the four
+  parameter, `value`, its exact decimal in base units, and `integer`. A computed field, which no field
+  of `fields` repeats, has `name`, `type` (`Number`, `Quantity`, `Percentage`, `Boolean`, `Vector`, `Point`, `Box`, `Disc`
+  or `Poly`), `unit`, `optional`, `canonical`, its expression in the [canonical form](#canonical-form) the schema hash
+  covers, and `expression`, a node with `op` (the names of the canonical form, and `literal`, `field` and `item`), `type`
+  (`Number`, `Percentage`, `Boolean`, `Record`, `List`, `Vector`, `Point`, `Box`, `Disc` or `Poly`) and `unit`; a literal adds `value` (an exact decimal, `true` or `false`) and `integer`, a path `path`, the four
   arithmetic operations `first`, `second` and `third`, the unit checks the virtual machine makes for them, and an operation
   `children`.
 - A field has `name`, `path`, `optional`, `key`, `unlabeled`, with a [default](#defaults) `default` with `kind`

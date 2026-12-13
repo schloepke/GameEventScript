@@ -43,11 +43,16 @@ SYMBOLS = {"degree": "°", "meter": "m", "second": "s", "meterPerSecond": "m/s",
 
 
 def schemas(formatted):
-    """The schemas of a formatted source: name -> list of (field, type text, computed expression or None)."""
+    """The schemas of a formatted source: name -> list of (field, type text, computed expression or None). Roles before
+    `schema` are dropped, and a let's value replaces its name in the computed expressions."""
     result = {}
-    for match in re.finditer(r"(?ms)^schema :(\w+) as \{\n(.*?)^\}", formatted):
-        fields = []
+    for match in re.finditer(r"(?ms)^(?:[\w(), ]+ )?schema :(\w+) as \{\n(.*?)^\}", formatted):
+        fields, lets = [], {}
         for line in match.group(2).splitlines():
+            let = re.match(r"\s+let (\w+) be (.*)$", line)
+            if let:
+                lets[let.group(1)] = let.group(2)
+                continue
             entry = re.match(r"\s+(\w+): (.*)$", line)
             if not entry:
                 return None
@@ -55,6 +60,8 @@ def schemas(formatted):
             computed = None
             if " computed by " in rest:
                 rest, computed = rest.split(" computed by ", 1)
+                for let_name, let_value in lets.items():
+                    computed = re.sub(rf"(?<![\w.]){let_name}\b", f"({let_value})", computed)
             fields.append((name, rest, computed))
         result[match.group(1)] = fields
     return result
@@ -90,6 +97,8 @@ def literal(value):
         return "[" + ", ".join(literal(item) for item in value.get("items", [])) + "]"
     if kind == ":Nothing":
         return "nothing"
+    if kind == ":Text":
+        return json.dumps(value["value"], ensure_ascii=False)
     entries = [f"{entry['key']}: {literal(entry['value'])}" for entry in value.get("entries", []) if entry["value"]["type"] != ":Nothing"]
     return f"{kind}({', '.join(entries)})"
 

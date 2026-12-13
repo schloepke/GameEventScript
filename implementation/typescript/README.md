@@ -124,7 +124,10 @@ Schema values (Doctrine finding 2), in the runtime rather than in generated code
   `GameEventScriptMessage` value (arguments in signature order under their labels, `_` for an unlabeled one, Nothing
   for an absent optional one; set tags in declared order) and a message set into the Message of the member it carries;
   a set with parameters gives a Message of the set's name with the parameters and the argument `message`. An absent
-  optional record field holds Nothing, as in C# and Swift; computed fields are not derived.
+  optional record field holds Nothing, as in C# and Swift. Computed fields are derived from the expressions the
+  generation layout carries (`computed.ts`, the virtual machine's Int64 and binary64 rules; Box, Disc and Poly fail with
+  `GesApiError`); `decodeState` leaves them out, `GesSchemaLayout.withComputedFields` adds them to a stored value, and
+  cache entries and `GesStaticStore.read(json, layout)` hold them.
 - `GesSchemaEncoder` in the entry point `@gameeventscript/runtime/encode` writes a Record, Map or Message as the full
   record, byte-identical to C# `GesSchemaValues.Encode`: defaults, optional fields, unions (also by unit), Lists, Maps,
   handles, tags, flags, quantities and message sets with their parameters, and the same `wire.*` codes and paths for a
@@ -156,8 +159,8 @@ Phase E, packages and gates:
   imports both by name. With `--build --pack` it also compiles the workspace and writes both tarballs, so a project can
   install the packages from a checkout before they are published
   ([Packages](../../docs/guide/distribution/Packages.md)).
-- Size budgets in min+gzip bytes: the runtime at most 28,672 (28 KiB), runtime and network client at most 51,200
-  (50 KiB); `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder
+- Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 55,296
+  (54 KiB); `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder
   entry point, which has no budget of its own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.

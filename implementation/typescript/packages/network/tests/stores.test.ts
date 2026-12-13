@@ -47,7 +47,7 @@ const layout = JSON.stringify({
     }],
 });
 
-const network = (): GesBoundNetwork => GesBoundNetwork.fromLayoutText(layout, "Game");
+const network = (text = layout): GesBoundNetwork => GesBoundNetwork.fromLayoutText(text, "Game");
 // The store channel: after the control channel and the one route.
 const channel = 2;
 
@@ -117,8 +117,8 @@ class Server {
     }
 }
 
-function connected(options = GesNetworkOptions.message()): Server {
-    const client = GesNetworkConnection.createClient(network(), new Uint8Array(0), 0, options);
+function connected(options = GesNetworkOptions.message(), text = layout): Server {
+    const client = GesNetworkConnection.createClient(network(text), new Uint8Array(0), 0, options);
     assert.ok(client.transmit(new Uint8Array(16384)) > 0);
     client.receive(welcome(), 0);
     assert.equal(client.state, "connected");
@@ -203,6 +203,27 @@ test("a fetch lists the index, requests the entries and fills the cache", () => 
     assert.equal(cache.module("b").length, 0);
     assert.deepEqual(cache.handles().map((handle) => handle.toString()), ["@Unit:a.b"]);
     assert.equal(cache.entry(GesHandle.create("Unit", GesValue.text("a.b"))), entry);
+});
+
+test("cached entries hold the computed fields of their state, which the content hash leaves out", () => {
+    // The layout above with `hurt: :Boolean computed by hp < 50` in :Unit; the content hash covers only hp.
+    const parsed = JSON.parse(layout) as { types: { name: string; computed?: unknown }[] };
+    parsed.types.find((type) => type.name === "Unit")!.computed = [{
+        name: "hurt", type: "Boolean", unit: "none", optional: false, canonical: "(less (field hp) (number 5e1))",
+        expression: { op: "less", type: "Boolean", unit: "none", children: [{ op: "field", type: "Number", unit: "none", path: ["hp"] }, { op: "literal", type: "Number", unit: "none", value: "5e1", integer: true }] },
+    }];
+    const server = connected(GesNetworkOptions.message(), JSON.stringify(parsed));
+    const cache = server.client.store("Unit");
+    assert.equal(cache.fetch(""), "queued");
+    server.frames();
+    server.store([1, 0, 1, 1, ...identity("a"), ...contentHash(7)]);
+    server.frames();
+    server.store([3, 1, ...identity("a"), 0, ...contentHash(7), 0, 1, 7]);
+    storeEvents(server.client);
+    const entry = cache.entry("a")!;
+    assert.equal(entry.value.get("hurt").asBoolean, true);
+    assert.equal(entry.value.get("hp").integerValue, 7n);
+    assert.deepEqual(Array.from(entry.contentHash), contentHash(7));
 });
 
 test("an entry whose content hash differs closes the connection", () => {

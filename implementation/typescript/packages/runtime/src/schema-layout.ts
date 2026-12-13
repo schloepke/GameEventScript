@@ -5,9 +5,11 @@
 // schema compiler receives the layout that `ges schema layout` prints and binds its types here into the flat node
 // form that the delta conversion walks, the same nodes C# GesSchemaBinder and Swift SchemaBinder build from sources.
 
+import { withComputed, type ComputedField } from "./computed.js";
 import { GesApiError } from "./errors.js";
 import { GesQuantityUnit } from "./quantity-units.generated.js";
 import { GesQuantityUnits } from "./units.js";
+import type { GesValue } from "./value.js";
 
 /** @internal The node kinds of a bound schema, as C# GesSchemaNodeKind. */
 export const enum NodeKind {
@@ -108,6 +110,11 @@ export class GesBoundSchema {
     members: readonly GesBoundSchema[] = [];
     /** @internal The bits of a message set's member index. */
     memberWidth = 0;
+    /**
+     * @internal The computed fields of a record type of the layout by name, which decoding adds; undefined when no type of
+     * the layout has any.
+     */
+    computed: ((name: string) => readonly ComputedField[] | undefined) | undefined;
 
     private constructor(name: string, kind: GesSchemaKind, maxByteCount: number, hash: bigint, bindingHash: bigint, nodes: SchemaNode[], packed: boolean) {
         this.name = name;
@@ -230,6 +237,7 @@ export class GesSchemaLayout {
     private readonly handles = new Map<string, LayoutObject>();
     private readonly networkObjects: LayoutObject[];
     private readonly bound = new Map<string, GesBoundSchema>();
+    private readonly hasComputed: boolean;
 
     /** Reads a parsed layout object; a layout of another format version or shape is rejected with a GesApiError. */
     constructor(layout: unknown) {
@@ -238,6 +246,7 @@ export class GesSchemaLayout {
         for (const type of array(root["types"], "types")) this.types.set(text(object(type, "type")["name"], "name"), object(type, "type"));
         for (const handle of root["handles"] === undefined ? [] : array(root["handles"], "handles")) this.handles.set(text(object(handle, "handle")["name"], "name"), object(handle, "handle"));
         this.networkObjects = root["networks"] === undefined ? [] : array(root["networks"], "networks").map((network) => object(network, "network"));
+        this.hasComputed = [...this.types.values()].some((type) => type["computed"] !== undefined);
     }
 
     /** Reads layout JSON text; integers beyond 2^53 stay exact. */
@@ -352,6 +361,22 @@ export class GesSchemaLayout {
         return result;
     }
 
+    /**
+     * The value with the computed fields (specs/Schemas.md#computed-fields) of every Record whose type the layout holds, at
+     * every depth, as decoding adds them: each Record's computed fields follow its stored ones, derived from the fields it
+     * holds with the rules of the virtual machine, and replace keys of the same names. A value without such a Record is
+     * returned as it is. The layout carries each computed field's checked expression, so no generated code is needed.
+     * @throws {@link GesApiError} when a computed field is a Box, Disc or Poly, which have no value in the TypeScript client.
+     */
+    withComputedFields(value: GesValue): GesValue {
+        return this.hasComputed ? withComputed(value, (name) => this.computedOf(name)) : value;
+    }
+
+    /** @internal The computed fields of a record type as the layout writes them; undefined for a type without any. */
+    computedOf(name: string): readonly ComputedField[] | undefined {
+        return this.types.get(name)?.["computed"] as unknown as readonly ComputedField[] | undefined;
+    }
+
     /** The bound type of the name; a GesApiError when the layout does not hold it. */
     schema(name: string): GesBoundSchema {
         const known = this.bound.get(name);
@@ -364,6 +389,7 @@ export class GesSchemaLayout {
         const nodes = new Builder(this).bind(name, fields, type["tags"] === undefined ? [] : array(type["tags"], "tags"));
         const schema = GesBoundSchema.create(name, kind, integer(type["maxByteCount"], "maxByteCount"), hex(type["hash"]), hex(type["bindingHash"]), nodes, packed);
         this.bound.set(name, schema);
+        if (this.hasComputed) schema.computed = (type) => this.computedOf(type);
         schema.labels = fields.map((field) => (object(field, "field")["unlabeled"] === true ? "_" : text(object(field, "field")["name"], "name")));
         if (kind === "messages") {
             schema.members = array(type["members"], "members").map((member) => this.schema(text(member, "member")));

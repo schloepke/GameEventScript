@@ -31,11 +31,12 @@ extension GesSchemaDocumentCheck {
         }
     }
 
-    // What a path, name or argument selects: the union a `type at` value checks against, and the record type a path continues
-    // in, nil when it ends there.
+    // What a path, name or argument selects: the union a `type at` value checks against, the record type a path continues
+    // in, nil when it ends there, and the Vector, Point, Box or Disc type whose parts a path continues in.
     struct Selection {
         let types: [GesResolvedType]
         let schema: GesResolvedDeclaration?
+        var spatial: GesResolvedType? = nil
     }
 
     // An entry of a root list: a name, a type value and where its name stands.
@@ -327,7 +328,7 @@ extension GesSchemaDocumentCheck {
         }
         let first = try self.start(type, start, required: root == nil)
         if let found = root {
-            if let first, first.fields.contains(where: { $0.name == segments[0] }) {
+            if let first, first.fields.contains(where: { $0.name == segments[0] }) || first.computed.contains(where: { $0.name == segments[0] }) {
                 throw fail(Self.ambiguousName, start, detail: "'\(segments[0])' is declared by '\(found.root)' and is a field of :\(first.name)")
             }
             return try walk(typed(found.type), segments, 1, start, text)
@@ -336,19 +337,71 @@ extension GesSchemaDocumentCheck {
         return try walk(Selection(types: [], schema: first), segments, 0, start, text)
     }
 
-    // Follows the segments from a selection through record fields; only the last may select a List, union, handle or Map.
+    // Follows the segments from a selection through record fields, computed ones read-only, and the parts of a Vector, Point,
+    // Box or Disc; only the last may select a List, union, handle or Map. A computed field holds no record to continue in.
     private func walk(_ from: Selection, _ segments: [String], _ first: Int, _ start: Int, _ text: String) throws -> Selection {
         var selection = from
         for index in first..<segments.count {
-            guard let schema = selection.schema, let field = schema.fields.first(where: { $0.name == segments[index] }) else {
-                throw fail(Self.unknownName, start, detail: "'\(text)' names no field '\(segments[index])'")
+            let name = segments[index]
+            if let spatial = selection.spatial {
+                guard let part = Self.part(spatial, name) else { throw fail(Self.unknownName, start, detail: "'\(text)' names no part '\(name)'") }
+                selection = Selection(types: [part], schema: nil, spatial: Self.spatialOf(part))
+            } else if let schema = selection.schema, let field = schema.fields.first(where: { $0.name == name }) {
+                // A path continues only in a record; the field it selects may hold a List of records, which a relative path enters.
+                let only = field.alternatives.count == 1 && field.alternatives[0].kind == .reference ? field.alternatives[0].reference : nil
+                selection = Selection(
+                    types: field.alternatives,
+                    schema: index == segments.count - 1 ? Self.recordOf(field) : only,
+                    spatial: field.alternatives.count == 1 ? Self.spatialOf(field.alternatives[0]) : nil
+                )
+            } else if let schema = selection.schema, let computed = schema.computed.first(where: { $0.name == name }) {
+                let type = Self.resolvedType(computed.kind, computed.unit)
+                selection = Selection(types: [type], schema: nil, spatial: Self.spatialOf(type))
+            } else {
+                throw fail(Self.unknownName, start, detail: "'\(text)' names no field '\(name)'")
             }
-            let only = field.alternatives.count == 1 && field.alternatives[0].kind == .reference ? field.alternatives[0].reference : nil
-            selection = Selection(types: field.alternatives, schema: only)
-            // A path continues only in a record; the field it selects may hold a List of records, which a relative path enters.
-            if index == segments.count - 1 { selection = Selection(types: field.alternatives, schema: Self.recordOf(field)) }
         }
         return selection
+    }
+
+    // The type itself when a path may continue in its parts: a Vector, Point, Box or Disc.
+    private static func spatialOf(_ type: GesResolvedType) -> GesResolvedType? {
+        switch type.kind {
+        case .vector, .point, .box, .disc: type
+        default: nil
+        }
+    }
+
+    // A part of a spatial type as computed fields read it: x, y and z of a Vector or Point in its unit, lower, upper and center
+    // Points and the size Vector of a Box, the center Point and radius of a Disc; nil for no part.
+    private static func part(_ spatial: GesResolvedType, _ name: String) -> GesResolvedType? {
+        let number: GesSchemaTypeKind = spatial.unit == .none ? .number : .quantity
+        let kind: GesSchemaTypeKind? =
+            switch (spatial.kind, name) {
+            case (.vector, "x"), (.vector, "y"), (.vector, "z"), (.point, "x"), (.point, "y"), (.point, "z"): number
+            case (.box, "lower"), (.box, "upper"), (.box, "center"): .point
+            case (.box, "size"): .vector
+            case (.disc, "center"): .point
+            case (.disc, "radius"): number
+            default: nil
+            }
+        return kind.map { resolvedType($0, spatial.unit) }
+    }
+
+    // A plain type of a kind and unit, as a computed field or a part of a spatial value has.
+    private static func resolvedType(_ kind: GesSchemaTypeKind, _ unit: GesQuantityUnit) -> GesResolvedType {
+        GesResolvedType(
+            kind: kind,
+            unit: unit,
+            tags: nil,
+            max: nil,
+            element: nil,
+            constraints: GesResolvedConstraints(),
+            axes: nil,
+            reference: nil,
+            referenceName: "",
+            offset: 0
+        )
     }
 
     // The record type a path starts in: the selection of the nearest enclosing path of the same field, or of g for `relative to

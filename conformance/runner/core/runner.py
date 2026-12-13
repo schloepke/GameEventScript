@@ -33,7 +33,7 @@ def supported(case):
 CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 'document-api', 'schema-api', 'network-api',
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
-            'network-client-stores', 'network-server-end', 'schema-values'}
+            'network-client-stores', 'network-server-end', 'schema-values', 'schema-computed'}
 
 
 def encode(value):
@@ -183,8 +183,10 @@ def verify(cases, observed, fixtures=binary_checks.FIXTURES):
             result.update(status='error', code='conformance.runner.missingCoreCapability', missing=sorted(missing_core))
         elif missing_optional:
             result.update(status='skipped', code='conformance.runner.missingOptionalCapability', missing=sorted(missing_optional))
-        elif codec and not schema_api_checks.codec_case(case):
-            result.update(status='skipped', code='conformance.runner.missingOptionalCapability', missing=['schema-api'])
+        elif codec and not schema_api_checks.codec_case(case, 'schema-computed' in capabilities):
+            # A decoding with computed fields needs schema-computed beside schema-values; every other case schema-api.
+            missing = 'schema-computed' if schema_api_checks.codec_case(case, True) else 'schema-api'
+            result.update(status='skipped', code='conformance.runner.missingOptionalCapability', missing=[missing])
         elif observation is None:
             result.update(status='error', code='python.observation.missing')
         else:

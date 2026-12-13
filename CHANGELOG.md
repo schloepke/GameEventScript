@@ -11,6 +11,23 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Paths of dependent fields (`path in`, `relative to`, roots) name computed fields, read-only and with their declared
+  type, so a view checks `when canAddFavorite` against a schema whose `canAddFavorite` is `computed by`, and a `type
+  at` field takes that type. A field of a single Vector, Point, Box or Disc type, stored or computed, continues in its
+  parts as computed fields read them (`reach.x` of a `:Vector(m)` is a `:Quantity(m)`, `zone.center.x`, `bounds.size`);
+  a path never continues through a computed field, and a computed field starts no relative path
+  (`document.unknownName`). specs/Schemas.md#dependent-fields.
+- The TypeScript client derives computed fields: `GesSchemaValues.decode` adds them to every decoded Record, nested ones
+  first, from the checked expressions the generation layout carries, with the virtual machine's exact Int64 and
+  binary64 rules and without generated code; `GesNetworkCache` entries hold them, `GesStaticStore.read(json, layout)`
+  derives them for an export, and `GesSchemaLayout.withComputedFields(value)` adds them to any stored value. Content
+  hashes and `decodeState` keep covering only stored fields. The evaluator adds about 3 KB min+gzip to every bundle
+  that decodes, so the size budgets of `scripts/test-typescript.sh` rise from 28 KiB to 30 KiB for the runtime and from
+  50 KiB to 54 KiB for runtime and network client. The
+  runner's new optional capability `schema-computed` selects the codec cases that decode computed fields, which the
+  TypeScript adapter now passes like C# and Swift.
+- `ges schema layout` writes each computed field's expression in the canonical form beside its tree (`canonical`), in
+  both CLIs; the generation layout documents the spatial computed types.
 - Schema fields take block markers, `block word`, `block value` and `block body`, which give a schema a *block form*:
   the tags of its `block word` field (a closed Tag) are its head words, `block value` names the field of a positional
   value and `block body` the List of a body. This step reads, checks, formats and highlights the markers and describes
@@ -185,8 +202,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   carry npm metadata at the shared release version (ES module `exports` with type declarations, `sideEffects: false`,
   Node.js 20 or later, README, Apache-2.0); the network package imports the runtime by its package name.
   `scripts/stage-typescript-packages.py` stages both and checks `npm pack --dry-run`, imports and a consumer without
-  publishing. `test-typescript.sh` fails when the runtime bundle exceeds 28 KiB or runtime and network client exceed
-  50 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
+  publishing. `test-typescript.sh` fails when the runtime bundle exceeds 30 KiB or runtime and network client exceed
+  54 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
   exported TypeScript names against the C# types (specs/PublicApi.md#typescript).
 - Generator warnings: `GesSchemaGenerator.Warnings(set, roots, parameters, options)` (Swift
   `warnings(_:roots:parameters:options:)`) returns `GesGeneratorWarning` values with a stable `generate.*` code and a

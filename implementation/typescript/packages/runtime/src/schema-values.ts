@@ -1,15 +1,17 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// The value decoding of a full record or message (specs/Schemas.md#record-values), as C# GesSchemaValues.Decode without
-// computed fields: a store entry's view state becomes the Record a view reads and whose content hash the receiver checks,
-// and a received message the GameEventScriptMessage a client handles. Encoding lives in ./encode.ts, its own entry point.
+// The value decoding of a full record or message (specs/Schemas.md#record-values), as C# GesSchemaValues.Decode, with the
+// computed fields that the generation layout carries (./computed.ts): a store entry's view state becomes the Record a view
+// reads and whose content hash the receiver checks, and a received message the GameEventScriptMessage a client handles.
+// Encoding lives in ./encode.ts, its own entry point.
 
 import { GesBitReader } from "./bits.js";
 import { GesApiError, GesWireError } from "./errors.js";
 import { GesHandle } from "./handle.js";
 import { utf8Decode, utf8Encode } from "./utf8.js";
 import { encodeValueObject } from "./json.js";
+import { geometryUnsupported, withComputed, type ComputedField } from "./computed.js";
 import { trustedMessage, type GameEventScriptMessage } from "./message.js";
 import { NodeKind, NodeShape, type GesBoundSchema, type SchemaNode } from "./schema-layout.js";
 import { GesValue } from "./value.js";
@@ -25,23 +27,36 @@ export const GesSchemaValues = {
      * name, a message into a Message with its name, its arguments in signature order under their labels (`_` for an
      * unlabeled one, Nothing for an absent optional one) and its set tags in declared order, and a message set into the
      * Message of the member it carries; a set with parameters gives a Message of the set's name with the parameters and
-     * the carried Message as the argument `message`. An absent optional record field holds Nothing, as in C# and Swift,
-     * and computed fields are not derived. Box, Disc and Poly fields have no value in the TypeScript client and fail
-     * with a GesApiError.
+     * the carried Message as the argument `message`. An absent optional record field holds Nothing, as in C# and Swift.
+     * Every Record holds the computed fields of its schema (specs/Schemas.md#computed-fields) after its stored fields,
+     * derived from the expressions the generation layout carries with the rules of the virtual machine. Box, Disc and
+     * Poly fields, stored or computed, have no value in the TypeScript client and fail with a GesApiError.
      * @throws {@link GesWireError} for bytes that are no valid encoding of the type.
      */
     decode(schema: GesBoundSchema, data: Uint8Array): GesValue {
         leaveOut = false;
-        return decode(schema, data);
+        derive = schema.computed;
+        try {
+            const value = decode(schema, data);
+            return derive === undefined ? value : withComputed(value, derive);
+        } finally {
+            derive = undefined;
+        }
     },
 
     /**
      * @internal The view state of a store entry: {@link GesSchemaValues.decode} with absent optional record fields left
-     * out, as the content hash normalizes them (specs/Schemas.md#content-hash).
+     * out, as the content hash normalizes them (specs/Schemas.md#content-hash), and without computed fields, which
+     * {@link GesSchemaValues.withComputed} adds after the content hash is checked.
      */
     decodeState(schema: GesBoundSchema, data: Uint8Array): GesValue {
         leaveOut = true;
         return decode(schema, data);
+    },
+
+    /** @internal A decoded value with the computed fields of the Records of the schema's layout, at every depth. */
+    withComputed(schema: GesBoundSchema, value: GesValue): GesValue {
+        return schema.computed === undefined ? value : withComputed(value, schema.computed);
     },
 
     /**
@@ -55,6 +70,8 @@ export const GesSchemaValues = {
 
 // Whether the current decoding leaves absent optional record fields out instead of holding Nothing.
 let leaveOut = false;
+// The computed fields the current decoding adds to the Records of a message's arguments; undefined for none.
+let derive: ((name: string) => readonly ComputedField[] | undefined) | undefined;
 
 function decode(schema: GesBoundSchema, data: Uint8Array): GesValue {
     const reader = new GesBitReader(data);
@@ -83,7 +100,10 @@ function message(reader: GesBitReader, schema: GesBoundSchema): GameEventScriptM
     const values: GesValue[] = [];
     const tags: string[] = [];
     for (let index = 0; index < nodes.length; index = nodes[index]!.next) {
-        if (!nodes[index]!.isTagBit) values.push(field(reader, nodes, index) ?? GesValue.nothing);
+        if (!nodes[index]!.isTagBit) {
+            const value = field(reader, nodes, index) ?? GesValue.nothing;
+            values.push(derive === undefined ? value : withComputed(value, derive));
+        }
         else if (reader.read(1, nodes[index]!.path) === 1) tags.push(nodes[index]!.name);
     }
     return trustedMessage(schema.name, schema.labels, values, tags);
@@ -107,7 +127,7 @@ function field(reader: GesBitReader, nodes: readonly SchemaNode[], index: number
 
 function value(reader: GesBitReader, nodes: readonly SchemaNode[], index: number): GesValue {
     const node = nodes[index]!;
-    if (node.shape === NodeShape.Geometry) throw new GesApiError("Box, Disc and Poly values are not supported by the TypeScript client.");
+    if (node.shape === NodeShape.Geometry) throw new GesApiError(geometryUnsupported);
     switch (node.kind) {
         case NodeKind.Nothing:
             return GesValue.nothing;

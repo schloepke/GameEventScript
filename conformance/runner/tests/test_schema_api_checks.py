@@ -4,7 +4,7 @@ import copy
 import unittest
 from pathlib import Path
 from core.corpus import InvalidDocument, read_corpus
-from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, codec_case, compare, positioned, prepare
+from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, codec_case, compare, computed_case, positioned, prepare
 from core.runner import requests, verify
 
 
@@ -266,6 +266,31 @@ class SchemaValuesCodecTests(unittest.TestCase):
             raw = case.metadata['schemaApi']
             self.assertNotIn('error', case.expected['schema'], case.id)
             self.assertFalse(any(':Box' in source or ':Disc' in source or ':Poly' in source for source in raw.get('sources', [])), case.id)
+
+    def test_decodings_with_computed_fields_need_schema_computed(self):
+        # Without schema-computed a decoding with computed fields is no codec case; with it, it is, unless geometry excludes it.
+        computed = [case for case in self.cases if computed_case(case)]
+        self.assertTrue(computed_case(self.named['doctrine-decode-8']))
+        self.assertFalse(computed_case(self.named['encode-recursive-union']))
+        self.assertTrue(all(not codec_case(case) for case in computed))
+        selected = [case for case in computed if codec_case(case, computed=True)]
+        self.assertGreater(len(selected), 25)
+        self.assertTrue(codec_case(self.named['doctrine-decode-2'], computed=True))
+        self.assertFalse(codec_case(self.named['box-forms'], computed=True))
+        def observe(case):
+            return {'status': 'ok', 'schema': {key: case.expected['schema'][key] for key in ('encoded', 'decoded')}}
+        cases = [self.named['doctrine-decode-2'], self.named['doctrine-decode-8']]
+        # schema-values alone skips them for schema-computed; with it they are compared.
+        result = verify(cases, self.observations(cases, ['schema-values'], observe))
+        self.assertEqual({'passed': 0, 'failed': 0, 'error': 0, 'skipped': 2}, result['summary'])
+        self.assertTrue(all(r['missing'] == ['schema-computed'] for r in result['results']))
+        result = verify(cases, self.observations(cases, ['schema-values', 'schema-computed'], observe))
+        self.assertEqual({'passed': 2, 'failed': 0, 'error': 0, 'skipped': 0}, result['summary'])
+        def wrong(case):
+            observation = observe(case)
+            observation['schema']['decoded'] = {**observation['schema']['decoded'], 'byteCount': 0}
+            return observation
+        self.assertEqual(2, verify(cases, self.observations(cases, ['schema-values', 'schema-computed'], wrong))['summary']['failed'])
 
     def test_a_codec_environment_is_compared_on_encoding_and_decoding_and_skips_the_rest(self):
         # Encodings echo exactly; an expected decoding may hold only part of a Record, so it is no observation.

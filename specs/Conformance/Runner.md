@@ -96,21 +96,25 @@ V1 defines these optional IDs:
 - `network-server-end`: a server end that owns the server connection of a network session (`serverEnd` cases)
 - `schema-values`: the value codec of schemas bound from a [generation layout](../Schemas.md#generation-layout)
   instead of schema sources (`schemaApi` codec cases)
+- `schema-computed`: with `schema-values`, decoding derives [computed fields](../Schemas.md#computed-fields) from the
+  expressions of the generation layout (`schemaApi` codec cases that decode computed fields)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing` and
 `external-values`; its network client without datagrams, GES encryption, stores of its own and a server omits the four
 `network-*` IDs.
 
-> **Since: Unreleased** — `schema-values`
+> **Since: Unreleased** — `schema-values`, `schema-computed`
 
 An environment that advertises `schema-values` without `schema-api` answers the codec cases of `schemaApi`: those
 without an expected error that encode or decode their root, bind by default, use none of the inputs `encodeExternal`,
 `baselineExternal`, `externalFields`, `failingField`, `baselineFailingField`, `failingCode`, `encodeBuffer`,
-`baseline` and `decodeLimit`, declare no Box, Disc or Poly type and, when they expect a decoding, no computed field.
-For these cases `schema-api` counts as present and only `encoded` and `decoded` are compared; every other `schemaApi`
-case is `skipped` with `conformance.runner.missingOptionalCapability` and `missing: ["schema-api"]`. The adapter binds
+`baseline` and `decodeLimit`, declare no Box, Disc or Poly type and, when they expect a decoding, no computed field
+unless the environment also advertises `schema-computed`. For these cases `schema-api` counts as present and only
+`encoded` and `decoded` are compared; a decoding with computed fields is `skipped` with
+`conformance.runner.missingOptionalCapability` and `missing: ["schema-computed"]` without that capability, and every
+other `schemaApi` case with `missing: ["schema-api"]`. The adapter binds
 each case's root from the generation layout that a schema implementation computed for its sources and parameters, as
-the TypeScript port's fixtures do. An environment with `schema-api` answers every case and ignores `schema-values`.
+the TypeScript port's fixtures do. An environment with `schema-api` answers every case and ignores `schema-values` and `schema-computed`.
 
 Kinds add their required capabilities as specified by
 [Markdown format](MarkdownFormat.md). If a required core capability is absent, the case is

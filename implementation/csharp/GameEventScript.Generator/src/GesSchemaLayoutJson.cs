@@ -184,7 +184,8 @@ internal static class GesSchemaLayoutJson
         json.EndObject();
     }
 
-    // Only a schema with computed fields carries them: each with its type and its checked expression tree.
+    // Only a schema with computed fields carries them: each with its type, the canonical form of its expression and its checked
+    // expression tree.
     internal static void Computed(Writer json, GesResolvedComputed[] computed)
     {
         if (computed.Length == 0) return;
@@ -196,6 +197,9 @@ internal static class GesSchemaLayoutJson
             json.String("type", field.Kind.ToString());
             json.String("unit", UnitName(field.Unit));
             json.Boolean("optional", field.Optional);
+            var canonical = new StringBuilder();
+            GesComputedCanonical.Write(field.Expression, canonical);
+            json.String("canonical", canonical.ToString());
             json.Key("expression");
             Expression(json, field.Expression, element: false);
             json.EndObject();

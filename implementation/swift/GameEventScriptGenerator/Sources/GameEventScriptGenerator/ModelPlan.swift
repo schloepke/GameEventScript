@@ -615,6 +615,9 @@ private struct GesModelAccess: GesComputedAccess {
 
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo] { layout.type(owner).computed }
 
+    /// Swift models hold a closed Tag in a String enum and TypeScript as its name; C# in an enum of its index.
+    var tagNames: Bool { swift }
+
     /// The declared range of a number, where its bounds are literals, and the largest count of a list.
     private static func declareRange(_ value: GesModelPlanValue, _ reach: GesComputedReach) {
         let model = value.model

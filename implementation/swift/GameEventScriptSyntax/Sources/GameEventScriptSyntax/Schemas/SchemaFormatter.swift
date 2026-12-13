@@ -192,6 +192,7 @@
         case .literal: output += node.literal!.text
         case .boolean: output += node.boolean ? "true" : "false"
         case .constant: output += "$" + node.name
+        case .tag: output += "#" + node.name
         case .name: output += quoted(node.name)
         case .member:
             expression(children[0], 10, &output)

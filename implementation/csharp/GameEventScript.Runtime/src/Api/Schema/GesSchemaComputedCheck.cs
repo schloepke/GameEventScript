@@ -248,6 +248,7 @@ internal sealed partial class GesFileScope
         GesComputedType.List => "List",
         GesComputedType.Record => "record",
         GesComputedType.Vector or GesComputedType.Point or GesComputedType.Box or GesComputedType.Disc or GesComputedType.Poly => DescribeSpatial(node.Type, node.Unit),
+        GesComputedType.Handle => "@" + node.HandleType,
         _ => node.Type.ToString()
     };
 
@@ -288,6 +289,8 @@ internal sealed partial class GesFileScope
                 return new Checked(Literal(syntax.Literal!.Value, syntax.Literal.Unit, syntax.Literal.IsPercent));
             case GesSchemaExpressionKind.Boolean:
                 return new Checked(new GesComputedNode { Op = GesComputedOp.Literal, Type = GesComputedType.Boolean, Literal = GesComputedValue.OfBoolean(syntax.Boolean) });
+            case GesSchemaExpressionKind.Tag:
+                return new Checked(new GesComputedNode { Op = GesComputedOp.Literal, Type = GesComputedType.Tag, Literal = GesComputedValue.OfTag(syntax.Name) });
             case GesSchemaExpressionKind.Constant:
                 if (!_constants.TryGetValue(syntax.Name, out var constant)) throw Error(Code.UnknownName, syntax.Offset, $"Constant '${syntax.Name}' is neither declared in this file nor shared.");
                 return new Checked(Literal(constant.Value, constant.Unit, constant.IsPercent));
@@ -334,6 +337,7 @@ internal sealed partial class GesFileScope
             {
                 var parts = new GesComputedNode[children.Length];
                 for (var index = 0; index < children.Length; index++) parts[index] = Value(children[index], context);
+                for (var index = 0; index < parts.Length; index += 2) Compared(children[index], parts[index]);
                 for (var index = 1; index < parts.Length; index += 2)
                     if (parts[index].Type != GesComputedType.Boolean) throw Mismatch(children[index], "a Boolean condition", parts[index]);
                 var first = parts[0];
@@ -358,6 +362,8 @@ internal sealed partial class GesFileScope
             {
                 var value = Value(children[0], context);
                 var fallback = Value(children[1], context);
+                Compared(children[0], value);
+                Compared(children[1], fallback);
                 if (!SameType(value, fallback)) throw Different(children[1], value, fallback);
                 return Node(GesComputedOp.Default, value.Type, value.Unit, value, fallback);
             }
@@ -486,8 +492,12 @@ internal sealed partial class GesFileScope
             case GesSchemaTypeKind.Reference when type.Reference is { Kind: GesSchemaKind.Schema } reference:
                 record = reference;
                 return new GesComputedNode { Op = op, Type = GesComputedType.Record, Path = path };
+            case GesSchemaTypeKind.Tag when type.Tags is { } tags:
+                return new GesComputedNode { Op = op, Type = GesComputedType.Tag, Path = path, Tags = tags };
+            case GesSchemaTypeKind.Handle when type.Handle is { } handle:
+                return new GesComputedNode { Op = op, Type = GesComputedType.Handle, Path = path, HandleType = handle.Name };
             default:
-                // Text, tags and other types are not read; only has value may name them, and it rejects them.
+                // Text, open tags and other types are not read; only has value may name them, and it rejects them.
                 return new GesComputedNode { Op = op, Type = GesComputedType.Record, Path = path };
         }
     }
@@ -590,6 +600,7 @@ internal sealed partial class GesFileScope
             default:
             {
                 var equality = syntax.Operator is GesSchemaBinaryOperator.Equal or GesSchemaBinaryOperator.NotEqual;
+                if (IsCompared(left.Type) || IsCompared(right.Type)) return Identity(syntax, left, right, equality);
                 if (left.Type == GesComputedType.Boolean && !equality) throw Mismatch(syntax.Children[0], "a number or percentage", left);
                 if (left.Type == number && right.Type == number && a != b) throw Units(syntax, left, right);
                 if (!SameType(left, right)) throw Different(syntax.Children[1], left, right);
@@ -605,6 +616,37 @@ internal sealed partial class GesFileScope
                 return Flags(op, GesComputedType.Boolean, GesQuantityUnit.UnitNone, left, right, true, false, false);
             }
         }
+    }
+
+    // `=` and `<>` of tags or handles (specs/Schemas.md#computed-fields): tags of closed sets that share a member, a literal of
+    // the other side's set or two literals, and handles of one type, whose identity they compare. A comparison that can never be
+    // true, another operator and a mix of kinds have no use and are rejected, although a script would give a value.
+    private Checked Identity(GesSchemaExpressionSyntax syntax, GesComputedNode left, GesComputedNode right, bool equality)
+    {
+        if (!equality)
+            throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; tags and handles take only = and <>.");
+        if (left.Type != right.Type || left.Type == GesComputedType.Handle && left.HandleType != right.HandleType) throw Different(syntax.Children[1], left, right);
+        if (left.Type == GesComputedType.Tag)
+        {
+            var never = left.Tags is { } a && right.Tags is { } b ? !Array.Exists(a, tag => Array.IndexOf(b, tag) >= 0)
+                : left.Tags is { } set ? Array.IndexOf(set, (string)right.Literal.Shape!) < 0
+                : right.Tags is { } other && Array.IndexOf(other, (string)left.Literal.Shape!) < 0;
+            if (never)
+                throw Error(Code.InvalidExpression, syntax.Offset, left.Tags is not null && right.Tags is not null
+                    ? "The tag sets share no tag, so the comparison is never true."
+                    : $"#{(string)(left.Tags is null ? left : right).Literal.Shape!} is no tag of the other side's set, so the comparison is never true.");
+        }
+
+        var op = syntax.Operator == GesSchemaBinaryOperator.Equal ? GesComputedOp.Equal : GesComputedOp.NotEqual;
+        return Flags(op, GesComputedType.Boolean, GesQuantityUnit.UnitNone, left, right, true, false, false);
+    }
+
+    private static bool IsCompared(GesComputedType type) => type is GesComputedType.Tag or GesComputedType.Handle;
+
+    // Tags and handles are read only by `=`, `<>` and `has value`, not by a choice or a fallback.
+    private void Compared(GesSchemaExpressionSyntax syntax, GesComputedNode node)
+    {
+        if (IsCompared(node.Type)) throw Error(Code.InvalidExpression, syntax.Offset, $"A {Describe(node)} is read only by =, <> and has value.");
     }
 
     // The arithmetic of vectors and points as the virtual machine has it: vectors add and subtract, a point moves by a vector,

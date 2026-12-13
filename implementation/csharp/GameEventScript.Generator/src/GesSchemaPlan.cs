@@ -294,6 +294,9 @@ internal static class GesSchemaPlanner
 
         public GesResolvedComputed[] Computed(string owner) => Type(owner)!.Layout.Computed;
 
+        // TypeScript wire records hold a closed Tag as its name; C# and Swift in an enum of its index.
+        public bool TagNames => big is not null;
+
         // The declared range of a number and the largest count of a list.
         private void Declare(GesPlanValue value, GesComputedReach reach)
         {

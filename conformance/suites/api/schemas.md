@@ -5216,6 +5216,554 @@ schema:
 
 ---
 
+## Test: comparisons of tags in the canonical form
+
+A tag literal is written `(tag name)`; the declared tag sets of the fields belong to the hash as before.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-computed-tags
+schemaApi:
+  sources:
+    - "tags :Rank as (#low, #high)\nschema :S as {\n  kind: :Tag(#a, #high)\n  rank: :Rank\n  x: :Boolean computed by kind = #high or rank <> #low\n  y: :Boolean computed by kind = rank\n}\n"
+  root: "S"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema S\nfield kind Tag(#a #high)\nfield rank Tag(#low #high)\ncomputed x Boolean (or (equal (field kind) (tag high)) (notEqual (field rank) (tag low)))\ncomputed y Boolean (equal (field kind) (field rank))\n"
+  hash: "c6ea9487cfdcda18"
+```
+
+---
+
+## Test: a public card
+
+A public card is visible without a viewer: `or` takes its true left side although the comparison with the absent viewer gives nothing. `kind = rank` compares the members of two tag sets, and an absent rank gives nothing there, which the fallback makes false.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-tags-public
+schemaApi:
+  sources:
+    - "schema :ProfileState as { name: :Text max 16 }\nhandle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100\ntags :Rank as (#private, #public, #boss)\nwire schema :Card as {\n  kind: :Tag(#minion, #boss, #elite)\n  rank: :Rank optional\n  owner: @Profile\n  viewer: @Profile~ optional\n  isPublic: :Boolean\n  boss: :Boolean computed by kind = #boss\n  notBoss: :Boolean computed by kind <> #boss\n  shared: :Boolean computed by (kind = rank) default false\n  own: :Boolean computed by owner = viewer default false\n  visible: :Boolean computed by (isPublic or owner = viewer) default false\n  ranked: :Boolean computed by rank has value and rank = #public\n}\n"
+  root: "Card"
+  encode: {"type": ":Card", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": true}}, {"key": "kind", "value": {"type": ":Tag", "value": "boss"}}, {"key": "owner", "value": {"type": ":Handle", "value": "@Profile:4"}}]}
+  decode: "2140"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "2140"
+  decoded:
+    value:
+      type: ":Card"
+      entries:
+        - key: "boss"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "isPublic"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "kind"
+          value:
+            type: ":Tag"
+            value: "boss"
+        - key: "notBoss"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "own"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "owner"
+          value:
+            type: ":Handle"
+            value: "@Profile:4"
+        - key: "rank"
+          value:
+            type: ":Nothing"
+        - key: "ranked"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "shared"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "viewer"
+          value:
+            type: ":Nothing"
+        - key: "visible"
+          value:
+            type: ":Boolean"
+            value: true
+    byteCount: 2
+```
+
+---
+
+## Test: the owner sees a private card
+
+A handle compares its identity and ignores the version, so the viewer `@Profile:4~9` is the owner `@Profile:4`; `#elite` of the card's set is not `#boss` of the rank's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-tags-owner
+schemaApi:
+  sources:
+    - "schema :ProfileState as { name: :Text max 16 }\nhandle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100\ntags :Rank as (#private, #public, #boss)\nwire schema :Card as {\n  kind: :Tag(#minion, #boss, #elite)\n  rank: :Rank optional\n  owner: @Profile\n  viewer: @Profile~ optional\n  isPublic: :Boolean\n  boss: :Boolean computed by kind = #boss\n  notBoss: :Boolean computed by kind <> #boss\n  shared: :Boolean computed by (kind = rank) default false\n  own: :Boolean computed by owner = viewer default false\n  visible: :Boolean computed by (isPublic or owner = viewer) default false\n  ranked: :Boolean computed by rank has value and rank = #public\n}\n"
+  root: "Card"
+  encode: {"type": ":Card", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "kind", "value": {"type": ":Tag", "value": "elite"}}, {"key": "owner", "value": {"type": ":Handle", "value": "@Profile:4"}}, {"key": "rank", "value": {"type": ":Tag", "value": "boss"}}, {"key": "viewer", "value": {"type": ":Handle", "value": "@Profile:4~9"}}]}
+  decode: "9680042400"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "9680042400"
+  decoded:
+    value:
+      type: ":Card"
+      entries:
+        - key: "boss"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "isPublic"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "kind"
+          value:
+            type: ":Tag"
+            value: "elite"
+        - key: "notBoss"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "own"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "owner"
+          value:
+            type: ":Handle"
+            value: "@Profile:4"
+        - key: "rank"
+          value:
+            type: ":Tag"
+            value: "boss"
+        - key: "ranked"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "shared"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "viewer"
+          value:
+            type: ":Handle"
+            value: "@Profile:4~9"
+        - key: "visible"
+          value:
+            type: ":Boolean"
+            value: true
+    byteCount: 5
+```
+
+---
+
+## Test: another viewer of a private card
+
+Another viewer does not see a private card; `#boss` of the card's set equals `#boss` of the rank's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-tags-stranger
+schemaApi:
+  sources:
+    - "schema :ProfileState as { name: :Text max 16 }\nhandle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100\ntags :Rank as (#private, #public, #boss)\nwire schema :Card as {\n  kind: :Tag(#minion, #boss, #elite)\n  rank: :Rank optional\n  owner: @Profile\n  viewer: @Profile~ optional\n  isPublic: :Boolean\n  boss: :Boolean computed by kind = #boss\n  notBoss: :Boolean computed by kind <> #boss\n  shared: :Boolean computed by (kind = rank) default false\n  own: :Boolean computed by owner = viewer default false\n  visible: :Boolean computed by (isPublic or owner = viewer) default false\n  ranked: :Boolean computed by rank has value and rank = #public\n}\n"
+  root: "Card"
+  encode: {"type": ":Card", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "kind", "value": {"type": ":Tag", "value": "boss"}}, {"key": "owner", "value": {"type": ":Handle", "value": "@Profile:4"}}, {"key": "rank", "value": {"type": ":Tag", "value": "boss"}}, {"key": "viewer", "value": {"type": ":Handle", "value": "@Profile:5~1"}}]}
+  decode: "9580050400"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "9580050400"
+  decoded:
+    value:
+      type: ":Card"
+      entries:
+        - key: "boss"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "isPublic"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "kind"
+          value:
+            type: ":Tag"
+            value: "boss"
+        - key: "notBoss"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "own"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "owner"
+          value:
+            type: ":Handle"
+            value: "@Profile:4"
+        - key: "rank"
+          value:
+            type: ":Tag"
+            value: "boss"
+        - key: "ranked"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "shared"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "viewer"
+          value:
+            type: ":Handle"
+            value: "@Profile:5~1"
+        - key: "visible"
+          value:
+            type: ":Boolean"
+            value: false
+    byteCount: 5
+```
+
+---
+
+## Test: a private card without a viewer
+
+Without a viewer a private card is not visible: `false or nothing` is nothing, which a computed Boolean reads as false. `has value` guards the comparison with the optional rank.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-tags-unseen
+schemaApi:
+  sources:
+    - "schema :ProfileState as { name: :Text max 16 }\nhandle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100\ntags :Rank as (#private, #public, #boss)\nwire schema :Card as {\n  kind: :Tag(#minion, #boss, #elite)\n  rank: :Rank optional\n  owner: @Profile\n  viewer: @Profile~ optional\n  isPublic: :Boolean\n  boss: :Boolean computed by kind = #boss\n  notBoss: :Boolean computed by kind <> #boss\n  shared: :Boolean computed by (kind = rank) default false\n  own: :Boolean computed by owner = viewer default false\n  visible: :Boolean computed by (isPublic or owner = viewer) default false\n  ranked: :Boolean computed by rank has value and rank = #public\n}\n"
+  root: "Card"
+  encode: {"type": ":Card", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "kind", "value": {"type": ":Tag", "value": "minion"}}, {"key": "owner", "value": {"type": ":Handle", "value": "@Profile:4"}}, {"key": "rank", "value": {"type": ":Tag", "value": "public"}}]}
+  decode: "8c0000"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "8c0000"
+  decoded:
+    value:
+      type: ":Card"
+      entries:
+        - key: "boss"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "isPublic"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "kind"
+          value:
+            type: ":Tag"
+            value: "minion"
+        - key: "notBoss"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "own"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "owner"
+          value:
+            type: ":Handle"
+            value: "@Profile:4"
+        - key: "rank"
+          value:
+            type: ":Tag"
+            value: "public"
+        - key: "ranked"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "shared"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "viewer"
+          value:
+            type: ":Nothing"
+        - key: "visible"
+          value:
+            type: ":Boolean"
+            value: false
+    byteCount: 3
+```
+
+---
+
+## Test: a tag has no order
+
+Tags and handles take only `=` and `<>`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-order
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag(#a, #b), x: :Boolean computed by kind < #b }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 60
+```
+
+---
+
+## Test: a tag meets a number
+
+A tag compares only with a tag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-number
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag(#a, #b), x: :Boolean computed by kind = 1 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 67
+```
+
+---
+
+## Test: handles of two types
+
+A handle compares only with a handle of its type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-handle-types
+schemaApi:
+  sources:
+    - "schema :P as { n: :Number }\nhandle @A of :P with id :Number integer between 0 and 9\nhandle @B of :P with id :Number integer between 0 and 9\nschema :S as { a: @A, b: @B, x: :Boolean computed by a = b }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 4
+    column: 58
+```
+
+---
+
+## Test: tag sets without a shared tag
+
+A comparison of two tag sets that share no tag is never true.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-disjoint
+schemaApi:
+  sources:
+    - "schema :S as { a: :Tag(#a, #b), b: :Tag(#c, #d), x: :Boolean computed by a = b }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 74
+```
+
+---
+
+## Test: a tag literal outside the set
+
+A literal that is no tag of the other side's set is never equal to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-outside
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag(#a, #b), x: :Boolean computed by kind <> #c }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 60
+```
+
+---
+
+## Test: a tag as a fallback
+
+A tag is read only by `=`, `<>` and `has value`, not by a choice or a fallback.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-fallback
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag(#a, #b) optional, x: :Boolean computed by (kind default #a) = #a }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 70
+```
+
+---
+
+## Test: an open tag
+
+Only a tag of a closed set is read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-open-tag
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag max 8, x: :Boolean computed by kind = #a }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 58
+```
+
+---
+
+## Test: an optional handle without a guard
+
+A comparison with an optional handle gives nothing where it is absent, which a required Boolean must guard.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-handle-absent
+schemaApi:
+  sources:
+    - "schema :P as { n: :Number }\nhandle @A of :P with id :Number integer between 0 and 9\nschema :S as { a: @A, b: @A optional, x: :Boolean computed by a = b }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.computedMayBeAbsent"
+    line: 3
+    column: 63
+```
+
+---
+
 ## Test: square roots are correctly rounded
 
 `sqrt`, `√` and the power `^ 0.5` that they lower to give the correctly rounded square root on every platform: a whole

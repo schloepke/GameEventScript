@@ -239,6 +239,7 @@ extension GesFileScope {
         case .list: "List"
         case .record: "record"
         case .vector, .point, .box, .disc, .poly: describeSpatial(node.type, node.unit)
+        case .handle: "@" + node.handleType
         default: node.type.rawValue
         }
     }
@@ -276,6 +277,8 @@ extension GesFileScope {
             return Checked(node: Self.literal(syntax.literal!.value, syntax.literal!.unit, syntax.literal!.isPercent))
         case .boolean:
             return Checked(node: GesComputedNode(.literal, .boolean, literal: .of(boolean: syntax.boolean)))
+        case .tag:
+            return Checked(node: GesComputedNode(.literal, .tag, literal: .of(tag: syntax.name)))
         case .constant:
             guard let constant = constants[syntax.name] else { throw error(Code.unknownName, syntax.offset, "Constant '$\(syntax.name)' is neither declared in this file nor shared.") }
             return Checked(node: Self.literal(constant.value, constant.unit, constant.isPercent))
@@ -315,6 +318,7 @@ extension GesFileScope {
         case .choice:
             var parts: [GesComputedNode] = []
             for child in children { parts.append(try value(child, context)) }
+            for index in stride(from: 0, to: parts.count, by: 2) { try compared(children[index], parts[index]) }
             for index in stride(from: 1, to: parts.count, by: 2) where parts[index].type != .boolean {
                 throw mismatch(children[index], "a Boolean condition", parts[index])
             }
@@ -336,6 +340,8 @@ extension GesFileScope {
         case .default:
             let fallen = try value(children[0], context)
             let fallback = try value(children[1], context)
+            try compared(children[0], fallen)
+            try compared(children[1], fallback)
             if !Self.sameType(fallen, fallback) { throw different(children[1], fallen, fallback) }
             return Self.node(.default, fallen.type, fallen.unit, [fallen, fallback])
         case .hasValue:
@@ -520,7 +526,15 @@ extension GesFileScope {
         case .vector, .point, .box, .disc, .poly: return (GesComputedNode(op, GesResolvedComputed.spatial(type.kind)!, unit: type.unit, path: path), nil, nil)
         case .list where type.element != nil: return (GesComputedNode(op, .list, path: path), nil, type.element)
         case .reference where type.reference?.kind == .schema: return (GesComputedNode(op, .record, path: path), type.reference, nil)
-        // Text, tags and other types are not read; only has value may name them, and it rejects them.
+        case .tag where type.tags != nil:
+            let node = GesComputedNode(op, .tag, path: path)
+            node.tags = type.tags
+            return (node, nil, nil)
+        case .handle where type.handle != nil:
+            let node = GesComputedNode(op, .handle, path: path)
+            node.handleType = type.handle!.name
+            return (node, nil, nil)
+        // Text, open tags and other types are not read; only has value may name them, and it rejects them.
         default: return (GesComputedNode(op, .record, path: path), nil, nil)
         }
     }
@@ -610,6 +624,7 @@ extension GesFileScope {
             return Self.node(syntax.binary == .and ? .and : .or, .boolean, .none, [left, right])
         default:
             let equality = syntax.binary == .equal || syntax.binary == .notEqual
+            if Self.isCompared(left.type) || Self.isCompared(right.type) { return try identity(syntax, left, right, equality) }
             if left.type == .boolean && !equality { throw mismatch(syntax.children[0], "a number or percentage", left) }
             if left.type == .number && right.type == .number && a != b { throw units(syntax, left, right) }
             if !Self.sameType(left, right) { throw different(syntax.children[1], left, right) }
@@ -624,6 +639,49 @@ extension GesFileScope {
             }
             return Self.flags(op, .boolean, .none, left, right, true, false, false)
         }
+    }
+
+    /// `=` and `<>` of tags or handles (specs/Schemas.md#computed-fields): tags of closed sets that share a member, a literal of
+    /// the other side's set or two literals, and handles of one type, whose identity they compare. A comparison that can never
+    /// be true, another operator and a mix of kinds have no use and are rejected, although a script would give a value.
+    private func identity(_ syntax: GesSchemaExpressionSyntax, _ left: GesComputedNode, _ right: GesComputedNode, _ equality: Bool) throws -> Checked {
+        if !equality {
+            throw error(
+                Code.invalidExpression,
+                syntax.offset,
+                "\(Self.describe(left)) \(GesSchemaFormatter.symbol(syntax.binary)) \(Self.describe(right)) has no value; tags and handles take only = and <>."
+            )
+        }
+        if left.type != right.type || (left.type == .handle && left.handleType != right.handleType) { throw different(syntax.children[1], left, right) }
+        if left.type == .tag {
+            let never: Bool
+            if let a = left.tags, let b = right.tags {
+                never = !a.contains { b.contains($0) }
+            } else if let set = left.tags {
+                never = !set.contains(right.literal.tagName)
+            } else if let other = right.tags {
+                never = !other.contains(left.literal.tagName)
+            } else {
+                never = false
+            }
+            if never {
+                throw error(
+                    Code.invalidExpression,
+                    syntax.offset,
+                    left.tags != nil && right.tags != nil
+                        ? "The tag sets share no tag, so the comparison is never true."
+                        : "#\((left.tags == nil ? left : right).literal.tagName) is no tag of the other side's set, so the comparison is never true."
+                )
+            }
+        }
+        return Self.flags(syntax.binary == .equal ? .equal : .notEqual, .boolean, .none, left, right, true, false, false)
+    }
+
+    private static func isCompared(_ type: GesComputedType) -> Bool { type == .tag || type == .handle }
+
+    /// Tags and handles are read only by `=`, `<>` and `has value`, not by a choice or a fallback.
+    private func compared(_ syntax: GesSchemaExpressionSyntax, _ node: GesComputedNode) throws {
+        if Self.isCompared(node.type) { throw error(Code.invalidExpression, syntax.offset, "A \(Self.describe(node)) is read only by =, <> and has value.") }
     }
 
     /// The arithmetic of vectors and points as the virtual machine has it: vectors add and subtract, a point moves by a vector,

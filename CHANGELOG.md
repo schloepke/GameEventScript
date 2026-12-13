@@ -11,6 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Computed fields compare closed tags and handles with `=` and `<>`: `kind = #boss`, `kind = rank` across two tag sets
+  and `owner = viewer`, which compares the handles' identity and ignores the version, so a party view can write
+  `(isPublic or owner = viewer) default false`. An absent operand gives nothing, which the three-valued `or` lets a true
+  side decide, as in scripts. The runtimes of C#, Swift and TypeScript evaluate them, and both generators emit plain
+  enum, name or handle comparisons, in the dynamic form too; tag literals are written `(tag name)` in the canonical
+  form and the layouts. Another operator, a mix of kinds or handle types, tag sets without a shared tag, a literal
+  outside the set, and a tag or handle as a choice value or `default` side are `schema.invalidExpression`.
+  specs/Schemas.md#computed-comparisons-of-tags-and-handles.
 - Paths of dependent fields (`path in`, `relative to`, roots) name computed fields, read-only and with their declared
   type, so a view checks `when canAddFavorite` against a schema whose `canAddFavorite` is `computed by`, and a `type
   at` field takes that type. A field of a single Vector, Point, Box or Disc type, stored or computed, continues in its

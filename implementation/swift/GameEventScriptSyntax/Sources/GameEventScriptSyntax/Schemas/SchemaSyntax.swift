@@ -402,6 +402,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case list
     /// `[:select item => value]`.
     case select
+    /// A tag literal `#name` with its name in `name`, which `=` and `<>` compare with a closed Tag.
+    case tag
 }
 
 /// The binary operators of computed expressions.

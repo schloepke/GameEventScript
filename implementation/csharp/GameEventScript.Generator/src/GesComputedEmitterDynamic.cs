@@ -237,6 +237,12 @@ internal sealed partial class GesComputedEmitter
                 return Call(node.Op.ToString(), Expression(children[0], root), Expression(children[1], root), Flag(node.First), Flag(node.Second), Flag(node.Third));
             case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual:
                 return Call("Compare", Expression(children[0], root), Expression(children[1], root), Flag(node.First), ((int)(node.Op - GesComputedOp.Less)).ToString(CultureInfo.InvariantCulture));
+            case GesComputedOp.Equal or GesComputedOp.NotEqual when IsIdentity(children[0].Type):
+            {
+                var (present, compared, _) = Identity(node, root, guarded: false);
+                var value = Call("Boolean", compared);
+                return present.Count == 0 ? value : $"({string.Join(" && ", present)} ? {value} : {_helper}.{Camel("Nothing")})";
+            }
             case GesComputedOp.Equal or GesComputedOp.NotEqual:
                 return Call("Equal", Expression(children[0], root), Expression(children[1], root), Flag(node.First), Flag(node.Op == GesComputedOp.NotEqual));
             case GesComputedOp.And or GesComputedOp.Or:
@@ -273,7 +279,8 @@ internal sealed partial class GesComputedEmitter
             case GesComputedOp.HasValue:
             {
                 var child = children[0];
-                if (child.Type != GesComputedType.Record) return Call("Has", Expression(child, root));
+                if (IsIdentity(child.Type) && child.Op == GesComputedOp.Literal) return Call("Boolean", "true");
+                if (child.Type != GesComputedType.Record && !IsIdentity(child.Type)) return Call("Has", Expression(child, root));
                 return Call("Boolean", Present(Root(child, root), Owner(child), child.Path));
             }
             case GesComputedOp.Count:

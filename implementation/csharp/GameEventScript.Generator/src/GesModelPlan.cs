@@ -196,6 +196,9 @@ internal static partial class GesModelPlanner
 
         public GesResolvedComputed[] Computed(string owner) => layout.Type(owner).Computed;
 
+        // Swift models hold a closed Tag in a String enum and TypeScript as its name; C# in an enum of its index.
+        public bool TagNames => swift;
+
         // The declared range of a number, where its bounds are literals, and the largest count of a list.
         private static void DeclareRange(GesModelPlanValue value, GesComputedReach reach)
         {

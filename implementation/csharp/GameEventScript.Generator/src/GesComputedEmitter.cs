@@ -243,6 +243,76 @@ internal sealed partial class GesComputedEmitter
     private string Owner(GesComputedNode node) => node.Op == GesComputedOp.Item ? _element : _owner;
 
     private static string Join(string root, string member) => root.Length == 0 ? member : root + "." + member;
+
+    private static bool IsIdentity(GesComputedType type) => type is GesComputedType.Tag or GesComputedType.Handle;
+
+    // `=` or `<>` of two tags or two handles: the conditions under which both operands are present, and the comparison of the
+    // present values. A closed Tag is held as its index in C# and Swift wire records, and as its name in Swift models and
+    // TypeScript; tags of two sets compare through the members they share. Handles compare their identity, as their
+    // generated types do. `guarded` leaves out the conditions that `has value` around the comparison proves.
+    private (List<string> Present, string Compared, int Precedence) Identity(GesComputedNode node, string root, bool guarded)
+    {
+        var equal = node.Op == GesComputedOp.Equal;
+        var present = new List<string>();
+        var a = IdentityOperand(node.Children[0], root, guarded, present);
+        var b = IdentityOperand(node.Children[1], root, guarded, present);
+        if (node.Children[0].Type == GesComputedType.Handle)
+        {
+            if (_ts) return (present, (equal ? "" : "!") + a + ".equals(" + b + ")", equal ? 10 : 9);
+            return (present, a + (equal ? " == " : " != ") + b, 5);
+        }
+
+        var left = node.Children[0];
+        var right = node.Children[1];
+        if (left.Tags is null && right.Tags is null)
+            return (present, string.Equals((string)left.Literal.Shape!, (string)right.Literal.Shape!, StringComparison.Ordinal) == equal ? "true" : "false", 10);
+        var symbol = _ts ? equal ? " === " : " !== " : equal ? " == " : " != ";
+        if (left.Tags is null || right.Tags is null)
+        {
+            var field = left.Tags is null ? right : left;
+            var value = left.Tags is null ? b : a;
+            var name = (string)(left.Tags is null ? left : right).Literal.Shape!;
+            return (present, TagValue(value) + symbol + TagConstant(field.Tags!, name), 5);
+        }
+
+        if (_access.TagNames || SameTags(left.Tags, right.Tags)) return (present, TagValue(a) + symbol + TagValue(b), 5);
+
+        // Different sets in index form: equal where both hold one of the shared tags.
+        var shared = new List<string>();
+        foreach (var tag in left.Tags)
+            if (Array.IndexOf(right.Tags, tag) >= 0) shared.Add($"{TagValue(a)} == {TagConstant(left.Tags, tag)} && {TagValue(b)} == {TagConstant(right.Tags, tag)}");
+        var any = string.Join(" || ", shared);
+        return equal ? (present, any, shared.Count > 1 ? 3 : 4) : (present, "!(" + any + ")", 9);
+    }
+
+    // The value of an operand of a tag or handle comparison; the conditions of its presence are added to `present`.
+    private string IdentityOperand(GesComputedNode operand, string root, bool guarded, List<string> present)
+    {
+        if (operand.Op == GesComputedOp.Literal) return "";
+        var reach = _access.Reach(Root(operand, root), Owner(operand), operand.Path);
+        foreach (var (step, condition) in reach.Conditions)
+            if (!guarded || step >= operand.Present) present.Add(condition);
+        if (!reach.Nullable) return reach.Text;
+
+        // An optional model member is unwrapped where `has value` has not proven the whole path present already.
+        if (!guarded || operand.Present < operand.Path.Length) present.Add(reach.Text + NotNull);
+        var whole = reach.Text.Contains('?') ? "(" + reach.Text + ")" : reach.Text;
+        return _swift || _ts ? whole + "!" : whole + ".Value";
+    }
+
+    // A closed Tag as its index or its name.
+    private string TagValue(string member) => _ts ? member : _swift ? member + ".rawValue" : "(int)" + member;
+
+    private string TagConstant(string[] tags, string name)
+        => _access.TagNames ? "\"" + name + "\"" : Array.IndexOf(tags, name).ToString(CultureInfo.InvariantCulture);
+
+    private static bool SameTags(string[] a, string[] b)
+    {
+        if (a.Length != b.Length) return false;
+        for (var index = 0; index < a.Length; index++)
+            if (!string.Equals(a[index], b[index], StringComparison.Ordinal)) return false;
+        return true;
+    }
 }
 
 // What a path reaches: the member text, the presence flags of the optional fields on it (wire records), whether the text gives
@@ -288,4 +358,7 @@ internal interface IGesComputedAccess
 
     // The computed fields of a schema.
     GesResolvedComputed[] Computed(string owner);
+
+    // Whether a closed Tag is held as its name, as in Swift models and TypeScript, rather than as its index in the set.
+    bool TagNames { get; }
 }

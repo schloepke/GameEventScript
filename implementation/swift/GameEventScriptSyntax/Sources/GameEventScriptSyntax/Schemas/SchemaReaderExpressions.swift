@@ -267,6 +267,7 @@ extension GesSchemaSourceReader {
             return try node(.list, offset, items)
         }
         if consume(36) { return GesSchemaExpressionSyntax(.constant, offset: offset, name: try name(GesNames.plain, "constant name")) }
+        if consume(35) { return GesSchemaExpressionSyntax(.tag, offset: offset, name: try name(GesNames.plain, "tag name")) }
         for written in ["true", "false"] where atWord(written) {
             _ = word()
             return GesSchemaExpressionSyntax(.boolean, offset: offset, boolean: written == "true")

@@ -168,7 +168,7 @@ extension GesComputedEmitter {
         let children = node.children
         switch node.op {
         case .literal:
-            if node.type == .boolean { return Facts() }
+            if node.type == .boolean || node.type == .tag { return Facts() }
             let value = node.literal.kind == .integer ? Double(node.literal.integer) : node.literal.number
             let facts = Facts(value, value)
             facts.unrepresentable = node.literal.kind == .integer && Swift.abs(value) > Self.limit
@@ -411,6 +411,11 @@ extension GesComputedEmitter {
     private func read(_ node: GesComputedNode, _ analysis: Analysis) -> Facts {
         let owner = node.op == .item ? analysis.element : analysis.owner
         if node.type == .record { return Facts() }
+        if Self.isIdentity(node.type) {
+            let facts = Facts()
+            facts.mayBeNothing = node.mayBeAbsent
+            return facts
+        }
         let reach = access.reach("", owner, node.path)
         let facts: Facts
         if !reach.computedName.isEmpty {
@@ -763,6 +768,15 @@ extension GesComputedEmitter {
         let children = node.children
         let equal = node.op == .equal
         let facts = self.facts[ObjectIdentifier(node)]!
+        if Self.isIdentity(children[0].type) {
+            // Nothing where an operand is absent: false as asked for in plain form, kept as an optional Bool otherwise.
+            let (present, compared, precedence) = identity(node, root, guarded: true)
+            let value = Text(compared, precedence)
+            if present.isEmpty { return value }
+            let when = present.joined(separator: " && ")
+            if want == .plain { return Text(when + " && " + Self.wrap(value, 5), 4) }
+            return Text("\(when) ? \(Self.wrap(value, 3)) : \(null)", 2)
+        }
         if children[0].type == .boolean {
             if !facts.mayBeNothing {
                 return Text(Self.wrap(emit(children[0], .plain, root), 6) + (equal ? " == " : " != ") + Self.wrap(emit(children[1], .plain, root), 6), 5)

@@ -343,6 +343,9 @@ internal static class GesSchemaFormatter
             case GesSchemaExpressionKind.Constant:
                 builder.Append('$').Append(expression.Name);
                 break;
+            case GesSchemaExpressionKind.Tag:
+                builder.Append('#').Append(expression.Name);
+                break;
             case GesSchemaExpressionKind.Name:
                 Name(expression.Name, builder);
                 break;

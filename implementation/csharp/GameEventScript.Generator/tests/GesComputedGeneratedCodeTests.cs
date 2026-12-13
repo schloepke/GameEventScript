@@ -159,6 +159,66 @@ public sealed class GesComputedGeneratedCodeTests
         }
     }
 
+    // Tags compare by name within one set, across two sets and against a literal, handles by identity without the version; an
+    // absent operand gives nothing, which `or` lets a true side decide (specs/Schemas.md#computed-fields).
+    [TestMethod]
+    public void TagAndHandleComparisonsGiveTheValuesOfTheValuePath()
+    {
+        Wire.Rank?[] ranks = [null, Wire.Rank.Private, Wire.Rank.Public, Wire.Rank.Boss];
+        Wire.Card.TeamTag?[] teams = [null, Wire.Card.TeamTag.Red, Wire.Card.TeamTag.Boss];
+        Wire.ProfileHandle?[] viewers = [null, new Wire.ProfileHandle(1, 7), new Wire.ProfileHandle(2, 3)];
+        var cards = new List<Wire.Card>();
+        foreach (var kind in new[] { Wire.Card.KindTag.Minion, Wire.Card.KindTag.Boss, Wire.Card.KindTag.Elite })
+        {
+            foreach (var rank in ranks)
+            {
+                foreach (var team in teams)
+                {
+                    foreach (var viewer in viewers)
+                    {
+                        cards.Add(new Wire.Card { Kind = kind, RankOptional = rank, TeamOptional = team, Owner = new Wire.ProfileHandle(1), ViewerOptional = viewer });
+                        cards.Add(new Wire.Card { Kind = kind, RankOptional = rank, TeamOptional = team, Owner = new Wire.ProfileHandle(1), ViewerOptional = viewer, IsPublic = true });
+                    }
+                }
+            }
+        }
+
+        var count = 0;
+        foreach (var card in cards)
+        {
+            AssertCard(card);
+            var tally = new Wire.Tally { Ticks = count % 3 - 1, Kind = (Wire.Tally.KindTag)card.Kind, Owner = card.Owner, ViewerOptional = card.ViewerOptional?.WithoutVersion() };
+            var tallied = tally.ToGesValue();
+            Assert.AreEqual(Field(tallied, "big").AsBoolean(), tally.Big, "big");
+            Assert.AreEqual(tally.Big, Model.Tally.FromGesValue(tallied).Big, "big of the model");
+            count++;
+        }
+
+        Assert.AreEqual(216, count);
+    }
+
+    private static void AssertCard(Wire.Card card)
+    {
+        var value = card.ToGesValue();
+        var model = Model.Card.FromGesValue(value);
+        (string Name, bool Wire, bool Model)[] fields =
+        [
+            ("boss", card.Boss, model.Boss), ("notBoss", card.NotBoss, model.NotBoss), ("sameTeam", card.SameTeam, model.SameTeam),
+            ("own", card.Own, model.Own), ("visible", card.Visible, model.Visible), ("hidden", card.Hidden, model.Hidden),
+            ("ranked", card.Ranked, model.Ranked), ("guarded", card.Guarded, model.Guarded)
+        ];
+        var described = $"{card.Kind} {card.RankOptional} {card.TeamOptional} {card.ViewerOptional} {card.IsPublic}";
+        foreach (var (name, wire, fromModel) in fields)
+        {
+            Assert.AreEqual(Field(value, name).AsBoolean(), wire, $"{name} of {described}");
+            Assert.AreEqual(wire, fromModel, name);
+        }
+
+        // A public card is visible without a viewer; a private one only to its owner, whatever the viewer's version.
+        Assert.AreEqual(card.IsPublic || card.ViewerOptional?.Id == 1, card.Visible, described);
+        Assert.AreEqual(card.Kind == Wire.Card.KindTag.Boss && card.TeamOptional == Wire.Card.TeamTag.Boss, card.SameTeam, described);
+    }
+
     private static GesValue WithoutAbsent(GesValue value, string optional)
     {
         var fields = value.AsMap()!;
@@ -260,7 +320,7 @@ public sealed class GesComputedGeneratedCodeTests
     public void NativeCodeReadsTheModelOfItsOwnCall()
     {
         var reactor = new Model.Reactor(600, 2, 0.1, null, [], 3, 4, 90, 2);
-        var type = HandleSet().HandleTypes.Single();
+        var type = HandleSet().HandleTypes.Single(handle => handle.Name == "Reactor");
         var call = new GesHandleResolveCall(GesHandle.Create("Reactor", GesValue.GesInteger(1)), type);
         ((IGesHandleResolver)new ModelAnswer(reactor)).Resolve(call);
         Assert.AreSame(reactor, call.Model);
@@ -296,7 +356,7 @@ public sealed class GesComputedGeneratedCodeTests
             """).Compile();
         var seen = new List<string>();
         var codes = new List<string>();
-        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(set.HandleTypes.Single(), resolver).WithModelChecks(checks).WithRuntimeObserver(new Errors(codes)).Build();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(set.HandleTypes.Single(handle => handle.Name == "Reactor"), resolver).WithModelChecks(checks).WithRuntimeObserver(new Errors(codes)).Build();
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         host.Subscribe(GesMessageSignature.Create("Out", ["value"]), new Seen(seen));

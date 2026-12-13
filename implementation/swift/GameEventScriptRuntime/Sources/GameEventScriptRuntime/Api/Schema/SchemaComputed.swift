@@ -206,8 +206,9 @@
     }
 }
 
-/// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, or a record or list
-/// that only a path, `has value` or an aggregate reads.
+/// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, a record or list
+/// that only a path, `has value` or an aggregate reads, or a closed Tag or a handle, which only `=`, `<>` and `has value`
+/// read.
 @_spi(Generator) public enum GesComputedType: String, Sendable {
     /// A number with its unit.
     case number = "Number"
@@ -229,6 +230,10 @@
     case disc = "Disc"
     /// A Poly with its unit.
     case poly = "Poly"
+    /// A Tag of a closed set, or a tag literal.
+    case tag = "Tag"
+    /// A handle of one handle type.
+    case handle = "Handle"
 
     /// Whether the type is a spatial value.
     @_spi(Generator) public var isSpatial: Bool { self == .vector || self == .point || self == .box || self == .disc || self == .poly }
@@ -258,10 +263,14 @@
     case disc
     /// A Poly.
     case poly
+    /// A Tag.
+    case tag
+    /// A handle.
+    case handle
 }
 
-/// A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, or
-/// nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
+/// A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, a tag,
+/// a handle, or nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
 /// zero as +0, as the virtual machine stores them; a Box, Disc or Poly holds the geometry library's value.
 @_spi(Generator) public struct GesComputedValue: Sendable {
     /// The kind.
@@ -270,16 +279,18 @@
     @_spi(Generator) public let integer: Int64
     /// The binary64 of a float, or the ratio of a percentage.
     @_spi(Generator) public let number: Double
-    /// The spatial value.
+    /// The spatial value, the name of a tag or a handle.
     let shape: Shape?
 
-    /// The spatial value of a computed value.
+    /// The spatial value, tag name or handle of a computed value.
     enum Shape: Sendable {
         case vector(GesVector)
         case point(GesPoint)
         case box(GesBox)
         case disc(GesDisc)
         case poly(GesPoly)
+        case tag(String)
+        case handle(GesHandle)
     }
 
     init(kind: GesComputedKind, integer: Int64, number: Double, shape: Shape? = nil) {
@@ -324,6 +335,16 @@
     static func of(disc: GesDisc) -> GesComputedValue { GesComputedValue(kind: .disc, integer: 0, number: 0, shape: .disc(disc)) }
 
     static func of(poly: GesPoly) -> GesComputedValue { GesComputedValue(kind: .poly, integer: 0, number: 0, shape: .poly(poly)) }
+
+    static func of(tag name: String) -> GesComputedValue { GesComputedValue(kind: .tag, integer: 0, number: 0, shape: .tag(name)) }
+
+    static func of(handle: GesHandle) -> GesComputedValue { GesComputedValue(kind: .handle, integer: 0, number: 0, shape: .handle(handle)) }
+
+    /// The name of a tag.
+    @_spi(Generator) public var tagName: String {
+        guard case .tag(let name) = shape else { preconditionFailure("The value is no Tag.") }
+        return name
+    }
 
     var isNothing: Bool { kind == .nothing }
     var isNumeric: Bool { kind == .integer || kind == .float || kind == .percentage }
@@ -384,6 +405,10 @@
     /// For a path: whether each field on it is optional. The checker sets it and the next two while it builds the
     /// expression, before the node is shared, so the node is immutable once a schema set holds it.
     @_spi(Generator) public internal(set) var optionalSteps: [Bool] = []
+    /// The members of the closed tag set a Tag field reads; nil for a tag literal and every other node.
+    @_spi(Generator) public internal(set) var tags: [String]?
+    /// The handle type a handle field reads.
+    @_spi(Generator) public internal(set) var handleType = ""
     /// How many leading fields of the path `has value` around the read proves present.
     @_spi(Generator) public internal(set) var present = 0
     /// Whether the node gives nothing where an optional field it reads is absent; NaN, which is nothing too, is not counted.
@@ -500,7 +525,12 @@ enum GesComputedMath {
     static func equal(_ a: GesComputedValue, _ b: GesComputedValue, _ sameUnit: Bool, _ negate: Bool) -> GesComputedValue {
         if a.isNothing || b.isNothing { return .nothing }
         let equal: Bool
-        if !a.isNumeric || !b.isNumeric {
+        // Tags compare their names as exact scalar sequences, handles their type and identity without the version.
+        if case .tag(let left) = a.shape {
+            if case .tag(let right) = b.shape { equal = left.unicodeScalars.elementsEqual(right.unicodeScalars) } else { equal = false }
+        } else if case .handle(let left) = a.shape {
+            if case .handle(let right) = b.shape { equal = left == right } else { equal = false }
+        } else if !a.isNumeric || !b.isNumeric {
             equal = a.kind == b.kind
         } else if a.kind == .integer && b.kind == .integer {
             equal = sameUnit && a.integer == b.integer
@@ -849,6 +879,7 @@ enum GesComputedCanonical {
         switch node.op {
         case .literal:
             switch node.literal.kind {
+            case .tag: output += "tag " + node.literal.tagName
             case .true: output += "true"
             case .false: output += "false"
             default:

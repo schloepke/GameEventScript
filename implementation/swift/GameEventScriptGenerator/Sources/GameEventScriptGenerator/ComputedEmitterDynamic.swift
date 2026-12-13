@@ -197,6 +197,10 @@ extension GesComputedEmitter {
         case .less, .lessOrEqual, .greater, .greaterOrEqual:
             let relation = node.op == .less ? 0 : node.op == .lessOrEqual ? 1 : node.op == .greater ? 2 : 3
             return call("Compare", expression(children[0], root), expression(children[1], root), flag(node.first), String(relation))
+        case .equal where Self.isIdentity(children[0].type), .notEqual where Self.isIdentity(children[0].type):
+            let (present, compared, _) = identity(node, root, guarded: false)
+            let value = call("Boolean", compared)
+            return present.isEmpty ? value : "(\(present.joined(separator: " && ")) ? \(value) : \(helper).\(camel("Nothing")))"
         case .equal, .notEqual:
             return call("Equal", expression(children[0], root), expression(children[1], root), flag(node.first), flag(node.op == .notEqual))
         case .and, .or:
@@ -226,7 +230,8 @@ extension GesComputedEmitter {
             return "(\(value) switch { { Kind: not 0 } \(name) => \(name), _ => \(operand) })"
         case .hasValue:
             let child = children[0]
-            if child.type != .record { return call("Has", expression(child, root)) }
+            if Self.isIdentity(child.type) && child.op == .literal { return call("Boolean", "true") }
+            if child.type != .record && !Self.isIdentity(child.type) { return call("Has", expression(child, root)) }
             return call("Boolean", present(self.root(child, root), owner(child), child.path))
         case .count:
             let list = access.reach(root, owner, children[0].path).text

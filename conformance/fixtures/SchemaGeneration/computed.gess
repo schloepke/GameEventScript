@@ -3,6 +3,8 @@
 // The fixture of the checked-in computed code: the static form in plain binary64 and Boolean code, with guards, fallbacks,
 // percentages, sums, three-valued logic, fallbacks evaluated only when needed, functions and a name in backticks, and the dynamic form where whole numbers beyond
 // 2^53 could meet. Two filtered projections give the model of the source their rule tests, and the cell nests a computed field.
+// The card compares closed tags of one set, of two sets and of a named set, and handles by identity, with optional operands
+// guarded by `has value` or a fallback; the tally holds such comparisons in the dynamic form.
 wire(computed) model(computed) schema :Reactor as {
   energy: :Quantity(J) between 0J and 1MJ step 1J
   duration: :Quantity(s) between 0s and 60s step 1ms
@@ -41,3 +43,32 @@ schema :Cell as {
 
 projection :Charged of :Reactor as { energy, duration } where energy > 1kJ and duration > 0s
 projection :Trimmed of :Reactor where trimmed has value and trimmed > 4
+
+schema :ProfileState as { name: :Text max 16 }
+handle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100
+tags :Rank as (#private, #public, #boss)
+
+wire(computed) model(computed) schema :Card as {
+  kind: :Tag(#minion, #boss, #elite)
+  rank: :Rank optional
+  team: :Tag(#red, #blue, #boss) optional
+  owner: @Profile
+  viewer: @Profile~ optional
+  isPublic: :Boolean
+  boss: :Boolean computed by kind = #boss
+  notBoss: :Boolean computed by kind <> #boss
+  sameTeam: :Boolean computed by (kind = team) default false
+  own: :Boolean computed by owner = viewer default false
+  visible: :Boolean computed by (isPublic or owner = viewer) default false
+  hidden: :Boolean computed by not (isPublic or owner = viewer) default true
+  ranked: :Boolean computed by rank has value and rank = #public
+  guarded: :Boolean computed by viewer has value and owner <> viewer
+}
+
+wire(computed) model(computed) schema :Tally as {
+  ticks: :Number integer
+  kind: :Tag(#minion, #boss, #elite)
+  owner: @Profile
+  viewer: @Profile optional
+  big: :Boolean computed by (ticks * 3 > 5 or kind = #boss) and (viewer has value or owner <> viewer) default false
+}

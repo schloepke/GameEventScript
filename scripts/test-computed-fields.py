@@ -9,6 +9,8 @@ program prints each computed field. Both CLIs run it on their virtual machine, a
 the corpus expectation, which the value path of both runtimes and the generated code of both languages already meet. A case
 that compares binary64 within a number of ULPs, for functions of the platform's math library such as `sin` or `exp`, is
 compared within that tolerance; square roots, rounding and arithmetic stay bit-exact.
+Closed tags and handles, which computed fields compare with `=` and `<>`, become Tag fields and internal handles of the
+script, whose identity a handle compares as a schema handle does; a version is left out, since equality ignores it.
 Records with spatial fields are counted apart: the CLIs register no geometry library, so the corpus suite
 runtime.computed-spatial-records runs their expressions as script records on both virtual machines instead.
 --self-test qualifies the comparison with negative controls.
@@ -67,8 +69,19 @@ def schemas(formatted):
     return result
 
 
-def record_type(text):
+def declarations(formatted):
+    """The id types of the handle types of a formatted source, by name, and the names of its tag sets."""
+    handles = {name: identity for name, identity in re.findall(r"(?m)^handle @(\w+) of :\w+ with id (.*?)(?: versioned by .*)?$", formatted)}
+    return handles, set(re.findall(r"(?m)^(?:shared )?tags :(\w+) as ", formatted))
+
+
+def record_type(text, tags=()):
     """The script record field type of a schema type: its kind and unit, without constraints."""
+    handle = re.match(r"@(\w+)", text)
+    if handle:
+        return f"@{handle.group(1)}"
+    if re.match(r":Tag\(", text) or any(re.match(rf":{name}\b", text) for name in tags):
+        return ":Tag"
     for pattern, kind in ((r":Quantity\(([^)]*)\)", None), (r":Number\b", ":Number"), (r":Percentage\b", ":Percentage"),
                           (r":Boolean\b", ":Boolean"), (r":List\b", ":List")):
         match = re.match(pattern, text)
@@ -99,17 +112,31 @@ def literal(value):
         return "nothing"
     if kind == ":Text":
         return json.dumps(value["value"], ensure_ascii=False)
+    if kind == ":Tag":
+        return "#" + value["value"]
+    if kind == ":Handle":
+        # An internal handle of the script: its numeric id, without the version that equality ignores.
+        name, identity = re.fullmatch(r"@(\w+):(-?\d+)(?:~\w+)?", value["value"]).groups()
+        return f"@{name}({identity})"
     entries = [f"{entry['key']}: {literal(entry['value'])}" for entry in value.get("entries", []) if entry["value"]["type"] != ":Nothing"]
     return f"{kind}({', '.join(entries)})"
 
 
-def program(declared, root, value):
-    """A program that constructs the record and prints its computed fields, each as its number, ratio or Boolean."""
+def program(declared, root, value, handles=None, tags=()):
+    """A program that constructs the record and prints its computed fields, each as its number, ratio or Boolean. A handle
+    type that a field names becomes an internal handle of a stand-in state, since only its identity is compared."""
     lines = []
+    named = sorted({kind[1:] for fields in declared.values() for _, text, _ in fields if (kind := record_type(text, tags) or "").startswith("@")})
+    if named:
+        lines.append("record :HandleState as { n: :Number }")
+    for name in named:
+        if name not in (handles or {}):
+            return None, []
+        lines.append(f"handle @{name} of :HandleState with id {handles[name]}")
     for name, fields in declared.items():
         parts = []
         for field, text, computed in fields:
-            kind = record_type(text)
+            kind = record_type(text, tags)
             if kind is None:
                 return None, []
             parts.append(f"  {field}: {kind}" + (f" computed by {computed}" if computed else ""))
@@ -119,7 +146,7 @@ def program(declared, root, value):
     for field, text, computed in declared[root]:
         if computed is None:
             continue
-        kind = record_type(text)
+        kind = record_type(text, tags)
         shown = f"value.{field} as :Quantity(none)" if kind.startswith(":Quantity") else f"value.{field} as :Number" if kind == ":Percentage" else f"value.{field}"
         lines.append(f"  emit ConsoleOut({shown})")
         printed.append(field)
@@ -216,7 +243,8 @@ def check(csharp, swift, skipped=None):
                     failures.append(f"{case_id}: format failed: {run.stderr.decode('utf-8', 'replace').strip()}")
                 formatted += run.stdout.decode("utf-8")
             declared = schemas(formatted)
-            text, printed = program(declared, root, value) if declared and root in declared else (None, [])
+            handles, tags = declarations(formatted)
+            text, printed = program(declared, root, value, handles, tags) if declared and root in declared else (None, [])
             if text is None:
                 failures.append(f"{case_id}: the schemas do not translate to script records")
                 continue
@@ -251,6 +279,15 @@ def self_test():
     assert literal({"type": ":Number.binary64", "value": "5e-324"}) == '("5e-324" as :Number)'
     assert literal({"type": ":Quantity.binary64", "value": "-Infinity", "unit": ":meter"}) == "(-infinity * 1m)"
     assert record_type(":Quantity(W) between 0W and 1kW step 1W") == ":Quantity(W)"
+    assert record_type(":Tag(#a, #b) optional") == ":Tag" and record_type(":Rank optional", {"Rank"}) == ":Tag"
+    assert record_type("@Profile~ optional") == "@Profile" and record_type(":Ranked", {"Rank"}) == ":Ranked"
+    assert literal({"type": ":Handle", "value": "@Profile:4~9"}) == "@Profile(4)"
+    assert literal({"type": ":Tag", "value": "boss"}) == "#boss"
+    assert declarations("handle @P of :S with id :Number integer between 0 and 9 versioned by revision max 9\ntags :R as (#a, #b)\n") == (
+        {"P": ":Number integer between 0 and 9"}, {"R"})
+    text, printed = program({"S": [("p", "@P", None), ("q", "@P~ optional", None), ("x", ":Boolean", "p = q default false")]}, "S",
+                            {"type": ":S", "entries": [{"key": "p", "value": {"type": ":Handle", "value": "@P:1"}}]}, {"P": ":Number"})
+    assert "handle @P of :HandleState with id :Number\n" in text and "p: @P(1)" in text and printed == ["x"]
     assert spatial(["schema :S as {\n  v: :Vector(m) computed by :Vector(x: 1m, y: 1m)\n}\n"])
     assert not spatial(["schema :S as {\n  vectorX: :Number\n}\n"])
     declared = schemas("schema :S as {\n  a: :Number\n  b: :Number computed by a * 2\n}\n")

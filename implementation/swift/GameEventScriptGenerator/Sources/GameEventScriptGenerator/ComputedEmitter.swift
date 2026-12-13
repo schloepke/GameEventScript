@@ -41,6 +41,9 @@ protocol GesComputedAccess {
 
     /// The computed fields of a schema.
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo]
+
+    /// Whether a closed Tag is held as its name, as in Swift models and TypeScript, rather than as its index in the set.
+    var tagNames: Bool { get }
 }
 
 /// Translates the checked expressions of computed fields into C#, Swift or TypeScript. A field whose operands binding proves to give the
@@ -278,4 +281,60 @@ final class GesComputedEmitter {
     func target(_ reach: GesComputedReach) -> GesSchemaComputedFieldInfo {
         access.computed(reach.computedOwner).first { $0.name == reach.computedName }!
     }
+
+    static func isIdentity(_ type: GesComputedType) -> Bool { type == .tag || type == .handle }
+
+    /// `=` or `<>` of two tags or two handles: the conditions under which both operands are present, and the comparison of the
+    /// present values. A closed Tag is held as its index in C# and Swift wire records, and as its name in Swift models and
+    /// TypeScript; tags of two sets compare through the members they share. Handles compare their identity, as their
+    /// generated types do. `guarded` leaves out the conditions that `has value` around the comparison proves.
+    func identity(_ node: GesComputedNode, _ root: String, guarded: Bool) -> (present: [String], compared: String, precedence: Int) {
+        let equal = node.op == .equal
+        var present: [String] = []
+        let a = identityOperand(node.children[0], root, guarded, &present)
+        let b = identityOperand(node.children[1], root, guarded, &present)
+        if node.children[0].type == .handle {
+            if ts { return (present, (equal ? "" : "!") + a + ".equals(" + b + ")", equal ? 10 : 9) }
+            return (present, a + (equal ? " == " : " != ") + b, 5)
+        }
+        let left = node.children[0]
+        let right = node.children[1]
+        if left.tags == nil && right.tags == nil {
+            return (present, left.literal.tagName.unicodeScalars.elementsEqual(right.literal.tagName.unicodeScalars) == equal ? "true" : "false", 10)
+        }
+        let symbol = ts ? equal ? " === " : " !== " : equal ? " == " : " != "
+        if left.tags == nil || right.tags == nil {
+            let field = left.tags == nil ? right : left
+            let value = left.tags == nil ? b : a
+            let name = (left.tags == nil ? left : right).literal.tagName
+            return (present, tagValue(value) + symbol + tagConstant(field.tags!, name), 5)
+        }
+        let leftTags = left.tags!
+        let rightTags = right.tags!
+        if access.tagNames || leftTags == rightTags { return (present, tagValue(a) + symbol + tagValue(b), 5) }
+        // Different sets in index form: equal where both hold one of the shared tags.
+        var shared: [String] = []
+        for tag in leftTags where rightTags.contains(tag) {
+            shared.append("\(tagValue(a)) == \(tagConstant(leftTags, tag)) && \(tagValue(b)) == \(tagConstant(rightTags, tag))")
+        }
+        let any = shared.joined(separator: " || ")
+        return equal ? (present, any, shared.count > 1 ? 3 : 4) : (present, "!(" + any + ")", 9)
+    }
+
+    /// The value of an operand of a tag or handle comparison; the conditions of its presence are added to `present`.
+    private func identityOperand(_ operand: GesComputedNode, _ root: String, _ guarded: Bool, _ present: inout [String]) -> String {
+        if operand.op == .literal { return "" }
+        let reach = access.reach(self.root(operand, root), owner(operand), operand.path)
+        for (step, condition) in reach.conditions where !guarded || step >= operand.present { present.append(condition) }
+        if !reach.nullable { return reach.text }
+        // An optional model member is unwrapped where `has value` has not proven the whole path present already.
+        if !guarded || operand.present < operand.path.count { present.append(reach.text + notNull) }
+        let whole = reach.text.contains("?") ? "(" + reach.text + ")" : reach.text
+        return swift || ts ? whole + "!" : whole + ".Value"
+    }
+
+    /// A closed Tag as its index or its name.
+    private func tagValue(_ member: String) -> String { ts ? member : swift ? member + ".rawValue" : "(int)" + member }
+
+    private func tagConstant(_ tags: [String], _ name: String) -> String { access.tagNames ? "\"" + name + "\"" : String(tags.firstIndex(of: name)!) }
 }

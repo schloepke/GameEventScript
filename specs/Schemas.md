@@ -154,7 +154,7 @@ function    = "sqrt" | "√" | "cbrt" | "∛" | "sin" | "cos" | "tan" | "asin" |
             | "floor" | "ceil" | "truncate" | "round" "half" ( "even" | "up" | "down" ) | "rad" | "deg"
 power       = ( postfix | ( "abs" | function ) "(" expression ")" ) [ "^" unary | "²" | "³" ]
 postfix     = primary { "." name | "[" ":" "count" "]" | "[" ":" "sum" [ LowerName "=>" expression ] "]" }
-primary     = literal | "true" | "false" | "$" ConstantName | name | "(" expression ")"
+primary     = literal | "true" | "false" | "$" ConstantName | "#" TagName | name | "(" expression ")"
             | ( "min" | "max" ) "of" sum "and" sum { "and" sum }
             | "clamp" sum "between" sum "and" sum
             | ( "atan2" | "hypot" ) "(" expression "," expression [ "," expression ] ")"
@@ -650,7 +650,8 @@ schema :SoundMade as {
   record and of its schema fields (`main.power`), the computed fields declared before it, `+ - * /`, unary `-`, `abs`,
   `< <= > >= = <>`, `and`, `or`, `not`, `value when condition, …, otherwise fallback`, `min of a and b …`,
   `max of …`, `clamp x between a and b`, `default`, `has value`, and over a list field `[:count]`, `[:sum]` and
-  `[:sum item => value]`; [spatial values](#computed-spatial-values) add their constructors, parts and arithmetic. A line
+  `[:sum item => value]`; [spatial values](#computed-spatial-values) add their constructors, parts and arithmetic, and
+  [tags and handles](#computed-comparisons-of-tags-and-handles) their comparisons with tag literals such as `#boss`. A line
   break may follow an operator, a keyword, a comma or `by`.
 - **Functions and powers** (*Since: 0.5.0*) are those of GES with its spellings: `sqrt` or `√`, `cbrt` or `∛`, `sin`,
   `cos`, `tan`, `asin`, `acos`, `atan`, `exp`, `ln`, `floor`, `ceil`, `truncate`, `round half even`, `round half up`,
@@ -707,6 +708,16 @@ schema :SoundMade as {
   fields; a guard on another field proves nothing. NaN, such as `0 / 0`, is no absence and stays allowed. A computed Boolean
   is never optional, so it guards or falls back. `has value` of a field that is never absent is allowed and simply true;
   schemas report errors, not notices, so it gives none.
+- <a id="computed-comparisons-of-tags-and-handles"></a>**Tags and handles are compared** (*Since: Unreleased*). A Tag
+  field of a closed set (`:Tag(#a, #b)` or a set named by `tags`, see [Declarations](#declarations)) and a [handle](#handles) field are read only by `=`,
+  `<>` and `has value`, as in `kind = #boss`, `kind = rank` or `owner = viewer`. Tags compare their names; handles
+  compare their type and identity and ignore the version, as handle equality does in GES, so a viewer `@Profile:4~9` equals
+  the owner `@Profile:4`. An absent operand gives nothing, which the three-valued `and` and `or` take as in scripts:
+  `(isPublic or owner = viewer) default false` is true for a public card without a viewer and false for a private one.
+  Binding rejects with `schema.invalidExpression` what a script would only answer with false or nothing: another
+  operator, a tag compared with another type or a handle with a handle of another type, two tag sets that share no tag, a
+  tag literal that is no member of the other side's set, and a tag or handle as a value of a choice or a side of
+  `default`; compare first and fall back on the Boolean. An open tag (`:Tag`, `:Tag max n`) or a text stays unread.
 - **A sum adds from left to right**, starting with its first element; an empty list gives the integer 0, which the field's
   type gives its unit. That 0 has no unit, so a sum of quantities or percentages stands alone, as the expression, a value of
   a choice or a side of `default`; inside arithmetic it is `schema.invalidExpression`. A sum or count reads a list that is
@@ -720,7 +731,7 @@ schema :SoundMade as {
   [resolved handle state](HostRuntime.md#resolvers) (*Since: Unreleased*), encoding ignores them, and they belong to the [canonical form](#canonical-form) and the schema hash, since both sides derive the same values.
 - **Not included:** the vector and point functions of GES other than `abs`, such as `distance`, `dot`, `normalize`,
   `cross` or `angle between`, and the functions `:geometry.*` of boxes, discs and polygons, such as `contains`; `wrap
-  degree` and `chance`; the index of a tag in its set, which a script cannot compute; text; and functions with parameters,
+  degree` and `chance`; the index of a tag in its set, which a script cannot compute; text and open tags; and functions with parameters,
   such as a bearing at a given time, which are a possible next step.
 
 The rules come from the virtual machine, which is the reference: `scripts/test-computed-fields.py` turns every corpus record
@@ -1488,7 +1499,7 @@ the other declaration.*
 | `schema.packedTooWide` | a packed schema's fields take more than 64 bits or more than its declared `packed(n)` |
 | `schema.invalidAbstract` | an abstract schema is a field type, list element, union alternative, a bound or checked root, or a model root |
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields) or the rule of a [filtered projection](#filtered-projections) reads an optional field that may be absent without `has value` or `default` |
-| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) gives no Boolean |
+| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) gives no Boolean |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, or a second `owns` or `subscribes` names the same handle type |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
@@ -1639,7 +1650,7 @@ changes the hash. A schema writes its lets right after its `schema` line, in dec
 not matter; `<kind>` is `Number`, `Percentage` or `Quantity(<portable unit name>)`, as for a parameter. Its computed fields
 follow its fields, in the order they read each other, with the kind `Boolean` besides; the expression is a prefix form in
 parentheses: `(field a b)` for `a.b`, `(item b)` for a projected element, literals as `(number <n>)`, `(percentage <n>)`,
-`(quantity <unit> <n>)`, `(true)` and `(false)` with constants and lets replaced by their values, and every operation as
+`(quantity <unit> <n>)`, `(true)`, `(false)` and `(tag <name>)` (*Since: Unreleased*) with constants and lets replaced by their values, and every operation as
 `(<name> <operands>)`: `negate`, `not`, `abs`, `add`, `subtract`, `multiply`, `divide`, `less`, `lessOrEqual`,
 `greater`, `greaterOrEqual`, `equal`, `notEqual`, `and`, `or`, `choice` with values and conditions in pairs and the
 fallback last, `min`, `max`, `clamp`, `default`, `hasValue`, `sum` with the list and an optional projection, `count`, and
@@ -3698,7 +3709,8 @@ any, then `members` and `memberWidth`; a schema
   of `fields` repeats, has `name`, `type` (`Number`, `Quantity`, `Percentage`, `Boolean`, `Vector`, `Point`, `Box`, `Disc`
   or `Poly`), `unit`, `optional`, `canonical`, its expression in the [canonical form](#canonical-form) the schema hash
   covers, and `expression`, a node with `op` (the names of the canonical form, and `literal`, `field` and `item`), `type`
-  (`Number`, `Percentage`, `Boolean`, `Record`, `List`, `Vector`, `Point`, `Box`, `Disc` or `Poly`) and `unit`; a literal adds `value` (an exact decimal, `true` or `false`) and `integer`, a path `path`, the four
+  (`Number`, `Percentage`, `Boolean`, `Record`, `List`, `Vector`, `Point`, `Box`, `Disc`, `Poly`, and *Since: Unreleased* `Tag` for a
+  closed tag and `Handle`) and `unit`; a literal adds `value` (an exact decimal, `true`, `false` or a tag's name without `#`) and `integer`, a path `path`, the four
   arithmetic operations `first`, `second` and `third`, the unit checks the virtual machine makes for them, and an operation
   `children`.
 - A field has `name`, `path`, `optional`, `key`, `unlabeled`, with a [default](#defaults) `default` with `kind`

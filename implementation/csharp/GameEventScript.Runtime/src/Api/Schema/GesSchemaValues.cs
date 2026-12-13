@@ -1000,6 +1000,8 @@ public static class GesSchemaValues
                 GesBytecodeTypeKind.Boolean => GesComputedValue.OfBoolean(value.IsTrue),
                 GesBytecodeTypeKind.Vector => GesComputedValue.OfVector(value.X, value.Y, value.Z),
                 GesBytecodeTypeKind.Point => GesComputedValue.OfPoint(value.X, value.Y, value.Z),
+                GesBytecodeTypeKind.Tag => GesComputedValue.OfTag(value.TextValue),
+                GesBytecodeTypeKind.Handle when value.Handle is { } handle => GesComputedValue.OfHandle(handle),
                 _ => value.ExternalValue switch
                 {
                     GesGeometryLibrary.BoxValue box => GesComputedValue.OfBox(box.Box),

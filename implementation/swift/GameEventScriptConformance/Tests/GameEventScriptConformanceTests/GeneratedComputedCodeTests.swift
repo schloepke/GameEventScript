@@ -81,6 +81,60 @@ final class GeneratedComputedCodeTests: XCTestCase {
         }
     }
 
+    // Tags compare by name within one set, across two sets and against a literal, handles by identity without the version; an
+    // absent operand gives nothing, which `or` lets a true side decide (specs/Schemas.md#computed-fields).
+    func testTagAndHandleComparisonsGiveTheValuesOfTheValuePath() throws {
+        let ranks: [ComputedWire.Rank?] = [nil, .private, .public, .boss]
+        let teams: [ComputedWire.Card.TeamTag?] = [nil, .red, .boss]
+        let viewers: [ComputedWire.ProfileHandle?] = [nil, try ComputedWire.ProfileHandle(id: 1, version: 7), try ComputedWire.ProfileHandle(id: 2, version: 3)]
+        let owner = try ComputedWire.ProfileHandle(id: 1)
+        var count = 0
+        for kind in [ComputedWire.Card.KindTag.minion, .boss, .elite] {
+            for rank in ranks {
+                for team in teams {
+                    for viewer in viewers {
+                        for isPublic in [false, true] {
+                            var card = ComputedWire.Card()
+                            card.kind = kind
+                            card.rankOptional = rank
+                            card.teamOptional = team
+                            card.owner = owner
+                            card.viewerOptional = viewer
+                            card.isPublic = isPublic
+                            let value = try card.toGesValue()
+                            let fields = value.asMap!
+                            let model = try ComputedModel.Card(gesValue: value)
+                            let compared: [(String, Bool, Bool)] = [
+                                ("boss", card.boss, model.boss), ("notBoss", card.notBoss, model.notBoss), ("sameTeam", card.sameTeam, model.sameTeam),
+                                ("own", card.own, model.own), ("visible", card.visible, model.visible), ("hidden", card.hidden, model.hidden),
+                                ("ranked", card.ranked, model.ranked), ("guarded", card.guarded, model.guarded),
+                            ]
+                            for (name, wire, fromModel) in compared {
+                                XCTAssertEqual(fields.get(name)?.asBoolean, wire, "\(name) of \(kind) \(String(describing: rank)) \(String(describing: team)) \(String(describing: viewer)) \(isPublic)")
+                                XCTAssertEqual(wire, fromModel, name)
+                            }
+
+                            // A public card is visible without a viewer; a private one only to its owner, whatever the viewer's version.
+                            XCTAssertEqual(card.visible, isPublic || viewer?.id == 1)
+                            XCTAssertEqual(card.sameTeam, kind == .boss && team == .boss)
+
+                            var tally = ComputedWire.Tally()
+                            tally.ticks = Int64(count % 3 - 1)
+                            tally.kind = ComputedWire.Tally.KindTag(rawValue: kind.rawValue)!
+                            tally.owner = owner
+                            tally.viewerOptional = viewer?.withoutVersion()
+                            let tallied = try tally.toGesValue()
+                            XCTAssertEqual(tallied.asMap!.get("big")?.asBoolean, tally.big, "big")
+                            XCTAssertEqual(try ComputedModel.Tally(gesValue: tallied).big, tally.big, "big of the model")
+                            count += 1
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(count, 216)
+    }
+
     // A resolver answers a model's stored value, without the computed fields of the reactor and of its nested cells, and the
     // host computes them; the model's full value carries them and fails as an answer (specs/HostRuntime.md#handles).
     func testAResolverAnswersTheStoredValueOfAModel() throws {
@@ -185,7 +239,7 @@ final class GeneratedComputedCodeTests: XCTestCase {
     // Native code passes its own call to a resolver and reads the model it answered.
     func testNativeCodeReadsTheModelOfItsOwnCall() throws {
         let reactor = Self.reactor(energy: 600, cells: [])
-        let type = try XCTUnwrap(try Self.handleSet().handleTypes.first)
+        let type = try XCTUnwrap(try Self.handleSet().handleTypes.first { $0.name == "Reactor" })
         var call = GesHandleResolveCall(handle: try GesHandle(typeName: "Reactor", id: .integer(1)), handleType: type)
         try ModelAnswer(reactor).resolve(call)
         XCTAssertEqual(call.model(as: ComputedModel.Reactor.self), reactor)
@@ -228,7 +282,7 @@ final class GeneratedComputedCodeTests: XCTestCase {
         let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown).addScript(script).compile()
         let seen = Seen()
         let errors = Errors()
-        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(resolver, for: try XCTUnwrap(set.handleTypes.first)).withModelChecks(checks).withRuntimeObserver(errors).build()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(resolver, for: try XCTUnwrap(set.handleTypes.first { $0.name == "Reactor" })).withModelChecks(checks).withRuntimeObserver(errors).build()
         _ = try host.load(program)
         _ = try host.startForTest()
         _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: seen)

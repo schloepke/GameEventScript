@@ -9,6 +9,7 @@
 
 import { GesApiError } from "./errors.js";
 import { GesBox, GesDisc, GesPoint, GesPoly, GesVector } from "./geometry.js";
+import { GesHandle } from "./handle.js";
 import { Kind } from "./kinds.js";
 import { exactInteger } from "./number.js";
 import { GesQuantityUnit } from "./quantity-units.generated.js";
@@ -21,9 +22,14 @@ class Ratio {
     constructor(readonly r: number) {}
 }
 
+/** A Tag, which only `=`, `<>` and `has value` read. */
+class Tag {
+    constructor(readonly name: string) {}
+}
+
 // A value as computed fields see it: nothing (undefined), an exact Int64 (bigint), a binary64 that is no Int64 (number), a
-// percentage, a Boolean or a spatial value. A Vector or Point holds no NaN and +0 for zero.
-type Value = undefined | bigint | number | Ratio | boolean | GesVector | GesPoint | GesBox | GesDisc | GesPoly;
+// percentage, a Boolean, a spatial value, a Tag or a handle. A Vector or Point holds no NaN and +0 for zero.
+type Value = undefined | bigint | number | Ratio | boolean | GesVector | GesPoint | GesBox | GesDisc | GesPoly | Tag | GesHandle;
 
 /**
  * @internal An expression node as the generation layout writes it (specs/Schemas.md#generation-layout): the operation, its
@@ -57,6 +63,7 @@ export const geometryUnsupported = "Box, Disc and Poly values are not supported 
 function literal(node: ComputedNode): Value {
     const text = node.value!;
     if (node.type === "Boolean") return text === "true";
+    if (node.type === "Tag") return new Tag(text);
     if (node.type === "Percentage") return ratio(Number(text));
     if (!node.integer) return float(Number(text));
     const exponent = text.indexOf("e");
@@ -139,6 +146,9 @@ function close(a: number, b: number): boolean {
 // Comparisons, min, max and clamp take operands of one unit, which binding has checked.
 function equal(a: Value, b: Value): Value {
     if (absent(a, b)) return undefined;
+    // Tags compare their names, handles their type and identity without the version; binding admits no mixed kinds.
+    if (a instanceof Tag) return b instanceof Tag && a.name === b.name;
+    if (a instanceof GesHandle) return b instanceof GesHandle && a.equals(b);
     if (typeof a === "boolean" || typeof b === "boolean") return a === b;
     if (typeof a === "bigint" && typeof b === "bigint") return a === b;
     return close(numeric(a), numeric(b));
@@ -272,6 +282,10 @@ function read(value: GesValue | undefined): Value {
         case Kind.Vector:
         case Kind.Point:
             return spatial(value.x, value.y, value.z, value.k === Kind.Point);
+        case Kind.Tag:
+            return new Tag(value.o as string);
+        case Kind.Handle:
+            return value.o as GesHandle;
         default:
             return undefined;
     }

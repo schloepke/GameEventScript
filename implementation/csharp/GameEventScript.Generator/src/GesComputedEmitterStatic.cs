@@ -177,7 +177,7 @@ internal sealed partial class GesComputedEmitter
         {
             case GesComputedOp.Literal:
             {
-                if (node.Type == GesComputedType.Boolean) return new Facts();
+                if (node.Type is GesComputedType.Boolean or GesComputedType.Tag) return new Facts();
                 var value = node.Literal.Kind == GesComputedKind.Integer ? node.Literal.Integer : node.Literal.Number;
                 var facts = Range(value, value);
                 facts.Unrepresentable = node.Literal.Kind == GesComputedKind.Integer && Math.Abs(value) > Limit;
@@ -431,6 +431,7 @@ internal sealed partial class GesComputedEmitter
     {
         var owner = node.Op == GesComputedOp.Item ? analysis.Element : analysis.Owner;
         if (node.Type == GesComputedType.Record) return new Facts();
+        if (IsIdentity(node.Type)) return new Facts { MayBeNothing = node.MayBeAbsent };
         var reach = _access.Reach("", owner, node.Path);
         Facts facts;
         if (reach.ComputedName.Length > 0)
@@ -878,6 +879,17 @@ internal sealed partial class GesComputedEmitter
         var children = node.Children;
         var equal = node.Op == GesComputedOp.Equal;
         var facts = _facts[node];
+        if (IsIdentity(children[0].Type))
+        {
+            // Nothing where an operand is absent: false as asked for in plain form, kept as an optional Bool otherwise.
+            var (present, compared, precedence) = Identity(node, root, guarded: true);
+            var value = new Text(compared, precedence);
+            if (present.Count == 0) return value;
+            var when = string.Join(" && ", present);
+            if (want == Want.Plain) return new Text(when + " && " + Wrap(value, 5), 4);
+            return new Text($"{when} ? {Wrap(value, 3)} : {Null}", 2);
+        }
+
         if (children[0].Type == GesComputedType.Boolean)
         {
             if (!facts.MayBeNothing)

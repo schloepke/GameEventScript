@@ -343,6 +343,7 @@ internal sealed partial class GesSchemaSourceReader
         }
 
         if (Consume('$')) return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Constant, Name = ReadName(GesText.IsConstantName, "constant name"), Offset = offset };
+        if (Consume('#')) return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Tag, Name = ReadName(GesText.IsTagName, "tag name"), Offset = offset };
         foreach (var word in new[] { "true", "false" })
             if (AtWord(word))
             {

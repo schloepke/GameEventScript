@@ -882,6 +882,9 @@ private struct GesWireAccess: GesComputedAccess {
 
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo] { type(owner)!.layout.computed }
 
+    /// TypeScript wire records hold a closed Tag as its name; C# and Swift in an enum of its index.
+    var tagNames: Bool { big != nil }
+
     /// The declared range of a number and the largest count of a list.
     private func declare(_ value: GesPlanValue, _ reach: GesComputedReach) {
         let encoding = value.encoding

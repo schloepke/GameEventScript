@@ -865,7 +865,8 @@ public enum GesSchemaValues {
             case .float: values.append(.float(value.number, unit: field.unit))
             case .percentage: values.append(.percentage(value.number))
             case .true, .false: values.append(.boolean(value.kind == .true))
-            case .nothing: values.append(.nothing)
+            // A computed field is never a tag or handle; only its comparisons read them.
+            case .nothing, .tag, .handle: values.append(.nothing)
             case .vector: values.append(value.vector.value(unit: field.unit))
             case .point: values.append(value.point.value(unit: field.unit))
             case .box, .disc, .poly:
@@ -1331,6 +1332,8 @@ private struct GesRecordScope: GesComputedScope {
         case .boolean: return .of(boolean: found.asBoolean)
         case .vector: return .of(vector: found.x, found.y, found.z)
         case .point: return .of(point: found.x, found.y, found.z)
+        case .tag: return .of(tag: found.textValue!)
+        case .handle: return .of(handle: found.handleValue!)
         default:
             switch found.externalValue {
             case let box as GesGeometryLibrary.BoxValue: return .of(box: box.box)

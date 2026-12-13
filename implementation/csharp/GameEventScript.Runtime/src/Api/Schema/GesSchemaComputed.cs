@@ -70,8 +70,8 @@ internal enum GesComputedOp : byte
     PointCount
 }
 
-// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, or a record or list
-// that only a path, `has value` or an aggregate reads.
+// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, a record or list
+// that only a path, `has value` or an aggregate reads, or a closed Tag or a handle, which only `=`, `<>` and `has value` read.
 internal enum GesComputedType : byte
 {
     Number,
@@ -83,7 +83,9 @@ internal enum GesComputedType : byte
     Point,
     Box,
     Disc,
-    Poly
+    Poly,
+    Tag,
+    Handle
 }
 
 // A checked expression. Units are resolved at binding: each node knows its static type and unit, and an operation knows the
@@ -124,6 +126,12 @@ internal sealed class GesComputedNode
     internal bool Second { get; init; }
 
     internal bool Third { get; init; }
+
+    // The members of the closed tag set a Tag field reads; null for a tag literal and every other node.
+    internal string[]? Tags { get; init; }
+
+    // The handle type a handle field reads.
+    internal string HandleType { get; init; } = "";
 }
 
 internal enum GesComputedKind : byte
@@ -138,11 +146,13 @@ internal enum GesComputedKind : byte
     Point,
     Box,
     Disc,
-    Poly
+    Poly,
+    Tag,
+    Handle
 }
 
-// A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, or
-// nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
+// A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, a tag, a
+// handle, or nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
 // zero as +0, as the virtual machine stores them; a Box, Disc or Poly holds the geometry library's value.
 internal readonly struct GesComputedValue
 {
@@ -189,8 +199,12 @@ internal readonly struct GesComputedValue
 
     internal static GesComputedValue OfBoolean(bool value) => new(value ? GesComputedKind.True : GesComputedKind.False, 0, 0);
 
-    // The spatial value: a GesVector, GesPoint, GesBox, GesDisc or GesPoly.
+    // The spatial value: a GesVector, GesPoint, GesBox, GesDisc or GesPoly; the name of a Tag; the GesHandle of a Handle.
     internal object? Shape { get; }
+
+    internal static GesComputedValue OfTag(string name) => new(GesComputedKind.Tag, 0, 0, name);
+
+    internal static GesComputedValue OfHandle(GesHandle handle) => new(GesComputedKind.Handle, 0, 0, handle);
 
     internal GesVector Vector => (GesVector)Shape!;
 
@@ -318,7 +332,9 @@ internal static class GesComputedMath
     {
         if (a.IsNothing || b.IsNothing) return GesComputedValue.Nothing;
         bool equal;
-        if (!a.IsNumeric || !b.IsNumeric) equal = a.Kind == b.Kind;
+        // Tags compare their names as exact scalar sequences, handles their type and identity without the version.
+        if (a.Kind == GesComputedKind.Tag || a.Kind == GesComputedKind.Handle) equal = a.Kind == b.Kind && a.Shape!.Equals(b.Shape);
+        else if (!a.IsNumeric || !b.IsNumeric) equal = a.Kind == b.Kind;
         else if (a.Kind == GesComputedKind.Integer && b.Kind == GesComputedKind.Integer) equal = sameUnit && a.Integer == b.Integer;
         else equal = sameUnit && GesNumber.EqualsWithinUlps(a.Numeric, b.Numeric, GesNumber.RuntimeEqualityUlps);
         return GesComputedValue.OfBoolean(equal != negate);
@@ -726,6 +742,7 @@ internal static class GesComputedCanonical
             case GesComputedOp.Literal:
                 builder.Append(node.Literal.Kind switch
                 {
+                    GesComputedKind.Tag => "tag " + (string)node.Literal.Shape!,
                     GesComputedKind.True => "true",
                     GesComputedKind.False => "false",
                     _ => node.Type == GesComputedType.Percentage ? "percentage " + node.Decimal.Canonical

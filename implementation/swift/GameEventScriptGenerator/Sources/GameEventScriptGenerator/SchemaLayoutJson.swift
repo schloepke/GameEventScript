@@ -179,7 +179,7 @@ enum GesSchemaLayoutJson {
         json.string("unit", node.unit.rawValue)
         switch node.op {
         case .literal:
-            json.string("value", node.type == .boolean ? (node.literal.kind == .true ? "true" : "false") : node.decimal.canonical)
+            json.string("value", node.type == .boolean ? (node.literal.kind == .true ? "true" : "false") : node.type == .tag ? node.literal.tagName : node.decimal.canonical)
             json.boolean("integer", node.literal.kind == .integer)
         case .field, .item, .part:
             json.strings("path", node.path)

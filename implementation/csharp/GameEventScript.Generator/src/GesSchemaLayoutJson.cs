@@ -235,7 +235,8 @@ internal static class GesSchemaLayoutJson
         switch (node.Op)
         {
             case GesComputedOp.Literal:
-                json.String("value", node.Type == GesComputedType.Boolean ? node.Literal.Kind == GesComputedKind.True ? "true" : "false" : node.Decimal.Canonical);
+                json.String("value", node.Type == GesComputedType.Boolean ? node.Literal.Kind == GesComputedKind.True ? "true" : "false"
+                    : node.Type == GesComputedType.Tag ? (string)node.Literal.Shape! : node.Decimal.Canonical);
                 json.Boolean("integer", node.Literal.Kind == GesComputedKind.Integer);
                 break;
             case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Part:

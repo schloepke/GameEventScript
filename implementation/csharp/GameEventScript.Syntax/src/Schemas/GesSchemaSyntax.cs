@@ -293,7 +293,10 @@ internal enum GesSchemaExpressionKind : byte
     Function,
     Construct,
     List,
-    Select
+    Select,
+
+    // A tag literal `#name` (Name), which `=` and `<>` compare with a closed Tag.
+    Tag
 }
 
 internal enum GesSchemaBinaryOperator : byte

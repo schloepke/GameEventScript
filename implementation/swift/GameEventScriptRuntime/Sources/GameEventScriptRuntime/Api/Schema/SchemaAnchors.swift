@@ -81,6 +81,12 @@ enum GesSchemaAnchors {
         for declaration in ordered where !declaration.isAbstract && !reached.contains(ObjectIdentifier(declaration)) { try checkRoot(declaration) }
     }
 
+    /// Whether a declaration's fields still look for an anchor or root list that no field of it holds; a relative path may
+    /// start at its anchor instead.
+    static func needsEnclosingRecord(_ declaration: GesResolvedDeclaration) -> Bool {
+        declaration.openAnchors.contains { $0.kind != .relative }
+    }
+
     /// A root has no record around it, so every anchor its fields still look for is missing; a relative path then starts at
     /// its anchor.
     static func checkRoot(_ root: GesResolvedDeclaration) throws {

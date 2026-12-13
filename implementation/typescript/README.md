@@ -25,7 +25,8 @@ Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)
 
 - `GesBitReader`, `GesBitWriter`, `GesWireRules` and `GesSchemaDelta` in the runtime, ported from C#, with 64-bit wire
   values as `bigint`; binary64 fields move as `number` (`writeBinary64`, `readBinary64`). `GesSchemaLayout` reads the generation layout JSON
-  ([specs/Schemas.md#generation-layout](../../specs/Schemas.md#generation-layout)) losslessly.
+  ([specs/Schemas.md#generation-layout](../../specs/Schemas.md#generation-layout)) losslessly, and also the model layout
+  (`ges schema layout --model <group>`, `isModel`), which serves the computed fields but no binding, handle type or network.
 - `GesBoundNetwork.fromLayout`/`fromLayoutText` binds a network from that layout; there is no schema parser in the
   client.
 - `GesNetworkConnection` (client only): handshake, acknowledgements, keepalive, timeout and close; reliable, latest and
@@ -127,7 +128,8 @@ Schema values (Doctrine finding 2), in the runtime rather than in generated code
   optional record field holds Nothing, as in C# and Swift. Computed fields are derived from the expressions the
   generation layout carries (`computed.ts`, the virtual machine's Int64 and binary64 rules; Box, Disc and Poly fail with
   `GesApiError`); `decodeState` leaves them out, `GesSchemaLayout.withComputedFields` adds them to a stored value, and
-  cache entries and `GesStaticStore.read(json, layout)` hold them.
+  cache entries and `GesStaticStore.read(json, layout)` hold them. A model layout carries the same expressions, so
+  `GesStaticStore.read(json, GesSchemaLayout.parse(modelLayoutText))` derives the same fields as a generation layout.
 - `GesSchemaEncoder` in the entry point `@gameeventscript/runtime/encode` writes a Record, Map or Message as the full
   record, byte-identical to C# `GesSchemaValues.Encode`: defaults, optional fields, unions (also by unit), Lists, Maps,
   handles, tags, flags, quantities and message sets with their parameters, and the same `wire.*` codes and paths for a

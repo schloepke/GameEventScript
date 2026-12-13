@@ -31444,6 +31444,55 @@ schema:
 
 ---
 
+## Test: binding the root that holds a reached schema's anchor
+
+The anchor of a reached schema's dependent field lies in the root that reaches it, so the root binds, and its Text encodes
+as a Text. The generation layout binds the reached schema on its own without checking its anchors again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: bind-enclosing-anchor
+schemaApi:
+  sources:
+    - "schema :Doc as { vars: :List(:Var) max 4, item: :Item }\nschema :Var as { name: :Text max 8 key }\nschema :Item as { ref: :Text max 8 name in vars }\n"
+  root: "Doc"
+  encode:
+    type: ":Doc"
+    entries:
+      - key: "item"
+        value:
+          type: ":Item"
+          entries:
+            - key: "ref"
+              value:
+                type: ":Text"
+                value: "a"
+      - key: "vars"
+        value:
+          type: ":List"
+          items:
+            - type: ":Var"
+              entries:
+                - key: "name"
+                  value:
+                    type: ":Text"
+                    value: "a"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  hash: "d7db569d969ab28c"
+  encoded:
+    bytes: "89b00803"
+```
+
+---
+
 ## Test: a type field for encoding
 
 A `:Type` is only for documents.

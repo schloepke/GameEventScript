@@ -559,6 +559,14 @@ public sealed class GesSchema
     /// or a value of another kind, or a value breaks a rule.</exception>
     public GesBoundSchema Bind(GesSchemaParameters? parameters = null) => GesSchemaBinder.Bind(_declaration, parameters ?? new GesSchemaParameters());
 
+    // Binds the declaration as a type that a root reaches, as the generation layout binds each reached type on its own: the
+    // anchors its dependent fields look up in enclosing records were checked with the root, so they are not checked again.
+    internal GesBoundSchema BindReached(GesSchemaParameters parameters) => GesSchemaBinder.Bind(_declaration, parameters, asRoot: false);
+
+    // Whether a dependent field of the declaration looks up an anchor or root list that only an enclosing record can hold,
+    // so that the declaration cannot be a root (specs/Schemas.md#dependent-fields).
+    internal bool NeedsEnclosingRecord => GesSchemaAnchors.NeedsEnclosingRecord(_declaration);
+
     /// <summary>Checks a GES document against this schema, whatever its header says.</summary>
     /// <param name="text">The document text.</param>
     /// <param name="parameters">Parameter values; a bound whose parameter has no value is not checked.</param>

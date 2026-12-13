@@ -175,6 +175,28 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(missing.error.contains("error schema.unknownName"))
     }
 
+    func testSchemaLayoutBindsReachedTypesWithoutTheRootAnchorCheck() throws {
+        let doc = try file(
+            "doc.gess",
+            "abstract schema :Named as { title: :Text max 8 }\nschema :Doc as { with :Named, vars: :List(:Var) max 4, item: :Item }\n"
+                + "schema :Var as { name: :Text max 8 key }\nschema :Item as { ref: :Text max 8 name in vars }\n"
+        )
+        let layout = run(["schema", "layout", doc, "--root", "Doc"])
+        XCTAssertEqual(layout.code, 0, layout.error)
+        XCTAssertTrue(layout.output.contains("\"name\": \"Item\",\n      \"kind\""))
+        let all = run(["schema", "layout", doc, "--all-roots"])
+        XCTAssertEqual(all.code, 0, all.error)
+        XCTAssertEqual(layout.output.replacingOccurrences(of: "\"Doc\"\n  ]", with: "\"Doc\",\n    \"Var\"\n  ]"), all.output)
+        XCTAssertEqual(run(["schema", "generate", doc, "--root", "Doc", "--language", "csharp"]).code, 0)
+        // Rooted itself, the schema lacks its anchor.
+        let item = run(["schema", "layout", doc, "--root", "Item"])
+        XCTAssertEqual(item.code, 1)
+        XCTAssertTrue(
+            item.error.contains("(4,44): error schema.unknownName: The anchor 'vars' of a field of 'Item' is no field of it or of a record that encloses it from the root 'Item'."),
+            item.error
+        )
+    }
+
     func testSchemaRolesSelectTheRootsOfAGroup() throws {
         let world = try file("world.gess", "parameter w: :Quantity(m)\nwire(world) schema :World as {\n  at: :Point(m) { x between 0m and w step 1m }\n  badge: :Badge optional\n}\n")
         let panels = try file("panels.gess", "wire(panels) schema :Badge as { on: :Boolean }\nwire(panels) schema :Panel as { badge: :Badge }\n")

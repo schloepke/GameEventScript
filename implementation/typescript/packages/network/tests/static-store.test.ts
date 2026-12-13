@@ -65,6 +65,46 @@ test("with a generation layout, each state holds the computed fields the export 
     assert.equal(GesStaticStore.read(json)[0]!.entry("a")!.value.get("hurt").isNothing, true);
 });
 
+test("a model layout derives the same computed fields as a generation layout", () => {
+    // `ges schema layout unit.gess --model view` and `--root Unit` of:
+    //
+    //     model(view) schema :Unit as {
+    //       kind: :Tag(#text, #image),
+    //       hp: :Number integer between 0 and 100,
+    //       items: :List(:Number integer between 0 and 9) max 4,
+    //       isText: :Boolean computed by kind = #text,
+    //       itemCount: :Number computed by items[:count],
+    //       hurt: :Boolean computed by hp < 50
+    //     }
+    //     handle @Unit of :Unit with id :Text max 16
+    const model = GesSchemaLayout.parse('{"model":1,"roots":["Unit"],"types":[{"name":"Unit","hash":"688fc77e307aee84","fields":[{"name":"kind","path":"kind","optional":false,"key":false,"type":{"kind":"tag","tags":["text","image"],"max":null}},{"name":"hp","path":"hp","optional":false,"key":false,"type":{"kind":"number","type":"Number","unit":"none","integer":true,"wrapping":false,"lower":"0e0","upper":"1e2","step":null}},{"name":"items","path":"items","optional":false,"key":false,"type":{"kind":"list","max":4,"element":{"name":"[]","path":"items[]","type":{"kind":"number","type":"Number","unit":"none","integer":true,"wrapping":false,"lower":"0e0","upper":"9e0","step":null}}}}],"computed":[{"name":"isText","type":"Boolean","unit":"none","optional":false,"canonical":"(equal (field kind) (tag text))","expression":{"op":"equal","type":"Boolean","unit":"none","children":[{"op":"field","type":"Tag","unit":"none","path":["kind"]},{"op":"literal","type":"Tag","unit":"none","value":"text","integer":false}]}},{"name":"itemCount","type":"Number","unit":"none","optional":false,"canonical":"(count (field items))","expression":{"op":"count","type":"Number","unit":"none","children":[{"op":"field","type":"List","unit":"none","path":["items"]}]}},{"name":"hurt","type":"Boolean","unit":"none","optional":false,"canonical":"(less (field hp) (number 5e1))","expression":{"op":"less","type":"Boolean","unit":"none","children":[{"op":"field","type":"Number","unit":"none","path":["hp"]},{"op":"literal","type":"Number","unit":"none","value":"5e1","integer":true}]}}]}],"handles":[{"name":"Unit","hash":"3d81135a9ae8b3e1","state":"Unit","version":"none","id":{"kind":"text","max":16}}]}');
+    const generation = GesSchemaLayout.parse('{"layout":1,"roots":["Unit"],"parameters":[],"types":[{"name":"Unit","kind":"schema","hash":"688fc77e307aee84","bindingHash":"7828a0dd92b56800","bindingHashDepends":[],"maxByteCount":4,"maxByteCountDepends":[],"fields":[{"name":"kind","path":"kind","optional":false,"key":false,"unlabeled":false,"encoding":{"kind":"tag","tags":["text","image"],"width":1}},{"name":"hp","path":"hp","optional":false,"key":false,"unlabeled":false,"encoding":{"kind":"integer","type":"Number","unit":"none","range":true,"wrapping":false,"lower":0,"maxIndex":100,"width":7,"deltaRange":0,"deltaWidth":0,"depends":[]}},{"name":"items","path":"items","optional":false,"key":false,"unlabeled":false,"encoding":{"kind":"list","dice":false,"maxCount":4,"width":3,"keyed":false,"positionWidth":0,"element":{"name":"[]","path":"items[]","encoding":{"kind":"integer","type":"Number","unit":"none","range":true,"wrapping":false,"lower":0,"maxIndex":9,"width":4,"deltaRange":0,"deltaWidth":0,"depends":[]}}}}],"computed":[{"name":"isText","type":"Boolean","unit":"none","optional":false,"canonical":"(equal (field kind) (tag text))","expression":{"op":"equal","type":"Boolean","unit":"none","children":[{"op":"field","type":"Tag","unit":"none","path":["kind"]},{"op":"literal","type":"Tag","unit":"none","value":"text","integer":false}]}},{"name":"itemCount","type":"Number","unit":"none","optional":false,"canonical":"(count (field items))","expression":{"op":"count","type":"Number","unit":"none","children":[{"op":"field","type":"List","unit":"none","path":["items"]}]}},{"name":"hurt","type":"Boolean","unit":"none","optional":false,"canonical":"(less (field hp) (number 5e1))","expression":{"op":"less","type":"Boolean","unit":"none","children":[{"op":"field","type":"Number","unit":"none","path":["hp"]},{"op":"literal","type":"Number","unit":"none","value":"5e1","integer":true}]}}]}]}');
+    assert.equal(model.isModel, true);
+    assert.equal(generation.isModel, false);
+    const number = (value: number): string => `{"type":"Number","unit":"","value":"${value}"}`;
+    const state = (kind: string, hp: number, items: number[]): string =>
+        `{"entries":[{"key":"hp","value":${number(hp)}},{"key":"items","value":{"type":"List","items":[${items.map(number).join(",")}]}},` +
+        `{"key":"kind","value":{"type":"Tag","value":"${kind}"}}],"name":"Unit","type":"Record"}`;
+    const json = `{"stores":[{"entries":[{"contentHash":"${hashA}","handle":${handle("Unit", "a")},"state":${state("text", 20, [1, 2, 3])}},
+        {"contentHash":"${hashA}","handle":${handle("Unit", "b")},"state":${state("image", 80, [])}}],"type":"Unit"}],"version":1}`;
+    const [fromModel] = GesStaticStore.read(json, model);
+    const [fromGeneration] = GesStaticStore.read(json, generation);
+    const a = fromModel!.entry("a")!.value;
+    const b = fromModel!.entry("b")!.value;
+    assert.equal(a.get("isText").asBoolean, true);
+    assert.equal(a.get("itemCount").integerValue, 3n);
+    assert.equal(a.get("hurt").asBoolean, true);
+    assert.equal(b.get("isText").asBoolean, false);
+    assert.equal(b.get("itemCount").integerValue, 0n);
+    assert.equal(b.get("hurt").asBoolean, false);
+    for (const id of ["a", "b"]) assert(fromModel!.entry(id)!.value.equals(fromGeneration!.entry(id)!.value));
+    // A model layout describes no wire encoding.
+    assert.throws(() => model.schema("Unit"), GesApiError);
+    assert.throws(() => model.handleType("Unit"), GesApiError);
+    assert.throws(() => model.reachedHandles("Unit"), GesApiError);
+    assert.throws(() => GesSchemaLayout.parse('{"model":2,"roots":[],"types":[]}'), GesApiError);
+});
+
 test("requests answer at once, listeners never hear, changes are read-only", () => {
     const units = GesStaticStore.read(exported)[0]!;
     let heard = 0;

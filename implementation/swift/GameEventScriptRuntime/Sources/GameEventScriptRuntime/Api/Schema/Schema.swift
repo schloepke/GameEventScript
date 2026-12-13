@@ -464,6 +464,19 @@ public final class GesSchema: @unchecked Sendable {
         try GesSchemaBinder.bind(declaration, parameters)
     }
 
+    /// Binds the declaration as a type that a root reaches, as the generation layout binds each reached type on its own: the
+    /// anchors its dependent fields look up in enclosing records were checked with the root, so they are not checked again.
+    /// - Parameter parameters: The values of the parameters it reaches, if it has any.
+    /// - Returns: The immutable bound schema.
+    /// - Throws: `GesSchemaError` as `bind(parameters:)`, except for an anchor that only an enclosing record holds.
+    @_spi(Generator) public func bindReached(parameters: GesSchemaParameters) throws -> GesBoundSchema {
+        try GesSchemaBinder.bind(declaration, parameters, asRoot: false)
+    }
+
+    /// Whether a dependent field of the declaration looks up an anchor or root list that only an enclosing record can hold,
+    /// so that the declaration cannot be a root (specs/Schemas.md#dependent-fields).
+    @_spi(Tool) public var needsEnclosingRecord: Bool { GesSchemaAnchors.needsEnclosingRecord(declaration) }
+
     /// Checks a GES document against this schema, whatever its header says.
     /// - Parameters:
     ///   - text: The document text.

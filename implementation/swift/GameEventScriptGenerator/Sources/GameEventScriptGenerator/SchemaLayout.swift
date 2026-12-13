@@ -395,7 +395,7 @@ enum GesSchemaLayoutBuilder {
             )
         }
         var types: [GesLayoutType] = []
-        for name in reached.keys.sorted(by: ordinal) { types.append(try type(set, reached[name]!, parameters, messageSuffix)) }
+        for name in reached.keys.sorted(by: ordinal) { types.append(try type(set, reached[name]!, parameters, messageSuffix, root: rootKeys.contains(name))) }
         var layoutHandles: [GesLayoutHandle] = []
         for name in handles.keys.sorted(by: ordinal) { layoutHandles.append(try handle(handles[name]!)) }
         let layoutNetworks = try networks.map { try network(set, $0, parameters, messageSuffix) }
@@ -544,8 +544,10 @@ enum GesSchemaLayoutBuilder {
         return encoding
     }
 
-    private static func type(_ set: GesSchemaSet, _ schema: GesSchema, _ parameters: GesSchemaParameters, _ messageSuffix: String) throws -> GesLayoutType {
-        let bound = try schema.bind(parameters: parameters)
+    // A root is bound as a root; a type a root reaches is bound on its own without the root's anchor check, since the anchors
+    // its dependent fields look up in enclosing records were checked with the root that reaches it.
+    private static func type(_ set: GesSchemaSet, _ schema: GesSchema, _ parameters: GesSchemaParameters, _ messageSuffix: String, root: Bool) throws -> GesLayoutType {
+        let bound = root ? try schema.bind(parameters: parameters) : try schema.bindReached(parameters: parameters)
         var type = GesLayoutType()
         type.name = typeName(schema, messageSuffix)
         type.declared = schema.name

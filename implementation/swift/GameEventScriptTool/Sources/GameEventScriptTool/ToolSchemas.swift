@@ -3,7 +3,7 @@
 
 import Foundation
 import GameEventScriptGenerator
-import GameEventScriptRuntime
+@_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 extension ToolHelp {
@@ -35,7 +35,8 @@ extension ToolHelp {
 
         Options:
           --root <Name>             The schema, message or message set; layout and generate accept several and a network.
-          --all-roots               Make every declaration of the files a root of layout or generate.
+          --all-roots               Make every declaration of the files a root of layout or generate, except abstract
+                                    schemas and those whose anchors only an enclosing record holds.
           --wire <group>            Make the wire roots of the group the roots, in declaration order; wire alone is the group default.
           --model <group>           Generate plain model types of the model roots of the group instead of wire code.
           --language <name>         The language that generate writes: csharp, swift or typescript.
@@ -325,11 +326,13 @@ extension Tool {
         return try set.schema(root).parameters.contains { $0.name == name }
     }
 
-    // Every declaration as a root: by its plain name, unless a message and a schema, set or network share it.
+    // Every declaration that can be a root, as a root: by its plain name, unless a message and a schema, set or network share
+    // it. An abstract schema is no root, and neither is one whose dependent fields look up an anchor in an enclosing record;
+    // the declarations that hold its anchors reach it.
     private static func allRoots(_ set: GesSchemaSet) -> [String] {
         let messages = Set(set.schemas.filter { $0.kind == .message }.map(\.name))
         let others = Set(set.schemas.filter { $0.kind != .message }.map(\.name) + set.networks.map(\.name))
-        return set.schemas.map { schema in
+        return set.schemas.filter { !$0.isAbstract && !$0.needsEnclosingRecord }.map { schema in
             !messages.contains(schema.name) || !others.contains(schema.name) ? schema.name : schema.kind == .message ? schema.name + "()" : ":" + schema.name
         }
     }

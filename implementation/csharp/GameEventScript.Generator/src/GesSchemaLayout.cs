@@ -487,7 +487,7 @@ internal static class GesSchemaLayoutBuilder
         }
 
         var types = new List<GesLayoutType>();
-        foreach (var schema in reached.Values) types.Add(Type(set, schema, parameters, messageSuffix));
+        foreach (var schema in reached.Values) types.Add(Type(set, schema, parameters, messageSuffix, rootKeys.Contains(Key(schema))));
         var layoutHandles = new List<GesLayoutHandle>();
         foreach (var handle in handles.Values) layoutHandles.Add(Handle(handle));
         var layoutNetworks = networks.ConvertAll(network => Network(set, network, parameters, messageSuffix));
@@ -619,9 +619,11 @@ internal static class GesSchemaLayoutBuilder
         return encoding;
     }
 
-    private static GesLayoutType Type(GesSchemaSet set, GesSchema schema, GesSchemaParameters parameters, string messageSuffix)
+    // A root is bound as a root; a type a root reaches is bound on its own without the root's anchor check, since the anchors
+    // its dependent fields look up in enclosing records were checked with the root that reaches it.
+    private static GesLayoutType Type(GesSchemaSet set, GesSchema schema, GesSchemaParameters parameters, string messageSuffix, bool root)
     {
-        var bound = schema.Bind(parameters);
+        var bound = root ? schema.Bind(parameters) : schema.BindReached(parameters);
         var type = new GesLayoutType
         {
             Name = TypeName(schema, messageSuffix),

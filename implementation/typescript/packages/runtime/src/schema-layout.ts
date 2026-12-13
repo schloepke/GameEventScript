@@ -235,11 +235,16 @@ export type LayoutValue = null | boolean | number | bigint | string | LayoutValu
 export type LayoutObject = { [key: string]: LayoutValue };
 
 /**
- * A generation layout: the JSON that `ges schema layout` prints, with types bound on demand. Read the JSON text with
- * {@link GesSchemaLayout.parse}, which keeps every integer exact; an object from `JSON.parse` works as long as its
- * integers stay within 2^53 (a range-less 64-bit integer's largest index is derived from its width).
+ * A generation layout, the JSON that `ges schema layout --root` prints, with types bound on demand, or a model layout, the
+ * JSON of `ges schema layout --model` (specs/Schemas.md#model-layout). Read the JSON text with {@link GesSchemaLayout.parse},
+ * which keeps every integer exact; an object from `JSON.parse` works as long as its integers stay within 2^53 (a range-less
+ * 64-bit integer's largest index is derived from its width). Both carry each computed field's checked expression, so
+ * {@link GesSchemaLayout.withComputedFields} derives computed fields from either; a model layout describes no wire
+ * encoding, so binding, handle types and networks need a generation layout.
  */
 export class GesSchemaLayout {
+    /** Whether the layout is a model layout (`"model": 1`), which describes no wire encoding. */
+    readonly isModel: boolean;
     private readonly types = new Map<string, LayoutObject>();
     private readonly handles = new Map<string, LayoutObject>();
     private readonly networkObjects: LayoutObject[];
@@ -249,9 +254,11 @@ export class GesSchemaLayout {
     /** Reads a parsed layout object; a layout of another format version or shape is rejected with a GesApiError. */
     constructor(layout: unknown) {
         const root = object(layout, "layout");
-        if (integer(root["layout"], "layout") !== 1) fail("The layout is of an unknown format version.");
+        this.isModel = root["layout"] === undefined && root["model"] !== undefined;
+        if (integer(root[this.isModel ? "model" : "layout"], "layout") !== 1) fail("The layout is of an unknown format version.");
         for (const type of array(root["types"], "types")) this.types.set(text(object(type, "type")["name"], "name"), object(type, "type"));
-        for (const handle of root["handles"] === undefined ? [] : array(root["handles"], "handles")) this.handles.set(text(object(handle, "handle")["name"], "name"), object(handle, "handle"));
+        if (!this.isModel)
+            for (const handle of root["handles"] === undefined ? [] : array(root["handles"], "handles")) this.handles.set(text(object(handle, "handle")["name"], "name"), object(handle, "handle"));
         this.networkObjects = root["networks"] === undefined ? [] : array(root["networks"], "networks").map((network) => object(network, "network"));
         this.hasComputed = [...this.types.values()].some((type) => type["computed"] !== undefined);
     }
@@ -314,8 +321,9 @@ export class GesSchemaLayout {
         return this.types.has(name);
     }
 
-    /** The handle type of the name; a GesApiError when the layout does not hold it. */
+    /** The handle type of the name; a GesApiError when the layout does not hold it or is a model layout. */
     handleType(name: string): GesLayoutHandleType {
+        this.wire();
         const handle = this.handle(name);
         const form = handle["form"] === undefined ? "plain" : choice(handle["form"], ["attached", "keyed"] as const);
         const hasPart = handle["part"] !== undefined;
@@ -334,9 +342,10 @@ export class GesSchemaLayout {
 
     /**
      * The handle types a type reaches at any depth, through fields, union alternatives, List and Map elements,
-     * schema references and the members of a message set, without repetition.
+     * schema references and the members of a message set, without repetition; a GesApiError for a model layout.
      */
     reachedHandles(name: string, visited: Set<string> = new Set()): string[] {
+        this.wire();
         const result: string[] = [];
         const pending: string[] = [];
         if (!visited.has(name)) {
@@ -377,7 +386,8 @@ export class GesSchemaLayout {
      * The value with the computed fields (specs/Schemas.md#computed-fields) of every Record whose type the layout holds, at
      * every depth, as decoding adds them: each Record's computed fields follow its stored ones, derived from the fields it
      * holds with the rules of the virtual machine, and replace keys of the same names. A value without such a Record is
-     * returned as it is. The layout carries each computed field's checked expression, so no generated code is needed.
+     * returned as it is. A generation and a model layout carry each computed field's checked expression, so no generated code
+     * is needed.
      * @throws {@link GesApiError} when a computed field is a Box, Disc or Poly, which have no value in the TypeScript client.
      */
     withComputedFields(value: GesValue): GesValue {
@@ -389,10 +399,11 @@ export class GesSchemaLayout {
         return this.types.get(name)?.["computed"] as unknown as readonly ComputedField[] | undefined;
     }
 
-    /** The bound type of the name; a GesApiError when the layout does not hold it. */
+    /** The bound type of the name; a GesApiError when the layout does not hold it or is a model layout. */
     schema(name: string): GesBoundSchema {
         const known = this.bound.get(name);
         if (known !== undefined) return known;
+        this.wire();
         const type = this.type(name);
         const kind = choice(type["kind"], ["schema", "message", "messages"] as const);
         const packed = type["packedWidth"] !== undefined && integer(type["packedWidth"], "packedWidth") > 0;
@@ -408,6 +419,11 @@ export class GesSchemaLayout {
             schema.memberWidth = integer(type["memberWidth"], "memberWidth");
         }
         return schema;
+    }
+
+    // A model layout has no encodings to bind.
+    private wire(): void {
+        if (this.isModel) fail("A model layout describes no wire encoding; read a generation layout (ges schema layout --root).");
     }
 
     /** @internal */

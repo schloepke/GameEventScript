@@ -40,7 +40,8 @@ Commands:
 
 Options:
   --root <Name>             The schema, message or message set; layout and generate accept several and a network.
-  --all-roots               Make every declaration of the files a root of layout or generate.
+  --all-roots               Make every declaration of the files a root of layout or generate, except abstract
+                            schemas and those whose anchors only an enclosing record holds.
   --wire <group>            Make the wire roots of the group the roots, in declaration order; wire alone is the group default.
   --model <group>           Generate plain model types of the model roots of the group instead of wire code.
   --language <name>         The language that generate writes: csharp, swift or typescript.
@@ -368,12 +369,14 @@ Options:
         return set.Schema(root).Parameters.Any(parameter => parameter.Name == name);
     }
 
-    // Every declaration as a root: by its plain name, unless a message and a schema, set or network share it.
+    // Every declaration that can be a root, as a root: by its plain name, unless a message and a schema, set or network share
+    // it. An abstract schema is no root, and neither is one whose dependent fields look up an anchor in an enclosing record;
+    // the declarations that hold its anchors reach it.
     private static List<string> AllRoots(GesSchemaSet set)
     {
         var messages = set.Schemas.Where(schema => schema.Kind == GesSchemaKind.Message).Select(schema => schema.Name).ToHashSet(StringComparer.Ordinal);
         var others = set.Schemas.Where(schema => schema.Kind != GesSchemaKind.Message).Select(schema => schema.Name).Concat(set.Networks.Select(network => network.Name)).ToHashSet(StringComparer.Ordinal);
-        return [.. set.Schemas.Select(schema => !messages.Contains(schema.Name) || !others.Contains(schema.Name) ? schema.Name : schema.Kind == GesSchemaKind.Message ? schema.Name + "()" : ":" + schema.Name)];
+        return [.. set.Schemas.Where(schema => !schema.IsAbstract && !schema.NeedsEnclosingRecord).Select(schema => !messages.Contains(schema.Name) || !others.Contains(schema.Name) ? schema.Name : schema.Kind == GesSchemaKind.Message ? schema.Name + "()" : ":" + schema.Name)];
     }
 
     // Prints the layout, or with options the generated code; with check it compares the code with the output file.

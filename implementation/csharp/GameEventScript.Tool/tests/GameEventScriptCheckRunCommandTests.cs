@@ -337,6 +337,28 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(missing.StandardError, "error schema.unknownName");
     }
 
+    /// <summary>
+    /// Verifies that a reached schema whose anchor lies in the root that reaches it is a type of the root's layout, and that
+    /// --all-roots leaves out the declarations that cannot be a root: such a schema and an abstract one.
+    /// </summary>
+    [TestMethod]
+    public void SchemaLayoutBindsReachedTypesWithoutTheRootAnchorCheck()
+    {
+        Write("doc.gess", "abstract schema :Named as { title: :Text max 8 }\nschema :Doc as { with :Named, vars: :List(:Var) max 4, item: :Item }\n" +
+            "schema :Var as { name: :Text max 8 key }\nschema :Item as { ref: :Text max 8 name in vars }\n");
+        var layout = Run("schema", "layout", "doc.gess", "--root", "Doc");
+        Assert.AreEqual(0, layout.ExitCode, layout.StandardError);
+        StringAssert.Contains(layout.StandardOutput, "\"name\": \"Item\",\n      \"kind\"");
+        var all = Run("schema", "layout", "doc.gess", "--all-roots");
+        Assert.AreEqual(0, all.ExitCode, all.StandardError);
+        Assert.AreEqual(layout.StandardOutput.Replace("\"Doc\"\n  ]", "\"Doc\",\n    \"Var\"\n  ]", StringComparison.Ordinal), all.StandardOutput);
+        Assert.AreEqual(0, Run("schema", "generate", "doc.gess", "--root", "Doc", "--language", "csharp").ExitCode);
+        // Rooted itself, the schema lacks its anchor.
+        var item = Run("schema", "layout", "doc.gess", "--root", "Item");
+        Assert.AreEqual(1, item.ExitCode);
+        StringAssert.Contains(item.StandardError, "doc.gess(4,44): error schema.unknownName: The anchor 'vars' of a field of 'Item' is no field of it or of a record that encloses it from the root 'Item'.");
+    }
+
     /// <summary>Verifies the schema generate command: both languages, output files, the check mode and errors.</summary>
     [TestMethod]
     public void SchemaGenerateWritesAndChecksCode()

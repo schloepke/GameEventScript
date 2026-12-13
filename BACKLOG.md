@@ -199,6 +199,17 @@ here.
 
 ## Developer tooling
 
+- `ges store export --computed`: write each Record's computed fields next to its stored ones, as decoding derives
+  them, for readers without a GES runtime (layout-aware readers keep replacing keys of the same names, layout-free
+  readers read them as written). Deferred: the C# and Swift Runtimes derive computed fields only while decoding bits
+  and in the VM, so both need a new value-level derivation over a schema set, and Box, Disc and Poly results would make
+  an export the TypeScript client cannot read without a rule for them; the TypeScript client derives the fields from a
+  generation or model layout already, which covers the known reader.
+- Generated `--values` code of a reached schema whose dependent fields look up an anchor in an enclosing record (such
+  as a `name in` field of a keyed List of the record around it) binds that schema as a root through
+  `GesSchema.Bind` and fails with `schema.unknownName`; the generation layout itself binds it as a reached type. A fix
+  needs a public way to bind a reached type, or binding through the root that reaches it.
+
 - Configure Developer ID signing/notarization and Windows Authenticode signing before
   promising platform-verified publisher identity.
 - Consider optional NuGet author signing when an independent publisher signature

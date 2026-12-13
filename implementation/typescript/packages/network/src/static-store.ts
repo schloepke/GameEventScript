@@ -92,7 +92,7 @@ export class GesStaticStore implements GesStoreSource {
     /**
      * Reads every store of a store export, in the export's order. Each handle and state is read under the limits of value
      * JSON; the document itself has no length limit. Neither the states nor the content hashes are checked. With a
-     * generation layout, each state holds the computed fields (specs/Schemas.md#computed-fields) of every Record whose type
+     * generation or a model layout, each state holds the computed fields (specs/Schemas.md#computed-fields) of every Record whose type
      * the layout holds, as {@link GesSchemaLayout.withComputedFields} derives them; the export carries only stored fields.
      * @throws {@link GesMessageFormatError} `message.invalidJson` for invalid JSON, `message.unsupportedVersion` for another
      * version and `message.invalidValue` for any other violation of the export's structure (specs/Documents.md#store-exports).

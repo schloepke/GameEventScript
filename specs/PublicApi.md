@@ -2133,7 +2133,7 @@ values are `bigint`, binary64 numbers `number`; times are microseconds as `numbe
 | values | `GesValue` with static factories (`GesValue.integer(5n)`), `equals` and `hashCode`; `GesValueMap`, `GesHandle`, `GesTypeReference`, `GesHandlerSet`, geometry `GesVector`, `GesPoint`, `GesBox`, `GesDisc`, `GesPoly`, ranges `GesIntegerRange`, `GesFloatRange`, the data-only `GesSeries`; `GesQuantityUnit`, `GesQuantityUnits` | |
 | messages | `GameEventScriptMessage(name, arguments, tags)`, `GesMessageArgument`, `GesMessageArguments`, `GesMessageSignature` | |
 | JSON | `GameEventScriptMessage.toJson()`/`fromJson(text)`, `GesValue.toJson()`/`fromJson(text)` ([message/value JSON V1](MessageFormat.md)); `GesValueJson.read(text)` and `decode(node)` for documents that embed value objects | |
-| schema wire | `GesBitWriter`, `GesBitReader` (binary64 fields through `writeBinary64`/`readBinary64` as `number`), `GesWireRules`, `GesSchemaDelta`, `GesSchemaValues`; `GesSchemaLayout` reads the [generation layout](Schemas.md#generation-layout), binds `GesBoundSchema` of schemas, messages and message sets and adds computed fields with `withComputedFields(value)` | `GesBoundNetwork.fromLayout`/`fromLayoutText` with `routes` and `stores` |
+| schema wire | `GesBitWriter`, `GesBitReader` (binary64 fields through `writeBinary64`/`readBinary64` as `number`), `GesWireRules`, `GesSchemaDelta`, `GesSchemaValues`; `GesSchemaLayout` reads the [generation layout](Schemas.md#generation-layout) or the [model layout](Schemas.md#model-layout), binds `GesBoundSchema` of schemas, messages and message sets and adds computed fields with `withComputedFields(value)` | `GesBoundNetwork.fromLayout`/`fromLayoutText` with `routes` and `stores` |
 | schema values | `GesSchemaValues.decode(schema, bytes)` turns a full record into a Record, a message into a `GameEventScriptMessage` value and a message set into the Message of its member (with the set's parameters, a Message of the set's name with the argument `message`); entry point `@gameeventscript/runtime/encode`: `GesSchemaEncoder.encode(schema, value)` and `encodeInto(schema, value, buffer)` | |
 | sessions | `GesClock`, `GesSystemClock`, `GesVirtualClock` | `GesNetworkClientEnd(network, connector, options, token, clock)` with `poll(handler)`, `send`, `publish`, the tick members, `cancel`, `close` and `release`; `GesNetworkConnection` (client only), `GesNetworkOptions`, `GesNetworkCodes`, events and enums as string unions |
 | transports | | `GesNetworkWebSocketConnector(url)` over the global `WebSocket` (binary messages, no subprotocol), `GesNetworkMessageConnector` over any `GesNetworkMessageTransport`, `GesNetworkMemoryTransport.pair()` |
@@ -2148,7 +2148,10 @@ first, from the checked expressions the generation layout carries, with the virt
 rules, as C# `GesSchemaValues.Decode` does; `decodeState` leaves them out. `GesSchemaLayout.withComputedFields(value)` adds
 them to a value of stored fields, and a `GesNetworkCache` entry and, with a layout, `GesStaticStore.read(json, layout)`
 hold them too, while content hashes cover only the stored fields. *Since: Unreleased — computed fields in the TypeScript
-client.* Box, Disc and Poly fields, stored or computed, decode with `GesApiError` and encode with `wire.typeMismatch`.
+client.* `GesSchemaLayout.parse` also reads a [model layout](Schemas.md#model-layout) (`isModel` true), which carries the
+same expressions, so `withComputedFields` and `GesStaticStore.read(json, layout)` derive the same fields from it; binding,
+handle types and networks need a generation layout and fail on a model layout with `GesApiError`. *Since: Unreleased —
+model layouts in the TypeScript client.* Box, Disc and Poly fields, stored or computed, decode with `GesApiError` and encode with `wire.typeMismatch`.
 `GesSchemaLayout.network(name)` also reads a network's [party values](Network.md#party-values) as `parties` (each
 `name` and canonical `type`, empty without any) and each owner's [visibility rule](Network.md#visibility-rules) as
 `visible`, its canonical prefix form, empty without one; the client sets no party values and applies no rule, which

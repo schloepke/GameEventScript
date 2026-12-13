@@ -534,10 +534,11 @@ internal static class GesSchemaBinder
         declaration.PackedWidth = width > 0 ? width : bits <= 8 ? 8 : bits <= 16 ? 16 : bits <= 32 ? 32 : 64;
     }
 
-    internal static GesBoundSchema Bind(GesResolvedDeclaration root, GesSchemaParameters parameters)
+    // A reached type (asRoot false) keeps the anchors that the records enclosing it hold, which its root has checked.
+    internal static GesBoundSchema Bind(GesResolvedDeclaration root, GesSchemaParameters parameters, bool asRoot = true)
     {
         if (root.Abstract) throw root.Scope.Error(Code.InvalidAbstract, root.Offset, $"'{root.Name}' is abstract; it is never encoded.");
-        GesSchemaAnchors.CheckRoot(root);
+        if (asRoot) GesSchemaAnchors.CheckRoot(root);
         var declarations = new List<GesResolvedDeclaration>();
         var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal);
         GesSchemaCanonical.Reach(root, declarations, reached);

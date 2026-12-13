@@ -457,9 +457,10 @@ enum GesSchemaBinder {
         declaration.packedWidth = width > 0 ? width : bits <= 8 ? 8 : bits <= 16 ? 16 : bits <= 32 ? 32 : 64
     }
 
-    static func bind(_ root: GesResolvedDeclaration, _ parameters: GesSchemaParameters) throws -> GesBoundSchema {
+    /// A reached type (`asRoot` false) keeps the anchors that the records enclosing it hold, which its root has checked.
+    static func bind(_ root: GesResolvedDeclaration, _ parameters: GesSchemaParameters, asRoot: Bool = true) throws -> GesBoundSchema {
         if root.isAbstract { throw root.scope.error(Code.invalidAbstract, root.offset, "'\(root.name)' is abstract; it is never encoded.") }
-        try GesSchemaAnchors.checkRoot(root)
+        if asRoot { try GesSchemaAnchors.checkRoot(root) }
         var declarations: [GesResolvedDeclaration] = []
         var reached: [String: GesSchemaTypeSyntax] = [:]
         try GesSchemaCanonical.reach(root, &declarations, &reached)

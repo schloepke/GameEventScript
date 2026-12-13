@@ -1413,7 +1413,9 @@ schema :UI_Argument as {
 - `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
-  when the set is read, any other when it is bound or checks a document as a root. Siblings whose `relative to`
+  when the set is read, any other when it is bound or checks a document as a root. A type that a root reaches is checked
+  with that root, so the [generation layout](#generation-layout) does not check it again where it binds the type on its
+  own. *Since: Unreleased — reached types in the generation layout.* Siblings whose `relative to`
   form a cycle are `schema.cycle`.
 - A dependent constraint makes no key and takes no default. A union holds one dependent value at most, which repeats the
   type name, and a `:Text` or `:Tag` with an anchor repeats its type name: to tell a text from a path, give each its own schema with one
@@ -2656,7 +2658,9 @@ console and the highlighter know `.gess`, and the editor bundles have a grammar 
 repeated; naming a root twice is a usage error. A `--root` may name a [network](Network.md#declaration): it follows the
 network with the roots of its routes in route order that are not roots yet, and generated code gets the
 [network constants and typed functions](#network-constants) beside their types. *Since: 0.6.0.* `--all-roots` makes every declaration of the files
-except networks a root, in declaration order. A root is written as in the [API](#declarations): plainly, or as `:Name` or
+except networks a root, in declaration order, apart from those that cannot be a root: an abstract schema, and a schema
+whose [dependent fields](#dependent-fields) look up an anchor or root list that only an enclosing record holds, which
+the declarations that hold it reach (*Since: Unreleased*). A root is written as in the [API](#declarations): plainly, or as `:Name` or
 `Name()` where a message shares its name. `--wire <group>` makes the [wire roots](#roles) of the group in the given files the roots,
 in declaration order, and `--model <group>` the model roots, which `layout` then prints as the [model layout](#model-layout)
 and `generate` writes as [model types](#model-types). Exactly one of `--root`, `--all-roots`, `--wire` and `--model` is
@@ -3753,7 +3757,10 @@ target language. Every port writes identical bytes for identical schemas and par
 Every schema, message and message set reached from a root is a type: through fields, union
 alternatives, list elements and the members of a message set. Each type is bound on its own
 with the given parameters, which is sound because parameters belong to files: a type binds the
-same wherever it is reached, so it appears exactly once even when several roots share it.
+same wherever it is reached, so it appears exactly once even when several roots share it. A type
+that is no root is bound without the [anchor](#dependent-fields) check of a root, since its
+anchors were checked with the root that reaches it: a schema whose `name in` field looks up a
+keyed List of the record around it is a type of that record's layout. *Since: Unreleased.*
 
 The JSON text has two spaces of indentation per level, one member or element per line, a
 closing bracket on its own line, `[]` for an empty array, members in the order below and a

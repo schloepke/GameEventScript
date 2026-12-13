@@ -11,6 +11,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- The TypeScript `GesSchemaLayout.parse` (and its constructor) also reads a model layout (`ges schema layout --model
+  <group>`, `"model": 1`), reported by `isModel`. It carries each computed field's checked expression as the generation
+  layout does, so `withComputedFields` and `GesStaticStore.read(json, layout)` derive the same computed fields from it,
+  and a client that reads the model layout for its views needs no second generation layout for a store export. Binding,
+  handle types and networks still need a generation layout and fail on a model layout with `GesApiError`.
 - Networks declare party values and visibility rules: `party viewer: @Profile` declares a value the embedding will set
   per connection (a handle type, Boolean, closed Tag or number), and `server owns @Profile visible where card.isPublic
   or self = party.viewer` gives the owned store a rule that reads the full state, `self` (the entry's handle) and
@@ -825,6 +830,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- `ges schema layout` and `ges schema generate` (both CLIs, C# and Swift Generator) no longer reject a root whose
+  reached schema has a dependent field with an anchor in the root, such as `ref: :Text max 8 name in vars` in a schema
+  that a record with the keyed List `vars` reaches: each reached type is bound on its own without the anchor check of a
+  root, which the root that reaches it has made. `--all-roots` now leaves out the declarations that cannot be a root:
+  abstract schemas, which failed with `schema.invalidAbstract`, and schemas whose anchors only an enclosing record holds,
+  which failed with `schema.unknownName`; the declarations that hold their anchors reach them.
 - `GesSchemaDocument.Print` (Swift `GesSchemaDocument.text(_:schemas:format:)`) leaves out computed fields, at the root
   and in every nested record whose schema it knows, instead of rejecting a Record that holds one, such as a decoded value,
   a model's `ToGesValue` or an internal store's state; schema-directed printing of stores leaves them out the same way.

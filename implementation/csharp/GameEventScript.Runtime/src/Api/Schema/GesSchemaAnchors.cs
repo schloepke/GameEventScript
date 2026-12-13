@@ -83,6 +83,15 @@ internal static class GesSchemaAnchors
             if (!declaration.Abstract && !reached.Contains(declaration)) CheckRoot(declaration);
     }
 
+    // Whether a declaration's fields still look for an anchor or root list that no field of it holds; a relative path may
+    // start at its anchor instead.
+    internal static bool NeedsEnclosingRecord(GesResolvedDeclaration declaration)
+    {
+        foreach (var need in declaration.OpenAnchors)
+            if (need.Kind != GesAnchorNeedKind.Relative) return true;
+        return false;
+    }
+
     // A root has no record around it, so every anchor its fields still look for is missing; a relative path then starts at
     // its anchor.
     internal static void CheckRoot(GesResolvedDeclaration root)

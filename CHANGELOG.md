@@ -18,7 +18,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   the network hash (`party` lines, `visible <rule>` on the `owns` line) and the generation layout (`parties`, an owner's
   `visible`); schema and wire hashes are unchanged. Both readers, formatters, highlighters and the TextMate grammars know
   the syntax; `self` and `party` are reserved in computed expressions, so fields of these names are read in backticks.
-  The runtimes evaluate a rule for given values; owners apply it in a later step. specs/Network.md#party-values,
+  Owners apply the rule on every read they answer, after the resolver: indexes leave hidden entries out, resolves,
+  subscriptions and pushes answer them `notVisible` (which tells that the object exists), sent state leaves them out;
+  a resolver's own `missing` and `notVisible` stand, and one that answers a projected store with the view instead of
+  the full state fails with `network.storeFailed`. `SetParty(values)` on a connection (Swift `setParty(_:)`) and
+  `SetParty(client, values)` on the server end set all values at once, checked against their declared types; a change
+  re-tests what the other side holds or has subscribed and pushes what became visible or hidden in one frame per
+  store, before any message sent after the call. Clearing the values at logout is the embedding's duty. Resolvers read
+  the values as `PartyValues` (Swift `partyValues`), and `GesSchemaValues.IsVisible` (Swift `isVisible`) tests a rule
+  for one entry. The rule test of a warmed owner allocates nothing. specs/Network.md#party-values,
   specs/Network.md#visibility-rules.
 - Computed fields compare closed tags and handles with `=` and `<>`: `kind = #boss`, `kind = rank` across two tag sets
   and `owner = viewer`, which compares the handles' identity and ignores the version, so a party view can write

@@ -69,6 +69,9 @@ internal sealed class GesNetworkStoreLink
 
     internal int Party { get; set; }
 
+    // Owner: the names of the party values the store's visibility rule reads, found on the first party change.
+    internal string[]? RuleParties { get; set; }
+
     // Owner: the identity, content hash and encoding of every entry the receiver holds and the version the resolver
     // answered for it, which the next resolve of the entry passes as the held version, by entry id.
     internal Dictionary<string, (GesHandle Identity, GesHash32 Version, byte[] Encoded, GesValue Answer)> Held { get; } = new(StringComparer.Ordinal);

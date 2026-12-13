@@ -1166,3 +1166,247 @@ network:
     - "server cache Crew 1"
     - "server entry crew.one - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
 ```
+
+---
+
+## Test: A login pushes a private entry before a later message and a logout hides it again
+
+The entry subscription to the private `ann` is accepted with `notVisible`. Setting the viewer to `ann` re-tests the entry and queues a pushed frame with its full state before the message sent after the call; clearing the party values at logout pushes the `notVisible` marker.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-login-push
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Profile", "objects": [{"id": "ann", "state": ":Record(\"Profile\", [name: \"ann\", card: :Record(\"ProfileCard\", [isPublic: false, team: #red])])"}, {"id": "bob", "state": ":Record(\"Profile\", [name: \"bob\", card: :Record(\"ProfileCard\", [isPublic: true, team: #blue])])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Profile", "handle": {"id": "ann"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann"}}
+    - {"send": {"side": "server", "route": 0, "payload": "02"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+    - {"setParty": {"side": "server"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client cacheRemoved ann notVisible"
+    - "server setParty"
+    - "server send queued"
+    - "client store 1"
+    - "client storeChange created ann"
+    - "client cacheAdded ann"
+    - "client message 0 02"
+    - "client cache Profile 1"
+    - "client entry ann - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"red\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"ann\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+    - "server setParty"
+    - "client store 1"
+    - "client storeChange removed ann"
+    - "client cacheRemoved ann notVisible"
+    - "client cache Profile 0"
+```
+
+---
+
+## Test: A logout hides a fetched entry that no subscription covers
+
+The receiver fetched `ann` while the viewer was `ann` and holds it without a subscription. Clearing the party values pushes a `notVisible` marker for it, while the public `bob` stays.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-logout-fetched
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Profile", "objects": [{"id": "ann", "state": ":Record(\"Profile\", [name: \"ann\", card: :Record(\"ProfileCard\", [isPublic: false, team: #red])])"}, {"id": "bob", "state": ":Record(\"Profile\", [name: \"bob\", card: :Record(\"ProfileCard\", [isPublic: true, team: #blue])])"}]}}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann"}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Profile", "id": "ann"}, {"type": "Profile", "id": "bob"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"setParty": {"side": "server"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server setParty"
+    - "client resolve queued"
+    - "client store 1"
+    - "client cacheAdded ann"
+    - "client cacheAdded bob"
+    - "server setParty"
+    - "client store 1"
+    - "client storeChange removed ann"
+    - "client cacheRemoved ann notVisible"
+    - "client cache Profile 1"
+    - "client entry bob - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"blue\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bob\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: Equal party values and values no rule reads push nothing
+
+Setting the viewer the connection holds already does nothing, and a change of `level`, which no rule reads, re-tests nothing: no pushed frame arrives.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-unchanged-party
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Profile", "objects": [{"id": "ann", "state": ":Record(\"Profile\", [name: \"ann\", card: :Record(\"ProfileCard\", [isPublic: false, team: #red])])"}, {"id": "bob", "state": ":Record(\"Profile\", [name: \"bob\", card: :Record(\"ProfileCard\", [isPublic: true, team: #blue])])"}]}}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann"}}
+    - {"storeSubscribe": {"side": "client", "type": "Profile"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann\nlevel: 5"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server setParty"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client cacheAdded ann"
+    - "client cacheAdded bob"
+    - "server setParty"
+    - "server setParty"
+    - "client cache Profile 2"
+    - "client entry ann - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"red\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"ann\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry bob - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"blue\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bob\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A tag rule over a store subscription follows the party's team
+
+The rule `team = party.team` hides every banner while the team is not set, so the initial state of the store subscription is empty. Setting the team `red` pushes the red banner; switching to `blue` pushes the red one `notVisible` and the blue one in full, in one frame; a commit that turns the blue banner red pushes it `notVisible`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-store-target-tag
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Banner", "objects": [{"id": "north", "state": ":Record(\"Banner\", [team: #red])"}, {"id": "south", "state": ":Record(\"Banner\", [team: #blue])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Banner"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"setParty": {"side": "server", "values": "team: #red"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"setParty": {"side": "server", "values": "team: #blue"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Banner"}}
+    - {"storeChanged": {"side": "server", "type": "Banner", "set": [{"id": "south", "state": ":Record(\"Banner\", [team: #red])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Banner"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "server setParty"
+    - "client store 0"
+    - "client storeChange created north"
+    - "client cacheAdded north"
+    - "server setParty"
+    - "client store 0"
+    - "client storeChange removed north"
+    - "client storeChange created south"
+    - "client cacheAdded south"
+    - "client cacheRemoved north notVisible"
+    - "client cache Banner 1"
+    - "client entry south - {\"value\":{\"entries\":[{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"blue\"}}],\"name\":\"Banner\",\"type\":\"Record\"},\"version\":1}"
+    - "server storeChanged"
+    - "client store 0"
+    - "client storeChange removed south"
+    - "client cacheRemoved south notVisible"
+    - "client cache Banner 0"
+```

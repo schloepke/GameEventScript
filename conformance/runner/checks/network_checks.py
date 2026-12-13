@@ -19,7 +19,7 @@ SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
          'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer',
-         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish'}
+         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish', 'setParty'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
@@ -27,7 +27,7 @@ TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
 NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end')
 # The store steps of an owner: on the client side they need a client that owns stores with objects.
-OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer'}
+OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer', 'setParty'}
 # The steps of a case whose server connection belongs to a server end: the end accepts and serves the topic steps.
 SERVER_END_STEPS = {'advance', 'close', 'send', 'publish', 'subscribe', 'unsubscribe', 'unpublish', 'receive', 'transmit',
                     'transportClosed', 'beginTick', 'include', 'endTick'}
@@ -169,7 +169,8 @@ def step(raw):
         # Registers an owner's objects of a store: GES literal states, a revision for revision types, invisible objects.
         # An owner that is not enumerable cannot list its entries. One that answers unchanged does so while the held version
         # is the object's revision and traces "side unchanged id".
-        closed(value, {'side', 'type', 'objects', 'party', 'enumerable', 'unchanged'}, 'own step')
+        # One that traces party values logs "side partyValues id json" for each resolve call.
+        closed(value, {'side', 'type', 'objects', 'party', 'enumerable', 'unchanged', 'traceParty'}, 'own step')
         result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': owned_objects(value.get('objects'))}
         if 'party' in value:
             # The party of the resolve calls and, for a store that accepts changes, the author of the other side's requests.
@@ -182,6 +183,17 @@ def step(raw):
             if type(value['unchanged']) is not bool:
                 raise InvalidDocument('unchanged is true or false')
             result['unchanged'] = value['unchanged']
+        if 'traceParty' in value:
+            if type(value['traceParty']) is not bool:
+                raise InvalidDocument('traceParty is true or false')
+            result['traceParty'] = value['traceParty']
+        return result
+    if name == 'setParty':
+        # Sets the party values of the side's connection from GES document text, or clears them without values.
+        closed(value, {'side', 'values'}, 'setParty step')
+        result = {'action': name, 'side': side(value.get('side'))}
+        if 'values' in value:
+            result['values'] = text(value['values'], 'party values')
         return result
     if name in ('storeSubscribe', 'storeUnsubscribe'):
         # A store subscription through the side's change route: the whole store, a root's parts or one entry.

@@ -506,7 +506,9 @@ test sees the failures a Record answer would give. Model checks are off by defau
 
 Native code that wants a resolver's answer creates its own call (C#
 `new GesHandleResolveCall(handle, handleType, projection, party)`, Swift
-`GesHandleResolveCall(handle:handleType:projection:party:)`), passes it to the resolver and reads the model through
+`GesHandleResolveCall(handle:handleType:projection:party:)`, both optionally with the held version and the
+[party values](Network.md#party-values) a network connection passes as `PartyValues`, Swift `partyValues`, an empty
+Map otherwise), passes it to the resolver and reads the model through
 `call.Model` (Swift `call.model(as:)`); the host offers no read of its own for native code.
 
 ### Unchanged answers
@@ -517,8 +519,11 @@ for a type without versions. While the object has not changed since that version
 `SetUnchanged()` (Swift `setUnchanged()`), and the host keeps the answer it holds without a new state, check, hash or
 copy. The resolver decides this per read, so the version it compares must cover everything its answer depends on.
 GES's own projections, filtered ones included, are a function of the state, the party and the rule, so a version of the
-state covers every view of it; a resolver whose answers also depend on other data, such as relations between parties,
-passes versions that cover them or does not answer unchanged. An unchanged answer to a read that holds no version fails
+state covers every view of it. A network owner's [visibility rules](Network.md#visibility-rules) also read the
+connection's party values, but the owner tests them on each answer itself and reads without held versions after the
+values change, so a version of the state covers those answers too. A resolver whose answers also depend on other data,
+such as relations between parties or the party values it reads itself, passes versions that cover them or does not
+answer unchanged. An unchanged answer to a read that holds no version fails
 with `runtime.invalidHandleState`.
 
 The held version is the version the resolver passed with the held answer or, for a type `versioned by hash(#ges)`

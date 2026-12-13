@@ -169,11 +169,11 @@ public sealed class GesHandleResolveBatch
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the batch.</exception>
     public GesHandleResolveCall this[int index] => (uint)index < (uint)_count ? _calls[index] : throw new ArgumentOutOfRangeException(nameof(index));
 
-    internal GesHandleResolveCall Add(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party, GesValue heldVersion = default)
+    internal GesHandleResolveCall Add(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party, GesValue heldVersion = default, GesValue partyValues = default)
     {
         if (_count == _calls.Count) _calls.Add(new GesHandleResolveCall());
         var call = _calls[_count++];
-        call.Begin(handle, handleType, projection, party, heldVersion);
+        call.Begin(handle, handleType, projection, party, heldVersion, partyValues);
         return call;
     }
 
@@ -209,6 +209,10 @@ public sealed class GesHandleResolveCall
     private int _party;
     private bool _repeated;
     private GesValue _heldVersion;
+    private GesValue _partyValues;
+
+    // The party values of a read without any: an empty Map, shared by every call.
+    private static readonly GesValue NoPartyValues = GesValue.GesMap([], []);
 
     internal GesHandleResolveCall()
     {
@@ -226,9 +230,13 @@ public sealed class GesHandleResolveCall
     /// The version of the answer the caller holds for this read, so the resolver may answer <see cref="SetUnchanged"/>;
     /// Nothing when it holds none.
     /// </param>
+    /// <param name="partyValues">
+    /// The party values of the reading party as a Map keyed by their names, which <see cref="PartyValues"/> passes on
+    /// unchecked; Nothing for none.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="handle"/> or <paramref name="handleType"/> is <see langword="null"/>.</exception>
-    public GesHandleResolveCall(GesHandle handle, GesHandleType handleType, GesSchema? projection = null, int party = 0, GesValue heldVersion = default)
-        => Begin(handle ?? throw new ArgumentNullException(nameof(handle)), handleType ?? throw new ArgumentNullException(nameof(handleType)), projection, party, heldVersion);
+    public GesHandleResolveCall(GesHandle handle, GesHandleType handleType, GesSchema? projection = null, int party = 0, GesValue heldVersion = default, GesValue partyValues = default)
+        => Begin(handle ?? throw new ArgumentNullException(nameof(handle)), handleType ?? throw new ArgumentNullException(nameof(handleType)), projection, party, heldVersion, partyValues);
 
     /// <summary>Gets the handle whose state is read, with the version it carries, if any.</summary>
     /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
@@ -248,6 +256,15 @@ public sealed class GesHandleResolveCall
     /// <summary>Gets the party the read is for: 0 for the host itself, otherwise the host-local number of a network party.</summary>
     /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
     public int Party => _handle is null ? throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.") : _party;
+
+    /// <summary>
+    /// Gets the <see href="https://gameeventscript.org/specs/Network.html#party-values">party values</see> of the reading
+    /// party: a Map from each set party value's name to its value, empty for the host's own reads and for a connection
+    /// without set party values. A network owner passes those its connection holds, so a resolver that applies a stricter
+    /// rule of its own reads the same values (specs/Network.md#visibility-rules).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
+    public GesValue PartyValues => _handle is null ? throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.") : _partyValues;
 
     /// <summary>
     /// Gets whether <see cref="IGesHandleResolver.ResolveCurrent"/> asks again for a call it answered pending, after the
@@ -343,12 +360,13 @@ public sealed class GesHandleResolveCall
     /// </summary>
     public void SetPending() => Set(AnswerKind.Pending, default, null, default);
 
-    internal void Begin(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party, GesValue heldVersion = default)
+    internal void Begin(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party, GesValue heldVersion = default, GesValue partyValues = default)
     {
         _handle = handle;
         _handleType = handleType;
         _projection = projection;
         _party = party;
+        _partyValues = partyValues.IsNothing ? NoPartyValues : partyValues;
         _repeated = false;
         _heldVersion = handleType.Version == GesHandleVersionKind.None ? default : heldVersion;
         Answer = AnswerKind.None;
@@ -364,6 +382,7 @@ public sealed class GesHandleResolveCall
         _handleType = null;
         _projection = null;
         _party = 0;
+        _partyValues = default;
         _repeated = false;
         _heldVersion = default;
         Record = default;

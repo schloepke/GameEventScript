@@ -36,6 +36,9 @@ for a received answer, with the number of parked conflicts when there are any.
 `<side> compensationRequested <index> <author> <transaction> <type>` for a received one,
 `<side> compensation answered` for an answer and `<side> compensationAnswered <index> <transaction> compensated|<reason>`
 for a received answer.
+[Party values](../../../specs/Network.md#party-values) add `<side> setParty` for values set on the side's connection, and
+an owner that traces them adds `<side> partyValues <id> <value JSON>` for each resolve call after the step; the
+[visibility rules](../../../specs/Network.md#visibility-rules) of its stores decide what the other side sees.
 
 ---
 
@@ -2081,4 +2084,293 @@ network:
     - "client cache Drone 2"
     - "client entry 1 3 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"40\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
     - "client entry 2 2 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"30\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A visibility rule leaves invisible entries out of the index
+
+The rule `card.isPublic or self = party.viewer` shows the public `bob` to a party whose viewer is not set, since `true or nothing` is true, and hides the private `ann`: the index lists only `bob`. Once the viewer is `ann`, a new index lists both.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-index
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Profile", "objects": [{"id": "ann", "state": ":Record(\"Profile\", [name: \"ann\", card: :Record(\"ProfileCard\", [isPublic: false, team: #red])])"}, {"id": "bob", "state": ":Record(\"Profile\", [name: \"bob\", card: :Record(\"ProfileCard\", [isPublic: true, team: #blue])])"}]}}
+    - {"fetch": {"side": "client", "type": "Profile", "module": ""}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann"}}
+    - {"fetch": {"side": "client", "type": "Profile", "module": ""}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client fetch queued"
+    - "client store 1"
+    - "client cacheAdded bob"
+    - "client cache Profile 1"
+    - "client entry bob - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"blue\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bob\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+    - "server setParty"
+    - "client fetch queued"
+    - "client store 1"
+    - "client cacheAdded ann"
+    - "client cache Profile 2"
+    - "client entry ann - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"red\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"ann\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry bob - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"blue\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bob\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A visibility rule answers a resolve notVisible
+
+Resolving the private `ann` without a viewer answers `notVisible`, which the cache, holding no entry, does not report; the public `bob` arrives in full.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-resolve
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Profile", "objects": [{"id": "ann", "state": ":Record(\"Profile\", [name: \"ann\", card: :Record(\"ProfileCard\", [isPublic: false, team: #red])])"}, {"id": "bob", "state": ":Record(\"Profile\", [name: \"bob\", card: :Record(\"ProfileCard\", [isPublic: true, team: #blue])])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Profile", "id": "ann"}, {"type": "Profile", "id": "bob"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client store 1"
+    - "client cacheAdded bob"
+    - "client cache Profile 1"
+    - "client entry bob - {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"isPublic\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"team\",\"value\":{\"type\":\"Tag\",\"value\":\"blue\"}}],\"name\":\"ProfileCard\",\"type\":\"Record\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bob\"}}],\"name\":\"Profile\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A resolver's notVisible stands against a visibility rule
+
+The stricter answer wins: with the viewer `ann` the rule shows `ann`, but the resolver answers it `notVisible`, and the receiver gets no entry; `cid`, which the resolver shows and the rule hides, is not visible either.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-resolver-stricter
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann"}}
+    - {"own": {"side": "server", "type": "Profile", "objects": [{"id": "ann", "state": ":Record(\"Profile\", [name: \"ann\", card: :Record(\"ProfileCard\", [isPublic: false, team: #red])])", "visible": false}, {"id": "cid", "state": ":Record(\"Profile\", [name: \"cid\", card: :Record(\"ProfileCard\", [isPublic: false, team: #red])])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Profile", "id": "ann"}, {"type": "Profile", "id": "cid"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server setParty"
+    - "client resolve queued"
+    - "client store 1"
+    - "client cache Profile 0"
+```
+
+---
+
+## Test: A resolver reads the connection's party values
+
+Every resolve call passes the party values of the connection: an empty Map before `setParty`, then the set values, the handle without its version.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-resolver-party-values
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Profile", "objects": [{"id": "bob", "state": ":Record(\"Profile\", [name: \"bob\", card: :Record(\"ProfileCard\", [isPublic: true, team: #blue])])"}], "traceParty": true}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Profile", "id": "bob"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann~4\nlevel: 3"}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Profile", "id": "cid"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "server partyValues bob {\"value\":{\"entries\":[],\"type\":\"Map\"},\"version\":1}"
+    - "client store 1"
+    - "client cacheAdded bob"
+    - "server setParty"
+    - "server partyValues bob {\"value\":{\"entries\":[{\"key\":\"level\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"}},{\"key\":\"viewer\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"ann\"},\"name\":\"Profile\",\"type\":\"Handle\"}}],\"type\":\"Map\"},\"version\":1}"
+    - "client resolve queued"
+    - "server partyValues cid {\"value\":{\"entries\":[{\"key\":\"level\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"}},{\"key\":\"viewer\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"ann\"},\"name\":\"Profile\",\"type\":\"Handle\"}}],\"type\":\"Map\"},\"version\":1}"
+    - "client store 1"
+```
+
+---
+
+## Test: Party values must fit their declared types
+
+`setParty` rejects a name the network does not declare, a handle of another type, a value of another kind, a tag outside the closed set, a fractional value of an integer and a number outside the range, and changes nothing; valid values are taken.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-set-party-errors
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\n"]
+  network: "Account"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"setParty": {"side": "server", "values": "guest: true"}}
+    - {"setParty": {"side": "server", "values": "viewer: @Banner:red"}}
+    - {"setParty": {"side": "server", "values": "viewer: true"}}
+    - {"setParty": {"side": "server", "values": "team: #green"}}
+    - {"setParty": {"side": "server", "values": "level: 2.5"}}
+    - {"setParty": {"side": "server", "values": "level: 100"}}
+    - {"setParty": {"side": "server", "values": "viewer: @Profile:ann\nteam: #red\nlevel: 99"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server setParty"
+```
+
+---
+
+## Test: A visibility rule reads the full state, not the view
+
+The rule of `owns @Profile as :ProfileView` reads `card.isPublic`, which the view does not share: the public `bob` arrives as a `ProfileView` and the private `cid` stays hidden. A resolver that answers `ann` with the view's Record gives no full state to test, which closes the connection with `network.storeFailed`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-view-full-state
+networkApi:
+  sources: ["schema :ProfileCard as { isPublic: :Boolean, team: :Tag(#red, #blue) }\nschema :Profile as { name: :Text max 16, card: :ProfileCard }\nschema :Banner as { team: :Tag(#red, #blue) }\nprojection :ProfileView of :Profile as { name }\nhandle @Profile of :Profile with id :Text max 32\nhandle @Banner of :Banner with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Account as {\n  party viewer: @Profile\n  party team: :Tag(#red, #blue)\n  party level: :Number integer between 0 and 99\n  server sends :Note reliable\n  server owns @Profile visible where card.isPublic or self = party.viewer\n  server owns @Banner visible where team = party.team\n}\nnetwork :Lobby as {\n  server sends :Note reliable\n  server owns @Profile as :ProfileView visible where card.isPublic\n}\n"]
+  network: "Lobby"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Profile", "objects": [{"id": "ann", "state": ":Record(\"ProfileView\", [name: \"ann\"])"}, {"id": "bob", "state": ":Record(\"Profile\", [name: \"bob\", card: :Record(\"ProfileCard\", [isPublic: true, team: #blue])])"}, {"id": "cid", "state": ":Record(\"Profile\", [name: \"cid\", card: :Record(\"ProfileCard\", [isPublic: false, team: #red])])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Profile", "id": "bob"}, {"type": "Profile", "id": "cid"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Profile"}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Profile", "id": "ann"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client store 0"
+    - "client cacheAdded bob"
+    - "client cache Profile 1"
+    - "client entry bob - {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bob\"}}],\"name\":\"ProfileView\",\"type\":\"Record\"},\"version\":1}"
+    - "client resolve queued"
+    - "client closed network.storeFailed peer \"Profile\""
+    - "server closed network.storeFailed local \"Profile\" cause"
 ```

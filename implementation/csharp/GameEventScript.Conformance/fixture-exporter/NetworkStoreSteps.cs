@@ -21,7 +21,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
     internal static readonly HashSet<string> Actions = new(StringComparer.Ordinal)
     {
         "own", "storeSubscribe", "storeUnsubscribe", "storeChanged", "fetch", "resolve", "read", "list", "change", "answer", "compensate",
-        "compensationAnswer",
+        "compensationAnswer", "setParty",
     };
 
     // The lines an owner logged while answering since the last call: `<side> unchanged <id>`.
@@ -41,9 +41,14 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
             case "own":
                 var owned = HandleType(set, step.GetProperty("type").GetString()!);
                 var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean(),
-                    step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (_unchanged, name) : null);
+                    step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (_unchanged, name) : null,
+                    step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (_unchanged, name) : null);
                 _owners[owned.Name] = objects;
                 connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
+                break;
+            case "setParty":
+                connection.SetParty(step.TryGetProperty("values", out var partyValues) ? GesDocument.Parse(partyValues.GetString()!).Value : default);
+                trace.Add($"{name} setParty");
                 break;
             case "storeSubscribe":
                 trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(set, step)) ? "true" : "false")}");
@@ -296,10 +301,14 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         private readonly bool _enumerable;
         private readonly (List<string> Lines, string Side)? _log;
 
-        internal Objects(GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log)
+        // Traces the party values each resolve call passes: "side partyValues id json".
+        private readonly (List<string> Lines, string Side)? _partyLog;
+
+        internal Objects(GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log, (List<string> Lines, string Side)? partyLog)
         {
             _enumerable = enumerable;
             _log = log;
+            _partyLog = partyLog;
             foreach (var raw in objects.EnumerateArray()) Set(type, raw);
         }
 
@@ -322,6 +331,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
 
         public void Resolve(GesHandleResolveCall call)
         {
+            if (_partyLog is { } partyLog) partyLog.Lines.Add($"{partyLog.Side} partyValues {Key(call.Handle.Id)} {call.PartyValues.ToJson()}");
             if (!_objects.TryGetValue(call.Handle, out var entry)) call.SetMissing();
             else if (!entry.Visible) call.SetNotVisible();
             else if (_log is { } log && entry.Revision is { } held && call.HeldVersion.ValueKind == GesBytecodeTypeKind.Integer && call.HeldVersion.AsInteger() == held)

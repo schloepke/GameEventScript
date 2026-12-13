@@ -434,6 +434,8 @@ public sealed partial class GesNetworkConnection
                 var version = GesEntryDelta.CompareVersion(link.Type, view, state.State, state.Version);
                 if (held && holding.Version == version)
                 {
+                    // A party change resolved without the held version: the entry keeps the version answered now.
+                    if (_retesting) link.Held[id] = (holding.Identity, holding.Version, holding.Encoded, state.AnswerVersion);
                     if (changedOnly) continue;
                     GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
                 }
@@ -471,8 +473,10 @@ public sealed partial class GesNetworkConnection
     }
 
     // Asks the resolver for the states of the identities at once and checks each answer into _storeStates. Each call passes
-    // the version the resolver answered for the entry the receiver holds; an unchanged answer marks it in _storeUnchanged.
-    private void ResolveStates(Link link, GesHandleBinding binding, List<GesHandle> identities)
+    // the version the resolver answered for the entry the receiver holds, unless withoutHeld, and the connection's party
+    // values; an unchanged answer marks it in _storeUnchanged. A store with a visibility rule tests it on each state the
+    // resolver answered (specs/Network.md#visibility-rules): an entry the rule does not show is not visible.
+    private void ResolveStates(Link link, GesHandleBinding binding, List<GesHandle> identities, bool withoutHeld = false)
     {
         _storeStates.Clear();
         _storeUnchanged.Clear();
@@ -480,8 +484,22 @@ public sealed partial class GesNetworkConnection
         try
         {
             foreach (var identity in identities)
-                _storeBatch.Add(identity, link.Type, link.Projection, link.Party, link.Held.TryGetValue(GesStore.EntryId(identity), out var holding) ? holding.Answer : default);
-            GesHandleStates.ResolveMany(binding, _storeBatch);
+            {
+                var held = !withoutHeld && link.Held.TryGetValue(GesStore.EntryId(identity), out var holding) ? holding.Answer : default;
+                _storeBatch.Add(identity, link.Type, link.Projection, link.Party, held, _partyValues);
+            }
+
+            _resolverDepth++;
+            try
+            {
+                GesHandleStates.ResolveMany(binding, _storeBatch);
+            }
+            finally
+            {
+                _resolverDepth--;
+            }
+
+            var rule = link.Store.Visibility;
             for (var position = 0; position < _storeBatch.Count; position++)
             {
                 var call = _storeBatch[position];
@@ -489,6 +507,7 @@ public sealed partial class GesNetworkConnection
                 _storeUnchanged.Add(call.Answer == GesHandleResolveCall.AnswerKind.Unchanged);
                 // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
                 if (state.State.IsNothing && call.Answer is GesHandleResolveCall.AnswerKind.State or GesHandleResolveCall.AnswerKind.Document or GesHandleResolveCall.AnswerKind.Model) state = new GesHandleState(default, default, true);
+                else if (rule is not null && !state.State.IsNothing && !Shown(link, rule, call.Handle, in state)) state = new GesHandleState(default, default, true);
                 _storeStates.Add(state);
             }
         }
@@ -496,6 +515,21 @@ public sealed partial class GesNetworkConnection
         {
             _storeBatch.End();
         }
+    }
+
+    // Whether the visibility rule of an owned store shows an entry to the connection's party: it reads the full state, which a
+    // resolver that answered with the view's Record did not give.
+    private bool Shown(Link link, GesResolvedComputed rule, GesHandle handle, in GesHandleState state)
+    {
+        var full = link.Projection is null ? state.State : state.Full;
+        if (full.IsNothing)
+        {
+            var symbol = handle.ToString();
+            throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeInvalidHandleState,
+                $"The resolver of @{link.Type.Name} answered with :{link.Store.View.Name}; a store with a visibility rule needs the full state.", symbol);
+        }
+
+        return GesSchemaValues.Visible(rule, link.Type.Resolved.State!, full, handle, _partyMap, _ruleScope);
     }
 
     // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in. The frames

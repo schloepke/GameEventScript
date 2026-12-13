@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.Network;
 
@@ -266,6 +267,22 @@ public sealed class GesNetworkServerEnd : IDisposable
     /// <param name="route">The route index of a topic the server publishes.</param>
     /// <exception cref="ArgumentException">No client has the id, or the route is no topic the server publishes.</exception>
     public void Unsubscribe(int client, int route) => Find(client).Link.Connection.Unsubscribe(route);
+
+    /// <summary>
+    /// Sets all party values of a client, as <see cref="GesNetworkConnection.SetParty"/>: the visibility rules of the stores
+    /// the server owns read them, and a change pushes what it shows or hides to that client before any message sent after
+    /// the call. GES authenticates no party: the embedding sets the values after its login and must clear them at logout
+    /// itself, for example with <c>SetParty(client, default)</c> (specs/Network.md#party-values).
+    /// </summary>
+    /// <param name="client">The end-local client id.</param>
+    /// <param name="values">A Map or Record keyed by party values of the network, or Nothing to clear all.</param>
+    /// <exception cref="ArgumentException">No client has the id, or the values do not fit the network's party values.</exception>
+    /// <exception cref="InvalidOperationException">The call comes from inside a resolver the client's connection runs.</exception>
+    public void SetParty(int client, GesValue values)
+    {
+        Find(client).Link.Connection.SetParty(values);
+        After(GesNetworkSendStatus.Queued);
+    }
 
     /// <summary>Refuses a client during its <see cref="GesNetworkEndEventKind.Connecting"/> event.</summary>
     /// <param name="client">The end-local client id.</param>

@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using GameEventScript.Runtime.Values;
@@ -956,21 +957,120 @@ public static class GesSchemaValues
         var scope = new RecordScope(keys, values);
         foreach (var field in computed)
         {
-            var value = GesComputedMath.Cast(GesComputedEvaluation.Evaluate(field.Expression, scope, null), field.Type);
+            var value = Computed(field, GesComputedEvaluation.Evaluate(field.Expression, scope, null));
             keys.Add(field.Name);
-            values.Add(value.Kind switch
+            values.Add(value);
+        }
+    }
+
+    // The value of a computed field from the result of its expression, cast to the field's type.
+    private static GesValue Computed(GesResolvedComputed field, GesComputedValue result)
+    {
+        var value = GesComputedMath.Cast(result, field.Type);
+        return value.Kind switch
+        {
+            GesComputedKind.Integer => GesValue.GesInteger(value.Integer, field.Unit),
+            GesComputedKind.Float => GesValue.GesFloat(value.Number, field.Unit),
+            GesComputedKind.Percentage => GesValue.GesPercentage(value.Number),
+            GesComputedKind.True or GesComputedKind.False => GesValue.GesBoolean(value.Kind == GesComputedKind.True),
+            GesComputedKind.Vector => value.Vector.ToValue(field.Unit),
+            GesComputedKind.Point => value.Point.ToValue(field.Unit),
+            GesComputedKind.Box => ((GesBox)value.Shape!).ToValue(field.Unit),
+            GesComputedKind.Disc => ((GesDisc)value.Shape!).ToValue(field.Unit),
+            GesComputedKind.Poly => ((GesPoly)value.Shape!).ToValue(field.Unit),
+            _ => default
+        };
+    }
+
+    // The fields of a state Record as a filtered projection's rule or a visibility rule reads them, reusable from one Record
+    // to the next so that a test allocates nothing: the Record's own fields are read in place, and its computed fields are
+    // derived on first read, in order, each reading the fields and the computed fields before it, where the Record lacks
+    // them. A visibility rule also reads the entry's handle and the party values.
+    internal sealed class StateScope : GesComputedScope
+    {
+        private GesValueMap? _fields;
+        private GesResolvedComputed[] _computed = [];
+        private GesValue[] _derived = [];
+        private int _derivedCount;
+        private GesHandle? _entry;
+        private GesValueMap? _party;
+
+        // Prepares the scope for one Record; false when the value is no Record or Map.
+        internal bool Reset(GesValue state, GesResolvedComputed[] computed, GesHandle? entry, GesValueMap? party)
+        {
+            _fields = state.MaterializedMap();
+            _computed = computed;
+            if (_derived.Length < computed.Length) _derived = new GesValue[computed.Length];
+            _derivedCount = 0;
+            _entry = entry;
+            _party = party;
+            return _fields is not null;
+        }
+
+        // Drops the references of the last Record, so that a kept scope does not hold it.
+        internal void Clear()
+        {
+            _fields = null;
+            _entry = null;
+            _party = null;
+            Array.Clear(_derived, 0, _derivedCount);
+            _derivedCount = 0;
+        }
+
+        internal override GesComputedValue Self() => _entry is { } entry ? GesComputedValue.OfHandle(entry) : GesComputedValue.Nothing;
+
+        internal override GesComputedValue Party(string name)
+        {
+            if (_party is not { } values) return GesComputedValue.Nothing;
+            for (var index = 0; index < values.Length; index++)
+                if (string.Equals(values.KeyAt(index), name, StringComparison.Ordinal)) return RecordScope.Convert(values.ValueAt(index));
+            return GesComputedValue.Nothing;
+        }
+
+        internal override GesComputedValue Read(string[] path, bool percentage) => RecordScope.Convert(Walk(path));
+
+        internal override bool Has(string[] path) => Walk(path).Kind != GesBytecodeTypeKind.Nothing;
+
+        internal override int Count(string[] path) => Walk(path).ObjectValue is GesValue[] items ? items.Length : 0;
+
+        internal override GesComputedScope Element(string[] path, int index) => RecordScope.Of(((GesValue[])Walk(path).ObjectValue!)[index]);
+
+        private GesValue Walk(string[] path)
+        {
+            var current = Field(path[0]);
+            for (var segment = 1; segment < path.Length; segment++)
             {
-                GesComputedKind.Integer => GesValue.GesInteger(value.Integer, field.Unit),
-                GesComputedKind.Float => GesValue.GesFloat(value.Number, field.Unit),
-                GesComputedKind.Percentage => GesValue.GesPercentage(value.Number),
-                GesComputedKind.True or GesComputedKind.False => GesValue.GesBoolean(value.Kind == GesComputedKind.True),
-                GesComputedKind.Vector => value.Vector.ToValue(field.Unit),
-                GesComputedKind.Point => value.Point.ToValue(field.Unit),
-                GesComputedKind.Box => ((GesBox)value.Shape!).ToValue(field.Unit),
-                GesComputedKind.Disc => ((GesDisc)value.Shape!).ToValue(field.Unit),
-                GesComputedKind.Poly => ((GesPoly)value.Shape!).ToValue(field.Unit),
-                _ => default
-            });
+                if (current.MaterializedMap() is not { } fields) return default;
+                var found = default(GesValue);
+                for (var key = 0; key < fields.Length; key++)
+                    if (fields.KeyAt(key) == path[segment]) found = fields.ValueAt(key);
+                current = found;
+            }
+
+            return current;
+        }
+
+        // A field of the Record, or else one of its computed fields, derived with those before it on first read.
+        private GesValue Field(string name)
+        {
+            var fields = _fields!;
+            for (var index = 0; index < fields.Length; index++)
+                if (string.Equals(fields.KeyAt(index), name, StringComparison.Ordinal)) return fields.ValueAt(index);
+            for (var index = 0; index < _computed.Length; index++)
+            {
+                if (!string.Equals(_computed[index].Name, name, StringComparison.Ordinal)) continue;
+                while (_derivedCount <= index)
+                {
+                    var field = _computed[_derivedCount];
+                    // The field reads only those before it: the count rises after its value is known.
+                    _derived[_derivedCount] = Computed(field, GesComputedEvaluation.Evaluate(field.Expression, this, null));
+                    _derivedCount++;
+                }
+
+                return _derived[index];
+            }
+
+            return default;
         }
     }
 
@@ -989,24 +1089,12 @@ public static class GesSchemaValues
 
         private RecordScope(GesValue value) => _value = value;
 
-        // The entry and the party values a visibility rule reads; absent outside a rule.
-        internal GesHandle? Entry { get; init; }
-
-        internal GesValueMap? PartyValues { get; init; }
-
-        internal override GesComputedValue Self() => Entry is { } entry ? GesComputedValue.OfHandle(entry) : GesComputedValue.Nothing;
-
-        internal override GesComputedValue Party(string name)
-        {
-            if (PartyValues is not { } values) return GesComputedValue.Nothing;
-            for (var index = 0; index < values.Length; index++)
-                if (values.KeyAt(index) == name) return Convert(values.ValueAt(index));
-            return GesComputedValue.Nothing;
-        }
+        // The scope of a List element.
+        internal static RecordScope Of(GesValue value) => new(value);
 
         internal override GesComputedValue Read(string[] path, bool percentage) => Convert(Walk(path));
 
-        private static GesComputedValue Convert(GesValue value)
+        internal static GesComputedValue Convert(GesValue value)
         {
             return value.Kind switch
             {
@@ -1248,60 +1336,99 @@ public static class GesSchemaValues
     internal static bool Passes(GesResolvedDeclaration projection, GesValue state)
     {
         if (projection.Filter is not { } filter) return true;
-        if (state.MaterializedMap() is not { } fields) return false;
-        var keys = new List<string>(fields.Length);
-        var values = new List<GesValue>(fields.Length);
-        for (var index = 0; index < fields.Length; index++)
-        {
-            keys.Add(fields.KeyAt(index));
-            values.Add(fields.ValueAt(index));
-        }
-
-        var computed = projection.Source!.Computed;
-        if (computed.Length > 0 && !keys.Contains(computed[0].Name)) Derive(computed, keys, values);
-        return GesComputedEvaluation.Evaluate(filter.Expression, new RecordScope(keys, values), null).Kind == GesComputedKind.True;
+        var scope = new StateScope();
+        return scope.Reset(state, projection.Source!.Computed, null, null) && GesComputedEvaluation.Evaluate(filter.Expression, scope, null).Kind == GesComputedKind.True;
     }
 
-    // Whether the owner of a network store shows an entry to the other side (specs/Network.md#visibility-rules): true without a
-    // rule, else whether the rule is true for the entry's full state, its handle and the party values, a Map or Record whose
-    // keys are party values of the network; a party value it does not name is absent. Phase C wires this into the owner.
-    internal static bool IsVisible(GesNetworkStore store, GesValue state, GesHandle handle, GesValue partyValues)
+    /// <summary>
+    /// Tests the visibility rule of a network store (specs/Network.md#visibility-rules) for one entry, as the store's owner
+    /// tests it before it shows the entry to the other side: true without a rule, else whether the rule is true for the
+    /// entry's full state, its handle and the party values; false and nothing hide the entry.
+    /// </summary>
+    /// <param name="store">The store whose owner tests the entry.</param>
+    /// <param name="state">The entry's full state, a Record or Map of the type's state schema, not of the store's view.</param>
+    /// <param name="handle">The entry's handle; its version is ignored.</param>
+    /// <param name="partyValues">The party values of the reading party, a Map or Record keyed by their names, or Nothing for
+    /// none; a party value it does not name, or names with <c>nothing</c>, is absent.</param>
+    /// <returns>Whether the owner shows the entry.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="store"/> or <paramref name="handle"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The handle is of another type, the state is no Record or Map, or the party values
+    /// are no Map or Record, name a value the network does not declare or hold a value that does not fit its declared type.</exception>
+    public static bool IsVisible(GesNetworkStore store, GesValue state, GesHandle handle, GesValue partyValues = default)
     {
+        if (store is null) throw new ArgumentNullException(nameof(store));
         if (handle is null) throw new ArgumentNullException(nameof(handle));
         if (handle.TypeName != store.Type.Name) throw new ArgumentException($"'{handle}' is no handle of '@{store.Type.Name}'.", nameof(handle));
         if (state.MaterializedMap() is null) throw new ArgumentException("A state is a Record or Map.", nameof(state));
-        GesValueMap? party = null;
-        if (!partyValues.IsNothing)
-        {
-            party = partyValues.MaterializedMap() ?? throw new ArgumentException("Party values are a Map or Record.", nameof(partyValues));
-            for (var index = 0; index < party.Length; index++)
-            {
-                var key = party.KeyAt(index);
-                if (!Array.Exists(store.Parties, declared => declared.Name == key))
-                    throw new ArgumentException($"'{key}' is no party value of the network.", nameof(partyValues));
-            }
-        }
-
-        return store.Visibility is not { } rule || Visible(rule, store.Type.Resolved.State!, state, handle, party);
+        var party = PartyValues(store.Parties, partyValues, nameof(partyValues)).AsMap();
+        return store.Visibility is not { } rule || Visible(rule, store.Type.Resolved.State!, state, handle, party, new StateScope());
     }
 
     // Whether a visibility rule is true for an entry: the rule reads the entry's full state, the state's computed fields,
     // derived where the value lacks them, the entry's handle and the party values; a rule that gives nothing hides the entry.
-    private static bool Visible(GesResolvedComputed rule, GesResolvedDeclaration state, GesValue value, GesHandle handle, GesValueMap? party)
+    // The scope is reused, so a test allocates nothing beyond what a computed field of the state needs.
+    internal static bool Visible(GesResolvedComputed rule, GesResolvedDeclaration state, GesValue value, GesHandle handle, GesValueMap? party, StateScope scope)
     {
-        if (value.MaterializedMap() is not { } fields) return false;
-        var keys = new List<string>(fields.Length);
-        var values = new List<GesValue>(fields.Length);
-        for (var index = 0; index < fields.Length; index++)
+        try
         {
-            keys.Add(fields.KeyAt(index));
-            values.Add(fields.ValueAt(index));
+            return scope.Reset(value, state.Computed, handle, party) && GesComputedEvaluation.Evaluate(rule.Expression, scope, null).Kind == GesComputedKind.True;
+        }
+        finally
+        {
+            scope.Clear();
+        }
+    }
+
+    // The checked party values of a network (specs/Network.md#party-values) as a Map from name to value, with handles reduced
+    // to their identity: Nothing or an empty Map or Record sets none. Each key names a party value and each value fits its
+    // declared type: a handle of its type, a Boolean, a tag of its closed set, or a number of its kind, unit, integer
+    // constraint and range; a nothing value leaves it absent. Anything else is an ArgumentException named after the parameter.
+    internal static GesValue PartyValues(GesResolvedParty[] parties, GesValue values, string parameter)
+    {
+        if (values.IsNothing) return GesValue.GesMap([], []);
+        var map = values.MaterializedMap() ?? throw new ArgumentException("Party values are a Map or Record.", parameter);
+        var keys = new List<string>(map.Length);
+        var checkedValues = new List<GesValue>(map.Length);
+        for (var index = 0; index < map.Length; index++)
+        {
+            var key = map.KeyAt(index);
+            var party = Array.Find(parties, declared => declared.Name == key) ?? throw new ArgumentException($"'{key}' is no party value of the network.", parameter);
+            var value = map.ValueAt(index);
+            if (value.IsNothing) continue;
+            keys.Add(key);
+            checkedValues.Add(PartyValue(party, value, parameter));
         }
 
-        var computed = state.Computed;
-        if (computed.Length > 0 && !keys.Contains(computed[0].Name)) Derive(computed, keys, values);
-        var scope = new RecordScope(keys, values) { Entry = handle, PartyValues = party };
-        return GesComputedEvaluation.Evaluate(rule.Expression, scope, null).Kind == GesComputedKind.True;
+        return GesValue.GesMap(keys.ToArray(), checkedValues.ToArray());
+    }
+
+    private static GesValue PartyValue(GesResolvedParty party, GesValue value, string parameter)
+    {
+        var type = party.Type;
+        var fits = type.Kind switch
+        {
+            GesSchemaTypeKind.Boolean => value.ValueKind == GesBytecodeTypeKind.Boolean,
+            GesSchemaTypeKind.Handle => value.Handle is { } handle && handle.TypeName == type.Handle!.Name && handle.Ref.IsNothing,
+            GesSchemaTypeKind.Tag => value.ValueKind == GesBytecodeTypeKind.Tag && Array.IndexOf(type.Tags!, value.TextValue) >= 0,
+            _ => PartyNumber(type, value)
+        };
+        if (!fits) throw new ArgumentException($"The value of the party value '{party.Name}' does not fit its type.", parameter);
+        // A handle is an identity: a version it carries is dropped, as an `@Name` field drops it.
+        return value.Handle is { } carried ? GesValue.GesHandle(carried.WithView(default, "")) : value;
+    }
+
+    // Whether a number fits a numeric party type: its kind and unit, a whole value for `integer`, and the range, compared in
+    // binary64 as a field's encoding compares it.
+    private static bool PartyNumber(GesResolvedType type, GesValue value)
+    {
+        var percent = value.ValueKind == GesBytecodeTypeKind.Percentage;
+        if (!(value.ValueKind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float || percent) || percent != (type.Kind == GesSchemaTypeKind.Percentage) || value.ValueUnit != type.Unit)
+            return false;
+        var number = value.AsNumeric;
+        if (double.IsNaN(number) || double.IsInfinity(number)) return false;
+        if (type.Constraints.Integer && value.ValueKind != GesBytecodeTypeKind.Integer && number != Math.Floor(number)) return false;
+        if (type.Constraints.Lower is { } lower && number < double.Parse(lower.Value.Canonical, CultureInfo.InvariantCulture)) return false;
+        return type.Constraints.Upper is not { } upper || number <= double.Parse(upper.Value.Canonical, CultureInfo.InvariantCulture);
     }
 
     // The taken fields of a value of the projection's source, along their paths.

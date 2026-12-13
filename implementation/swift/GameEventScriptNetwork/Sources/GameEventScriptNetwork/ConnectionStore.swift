@@ -329,6 +329,8 @@ extension GesNetworkConnection {
                 let stateVersion = storeStates[position].version
                 let version = try GesEntryDelta.compareVersion(link.type, view, state, stateVersion)
                 if let holding, holding.version == version {
+                    // A party change resolved without the held version: the entry keeps the version answered now.
+                    if retesting { link.held[id] = (holding.identity, holding.version, holding.encoded, storeStates[position].answerVersion) }
                     if changedOnly { continue }
                     GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
                 } else {
@@ -362,25 +364,47 @@ extension GesNetworkConnection {
     }
 
     // Asks the resolver for the states of the identities at once and checks each answer into storeStates. Each call passes the
-    // version the resolver answered for the entry the receiver holds; an unchanged answer marks it in storeUnchanged.
-    func resolveStates(_ link: GesNetworkStoreLink, _ binding: GesHandleBinding, _ identities: [GesHandle]) throws {
+    // version the resolver answered for the entry the receiver holds, unless withoutHeld, and the connection's party values;
+    // an unchanged answer marks it in storeUnchanged. A store with a visibility rule tests it on each state the resolver
+    // answered (specs/Network.md#visibility-rules): an entry the rule does not show is not visible.
+    func resolveStates(_ link: GesNetworkStoreLink, _ binding: GesHandleBinding, _ identities: [GesHandle], withoutHeld: Bool = false) throws {
         storeStates.removeAll(keepingCapacity: true)
         storeUnchanged.removeAll(keepingCapacity: true)
         if identities.isEmpty { return }
         defer { storeBatch.end() }
         for identity in identities {
-            let held = link.held[.init(GesStore.entryId(identity))]?.answer ?? .nothing
-            _ = storeBatch.add(identity, link.type, link.projection, link.party, heldVersion: held)
+            let held = withoutHeld ? .nothing : link.held[.init(GesStore.entryId(identity))]?.answer ?? .nothing
+            _ = storeBatch.add(identity, link.type, link.projection, link.party, heldVersion: held, partyValues: partyValues)
         }
+        resolverDepth += 1
+        defer { resolverDepth -= 1 }
         try GesHandleStates.resolveMany(binding, storeBatch)
+        let ruled = link.store.hasVisibilityRule
         for position in 0..<storeBatch.count {
             let call = storeBatch[position]
             var state = try GesHandleStates.check(link.type, call, modelChecks: link.host?.modelChecks ?? false)
             storeUnchanged.append(call.answer == .unchanged)
             // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
-            if state.state.isNothing && (call.answer == .state || call.answer == .document || call.answer == .model) { state.notVisible = true }
+            if state.state.isNothing && (call.answer == .state || call.answer == .document || call.answer == .model) {
+                state.notVisible = true
+            } else if ruled, !state.state.isNothing, try !shown(link, call.handle, state) {
+                state = GesHandleStates.notVisibleState
+            }
             storeStates.append(state)
         }
+    }
+
+    // Whether the visibility rule of an owned store shows an entry to the connection's party: it reads the full state, which a
+    // resolver that answered with the view's Record did not give.
+    private func shown(_ link: GesNetworkStoreLink, _ handle: GesHandle, _ state: GesHandleState) throws -> Bool {
+        let full = link.projection == nil ? state.state : state.full
+        if full.isNothing {
+            throw GesHandleStates.invalidState(
+                "The resolver of @\(link.type.name) answered with :\(link.store.view.name); a store with a visibility rule needs the full state.",
+                handle.description
+            )
+        }
+        return GesSchemaValues.shows(link.store, state: full, handle: handle, party: partyMap, scope: ruleScope)
     }
 
     // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in. The frames

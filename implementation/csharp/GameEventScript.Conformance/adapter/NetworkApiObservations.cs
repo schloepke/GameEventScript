@@ -43,7 +43,8 @@ internal static class NetworkApiObservations
         "storeSubscribe",
         "storeUnsubscribe",
         "storeChanged",
-        "unpublish"
+        "unpublish",
+        "setParty"
     ];
 
     internal static void Validate(JsonElement input)
@@ -200,9 +201,14 @@ internal static class NetworkApiObservations
                         case "own":
                             var owned = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
                             var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean(),
-                                step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (unchanged, name) : null);
+                                step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (unchanged, name) : null,
+                                step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (unchanged, name) : null);
                             owners[name + " " + owned.Name] = objects;
                             connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
+                            break;
+                        case "setParty":
+                            connection.SetParty(step.TryGetProperty("values", out var partyValues) ? GesDocument.Parse(partyValues.GetString()!).Value : default);
+                            trace.Add($"{name} setParty");
                             break;
                         case "storeSubscribe":
                             trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(connection == client ? clientSet : serverSet, step)) ? "true" : "false")}");
@@ -507,10 +513,14 @@ internal static class NetworkApiObservations
         private readonly bool _enumerable;
         private readonly (List<string> Lines, string Side)? _log;
 
-        internal Objects(GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log = null)
+        // Traces the party values each resolve call passes: "side partyValues id json".
+        private readonly (List<string> Lines, string Side)? _partyLog;
+
+        internal Objects(GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log = null, (List<string> Lines, string Side)? partyLog = null)
         {
             _enumerable = enumerable;
             _log = log;
+            _partyLog = partyLog;
             foreach (var raw in objects.EnumerateArray()) Set(type, raw);
         }
 
@@ -534,6 +544,7 @@ internal static class NetworkApiObservations
 
         public void Resolve(GesHandleResolveCall call)
         {
+            if (_partyLog is { } partyLog) partyLog.Lines.Add($"{partyLog.Side} partyValues {Key(call.Handle.Id)} {call.PartyValues.ToJson()}");
             if (!_objects.TryGetValue(call.Handle, out var entry)) call.SetMissing();
             else if (!entry.Visible) call.SetNotVisible();
             else if (_log is { } log && entry.Revision is { } held && call.HeldVersion.ValueKind == GesBytecodeTypeKind.Integer && call.HeldVersion.AsInteger() == held)

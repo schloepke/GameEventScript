@@ -181,6 +181,12 @@ public final class GesNetworkStore: @unchecked Sendable {
     let rule: GesResolvedComputed?
     let parties: [GesResolvedParty]
 
+    /// The names of the party values the store's visibility rule reads, each once; empty without a rule.
+    @_spi(Network) public let ruleParties: [String]
+
+    /// Whether the store's owner tests a visibility rule (specs/Network.md#visibility-rules) before it shows an entry.
+    @_spi(Network) public var hasVisibilityRule: Bool { rule != nil }
+
     init(
         index: Int,
         channel: Int,
@@ -196,6 +202,7 @@ public final class GesNetworkStore: @unchecked Sendable {
     ) {
         self.rule = rule
         self.parties = parties
+        ruleParties = rule.map { Self.partiesRead($0.expression) } ?? []
         self.acceptsChanges = acceptsChanges
         self.subscribed = subscribed
         self.index = index
@@ -205,6 +212,17 @@ public final class GesNetworkStore: @unchecked Sendable {
         self.view = view
         self.boundView = boundView
         self.sendsState = sendsState
+    }
+
+    // The names of the party values a rule reads, each once.
+    private static func partiesRead(_ node: GesComputedNode) -> [String] {
+        var names: [String] = []
+        var pending = [node]
+        while let current = pending.popLast() {
+            if current.op == .party, !names.contains(current.path[0]) { names.append(current.path[0]) }
+            pending.append(contentsOf: current.children)
+        }
+        return names
     }
 
     // What a store needs besides the parameter values; it holds the type and view strongly.

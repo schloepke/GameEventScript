@@ -330,6 +330,7 @@ public sealed partial class GesNetworkConnection
 
         State = GesNetworkState.Closed;
         DropSending();
+        ForgetParty();
         _closePending = false;
         AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, Encoding.ASCII.GetString(code), Encoding.UTF8.GetString(detail), true);
     }

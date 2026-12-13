@@ -1248,7 +1248,11 @@ handles, of one `root` handle when given. *Since: Unreleased:* `compensate` send
 [compensation](../HostRuntime.md#compensation) of the side's `transaction` on the channel of the store of `type`, and
 `compensationAnswer` answers the last compensation the side received with `reason`, `compensated` or a compensation
 reason; they trace `<side> compensationRequested <route> <author> <transaction> <type>` and `<side>
-compensationAnswered <route> <transaction> compensated|<reason>`. A payload is lowercase hexadecimal or a mapping of `length`
+compensationAnswered <route> <transaction> compensated|<reason>`. *Since: Unreleased:* `setParty` sets the
+[party values](../Network.md#party-values) of the side's connection from the GES [document](../Documents.md) text
+`values`, whose root entries name them, or clears them without `values`, and traces `<side> setParty`; an `own` step
+with `traceParty: true` gives a resolver that traces `<side> partyValues <id> <value JSON>` with the party values of
+each resolve call after the step. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 
 *Since: Unreleased:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a
@@ -1278,7 +1282,7 @@ or `invalidArgument` for options the connection rejects.
 needs beyond a client over a stream or message transport that receives stores, otherwise the document is invalid:
 `network-datagram` when either side's `transport` is `datagram` or a step is `cookie`, `network-encryption` when a side
 sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-client-stores` when a
-client step is `own`, `storeChanged`, `answer` or `compensationAnswer`, which need a client that owns stores with objects,
+client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setParty`, which need a client that owns stores with objects,
 and `network-server-end` when the case has `serverEnd`.
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
 features, such as the TypeScript client, skips exactly those cases.

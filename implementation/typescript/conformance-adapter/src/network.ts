@@ -561,6 +561,7 @@ function run(input: JsonObject, recorded: Fixture): Json {
                 case "storeChanged":
                 case "answer":
                 case "compensationAnswer":
+                case "setParty":
                 case "storeSubscribe":
                 case "storeUnsubscribe":
                 case "fetch":
@@ -753,7 +754,7 @@ class ClientStores {
                 this.connection.store(text(step["type"])).compensate(BigInt(integer(step["transaction"])));
                 return [name + " compensation sent"];
             default:
-                // own, storeChanged, answer and compensationAnswer on the client need network-client-stores.
+                // own, storeChanged, answer, compensationAnswer and setParty on the client need network-client-stores.
                 throw new Divergence("The client step " + action + " needs a client that owns stores.");
         }
     }

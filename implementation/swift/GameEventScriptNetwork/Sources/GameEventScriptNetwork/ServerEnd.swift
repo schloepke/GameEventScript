@@ -252,6 +252,20 @@ public final class GesNetworkServerEnd {
         _ = after(.queued)
     }
 
+    /// Sets all party values of a client, as `GesNetworkConnection.setParty(_:)`: the visibility rules of the stores the
+    /// server owns read them, and a change pushes what it shows or hides to that client before any message sent after the
+    /// call. GES authenticates no party: the embedding sets the values after its login and must clear them at logout itself,
+    /// for example with `setParty(.nothing, client:)` (specs/Network.md#party-values).
+    /// - Parameters:
+    ///   - values: A Map or Record keyed by party values of the network, or Nothing to clear all.
+    ///   - client: The end-local client id.
+    /// - Throws: `GesApiError.invalidArgument` when no client has the id or the values do not fit the network's party values;
+    ///   `GesApiError.invalidOperation` when the call comes from inside a resolver the client's connection runs.
+    public func setParty(_ values: GesValue, client: Int) throws {
+        try find(client).link.connection.setParty(values)
+        _ = after(.queued)
+    }
+
     /// Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing
     /// until the next `publish(route:payload:)`. Sends nothing: clients that received the state keep it. Does nothing
     /// when the topic has no published state.

@@ -201,6 +201,24 @@ class NetworkInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument, msg=options):
                 prepare(self.case('handshake-loopback', options=options))
 
+    def test_party_steps_reach_the_adapter(self):
+        steps = prepare(self.case('handshake-loopback', steps=[
+            {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'traceParty': True}},
+            {'setParty': {'side': 'server', 'values': 'viewer: @Unit:a'}},
+            {'setParty': {'side': 'server'}}]))['steps']
+        self.assertTrue(steps[0]['traceParty'])
+        self.assertEqual({'action': 'setParty', 'side': 'server', 'values': 'viewer: @Unit:a'}, steps[1])
+        self.assertEqual({'action': 'setParty', 'side': 'server'}, steps[2])
+        for step in ({'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'traceParty': 1}},
+                     {'setParty': {'side': 'server', 'values': 1}}, {'setParty': {'side': 'server', 'party': 'a'}},
+                     {'setParty': {'values': 'a: 1'}}):
+            with self.assertRaises(InvalidDocument, msg=step):
+                prepare(self.case('handshake-loopback', steps=[step]))
+        # Party values on the client's connection need a client that owns stores.
+        prepare(self.case('handshake-loopback', optional=['network-client-stores'], steps=[{'setParty': {'side': 'client'}}]))
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('handshake-loopback', steps=[{'setParty': {'side': 'client'}}]))
+
     def test_cases_declare_exactly_the_optional_capabilities_they_need(self):
         # A client adapter skips only cases that need datagrams, GES encryption or a client that owns stores with
         # objects, so each declares them; a client that receives stores, or owns them without objects, needs nothing.

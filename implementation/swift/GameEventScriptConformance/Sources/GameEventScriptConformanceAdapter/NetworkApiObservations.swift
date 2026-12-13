@@ -9,7 +9,7 @@ enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
         "list", "change", "answer", "compensate", "compensationAnswer", "storeSubscribe",
-        "storeUnsubscribe", "storeChanged", "unpublish",
+        "storeUnsubscribe", "storeChanged", "unpublish", "setParty",
     ]
     private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
 
@@ -132,9 +132,19 @@ enum NetworkApiObservations {
                     case "own":
                         let owned = try handleType(set, step.text("type"))
                         let answersUnchanged = try step["unchanged"].map(boolean) ?? false
-                        let objects = try Objects(owned, step.values("objects"), enumerable: try step["enumerable"].map(boolean) ?? true, log: answersUnchanged ? (unchanged, name) : nil)
+                        let traceParty = try step["traceParty"].map(boolean) ?? false
+                        let objects = try Objects(
+                            owned,
+                            step.values("objects"),
+                            enumerable: try step["enumerable"].map(boolean) ?? true,
+                            log: answersUnchanged ? (unchanged, name) : nil,
+                            partyLog: traceParty ? (unchanged, name) : nil
+                        )
                         owners[name + " " + owned.name] = objects
                         try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0))
+                    case "setParty":
+                        try connection.setParty(step["values"] == nil ? .nothing : try GesDocument(parsing: step.text("values")).value)
+                        trace.append("\(name) setParty")
                     case "storeSubscribe": trace.append("\(name) storeSubscribe \(try connection.changeRoute.subscribe(target(set, step)))")
                     case "storeUnsubscribe":
                         try connection.changeRoute.unsubscribe(target(set, step))
@@ -420,10 +430,13 @@ enum NetworkApiObservations {
         private var objects: [GesHandle: (state: GesValue, revision: Int64?, visible: Bool)] = [:]
         private let enumerable: Bool
         private let log: (lines: Log, side: String)?
+        // Traces the party values each resolve call passes: "side partyValues id json".
+        private let partyLog: (lines: Log, side: String)?
 
-        init(_ type: GesHandleType, _ raw: [Input], enumerable: Bool, log: (lines: Log, side: String)? = nil) throws {
+        init(_ type: GesHandleType, _ raw: [Input], enumerable: Bool, log: (lines: Log, side: String)? = nil, partyLog: (lines: Log, side: String)? = nil) throws {
             self.enumerable = enumerable
             self.log = log
+            self.partyLog = partyLog
             for item in raw { _ = try set(type, item) }
         }
 
@@ -442,6 +455,7 @@ enum NetworkApiObservations {
         }
 
         func resolve(_ call: GesHandleResolveCall) throws {
+            if let partyLog { partyLog.lines.lines.append("\(partyLog.side) partyValues \(NetworkApiObservations.key(call.handle.id)) \(try call.partyValues.json())") }
             guard let entry = objects[call.handle] else { return try call.setMissing() }
             if !entry.visible { return try call.setNotVisible() }
             if let log, let revision = entry.revision, call.heldVersion.integerValue == revision {

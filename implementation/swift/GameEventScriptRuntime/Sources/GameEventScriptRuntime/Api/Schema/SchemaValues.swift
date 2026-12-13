@@ -857,25 +857,31 @@ public enum GesSchemaValues {
     /// Adds the computed fields in order, each reading the fields and the computed fields before it, as a script record does.
     private static func derive(_ computed: [GesSchemaComputedFieldInfo], _ keys: inout [String], _ values: inout [GesValue]) {
         for field in computed {
-            let type: GesComputedType = field.kind == .boolean ? .boolean : field.kind == .percentage ? .percentage : GesResolvedComputed.spatial(field.kind) ?? .number
-            let value = GesComputedMath.cast(GesComputedEvaluation.evaluate(field.tree, GesRecordScope(keys: keys, values: values), nil), type)
+            let value = computedValue(field.kind, field.unit, GesComputedEvaluation.evaluate(field.tree, GesRecordScope(keys: keys, values: values), nil))
             keys.append(field.name)
-            switch value.kind {
-            case .integer: values.append(.integer(value.integer, unit: field.unit))
-            case .float: values.append(.float(value.number, unit: field.unit))
-            case .percentage: values.append(.percentage(value.number))
-            case .true, .false: values.append(.boolean(value.kind == .true))
-            // A computed field is never a tag or handle; only its comparisons read them.
-            case .nothing, .tag, .handle: values.append(.nothing)
-            case .vector: values.append(value.vector.value(unit: field.unit))
-            case .point: values.append(value.point.value(unit: field.unit))
-            case .box, .disc, .poly:
-                switch value.shape {
-                case .box(let box): values.append(box.value(unit: field.unit))
-                case .disc(let disc): values.append(disc.value(unit: field.unit))
-                case .poly(let poly): values.append(poly.value(unit: field.unit))
-                default: values.append(.nothing)
-                }
+            values.append(value)
+        }
+    }
+
+    /// The value of a computed field of the given type and unit from the result of its expression, cast to the type.
+    fileprivate static func computedValue(_ kind: GesSchemaTypeKind, _ unit: GesQuantityUnit, _ result: GesComputedValue) -> GesValue {
+        let type: GesComputedType = kind == .boolean ? .boolean : kind == .percentage ? .percentage : GesResolvedComputed.spatial(kind) ?? .number
+        let value = GesComputedMath.cast(result, type)
+        switch value.kind {
+        case .integer: return .integer(value.integer, unit: unit)
+        case .float: return .float(value.number, unit: unit)
+        case .percentage: return .percentage(value.number)
+        case .true, .false: return .boolean(value.kind == .true)
+        // A computed field is never a tag or handle; only its comparisons read them.
+        case .nothing, .tag, .handle: return .nothing
+        case .vector: return value.vector.value(unit: unit)
+        case .point: return value.point.value(unit: unit)
+        case .box, .disc, .poly:
+            switch value.shape {
+            case .box(let box): return box.value(unit: unit)
+            case .disc(let disc): return disc.value(unit: unit)
+            case .poly(let poly): return poly.value(unit: unit)
+            default: return .nothing
             }
         }
     }
@@ -1156,65 +1162,113 @@ public enum GesSchemaValues {
     /// computed fields, derived where the value lacks them.
     static func passes(_ projection: GesResolvedDeclaration, _ state: GesValue) -> Bool {
         guard let filter = projection.filter else { return true }
-        guard let fields = (try? state.materializedMap()) ?? nil else { return false }
-        var keys: [String] = []
-        var values: [GesValue] = []
-        keys.reserveCapacity(fields.length)
-        values.reserveCapacity(fields.length)
-        for index in 0..<fields.length {
-            keys.append(fields.key(at: index))
-            values.append(fields.value(at: index))
-        }
-        let computed = projection.source!.computed
-        if let first = computed.first, !keys.contains(first.name) { derive(computed.map(GesSchemaComputedFieldInfo.init), &keys, &values) }
-        return GesComputedEvaluation.evaluate(filter.expression, GesRecordScope(keys: keys, values: values), nil).kind == .true
+        let scope = StateScope()
+        return scope.reset(state, projection.source!.computed, nil, nil) && GesComputedEvaluation.evaluate(filter.expression, scope, nil).kind == .true
     }
 
-    /// Whether the owner of a network store shows an entry to the other side (specs/Network.md#visibility-rules): true without
-    /// a rule, else whether the rule is true for the entry's full state, its handle and the party values, a Map or Record whose
-    /// keys are party values of the network; a party value it does not name is absent. Phase C wires this into the owner.
+    /// Tests the visibility rule of a network store (specs/Network.md#visibility-rules) for one entry, as the store's owner
+    /// tests it before it shows the entry to the other side: true without a rule, else whether the rule is true for the
+    /// entry's full state, its handle and the party values; false and nothing hide the entry.
     /// - Parameters:
     ///   - store: The store whose owner tests the entry.
-    ///   - state: The entry's full state, a Record or Map.
-    ///   - handle: The entry's handle, of the store's type.
-    ///   - partyValues: The party values of the connection, a Map or Record, or nothing when none is set.
-    /// - Returns: Whether the rule is true; nothing and false hide the entry.
+    ///   - state: The entry's full state, a Record or Map of the type's state schema, not of the store's view.
+    ///   - handle: The entry's handle, of the store's type; its version is ignored.
+    ///   - partyValues: The party values of the reading party, a Map or Record keyed by their names, or Nothing for none; a
+    ///     party value it does not name, or names with `nothing`, is absent.
+    /// - Returns: Whether the owner shows the entry.
     /// - Throws: `GesApiError.invalidArgument` when the handle is of another type, the state is no Record or Map, or the party
-    ///   values are no Map or Record or name a value the network does not declare; an error of an external value's getters.
-    @_spi(Network) public static func isVisible(_ store: GesNetworkStore, state: GesValue, handle: GesHandle, partyValues: GesValue) throws -> Bool {
+    ///   values are no Map or Record, name a value the network does not declare or hold a value that does not fit its type;
+    ///   an error of an external value's getters.
+    public static func isVisible(_ store: GesNetworkStore, state: GesValue, handle: GesHandle, partyValues: GesValue = .nothing) throws -> Bool {
         if handle.typeName != store.type.name { throw GesApiError.invalidArgument("'\(handle)' is no handle of '@\(store.type.name)'.") }
         if try state.materializedMap() == nil { throw GesApiError.invalidArgument("A state is a Record or Map.") }
-        var party: GesValueMap?
-        if !partyValues.isNothing {
-            guard let map = try partyValues.materializedMap() else { throw GesApiError.invalidArgument("Party values are a Map or Record.") }
-            for index in 0..<map.length {
-                let key = map.key(at: index)
-                if !store.parties.contains(where: { $0.name == key }) { throw GesApiError.invalidArgument("'\(key)' is no party value of the network.") }
-            }
-            party = map
-        }
+        let party = try checkedPartyValues(store.parties, partyValues).asMap
         guard let rule = store.rule else { return true }
-        return visible(rule, store.type.resolved.state!, state, handle, party)
+        return visible(rule, store.type.resolved.state!, state, handle, party, StateScope())
+    }
+
+    /// Whether the visibility rule of a store shows an entry, without checks, through a reusable scope; a network owner calls
+    /// it for each entry it answers. True without a rule.
+    /// - Parameters:
+    ///   - store: The store.
+    ///   - state: The entry's full state.
+    ///   - handle: The entry's identity.
+    ///   - party: The checked party values, or nil for none.
+    ///   - scope: The scope the rule reads through, which the call leaves cleared.
+    /// - Returns: Whether the rule is true.
+    @_spi(Network) public static func shows(_ store: GesNetworkStore, state: GesValue, handle: GesHandle, party: GesValueMap?, scope: StateScope) -> Bool {
+        guard let rule = store.rule else { return true }
+        return visible(rule, store.type.resolved.state!, state, handle, party, scope)
+    }
+
+    /// Checks party values against a network's declarations (specs/Network.md#party-values) and returns them as a Map from
+    /// name to value, with handles reduced to their identity and `nothing` values left out.
+    /// - Parameters:
+    ///   - network: The network that declares the party values.
+    ///   - values: A Map or Record keyed by party values of the network, or Nothing for none.
+    /// - Returns: The checked Map.
+    /// - Throws: `GesApiError.invalidArgument` when the values are no Map or Record, name a value the network does not declare,
+    ///   or hold a value that does not fit its declared type.
+    @_spi(Network) public static func checkedPartyValues(_ network: GesNetwork, _ values: GesValue) throws -> GesValue {
+        try checkedPartyValues(network.parties, values)
     }
 
     /// Whether a visibility rule is true for an entry: the rule reads the entry's full state, the state's computed fields,
     /// derived where the value lacks them, the entry's handle and the party values; a rule that gives nothing hides the entry.
-    private static func visible(_ rule: GesResolvedComputed, _ state: GesResolvedDeclaration, _ value: GesValue, _ handle: GesHandle, _ party: GesValueMap?) -> Bool {
-        guard let fields = (try? value.materializedMap()) ?? nil else { return false }
+    /// The scope is reused, so a test allocates nothing beyond what a computed field of the state needs.
+    static func visible(_ rule: GesResolvedComputed, _ state: GesResolvedDeclaration, _ value: GesValue, _ handle: GesHandle, _ party: GesValueMap?, _ scope: StateScope) -> Bool {
+        defer { scope.clear() }
+        return scope.reset(value, state.computed, handle, party) && GesComputedEvaluation.evaluate(rule.expression, scope, nil).kind == .true
+    }
+
+    /// The checked party values of a network (specs/Network.md#party-values) as a Map from name to value, with handles reduced
+    /// to their identity: Nothing or an empty Map or Record sets none. Each key names a party value and each value fits its
+    /// declared type: a handle of its type, a Boolean, a tag of its closed set, or a number of its kind, unit, integer
+    /// constraint and range; a nothing value leaves it absent.
+    static func checkedPartyValues(_ parties: [GesResolvedParty], _ values: GesValue) throws -> GesValue {
+        if values.isNothing { return .map(keys: [], values: []) }
+        guard let map = try values.materializedMap() else { throw GesApiError.invalidArgument("Party values are a Map or Record.") }
         var keys: [String] = []
-        var values: [GesValue] = []
-        keys.reserveCapacity(fields.length)
-        values.reserveCapacity(fields.length)
-        for index in 0..<fields.length {
-            keys.append(fields.key(at: index))
-            values.append(fields.value(at: index))
+        var checked: [GesValue] = []
+        for index in 0..<map.length {
+            let key = map.key(at: index)
+            guard let party = parties.first(where: { $0.name == key }) else { throw GesApiError.invalidArgument("'\(key)' is no party value of the network.") }
+            let value = map.value(at: index)
+            if value.isNothing { continue }
+            keys.append(key)
+            checked.append(try partyValue(party, value))
         }
-        let computed = state.computed
-        if let first = computed.first, !keys.contains(first.name) { derive(computed.map(GesSchemaComputedFieldInfo.init), &keys, &values) }
-        var scope = GesRecordScope(keys: keys, values: values)
-        scope.entryHandle = handle
-        scope.partyValues = party
-        return GesComputedEvaluation.evaluate(rule.expression, scope, nil).kind == .true
+        return .map(keys: keys, values: checked)
+    }
+
+    private static func partyValue(_ party: GesResolvedParty, _ value: GesValue) throws -> GesValue {
+        let type = party.type
+        let fits: Bool
+        switch type.kind {
+        case .boolean: fits = value.valueKind == .boolean
+        case .handle:
+            if let handle = value.handleValue { fits = handle.typeName == type.handle!.name && handle.ref.isNothing } else { fits = false }
+        case .tag: fits = value.valueKind == .tag && type.tags!.contains(value.textValue!)
+        default: fits = partyNumber(type, value)
+        }
+        if !fits { throw GesApiError.invalidArgument("The value of the party value '\(party.name)' does not fit its type.") }
+        // A handle is an identity: a version it carries is dropped, as an `@Name` field drops it.
+        if let handle = value.handleValue { return .handle(handle.withView(.nothing, "")) }
+        return value
+    }
+
+    /// Whether a number fits a numeric party type: its kind and unit, a whole value for `integer`, and the range, compared in
+    /// binary64 as a field's encoding compares it.
+    private static func partyNumber(_ type: GesResolvedType, _ value: GesValue) -> Bool {
+        let kind = value.valueKind
+        let percent = kind == .percentage
+        guard kind == .integer || kind == .float || percent, percent == (type.kind == .percentage), value.unit == type.unit else { return false }
+        let number = value.integerValue.map(Double.init) ?? value.floatValue!
+        if !number.isFinite { return false }
+        if type.constraints.integer && kind != .integer && number != number.rounded(.down) { return false }
+        if let lower = type.constraints.lower, number < Double(lower.value.canonical)! { return false }
+        if let upper = type.constraints.upper, number > Double(upper.value.canonical)! { return false }
+        return true
     }
 
     /// The taken fields of a value of the projection's source, along their paths.
@@ -1370,21 +1424,9 @@ private struct GesRecordScope: GesComputedScope {
 
     init(value: GesValue) { self.value = value }
 
-    // The entry and the party values a visibility rule reads; absent outside a rule.
-    var entryHandle: GesHandle?
-    var partyValues: GesValueMap?
-
-    func entry() -> GesComputedValue { entryHandle.map { .of(handle: $0) } ?? .nothing }
-
-    func party(_ name: String) -> GesComputedValue {
-        guard let partyValues else { return .nothing }
-        for index in 0..<partyValues.length where partyValues.key(at: index) == name { return Self.convert(partyValues.value(at: index)) }
-        return .nothing
-    }
-
     func read(_ path: [String], percentage: Bool) -> GesComputedValue { Self.convert(walk(path)) }
 
-    private static func convert(_ found: GesValue) -> GesComputedValue {
+    static func convert(_ found: GesValue) -> GesComputedValue {
         switch found.valueKind {
         case .integer: return .of(integer: found.integerValue!)
         case .float: return .of(float: found.floatValue!)
@@ -1421,6 +1463,87 @@ private struct GesRecordScope: GesComputedScope {
             current = fields.get(name) ?? .nothing
         }
         return current
+    }
+}
+
+extension GesSchemaValues {
+    /// The fields of a state Record as a filtered projection's rule or a visibility rule reads them, reusable from one Record to
+    /// the next so that a test allocates nothing: the Record's own fields are read in place, and its computed fields are derived
+    /// on first read, in order, each reading the fields and the computed fields before it, where the Record lacks them. A
+    /// visibility rule also reads the entry's handle and the party values. A network connection keeps one through the SPI.
+    @_spi(Network) public final class StateScope: GesComputedScope {
+        private var fields: GesValueMap?
+        private var computed: [GesResolvedComputed] = []
+        private var derived: [GesValue] = []
+        private var derivedCount = 0
+        private var entryHandle: GesHandle?
+        private var partyValues: GesValueMap?
+
+        /// Creates an empty scope.
+        @_spi(Network) public init() {}
+
+        /// Prepares the scope for one Record; false when the value is no Record or Map.
+        func reset(_ state: GesValue, _ computed: [GesResolvedComputed], _ entry: GesHandle?, _ party: GesValueMap?) -> Bool {
+            fields = (try? state.materializedMap()) ?? nil
+            self.computed = computed
+            if derived.count < computed.count { derived = Array(repeating: .nothing, count: computed.count) }
+            derivedCount = 0
+            entryHandle = entry
+            partyValues = party
+            return fields != nil
+        }
+
+        /// Drops the references of the last Record, so that a kept scope does not hold it.
+        func clear() {
+            fields = nil
+            entryHandle = nil
+            partyValues = nil
+            for index in 0..<derivedCount { derived[index] = .nothing }
+            derivedCount = 0
+        }
+
+        func entry() -> GesComputedValue { entryHandle.map { .of(handle: $0) } ?? .nothing }
+
+        func party(_ name: String) -> GesComputedValue {
+            guard let partyValues else { return .nothing }
+            for index in 0..<partyValues.length where partyValues.key(at: index) == name { return GesRecordScope.convert(partyValues.value(at: index)) }
+            return .nothing
+        }
+
+        func read(_ path: [String], percentage: Bool) -> GesComputedValue { GesRecordScope.convert(walk(path)) }
+
+        func has(_ path: [String]) -> Bool { !walk(path).isNothing }
+
+        func count(_ path: [String]) -> Int { walk(path).listValue?.count ?? 0 }
+
+        func element(_ path: [String], _ index: Int) -> any GesComputedScope { GesRecordScope(value: walk(path).listValue![index]) }
+
+        private func walk(_ path: [String]) -> GesValue {
+            var current = field(path[0])
+            var segment = 1
+            while segment < path.count {
+                guard let fields = current.asMap else { return .nothing }
+                current = fields.get(path[segment]) ?? .nothing
+                segment += 1
+            }
+            return current
+        }
+
+        /// A field of the Record, or else one of its computed fields, derived with those before it on first read.
+        private func field(_ name: String) -> GesValue {
+            guard let fields else { return .nothing }
+            for index in 0..<fields.length where fields.key(at: index) == name { return fields.value(at: index) }
+            for index in 0..<computed.count where computed[index].name == name {
+                while derivedCount <= index {
+                    let field = computed[derivedCount]
+                    // The field reads only those before it: the count rises after its value is known.
+                    derived[derivedCount] = GesSchemaValues.computedValue(field.kind, field.unit, GesComputedEvaluation.evaluate(field.expression, self, nil))
+                    derivedCount += 1
+                }
+                return derived[index]
+            }
+            return .nothing
+        }
     }
 }
 

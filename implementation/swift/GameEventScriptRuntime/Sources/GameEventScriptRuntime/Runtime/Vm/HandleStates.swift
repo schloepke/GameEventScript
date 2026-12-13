@@ -56,7 +56,9 @@ public struct GesHandleState {
         }
     }
 
-    var full: GesValue { fullState?.state ?? .nothing }
+    /// The full state of a projected read the resolver answered with the full state, or Nothing; a read without a projection
+    /// keeps its full state in `state`.
+    public var full: GesValue { fullState?.state ?? .nothing }
     var fullVersion: GesValue { fullState?.version ?? version }
 
     /// The version the answer carried, which a later read passes as the held version: that of the full state when the
@@ -381,6 +383,18 @@ public enum GesHandleStates {
         } catch {
             throw fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The source of @\(binding.type.name) failed to enumerate.", "@" + binding.type.name, error)
         }
+    }
+
+    /// The state of an object that exists but is not visible to the reading party.
+    public static var notVisibleState: GesHandleState { GesHandleState(state: .nothing, version: .nothing, notVisible: true) }
+
+    /// The runtime error of a resolver answer the reader cannot use, such as a view's Record where the full state is needed.
+    /// - Parameters:
+    ///   - message: The message.
+    ///   - symbol: The handle read, as text.
+    /// - Returns: The error.
+    public static func invalidState(_ message: String, _ symbol: String) -> any Error {
+        fault(GesDiagnosticCodes.runtimeInvalidHandleState, message, symbol)
     }
 
     /// The error for a list of handles the resolver gave that a store read cannot use.

@@ -199,13 +199,14 @@ public final class GesHandleResolveBatch {
     ///   - projection: The projection read, or nil for the full state.
     ///   - party: The reading party.
     ///   - heldVersion: The version of the answer the asker holds for this read, or Nothing.
+    ///   - partyValues: The checked party values of the reading party, a Map, or Nothing for none.
     /// - Returns: The begun call.
     @_spi(Network)
-    public func add(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int, heldVersion: GesValue = .nothing) -> GesHandleResolveCall {
+    public func add(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int, heldVersion: GesValue = .nothing, partyValues: GesValue = .nothing) -> GesHandleResolveCall {
         if count == calls.count { calls.append(GesHandleResolveCall()) }
         let call = calls[count]
         count += 1
-        call.begin(handle, handleType, projection, party, heldVersion: heldVersion)
+        call.begin(handle, handleType, projection, party, heldVersion: heldVersion, partyValues: partyValues)
         return call
     }
 
@@ -241,6 +242,7 @@ public final class GesHandleResolveCall {
     @exclusivity(unchecked) private var currentParty = 0
     @exclusivity(unchecked) private var repeated = false
     @exclusivity(unchecked) private var currentHeldVersion = GesValue.nothing
+    @exclusivity(unchecked) private var currentPartyValues = GesHandleResolveCall.noPartyValues
     /// The answer the resolver gave so far; network tests read it through the SPI.
     @_spi(Network)
     @exclusivity(unchecked) public private(set) var answer = AnswerKind.none
@@ -248,6 +250,9 @@ public final class GesHandleResolveCall {
     @exclusivity(unchecked) private(set) var text: String?
     @exclusivity(unchecked) private(set) var version = GesValue.nothing
     @exclusivity(unchecked) private var answeredModel: (any GesModel)?
+
+    // The party values of a read without any: an empty Map, made once and immutable, so sharing it is safe.
+    nonisolated(unsafe) private static let noPartyValues = GesValue.map(keys: [], values: [])
 
     init() {}
 
@@ -261,8 +266,10 @@ public final class GesHandleResolveCall {
     ///   - party: The party the read is for: 0 for the host itself.
     ///   - heldVersion: The version of the answer the caller holds for this read, so the resolver may answer
     ///     `setUnchanged()`; Nothing when it holds none.
-    public init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0, heldVersion: GesValue = .nothing) {
-        begin(handle, handleType, projection, party, heldVersion: heldVersion)
+    ///   - partyValues: The party values of the reading party, a Map from name to value
+    ///     ([party values](https://gameeventscript.org/specs/Network.html#party-values)); Nothing passes an empty Map.
+    public init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0, heldVersion: GesValue = .nothing, partyValues: GesValue = .nothing) {
+        begin(handle, handleType, projection, party, heldVersion: heldVersion, partyValues: partyValues)
     }
 
     /// The model the resolver answered with `setState(_:version:)` as the given model type, or nil for any other answer or
@@ -306,6 +313,17 @@ public final class GesHandleResolveCall {
     public var party: Int {
         guard currentHandle != nil else { preconditionFailure("The resolve call is only valid during its resolver invocation.") }
         return currentParty
+    }
+
+    /// The [party values](https://gameeventscript.org/specs/Network.html#party-values) the embedding set on the network
+    /// connection the read is for, a Map from each set value's name to its value, with handles without version; an empty
+    /// Map for a read of the host itself or a connection without values. A resolver may grant rights by them, such as the
+    /// account of the viewer; a store's visibility rule reads the same values after the resolver answered.
+    ///
+    /// Reading it outside the resolver invocation is a programming error and traps.
+    public var partyValues: GesValue {
+        guard currentHandle != nil else { preconditionFailure("The resolve call is only valid during its resolver invocation.") }
+        return currentPartyValues
     }
 
     /// Whether `GesHandleResolver.resolveCurrent(_:waiter:)` asks again for a call it answered pending, after the waiter
@@ -389,7 +407,8 @@ public final class GesHandleResolveCall {
     /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
     public func setPending() throws(GesApiError) { try set(.pending, .nothing, nil, .nothing) }
 
-    func begin(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int, heldVersion: GesValue = .nothing) {
+    func begin(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int, heldVersion: GesValue = .nothing, partyValues: GesValue = .nothing) {
+        currentPartyValues = partyValues.isNothing ? Self.noPartyValues : partyValues
         currentHandle = handle
         currentHandleType = handleType
         currentProjection = projection
@@ -410,6 +429,7 @@ public final class GesHandleResolveCall {
         currentParty = 0
         repeated = false
         currentHeldVersion = .nothing
+        currentPartyValues = Self.noPartyValues
         record = .nothing
         answeredModel = nil
         text = nil

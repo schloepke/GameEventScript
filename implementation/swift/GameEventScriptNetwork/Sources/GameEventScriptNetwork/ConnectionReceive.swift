@@ -308,6 +308,7 @@ extension GesNetworkConnection {
 
         state = .closed
         dropSending()
+        forgetParty()
         closePending = false
         _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, String(decoding: code, as: UTF8.self), String(decoding: detail, as: UTF8.self), true)
     }

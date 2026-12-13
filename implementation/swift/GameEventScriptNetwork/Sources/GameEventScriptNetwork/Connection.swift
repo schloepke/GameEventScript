@@ -90,6 +90,16 @@ public final class GesNetworkConnection {
     let storeEntry = GesWireBuffer()
     let storeBatch = GesHandleResolveBatch()
     var storeStates: [GesHandleState] = []
+    // The party values the embedding set (specs/Network.md#party-values) as a Map from name to value, and that Map, which the
+    // visibility rules read through one reusable scope, so that a test allocates nothing.
+    var partyValues = GesNetworkConnection.noPartyValues
+    var partyMap = GesNetworkConnection.noPartyValues.asMap!
+    let ruleScope = GesSchemaValues.StateScope()
+    // How deep resolvers of this connection's stores are running: a party change from inside one is a usage error.
+    var resolverDepth = 0
+    // Whether a party change re-tests what the other side holds: an entry held at the same content hash takes the version
+    // the resolver now answered.
+    var retesting = false
     // Per entry of storeStates, whether the resolver answered it unchanged.
     var storeUnchanged: [Bool] = []
     var storeChanges: [GesEntryChange] = []
@@ -805,6 +815,7 @@ public final class GesNetworkConnection {
     func closeLocal(_ code: String, _ detail: String, _ sendPacket: Bool) {
         state = .closed
         dropSending()
+        forgetParty()
         notifyStoreWaiters()
         endStoreSubscriptions()
         var reported = ""

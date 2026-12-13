@@ -152,6 +152,27 @@ are not meant for what changes every tick, such
 as the viewer's position or what it currently sees: interest management of that kind belongs to the engine, which
 decides what it publishes ([extension points](Schemas.md#extension-points)), not to a rule that is tested per entry and party.
 
+`SetParty(values)` (Swift `setParty(_:)`) sets all party values of a connection at once, on the side that owns stores
+with rules; the server end sets those of one client with `SetParty(client, values)` (Swift `setParty(_:client:)`).
+`values` is a Map or Record keyed by party values of the network: a value it does not name, or names with `nothing`,
+becomes absent, so Nothing or an empty Map clears all. Each value must fit its declared type: a handle of its type (a
+version it carries is dropped, as an `@Name` field drops it), a Boolean, a tag of its closed set, or a number of its
+kind and unit that is whole for `integer` and lies in the range; anything else, a name the network does not declare or
+values that are no Map or Record is an argument error that changes nothing. A call from inside a resolver the
+connection runs is a usage error. `Party` (Swift `party`) returns the values set, as a Map in key order. Setting values
+equal to those the connection holds does nothing. Before the handshake the connection keeps the values for it; after
+it closed a call has no effect, and a closed connection forgets its values.
+
+GES authenticates no party. The embedding sets the values after its own login and must clear them at logout itself,
+for example with `SetParty(nothing)`: until then the other side keeps seeing what the old values showed.
+
+When the values change while connected, the owner re-tests at once, per store whose rule reads a changed value, every
+entry the other side holds and every entry its [subscriptions](#store-subscriptions) cover, and queues one pushed frame
+per store with the entries that became visible, in full, and `notVisible` markers for the held entries that no longer
+are, as a commit's push does. The frame is queued during the call, so a message sent after the call arrives after it.
+The resolver answers these reads without held versions, since what the other side holds was tested with the old values;
+a store whose rule reads no changed value pushes nothing.
+
 ### Visibility rules
 
 > **Since: Unreleased**
@@ -172,8 +193,18 @@ shows a public card to every party, even one whose viewer is not set, and a priv
 set, then to its owner alone; `not (self = party.viewer)` hides every entry while the viewer is not set. Reading a party
 value therefore never needs a guard, while an optional field of the state still does, as in a computed field.
 
-The rule is part of the network hash. In this version a network declares, checks and hashes it, and the runtimes
-evaluate it for an entry, its handle and given party values; the owner's reads do not apply it yet.
+The owner applies the rule on every read it answers for the other side: an [index](#stores) leaves out the entries it
+hides, a resolve answers them `notVisible`, [sent state](#sending-state) leaves them out, and a
+[subscription's](#store-subscriptions) initial state and pushes mark them `notVisible`. The resolver answers first,
+with the party values of the connection in `PartyValues` (Swift `partyValues`) of each call, so it may apply a
+stricter rule of its own: its `missing` and `notVisible` stand, and only a state it answers is tested. The rule reads
+the full state, so a store whose `owns` route has a projection needs a resolver that answers with the full state; one
+that answers with the view's Record fails the read, which closes the connection with `network.storeFailed`. An entry
+the rule hides travels as `notVisible`, which tells the other side that an object of that identity exists; the owner
+keeps no cache per party value and tests each answer anew. `GesSchemaValues.IsVisible(store, state, handle,
+partyValues)` (Swift `isVisible(_:state:handle:partyValues:)`) tests the rule for one entry as the owner does.
+
+The rule is part of the network hash.
 
 | Code | Condition |
 | --- | --- |

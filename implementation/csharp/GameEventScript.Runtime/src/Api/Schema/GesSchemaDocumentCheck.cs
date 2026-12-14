@@ -229,6 +229,7 @@ internal sealed partial class GesSchemaDocumentCheck
             seen.Add(field.Name);
             var value = map.Children[index];
             frame.Current = field.Name;
+            frame.CurrentValue = value;
             frame.CurrentStart = value.Start;
             Under(field.Name, () =>
             {

@@ -32,8 +32,10 @@ internal sealed partial class GesSchemaDocumentCheck
 
         internal Dictionary<string, Selection> Selected { get; } = new(StringComparer.Ordinal);
 
-        // The field being checked, and where its value starts.
+        // The field being checked, its value and where that value starts.
         internal string Current { get; set; } = "";
+
+        internal GesDocumentNode? CurrentValue { get; set; }
 
         internal int CurrentStart { get; set; } = -1;
     }
@@ -142,13 +144,18 @@ internal sealed partial class GesSchemaDocumentCheck
     }
 
     // The value of the nearest field of that name from the current record outward, with its record and field; the value is null
-    // when the document leaves the field out or holds nothing there.
+    // when the document leaves the field out or holds nothing there. A root list is also the anchor of the values inside its
+    // own entries while they are checked, so an entry may name any entry of its List, itself included.
     private (GesDocumentNode? Value, Frame? Frame, GesResolvedField? Field) Anchor(string name)
     {
         for (var frame = _frame; frame is not null; frame = frame.Outer)
         {
             if (Array.Find(frame.Schema.Fields, candidate => candidate.Name == name) is not { } field) continue;
-            if (!frame.Values.TryGetValue(name, out var value)) return (null, frame, field);
+            if (!frame.Values.TryGetValue(name, out var value))
+            {
+                if (!field.IsRootList || frame == _frame || frame.Current != name || frame.CurrentValue is null) return (null, frame, field);
+                value = frame.CurrentValue;
+            }
             value = Given(value);
             return (value.Kind == GesDocumentNodeKind.Nothing ? null : value, frame, field);
         }
@@ -239,20 +246,40 @@ internal sealed partial class GesSchemaDocumentCheck
         var schema = field.Alternatives[0].Element![0].Reference!;
         var key = Array.Find(schema.Fields, candidate => candidate.Marker == GesSchemaFieldMarker.Key)!.Name;
         // A keyed List that declares only names has no `:Type` field.
-        var typed = Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }])?.Name ?? "";
+        var typedField = Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }]);
+        var typed = typedField?.Name ?? "";
         foreach (var item in Resolved(list).Children)
         {
-            if (GesSchemaDocument.Entries(Given(item)) is not { } fields) continue;
+            if (GesSchemaDocument.Entries(EntryRecord(item, schema)) is not { } fields) continue;
             var keyIndex = Array.IndexOf(fields.Labels, key);
             var typeIndex = typed.Length > 0 ? Array.IndexOf(fields.Labels, typed) : -1;
             if (keyIndex < 0) continue;
             var name = Given(fields.Children[keyIndex]);
             var type = typeIndex < 0 ? null : Given(fields.Children[typeIndex]);
-            entries.Add((name.Name, type is { Kind: GesDocumentNodeKind.TypeValue } ? type.Name : "", name.Start));
+            entries.Add((name.Name, type is null ? "" : TypeText(type, typedField!.Alternatives[0]), name.Start));
         }
 
         return entries;
     }
+
+    // An entry as checked; one that a block or a lone word spells and that is not checked yet, because a value inside the List
+    // looks it up, is read as the record it spells.
+    private GesDocumentNode EntryRecord(GesDocumentNode item, GesResolvedDeclaration schema)
+    {
+        var given = Given(item);
+        var spells = given.Kind == GesDocumentNodeKind.Block || given.Kind == GesDocumentNodeKind.Name && given.NameForm == GesDocumentNameForm.Word;
+        if (!spells || schema.HeadWords is null) return given;
+        if (_spelled.TryGetValue((given, schema), out var record)) return record;
+        return GesSchemaBlocks.Record(given, schema).Record ?? given;
+    }
+
+    // The type value of an entry's `:Type` field; one written bare in an entry not checked yet counts when the field takes it.
+    private string TypeText(GesDocumentNode type, GesResolvedType field) => type.Kind switch
+    {
+        GesDocumentNodeKind.TypeValue => type.Name,
+        GesDocumentNodeKind.Name when type.NameForm == GesDocumentNameForm.Type && TypeValueFailure(field, _scope, type.Name, out _) is null => type.Name,
+        _ => ""
+    };
 
     // Each entry of a root list declares a name of its own.
     private void Names(GesResolvedField field, GesDocumentNode list)

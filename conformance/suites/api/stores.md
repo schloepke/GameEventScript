@@ -3227,3 +3227,46 @@ schema:
   store:
     printFailure: "invalidArgument"
 ```
+
+---
+
+## Test: a name in a keyed List from inside an element of that List in a store
+
+A store entry checks a `name in vars` value inside an element of `vars` against the names of `vars`, a later entry's
+and its own included; a name no entry declares fails its store entry with `document.unknownName` at the name.
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-name-in-own-list
+schemaApi:
+  sources: ["type :VarName as :Tag max 32 name in vars\nhandle @Form of :Form with id :Text max 16\nschema :Form as {\n  vars: :List(:Var) max 8\n  uses: :List(:VarName) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  follows: :VarName optional\n}\n"]
+  store:
+    files:
+      - root: "content"
+        path: "forms.gesd"
+        text: ":Store(@Form)\nf: [vars: [[name: #a, follows: b], [name: #b, follows: b]], uses: [a]]\ng: [vars: [[name: #a, follows: z]], uses: [a]]\n"
+    stores:
+      - type: "Form"
+        roots:
+          - name: "content"
+            path: "forms.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.unknownName"
+        location:
+          root: "content"
+          path: "forms.gesd"
+          line: 3
+          column: 32
+        fieldPath: "vars[].follows"
+```

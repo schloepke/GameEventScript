@@ -33599,6 +33599,142 @@ schema:
 
 ---
 
+## Test: a name in a keyed List from inside an element of that List
+
+A `name in vars` value inside an element of `vars`, also in a record nested in it, checks against the names of `vars` as a sibling's does: a name of an earlier or a later entry, or of its own entry. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list
+schemaApi:
+  sources:
+    - "type :VarName as :Tag max 32 name in vars\nschema :Form as {\n  vars: :List(:Var) max 8\n  uses: :List(:VarName) max 8 optional\n}\nschema :Var as {\n  name: :Tag max 32 key\n  follows: :VarName optional\n  subs: :List(:Sub) max 4 optional\n}\nschema :Sub as { ref: :VarName }\n"
+  document: ":Schema(:Form)\nvars: [[name: #a, follows: b, subs: [[ref: a]]], [name: #b, follows: b], [name: #c, subs: [[ref: c], [ref: b]]]]\nuses: [a, c]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a name in a keyed List of blocks from inside a block of that List
+
+Entries written as blocks declare their names before they are checked, so a block may name a later block, as a variable names its conflict flag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list-blocks
+schemaApi:
+  sources:
+    - "tags :VarKind as (#var)\ntype :VarName as :Tag max 32 name in vars\nschema :Form as {\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key block value\n  kind: :VarKind block word\n  conflict: :VarName optional\n}\n"
+  document: ":Schema(:Form)\nvars: [\n  var #draft, conflict: changed\n  var #changed\n  var #self, conflict: self\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an unknown name from inside an element of its keyed List
+
+A name no entry of the List declares stays `document.unknownName` at the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list-unknown
+schemaApi:
+  sources:
+    - "type :VarName as :Tag max 32 name in vars\nschema :Form as {\n  vars: :List(:Var) max 8\n  uses: :List(:VarName) max 8 optional\n}\nschema :Var as {\n  name: :Tag max 32 key\n  follows: :VarName optional\n  subs: :List(:Sub) max 4 optional\n}\nschema :Sub as { ref: :VarName }\n"
+  document: ":Schema(:Form)\nvars: [[name: #a], [name: #b, subs: [[ref: a], [ref: x]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 54
+```
+
+---
+
+## Test: a type at a name of a later entry of the own List
+
+`type at link` takes the type of the entry `link` names, also of a later entry whose type is written bare, and a path that starts at a root continues in a later entry's type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list-type-at
+schemaApi:
+  sources:
+    - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  link: :Text max 16 name in vars optional\n  initial: type at link optional\n  from: :Text max 32 path in source with roots vars optional\n}\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #a, type: :Number, link: b, initial: 3, from: c.x], [name: #b, type: :Number], [name: #c, type: :P]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a type at a name of a later entry that does not fit
+
+The value checks against the later entry's type as against an earlier one's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list-type-at-mismatch
+schemaApi:
+  sources:
+    - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  link: :Text max 16 name in vars optional\n  initial: type at link optional\n  from: :Text max 32 path in source with roots vars optional\n}\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #a, type: :Number, link: b, initial: 3], [name: #b, type: :Text]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 3
+      column: 52
+```
+
+---
+
 ## Test: a value of type that repeats a fixed alternative
 
 A union of a `path in` Text and `value of type` cannot tell a Text value from a path where the document's `type` is `:Text`: `document.ambiguousUnion` at the value, whatever it writes. *Since: Unreleased.*

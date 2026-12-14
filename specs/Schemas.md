@@ -1403,7 +1403,10 @@ schema :UI_Argument as {
 - An anchor is looked up in the field's own record, then in the records that enclose it, outward along the way from
   the root; the nearest field of that name wins. A List or Map element belongs to the record of its field. Fields of
   siblings, other entries and other documents are never searched, so a node deep in a recursive List finds its view's
-  `source`. `value of` looks only in the own record.
+  `source`. `value of` looks only in the own record. A keyed List is also the anchor, and a root list the root, of the
+  values inside its own entries, at any depth: they check against all of its entries, earlier and later ones and their
+  own, as a value outside the List does, so `[name: #a, follows: a]` names its own entry and a variable may name a later
+  one as its conflict flag. *Since: Unreleased — anchors inside their own List.*
 - A path is `LowerName` segments joined by `.`, read in the type its anchor holds: a schema's or projection's fields, a
   handle's state or the projection `@Name(:P)` names, or a handler's named parameters with the types its message set
   declares. An anchor that is a union reads in whichever alternative the document holds; a type without fields, such as

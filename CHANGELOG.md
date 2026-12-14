@@ -857,6 +857,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- A `name in vars` value inside an element of the keyed List `vars`, at any depth, now checks against the names of
+  `vars` in documents, schema-checked documents and stores, as a sibling's value does; it was `document.missingAnchor`
+  ('the document gives 'vars' no value'). It may name an earlier entry, a later one, also one written as a block, and
+  its own entry (`[name: #a, follows: a]`); a name no entry declares stays `document.unknownName`. `type at` such a
+  value takes the named entry's type, and a path `with roots vars` inside `vars` starts at its entries the same way.
 - A document path `relative to g` now reads in the type the sibling `g` selects also when `g` is one name a root
   declares (`with roots state, parameters`): a root whose type value is a List of one schema, written as a List type or a
   named one such as `type :WorkflowSteps as :List(:WorkflowStep) max 32`, selects its element, as a path to a field of

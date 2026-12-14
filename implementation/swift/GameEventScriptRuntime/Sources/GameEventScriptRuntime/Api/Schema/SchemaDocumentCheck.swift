@@ -236,6 +236,7 @@ struct GesSchemaDocumentCheck {
             let written = values[index]
             let start = valueOffsets[index]
             frame.current = field.name
+            frame.currentValue = written
             frame.currentStart = start
             try under(field.name) {
                 let value = Self.resolved(written, start)

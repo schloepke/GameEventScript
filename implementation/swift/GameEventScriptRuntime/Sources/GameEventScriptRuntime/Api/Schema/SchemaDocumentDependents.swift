@@ -21,8 +21,9 @@ extension GesSchemaDocumentCheck {
         let outer: Frame?
         var values: [String: (node: GesDocumentNode, start: Int)] = [:]
         var selected: [String: Selection] = [:]
-        // The field being checked, and where its value starts.
+        // The field being checked, its value and where that value starts.
         var current = ""
+        var currentValue: GesDocumentNode?
         var currentStart = -1
 
         init(_ schema: GesResolvedDeclaration, _ outer: Frame?) {
@@ -131,13 +132,19 @@ extension GesSchemaDocumentCheck {
     }
 
     // The value of the nearest field of that name from the current record outward, with where it starts, its record and
-    // field; the value is nil when the document leaves the field out or holds nothing there.
+    // field; the value is nil when the document leaves the field out or holds nothing there. A root list is also the anchor
+    // of the values inside its own entries while they are checked, so an entry may name any entry of its List, itself
+    // included.
     private func nearest(_ name: String) -> (value: (node: GesDocumentNode, start: Int)?, frame: Frame?, field: GesResolvedField?) {
         var frame = attempts.frame
         while let current = frame {
             frame = current.outer
             guard let field = current.schema.fields.first(where: { $0.name == name }) else { continue }
-            guard let written = current.values[name] else { return (nil, current, field) }
+            var found = current.values[name]
+            if found == nil, current !== attempts.frame, current.current == name, current.schema.rootLists.contains(name), let checking = current.currentValue {
+                found = (checking, current.currentStart)
+            }
+            guard let written = found else { return (nil, current, field) }
             let value = given(written.node, written.start)
             return (value == .nothing ? nil : (value, written.start), current, field)
         }
@@ -238,18 +245,48 @@ extension GesSchemaDocumentCheck {
         let schema = field.alternatives[0].element![0].reference!
         let key = schema.fields.first { $0.marker == .key }!.name
         // A keyed List that declares only names has no `:Type` field.
-        let typed = schema.fields.first { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }?.name ?? ""
+        let typedField = schema.fields.first { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }
+        let typed = typedField?.name ?? ""
         guard case .list(let items, let offsets) = Self.resolved(list.node, list.start) else { return entries }
         for (index, item) in items.enumerated() {
-            guard let fields = GesSchemaDocument.entries(given(item, offsets[index])), case .map(let keys, let values, _, let valueOffsets, _) = fields,
+            guard let fields = GesSchemaDocument.entries(entryRecord(item, offsets[index], schema)), case .map(let keys, let values, _, let valueOffsets, _) = fields,
                 let keyIndex = keys.firstIndex(of: key)
             else { continue }
             let name = given(values[keyIndex], valueOffsets[keyIndex])
             var type = ""
-            if !typed.isEmpty, let typeIndex = keys.firstIndex(of: typed), case .typeValue(let text) = given(values[typeIndex], valueOffsets[typeIndex]) { type = text }
+            if let typedField, let typeIndex = keys.firstIndex(of: typed) { type = typeText(given(values[typeIndex], valueOffsets[typeIndex]), typedField.alternatives[0]) }
             entries.append(RootEntry(name: Self.text(name), type: type, start: valueOffsets[keyIndex]))
         }
         return entries
+    }
+
+    // The type value of an entry's `:Type` field; one written bare in an entry not checked yet counts when the field takes it.
+    private func typeText(_ type: GesDocumentNode, _ field: GesResolvedType) -> String {
+        switch type {
+        case .typeValue(let text): text
+        case .name(let form, let name, _, _, _) where form == .type && Self.typeValueFailure(field, names, name) == nil: name
+        default: ""
+        }
+    }
+
+    // An entry as checked; one that a block or a lone word spells and that is not checked yet, because a value inside the List
+    // looks it up, is read as the record it spells.
+    private func entryRecord(_ item: GesDocumentNode, _ start: Int, _ schema: GesResolvedDeclaration) -> GesDocumentNode {
+        let given = given(item, start)
+        guard schema.headWords != nil else { return given }
+        let head: String
+        let block: GesDocumentNode.Block?
+        let offset: Int
+        switch given {
+        case .block(let spelled):
+            (head, block, offset) = (spelled.head, spelled, spelled.offset)
+        case .name(let form, let name, _, _, let at) where form == .word:
+            (head, block, offset) = (name, nil, at)
+        default:
+            return given
+        }
+        if let known = attempts.spelled[SpelledKey(offset: offset, schema: ObjectIdentifier(schema))] { return known }
+        return (try? GesSchemaBlocks.record(head, block, offset: offset, schema)) ?? given
     }
 
     // Each entry of a root list declares a name of its own.

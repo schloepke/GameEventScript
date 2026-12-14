@@ -565,9 +565,13 @@ enum GesSwiftModelEmitter {
     }
 
     /// A literal default as a native value; a record calls the memberwise initializer of its model with the fields the literal
-    /// names.
-    static func native(_ layout: GesModelLayout, _ value: GesModelPlanValue, _ fallback: GesLayoutDefault) -> String {
-        if GesModelPlanner.fill(value, fallback) { return "(0..<\(value.model.max!)).map { _ -> \(type(value.element!)) in \(native(layout, value.element!, fallback)) }" }
+    /// names. Outside its record, `owner` names a closed Tag that fills a List through the record.
+    static func native(_ layout: GesModelLayout, _ value: GesModelPlanValue, _ fallback: GesLayoutDefault, _ owner: String? = nil) -> String {
+        if GesModelPlanner.fill(value, fallback) {
+            let element = value.element!
+            let annotation = if let owner, element.kind == .tag, element.closedTag { nestedReference(element, owner) } else { type(element) }
+            return "(0..<\(value.model.max!)).map { _ -> \(annotation) in \(native(layout, element, fallback)) }"
+        }
         return switch fallback.kind {
         case .boolean: fallback.boolean ? "true" : "false"
         case .tag where value.closedTag: "." + name(fallback.value)
@@ -588,10 +592,10 @@ enum GesSwiftModelEmitter {
         guard let fallback = field.field.defaultValue else { return missing }
         switch fallback.kind {
         case .field: return "\(key) ?? \(sibling(GesModelPlanner.sibling(fields, field)!))"
-        case .tag: return "\(key) ?? \(support).tag(\(literal(fallback.value)))"
+        case .tag where !GesModelPlanner.fill(field.value, fallback): return "\(key) ?? \(support).tag(\(literal(fallback.value)))"
         case .record: return "\(key) ?? \(defaults).\(member(field.base))"
         case .empty: return "\(key) ?? \(field.value.kind == .map ? "GesDataMap.empty.toValue()" : ".list([])")"
-        default: return "\(key) ?? \(encode(field.value, owner, native(layout, field.value, fallback), "", support, nullable: false, plain: true))"
+        default: return "\(key) ?? \(encode(field.value, owner, native(layout, field.value, fallback, owner), "", support, nullable: false, plain: true))"
         }
     }
 

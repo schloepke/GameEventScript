@@ -713,7 +713,7 @@ final class GesTypeScriptModelEmitter {
         guard let fallback = field.field.defaultValue else { return missing }
         switch fallback.kind {
         case .field: return "\(key) ?? value\(Self.n(GesModelPlanner.sibling(fields, field)!))"
-        case .tag: return "\(key) ?? \(Self.support).tagValue(\(Self.quote(fallback.value)))"
+        case .tag where !GesModelPlanner.fill(field.value, fallback): return "\(key) ?? \(Self.support).tagValue(\(Self.quote(fallback.value)))"
         case .record: return "\(key) ?? \(type.name).__default\(field.base)"
         case .empty: return "\(key) ?? \(field.value.kind == .map ? "GesValue.map([])" : "GesValue.list([])")"
         default: return "\(key) ?? \(encode(field.value, type.name, native(field.value, fallback, type.name), "false", 0, false))"

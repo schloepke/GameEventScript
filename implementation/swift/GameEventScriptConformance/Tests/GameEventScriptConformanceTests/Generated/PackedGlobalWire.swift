@@ -2752,7 +2752,7 @@ private enum __GesSchemas765dfb534e25be3b {
     static func bind(_ root: String, _ bindingHash: UInt64) -> Result<GesBoundSchema, any Error> {
         Result {
             let parameters = GesSchemaParameters()
-            let bound = try set.get().schema(root).bind(parameters: parameters)
+            let bound = try set.get().schema(root).bindReached(parameters: parameters)
             if bound.bindingHash != bindingHash { throw Mismatch() }
             return bound
         }

@@ -5089,7 +5089,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                     "}",
                     "",
                 })));
-            var bound = set.Schema(root).Bind(new GesSchemaParameters().With("worldWidth", "2e3m"));
+            var bound = set.Schema(root).BindReached(new GesSchemaParameters().With("worldWidth", "2e3m"));
             if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException("The embedded schema sources no longer bind like the generated code.");
             return bound;
         }

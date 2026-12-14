@@ -31103,6 +31103,28 @@ schema: {"encoded": {"bytes": "4d00"}}
 
 ---
 
+## Test: a left-out fixed List of tags, Booleans or numbers is filled with its default
+
+Each element of a left-out fixed List takes the default: a closed Tag, a member of a tag set, an open Tag, a Boolean, an
+integer and a quantized number, so the decoded value holds `n` of each.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fixed-list-fill-kinds
+schemaApi: {"sources": ["tags :Rank as (#guest, #member)\nschema :Gear as {\n  weapons: :List(:Tag(#none, #sword)) exactly 2 default #none\n  ranks: :List(:Rank) exactly 2 default #guest\n  marks: :List(:Tag max 4) exactly 2 default #mark\n  flags: :List(:Boolean) exactly 3 default true\n  levels: :List(:Number integer between 0 and 10) exactly 2 default 3\n  scales: :List(:Number between 0 and 1 step 0.25) exactly 2 default 0.5\n}\n"], "root": "Gear", "encode": {"type": ":Gear", "entries": []}, "decode": "c0b630b935b685c9ad7d4602"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "c0b630b935b685c9ad7d4602"}, "decoded": {"value": {"type": ":Gear", "entries": [{"key": "weapons", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "none"}, {"type": ":Tag", "value": "none"}]}}, {"key": "ranks", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "guest"}, {"type": ":Tag", "value": "guest"}]}}, {"key": "marks", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "mark"}, {"type": ":Tag", "value": "mark"}]}}, {"key": "flags", "value": {"type": ":List", "items": [{"type": ":Boolean", "value": true}, {"type": ":Boolean", "value": true}, {"type": ":Boolean", "value": true}]}}, {"key": "levels", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "3"}, {"type": ":Number.int64", "value": "3"}]}}, {"key": "scales", "value": {"type": ":List", "items": [{"type": ":Number.binary64", "value": "0.5"}, {"type": ":Number.binary64", "value": "0.5"}]}}]}, "byteCount": 12}}
+```
+
+---
+
 ## Test: a fixed List that is too long
 
 ### Case description

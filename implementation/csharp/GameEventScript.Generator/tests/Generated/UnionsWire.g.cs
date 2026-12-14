@@ -4224,7 +4224,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                     "message Patrol(legs: :List(:Speed) max 4, reach: :Reach, course: :Course)",
                     "",
                 })));
-            var bound = set.Schema(root).Bind(new GesSchemaParameters());
+            var bound = set.Schema(root).BindReached(new GesSchemaParameters());
             if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException("The embedded schema sources no longer bind like the generated code.");
             return bound;
         }

@@ -466,12 +466,14 @@ public final class GesSchema: @unchecked Sendable {
         try GesSchemaBinder.bind(declaration, parameters)
     }
 
-    /// Binds the declaration as a type that a root reaches, as the generation layout binds each reached type on its own: the
-    /// anchors its dependent fields look up in enclosing records were checked with the root, so they are not checked again.
+    /// Binds the declaration as a type that a root reaches, as the generation layout and generated code bind each type on its
+    /// own. It binds as `bind(parameters:)` does, except that the anchors and root lists its dependent fields look up in the
+    /// records that enclose it are not checked: a root that reaches it checks them. The bytes, hashes and values are those of
+    /// `bind(parameters:)`, since a dependent field encodes as its base type.
     /// - Parameter parameters: The values of the parameters it reaches, if it has any.
     /// - Returns: The immutable bound schema.
-    /// - Throws: `GesSchemaError` as `bind(parameters:)`, except for an anchor that only an enclosing record holds.
-    @_spi(Generator) public func bindReached(parameters: GesSchemaParameters) throws -> GesBoundSchema {
+    /// - Throws: `GesSchemaError` as `bind(parameters:)`, except for an anchor or root list that only an enclosing record holds.
+    public func bindReached(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundSchema {
         try GesSchemaBinder.bind(declaration, parameters, asRoot: false)
     }
 

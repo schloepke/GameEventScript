@@ -1,0 +1,18 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the checked-in code of reached types: the item's dependent field names an entry of the keyed List of the
+// document around it, so the item cannot be a root, and its generated value code binds it as a type that a root reaches.
+wire(reached) schema :Doc as {
+  vars: :List(:Var) max 4
+  item: :Item
+}
+
+schema :Var as {
+  name: :Text max 8 key
+  weight: :Number integer between 0 and 9
+}
+
+schema :Item as {
+  ref: :Text max 8 name in vars
+  count: :Number integer between 0 and 99
+}

@@ -61,7 +61,7 @@ extension GesSwiftEmitter {
         for parameter in layout.parameters {
             code.line("try parameters.with(\(GesSchemaPlanner.literal(parameter.name, swift: true)), literal: \(GesSchemaPlanner.literal(parameter.literal, swift: true)))")
         }
-        code.line("let bound = try set.get().schema(root).bind(parameters: parameters)")
+        code.line("let bound = try set.get().schema(root).bindReached(parameters: parameters)")
         code.line("if bound.bindingHash != bindingHash { throw Mismatch() }")
         code.line("return bound")
         code.close()

@@ -1059,6 +1059,7 @@ symbol {"access":"public","declaration":"func advance(by microseconds: Int64) th
 symbol {"access":"public","declaration":"func arrived()","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleWaiter.arrived()"}
 symbol {"access":"public","declaration":"func bind(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundNetwork","kind":"swift.method","path":"GameEventScriptRuntime.GesNetwork.bind(parameters:)"}
 symbol {"access":"public","declaration":"func bind(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundSchema","kind":"swift.method","path":"GameEventScriptRuntime.GesSchema.bind(parameters:)"}
+symbol {"access":"public","declaration":"func bindReached(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundSchema","kind":"swift.method","path":"GameEventScriptRuntime.GesSchema.bindReached(parameters:)"}
 symbol {"access":"public","declaration":"func build() throws -> GameEventScriptHost","kind":"swift.method","path":"GameEventScriptRuntime.GesHostBuilder.build()"}
 symbol {"access":"public","declaration":"func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer)","kind":"swift.method","path":"GameEventScriptRuntime.GesChangeAnswerSink.changeAnswered(_:answer:)"}
 symbol {"access":"public","declaration":"func checkDocument(_ text: String, parameters: GesSchemaParameters? = nil) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesSchema.checkDocument(_:parameters:)"}

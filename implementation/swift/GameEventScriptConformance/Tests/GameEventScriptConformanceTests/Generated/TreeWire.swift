@@ -2881,7 +2881,7 @@ private enum __GesSchemas1ffb3e2412563d4e {
     static func bind(_ root: String, _ bindingHash: UInt64) -> Result<GesBoundSchema, any Error> {
         Result {
             let parameters = GesSchemaParameters()
-            let bound = try set.get().schema(root).bind(parameters: parameters)
+            let bound = try set.get().schema(root).bindReached(parameters: parameters)
             if bound.bindingHash != bindingHash { throw Mismatch() }
             return bound
         }

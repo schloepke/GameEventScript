@@ -784,10 +784,10 @@ enum GesCSharpModelEmitter {
         guard let fallback = field.field.defaultValue else { return missing }
         switch fallback.kind {
         case .field: return "\(key) ?? \(sibling(GesModelPlanner.sibling(fields, field)!))"
-        case .tag: return "\(key) ?? GesValue.GesTag(\(literal(fallback.value)))"
+        case .tag where !GesModelPlanner.fill(field.value, fallback): return "\(key) ?? GesValue.GesTag(\(literal(fallback.value)))"
         case .record: return "\(key) ?? \(defaults).\(field.base)"
         case .empty: return "\(key) ?? \(isData(field.value) ? plain(field.value) + ".Empty.ToValue()" : "GesValue.GesList(global::System.Array.Empty<GesValue>())")"
-        default: return "\(key) ?? \(encode(field.value, owner, native(layout, field.value, fallback, qualifier), qualifier, support, nullable: false, plain: true))"
+        default: return "\(key) ?? \(encode(field.value, owner, native(layout, field.value, fallback, qualifier, owner), qualifier, support, nullable: false, plain: true))"
         }
     }
 

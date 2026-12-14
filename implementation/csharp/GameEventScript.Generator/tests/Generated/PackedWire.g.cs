@@ -3158,7 +3158,7 @@ namespace GameEventScript.Tests.Generator.Packed.Wire
                     "}",
                     "",
                 })));
-            var bound = set.Schema(root).Bind(new GesSchemaParameters());
+            var bound = set.Schema(root).BindReached(new GesSchemaParameters());
             if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException("The embedded schema sources no longer bind like the generated code.");
             return bound;
         }

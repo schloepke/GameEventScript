@@ -783,10 +783,10 @@ internal static partial class GesCSharpModelEmitter
         {
             null => missing,
             { Kind: GesSchemaDefaultKind.Field } => $"{key} ?? {sibling(GesModelPlanner.Sibling(fields, field)!.Value)}",
-            { Kind: GesSchemaDefaultKind.Tag } fallback => $"{key} ?? GesValue.GesTag({GesSchemaPlanner.Literal(fallback.Value, false)})",
+            { Kind: GesSchemaDefaultKind.Tag } fallback when !GesModelPlanner.Fill(field.Value, fallback) => $"{key} ?? GesValue.GesTag({GesSchemaPlanner.Literal(fallback.Value, false)})",
             { Kind: GesSchemaDefaultKind.Record } => $"{key} ?? {defaults}.{field.Base}",
             { Kind: GesSchemaDefaultKind.Empty } => $"{key} ?? {(IsData(field.Value) ? Plain(field.Value) + ".Empty.ToValue()" : "GesValue.GesList(global::System.Array.Empty<GesValue>())")}",
-            { } fallback => $"{key} ?? {Encode(field.Value, owner, Native(layout, field.Value, fallback, qualifier), qualifier, support, nullable: false, plain: true)}"
+            { } fallback => $"{key} ?? {Encode(field.Value, owner, Native(layout, field.Value, fallback, qualifier, owner), qualifier, support, nullable: false, plain: true)}"
         };
     }
 

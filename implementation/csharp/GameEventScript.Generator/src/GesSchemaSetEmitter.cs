@@ -122,7 +122,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         foreach (var parameter in parameters) values += $".With({GesSchemaPlanner.Literal(parameter.Name, false)}, {GesSchemaPlanner.Literal(parameter.Literal, false)})";
         code.Line($"public static GesSchemaParameters Parameters => {values};");
         code.Blank();
-        code.Line("/// <summary>Binds a schema with the parameter values and checks that it binds like the generated code.</summary>");
+        code.Line("/// <summary>Binds a schema with the parameter values as the generated code does, as a type that a root reaches (<see cref=\"GesSchema.BindReached\"/>), and checks that it binds like the generated code.</summary>");
         code.Line("/// <param name=\"root\">The schema, message or message set.</param>");
         code.Line("/// <param name=\"bindingHash\">The binding hash of the generated code.</param>");
         code.Line("/// <returns>The bound schema.</returns>");
@@ -130,7 +130,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         code.Line("/// <exception cref=\"global::System.InvalidOperationException\">The binding hash differs from <paramref name=\"bindingHash\"/>.</exception>");
         code.Line("public static GesBoundSchema Bind(string root, ulong bindingHash)");
         code.Open("{");
-        code.Line("var bound = Set.Schema(root).Bind(Parameters);");
+        code.Line("var bound = Set.Schema(root).BindReached(Parameters);");
         code.Line("if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException($\"The embedded schema sources no longer bind '{root}' like the generated code.\");");
         code.Line("return bound;");
         code.Close();
@@ -199,7 +199,8 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         if (parameters.Count > 0) code.Line("return parameters");
         code.Close();
         code.Blank();
-        code.Line("/// Binds a schema with the parameter values and checks that it binds like the generated code.");
+        code.Line("/// Binds a schema with the parameter values as the generated code does, as a type that a root reaches (`bindReached(parameters:)`),");
+        code.Line("/// and checks that it binds like the generated code.");
         code.Line("/// - Parameters:");
         code.Line("///   - root: The schema, message or message set.");
         code.Line("///   - bindingHash: The binding hash of the generated code.");
@@ -207,7 +208,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         code.Line("/// - Throws: `GesSchemaError` when the sources no longer parse or the root is not declared or no longer binds, and");
         code.Line("///   `Mismatch` when the binding hash differs.");
         code.Open($"{access}static func bind(_ root: String, bindingHash: UInt64) throws -> GesBoundSchema {{");
-        code.Line("let bound = try set.schema(root).bind(parameters: parameters())");
+        code.Line("let bound = try set.schema(root).bindReached(parameters: parameters())");
         code.Line("if bound.bindingHash != bindingHash { throw Mismatch(name: root) }");
         code.Line("return bound");
         code.Close();

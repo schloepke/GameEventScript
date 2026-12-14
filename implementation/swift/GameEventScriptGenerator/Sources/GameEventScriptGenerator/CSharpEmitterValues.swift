@@ -68,7 +68,7 @@ extension GesCSharpEmitter {
         for parameter in layout.parameters {
             parameters += ".With(\(GesSchemaPlanner.literal(parameter.name, swift: false)), \(GesSchemaPlanner.literal(parameter.literal, swift: false)))"
         }
-        code.line("var bound = set.Schema(root).Bind(\(parameters));")
+        code.line("var bound = set.Schema(root).BindReached(\(parameters));")
         code.line("if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException(\"The embedded schema sources no longer bind like the generated code.\");")
         code.line("return bound;")
         code.close()

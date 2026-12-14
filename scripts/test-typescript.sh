@@ -12,8 +12,8 @@
 # (scripts/prepare-schema-fixtures.py). A runner exit of 3 passes only when every case that did not pass is a skip for a
 # capability the client deliberately lacks (literal-parsing, external-values, network-datagram, network-encryption,
 # network-client-stores, network-server-end, and schema-api for the schemaApi cases outside the codec of schema-values).
-# A static store test reads the checked-in store export with generated models, and a model test pins optional and
-# required Lists. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
+# A static store test reads the checked-in store export with generated models, and model tests pin optional and
+# required Lists and fixed Lists filled with their defaults. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
 # together, of runtime and the static store and of runtime with the encoder entry point, and fails when the runtime
 # exceeds 30,720 bytes (30 KiB) or runtime and network client exceed 55,296 bytes (54 KiB).
 set -eu
@@ -58,6 +58,11 @@ node "$output/model-tests/static-store-model.test.mjs" "$root/conformance/fixtur
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/optional-list-model.test.mjs"
 node "$output/model-tests/optional-list-model.test.mjs"
+# A fixed List that a value leaves out is filled with its default, a tag default too.
+"$workspace/node_modules/.bin/esbuild" packages/network/tests/model/fills-model.test.ts --bundle --platform=node --format=esm \
+    --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
+    --outfile="$output/model-tests/fills-model.test.mjs"
+node "$output/model-tests/fills-model.test.mjs"
 
 cd "$root"
 # Record the C# server of every networkApi case the client runs; expectations stay in the corpus.

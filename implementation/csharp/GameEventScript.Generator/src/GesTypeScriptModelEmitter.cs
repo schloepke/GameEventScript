@@ -700,7 +700,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         {
             null => missing,
             { Kind: GesSchemaDefaultKind.Field } => $"{key} ?? value{N(GesModelPlanner.Sibling(fields, field)!.Value)}",
-            { Kind: GesSchemaDefaultKind.Tag } fallback => $"{key} ?? {Support}.tagValue({Quote(fallback.Value)})",
+            { Kind: GesSchemaDefaultKind.Tag } fallback when !GesModelPlanner.Fill(field.Value, fallback) => $"{key} ?? {Support}.tagValue({Quote(fallback.Value)})",
             { Kind: GesSchemaDefaultKind.Record } => $"{key} ?? {type.Name}.__default{field.Base}",
             { Kind: GesSchemaDefaultKind.Empty } => $"{key} ?? {(field.Value.Kind == GesModelKind.Map ? "GesValue.map([])" : "GesValue.list([])")}",
             { } fallback => $"{key} ?? {Encode(field.Value, type.Name, Native(field.Value, fallback, type.Name), "false", nullable: false)}"

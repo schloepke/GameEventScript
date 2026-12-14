@@ -863,6 +863,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   root, which the root that reaches it has made. `--all-roots` now leaves out the declarations that cannot be a root:
   abstract schemas, which failed with `schema.invalidAbstract`, and schemas whose anchors only an enclosing record holds,
   which failed with `schema.unknownName`; the declarations that hold their anchors reach them.
+- Generated value code (`--values`: C# `ToGesValue`/`ReadGesValue`, Swift `toGesValue()`/`read(gesValue:)`, and the
+  `Bind` of a generated schema set) of such a reached schema no longer fails at run time with `schema.unknownName`: every
+  type binds on its own as a type that a root reaches, through the new `GesSchema.BindReached(parameters)` (Swift
+  `bindReached(parameters:)`), which binds like `Bind` without checking the anchors only an enclosing record holds. Its
+  standalone bytes are those it has inside the record, since a dependent field encodes as its base type. Every generated
+  `--values` helper changes by this one call.
+- Generated C#, Swift and TypeScript models that read a GES value leaving out a fixed List with a tag default, such as
+  `weapons: :List(:Tag(#none, #sword)) exactly 2 default #none` or `ranks: :List(:Rank) exactly 2 default #guest`, now
+  fill it with `n` tags as the value path does, instead of failing on a single Tag.
 - `GesSchemaDocument.Print` (Swift `GesSchemaDocument.text(_:schemas:format:)`) leaves out computed fields, at the root
   and in every nested record whose schema it knows, instead of rejecting a Record that holds one, such as a decoded value,
   a model's `ToGesValue` or an internal store's state; schema-directed printing of stores leaves them out the same way.

@@ -70,7 +70,7 @@ internal static partial class GesSwiftEmitter
         code.Open("Result {");
         code.Line("let parameters = GesSchemaParameters()");
         foreach (var parameter in layout.Parameters) code.Line($"try parameters.with({GesSchemaPlanner.Literal(parameter.Name, true)}, literal: {GesSchemaPlanner.Literal(parameter.Literal, true)})");
-        code.Line("let bound = try set.get().schema(root).bind(parameters: parameters)");
+        code.Line("let bound = try set.get().schema(root).bindReached(parameters: parameters)");
         code.Line("if bound.bindingHash != bindingHash { throw Mismatch() }");
         code.Line("return bound");
         code.Close();

@@ -4551,7 +4551,7 @@ private enum __GesSchemascc45c18dee0bddd6 {
         Result {
             let parameters = GesSchemaParameters()
             try parameters.with("worldWidth", literal: "2e3m")
-            let bound = try set.get().schema(root).bind(parameters: parameters)
+            let bound = try set.get().schema(root).bindReached(parameters: parameters)
             if bound.bindingHash != bindingHash { throw Mismatch() }
             return bound
         }

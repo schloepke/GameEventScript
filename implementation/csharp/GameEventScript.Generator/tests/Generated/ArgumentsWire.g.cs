@@ -1370,7 +1370,7 @@ namespace GameEventScript.Tests.Generator.Arguments.Wire
                     "wire(arguments) message Stop(at: :Number integer between 0 and 9)",
                     "",
                 })));
-            var bound = set.Schema(root).Bind(new GesSchemaParameters());
+            var bound = set.Schema(root).BindReached(new GesSchemaParameters());
             if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException("The embedded schema sources no longer bind like the generated code.");
             return bound;
         }

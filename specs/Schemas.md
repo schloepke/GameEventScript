@@ -824,7 +824,9 @@ schema :Loadout as {
 
 - **Default.** A fixed List's `default` is the element that fills it: a literal or record default of its single
   element type, checked as that type's own default would be, as in `default 1` above; a union element takes none. A
-  value or document that leaves the field out gets `n` copies of it, and a shorter List is filled at its end. `[]`
+  value or document that leaves the field out gets `n` copies of it, and a shorter List is filled at its end; a
+  generated [model](#model-types) fills it the same way, when it is created and when it reads a value that leaves the
+  field out, for a tag default too. `[]`
   on a fixed List of anything but Lists is `schema.invalidDefault`, as is any other default.
 - **Without a default** a value or document gives all `n` elements. A shorter List is `wire.tooShort` when it is
   encoded and `document.outOfRange` when a document is checked; a longer one is `wire.tooLong` and
@@ -1435,8 +1437,9 @@ schema :UI_Argument as {
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
   when the set is read, any other when it is bound or checks a document as a root. A type that a root reaches is checked
-  with that root, so the [generation layout](#generation-layout) does not check it again where it binds the type on its
-  own. *Since: Unreleased — reached types in the generation layout.* Siblings whose `relative to`
+  with that root, so the [generation layout](#generation-layout), [generated value code](#tools) and
+  `GesSchema.BindReached` (Swift `bindReached(parameters:)`) do not check it again where they bind the type on its own.
+  *Since: Unreleased — reached types in the generation layout and generated code.* Siblings whose `relative to`
   form a cycle are `schema.cycle`.
 - A dependent constraint makes no key and takes no default. A union holds one dependent value at most, which repeats the
   type name, and a `:Text` or `:Tag` with an anchor repeats its type name: to tell a text from a path, give each its own schema with one
@@ -2768,7 +2771,12 @@ With `--values`, a schema also converts to and from a GES value with `ToGesValue
 and `ReadMessage` (Swift `toMessage()` and `read(message:)`). The conversion goes through the record's
 bytes and the [value path](#value-path), so it gives exactly its values, codes and paths; for that the
 code embeds the schema sources under their file names and binds them once per type with the
-generation's parameters, and a binding hash that differs from the generated one fails the conversion. It
+generation's parameters, and a binding hash that differs from the generated one fails the conversion. Each type binds
+on its own as a type that a root reaches (`GesSchema.BindReached`, Swift `bindReached(parameters:)`), as the
+[generation layout](#generation-layout) binds it: a reached schema whose [dependent fields](#dependent-fields) look up
+an anchor in the record around it, such as a `name in` field of a keyed List of its root, converts its own records too,
+and its bytes are those it has inside that record, since a dependent field encodes as its base type. *Since: Unreleased
+— reached types.* It
 allocates and serves values from scripts, not the hot path. A message with an [argument default](#argument-defaults), and
 a message set with such a member, adds `ReadMessageLenient(message)` (Swift `read(lenientMessage:)`), which completes the
 message with the [lenient read](#lenient-read) and then reads it like `ReadMessage`.
@@ -3111,7 +3119,7 @@ names, parses them once on first use and holds:
 - `Set` (Swift `set`), the parsed `GesSchemaSet`, and `Parameters` (Swift `parameters()`), the generation's parameter
   values as a new instance per access (Swift per call);
 - `Bind(root, bindingHash)` and `BindNetwork(name, hash)` (Swift `bind(_:bindingHash:)` and `bindNetwork(_:hash:)`), which
-  bind with those parameters and fail when the binding or network hash differs from the given one (C#
+  bind with those parameters, a schema as a type that a root reaches as the value conversions do, and fail when the binding or network hash differs from the given one (C#
   `InvalidOperationException`, Swift the nested error `Mismatch` with the name);
 - `ReadDocument(text, roots)` (Swift `readDocument(_:roots:)`), document reading against the embedded sources as in
   [model documents](#model-documents).

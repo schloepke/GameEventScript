@@ -548,10 +548,11 @@ internal static partial class GesSwiftModelEmitter
 
     // A literal default as a native value.
     // A record calls the memberwise initializer of its model with the fields the literal names.
-    private static string Native(GesModelLayout layout, GesModelPlanValue value, GesLayoutDefault fallback) => fallback.Kind switch
+    // Outside its record, `owner` names a closed Tag that fills a List through the record.
+    private static string Native(GesModelLayout layout, GesModelPlanValue value, GesLayoutDefault fallback, string? owner = null) => fallback.Kind switch
     {
         _ when GesModelPlanner.Fill(value, fallback)
-            => $"(0..<{value.Model.Max!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}).map {{ _ -> {Type(value.Element!)} in {Native(layout, value.Element!, fallback)} }}",
+            => $"(0..<{value.Model.Max!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}).map {{ _ -> {(owner is not null && value.Element!.Kind == GesModelKind.Tag && value.Element.ClosedTag ? NestedReference(value.Element, owner) : Type(value.Element!))} in {Native(layout, value.Element!, fallback)} }}",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
         GesSchemaDefaultKind.Tag when value.ClosedTag => "." + Name(fallback.Value),
         GesSchemaDefaultKind.Tag or GesSchemaDefaultKind.Text => GesSchemaPlanner.Literal(fallback.Value, true),
@@ -571,10 +572,10 @@ internal static partial class GesSwiftModelEmitter
         {
             null => missing,
             { Kind: GesSchemaDefaultKind.Field } => $"{key} ?? {sibling(GesModelPlanner.Sibling(fields, field)!.Value)}",
-            { Kind: GesSchemaDefaultKind.Tag } fallback => $"{key} ?? {support}.tag({GesSchemaPlanner.Literal(fallback.Value, true)})",
+            { Kind: GesSchemaDefaultKind.Tag } fallback when !GesModelPlanner.Fill(field.Value, fallback) => $"{key} ?? {support}.tag({GesSchemaPlanner.Literal(fallback.Value, true)})",
             { Kind: GesSchemaDefaultKind.Record } => $"{key} ?? {defaults}.{Member(field.Base)}",
             { Kind: GesSchemaDefaultKind.Empty } => $"{key} ?? {(field.Value.Kind == GesModelKind.Map ? "GesDataMap.empty.toValue()" : ".list([])")}",
-            { } fallback => $"{key} ?? {Encode(field.Value, owner, Native(layout, field.Value, fallback), "", support, false, true)}"
+            { } fallback => $"{key} ?? {Encode(field.Value, owner, Native(layout, field.Value, fallback, owner), "", support, false, true)}"
         };
     }
 

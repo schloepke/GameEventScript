@@ -1381,6 +1381,7 @@ enum GameEventScript.Api.GesQuantityUnit
   enum-field UnitJoulePerSquareMeter = 46
   enum-field UnitHenry = 47
   enum-field UnitSievert = 48
+  enum-field UnitCharacter = 49
   enum-field UnitInvalid = 255
 static class GameEventScript.Api.GesQuantityUnits
   method static GameEventScript.Api.GesQuantityUnit? ParseQuantityTypeName(System.String typeName)

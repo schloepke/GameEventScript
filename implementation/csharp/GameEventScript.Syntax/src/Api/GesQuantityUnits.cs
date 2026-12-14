@@ -221,6 +221,7 @@ public static class GesQuantityUnits
         new("lm", UnitLumen),
         new("dp", UnitDisplayPoint),
         new("em", UnitEm),
+        new("ch", UnitCharacter),
         new("°", UnitDegree),
         new("Ω", UnitOhm),
         new("Ω", UnitOhm),
@@ -275,7 +276,7 @@ public static class GesQuantityUnits
     /// <param name="unit">The unit value.</param>
     /// <returns><see langword="true"/> for a defined unit other than <see cref="GesQuantityUnit.UnitNone"/>.</returns>
     public static bool IsNumericUnit(this GesQuantityUnit unit)
-        => (uint)unit - 1 <= (uint)UnitSievert - 1; // UnitIds 1 to 48
+        => (uint)unit - 1 <= (uint)UnitCharacter - 1; // UnitIds 1 to 49
 
     internal static GesQuantityUnit ToStoredUnit(this GesQuantityUnit? unit)
         => unit is { } value && value.IsNumericUnit() ? value : UnitNone;
@@ -347,6 +348,7 @@ public static class GesQuantityUnits
             UnitJoulePerSquareMeter => "joulePerSquareMeter",
             UnitHenry => "henry",
             UnitSievert => "sievert",
+            UnitCharacter => "character",
             _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown GameEventScript numeric unit.")
         };
 
@@ -406,6 +408,7 @@ public static class GesQuantityUnits
             UnitJoulePerSquareMeter => "J/m²",
             UnitHenry => "H",
             UnitSievert => "Sv",
+            UnitCharacter => "ch",
             _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown GameEventScript numeric unit.")
         };
 
@@ -465,6 +468,7 @@ public static class GesQuantityUnits
             "joulePerSquareMeter" => UnitJoulePerSquareMeter,
             "henry" => UnitHenry,
             "sievert" => UnitSievert,
+            "character" => UnitCharacter,
             _ => null
         };
 
@@ -538,6 +542,7 @@ public static class GesQuantityUnits
             "J/m²" or "J/m^2" => UnitJoulePerSquareMeter,
             "H" => UnitHenry,
             "Sv" => UnitSievert,
+            "ch" => UnitCharacter,
             _ => null
         };
 

@@ -286,6 +286,34 @@ schema:
 
 ---
 
+## Test: the character unit binds with its portable name
+
+> **Since: Unreleased**
+
+A `ch` field uses the portable unit name `character` in the canonical form, and a unit union tells it apart from the em.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-character-unit
+schemaApi:
+  sources:
+    - "schema :Label as {\n  width: :Quantity(ch) between 0ch and 200ch step 0.5ch\n  indent: :Quantity(em) | :Quantity(ch)\n}\n"
+  root: "Label"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Label\nfield width Quantity(character) between 0e0 2e2 step 5e-1\nfield indent Quantity(em) | Quantity(character)\n"
+  hash: "5ba07956dc856a0d"
+```
+
+---
+
 ## Test: names of platform types
 
 A schema and fields may take names that the platforms give their own types, such as `Math`,

@@ -3430,6 +3430,229 @@ error: { phase: compile, code: compile.unsupportedConstruct }
 ---
 
 
+## Test: the character unit `ch` reads, converts and formats as its own unit
+
+> **Since: Unreleased**
+
+`ch` is the character unit (UnitId 49): `40ch` is a literal of it, `parse` reads it also after an exponent, `:Quantity(ch)` is its type and `as :Text` writes `ch`; the spelling is case-sensitive and written directly after the number, and `ch` alone stays an ordinary name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: character-unit
+sources:
+  - name: character-unit.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  let ch be 3
+  emit Read(width: 40ch, half: 2.5ch, negative: -2ch, parsed: parse '3ch', exponent: parse '1e2ch', negativeExponent: parse '5e-1ch', spaced: '2 ch' as :Number, upper: parse '2CH', upperStrict: parse strict '2CH', name: ch)
+  emit Types(cast: 5 as :Quantity(ch), check: 2ch is :Quantity(ch), notEm: 2ch is :Quantity(em), notPoint: 2ch is :Quantity(dp), text: 40ch as :Text, fraction: 2.5ch as :Text)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Read
+        args:
+          - name: width
+            value: { type: ":Quantity.int64", value: "40", unit: ":character" }
+          - name: half
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":character" }
+          - name: negative
+            value: { type: ":Quantity.int64", value: "-2", unit: ":character" }
+          - name: parsed
+            value: { type: ":Quantity.int64", value: "3", unit: ":character" }
+          - name: exponent
+            value: { type: ":Quantity.int64", value: "100", unit: ":character" }
+          - name: negativeExponent
+            value: { type: ":Quantity.binary64", value: "0.5", unit: ":character" }
+          - name: spaced
+            value: { type: ":Nothing" }
+          - name: upper
+            value: { type: ":Text", value: "2CH" }
+          - name: upperStrict
+            value: { type: ":Nothing" }
+          - name: name
+            value: { type: ":Number.int64", value: "3" }
+      - name: Types
+        args:
+          - name: cast
+            value: { type: ":Quantity.int64", value: "5", unit: ":character" }
+          - name: check
+            value: { type: ":Boolean", value: true }
+          - name: notEm
+            value: { type: ":Boolean", value: false }
+          - name: notPoint
+            value: { type: ":Boolean", value: false }
+          - name: text
+            value: { type: ":Text", value: "40ch" }
+          - name: fraction
+            value: { type: ":Text", value: "2.5ch" }
+```
+
+---
+
+## Test: the character unit derives nothing
+
+> **Since: Unreleased**
+
+Like the em and the display point, the character converts into no other unit and has no derivations: products and quotients with another unit and sums of different units are `nothing`, while the same-unit rules, scaling by a unitless number and percentages apply.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: character-unit-non-derivations
+sources:
+  - name: character-unit-non-derivations.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Rejected(charEm: 2ch * 3em, charOverEm: 6ch / 2em, charPlusEm: 2ch + 1em, charPlusPoint: 2ch + 1dp, charMeter: 2ch * 3m, charOverSecond: 6ch / 2s, charSquared: 2ch * 3ch)
+  emit Kept(sum: 2ch + 1ch, difference: 5ch - 2ch, ratio: 4ch / 2ch, scaled: 2ch * 3, divided: 6ch / 4, percent: 200ch * 50%, offset: 200ch + 50%, larger: 3ch > 2ch)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Rejected
+        args:
+          - name: charEm
+            value: { type: ":Nothing" }
+          - name: charOverEm
+            value: { type: ":Nothing" }
+          - name: charPlusEm
+            value: { type: ":Nothing" }
+          - name: charPlusPoint
+            value: { type: ":Nothing" }
+          - name: charMeter
+            value: { type: ":Nothing" }
+          - name: charOverSecond
+            value: { type: ":Nothing" }
+          - name: charSquared
+            value: { type: ":Nothing" }
+      - name: Kept
+        args:
+          - name: sum
+            value: { type: ":Quantity.int64", value: "3", unit: ":character" }
+          - name: difference
+            value: { type: ":Quantity.int64", value: "3", unit: ":character" }
+          - name: ratio
+            value: { type: ":Number.int64", value: "2" }
+          - name: scaled
+            value: { type: ":Quantity.int64", value: "6", unit: ":character" }
+          - name: divided
+            value: { type: ":Quantity.binary64", value: "1.5", unit: ":character" }
+          - name: percent
+            value: { type: ":Quantity.int64", value: "100", unit: ":character" }
+          - name: offset
+            value: { type: ":Quantity.int64", value: "300", unit: ":character" }
+          - name: larger
+            value: { type: ":Boolean", value: true }
+```
+
+---
+
+## Test: `CH` after a number is no unit
+
+> **Since: Unreleased**
+
+Unit spellings are case-sensitive, so `5CH` is the number `5` followed by the message name `CH`, a syntax error in an argument list.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: character-unit-upper-case
+kind: compileError
+sources:
+  - name: character-unit-upper-case.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { emit Done(width: 5CH) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.syntax }
+```
+
+---
+
+## Test: the portable name `character` is not a quantity type name
+
+> **Since: Unreleased**
+
+`:Quantity(...)` takes the symbol `ch`; the portable name `character`, like `displayPoint`, names no quantity type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: character-portable-name-not-a-type
+kind: compileError
+sources:
+  - name: character-portable-name-not-a-type.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { let value be 5 as :Quantity(character) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: compile, code: compile.unsupportedConstruct }
+```
+
+---
+
 ## Test: unit operands use portable unit names in the assembler dump
 
 The assembler dump writes every unit operand as `unit:` followed by the portable unit name.

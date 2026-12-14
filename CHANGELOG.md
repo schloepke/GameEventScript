@@ -11,6 +11,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Quantity unit `ch` (UnitId 49, portable name `character`, C# `GesQuantityUnit.UnitCharacter`, Swift `.character`,
+  TypeScript `GesQuantityUnit.character`): the CSS character unit, a multiple of the advance width of the digit zero in
+  the current font, for user-interface lengths beside `dp` and `em`. Like them it is a base unit of its own with no
+  prefixes, no conversion into `em`, `dp` or meters and no derivations; `40ch` is a literal, `:Quantity(ch)` its type,
+  and source, `parse`, documents, schemas and value JSON read and write `ch`. UnitId 50 is now the first reserved id.
+  specs/Language.md#quantities, specs/Bytecode.md.
 - A rejected change request names the operations it concerns: beside its one reason and detail, an answer carries
   issues, each the 0-based position of an operation and an optional detail tag (C# `GesChangeIssue`, Swift
   `GesChangeIssue`, `GesChangeAnswer.Issues`/`issues`), so that a writer can mark every field of a form at once. Owner

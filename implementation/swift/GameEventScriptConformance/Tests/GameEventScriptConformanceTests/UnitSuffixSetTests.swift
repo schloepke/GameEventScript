@@ -14,10 +14,10 @@ final class UnitSuffixSetTests: XCTestCase {
         }
     }
 
-    // The six UnitId bits accept the defined ids 0 to 48 and reject the reserved rest.
-    func testUnitIdsZeroToFortyEightAreDefinedAndTheRestReserved() {
+    // The six UnitId bits accept the defined ids 0 to 49 and reject the reserved rest.
+    func testUnitIdsZeroToFortyNineAreDefinedAndTheRestReserved() {
         for raw in UInt8(0)..<64 {
-            XCTAssertEqual(GesQuantityUnit(unitID: raw) != nil, raw <= 48, "\(raw)")
+            XCTAssertEqual(GesQuantityUnit(unitID: raw) != nil, raw <= 49, "\(raw)")
             guard let unit = GesQuantityUnit(unitID: raw) else { continue }
             XCTAssertEqual(unit.unitID, raw)
             // The root search relies on every unit having its symbol in the spelling table.

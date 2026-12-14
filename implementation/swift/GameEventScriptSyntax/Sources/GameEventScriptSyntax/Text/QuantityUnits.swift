@@ -215,6 +215,7 @@ extension GesQuantityUnit {
         .init(text: "lm", unit: .lumen),
         .init(text: "dp", unit: .displayPoint),
         .init(text: "em", unit: .em),
+        .init(text: "ch", unit: .character),
         .init(text: "°", unit: .degree),
         .init(text: "Ω", unit: .ohm),
         .init(text: "Ω", unit: .ohm),
@@ -323,6 +324,7 @@ extension GesQuantityUnit {
         case .joulePerSquareMeter: 46
         case .henry: 47
         case .sievert: 48
+        case .character: 49
         }
     }
 
@@ -378,6 +380,7 @@ extension GesQuantityUnit {
         case 46: self = .joulePerSquareMeter
         case 47: self = .henry
         case 48: self = .sievert
+        case 49: self = .character
         default: return nil
         }
     }
@@ -448,6 +451,7 @@ extension GesQuantityUnit {
         case "J/m²", "J/m^2": self = .joulePerSquareMeter
         case "H": self = .henry
         case "Sv": self = .sievert
+        case "ch": self = .character
         default: return nil
         }
     }

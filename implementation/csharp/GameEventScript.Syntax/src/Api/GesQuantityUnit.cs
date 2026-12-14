@@ -204,6 +204,10 @@ public enum GesQuantityUnit : byte
     /// Identifies the sievert (Sv), for radiation dose.
     /// </summary>
     UnitSievert = 48,
+    /// <summary>
+    /// Identifies the character (ch), the advance width of the digit zero in the current font.
+    /// </summary>
+    UnitCharacter = 49,
 
     /// <summary>
     /// Identifies the unit invalid value.

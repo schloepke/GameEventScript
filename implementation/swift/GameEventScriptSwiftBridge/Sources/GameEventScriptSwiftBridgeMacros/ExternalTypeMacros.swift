@@ -93,6 +93,7 @@ struct GesTypeMacro: MemberMacro {
         "byte": "B", "bytePerSecond": "B/s", "displayPoint": "dp", "em": "em", "newtonSecond": "N·s", "newtonPerMeter": "N/m",
         "newtonSecondPerMeter": "N·s/m", "cubicMeterPerSecond": "m³/s", "kilogramPerSquareMeter": "kg/m²", "decibelPerMeter": "dB/m", "farad": "F",
         "lux": "lx", "lumen": "lm", "tesla": "T", "wattPerMeterKelvin": "W/(m·K)", "joulePerSquareMeter": "J/m²", "henry": "H", "sievert": "Sv",
+        "character": "ch",
     ]
 
     static func expansion(of node: AttributeSyntax, providingMembersOf declaration: some DeclGroupSyntax, in context: some MacroExpansionContext) throws -> [DeclSyntax] {

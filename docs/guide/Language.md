@@ -136,7 +136,7 @@ densities (`1000kg/m³`), specific energies (`46MJ/kg`) and heat capacities
 (`4.18kJ/(kg·K)`), torques (`5N·m`), moments of inertia (`2kg·m²`), angular
 accelerations (`90°/s²`), mass flows (`3kg/s`), resistances (`4.7kΩ`),
 charges (`2Ah`), data sizes (`512KiB`) and rates (`8Mbit/s`), user-interface
-lengths (`12dp`, `1.5em`), impulses (`3N·s`), spring stiffness (`200N/m`),
+lengths (`12dp`, `1.5em`, `40ch`), impulses (`3N·s`), spring stiffness (`200N/m`),
 damping (`15N·s/m`), volume flows (`2L/s`), area densities (`40kg/m²`),
 attenuation (`3dB/km`), capacitance (`100µF`), illuminance (`500lx`), luminous
 flux (`800lm`), magnetic fields (`50µT`), thermal conductivity

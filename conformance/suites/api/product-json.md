@@ -352,6 +352,41 @@ message:
 
 ---
 
+## Test: character-quantity
+
+> **Since: Unreleased**
+
+This case verifies that a user-interface length in characters uses the symbol `ch`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "character-quantity"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"ch\",\"value\":\"40\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"ch\",\"value\":\"40\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
 ## Test: angular-speed-vector
 
 This case verifies a vector carrying a derived non-ASCII unit symbol.

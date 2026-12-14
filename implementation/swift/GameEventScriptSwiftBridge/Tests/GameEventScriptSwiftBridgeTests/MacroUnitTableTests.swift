@@ -106,6 +106,8 @@ private struct EveryUnit {
     var henry: Double = 1
     @GesField(unit: .sievert)
     var sievert: Double = 1
+    @GesField(unit: .character)
+    var character: Double = 1
 }
 
 final class MacroUnitTableTests: XCTestCase {

@@ -361,7 +361,7 @@ predicate operations never use locale; formatting returns canonical GES text.
 
 > **Since: 0.6.0** — `UnitPascal` through `UnitCoulomb`
 
-> **Since: Unreleased** — `UnitByte` through `UnitSievert`, `parse.ambiguousUnit`
+> **Since: Unreleased** — `UnitByte` through `UnitCharacter`, `parse.ambiguousUnit`
 
 `QuantityUnit` has one member per defined UnitId: C# `UnitNone`, `UnitDegree`,
 `UnitMeter`, `UnitSecond`, `UnitMeterPerSecond`, `UnitMeterPerSecondSquared`,
@@ -374,7 +374,7 @@ predicate operations never use locale; formatting returns canonical GES text.
 `UnitOhm`, `UnitCoulomb`, `UnitByte`, `UnitBytePerSecond`, `UnitDisplayPoint`, `UnitEm`,
 `UnitNewtonSecond`, `UnitNewtonPerMeter`, `UnitNewtonSecondPerMeter`, `UnitCubicMeterPerSecond`,
 `UnitKilogramPerSquareMeter`, `UnitDecibelPerMeter`, `UnitFarad`, `UnitLux`, `UnitLumen`, `UnitTesla`,
-`UnitWattPerMeterKelvin`, `UnitJoulePerSquareMeter`, `UnitHenry` and `UnitSievert`, plus the invalid sentinel `UnitInvalid`; Swift uses the same cases in lower camel case (`.none`,
+`UnitWattPerMeterKelvin`, `UnitJoulePerSquareMeter`, `UnitHenry`, `UnitSievert` and `UnitCharacter`, plus the invalid sentinel `UnitInvalid`; Swift uses the same cases in lower camel case (`.none`,
 `.meterPerSecond`, …), whose raw values are the portable unit names. C#
 `GesQuantityUnits.ToTypeName`/`ParseTypeName` convert portable names and
 `ToSuffix` returns the canonical symbol, which Swift exposes as `suffix`;

@@ -506,12 +506,13 @@ room for likely game-domain units:
 | `46` | joule per square meter | `joulePerSquareMeter` | Energy per area: radiant exposure, fluence, armor energy. |
 | `47` | henry | `henry` | Inductance: coils, electrotechnical systems. |
 | `48` | sievert | `sievert` | Radiation dose. |
-| `49`–`63` | reserved | | Additional built-in or domain units. |
+| `49` | character | `character` | User-interface lengths as multiples of the advance width of the digit zero in the current font (CSS `ch`). |
+| `50`–`63` | reserved | | Additional built-in or domain units. |
 
-> **Since: Unreleased** — UnitIds 31 to 48
+> **Since: Unreleased** — UnitIds 31 to 49
 
-The six-bit unit field holds UnitIds 0 to 63. Programs may encode only the defined UnitIds 0 to 48;
-validation rejects the reserved ids 49 to 63. Unit arithmetic, symbols and literal spellings are
+The six-bit unit field holds UnitIds 0 to 63. Programs may encode only the defined UnitIds 0 to 49;
+validation rejects the reserved ids 50 to 63. Unit arithmetic, symbols and literal spellings are
 defined in [Language quantities](Language.md#quantities). The reserved ids keep additional units
 representable without reshaping the instruction word.
 

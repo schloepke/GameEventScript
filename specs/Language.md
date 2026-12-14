@@ -1941,6 +1941,7 @@ portable name used by bytecode, assembler text and host APIs:
 | joule per square meter | `J/m²` | `J/m^2` | `joulePerSquareMeter` |
 | henry | `H` | | `henry` |
 | sievert | `Sv` | | `sievert` |
+| character | `ch` | | `character` |
 
 Each quantity has exactly one unit: temperature is kelvin only, mass kilogram
 only, and display scales such as Celsius are the host's business. The square
@@ -1961,12 +1962,14 @@ are different units even though both are a force times a distance: `N × m`
 derives `J`, and `N·m` arises only from a literal, a cast or a derivation of
 its own.
 
-> **Since: Unreleased** — byte through sievert
+> **Since: Unreleased** — byte through character
 
 The byte carries an amount of data and the byte per second a data rate, such as
 a download size or a bandwidth. `:Quantity(B)` is a number of bytes; the
 separate value kind `:Bytes` holds raw data itself. The display point carries a
-logical user-interface length and the em a multiple of the theme text size.
+logical user-interface length, the em a multiple of the theme text size and the
+character (`ch`, as in CSS) a multiple of the advance width of the digit zero in
+the current font.
 The newton second carries impulse and momentum, the newton per meter spring
 stiffness and the newton second per meter damping. The cubic meter per second
 carries volume flow, the kilogram per square meter area density, the decibel
@@ -1976,10 +1979,10 @@ per meter kelvin thermal conductivity, the joule per square meter energy per
 area, such as a fluence or a radiant exposure, the henry inductance and the
 sievert a radiation dose.
 
-The em and the display point do not convert into each other or into meters:
-turning an em into display points depends on the theme, and turning either into
-pixels or meters depends on the screen, so the host converts them, as it
-converts kelvin into Celsius. A sievert is a unit of its own although its
+The em, the character and the display point do not convert into each other or
+into meters: turning an em or a character into display points depends on the
+theme and its font, and turning any of them into pixels or meters depends on
+the screen, so the host converts them, as it converts kelvin into Celsius. A sievert is a unit of its own although its
 dimension equals `J/kg`, as `N·m` stands beside `J`; likewise `N/m` and `J/m²`
 are different units. The tesla, the henry and the sievert are storage-only
 units: they keep their unit through the same-unit rules and multiplication or
@@ -2263,8 +2266,8 @@ specific energy, so `3m/s * 3m/s` is `nothing` too.
 The new derivations list their quotients explicitly: `N·s / N`, `N / (N/m)`,
 `m³ / (m³/s)` or `J / (J/m²)`, for example, give `nothing`. `2T * 3m²`, a tesla
 times an area, is `nothing` as well, and so is every product or quotient with a
-henry, a sievert, an em or a display point other than by a unitless number or
-the same unit.
+henry, a sievert, an em, a character or a display point other than by a
+unitless number or the same unit.
 
 The decibel has no derivations apart from an attenuation over a distance,
 `dB/m × m`: a level never converts to or from watts, so

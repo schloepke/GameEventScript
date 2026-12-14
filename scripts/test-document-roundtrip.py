@@ -53,7 +53,7 @@ UNITS = [("", None), ("m", "meter"), ("s", "second"), ("N", "newton"), ("J", "jo
          ("B/s", "bytePerSecond"), ("dp", "displayPoint"), ("em", "em"), ("N·s", "newtonSecond"), ("N/m", "newtonPerMeter"),
          ("N·s/m", "newtonSecondPerMeter"), ("m³/s", "cubicMeterPerSecond"), ("kg/m²", "kilogramPerSquareMeter"), ("dB/m", "decibelPerMeter"),
          ("F", "farad"), ("lx", "lux"), ("lm", "lumen"), ("T", "tesla"), ("W/(m·K)", "wattPerMeterKelvin"), ("J/m²", "joulePerSquareMeter"),
-         ("H", "henry"), ("Sv", "sievert")]
+         ("H", "henry"), ("Sv", "sievert"), ("ch", "character")]
 TEXTS = ["", "plain", "say \"hi\"", "it's", "line\nbreak", "carriage\rreturn", "crlf\r\nend", "tab\there", "// not a comment",
          "[1, 2", "#tag", "true", "123", "😀 non-BMP", "Grüße", "trailing ", " leading", "a: b, c"]
 KEYS = ["plain", "two words", "a\"b", "it's", "", "😀", "x:y", "Upper", "with\nbreak", "// key"]

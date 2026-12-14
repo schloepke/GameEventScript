@@ -41,7 +41,8 @@ SYMBOLS = {"degree": "°", "meter": "m", "second": "s", "meterPerSecond": "m/s",
            "kilogramPerSecond": "kg/s", "ohm": "Ω", "coulomb": "C", "byte": "B", "bytePerSecond": "B/s", "displayPoint": "dp",
            "em": "em", "newtonSecond": "N·s", "newtonPerMeter": "N/m", "newtonSecondPerMeter": "N·s/m", "cubicMeterPerSecond": "m³/s",
            "kilogramPerSquareMeter": "kg/m²", "decibelPerMeter": "dB/m", "farad": "F", "lux": "lx", "lumen": "lm", "tesla": "T",
-           "wattPerMeterKelvin": "W/(m·K)", "joulePerSquareMeter": "J/m²", "henry": "H", "sievert": "Sv"}
+           "wattPerMeterKelvin": "W/(m·K)", "joulePerSquareMeter": "J/m²", "henry": "H", "sievert": "Sv",
+           "character": "ch"}
 
 
 def schemas(formatted):

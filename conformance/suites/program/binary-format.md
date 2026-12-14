@@ -4522,7 +4522,7 @@ binary:
 
 > **Since: Unreleased**
 
-The unit field of `LoadInteger` spans bits 0..5 and holds UnitIds 0 to 63, of which only the defined ids 0 to 48 are valid; `0x3F` is the reserved UnitId 63.
+The unit field of `LoadInteger` spans bits 0..5 and holds UnitIds 0 to 63, of which only the defined ids 0 to 49 are valid; `0x3F` is the reserved UnitId 63.
 
 ### Case description
 
@@ -4559,27 +4559,27 @@ binary:
 
 ---
 
-## Test: The first reserved UnitId 49 in the unit field of `LoadInteger` is invalid
+## Test: The first reserved UnitId 50 in the unit field of `LoadInteger` is invalid
 
 > **Since: Unreleased**
 
-UnitId 49 follows the last defined UnitId 48 and fits the unit field of `LoadInteger`, but it is reserved, so it is invalid like every other undefined UnitId.
+UnitId 50 follows the last defined UnitId 49 and fits the unit field of `LoadInteger`, but it is reserved, so it is invalid like every other undefined UnitId.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: modifiers-load-integer-unit-49
+id: modifiers-load-integer-unit-50
 binaryFixture:
-  id: gesb-v1-modifiers-load-integer-unit-49
-  resourceId: gesb-v1.modifiers-load-integer-unit-49
-  relativePath: GesbV1/modifiers-load-integer-unit-49.gesb
-  sha256: F536B83A577AE42D9E69812155A63C6C707FF5F4341E658B78604035DDFEA02A
+  id: gesb-v1-modifiers-load-integer-unit-50
+  resourceId: gesb-v1.modifiers-load-integer-unit-50
+  relativePath: GesbV1/modifiers-load-integer-unit-50.gesb
+  sha256: 17E13FA2ACCC1A090BE1B638598536C2F3046FA5E0319997C1FFAF50BE401404
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x31 (UnitId 49); all remaining bytes are unchanged."
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x32 (UnitId 50); all remaining bytes are unchanged."
 ```
 
 ### Source code under test

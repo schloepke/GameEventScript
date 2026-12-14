@@ -38,6 +38,7 @@ UNIT_SPELLINGS = {
     'joulePerSquareMeter': ('J/m²', 'J/m^2',),
     'henry': ('H',),
     'sievert': ('Sv',),
+    'character': ('ch',),
 }
 UNITS = {spelling: ':' + name for name, spellings in UNIT_SPELLINGS.items() for spelling in (name, ':' + name, *spellings)}
 

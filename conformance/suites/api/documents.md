@@ -708,6 +708,86 @@ document:
 
 ---
 
+## Test: the character unit reads as its own base quantity
+
+> **Since: Unreleased**
+
+This case checks the following contract: Documents read `ch` as the character unit, also after an exponent and with a fraction, and print it back to equal values.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "character-unit"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "width: 40ch\nhalf: 2.5ch\nfine: 1e2ch\nsmall: -0.5ch\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "fine"
+        value:
+          type: ":Quantity.int64"
+          value: "100"
+          unit: ":character"
+      - key: "half"
+        value:
+          type: ":Quantity.binary64"
+          value: "2.5"
+          unit: ":character"
+      - key: "small"
+        value:
+          type: ":Quantity.binary64"
+          value: "-0.5"
+          unit: ":character"
+      - key: "width"
+        value:
+          type: ":Quantity.int64"
+          value: "40"
+          unit: ":character"
+```
+
+---
+
+## Test: a character unit in another case is unknown
+
+> **Since: Unreleased**
+
+This case checks the following contract: Unit spellings are case-sensitive, so `CH` after a number is `document.unknownUnit` at the start of the token.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "character-unit-case"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "width: 40CH"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "unknownUnit"
+    line: 1
+    column: 8
+```
+
+---
+
 ## Test: `KB` is an ambiguous unit
 
 > **Since: Unreleased**

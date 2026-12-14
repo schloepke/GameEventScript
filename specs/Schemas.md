@@ -1425,7 +1425,10 @@ schema :UI_Argument as {
   value fits (`document.fieldType`).
 - `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
   in that entry's type. A root list is a keyed List whose schema also has one `:Type` field (the type). Roots are
-  looked up like anchors and hold everywhere below them.
+  looked up like anchors and hold everywhere below them. A path that is only the name selects the entry's type as a
+  path to a field of that type does, so for `relative to` and `relative to enclosing` a root whose type value is a List
+  of one schema, a List type or a named one such as `:WorkflowSteps`, selects that schema.
+  *Since: Unreleased — relative paths after a root.*
 - `relative to enclosing g` reads a path that starts at its anchor in the type that `g` selects in the nearest record
   that encloses the field's own record and whose `g` selects a schema or the element schema of a List of one schema;
   a `g` that selects anything else, such as a Boolean or a Text, keeps the start of the records around it and is

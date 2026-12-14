@@ -33463,6 +33463,142 @@ schema:
 
 ---
 
+## Test: a sibling path relative to a path that starts at a root
+
+`relative to g` reads in the type `g` selects, also when `g` starts at a root: a state variable of a named List type of a schema, like a field of that List, selects its element, so `key` and `movable` name fields of `:Step` as they do for `path: steps`. A node below continues the root's element through `relative to enclosing`, and a sibling relative to that path continues further. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-root-named-list
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nstate: [[name: #order, type: :Steps, from: steps]]\nbody: [path: order, key: number, movable: movable, children: [[path: detail, key: note]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a sibling path relative to a parameter of a List type
+
+A root through another root list, whose type value is a List type of a schema, selects its element as well.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-root-list-type
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nparameters: [[name: #rows, type: :List(:Step) max 4]]\nbody: [path: rows, key: number, children: [[path: movable]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path relative to an enclosing path that starts at a root
+
+`relative to enclosing g` continues an enclosing `g` that starts at a root of a named List type of a schema in its element, as it continues an enclosing path to a field of that List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-enclosing-root
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nstate: [[name: #order, type: :Steps]]\nbody: [path: order, children: [[path: detail.note]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a sibling path relative to a root that names no field of its element
+
+A path relative to a root's element names a field of that element; any other name is `document.unknownName` at the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-root-unknown
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nstate: [[name: #order, type: :Steps]]\nbody: [path: order, key: nope]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 26
+```
+
+---
+
+## Test: a sibling path relative to a root of a List of Numbers
+
+A root whose List holds no schema selects no record, as a field `scores` of a List of Numbers does: `document.unknownName` at the relative path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-root-scalar-list
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nstate: [[name: #nums, type: :List(:Number) max 4]]\nbody: [path: nums, key: number]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 25
+```
+
+---
+
 ## Test: a value of type that repeats a fixed alternative
 
 A union of a `path in` Text and `value of type` cannot tell a Text value from a path where the document's `type` is `:Text`: `document.ambiguousUnion` at the value, whatever it writes. *Since: Unreleased.*

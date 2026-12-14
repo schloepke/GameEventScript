@@ -857,6 +857,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- A document path `relative to g` now reads in the type the sibling `g` selects also when `g` is one name a root
+  declares (`with roots state, parameters`): a root whose type value is a List of one schema, written as a List type or a
+  named one such as `type :WorkflowSteps as :List(:WorkflowStep) max 32`, selects its element, as a path to a field of
+  that List does. `list order, key: number` beside `var #order, type: :WorkflowSteps` now checks like `list steps, key:
+  number`; before, it was `document.unknownName` ('path' selects no record). `relative to enclosing g` continues such a
+  `g` in its element too, where it was skipped and read from the anchor. A root of a List of scalars still selects no
+  record.
 - `ges schema layout` and `ges schema generate` (both CLIs, C# and Swift Generator) no longer reject a root whose
   reached schema has a dependent field with an anchor in the root, such as `ref: :Text max 8 name in vars` in a schema
   that a record with the keyed List `vars` reaches: each reached type is bound on its own without the anchor check of a

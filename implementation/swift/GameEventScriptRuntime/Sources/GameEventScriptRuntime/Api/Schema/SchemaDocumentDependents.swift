@@ -331,7 +331,11 @@ extension GesSchemaDocumentCheck {
             if let first, first.fields.contains(where: { $0.name == segments[0] }) || first.computed.contains(where: { $0.name == segments[0] }) {
                 throw fail(Self.ambiguousName, start, detail: "'\(segments[0])' is declared by '\(found.root)' and is a field of :\(first.name)")
             }
-            return try walk(typed(found.type), segments, 1, start, text)
+            var selection = typed(found.type)
+            // A path that ends at the root selects its type as a path that ends at a field does: a List of one schema is
+            // entered, so `relative to` and `relative to enclosing` continue in its element.
+            if segments.count == 1 && selection.schema == nil { selection = Selection(types: selection.types, schema: Self.recordOf(selection.types)) }
+            return try walk(selection, segments, 1, start, text)
         }
         guard let first else { throw fail(Self.unknownName, start, detail: "'\(type.anchorName)' has no field '\(segments[0])'") }
         return try walk(Selection(types: [], schema: first), segments, 0, start, text)
@@ -439,8 +443,13 @@ extension GesSchemaDocumentCheck {
 
     // The record a field leads into: its schema, or the element schema of its List.
     private static func recordOf(_ field: GesResolvedField) -> GesResolvedDeclaration? {
-        guard field.alternatives.count == 1 else { return nil }
-        let only = field.alternatives[0]
+        recordOf(field.alternatives)
+    }
+
+    // The record a type leads into: its schema, or the element schema of its List; a union leads into none.
+    private static func recordOf(_ alternatives: [GesResolvedType]) -> GesResolvedDeclaration? {
+        guard alternatives.count == 1 else { return nil }
+        let only = alternatives[0]
         if only.kind == .reference { return only.reference }
         if only.kind == .list, let element = only.element, element.count == 1, element[0].kind == .reference { return element[0].reference }
         return nil

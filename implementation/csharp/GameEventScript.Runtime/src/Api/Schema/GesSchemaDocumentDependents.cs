@@ -355,6 +355,9 @@ internal sealed partial class GesSchemaDocumentCheck
             if (start is not null && (Array.Exists(start.Fields, field => field.Name == segments[0]) || Array.Exists(start.Computed, field => field.Name == segments[0])))
                 throw Fail(AmbiguousName, value.Start, detail: $"'{segments[0]}' is declared by '{found.Root}' and is a field of :{start.Name}");
             var selection = Typed(found.Type);
+            // A path that ends at the root selects its type as a path that ends at a field does: a List of one schema is
+            // entered, so `relative to` and `relative to enclosing` continue in its element.
+            if (segments.Length == 1 && selection.Schema is null) selection = new Selection(selection.Types, RecordOf(selection.Types));
             return Walk(selection, segments, 1, value, text);
         }
 
@@ -449,7 +452,10 @@ internal sealed partial class GesSchemaDocumentCheck
     }
 
     // The record a field leads into: its schema, or the element schema of its List.
-    private static GesResolvedDeclaration? RecordOf(GesResolvedField field) => field.Alternatives switch
+    private static GesResolvedDeclaration? RecordOf(GesResolvedField field) => RecordOf(field.Alternatives);
+
+    // The record a type leads into: its schema, or the element schema of its List; a union leads into none.
+    private static GesResolvedDeclaration? RecordOf(GesResolvedType[] alternatives) => alternatives switch
     {
         [{ Kind: GesSchemaTypeKind.Reference } only] => only.Reference,
         [{ Kind: GesSchemaTypeKind.List, Element: [{ Kind: GesSchemaTypeKind.Reference } element] }] => element.Reference,

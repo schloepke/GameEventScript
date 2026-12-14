@@ -37,6 +37,16 @@ final class ChangeOwner {
         return participant.lines
     }
 
+    // The issues of an answer step, `[{ operation, detail }]`; empty without (specs/Conformance/MarkdownFormat.md#networkapi).
+    static func stepIssues(_ step: Input) throws -> [GesChangeIssue] {
+        try (step["issues"]?.arrayValue ?? []).map { try GesChangeIssue(operation: $0["operation"]?.integerValue ?? -1, detail: $0["detail"]?.stringValue) }
+    }
+
+    // The issues of a received answer in its trace line: ` issues <operation>:<detail>|-,...`, empty without issues.
+    static func issuesText(_ issues: [GesChangeIssue]) -> String {
+        issues.isEmpty ? "" : " issues " + issues.map { "\($0.operation):\($0.detail ?? "-")" }.joined(separator: ",")
+    }
+
     private final class Participant: GesChangeParticipant {
         var side = "server"
         var lines: [String] = []

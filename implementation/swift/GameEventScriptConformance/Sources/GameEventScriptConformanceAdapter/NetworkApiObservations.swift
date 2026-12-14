@@ -212,7 +212,7 @@ enum NetworkApiObservations {
                         } else {
                             throw GesApiError.invalidArgument("No such reason.")
                         }
-                        trace.append("\(name) answer \(try connection.answerChange(kept, reason: reason, detail: step["detail"]?.stringValue, conflicts: step["conflicts"]?.integerValue.map { Int($0) } ?? 0))")
+                        trace.append("\(name) answer \(try connection.answerChange(kept, reason: reason, detail: step["detail"]?.stringValue, conflicts: step["conflicts"]?.integerValue.map { Int($0) } ?? 0, issues: ChangeOwner.stepIssues(step)))")
                     case "compensate":
                         try connection.changeRoute.compensate(try integer(step.required("transaction")), typeName: step.text("type"))
                         trace.append("\(name) compensation sent")
@@ -598,7 +598,9 @@ enum NetworkApiObservations {
                 }
                 if let decider = deciders[name] { trace.append(contentsOf: try decider.decide(name, request, connection.changeAnswers)) }
             case .changeAnswered:
-                trace.append("\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)\(next.conflicts > 0 ? " \(next.conflicts)" : "")")
+                trace.append(
+                    "\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)\(next.conflicts > 0 ? " \(next.conflicts)" : "")\(ChangeOwner.issuesText(next.issues))"
+                )
             case .compensationRequested:
                 guard let compensation = next.compensationRequest else { break }
                 compensations[name] = compensation

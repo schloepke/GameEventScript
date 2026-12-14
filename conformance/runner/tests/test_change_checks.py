@@ -55,6 +55,22 @@ class ChangeCheckTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 change_checks.validate({'changeAnswers': broken}, identity)
 
+    def test_issues_name_ascending_operations_of_rejections(self):
+        issues = [{'operation': 0, 'detail': 'nameEmpty'}, {'operation': 2}]
+        self.assertEqual({'reject': 'refused', 'issues': issues},
+                         change_checks.decision({'reject': 'refused', 'issues': issues}, change_checks.VALIDATOR_DECISIONS, 'validator'))
+        change_checks.validate({'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'rejected', 'reason': 'refused',
+                                                   'issues': issues}],
+                                'changeChecks': [{'status': 'rejected', 'reason': 'conflict', 'entries': [], 'issues': issues}]}, identity)
+        for broken in ([], [{'operation': 1}, {'operation': 1}], [{'operation': 2}, {'operation': 0}], [{'operation': -1}],
+                       [{'operation': 0, 'detail': 'Bad'}], [{'operation': 0, 'extra': 1}], [{'detail': 'a'}], {'operation': 0}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.issues(broken, 'answer')
+        for broken in ({'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied', 'issues': issues}]},
+                       {'changeChecks': [{'status': 'accepted', 'entries': [], 'issues': issues}]}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.validate(broken, identity)
+
     def test_proposals_list_entries_with_distinct_fields(self):
         entry = {'entry': '@Target:3', 'current': 'a', 'proposed': 'b', 'fields': ['strength']}
         change_checks.validate({'changeProposals': [{'id': 1, 'author': 4, 'transaction': 9, 'entries': [entry]}]}, identity)

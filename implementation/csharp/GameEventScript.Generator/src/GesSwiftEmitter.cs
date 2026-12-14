@@ -1530,7 +1530,7 @@ internal static partial class GesSwiftEmitter
         if (end.Answers)
         {
             code.Line("case .changeAnswered:");
-            code.Line($"    try handler(.changeAnswered({client}transaction: event.transaction, reason: event.reason, detail: event.detail, conflicts: event.conflicts))");
+            code.Line($"    try handler(.changeAnswered({client}transaction: event.transaction, reason: event.reason, detail: event.detail, conflicts: event.conflicts, issues: event.issues))");
             code.Line("case .compensationAnswered:");
             code.Line($"    try handler(.compensationAnswered({client}transaction: event.transaction, reason: event.reason))");
         }
@@ -1606,8 +1606,8 @@ internal static partial class GesSwiftEmitter
 
         if (end.Answers)
         {
-            Case("The owner answered a change request this side sent, with this side's transaction id, the reason (`.none` when applied), the detail tag name and the number of parked conflicts.",
-                $"changeAnswered({client}transaction: Int64, reason: GesTransactionReason, detail: String, conflicts: Int)");
+            Case("The owner answered a change request this side sent, with this side's transaction id, the reason (`.none` when applied), the detail tag name, the number of parked conflicts and the issues of a rejection.",
+                $"changeAnswered({client}transaction: Int64, reason: GesTransactionReason, detail: String, conflicts: Int, issues: [GesChangeIssue])");
             Case("The owner answered a compensation this side sent, with this side's transaction id and the reason (`.none` when compensated).", $"compensationAnswered({client}transaction: Int64, reason: GesTransactionReason)");
         }
 

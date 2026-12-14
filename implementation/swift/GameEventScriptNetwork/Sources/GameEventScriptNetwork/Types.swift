@@ -126,7 +126,7 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     case changeRequested
     /// The owner answered a change request this side sent through `GesNetworkConnection.changeRoute`:
     /// `GesNetworkEvent.transaction`, `GesNetworkEvent.reason` and `GesNetworkEvent.detail` are the arguments of
-    /// `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:)`. `GesNetworkEvent.route` tells the store index of the
+    /// `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:issues:)`. `GesNetworkEvent.route` tells the store index of the
     /// request's first operation.
     case changeAnswered
     /// The other side asked this owner to compensate a change request it sent: `GesNetworkEvent.compensationRequest` holds
@@ -182,6 +182,10 @@ public struct GesNetworkEvent {
     /// The number of conflicts the owner parked a `GesNetworkEventKind.changeAnswered` event's request with, whose reason
     /// is then `GesTransactionReason.conflict`; 0 for other answers and events.
     public var conflicts = 0
+    /// The issues of a `GesNetworkEventKind.changeAnswered` event's rejection in strictly ascending operation order
+    /// (specs/HostRuntime.md#answer-issues), which a host passes to
+    /// `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:issues:)`; empty for other answers and events.
+    public var issues: [GesChangeIssue] = []
     /// The request of a `GesNetworkEventKind.compensationRequested` event; nil for other events.
     public var compensationRequest: GesCompensationRequest? = nil
     /// The target of a `GesNetworkEventKind.subscriptionRefused` event; nil for other events.

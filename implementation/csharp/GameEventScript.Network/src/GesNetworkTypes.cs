@@ -175,8 +175,9 @@ public enum GesNetworkEventKind
 
     /// <summary>
     /// The owner answered a change request this side sent through <see cref="GesNetworkConnection.ChangeRoute"/>:
-    /// <see cref="GesNetworkEvent.Transaction"/>, <see cref="GesNetworkEvent.Reason"/> and <see cref="GesNetworkEvent.Detail"/>
-    /// are the arguments of <see cref="GameEventScript.Api.GameEventScriptHost.ReceiveChangeAnswer"/>.
+    /// <see cref="GesNetworkEvent.Transaction"/>, <see cref="GesNetworkEvent.Reason"/>, <see cref="GesNetworkEvent.Detail"/>,
+    /// <see cref="GesNetworkEvent.Conflicts"/> and <see cref="GesNetworkEvent.Issues"/> are the arguments of
+    /// <see cref="GameEventScript.Api.GameEventScriptHost.ReceiveChangeAnswer"/>.
     /// <see cref="GesNetworkEvent.Route"/> tells the store index of the request's first operation.
     /// </summary>
     ChangeAnswered,
@@ -235,9 +236,11 @@ public readonly ref struct GesNetworkEvent
         GesSubscriptionTarget? subscription = null,
         GesSubscriptionRefusal refusal = GesSubscriptionRefusal.Limit,
         GesNetworkStoreUpdate? update = null,
-        string? cause = null)
+        string? cause = null,
+        IReadOnlyList<GesChangeIssue>? issues = null)
     {
         _cause = cause;
+        Issues = issues ?? Array.Empty<GesChangeIssue>();
         Subscription = subscription;
         Refusal = refusal;
         Changes = update?.Changes ?? Array.Empty<GesHandleChange>();
@@ -327,6 +330,13 @@ public readonly ref struct GesNetworkEvent
     /// whose reason is then <see cref="GesTransactionReason.Conflict"/>; 0 for other answers and events.
     /// </summary>
     public int Conflicts { get; }
+
+    /// <summary>
+    /// Gets the issues of a <see cref="GesNetworkEventKind.ChangeAnswered"/> event's rejection in strictly ascending operation
+    /// order (specs/HostRuntime.md#answer-issues), which a host passes to
+    /// <see cref="GameEventScript.Api.GameEventScriptHost.ReceiveChangeAnswer"/>; empty for other answers and events.
+    /// </summary>
+    public IReadOnlyList<GesChangeIssue> Issues { get; }
 
     /// <summary>Gets the target of a <see cref="GesNetworkEventKind.SubscriptionRefused"/> event; <see langword="null"/> for other events.</summary>
     public GesSubscriptionTarget? Subscription { get; }

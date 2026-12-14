@@ -158,6 +158,7 @@ public sealed partial class GameEventScriptHost
     /// <param name="decision">The decision.</param>
     /// <returns>Whether the request was pending; an expired, answered or unknown one is not.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="decision"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">An issue of the decision names an operation the pending request does not have.</exception>
     public bool AnswerChangeRequest(long transactionId, GesChangeDecision decision)
     {
         if (decision is null) throw new ArgumentNullException(nameof(decision));
@@ -166,8 +167,10 @@ public sealed partial class GameEventScriptHost
         {
             if (pending[index].Id != transactionId || pending[index].Sink is null) continue;
             var change = pending[index];
+            if (!GesChangeIssue.Fit(decision.Issues, change.Request!.Operations.Count))
+                throw new ArgumentException("An issue names an operation the request does not have.", nameof(decision));
             pending.RemoveAt(index);
-            SettleChange(change, decision.Reason, decision.Detail);
+            SettleChange(change, decision.Reason, decision.Detail, 0, GesLoggedIssues.Of(decision.Issues, change.Request.Operations));
             return true;
         }
 
@@ -187,26 +190,34 @@ public sealed partial class GameEventScriptHost
     /// The conflicts the owner parked for a rejection with <see cref="GesTransactionReason.Conflict"/>, from
     /// <see cref="GesChangeAnswer.Conflicts"/> (specs/HostRuntime.md#parked-conflicts); 0 otherwise.
     /// </param>
+    /// <param name="issues">
+    /// The issues of a rejection in strictly ascending operation order, from <see cref="GesChangeAnswer.Issues"/>
+    /// (specs/HostRuntime.md#answer-issues); the log keeps them with the entry and path of each operation the block sent. An
+    /// issue that names an operation the block did not send is left out.
+    /// </param>
     /// <returns>Whether the transaction was pending; an expired, settled or unknown one is not.</returns>
     /// <remarks>The deferred sends that wait for the transaction fire now; the route may also answer during its send.</remarks>
     /// <exception cref="ArgumentException">
-    /// <paramref name="reason"/> is undefined, <paramref name="detail"/> is no tag name or comes with an application, or
-    /// <paramref name="conflicts"/> is negative or comes with another reason than <see cref="GesTransactionReason.Conflict"/>.
+    /// <paramref name="reason"/> is undefined, <paramref name="detail"/> is no tag name or comes with an application,
+    /// <paramref name="conflicts"/> is negative or comes with another reason than <see cref="GesTransactionReason.Conflict"/>,
+    /// or <paramref name="issues"/> come with an application or are not in strictly ascending operation order.
     /// </exception>
-    public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null, int conflicts = 0)
+    public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null, int conflicts = 0, IReadOnlyList<GesChangeIssue>? issues = null)
     {
         if (reason is < GesTransactionReason.None or > GesTransactionReason.OverwriteForbidden) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (detail is not null && (reason == GesTransactionReason.None || !GesText.IsTagName(detail)))
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
         if (conflicts < 0 || (conflicts > 0 && reason != GesTransactionReason.Conflict))
             throw new ArgumentException($"{conflicts} conflicts do not fit this answer.", nameof(conflicts));
+        var named = GesChangeIssue.Copy(issues, nameof(issues));
+        if (named.Length > 0 && reason == GesTransactionReason.None) throw new ArgumentException("An applied answer has no issues.", nameof(issues));
         if (_pendingChanges is not { } pending) return false;
         for (var index = 0; index < pending.Count; index++)
         {
             if (pending[index].Id != transactionId || pending[index].Sink is not null) continue;
             var change = pending[index];
             pending.RemoveAt(index);
-            SettleSent(change, reason, detail, conflicts);
+            SettleSent(change, reason, detail, conflicts, named.Length == 0 ? null : GesLoggedIssues.Of(named, change.Operations!));
             return true;
         }
 
@@ -325,6 +336,7 @@ public sealed partial class GameEventScriptHost
             Route = routed.Route,
             TypeName = routed.Type.Name,
             Key = key,
+            Operations = Copy(storage.Operations),
         };
         (_pendingChanges ??= []).Add(change);
         try { routed.Route.Send(id, key, storage.Operations, storage.Overwrite); }
@@ -388,13 +400,13 @@ public sealed partial class GameEventScriptHost
         if (!storage.Rejected) checker.Check(request);
         if (checker.Conflicts.Count > 0)
         {
-            Park(request, checker.Conflicts);
+            Park(request, checker);
             checker.Conflicts.Clear();
         }
 
         // A parked request runs no handler: its commit writes only its `@Conflict` entries.
         GesCompensationImages.Image[]? images = null;
-        if (!storage.Rejected && storage.Parked == 0 && storage.CheckProposal())
+        if (!storage.Rejected && storage.Parked == 0 && checker.CheckProposal(request))
         {
             var changes = _changeScratch ??= [];
             changes.Clear();
@@ -429,19 +441,20 @@ public sealed partial class GameEventScriptHost
                 reason == GesTransactionReason.None ? images! : [], _clock.ElapsedMicroseconds);
         }
 
-        sink.ChangeAnswered(request, new GesChangeAnswer(id, reason, storage.Log.Detail(id), storage.Log.Conflicts(id)));
+        sink.ChangeAnswered(request, new GesChangeAnswer(id, reason, storage.Log.Detail(id), storage.Log.Conflicts(id), storage.Log.Issues(id)));
     }
 
     // Parks a request's conflicts: one `@Conflict` entry per conflicting path, keyed by the owner's transaction id of the
     // request, which its commit writes instead of the request's changes. A type over its conflict limit or a value that
-    // prints longer than the host's limit rejects the request with #ownerLimit.
-    private void Park(GesChangeRequest request, List<(GesChangeOperation Operation, GesChangeBase? Current)> conflicts)
+    // prints longer than the host's limit rejects the request with #ownerLimit. The parked conflicts are the request's issues.
+    private void Park(GesChangeRequest request, GesChangeChecker checker)
     {
+        var conflicts = checker.Conflicts;
         var storage = Storage;
         var parked = storage.Conflicts;
         var root = GesValue.GesInteger(storage.Log.LastId + 1);
         var entries = new List<(GesHandle Key, GesValue[] Fields)>(conflicts.Count);
-        foreach (var (operation, _) in conflicts)
+        foreach (var (_, operation, _) in conflicts)
         {
             var store = storage.Store(operation.TypeName)!;
             var entry = operation.Entry!;
@@ -474,7 +487,7 @@ public sealed partial class GameEventScriptHost
         }
 
         // A type keeps at most its limit of parked conflicts, those of earlier requests included.
-        foreach (var (operation, _) in conflicts)
+        foreach (var (_, operation, _) in conflicts)
         {
             var type = storage.Store(operation.TypeName)!.Type;
             var prefix = type.Name + ":";
@@ -494,6 +507,8 @@ public sealed partial class GameEventScriptHost
             var row = storage.Upsert(parked, key);
             fields.CopyTo(storage.Fields(row));
         }
+
+        checker.AddConflictIssues();
     }
 
     // The value of an operation's path in an entry state: the state, a field or one list element; Nothing when it is absent.
@@ -537,8 +552,13 @@ public sealed partial class GameEventScriptHost
             catch (GesFatalRuntimeException) { throw; }
             catch (Exception) { decision = null; }
 
-            if (decision is null) Storage.Reject(GesTransactionReason.Undecided);
-            else if (!decision.Accepted) Storage.Reject(decision.Reason, decision.Detail);
+            if (decision is null || !GesChangeIssue.Fit(decision.Issues, operations.Count)) Storage.Reject(GesTransactionReason.Undecided);
+            else if (!decision.Accepted)
+            {
+                Storage.Reject(decision.Reason, decision.Detail);
+                foreach (var issue in decision.Issues) Storage.AddIssue(operations, issue);
+            }
+
             if (Storage.Rejected) return;
         }
     }
@@ -648,14 +668,24 @@ public sealed partial class GameEventScriptHost
 
         // The participant may have answered through AnswerChangeRequest already.
         if (decision is null || !_pendingChanges.Remove(change)) return;
-        SettleChange(change, decision.Reason, decision.Detail);
+        // A decision whose issue names an operation the request does not have decides nothing.
+        if (!GesChangeIssue.Fit(decision.Issues, request.Operations.Count)) decision = GesChangeDecision.Undecided;
+        SettleChange(change, decision.Reason, decision.Detail, 0, GesLoggedIssues.Of(decision.Issues, request.Operations));
+    }
+
+    private static GesChangeOperation[] Copy(IReadOnlyList<GesChangeOperation> operations)
+    {
+        var copy = new GesChangeOperation[operations.Count];
+        for (var index = 0; index < copy.Length; index++) copy[index] = operations[index];
+        return copy;
     }
 
     private static long SaturatingAdd(long left, long right) => right > long.MaxValue - left ? long.MaxValue : left + right;
 
-    private void SettleChange(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0)
+    private void SettleChange(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0, GesLoggedIssues? issues = null)
     {
-        Storage.Settle(change.Id, reason, detail, conflicts);
+        Storage.Settle(change.Id, reason, detail, conflicts, issues);
+        var named = issues?.Issues;
         // The participant applies the request itself, so the owner keeps no before-images of it; the window starts now.
         if (change.Sink is not null && change.Request is { } proposed && KeepsImages(proposed))
         {
@@ -667,21 +697,21 @@ public sealed partial class GameEventScriptHost
 
         if (reason == GesTransactionReason.None) _observer?.TransactionCommitted(change.Id, 0);
         else _observer?.TransactionRejected(change.Id, reason);
-        change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail, conflicts));
+        change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail, conflicts, named));
         if (change.Repeats is { } repeats)
         {
             _waitingRepeats -= repeats.Count;
             change.Repeats = null;
-            foreach (var (request, sink) in repeats) sink.ChangeAnswered(request, new GesChangeAnswer(change.Id, reason, detail, conflicts));
+            foreach (var (request, sink) in repeats) sink.ChangeAnswered(request, new GesChangeAnswer(change.Id, reason, detail, conflicts, named));
         }
 
         FireTransactionWatchers(change.Id, reason, conflicts);
     }
 
     // Settles a request this host sent, and the late requests a retry of it with the same key repeated.
-    private void SettleSent(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0)
+    private void SettleSent(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0, GesLoggedIssues? issues = null)
     {
-        SettleChange(change, reason, detail, conflicts);
+        SettleChange(change, reason, detail, conflicts, issues);
         if (!change.Key.IsNothing && _lateChanges is { Count: > 0 }) SettleRetried(change, reason);
     }
 
@@ -689,9 +719,9 @@ public sealed partial class GameEventScriptHost
     // repeat keeps the place in the queue its submission took, so later submissions find the queue full.
     private void AnswerRepeat(GesChangeRequest request, IGesChangeAnswerSink sink, long first)
     {
-        if (Storage.Keys.Kept(first, out var reason, out var detail, out var conflicts))
+        if (Storage.Keys.Kept(first, out var reason, out var detail, out var conflicts, out var issues))
         {
-            sink.ChangeAnswered(request, new GesChangeAnswer(first, reason, detail, conflicts));
+            sink.ChangeAnswered(request, new GesChangeAnswer(first, reason, detail, conflicts, issues?.Issues));
             return;
         }
 
@@ -810,6 +840,9 @@ public sealed partial class GameEventScriptHost
 
         // The idempotency key of a request this host sent, Nothing without one.
         internal GesValue Key { get; init; } = GesValue.GesNothing();
+
+        // The operations of a request this host sent, which map the issues of the owner's answer to entries and paths.
+        internal GesChangeOperation[]? Operations { get; init; }
 
         // The repeated keyed requests that wait for this one's answer.
         internal List<(GesChangeRequest Request, IGesChangeAnswerSink Sink)>? Repeats { get; set; }

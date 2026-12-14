@@ -113,6 +113,45 @@ final class ChangeCheckTests: XCTestCase {
         XCTAssertEqual(try GesChangeCheck.check(Self.set(1, 0.25, nil), reader: Reader(type, hidden)).reason, .sourceFailed)
     }
 
+    func testIssuesNameOperationsInAscendingOrder() throws {
+        XCTAssertThrowsError(try GesChangeIssue(operation: -1))
+        XCTAssertThrowsError(try GesChangeIssue(operation: 0, detail: "Bad"))
+        XCTAssertEqual(try GesChangeIssue(operation: 2, detail: "nameEmpty").detail, "nameEmpty")
+        let issues = [try GesChangeIssue(operation: 0, detail: "nameEmpty"), try GesChangeIssue(operation: 2)]
+        XCTAssertEqual(try GesChangeDecision.reject(.refused, issues: issues).issues, issues)
+        XCTAssertThrowsError(try GesChangeDecision.reject(.refused, issues: issues.reversed()))
+        XCTAssertThrowsError(try GesChangeDecision.reject(.refused, issues: [issues[0], issues[0]]))
+        XCTAssertEqual(GesChangeDecision.accept.issues, [])
+    }
+
+    func testCheckNamesConflictingOperations() throws {
+        let type = try Self.mover()
+        let movers = Movers()
+        movers.states[try Self.entry(1)] = Self.motion(0.5)
+        let stale = try GesChangeBase(of: type, state: Self.motion(0.75), field: "speed")
+        let result = try GesChangeCheck.check(Self.set(1, 0.25, stale), reader: Reader(type, movers))
+        XCTAssertEqual(result.reason, .conflict)
+        XCTAssertEqual(result.issues, [try GesChangeIssue(operation: 0, detail: "conflict")])
+        XCTAssertEqual(try GesChangeCheck.check(Self.set(2, 2, nil), reader: Reader(type, movers)).issues, [try GesChangeIssue(operation: 0, detail: "fieldRule")])
+        XCTAssertEqual(try GesChangeCheck.check(Self.set(3, 0.25, nil), reader: Reader(type, movers)).issues, [])
+    }
+
+    func testAnswersMustFitThePendingRequest() throws {
+        let type = try Self.mover()
+        let movers = Movers()
+        movers.states[try Self.entry(1)] = Self.motion(0.5)
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(movers, for: type).withChangeParticipant(LaterParticipant(), for: "Mover").build()
+        _ = try host.start()
+        let sink = Answers()
+        host.submitChangeRequest(try Self.set(1, 0.25, nil), sink: sink)
+        _ = try host.executeFrame(opcodeBudget: 1000)
+        XCTAssertThrowsError(try host.answerChangeRequest(1, decision: GesChangeDecision.reject(.refused, issues: [GesChangeIssue(operation: 1)])))
+        XCTAssertTrue(try host.answerChangeRequest(1, decision: GesChangeDecision.reject(.refused, detail: "busy", issues: [GesChangeIssue(operation: 0, detail: "tooFast")])))
+        XCTAssertEqual(sink.issues, [[try GesChangeIssue(operation: 0, detail: "tooFast")]])
+        XCTAssertThrowsError(try host.receiveChangeAnswer(9, reason: .none, issues: [GesChangeIssue(operation: 0)]))
+        XCTAssertThrowsError(try host.receiveChangeAnswer(9, reason: .refused, issues: [GesChangeIssue(operation: 1), GesChangeIssue(operation: 0)]))
+    }
+
     /// The embedding's own state of one type, read as an authoritative resolver.
     private final class Movers: GesHandleResolver {
         var states: [GesHandle: GesValue] = [:]
@@ -154,9 +193,17 @@ final class ChangeCheckTests: XCTestCase {
         }
     }
 
+    private final class LaterParticipant: GesChangeParticipant {
+        func decide(_ proposal: GesChangeProposal) throws -> GesChangeDecision? { nil }
+    }
+
     private final class Answers: GesChangeAnswerSink {
         var reasons: [GesTransactionReason] = []
+        var issues: [[GesChangeIssue]] = []
 
-        func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) { reasons.append(answer.reason) }
+        func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
+            reasons.append(answer.reason)
+            issues.append(answer.issues)
+        }
     }
 }

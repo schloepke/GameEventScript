@@ -76,13 +76,19 @@ public sealed partial class GesNetworkConnection
     /// <param name="reason"><see cref="GesTransactionReason.None"/> when applied, otherwise the reason of the rejection.</param>
     /// <param name="detail">The detail tag name of a rejection, without <c>#</c>, or <see langword="null"/>.</param>
     /// <param name="conflicts">The number of conflicts the owner parked the request with; only with <see cref="GesTransactionReason.Conflict"/>.</param>
+    /// <param name="issues">
+    /// The issues of a rejection, each naming an operation of the request, in strictly ascending operation order
+    /// (specs/HostRuntime.md#answer-issues).
+    /// </param>
     /// <returns>The send status.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The request's first operation names a type without a store this side owns, the reason is undefined, the detail is no
-    /// tag name or comes with an application, or the conflicts are negative or come without <see cref="GesTransactionReason.Conflict"/>.
+    /// tag name or comes with an application, the conflicts are negative or come without <see cref="GesTransactionReason.Conflict"/>,
+    /// or the issues come with an application, are not in strictly ascending operation order or name an operation the request
+    /// does not have.
     /// </exception>
-    public GesNetworkSendStatus AnswerChange(GesChangeRequest request, GesTransactionReason reason, string? detail = null, int conflicts = 0)
+    public GesNetworkSendStatus AnswerChange(GesChangeRequest request, GesTransactionReason reason, string? detail = null, int conflicts = 0, IReadOnlyList<GesChangeIssue>? issues = null)
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         var index = StoreIndex(request.Operations[0].TypeName, true);
@@ -91,12 +97,27 @@ public sealed partial class GesNetworkConnection
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
         if (conflicts < 0 || (conflicts > 0 && reason != GesTransactionReason.Conflict))
             throw new ArgumentException("Only a #conflict answer parks conflicts.", nameof(conflicts));
+        CheckIssues(issues, reason, request.Operations.Count);
         if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
-        return SendChangeAnswer(index, request.Transaction, reason, detail, conflicts);
+        return SendChangeAnswer(index, request.Transaction, reason, detail, conflicts, issues);
     }
 
-    // Queues an answer on a store's channel, regardless of the byte limit.
-    private GesNetworkSendStatus SendChangeAnswer(int index, long transaction, GesTransactionReason reason, string? detail, int conflicts)
+    // The issues of an answer: only with a rejection, strictly ascending, each naming an operation of the request.
+    private static void CheckIssues(IReadOnlyList<GesChangeIssue>? issues, GesTransactionReason reason, int operations)
+    {
+        if (issues is null || issues.Count == 0) return;
+        if (reason == GesTransactionReason.None) throw new ArgumentException("An applied answer has no issues.", nameof(issues));
+        for (var index = 0; index < issues.Count; index++)
+        {
+            var operation = issues[index].Operation;
+            if (operation >= operations || (index > 0 && operation <= issues[index - 1].Operation))
+                throw new ArgumentException("Issues name operations of the request in strictly ascending order.", nameof(issues));
+        }
+    }
+
+    // Queues an answer on a store's channel, regardless of the byte limit: after the parked conflicts the issue count and per
+    // issue the operation index and the detail tag, empty for none.
+    private GesNetworkSendStatus SendChangeAnswer(int index, long transaction, GesTransactionReason reason, string? detail, int conflicts, IReadOnlyList<GesChangeIssue>? issues)
     {
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.ChangeAnswer);
@@ -104,6 +125,14 @@ public sealed partial class GesNetworkConnection
         _storeFrame.WriteText(reason == GesTransactionReason.None ? string.Empty : GesTransactionLog.ReasonTag(reason));
         _storeFrame.WriteText(detail ?? string.Empty);
         _storeFrame.WriteVarint((ulong)conflicts);
+        var count = issues?.Count ?? 0;
+        _storeFrame.WriteVarint((ulong)count);
+        for (var item = 0; item < count; item++)
+        {
+            _storeFrame.WriteVarint((ulong)issues![item].Operation);
+            _storeFrame.WriteText(issues[item].Detail ?? string.Empty);
+        }
+
         if (!HasStoreRoom(_storeFrame.Length, false)) return GesNetworkSendStatus.QueueFull;
         EnqueueStoreFrame(index, _storeFrame.Span);
         return GesNetworkSendStatus.Queued;
@@ -309,8 +338,8 @@ public sealed partial class GesNetworkConnection
 
         if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
         var first = _storeLinks[index];
-        if (!accepts) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NoRight, null, 0));
-        if (first.Binding is null) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NotOwned, null, 0));
+        if (!accepts) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NoRight, null, 0, null));
+        if (first.Binding is null) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NotOwned, null, 0, null));
         var received = new GesChangeRequest(first.Party, transaction, _changeOperations, (flags & OverwriteFlag) != 0, key);
         _changeOperations.Clear();
         return ReserveEvent(GesNetworkEventKind.ChangeRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
@@ -319,7 +348,7 @@ public sealed partial class GesNetworkConnection
 
     private bool Answered(GesNetworkSendStatus status) => status == GesNetworkSendStatus.Queued || Fail(GesNetworkCodes.QueueFull);
 
-    // Receiver: reads an answer and reports it.
+    // Receiver: reads an answer and reports it. It keeps no request, so it checks the issues' order, not their operations.
     private bool ReceiveChangeAnswer(int index, ReadOnlySpan<byte> message)
     {
         var cursor = new GesWireCursor(message.Slice(1));
@@ -327,14 +356,34 @@ public sealed partial class GesNetworkConnection
         var tag = cursor.ReadText(Link.MaxModuleBytes);
         var detail = cursor.ReadText(Link.MaxModuleBytes);
         var conflicts = cursor.ReadVarint();
-        if (!cursor.AtEnd || transaction < 1 || conflicts > int.MaxValue) return Fail(GesNetworkCodes.Malformed);
+        var count = cursor.ReadCount(message.Length);
         var reason = GesTransactionReason.None;
         if (tag.Length > 0 && (!TryReason(tag, out reason) || reason > GesTransactionReason.OverwriteForbidden)) return Fail(GesNetworkCodes.Malformed);
+        if (count > 0 && reason == GesTransactionReason.None) return Fail(GesNetworkCodes.Malformed);
+        var issues = count == 0 ? null : new GesChangeIssue[count];
+        for (var item = 0; item < count; item++)
+        {
+            var operation = cursor.ReadVarint();
+            var text = cursor.ReadText(Link.MaxModuleBytes);
+            if (operation > int.MaxValue || (item > 0 && (int)operation <= issues![item - 1].Operation) || (text.Length > 0 && !IsDetail(text)))
+                return Fail(GesNetworkCodes.Malformed);
+            issues![item] = new GesChangeIssue((int)operation, text.Length == 0 ? null : text);
+        }
+
+        if (!cursor.AtEnd || transaction < 1 || conflicts > int.MaxValue) return Fail(GesNetworkCodes.Malformed);
         if (detail.Length > 0 && (reason == GesTransactionReason.None || !IsDetail(detail))) return Fail(GesNetworkCodes.Malformed);
         if (conflicts > 0 && reason != GesTransactionReason.Conflict) return Fail(GesNetworkCodes.Malformed);
-        // An answer event carries its conflicts in the transfer id slot, which it does not use otherwise.
-        return ReserveEvent(GesNetworkEventKind.ChangeAnswered, index, 0, Counter.None, string.Empty, detail, false, (int)conflicts, transaction, (long)reason, out _)
+        // An answer event carries its conflicts in the transfer id slot, which it does not use otherwise, and its issues as
+        // its item.
+        return ReserveEvent(GesNetworkEventKind.ChangeAnswered, index, 0, Counter.None, string.Empty, detail, false, (int)conflicts, transaction, (long)reason, out _,
+                issues is null ? null : new ChangeIssues(issues))
             || Fail(GesNetworkCodes.QueueFull);
+    }
+
+    // The issues of a received answer, the item of its event.
+    private sealed class ChangeIssues(GesChangeIssue[] issues)
+    {
+        internal IReadOnlyList<GesChangeIssue> Issues { get; } = new GesReadOnlyArray<GesChangeIssue>(issues);
     }
 
     // Owner: reads a compensation. A store that does not accept changes, or one this side does not bind, never applied a
@@ -431,7 +480,7 @@ public sealed partial class GesNetworkConnection
         {
             // An answer the queue cannot take would leave the writer waiting, so it closes the connection as an automatic one does.
             if (connection.State == GesNetworkState.Connected && connection.Network.FindStore(request.Operations[0].TypeName) is { } store && connection._storeLinks[store.Index].Owner
-                && connection.SendChangeAnswer(store.Index, request.Transaction, answer.Reason, answer.Detail, answer.Conflicts) != GesNetworkSendStatus.Queued)
+                && connection.SendChangeAnswer(store.Index, request.Transaction, answer.Reason, answer.Detail, answer.Conflicts, answer.Issues) != GesNetworkSendStatus.Queued)
                 connection.Fail(GesNetworkCodes.QueueFull);
         }
     }

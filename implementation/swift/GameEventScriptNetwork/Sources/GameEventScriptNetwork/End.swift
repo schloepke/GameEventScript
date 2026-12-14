@@ -141,6 +141,9 @@ public struct GesNetworkEndEvent {
     /// The number of conflicts the owner parked a `GesNetworkEndEventKind.changeAnswered` event's request with, whose
     /// reason is then `GesTransactionReason.conflict`; 0 for other answers and events.
     public let conflicts: Int
+    /// The issues of a `GesNetworkEndEventKind.changeAnswered` event's rejection in strictly ascending operation order
+    /// (specs/HostRuntime.md#answer-issues); empty for other answers and events.
+    public let issues: [GesChangeIssue]
     /// The target of a `GesNetworkEndEventKind.subscriptionRefused` event; nil for other events.
     public let subscription: GesSubscriptionTarget?
     /// Why a `GesNetworkEndEventKind.subscriptionRefused` event's subscription was refused; `GesSubscriptionRefusal.limit`
@@ -181,6 +184,7 @@ public struct GesNetworkEndEvent {
         transaction = source.transaction
         reason = source.reason
         conflicts = source.conflicts
+        issues = source.issues
         subscription = source.subscription
         refusal = source.refusal
         changes = source.changes
@@ -209,6 +213,7 @@ public struct GesNetworkEndEvent {
         transaction = 0
         reason = .none
         conflicts = 0
+        issues = []
         subscription = nil
         refusal = .limit
         changes = []

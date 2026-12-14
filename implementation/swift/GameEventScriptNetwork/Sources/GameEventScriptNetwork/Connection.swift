@@ -753,6 +753,7 @@ public final class GesNetworkConnection {
         if entry.compensation != nil { events[eventHead - 1].compensation = nil }
         if entry.subscription != nil { events[eventHead - 1].subscription = nil }
         if entry.update != nil { events[eventHead - 1].update = nil }
+        if !entry.issues.isEmpty { events[eventHead - 1].issues = [] }
         return GesNetworkEvent(
             kind: entry.kind,
             route: entry.route,
@@ -768,6 +769,7 @@ public final class GesNetworkConnection {
             transaction: answer ? entry.bytes : 0,
             reason: answer ? GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none : .none,
             conflicts: entry.kind == .changeAnswered ? entry.transferId : 0,
+            issues: entry.issues,
             compensationRequest: entry.compensation,
             subscription: entry.subscription,
             refusal: entry.kind == .subscriptionRefused ? Self.refusal(entry.total) : .limit,
@@ -880,7 +882,8 @@ public final class GesNetworkConnection {
         _ item: GesChangeRequest? = nil,
         _ compensation: GesCompensationRequest? = nil,
         subscription: GesSubscriptionTarget? = nil,
-        update: GesNetworkStoreUpdate? = nil
+        update: GesNetworkStoreUpdate? = nil,
+        issues: [GesChangeIssue] = []
     ) -> UnsafeMutableRawBufferPointer? {
         if events.count - eventHead >= GesNetworkConnection.maxPendingEvents && kind != .closed { return nil }
         if counter == .pending {
@@ -916,7 +919,8 @@ public final class GesNetworkConnection {
                 item: item,
                 compensation: compensation,
                 subscription: subscription,
-                update: update
+                update: update,
+                issues: issues
             )
         )
         let reserved = UnsafeMutableRawBufferPointer(start: length == 0 ? nil : arena! + arenaLength, count: length)
@@ -984,6 +988,8 @@ public final class GesNetworkConnection {
         var subscription: GesSubscriptionTarget? = nil
         // The changes of a store updated event.
         var update: GesNetworkStoreUpdate? = nil
+        // The issues of a received change answer.
+        var issues: [GesChangeIssue] = []
     }
 }
 

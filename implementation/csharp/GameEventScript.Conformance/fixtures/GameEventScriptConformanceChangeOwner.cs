@@ -40,6 +40,19 @@ internal sealed class GameEventScriptConformanceChangeOwner
         return lines;
     }
 
+    // The issues of an answer step, `[{ operation, detail }]`; null without (specs/Conformance/MarkdownFormat.md#networkapi).
+    internal static GesChangeIssue[]? StepIssues(System.Text.Json.JsonElement step)
+    {
+        if (!step.TryGetProperty("issues", out var raw)) return null;
+        return raw.EnumerateArray()
+            .Select(item => new GesChangeIssue(item.GetProperty("operation").GetInt32(), item.TryGetProperty("detail", out var detail) ? detail.GetString() : null))
+            .ToArray();
+    }
+
+    // The issues of a received answer in its trace line: ` issues <operation>:<detail>|-,...`, empty without issues.
+    internal static string IssuesText(IReadOnlyList<GesChangeIssue> issues)
+        => issues.Count == 0 ? "" : " issues " + string.Join(",", issues.Select(issue => issue.Operation.ToString(CultureInfo.InvariantCulture) + ":" + (issue.Detail ?? "-")));
+
     private sealed class Participant : IGesChangeParticipant
     {
         internal string Side = "server";

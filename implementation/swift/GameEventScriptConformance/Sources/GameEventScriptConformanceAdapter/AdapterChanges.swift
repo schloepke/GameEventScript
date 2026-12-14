@@ -127,6 +127,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         if answer.status == .rejected { item["reason"] = String(describing: answer.reason) }
         if let detail = answer.detail { item["detail"] = detail }
         if answer.conflicts > 0 { item["conflicts"] = answer.conflicts }
+        if !answer.issues.isEmpty { item["issues"] = Self.issues(answer.issues) }
         answers.append(item)
     }
 
@@ -142,6 +143,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         let result = try GesChangeCheck.check(Self.request(target), reader: handles?.reader ?? OwnedReader())
         var item: [String: Any] = ["status": result.accepted ? "accepted" : "rejected"]
         if !result.accepted { item["reason"] = String(describing: result.reason) }
+        if !result.issues.isEmpty { item["issues"] = Self.issues(result.issues) }
         item["entries"] = try Self.entries(result.changes)
         checks.append(item)
         return true
@@ -160,21 +162,21 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
 
     // Gives the host the owner's answer to a sent request and reports whether the host still waited for it.
     static func receive(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
-        let (id, reason, detail, conflicts) = try received(target)
-        return try host.receiveChangeAnswer(id, reason: reason, detail: detail, conflicts: conflicts)
+        let (id, reason, detail, conflicts, issues) = try received(target)
+        return try host.receiveChangeAnswer(id, reason: reason, detail: detail, conflicts: conflicts, issues: issues)
     }
 
     static func validateReceive(_ target: Input) throws { _ = try received(target) }
 
-    private static func received(_ target: Input) throws -> (Int64, GesTransactionReason, String?, Int) {
+    private static func received(_ target: Input) throws -> (Int64, GesTransactionReason, String?, Int, [GesChangeIssue]) {
         try Validation.fields(target, ["id", "decision"])
         guard let id = target["id"]?.integerValue, id >= 0 else { throw ConformanceExecutionError.invalidInput("Invalid received change answer.") }
         let raw = try target.required("decision")
         if let word = raw.stringValue {
             guard word == "accept" else { throw ConformanceExecutionError.invalidInput("Invalid received change answer.") }
-            return (Int64(id), .none, nil, 0)
+            return (Int64(id), .none, nil, 0, [])
         }
-        try Validation.fields(raw, ["reject"], optional: ["detail", "conflicts"])
+        try Validation.fields(raw, ["reject"], optional: ["detail", "conflicts", "issues"])
         let name = try raw.text("reject").lowercased()
         guard let reason = GesTransactionReason.allCases.first(where: { String(describing: $0).lowercased() == name }), reason != .none else {
             throw ConformanceExecutionError.invalidInput("A rejection has a reason.")
@@ -185,7 +187,27 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
             guard let value = count.integerValue, let fits = Int32(exactly: value) else { throw ConformanceExecutionError.invalidInput("Invalid conflict count.") }
             conflicts = Int(fits)
         }
-        return (Int64(id), reason, raw["detail"]?.stringValue, conflicts)
+        return (Int64(id), reason, raw["detail"]?.stringValue, conflicts, try parseIssues(raw))
+    }
+
+    // The issues of a scripted decision or answer, `[{ operation, detail }]`; empty without.
+    static func parseIssues(_ raw: Input) throws -> [GesChangeIssue] {
+        guard let list = raw["issues"] else { return [] }
+        return try Validation.array(list).map { item in
+            try Validation.fields(item, ["operation"], optional: ["detail"])
+            guard let operation = item["operation"]?.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid change issue.") }
+            if let detail = item["detail"], detail.stringValue == nil { throw ConformanceExecutionError.invalidInput("Invalid change issue.") }
+            return try GesChangeIssue(operation: operation, detail: item["detail"]?.stringValue)
+        }
+    }
+
+    // The issues of an answer or a check as observed: `[{ operation, detail }]`, the detail only when present.
+    static func issues(_ issues: [GesChangeIssue]) -> [[String: Any]] {
+        issues.map { issue in
+            var item: [String: Any] = ["operation": issue.operation]
+            if let detail = issue.detail { item["detail"] = detail }
+            return item
+        }
     }
 
     static func validateSubmit(_ target: Input) throws { _ = try request(target) }
@@ -268,7 +290,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         }
     }
 
-    // A scripted decision: `accept`, the word for no decision, or `{ reject, detail }`; a validator or participant that
+    // A scripted decision: `accept`, the word for no decision, or `{ reject, detail, issues }`; a validator or participant that
     // fails throws.
     fileprivate static func decision(_ raw: Input, _ none: String?) throws -> GesChangeDecision? {
         if let word = raw.stringValue {
@@ -276,13 +298,13 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
             if let none, word == none || word == "fail" { return nil }
             throw ConformanceExecutionError.invalidInput("Invalid change decision.")
         }
-        try Validation.fields(raw, ["reject"], optional: ["detail"])
+        try Validation.fields(raw, ["reject"], optional: ["detail", "issues"])
         let name = try raw.text("reject").lowercased()
         guard let reason = GesTransactionReason.allCases.first(where: { String(describing: $0).lowercased() == name }), reason != GesTransactionReason.none else {
             throw ConformanceExecutionError.invalidInput("A rejection has a reason.")
         }
         if let detail = raw["detail"], detail.stringValue == nil { throw ConformanceExecutionError.invalidInput("Invalid rejection detail.") }
-        return try GesChangeDecision.reject(reason, detail: raw["detail"]?.stringValue)
+        return try GesChangeDecision.reject(reason, detail: raw["detail"]?.stringValue, issues: parseIssues(raw))
     }
 
     fileprivate static func encode(_ proposal: GesChangeProposal) throws -> [String: Any] {

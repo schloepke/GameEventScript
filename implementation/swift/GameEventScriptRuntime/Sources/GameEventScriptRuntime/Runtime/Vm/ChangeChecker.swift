@@ -14,9 +14,12 @@ final class GesChangeChecker {
     var modelChecks = false
     private lazy var resolveCall = GesHandleResolveCall()
 
-    // The operations whose base mismatched the owner's committed value, with that value's base; after the checks the
-    // conflicts the host parks, which only a host with `conflicts keep` types it stores itself leaves here.
-    var conflicts: [(operation: GesChangeOperation, current: GesChangeBase?)] = []
+    // The operations whose base mismatched the owner's committed value, with their position in the request and that value's
+    // base; after the checks the conflicts the host parks, which only a host with `conflicts keep` types it stores itself
+    // leaves here.
+    var conflicts: [(index: Int, operation: GesChangeOperation, current: GesChangeBase?)] = []
+    // The operations of the request the checks run on, which the issues name.
+    private var operations: [GesChangeOperation] = []
 
     init(_ storage: GesStorage, proposing: Bool) {
         self.storage = storage
@@ -41,36 +44,61 @@ final class GesChangeChecker {
     }
 
     // The checks after the route and the native validators: the overwrite rule, the replay of every operation with its base
-    // and the merge-away of mismatched bases.
+    // and the merge-away of mismatched bases. A rejection names the operations it concerns as issues
+    // (specs/HostRuntime.md#answer-issues).
     func check(_ request: GesChangeRequest) throws {
+        operations = request.operations
         checkOverwrite(request)
         if storage.rejected { return }
-        for operation in request.operations {
-            try replay(operation)
-            if storage.rejected { break }
+        for (index, operation) in request.operations.enumerated() {
+            try replay(index, operation)
+            if !storage.rejected { continue }
+            // The operation that breaks a rule of its field, its type or its list.
+            let reason = storage.rejection
+            if reason == .fieldRule || reason == .typeMismatch || reason == .indexOutOfBounds {
+                storage.addIssue(request.operations, GesChangeIssue(operation: index, reason: reason))
+            }
+            break
         }
         if !conflicts.isEmpty { try checkConflicts() }
     }
 
+    // The record rules of the staged entries and the one source, as a commit checks them; a state that breaks its type's
+    // record rules names the first operation on its entry as the issue. Returns false when the request is rejected.
+    func checkProposal(_ request: GesChangeRequest) -> Bool {
+        if storage.checkProposal() { return true }
+        guard let entry = storage.failedEntry else { return false }
+        if let index = request.operations.firstIndex(where: { $0.entry == entry }) {
+            storage.addIssue(request.operations, GesChangeIssue(operation: index, reason: storage.rejection))
+        }
+        return false
+    }
+
     // Rejects a request that may undo another writer's change of a type declared `without overwrite` without carrying a base
-    // (specs/HostRuntime.md#change-requests): an overwrite request, a removeAll, or a set, remove or removeFirst without base.
+    // (specs/HostRuntime.md#change-requests): an overwrite request, a removeAll, or a set, remove or removeFirst without
+    // base. Every such operation is an issue.
     private func checkOverwrite(_ request: GesChangeRequest) {
-        for operation in request.operations where storage.store(operation.typeName)!.type.forbidsOverwrite {
+        for (index, operation) in request.operations.enumerated() where storage.store(operation.typeName)!.type.forbidsOverwrite {
             let unbased = operation.base == nil && (operation.verb == .set || operation.verb == .remove || operation.verb == .removeFirst)
             if request.overwrite || operation.verb == .removeAll || unbased {
                 storage.reject(.overwriteForbidden)
-                return
+                storage.addIssue(request.operations, GesChangeIssue(operation: index, reason: .overwriteForbidden))
             }
         }
     }
 
     // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
-    private func checkBase(_ store: GesInternalStore, _ operation: GesChangeOperation) throws {
+    private func checkBase(_ index: Int, _ store: GesInternalStore, _ operation: GesChangeOperation) throws {
         guard let written = operation.base else { return }
         let slot = store.find(operation.entry!)
         let current = try Self.pathBase(store, slot >= 0 ? store.record(slot) : .nothing, operation)
         if written == current { return }
-        conflicts.append((operation, current))
+        conflicts.append((index, operation, current))
+    }
+
+    // Names every remaining conflicting operation as an issue of the rejection with #conflict, or of the parked request.
+    func addConflictIssues() {
+        for conflict in conflicts { storage.addIssue(operations, GesChangeIssue(operation: conflict.index, reason: .conflict)) }
     }
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
@@ -79,24 +107,26 @@ final class GesChangeChecker {
     // conflicts, which the host parks (specs/HostRuntime.md#parked-conflicts).
     private func checkConflicts() throws {
         if storage.rejected {
-            conflicts.removeAll(keepingCapacity: true)
             storage.override(.conflict)
+            addConflictIssues()
+            conflicts.removeAll(keepingCapacity: true)
             return
         }
         var keep = !proposing
         var count = 0
         for index in conflicts.indices {
-            let (operation, current) = conflicts[index]
+            let (position, operation, current) = conflicts[index]
             let store = storage.store(operation.typeName)!
             let replayed = try Self.pathBase(store, storage.stagedState(store, operation.entry!), operation)
             if let current, let replayed, current == replayed { continue }
-            conflicts[count] = (operation, current)
+            conflicts[count] = (position, operation, current)
             count += 1
             if store.type.conflicts != .keep || store.readOnly { keep = false }
         }
         conflicts.removeSubrange(count...)
         if count == 0 || keep { return }
         storage.override(.conflict)
+        addConflictIssues()
         conflicts.removeAll(keepingCapacity: true)
     }
 
@@ -106,7 +136,7 @@ final class GesChangeChecker {
     }
 
     // Stages one operation as the transaction block verb of the same name does.
-    private func replay(_ operation: GesChangeOperation) throws {
+    private func replay(_ operationIndex: Int, _ operation: GesChangeOperation) throws {
         let store = storage.store(operation.typeName)!
         switch operation.verb {
         case .removeAll:
@@ -119,7 +149,7 @@ final class GesChangeChecker {
             return
         case .remove:
             if try !shadow(store, operation.entry!) { return }
-            try checkBase(store, operation)
+            try checkBase(operationIndex, store, operation)
             storage.remove(store, operation.entry!)
             return
         default:
@@ -128,7 +158,7 @@ final class GesChangeChecker {
 
         let key = operation.entry!
         if try !shadow(store, key) { return }
-        try checkBase(store, operation)
+        try checkBase(operationIndex, store, operation)
         let row = storage.upsert(store, key)
         let operand = operation.operand
         guard let name = operation.field else {

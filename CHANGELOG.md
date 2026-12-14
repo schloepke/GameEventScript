@@ -11,6 +11,24 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- A rejected change request names the operations it concerns: beside its one reason and detail, an answer carries
+  issues, each the 0-based position of an operation and an optional detail tag (C# `GesChangeIssue`, Swift
+  `GesChangeIssue`, `GesChangeAnswer.Issues`/`issues`), so that a writer can mark every field of a form at once. Owner
+  hosts and `GesChangeCheck` fill them for their own checks with the reason's tag: every operation without a base on a
+  `without overwrite` type, every conflicting operation (parked ones too), the operation whose replay failed and the
+  first operation on an entry that breaks its record rules. Validators and participants reject with their own issues
+  through `GesChangeDecision.Reject(reason, detail, issues)` (Swift `reject(_:detail:issues:)`); an issue for an
+  operation the request does not have makes the decision `#undecided`, and `AnswerChangeRequest` rejects it as an
+  argument error (Swift `answerChangeRequest(_:decision:)` now throws). Network frame 6 writes the issue count and per
+  issue the operation and detail after the conflict count (a receiver closes malformed issues with `network.malformed`);
+  `AnswerChange` (Swift `answerChange(_:reason:detail:conflicts:issues:)`), the `changeAnswered` event, the generated
+  `OnChangeAnswered`/`.changeAnswered` handlers and `ReceiveChangeAnswer` (Swift
+  `receiveChangeAnswer(_:reason:detail:conflicts:issues:)`) carry them, and the TypeScript `changeAnswered` store event
+  has `issues: { operation, detail }[]` (type `GesChangeIssue`). A script reads them from its `@Transaction` entry as
+  `issues`, a List of `ChangeIssue` Records with `entry`, `path` and `detail`, on the owner and on the writer, which
+  keeps the operations of the blocks it sent. Conformance: host-made, native-decider and script issues in
+  `runtime.change-requests`, `runtime.change-sends` and `runtime.change-checks`, frame 6 issues and their malformed
+  forms in `network.stores` for C#, Swift and the TypeScript client.
 - An owner without a script host checks change requests as a host does: C# `GesChangeCheck.Check(request, reader)` and
   Swift `GesChangeCheck.check(_:reader:)` run the owner's checks (route, `without overwrite`, the replay of every
   operation with its base and the merge-away of mismatched bases, the field, type and record rules) against the

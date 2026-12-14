@@ -1893,3 +1893,108 @@ steps:
           - { name: compensated, value: { type: ":Boolean", value: false } }
     compensations: []
 ```
+
+---
+
+## Test: the writer lists the issues of a rejection with their entries and paths
+
+The writer keeps the operations of a sent block, so the `@Transaction` entry of a rejection lists each
+[issue](../../../specs/HostRuntime.md#answer-issues) with the entry and path of the operation it names and its detail,
+`nothing` without one. An issue that names an operation the block did not send is left out; an applied transaction and
+a local block list none.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: rejected-send-lists-issues
+sources:
+  - name: rejected-send-lists-issues.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+stepActions:
+  answer:
+    - receiveChangeAnswer: { id: 1, decision: { reject: refused, detail: invalid, issues: [{ operation: 0, detail: nameTaken }, { operation: 2 }, { operation: 7, detail: unknown }] } }
+      expectResult: true
+    - receiveChangeAnswer: { id: 2, decision: accept }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Note as { text: :Text default '' }
+handle @Note of :Note with id :Number integer between 1 and 9
+on Write(target as @Target, gone as @Target) {
+  let t be transaction {
+    set target.label to 'Q'
+    add 2 to target.strength
+    remove gone
+  }
+  let u be transaction { set target.strength to 9 }
+  let v be transaction { set @Note(1).text to 'x' }
+  emit on failure of t Failed(t: t)
+  emit on success of u Done(t: u)
+  emit Local(status: v.status, issues: v.issues)
+}
+on Failed(t) { emit Issues(reason: t.reason, issues: t.issues) }
+on Done(t) { emit Issues(reason: t.reason, issues: t.issues) }
+on Tick {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| answer | Tick | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+        - { name: gone, value: { type: ":Handle", value: "@Target:4" } }
+    local:
+      - name: Local
+        args:
+          - { name: status, value: { type: ":Tag", value: "applied" } }
+          - { name: issues, value: { type: ":List", items: [] } }
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: label, value: { type: ":Text", value: "Q" } }
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "2" } }
+          - { verb: remove, type: Target, entry: "@Target:4" }
+      - id: 2
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "9" } }
+  answer:
+    local:
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - { name: Done, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:2" } }] }
+      - name: Issues
+        args:
+          - { name: reason, value: { type: ":Tag", value: "refused" } }
+          - name: issues
+            value:
+              type: ":List"
+              items:
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Tag", value: "nameTaken" } }, { key: entry, value: { type: ":Handle", value: "@Target:3" } }, { key: path, value: { type: ":Text", value: "label" } }] }
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Nothing" } }, { key: entry, value: { type: ":Handle", value: "@Target:4" } }, { key: path, value: { type: ":Text", value: "" } }] }
+      - name: Issues
+        args:
+          - { name: reason, value: { type: ":Nothing" } }
+          - { name: issues, value: { type: ":List", items: [] } }
+    changeSends: []
+```

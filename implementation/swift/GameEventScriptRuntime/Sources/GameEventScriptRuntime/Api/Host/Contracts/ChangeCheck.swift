@@ -54,13 +54,15 @@ public enum GesChangeCheck {
         defer { storage.discard() }
         checker.route(request, [:])
         if !storage.rejected { try checker.check(request) }
-        if storage.rejected || !storage.checkProposal() { return GesChangeCheckResult(reason: storage.rejection, changes: []) }
+        if storage.rejected || !checker.checkProposal(request) {
+            return GesChangeCheckResult(reason: storage.rejection, changes: [], issues: storage.issues?.issues ?? [])
+        }
         var staged: [(entry: GesHandle, current: GesValue, proposed: GesValue)] = []
         storage.collectChanges(&staged)
         let changes = staged.map {
             GesChangeEntry(entry: $0.entry, current: $0.current, proposed: $0.proposed, fields: GesChangeChecker.changedFields(request, $0.entry))
         }
-        return GesChangeCheckResult(reason: .none, changes: changes)
+        return GesChangeCheckResult(reason: .none, changes: changes, issues: [])
     }
 }
 
@@ -92,6 +94,11 @@ public struct GesChangeCheckResult {
     /// request, the proposed state normalized by the type's field rules and the changed field paths; empty when the checks
     /// reject the request or it changes nothing.
     public let changes: [GesChangeEntry]
+    /// The issues of a rejection in ascending operation order (specs/HostRuntime.md#answer-issues), as an owner host's
+    /// answer carries them: every conflicting operation for `GesTransactionReason.conflict`, every operation without a base
+    /// for `GesTransactionReason.overwriteForbidden`, and the operation that breaks a field, type, list or record rule;
+    /// empty when the request passes or the reason names no operation.
+    public let issues: [GesChangeIssue]
 
     /// Whether the request passes the checks.
     public var accepted: Bool { reason == .none }

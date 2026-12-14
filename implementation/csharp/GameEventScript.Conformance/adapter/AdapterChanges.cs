@@ -146,6 +146,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         if (answer.Status == GesChangeStatus.Rejected) item["reason"] = Tag(answer.Reason);
         if (answer.Detail is { } detail) item["detail"] = detail;
         if (answer.Conflicts > 0) item["conflicts"] = answer.Conflicts;
+        if (answer.Issues.Count > 0) item["issues"] = Issues(answer.Issues);
         _answers.Add(item);
     }
 
@@ -163,6 +164,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         var result = GesChangeCheck.Check(Request(target), _handles?.Reader ?? new NoReader());
         var item = new Dictionary<string, object> { ["status"] = result.Accepted ? "accepted" : "rejected" };
         if (!result.Accepted) item["reason"] = Tag(result.Reason);
+        if (result.Issues.Count > 0) item["issues"] = Issues(result.Issues);
         item["entries"] = Entries(result.Changes);
         _checks.Add(item);
         return true;
@@ -189,27 +191,48 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
     // Gives the host the owner's answer to a sent request and reports whether the host still waited for it.
     internal static bool Receive(GameEventScriptHost host, JsonElement target)
     {
-        var (id, reason, detail, conflicts) = Received(target);
-        return host.ReceiveChangeAnswer(id, reason, detail, conflicts);
+        var (id, reason, detail, conflicts, issues) = Received(target);
+        return host.ReceiveChangeAnswer(id, reason, detail, conflicts, issues);
     }
 
     internal static void ValidateReceive(JsonElement target) => _ = Received(target);
 
-    private static (long Id, GesTransactionReason Reason, string? Detail, int Conflicts) Received(JsonElement target)
+    private static (long Id, GesTransactionReason Reason, string? Detail, int Conflicts, GesChangeIssue[]? Issues) Received(JsonElement target)
     {
         RuntimeValues.Fields(target, "id", "decision");
         var id = target.GetProperty("id").GetInt64();
         if (id < 0) throw new ArgumentException("Invalid received change answer.");
         var decision = target.GetProperty("decision");
         if (decision.ValueKind == JsonValueKind.String)
-            return decision.GetString() == "accept" ? (id, GesTransactionReason.None, null, 0) : throw new ArgumentException("Invalid received change answer.");
-        if (decision.ValueKind != JsonValueKind.Object || decision.EnumerateObject().Any(p => p.Name is not ("reject" or "detail" or "conflicts")))
+            return decision.GetString() == "accept" ? (id, GesTransactionReason.None, null, 0, null) : throw new ArgumentException("Invalid received change answer.");
+        if (decision.ValueKind != JsonValueKind.Object || decision.EnumerateObject().Any(p => p.Name is not ("reject" or "detail" or "conflicts" or "issues")))
             throw new ArgumentException("Invalid received change answer.");
         var reason = Enum.Parse<GesTransactionReason>(decision.GetProperty("reject").GetString()!, ignoreCase: true);
         if (reason == GesTransactionReason.None) throw new ArgumentException("A rejection has a reason.");
         var conflicts = decision.TryGetProperty("conflicts", out var count) ? count.GetInt32() : 0;
-        return (id, reason, decision.TryGetProperty("detail", out var detail) ? detail.GetString() : null, conflicts);
+        return (id, reason, decision.TryGetProperty("detail", out var detail) ? detail.GetString() : null, conflicts, ParseIssues(decision));
     }
+
+    // The issues of a scripted decision or answer, `[{ operation, detail }]`; null without.
+    internal static GesChangeIssue[]? ParseIssues(JsonElement decision)
+    {
+        if (!decision.TryGetProperty("issues", out var raw)) return null;
+        if (raw.ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid change issues.");
+        return raw.EnumerateArray().Select(item =>
+        {
+            if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => p.Name is not ("operation" or "detail")))
+                throw new ArgumentException("Invalid change issue.");
+            return new GesChangeIssue(item.GetProperty("operation").GetInt32(), item.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
+        }).ToArray();
+    }
+
+    // The issues of an answer or a check as observed: `[{ operation, detail }]`, the detail only when present.
+    internal static object[] Issues(IReadOnlyList<GesChangeIssue> issues) => issues.Select(issue =>
+    {
+        var item = new Dictionary<string, object> { ["operation"] = issue.Operation };
+        if (issue.Detail is { } detail) item["detail"] = detail;
+        return (object)item;
+    }).ToArray();
 
     internal static void ValidateSubmit(JsonElement target) => _ = Request(target);
 
@@ -263,7 +286,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         _ => "hash:" + @base.Hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture),
     };
 
-    // A scripted decision: `accept`, the word for no decision, or `{ reject, detail }`; a validator or participant that
+    // A scripted decision: `accept`, the word for no decision, or `{ reject, detail, issues }`; a validator or participant that
     // fails throws.
     private static GesChangeDecision? Decision(JsonElement raw, string? none)
     {
@@ -275,11 +298,11 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
             throw new ArgumentException("Invalid change decision.");
         }
 
-        if (raw.ValueKind != JsonValueKind.Object || raw.EnumerateObject().Any(p => p.Name is not ("reject" or "detail")))
+        if (raw.ValueKind != JsonValueKind.Object || raw.EnumerateObject().Any(p => p.Name is not ("reject" or "detail" or "issues")))
             throw new ArgumentException("Invalid change decision.");
         var reason = Enum.Parse<GesTransactionReason>(raw.GetProperty("reject").GetString()!, ignoreCase: true);
         if (reason == GesTransactionReason.None) throw new ArgumentException("A rejection has a reason.");
-        return GesChangeDecision.Reject(reason, raw.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
+        return GesChangeDecision.Reject(reason, raw.TryGetProperty("detail", out var detail) ? detail.GetString() : null, ParseIssues(raw));
     }
 
     private static string Tag(GesTransactionReason reason)

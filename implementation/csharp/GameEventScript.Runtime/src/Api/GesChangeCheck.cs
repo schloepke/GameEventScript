@@ -77,11 +77,12 @@ public static class GesChangeCheck
         storage.Begin();
         checker.Route(request, null);
         if (!storage.Rejected) checker.Check(request);
-        if (storage.Rejected || !storage.CheckProposal())
+        if (storage.Rejected || !checker.CheckProposal(request))
         {
             var reason = storage.Reason;
+            var issues = storage.Issues?.Issues ?? GesChangeIssue.Empty;
             storage.Discard();
-            return new GesChangeCheckResult(reason, []);
+            return new GesChangeCheckResult(reason, [], issues);
         }
 
         var staged = new List<(GesHandle Entry, GesValue Current, GesValue Proposed)>();
@@ -94,7 +95,7 @@ public static class GesChangeCheck
             changes[index] = new GesChangeEntry(entry, current, proposed, GesChangeChecker.ChangedFields(request, entry));
         }
 
-        return new GesChangeCheckResult(GesTransactionReason.None, GesReadOnlyArray<GesChangeEntry>.FromOwnedArray(changes));
+        return new GesChangeCheckResult(GesTransactionReason.None, GesReadOnlyArray<GesChangeEntry>.FromOwnedArray(changes), GesChangeIssue.Empty);
     }
 
     // The idempotency keys of the working storage never run, so its clock never ticks.
@@ -128,10 +129,11 @@ public interface IGesChangeReader
 /// <summary>The result of <see cref="GesChangeCheck.Check"/>: what a request proposes, or why the checks reject it.</summary>
 public sealed class GesChangeCheckResult
 {
-    internal GesChangeCheckResult(GesTransactionReason reason, IReadOnlyList<GesChangeEntry> changes)
+    internal GesChangeCheckResult(GesTransactionReason reason, IReadOnlyList<GesChangeEntry> changes, IReadOnlyList<GesChangeIssue> issues)
     {
         Reason = reason;
         Changes = changes;
+        Issues = issues;
     }
 
     /// <summary>Gets whether the request passes the checks.</summary>
@@ -146,4 +148,12 @@ public sealed class GesChangeCheckResult
     /// reject the request or it changes nothing.
     /// </summary>
     public IReadOnlyList<GesChangeEntry> Changes { get; }
+
+    /// <summary>
+    /// Gets the issues of a rejection in ascending operation order (specs/HostRuntime.md#answer-issues), as an owner host's
+    /// answer carries them: every conflicting operation for <see cref="GesTransactionReason.Conflict"/>, every operation
+    /// without a base for <see cref="GesTransactionReason.OverwriteForbidden"/>, and the operation that breaks a field, type,
+    /// list or record rule; empty when the request passes or the reason names no operation.
+    /// </summary>
+    public IReadOnlyList<GesChangeIssue> Issues { get; }
 }

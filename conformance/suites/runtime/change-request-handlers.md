@@ -257,7 +257,7 @@ steps:
     local:
       - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
     changeAnswers:
-      - { id: 1, author: 2, transaction: 1, status: rejected, reason: fieldRule }
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: fieldRule, issues: [{ operation: 0, detail: fieldRule }] }
       - { id: 2, author: 2, transaction: 2, status: rejected, reason: refused, detail: never }
     changeProposals: []
 ```

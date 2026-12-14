@@ -351,32 +351,123 @@ public enum GesChangeStatus
     Rejected,
 }
 
-/// <summary>The decision of a native validator or participant on a change request.</summary>
-public sealed class GesChangeDecision
+/// <summary>
+/// One issue of a rejected change request (specs/HostRuntime.md#answer-issues): the operation it concerns, by its 0-based
+/// position in <see cref="GesChangeRequest.Operations"/>, and an optional detail tag that names the problem, such as
+/// <c>displayNameEmpty</c>, which the writer maps to its own text.
+/// </summary>
+public readonly struct GesChangeIssue : IEquatable<GesChangeIssue>
 {
-    private GesChangeDecision(GesTransactionReason reason, string? detail)
+    /// <summary>Creates an issue.</summary>
+    /// <param name="operation">The 0-based position of the operation in the request.</param>
+    /// <param name="detail">An optional tag name, without <c>#</c>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="operation"/> is negative.</exception>
+    /// <exception cref="ArgumentException"><paramref name="detail"/> is no tag name.</exception>
+    public GesChangeIssue(int operation, string? detail = null)
     {
-        Reason = reason;
+        if (operation < 0) throw new ArgumentOutOfRangeException(nameof(operation), "An issue names an operation by its position from 0.");
+        if (detail is not null && !GesText.IsTagName(detail)) throw new ArgumentException($"'{detail}' is no tag name.", nameof(detail));
+        Operation = operation;
         Detail = detail;
     }
 
+    /// <summary>Gets the 0-based position of the operation in the request.</summary>
+    public int Operation { get; }
+
+    /// <summary>Gets the detail tag name, without <c>#</c>, or <see langword="null"/>.</summary>
+    public string? Detail { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(GesChangeIssue other) => Operation == other.Operation && string.Equals(Detail, other.Detail, StringComparison.Ordinal);
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is GesChangeIssue other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Operation, Detail is null ? 0 : StringComparer.Ordinal.GetHashCode(Detail));
+
+    /// <summary>Compares two issues by operation and detail.</summary>
+    /// <param name="left">The first issue.</param>
+    /// <param name="right">The second issue.</param>
+    /// <returns>Whether they are equal.</returns>
+    public static bool operator ==(GesChangeIssue left, GesChangeIssue right) => left.Equals(right);
+
+    /// <summary>Compares two issues by operation and detail.</summary>
+    /// <param name="left">The first issue.</param>
+    /// <param name="right">The second issue.</param>
+    /// <returns>Whether they differ.</returns>
+    public static bool operator !=(GesChangeIssue left, GesChangeIssue right) => !left.Equals(right);
+
+    // An issue the host made itself: its detail is the reason's tag (specs/HostRuntime.md#answer-issues).
+    internal GesChangeIssue(int operation, GesTransactionReason reason)
+    {
+        Operation = operation;
+        Detail = GesTransactionLog.ReasonTag(reason);
+    }
+
+    internal static readonly GesChangeIssue[] None = [];
+
+    // No issues, as the list an answer or a result exposes.
+    internal static readonly IReadOnlyList<GesChangeIssue> Empty = GesReadOnlyArray<GesChangeIssue>.FromOwnedArray(None);
+
+    // The list view of copied issues.
+    internal static IReadOnlyList<GesChangeIssue> View(GesChangeIssue[] issues) => issues.Length == 0 ? Empty : GesReadOnlyArray<GesChangeIssue>.FromOwnedArray(issues);
+
+    // Copies issues for an answer or a decision: in strictly ascending operation order, so at most one per operation; an
+    // empty or null list is none.
+    internal static GesChangeIssue[] Copy(IReadOnlyList<GesChangeIssue>? issues, string parameter)
+    {
+        if (issues is null || issues.Count == 0) return None;
+        var copy = new GesChangeIssue[issues.Count];
+        for (var index = 0; index < copy.Length; index++)
+        {
+            copy[index] = issues[index];
+            if (copy[index].Operation < 0) throw new ArgumentException("An issue names an operation by its position from 0.", parameter);
+            if (index > 0 && copy[index].Operation <= copy[index - 1].Operation)
+                throw new ArgumentException("Issues name their operations in strictly ascending order.", parameter);
+        }
+
+        return copy;
+    }
+
+    // Whether every issue names an operation of a request with the given number of operations.
+    internal static bool Fit(IReadOnlyList<GesChangeIssue> issues, int operations) => issues.Count == 0 || issues[issues.Count - 1].Operation < operations;
+}
+
+/// <summary>The decision of a native validator or participant on a change request.</summary>
+public sealed class GesChangeDecision
+{
+    private GesChangeDecision(GesTransactionReason reason, string? detail, GesChangeIssue[] issues)
+    {
+        Reason = reason;
+        Detail = detail;
+        Issues = GesChangeIssue.View(issues);
+    }
+
     /// <summary>Gets the decision that accepts the request.</summary>
-    public static GesChangeDecision Accept { get; } = new(GesTransactionReason.None, null);
+    public static GesChangeDecision Accept { get; } = new(GesTransactionReason.None, null, GesChangeIssue.None);
 
     // The decision of a participant that failed.
-    internal static GesChangeDecision Undecided { get; } = new(GesTransactionReason.Undecided, null);
+    internal static GesChangeDecision Undecided { get; } = new(GesTransactionReason.Undecided, null, GesChangeIssue.None);
 
     /// <summary>Creates a decision that rejects the request.</summary>
     /// <param name="reason"><see cref="GesTransactionReason.NoRight"/> or <see cref="GesTransactionReason.Refused"/>.</param>
     /// <param name="detail">An optional tag name, without <c>#</c>, that the log entry's <c>detail</c> field reports.</param>
+    /// <param name="issues">
+    /// The operations the rejection concerns, each with an optional detail tag, in strictly ascending operation order
+    /// (specs/HostRuntime.md#answer-issues); the decision copies them. An issue whose operation the request does not have
+    /// makes the host reject the request with <see cref="GesTransactionReason.Undecided"/>.
+    /// </param>
     /// <returns>The decision.</returns>
-    /// <exception cref="ArgumentException">The reason is another one, or the detail is no tag name.</exception>
-    public static GesChangeDecision Reject(GesTransactionReason reason, string? detail = null)
+    /// <exception cref="ArgumentException">
+    /// The reason is another one, the detail is no tag name, or the issues are not in strictly ascending operation order.
+    /// </exception>
+    public static GesChangeDecision Reject(GesTransactionReason reason, string? detail = null, IReadOnlyList<GesChangeIssue>? issues = null)
     {
         if (reason is not (GesTransactionReason.NoRight or GesTransactionReason.Refused))
             throw new ArgumentException("A native decision rejects with NoRight or Refused.", nameof(reason));
         if (detail is not null && !GesText.IsTagName(detail)) throw new ArgumentException($"'{detail}' is no tag name.", nameof(detail));
-        return new GesChangeDecision(reason, detail);
+        return new GesChangeDecision(reason, detail, GesChangeIssue.Copy(issues, nameof(issues)));
     }
 
     /// <summary>Gets whether the decision accepts the request.</summary>
@@ -387,17 +478,21 @@ public sealed class GesChangeDecision
 
     /// <summary>Gets the detail tag name of a rejection, or <see langword="null"/>.</summary>
     public string? Detail { get; }
+
+    /// <summary>Gets the issues of a rejection in ascending operation order; empty for an acceptance or a rejection without issues.</summary>
+    public IReadOnlyList<GesChangeIssue> Issues { get; }
 }
 
 /// <summary>The owner's final answer to a change request.</summary>
 public sealed class GesChangeAnswer
 {
-    internal GesChangeAnswer(long transactionId, GesTransactionReason reason, string? detail, int conflicts = 0)
+    internal GesChangeAnswer(long transactionId, GesTransactionReason reason, string? detail, int conflicts = 0, IReadOnlyList<GesChangeIssue>? issues = null)
     {
         TransactionId = transactionId;
         Reason = reason;
         Detail = detail;
         Conflicts = conflicts;
+        Issues = issues ?? GesChangeIssue.Empty;
     }
 
     /// <summary>Gets the owner's own transaction id of the request; 0 when the owner could not take it.</summary>
@@ -417,6 +512,12 @@ public sealed class GesChangeAnswer
     /// <see cref="GesTransactionReason.Conflict"/> (specs/HostRuntime.md#parked-conflicts); 0 when it parked none.
     /// </summary>
     public int Conflicts { get; }
+
+    /// <summary>
+    /// Gets the issues of a rejection in ascending operation order (specs/HostRuntime.md#answer-issues): the operations the
+    /// host found conflicting, without a base or breaking a rule, or those a native decider named; empty when applied.
+    /// </summary>
+    public IReadOnlyList<GesChangeIssue> Issues { get; }
 }
 
 /// <summary>

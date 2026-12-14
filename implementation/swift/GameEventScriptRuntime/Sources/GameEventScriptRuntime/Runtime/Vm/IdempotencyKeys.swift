@@ -19,6 +19,7 @@ final class GesIdempotencyKeys {
         var reason = GesTransactionReason.none
         var detail: String?
         var conflicts = 0
+        var issues: GesLoggedIssues?
 
         init(_ key: GesIdempotencyKey, _ id: Int64) {
             self.key = key
@@ -78,27 +79,27 @@ final class GesIdempotencyKeys {
     }
 
     // Records the first result of a keyed transaction; a pending one waits for settle, a transient one records nothing.
-    func record(_ key: GesIdempotencyKey, _ id: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, pending: Bool) {
+    func record(_ key: GesIdempotencyKey, _ id: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, pending: Bool, issues: GesLoggedIssues? = nil) {
         if !enabled || !pending && Self.transient(reason) || entries[key] != nil { return }
         let entry = Entry(key, id)
         entry.pending = pending
         entries[key] = entry
         byId[id] = entry
         if key.author != 0 { perParty[key.author, default: 0] += 1 }
-        if !pending { settled(entry, reason, detail, conflicts) }
+        if !pending { settled(entry, reason, detail, conflicts, issues) }
     }
 
     // Settles the key of a pending transaction with its answer.
-    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int) {
+    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, _ issues: GesLoggedIssues? = nil) {
         guard let entry = byId[id], entry.pending else { return }
-        if Self.transient(reason) { remove(entry) } else { settled(entry, reason, detail, conflicts) }
+        if Self.transient(reason) { remove(entry) } else { settled(entry, reason, detail, conflicts, issues) }
     }
 
     // The kept result of a settled keyed transaction while its key lives, for `@Transaction` reads the log has dropped.
-    func kept(_ id: Int64) -> (reason: GesTransactionReason, detail: String?, conflicts: Int)? {
+    func kept(_ id: Int64) -> (reason: GesTransactionReason, detail: String?, conflicts: Int, issues: GesLoggedIssues?)? {
         sweep()
         guard let entry = byId[id], !entry.pending else { return nil }
-        return (entry.reason, entry.detail, entry.conflicts)
+        return (entry.reason, entry.detail, entry.conflicts, entry.issues)
     }
 
     // The ids of the settled keyed transactions.
@@ -136,11 +137,12 @@ final class GesIdempotencyKeys {
     // The reasons with which the owner decided nothing, which leave a key free for a retry.
     private static func transient(_ reason: GesTransactionReason) -> Bool { reason == .unreachable || reason == .pendingLimit || reason == .ownerLimit }
 
-    private func settled(_ entry: Entry, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int) {
+    private func settled(_ entry: Entry, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, _ issues: GesLoggedIssues?) {
         let now = self.now
         entry.pending = false
         entry.reason = reason
         entry.detail = detail
+        entry.issues = reason == .none ? nil : issues
         entry.conflicts = reason == .conflict ? conflicts : 0
         entry.expires = now > Int64.max - window ? Int64.max : now + window
         expiry.append(entry)

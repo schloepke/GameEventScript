@@ -28,6 +28,7 @@ export {
 export {
     GesStoreEntry,
     GesSubscriptionTarget,
+    type GesChangeIssue,
     type GesChangeOperation,
     type GesChangeVerb,
     type GesStoreChange,

@@ -3035,7 +3035,7 @@ the client id. *Since: Unreleased — store events.* An end whose side holds a s
 ([stores](Network.md#stores)) also reports `StoreUpdated` with the store index and the [cache view](Network.md#cache-updates) `added`, `changed`,
 `removed` and `evicted`, the last two as removals with their [reasons](Network.md#removal-reasons); an end whose side owns a store accepting
 the other side's changes reports `ChangeRequested` and `CompensationRequested` with the store index and the request, and
-the other end `ChangeAnswered` with transaction id, reason, detail and parked conflicts and `CompensationAnswered` with
+the other end `ChangeAnswered` with transaction id, reason, detail, parked conflicts and [issues](HostRuntime.md#answer-issues) and `CompensationAnswered` with
 transaction id and reason. A network without such owners generates none of them. A received name that repeats one of these fails with `generate.nameCollision`; the end's internal fields never collide with received roots. The constants, properties and typed functions of the network type must differ from one another in the spelling of each language, and in C# none may take the network's name (`generate.nameCollision`). The types nested in a network, `Client` and `Server` with `IClientHandler` and `IServerHandler` in
 C# or `ClientEvent` and `ServerEvent` in Swift, and `Topic` and `Tick` in an end that publishes, would hide a root, a tag
 set or the network of their name for the code inside; such a name fails with `generate.nameCollision` too. A payload that does not

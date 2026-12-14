@@ -677,7 +677,8 @@ function storeLines(name: string, route: number, event: GesStoreEvent): string[]
         case "changeAnswered":
             return [
                 name + " changeAnswered " + route + " " + event.transaction + " " + (event.reason === "none" ? "applied" : event.reason) + " " + (event.detail === "" ? "-" : event.detail) +
-                    (event.conflicts > 0 ? " " + event.conflicts : ""),
+                    (event.conflicts > 0 ? " " + event.conflicts : "") +
+                    (event.issues.length > 0 ? " issues " + event.issues.map((issue) => issue.operation + ":" + (issue.detail === "" ? "-" : issue.detail)).join(",") : ""),
             ];
         case "compensationAnswered":
             return [name + " compensationAnswered " + route + " " + event.transaction + " " + (event.reason === "none" ? "compensated" : event.reason)];

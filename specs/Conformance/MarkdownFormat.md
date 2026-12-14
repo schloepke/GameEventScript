@@ -575,14 +575,17 @@ store, source and resolver of the setup, with its scripted answers, reads the co
 changes nothing, records its result in `changeChecks` and reports true.
 
 `answerChangeRequest` answers a request a participant left pending, as `AnswerChangeRequest` does. Its target is
-`{ id: 1, decision: accept }`: the owner's transaction id and either `accept` or `{ reject: refused, detail: tag }`. An
+`{ id: 1, decision: accept }`: the owner's transaction id and either `accept` or `{ reject: refused, detail: tag }`,
+which may add `issues` (see below). An
 accepting answer makes the scripted participant write the proposed states and report them as `reportChanges` does. It
 reports whether the request was pending.
 
 `receiveChangeAnswer` gives the host the owner's answer to a request it sent through a route, as `ReceiveChangeAnswer`
 does. Its target is `{ id: 1, decision: accept }`: the host's own transaction id of the sent block and either `accept`
 or `{ reject: reason, detail: tag }` with any [transaction reason](../Language.md#transaction-log); a `conflict` rejection
-may add `conflicts: n`, the positive number of conflicts the owner parked. It reports whether
+may add `conflicts: n`, the positive number of conflicts the owner parked, and any rejection `issues`, a nonempty list of
+`{ operation: n, detail: tag }` [issues](../HostRuntime.md#answer-issues) with strictly ascending 0-based operation
+positions and an optional detail. It reports whether
 the host still waited for that answer.
 
 `compensateChangeRequest` asks the host as owner to [compensate](../HostRuntime.md#compensation) a request it applied,
@@ -791,7 +794,9 @@ Initialization and step expectations may assert `changeAnswers`, `changeProposal
 participants were asked to decide and the results of its change checks during that phase, in order. An answer has `id` (the owner's transaction id, 0 for
 a request answered before it got one), `author`, `transaction`, `status` (`applied` or `rejected`) and, exactly when
 rejected, `reason`, a [transaction reason](../Language.md#transaction-log) tag, with an optional `detail` tag and,
-for a request parked with `conflict`, `conflicts`, the positive number of [parked conflicts](../HostRuntime.md#parked-conflicts). A
+for a request parked with `conflict`, `conflicts`, the positive number of [parked conflicts](../HostRuntime.md#parked-conflicts),
+and `issues`, exactly when the rejection carries [issues](../HostRuntime.md#answer-issues), in the form of
+`receiveChangeAnswer`. A
 proposal has `id`, `author`, `transaction` and a nonempty `entries` list; each entry has `entry` (a handle's text
 form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absent entry, in the
 [portable value shape](#portable-message-and-value-shape)) and `fields`, the distinct field paths the request changes,
@@ -801,8 +806,8 @@ form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absen
 portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`, and `base` in the
 text form of `submitChangeRequest` exactly when the operation carries one; `overwrite: true` appears exactly for an
 overwrite block. A change check is one result of `checkChangeRequest`: `status` (`accepted` or `rejected`), exactly
-when rejected `reason`, a transaction reason tag, and `entries` in the form of a proposal's, empty when rejected or when
-the request changes nothing. They may also assert `compensations`, the
+when rejected `reason`, a transaction reason tag, and `issues` exactly when it carries any, and `entries` in the form of
+a proposal's, empty when rejected or when the request changes nothing. They may also assert `compensations`, the
 [compensation](../HostRuntime.md#compensation) events of the phase in order: `{ event: compensate, id, route, type }`
 for a compensation the host sent through a route, `{ event: answered, author, transaction }` with an optional `reason`
 for an answer its compensation sink received, and `{ event: failed, id, reason }` for an observer's
@@ -852,8 +857,8 @@ handles:
 | `sources` | sequence of distinct type names without `@` | no | types whose resolver is a writable [source](../HostRuntime.md#sources) that keeps committed states; not in `caches`; only `scriptApi` cases |
 | `streams` | sequence of distinct type names without `@` | no | scripted resolvers and sources that also [enumerate](../HostRuntime.md#stores) their listed handles in key order with their states, reading each state as the host takes it: a committed or reported state, else the next `record` answer; a `missing` answer skips the handle and any other answer fails; not in `caches`; only `scriptApi` cases |
 | `access` | mapping of type names without `@` to `writable`, `acceptsChanges`, `readOnly` or `cached` | no | the [access marks](../Language.md#ownership) the compiler is told; unmarked types are unknown |
-| `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail }`; only `scriptApi` cases |
-| `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail }`; only `scriptApi` cases |
+| `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail, issues }`; only `scriptApi` cases |
+| `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail, issues }`; only `scriptApi` cases |
 | `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
 | `compensationWindowMicroseconds` | canonical nonnegative Int64 decimal string | no | the host's [compensation window](../HostRuntime.md#compensation); default `"0"`, keeps nothing; only `scriptApi` cases |
 | `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, a route named `fail` throws, and a route named `subscribed` keeps the whole store of its types current like a [static subscription](../Network.md#static-subscriptions), so it covers every watch; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |

@@ -35,14 +35,33 @@ def base(raw, verb, label):
         raise InvalidDocument(label + ' has a base only with set, removeFirst or remove')
 
 
+def issues(raw, label):
+    """The issues of a rejection (specs/HostRuntime.md#answer-issues): a nonempty list of `{ operation: n, detail: tag }`, the
+    0-based operation positions strictly ascending and the detail optional."""
+    if not isinstance(raw, list) or not raw:
+        raise InvalidDocument(label + ' issues are a nonempty list')
+    previous = -1
+    for item in raw:
+        closed(item, {'operation', 'detail'}, label + ' issue')
+        integer(item.get('operation'), label + ' issue operation', 0)
+        if item['operation'] <= previous:
+            raise InvalidDocument(label + ' issues name their operations in strictly ascending order')
+        previous = item['operation']
+        if 'detail' in item and (not isinstance(item['detail'], str) or not TAG.fullmatch(item['detail'])):
+            raise InvalidDocument(label + ' issue names its detail as a tag name')
+    return raw
+
+
 def decision(raw, plain, label, conflicts=False):
-    """One scripted decision: one of the plain words or `{ reject: reason, detail: tag }`; a received answer may add the
-    conflicts the owner parked, `{ reject: conflict, conflicts: n }`."""
+    """One scripted decision: one of the plain words or `{ reject: reason, detail: tag, issues: [...] }`; a received answer
+    may add the conflicts the owner parked, `{ reject: conflict, conflicts: n }`."""
     if isinstance(raw, str):
         if raw not in plain:
             raise InvalidDocument(label + ' decides ' + ', '.join(plain) + ' or a rejection')
         return raw
-    closed(raw, {'reject', 'detail', 'conflicts'} if conflicts else {'reject', 'detail'}, label)
+    closed(raw, {'reject', 'detail', 'issues', 'conflicts'} if conflicts else {'reject', 'detail', 'issues'}, label)
+    if 'issues' in raw:
+        issues(raw['issues'], label)
     if 'conflicts' in raw:
         integer(raw['conflicts'], label + ' conflicts', 1)
         if raw.get('reject') != 'conflict':
@@ -263,7 +282,7 @@ def answers(raw, expectation):
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a change answer sequence')
     for item in raw:
-        closed(item, {'id', 'author', 'transaction', 'status', 'reason', 'detail', 'conflicts'}, 'change answer')
+        closed(item, {'id', 'author', 'transaction', 'status', 'reason', 'detail', 'conflicts', 'issues'}, 'change answer')
         for key, minimum in (('id', 0), ('author', 1), ('transaction', 1)):
             integer(item.get(key), 'A change answer ' + key, minimum)
         if item.get('status') not in ('applied', 'rejected'):
@@ -277,6 +296,10 @@ def answers(raw, expectation):
             integer(item['conflicts'], 'A change answer conflicts', 1)
             if item.get('reason') != 'conflict':
                 raise InvalidDocument('Only a change answer rejected with conflict counts conflicts')
+        if 'issues' in item:
+            issues(item['issues'], 'A change answer')
+            if item['status'] != 'rejected':
+                raise InvalidDocument('Only a rejected change answer has issues')
     return raw
 
 
@@ -301,12 +324,16 @@ def entries(raw, value, label, nonempty):
 
 def checks(raw, value):
     """The results of the change check action in order (specs/HostRuntime.md#change-checks): `accepted` with the entries
-    the request changes, or `rejected` with the reason and no entries."""
+    the request changes, or `rejected` with the reason, its issues when it has any and no entries."""
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a change check sequence')
     result = []
     for item in raw:
-        closed(item, {'status', 'reason', 'entries'}, 'change check')
+        closed(item, {'status', 'reason', 'issues', 'entries'}, 'change check')
+        if 'issues' in item:
+            issues(item['issues'], 'A change check')
+            if item.get('status') != 'rejected':
+                raise InvalidDocument('Only a rejected change check has issues')
         if item.get('status') not in ('accepted', 'rejected'):
             raise InvalidDocument('A change check is accepted or rejected')
         if ('reason' in item) != (item['status'] == 'rejected') or item.get('reason', 'conflict') not in REASONS:
@@ -314,7 +341,8 @@ def checks(raw, value):
         normalized = entries(item.get('entries'), value, 'A change check', False)
         if item['status'] == 'rejected' and normalized:
             raise InvalidDocument('A rejected change check has no entries')
-        result.append({'status': item['status'], **({'reason': item['reason']} if 'reason' in item else {}), 'entries': normalized})
+        result.append({'status': item['status'], **({'reason': item['reason']} if 'reason' in item else {}),
+                       **({'issues': item['issues']} if 'issues' in item else {}), 'entries': normalized})
     return result
 
 

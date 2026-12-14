@@ -1451,7 +1451,7 @@ enum GesCSharpEmitter {
         }
         if end.answers {
             code.line("case GesNetworkEndEventKind.ChangeAnswered:")
-            code.line("    handler.OnChangeAnswered(\(client)networkEvent.Transaction, networkEvent.Reason, networkEvent.Detail, networkEvent.Conflicts);")
+            code.line("    handler.OnChangeAnswered(\(client)networkEvent.Transaction, networkEvent.Reason, networkEvent.Detail, networkEvent.Conflicts, networkEvent.Issues);")
             code.line("    break;")
             code.line("case GesNetworkEndEventKind.CompensationAnswered:")
             code.line("    handler.OnCompensationAnswered(\(client)networkEvent.Transaction, networkEvent.Reason);")
@@ -1663,11 +1663,12 @@ enum GesCSharpEmitter {
         if end.answers {
             method(
                 "The owner answered a change request this side sent.",
-                "OnChangeAnswered(\(client)long transaction, GesTransactionReason reason, string detail, int conflicts)",
+                "OnChangeAnswered(\(client)long transaction, GesTransactionReason reason, string detail, int conflicts, IReadOnlyList<GesChangeIssue> issues)",
                 "/// <param name=\"transaction\">This side's transaction id that the answer answers.</param>",
                 "/// <param name=\"reason\">The reason; <see cref=\"GesTransactionReason.None\"/> when the owner applied the request.</param>",
                 "/// <param name=\"detail\">The detail tag name, empty without one.</param>",
-                "/// <param name=\"conflicts\">The number of conflicts the owner parked the request with.</param>"
+                "/// <param name=\"conflicts\">The number of conflicts the owner parked the request with.</param>",
+                "/// <param name=\"issues\">The issues of a rejection in ascending operation order, empty without any.</param>"
             )
             method(
                 "The owner answered a compensation this side sent.",

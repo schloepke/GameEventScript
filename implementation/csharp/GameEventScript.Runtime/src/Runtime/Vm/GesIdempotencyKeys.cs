@@ -71,26 +71,26 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
     }
 
     // Records the first result of a keyed transaction; a pending one waits for Settle, a transient one records nothing.
-    internal void Record(GesIdempotencyKey key, long id, GesTransactionReason reason, string? detail, int conflicts, bool pending)
+    internal void Record(GesIdempotencyKey key, long id, GesTransactionReason reason, string? detail, int conflicts, bool pending, GesLoggedIssues? issues = null)
     {
         if (!Enabled || !pending && Transient(reason) || _entries.ContainsKey(key)) return;
         var entry = new Entry(key, id) { Pending = pending };
         _entries.Add(key, entry);
         _byId[id] = entry;
         if (key.Author != 0) _perParty[key.Author] = _perParty.TryGetValue(key.Author, out var count) ? count + 1 : 1;
-        if (!pending) Settled(entry, reason, detail, conflicts);
+        if (!pending) Settled(entry, reason, detail, conflicts, issues);
     }
 
     // Settles the key of a pending transaction with its answer.
-    internal void Settle(long id, GesTransactionReason reason, string? detail, int conflicts)
+    internal void Settle(long id, GesTransactionReason reason, string? detail, int conflicts, GesLoggedIssues? issues = null)
     {
         if (!_byId.TryGetValue(id, out var entry) || !entry.Pending) return;
         if (Transient(reason)) Remove(entry);
-        else Settled(entry, reason, detail, conflicts);
+        else Settled(entry, reason, detail, conflicts, issues);
     }
 
     // The kept result of a settled keyed transaction while its key lives, for `@Transaction` reads the log has dropped.
-    internal bool Kept(long id, out GesTransactionReason reason, out string? detail, out int conflicts)
+    internal bool Kept(long id, out GesTransactionReason reason, out string? detail, out int conflicts, out GesLoggedIssues? issues)
     {
         Sweep();
         if (_byId.TryGetValue(id, out var entry) && !entry.Pending)
@@ -98,12 +98,14 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
             reason = entry.Reason;
             detail = entry.Detail;
             conflicts = entry.Conflicts;
+            issues = entry.Issues;
             return true;
         }
 
         reason = GesTransactionReason.None;
         detail = null;
         conflicts = 0;
+        issues = null;
         return false;
     }
 
@@ -142,12 +144,13 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
     private static bool Transient(GesTransactionReason reason)
         => reason is GesTransactionReason.Unreachable or GesTransactionReason.PendingLimit or GesTransactionReason.OwnerLimit;
 
-    private void Settled(Entry entry, GesTransactionReason reason, string? detail, int conflicts)
+    private void Settled(Entry entry, GesTransactionReason reason, string? detail, int conflicts, GesLoggedIssues? issues)
     {
         var now = clock.ElapsedMicroseconds;
         entry.Pending = false;
         entry.Reason = reason;
         entry.Detail = detail;
+        entry.Issues = reason == GesTransactionReason.None ? null : issues;
         entry.Conflicts = reason == GesTransactionReason.Conflict ? conflicts : 0;
         entry.Expires = now > long.MaxValue - Window ? long.MaxValue : now + Window;
         _expiry.Enqueue(entry);
@@ -176,6 +179,7 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
         internal GesTransactionReason Reason;
         internal string? Detail;
         internal int Conflicts;
+        internal GesLoggedIssues? Issues;
     }
 }
 

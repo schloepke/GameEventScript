@@ -17,9 +17,10 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
 {
     private GesHandleResolveCall? _resolveCall;
 
-    // The operations whose base mismatched the owner's committed value, with that value's base; after the checks the
-    // conflicts the host parks, which only a host with `conflicts keep` types it stores itself leaves here.
-    internal List<(GesChangeOperation Operation, GesChangeBase? Current)> Conflicts { get; } = [];
+    // The operations whose base mismatched the owner's committed value, with their position in the request and that value's
+    // base; after the checks the conflicts the host parks, which only a host with `conflicts keep` types it stores itself
+    // leaves here.
+    internal List<(int Index, GesChangeOperation Operation, GesChangeBase? Current)> Conflicts { get; } = [];
 
     // The route of each type the request changes, in first-named order: the host owns it, through its storage or a native
     // source, and a read-only one has a participant; a check that only proposes needs no participant.
@@ -44,45 +45,75 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     }
 
     // The checks after the route and the native validators: the overwrite rule, the replay of every operation with its base
-    // and the merge-away of mismatched bases.
+    // and the merge-away of mismatched bases. A rejection names the operations it concerns as issues
+    // (specs/HostRuntime.md#answer-issues).
     internal void Check(GesChangeRequest request)
     {
+        _request = request;
         CheckOverwrite(request);
         if (storage.Rejected) return;
-        foreach (var operation in request.Operations)
+        var operations = request.Operations;
+        for (var index = 0; index < operations.Count; index++)
         {
-            Replay(operation);
-            if (storage.Rejected) break;
+            Replay(index, operations[index]);
+            if (!storage.Rejected) continue;
+            // The operation that breaks a rule of its field, its type or its list.
+            if (storage.Reason is GesTransactionReason.FieldRule or GesTransactionReason.TypeMismatch or GesTransactionReason.IndexOutOfBounds)
+                storage.AddIssue(operations, new GesChangeIssue(index, storage.Reason));
+            break;
         }
 
         if (Conflicts.Count > 0) CheckConflicts();
     }
 
+    // The record rules of the staged entries and the one source, as a commit checks them; a state that breaks its type's
+    // record rules names the first operation on its entry as the issue. Returns false when the request is rejected.
+    internal bool CheckProposal(GesChangeRequest request)
+    {
+        if (storage.CheckProposal()) return true;
+        if (storage.FailedEntry is not { } entry) return false;
+        var operations = request.Operations;
+        for (var index = 0; index < operations.Count; index++)
+        {
+            if (operations[index].Entry is not { } key || !key.Equals(entry)) continue;
+            storage.AddIssue(operations, new GesChangeIssue(index, storage.Reason));
+            break;
+        }
+
+        return false;
+    }
+
     // Rejects a request that may undo another writer's change of a type declared `without overwrite` without carrying a base
-    // (specs/HostRuntime.md#change-requests): an overwrite request, a RemoveAll, or a Set, Remove or RemoveFirst without base.
+    // (specs/HostRuntime.md#change-requests): an overwrite request, a RemoveAll, or a Set, Remove or RemoveFirst without
+    // base. Every such operation is an issue.
     private void CheckOverwrite(GesChangeRequest request)
     {
-        foreach (var operation in request.Operations)
+        var operations = request.Operations;
+        for (var index = 0; index < operations.Count; index++)
         {
+            var operation = operations[index];
             if (!storage.Store(operation.TypeName)!.Type.ForbidsOverwrite) continue;
             if (request.Overwrite || operation.Verb == GesChangeVerb.RemoveAll ||
                 (operation.Base is null && operation.Verb is GesChangeVerb.Set or GesChangeVerb.Remove or GesChangeVerb.RemoveFirst))
             {
                 storage.Reject(GesTransactionReason.OverwriteForbidden);
-                return;
+                storage.AddIssue(operations, new GesChangeIssue(index, GesTransactionReason.OverwriteForbidden));
             }
         }
     }
 
     // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
-    private void CheckBase(GesInternalStore store, GesChangeOperation operation)
+    private void CheckBase(int index, GesInternalStore store, GesChangeOperation operation)
     {
         if (operation.Base is not { } written) return;
         var slot = store.Find(operation.Entry!);
         var current = PathBase(store, slot >= 0 ? store.Record(slot) : default, operation);
         if (written.Equals(current)) return;
-        Conflicts.Add((operation, current));
+        Conflicts.Add((index, operation, current));
     }
+
+    // The request the checks run on, whose operations the issues name.
+    private GesChangeRequest? _request;
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
     // the owner's committed one is merged away. A replay that failed rejects the request with #conflict, and so do the other
@@ -93,8 +124,9 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         var mismatches = Conflicts;
         if (storage.Rejected)
         {
-            mismatches.Clear();
             storage.Override(GesTransactionReason.Conflict);
+            AddConflictIssues();
+            mismatches.Clear();
             return;
         }
 
@@ -102,18 +134,25 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         var count = 0;
         for (var index = 0; index < mismatches.Count; index++)
         {
-            var (operation, current) = mismatches[index];
+            var (position, operation, current) = mismatches[index];
             var store = storage.Store(operation.TypeName)!;
             var replayed = PathBase(store, storage.StagedState(store, operation.Entry!), operation);
             if (current is not null && replayed is not null && current.Equals(replayed)) continue;
-            mismatches[count++] = (operation, current);
+            mismatches[count++] = (position, operation, current);
             if (store.Type.Conflicts != GesConflictPolicy.Keep || store.ReadOnly) keep = false;
         }
 
         mismatches.RemoveRange(count, mismatches.Count - count);
         if (count == 0 || keep) return;
         storage.Override(GesTransactionReason.Conflict);
+        AddConflictIssues();
         mismatches.Clear();
+    }
+
+    // Names every remaining conflicting operation as an issue of the rejection with #conflict, or of the parked request.
+    internal void AddConflictIssues()
+    {
+        foreach (var (index, _, _) in Conflicts) storage.AddIssue(_request!.Operations, new GesChangeIssue(index, GesTransactionReason.Conflict));
     }
 
     // The base of an operation's path in an entry state; absent for a missing entry, null when the value cannot be encoded.
@@ -121,7 +160,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         state.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(store.Type, state, operation.Field, operation.Index);
 
     // Stages one operation as the transaction block verb of the same name does.
-    private void Replay(GesChangeOperation operation)
+    private void Replay(int operationIndex, GesChangeOperation operation)
     {
         var store = storage.Store(operation.TypeName)!;
         switch (operation.Verb)
@@ -139,14 +178,14 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
                 return;
             case GesChangeVerb.Remove:
                 if (!Shadow(store, operation.Entry!)) return;
-                CheckBase(store, operation);
+                CheckBase(operationIndex, store, operation);
                 storage.Remove(store, operation.Entry!);
                 return;
         }
 
         var key = operation.Entry!;
         if (!Shadow(store, key)) return;
-        CheckBase(store, operation);
+        CheckBase(operationIndex, store, operation);
         var row = storage.Upsert(store, key);
         var operand = operation.Operand;
         if (operation.Field is not { } name)

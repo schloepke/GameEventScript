@@ -29,6 +29,7 @@ import {
     entryId,
     sameKey,
     transactionReasons,
+    type GesChangeIssue,
     type GesChangeOperation,
     type GesStoreChange,
     type GesStoreEvent,
@@ -673,9 +674,21 @@ export class StoreLinks {
         const tag = cursor.text(maxModuleBytes);
         const detail = cursor.text(maxModuleBytes);
         const conflicts = cursor.varint();
-        if (!cursor.atEnd || transaction < 1n || conflicts > 0x7fffffffn) return this.fail(GesNetworkCodes.malformed);
+        const count = cursor.count(message.length);
         const reason = tag.length === 0 ? "none" : transactionReasons.find((candidate, position) => position > 0 && candidate === tag);
         if (reason === undefined || transactionReasons.indexOf(reason) > transactionReasons.indexOf("overwriteForbidden")) return this.fail(GesNetworkCodes.malformed);
+        // Issues name the operations of a rejection in strictly ascending order, each with a detail tag or none.
+        if (count > 0 && reason === "none") return this.fail(GesNetworkCodes.malformed);
+        const issues: GesChangeIssue[] = [];
+        for (let item = 0; item < count; item++) {
+            const operation = cursor.varint();
+            const text = cursor.text(maxModuleBytes);
+            if (operation > 0x7fffffffn || (item > 0 && Number(operation) <= issues[item - 1]!.operation) || (text.length > 0 && !isDetail(text))) {
+                return this.fail(GesNetworkCodes.malformed);
+            }
+            issues.push({ operation: Number(operation), detail: text });
+        }
+        if (!cursor.atEnd || transaction < 1n || conflicts > 0x7fffffffn) return this.fail(GesNetworkCodes.malformed);
         if (detail.length > 0 && (reason === "none" || !isDetail(detail))) return this.fail(GesNetworkCodes.malformed);
         if (conflicts > 0n && reason !== "conflict") return this.fail(GesNetworkCodes.malformed);
         return this.event("changeAnswered", index, {
@@ -685,6 +698,7 @@ export class StoreLinks {
             reason,
             detail,
             conflicts: Number(conflicts),
+            issues,
         });
     }
 

@@ -183,6 +183,15 @@ export type GesTransactionReason =
     | "notFound"
     | "notCompensable";
 
+/**
+ * One issue of a rejected change request, as C# GesChangeIssue (specs/HostRuntime.md#answer-issues): the 0-based position
+ * of the operation it concerns in the request and its detail tag name, without `#`; `""` when the owner named none.
+ */
+export interface GesChangeIssue {
+    readonly operation: number;
+    readonly detail: string;
+}
+
 /** @internal The reasons in their numeric order, `none` first. */
 export const transactionReasons: readonly GesTransactionReason[] = [
     "none",
@@ -228,7 +237,15 @@ export type GesStoreEvent =
           readonly removed: readonly GesStoreRemoval[];
           readonly evicted: readonly GesStoreRemoval[];
       }
-    | { readonly kind: "changeAnswered"; readonly typeName: string; readonly transaction: bigint; readonly reason: GesTransactionReason; readonly detail: string; readonly conflicts: number }
+    | {
+          readonly kind: "changeAnswered";
+          readonly typeName: string;
+          readonly transaction: bigint;
+          readonly reason: GesTransactionReason;
+          readonly detail: string;
+          readonly conflicts: number;
+          readonly issues: readonly GesChangeIssue[];
+      }
     | { readonly kind: "compensationAnswered"; readonly typeName: string; readonly transaction: bigint; readonly reason: GesTransactionReason }
     | { readonly kind: "subscriptionRefused"; readonly typeName: string; readonly target: GesSubscriptionTarget; readonly refusal: GesSubscriptionRefusal };
 

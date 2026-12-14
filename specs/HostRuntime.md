@@ -930,6 +930,7 @@ resolves with revision 0 and a Record of type `Transaction` with the fields
 | `compensated` | true once the owner confirmed the [compensation](#compensation) of a change request this host settled `#unreachable`, false otherwise (*Since: Unreleased*) |
 | `conflicts` | the number of [parked conflicts](#parked-conflicts) of a change request rejected with `#conflict`, 0 otherwise (*Since: Unreleased*) |
 | `detail` | the detail tag a [change request](#change-requests) was rejected with, absent otherwise (*Since: Unreleased*) |
+| `issues` | the [issues](#answer-issues) of a rejected change request as a List of `ChangeIssue` Records, empty otherwise (*Since: Unreleased*) |
 | `reason` | the reason tag of a rejected block or change request ([Language](Language.md#transactions)), absent for a committed or pending one |
 | `status` | `#applied`, `#rejected`, or `#pending` while a change request waits for its participant (*Since: Unreleased*) |
 
@@ -951,7 +952,7 @@ the first result until the *idempotency window* has passed on the host clock,
 A pending transaction keeps its key until it settles and then for the window. While the
 entry lives, the same author and key repeat that first result: a repeated block does
 nothing and binds the first transaction's `@Transaction` handle, whose status, reason,
-detail and conflicts stay readable from the key table after the log has dropped it.
+detail, conflicts and issues stay readable from the key table after the log has dropped it.
 Window 0 turns keys off: a keyed block then runs like an unkeyed one, its key still
 checked. Delivery later than the window is a matter for the embedding's validation, not
 the key table.
@@ -973,7 +974,8 @@ A host that owns a handle type takes *change requests* for it: the transaction o
 verbs of a [transaction block](Language.md#transactions) in block order. An embedding or the network layer submits one
 with `SubmitChangeRequest(request, sink)` (Swift `submitChangeRequest(_:sink:)`); the host answers the sink exactly once
 with `ChangeAnswered(request, answer)`, the answer holding the host's transaction id, the reason (`None` when applied),
-an optional detail tag and the number of [parked conflicts](#parked-conflicts) (`Conflicts`, 0 unless parked).
+an optional detail tag, the number of [parked conflicts](#parked-conflicts) (`Conflicts`, 0 unless parked) and the
+[issues](#answer-issues) of a rejection (`Issues`).
 
 A `GesChangeRequest` holds the `Author` party, the author's own `Transaction` id, the `Operations` and an optional
 idempotency `Key`, a Text or Number as a [block key](Language.md#transaction-keys) is (C# Nothing, Swift nil, for none;
@@ -995,8 +997,9 @@ the route and the other checks:
    ([Sources](#sources)): an internal type or one without a source is `#notOwned`, a type with a read-only source and no
    participant is `#readOnly`.
 2. *Validators.* The native validator of each type, once per type in first-named order (`WithChangeValidator`, Swift
-   `withChangeValidator(_:_:)`), decides `Accept` or `Reject(reason, detail)`, usually `#noRight` or `#refused`. No
-   decision (C# null, Swift nil) and a throwing validator are `#undecided`.
+   `withChangeValidator(_:_:)`), decides `Accept` or `Reject(reason, detail, issues)`, usually `#noRight` or `#refused`,
+   with optional [issues](#answer-issues). No decision (C# null, Swift nil), a throwing validator and a decision with
+   an issue for an operation the request does not have are `#undecided`.
 3. *Overwrite.* On a type declared `without overwrite` ([Schemas](Schemas.md#handles)), an operation that can undo
    another writer's change without carrying a [base](#change-bases) is `#overwriteForbidden`: every operation of a
    request with the `Overwrite` flag, a `RemoveAll`, and a `Set`, `Remove` or `RemoveFirst` without a base. The other
@@ -1029,7 +1032,7 @@ Every checked request takes the next transaction id, rejected ones included, and
 
 **Keys.** A keyed request enters the [key table](#idempotency-keys) by its author and key before the checks. While the
 key lives, a repeat takes no id and runs no check: a settled first request answers it at once with the first
-transaction's id, reason, detail and conflicts; a first request still pending at a participant answers it with the same
+transaction's id, reason, detail, conflicts and issues; a first request still pending at a participant answers it with the same
 answer when it settles. A repeat with other operations is still a repeat. A repeat waiting for its first request keeps
 the place in the queue its submission took until it is answered. A first result of `#unreachable`,
 `#pendingLimit` or `#ownerLimit` frees the key, so the next submission runs anew, and a new key beyond a bound is
@@ -1043,8 +1046,9 @@ one `GesChangeEntry` per entry the request writes, in the order of the first ope
 records (Nothing for an absent entry) and the `Fields`, the distinct paths `field` or `field[index]` the request's
 field operations name for the entry, empty when it creates or removes the whole entry. The host stages nothing; its
 log shows the transaction as `#pending`. The participant decides at once or returns no decision and answers later with
-`AnswerChangeRequest(id, decision)` (Swift `answerChangeRequest(_:decision:)`), which returns whether the request was
-still pending. A throwing participant is `#undecided`. An accepted request counts as applied: the participant writes the
+`AnswerChangeRequest(id, decision)` (Swift `answerChangeRequest(_:decision:)`, throwing), which returns whether the
+request was still pending and rejects a decision with an issue for an operation the request does not have as an invalid
+argument. A throwing participant, and one that decides at once with such an issue, is `#undecided`. An accepted request counts as applied: the participant writes the
 entries itself and reports them with `ReportChanges`. While `MaxPendingTransactions` requests are pending, a further
 one is rejected with `#pendingLimit` before its participant is asked.
 
@@ -1068,9 +1072,12 @@ and the index of a list element, `remove` records `Remove` and `remove all` `Rem
 values, checked only for an index that is a positive integer (`#typeMismatch`, `#indexOutOfBounds`) and a value
 where the verb needs one (`#typeMismatch`). The owner's checks decide the rest.
 
-The embedding passes the owner's answer to `ReceiveChangeAnswer(id, reason, detail, conflicts)` (Swift
-`receiveChangeAnswer(_:reason:detail:conflicts:)`), `None` when applied, with the number of conflicts the owner parked,
-which the log shows as the transaction's `conflicts` and only a `Conflict` answer may carry; it returns whether the transaction was still pending,
+The embedding passes the owner's answer to `ReceiveChangeAnswer(id, reason, detail, conflicts, issues)` (Swift
+`receiveChangeAnswer(_:reason:detail:conflicts:issues:)`), `None` when applied, with the number of conflicts the owner parked,
+which the log shows as the transaction's `conflicts` and only a `Conflict` answer may carry, and the
+[issues](#answer-issues) of a rejection, which an applied answer may not carry; the host keeps the operations it sent,
+so the log shows each issue with its entry and path and leaves out one that names an operation the block did not send.
+It returns whether the transaction was still pending,
 and the route may call it during `Send`. A route that throws settles the transaction as `#unreachable`. The timeout and
 `Reset` apply as to a participant's request, and the owner's changes arrive through the type's cache like any other
 change.
@@ -1096,8 +1103,38 @@ one that hides an entry or does not enumerate for a `RemoveAll` is `#sourceFaile
 The result (`GesChangeCheckResult`) holds the `Reason`, `None` when the request passes, and on a pass the `Changes`, one
 `GesChangeEntry` per entry the request writes with its current and proposed state and changed fields exactly as a
 [participant](#change-requests) receives them; a request that changes nothing passes with no changes. A rejection holds
-no changes. Conflicts are `#conflict` also on a `conflicts keep` type, since parking writes the owner's `@Conflict`
-store.
+no changes but the [issues](#answer-issues) the host's answer would carry (`Issues`). Conflicts are `#conflict` also on
+a `conflicts keep` type, since parking writes the owner's `@Conflict` store.
+
+### Answer issues
+
+> **Since: Unreleased**
+
+A rejected change request carries, beside its one reason and detail, a list of *issues*: each a `GesChangeIssue` with
+the 0-based position of an `Operation` in the request and an optional `Detail` tag that names the problem for the writer,
+such as `displayNameEmpty`, so that a writer can mark the fields of a form. The issues name their operations in strictly
+ascending order, at most one issue per operation, and only a rejection carries any; an applied answer and a rejection
+that concerns the request as a whole carry none.
+
+The host makes the issues of its own checks, each with the reason's tag as detail:
+
+| Reason | Issues |
+| --- | --- |
+| `#overwriteForbidden` | every operation without a base that the [overwrite check](#change-requests) forbids, every operation of a request with the `Overwrite` flag |
+| `#conflict` | every operation whose base conflicts, parked ones included, none that merged away; a conflict replaces the issue of a failed replay |
+| `#fieldRule`, `#typeMismatch`, `#indexOutOfBounds` of the replay | the operation that failed |
+| `#fieldRule` of the record rules | the first operation on the entry whose staged state breaks its type's rules |
+
+Every other reason of the host, `#notOwned`, `#readOnly`, `#sourceFailed`, `#severalSources`, the limits, `#undecided`
+and `#unreachable`, carries none, and so does a [change request handler](Language.md#change-requests)'s `reject`. A
+validator's or participant's rejection carries the issues of its decision, `Reject(reason, detail, issues)` (Swift
+`reject(_:detail:issues:)`), which checks the order and the tags; an issue whose operation the request does not have
+decides nothing, as described for each.
+
+The log's `issues` field of a [transaction](#transaction-log) lists them as Records of type `ChangeIssue` with the
+fields `detail`, the tag or absent, `entry`, the handle the operation names or absent for a `RemoveAll` of the whole
+type, and `path`, the operation's field as `field` or `field[index]` for a List element and the empty Text for the
+whole entry. An owner host and a writer host that [sent](#change-requests) the block show the same issues.
 
 What needs state stays with the caller: a host keeps the [keys](#idempotency-keys), the queue and its limits, the
 validators, the read-only rule, [parking](#parked-conflicts), the change request handlers, the participant and its

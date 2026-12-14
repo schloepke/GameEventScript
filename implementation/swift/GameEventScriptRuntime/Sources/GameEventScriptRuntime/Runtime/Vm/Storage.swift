@@ -28,6 +28,10 @@ final class GesStorage {
     private var rowCount = 0
     private var reason = GesTransactionReason.none
     private var detail: String?
+    // The issues of the running change request's rejection (specs/HostRuntime.md#answer-issues), in ascending operation
+    // order, and the request's operations they name.
+    private var runningIssues: [GesChangeIssue] = []
+    private var issueOperations: [GesChangeOperation] = []
     // The types another host owns, which a block changes by a change request through their route
     // (specs/HostRuntime.md#change-requests), the operations the running block records for them and the route they go to.
     private var routes: [String: GesRoutedType] = [:]
@@ -191,6 +195,9 @@ final class GesStorage {
         key = nil
         reason = .none
         detail = nil
+        runningIssues.removeAll(keepingCapacity: true)
+        issueOperations = []
+        failedEntry = nil
     }
 
     // Begins a keyed block: returns the transaction id of the key's first result, which the block then reports without
@@ -209,9 +216,9 @@ final class GesStorage {
     }
 
     // Settles a pending transaction in the log and its key.
-    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, conflicts: Int = 0) {
-        log.settle(id, reason, detail, conflicts: conflicts)
-        keys.settle(id, reason, detail, conflicts)
+    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, conflicts: Int = 0, issues: GesLoggedIssues? = nil) {
+        log.settle(id, reason, detail, conflicts: conflicts, issues: issues)
+        keys.settle(id, reason, detail, conflicts, issues)
     }
 
     var rejected: Bool { reason != .none }
@@ -229,11 +236,25 @@ final class GesStorage {
         self.detail = detail
     }
 
-    // Replaces the running block's reason, as a conflict outranks the replay's own failure.
+    // Replaces the running block's reason, as a conflict outranks the replay's own failure; the earlier rejection's issues
+    // go with it.
     func override(_ reason: GesTransactionReason) {
         self.reason = reason
         detail = nil
+        runningIssues.removeAll(keepingCapacity: true)
     }
+
+    // Adds an issue of the running change request's rejection; the caller adds them in ascending operation order.
+    func addIssue(_ operations: [GesChangeOperation], _ issue: GesChangeIssue) {
+        issueOperations = operations
+        runningIssues.append(issue)
+    }
+
+    // The issues of the running block's rejection with the operations they name; nil without issues.
+    var issues: GesLoggedIssues? { runningIssues.isEmpty ? nil : GesLoggedIssues(runningIssues, issueOperations) }
+
+    // The entry whose state broke its type's record rules in the last check, which rejected the block with #fieldRule.
+    private(set) var failedEntry: GesHandle?
 
     // Parks the running change request's conflicts (specs/HostRuntime.md#parked-conflicts): its own changes are dropped, and
     // the caller stages one `@Conflict` entry per conflict, which the commit writes while it logs the request as rejected.
@@ -360,8 +381,10 @@ final class GesStorage {
 
         if reason == .none && !writable.isEmpty { try commitSources() }
         let parkedNow = reason == .none ? parked : 0
-        let id = parkedNow > 0 ? log.add(.conflict, nil, conflicts: parkedNow) : log.add(reason, detail)
-        recordKey(id, parkedNow > 0 ? .conflict : reason, parkedNow > 0 ? nil : detail, parkedNow, pending: false)
+        // A parked request's issues name its conflicts; a parked request the commit rejects after all has none.
+        let logged = parkedNow > 0 || (reason != .none && parked == 0) ? issues : nil
+        let id = parkedNow > 0 ? log.add(.conflict, nil, conflicts: parkedNow, issues: logged) : log.add(reason, detail, issues: logged)
+        recordKey(id, parkedNow > 0 ? .conflict : reason, parkedNow > 0 ? nil : detail, parkedNow, pending: false, logged)
         if reason != .none {
             clearRows()
             clearShadows()
@@ -406,16 +429,17 @@ final class GesStorage {
     // Records the key of a change request the owner proposes to a participant as pending.
     func recordPendingKey(_ id: Int64) { recordKey(id, .none, nil, 0, pending: true) }
 
-    private func recordKey(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, pending: Bool) {
+    private func recordKey(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, pending: Bool, _ issues: GesLoggedIssues? = nil) {
         guard let key else { return }
         self.key = nil
-        keys.record(key, id, reason, detail, conflicts, pending: pending)
+        keys.record(key, id, reason, detail, conflicts, pending: pending, issues: issues)
     }
 
     // Checks a change request's staged rows for a participant, which applies them itself (specs/HostRuntime.md#change-requests):
     // one source and the state schema, as a commit does. Returns false when the block is rejected; the caller then commits it
     // to log the rejection, or else collects the changes and discards the block.
     func checkProposal() -> Bool {
+        failedEntry = nil
         if reason == .none { checkOneSource() }
         if reason == .none { normalizeExternal() }
         return reason == .none
@@ -516,6 +540,7 @@ final class GesStorage {
             if !row.exists || !store.external { continue }
             guard let state = GesHandleStates.normalized(store.type, store.stateRecord(row.fields[0..<store.fieldCount])) else {
                 reason = .fieldRule
+                failedEntry = row.key
                 return
             }
             store.readState(state, into: &row.fields, 0)
@@ -613,10 +638,12 @@ final class GesStorage {
 // A change request that waits for a participant's answer stays readable as pending beyond the ring until it is settled.
 final class GesTransactionLog: GesHandleResolver {
     static let defaultCapacity = 64
-    private static let fieldNames = ["compensated", "conflicts", "detail", "reason", "status"]
+    private static let fieldNames = ["compensated", "conflicts", "detail", "issues", "reason", "status"]
 
     private var reasons: [GesTransactionReason]
     private var details: [String?]
+    // The issues of a rejected change request (specs/HostRuntime.md#answer-issues), nil without.
+    private var loggedIssues: [GesLoggedIssues?]
     // The conflicts the owner parked for a request it rejected with `#conflict`.
     private var parkedConflicts: [Int]
     // Whether the owner confirmed the compensation of a transaction (specs/HostRuntime.md#compensation).
@@ -630,6 +657,7 @@ final class GesTransactionLog: GesHandleResolver {
         self.keys = keys
         reasons = [GesTransactionReason](repeating: .none, count: capacity > 0 ? capacity : Self.defaultCapacity)
         details = [String?](repeating: nil, count: reasons.count)
+        loggedIssues = [GesLoggedIssues?](repeating: nil, count: reasons.count)
         parkedConflicts = [Int](repeating: 0, count: reasons.count)
         compensated = [Bool](repeating: false, count: reasons.count)
     }
@@ -641,11 +669,12 @@ final class GesTransactionLog: GesHandleResolver {
 
     var pendingCount: Int { pending.count }
 
-    func add(_ reason: GesTransactionReason, _ detail: String? = nil, conflicts: Int = 0) -> Int64 {
+    func add(_ reason: GesTransactionReason, _ detail: String? = nil, conflicts: Int = 0, issues: GesLoggedIssues? = nil) -> Int64 {
         lastId += 1
         let slot = Int(lastId % Int64(reasons.count))
         reasons[slot] = reason
         details[slot] = detail
+        loggedIssues[slot] = issues
         parkedConflicts[slot] = conflicts
         compensated[slot] = false
         return lastId
@@ -659,13 +688,14 @@ final class GesTransactionLog: GesHandleResolver {
     }
 
     // Settles a pending transaction; one the ring no longer holds is forgotten.
-    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, conflicts: Int = 0) {
+    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, conflicts: Int = 0, issues: GesLoggedIssues? = nil) {
         guard let index = pending.firstIndex(of: id) else { return }
         pending.remove(at: index)
         if !inRing(id) { return }
         let slot = Int(id % Int64(reasons.count))
         reasons[slot] = reason
         details[slot] = detail
+        loggedIssues[slot] = issues
         parkedConflicts[slot] = conflicts
     }
 
@@ -680,7 +710,10 @@ final class GesTransactionLog: GesHandleResolver {
         lastId = 0
         pending.removeAll()
         keys.clear()
-        for index in details.indices { details[index] = nil }
+        for index in details.indices {
+            details[index] = nil
+            loggedIssues[index] = nil
+        }
     }
 
     // The outcome of a settled transaction the log or a live key still holds, or nil, also while it is pending.
@@ -698,11 +731,17 @@ final class GesTransactionLog: GesHandleResolver {
         return settled.conflicts
     }
 
-    private func settled(_ id: Int64) -> (reason: GesTransactionReason, detail: String?, conflicts: Int)? {
+    // The issues of a settled rejection the log or a live key still holds; empty otherwise.
+    func issues(_ id: Int64) -> [GesChangeIssue] {
+        guard let settled = settled(id), settled.reason != .none, let issues = settled.issues else { return [] }
+        return issues.issues
+    }
+
+    private func settled(_ id: Int64) -> (reason: GesTransactionReason, detail: String?, conflicts: Int, issues: GesLoggedIssues?)? {
         if isPending(id) { return nil }
         if inRing(id) {
             let slot = Int(id % Int64(reasons.count))
-            return (reasons[slot], details[slot], parkedConflicts[slot])
+            return (reasons[slot], details[slot], parkedConflicts[slot], loggedIssues[slot])
         }
         return keys.kept(id)
     }
@@ -727,6 +766,7 @@ final class GesTransactionLog: GesHandleResolver {
             .boolean(!waiting && isCompensated(id.asInteger)),
             .integer(reason == .conflict ? Int64(settled!.conflicts) : 0),
             detail.map(Self.tag) ?? .nothing,
+            reason != .none ? settled!.issues?.value() ?? .list([]) : .list([]),
             reason == .none ? .nothing : Self.tag(Self.reasonTag(reason)),
             Self.tag(waiting ? "pending" : reason == .none ? "applied" : "rejected"),
         ]
@@ -788,4 +828,47 @@ extension GesTransactionReason {
     /// The tag name, without `#`, that a log entry's `reason` field and a network change answer report; `notOwned` for
     /// `GesTransactionReason.none`.
     @_spi(Network) public var tagName: String { GesTransactionLog.reasonTag(self) }
+}
+
+// The issues of a rejected change request (specs/HostRuntime.md#answer-issues) with the request's operations, which map
+// each issue to the entry and the path that `@Transaction.issues` reads.
+final class GesLoggedIssues {
+    private static let fieldNames = ["detail", "entry", "path"]
+
+    let issues: [GesChangeIssue]
+    private let operations: [GesChangeOperation]
+
+    init(_ issues: [GesChangeIssue], _ operations: [GesChangeOperation]) {
+        self.issues = issues
+        self.operations = operations
+    }
+
+    // The issues of a request that name one of its operations; nil without any.
+    static func of(_ issues: [GesChangeIssue], _ operations: [GesChangeOperation]) -> GesLoggedIssues? {
+        var count = 0
+        while count < issues.count && issues[count].operation < operations.count { count += 1 }
+        return count == 0 ? nil : GesLoggedIssues(Array(issues[..<count]), operations)
+    }
+
+    // The `@Transaction` field: a List of `ChangeIssue` Records with the operation's entry, Nothing for a `removeAll` of the
+    // whole store, its path as `field`, `field[index]` or empty for the whole entry, and the detail tag or Nothing.
+    func value() -> GesValue {
+        .list(
+            issues.map { issue in
+                let operation = operations[issue.operation]
+                let values: [GesValue] = [
+                    issue.detail.map { try! GesValue.tag($0) } ?? .nothing,
+                    operation.entry.map { .handle($0) } ?? .nothing,
+                    .text(Self.path(operation)),
+                ]
+                return .record(typeName: "ChangeIssue", fields: GesValueMap(canonicalKeys: Self.fieldNames, values: values))
+            }
+        )
+    }
+
+    // The path of an operation as `field`, `field[index]`, or empty for the whole entry.
+    static func path(_ operation: GesChangeOperation) -> String {
+        guard let field = operation.field else { return "" }
+        return operation.index > 0 ? "\(field)[\(operation.index)]" : field
+    }
 }

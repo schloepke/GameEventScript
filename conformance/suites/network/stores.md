@@ -31,8 +31,10 @@ followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where
 `<side> operation <verb> <type> <id>[ <part>]|- <field>|- <index> <operand JSON>[ <base>]` per operation for a received
 one, where a base is `absent`, `bytes:<hex>` or `hash:<16 hex digits>`,
 `<side> proposal <id>[ <part>] <proposed value JSON> <field paths joined by ,>|-` for each entry an owner host without a
-Program (an `own` step with `decide: host`) proposes to its accepting participant, `<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-[ <conflicts>]`
-for a received answer, with the number of parked conflicts when there are any.
+Program (an `own` step with `decide: host`) proposes to its accepting participant, `<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-[ <conflicts>][ issues <operation>:<detail>|-,...]`
+for a received answer, with the number of parked conflicts and the [issues](../../../specs/HostRuntime.md#answer-issues)
+when there are any. An `answer` step may name `issues`, each `{ operation, detail }` with an optional detail, which the side's
+`AnswerChange` takes.
 [Compensations](../../../specs/Network.md#compensation) add `<side> compensation sent` for a sent compensation,
 `<side> compensationRequested <index> <author> <transaction> <type>` for a received one,
 `<side> compensation answered` for an answer and `<side> compensationAnswered <index> <transaction> compensated|<reason>`
@@ -1375,7 +1377,7 @@ network:
     - "client change sent"
     - "server changeRequested 0 2 7 1"
     - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"},\"version\":1} bytes:0700"
-    - "client changeAnswered 0 7 conflict -"
+    - "client changeAnswered 0 7 conflict - issues 0:conflict"
     - "client change sent"
     - "server changeRequested 0 2 8 1"
     - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"},\"version\":1} bytes:0500"
@@ -1754,6 +1756,319 @@ network:
     - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 3 conflict - 2"
+```
+
+---
+
+## Test: A rejection carries the issues of its operations
+
+The owner refuses a request of two operations with the detail `#invalid` and an [issue](../../../specs/HostRuntime.md#answer-issues)
+for each, the first with the detail `#nameEmpty`, the second without one. After the conflict count the answer writes the
+issue count 2, then operation 0 with the Text `nameEmpty` and operation 1 with the empty Text; the writer reports them in
+order. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-answer-issues
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"answer": {"side": "server", "reason": "refused", "detail": "invalid", "issues": [{"operation": 0, "detail": "nameEmpty"}, {"operation": 1}]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "server changeRequested 0 2 4 2"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server answer queued"
+    - "server packet 050300000000000000000200000021210604077265667573656407696e76616c6964000200096e616d65456d7074790100"
+    - "client changeAnswered 0 4 refused invalid issues 0:nameEmpty,1:-"
+
+```
+
+---
+
+## Test: Answer issues must fit the request
+
+An answer takes issues only with a rejection, in ascending operation order, for operations the request has, with a detail
+tag or none; the owner refuses every other answer as an invalid argument and keeps the request unanswered.
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-answer-invalid-issues
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"answer": {"side": "server", "reason": "applied", "issues": [{"operation": 0}]}}
+    - {"answer": {"side": "server", "reason": "refused", "issues": [{"operation": 1}, {"operation": 0}]}}
+    - {"answer": {"side": "server", "reason": "refused", "issues": [{"operation": 2}]}}
+    - {"answer": {"side": "server", "reason": "refused", "issues": [{"operation": 0}, {"operation": 0}]}}
+    - {"answer": {"side": "server", "reason": "refused", "issues": [{"operation": 1, "detail": "Bad"}]}}
+    - {"answer": {"side": "server", "reason": "refused", "issues": [{"operation": 1, "detail": "late"}]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "server changeRequested 0 2 4 2"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "server answer queued"
+    - "server packet 050300000000000000000200000013130604077265667573656400000101046c617465"
+    - "client changeAnswered 0 4 refused - issues 1:late"
+
+```
+
+---
+
+## Test: An applied answer with issues is malformed
+
+The answer of the previous case reaches the writer with the reason `applied` instead of `refused`, of the same length, and still one issue; only a rejection carries issues, so the writer closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-answer-malformed-applied-issues
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"receive": {"side": "client", "bytes": "050300000000000000000200000013130604076170706c69656400000101046c617465"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "server changeRequested 0 2 4 2"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "client closed network.malformed local \"\""
+```
+
+---
+
+## Test: Issues out of operation order are malformed
+
+The answer with two issues reaches the writer with the second issue naming operation 0 again; issues name strictly ascending operations, so the writer closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-answer-malformed-issue-order
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"receive": {"side": "client", "bytes": "050300000000000000000200000021210604077265667573656407696e76616c6964000200096e616d65456d7074790000"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "server changeRequested 0 2 4 2"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "client closed network.malformed local \"\""
+```
+
+---
+
+## Test: An issue detail that is no tag is malformed
+
+The answer with two issues reaches the writer with the first detail `NameEmpty`, which starts with an uppercase letter and is no tag, so the writer closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-answer-malformed-issue-detail
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"receive": {"side": "client", "bytes": "050300000000000000000200000021210604077265667573656407696e76616c6964000200094e616d65456d7074790100"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "server changeRequested 0 2 4 2"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "client closed network.malformed local \"\""
+```
+
+---
+
+## Test: An issue count beyond the frame is malformed
+
+The answer with two issues reaches the writer with the issue count 3; the frame ends after two, so the writer closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-answer-malformed-issue-count
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"receive": {"side": "client", "bytes": "050300000000000000000200000021210604077265667573656407696e76616c6964000300096e616d65456d7074790100"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "server changeRequested 0 2 4 2"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "client closed network.malformed local \"wire.truncated at ''\""
 ```
 
 ---

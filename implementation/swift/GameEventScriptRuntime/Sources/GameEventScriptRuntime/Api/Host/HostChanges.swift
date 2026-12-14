@@ -18,6 +18,8 @@ extension GameEventScriptHost {
         var typeName: String?
         // The idempotency key of a request this host sent, nil without one.
         var key: GesValue?
+        // The operations of a request this host sent, which map the issues of the owner's answer to entries and paths.
+        var operations: [GesChangeOperation] = []
         // The repeated keyed requests that wait for this one's answer.
         var repeats: [(request: GesChangeRequest, sink: any GesChangeAnswerSink)] = []
         // Whether a compensation of this proposed request was already answered as not compensable, which its record keeps.
@@ -216,8 +218,8 @@ extension GameEventScriptHost {
     }
 
     // Settles a request this host sent, and the late requests a retry of it with the same key repeated.
-    private func settleSent(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0) throws {
-        settleChange(change, reason, detail, conflicts)
+    private func settleSent(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0, _ issues: GesLoggedIssues? = nil) throws {
+        settleChange(change, reason, detail, conflicts, issues)
         if change.key != nil && !lateChanges.isEmpty { try settleRetried(change, reason) }
     }
 
@@ -233,11 +235,16 @@ extension GameEventScriptHost {
     ///   - transactionId: The owner's transaction id of the request, from `GesChangeProposal.transactionId`.
     ///   - decision: The decision.
     /// - Returns: Whether the request was pending; an expired, answered or unknown one is not.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when an issue of the decision names an operation the pending request
+    ///   does not have.
     @discardableResult
-    public func answerChangeRequest(_ transactionId: Int64, decision: GesChangeDecision) -> Bool {
+    public func answerChangeRequest(_ transactionId: Int64, decision: GesChangeDecision) throws(GesApiError) -> Bool {
         guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId && $0.sink != nil }) else { return false }
-        let change = pendingChanges.remove(at: index)
-        settleChange(change, decision.reason, decision.detail)
+        let change = pendingChanges[index]
+        let operations = change.request!.operations
+        if !GesChangeIssue.fit(decision.issues, operations.count) { throw .invalidArgument("An issue names an operation the request does not have.") }
+        pendingChanges.remove(at: index)
+        settleChange(change, decision.reason, decision.detail, 0, GesLoggedIssues.of(decision.issues, operations))
         return true
     }
 
@@ -251,20 +258,26 @@ extension GameEventScriptHost {
     ///   - detail: The detail tag name of a rejection, without `#`, or `nil`.
     ///   - conflicts: The conflicts the owner parked for a rejection with `GesTransactionReason.conflict`, from
     ///     `GesChangeAnswer.conflicts` (specs/HostRuntime.md#parked-conflicts); 0 otherwise.
+    ///   - issues: The issues of a rejection in strictly ascending operation order, from `GesChangeAnswer.issues`
+    ///     (specs/HostRuntime.md#answer-issues); the log keeps them with the entry and path of each operation the block sent.
+    ///     An issue that names an operation the block did not send is left out.
     /// - Returns: Whether the transaction was pending; an expired, settled or unknown one is not.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when `detail` is no tag name or comes with an application, or
-    ///   `conflicts` is negative or comes with another reason than `GesTransactionReason.conflict`; a `GesFatalRuntimeError`
-    ///   the route threw while compensating a late application, unchanged.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when `detail` is no tag name or comes with an application, `conflicts`
+    ///   is negative or comes with another reason than `GesTransactionReason.conflict`, or `issues` come with an application
+    ///   or are not in strictly ascending operation order; a `GesFatalRuntimeError` the route threw while compensating a late
+    ///   application, unchanged.
     @discardableResult
-    public func receiveChangeAnswer(_ transactionId: Int64, reason: GesTransactionReason, detail: String? = nil, conflicts: Int = 0) throws -> Bool {
+    public func receiveChangeAnswer(_ transactionId: Int64, reason: GesTransactionReason, detail: String? = nil, conflicts: Int = 0, issues: [GesChangeIssue] = []) throws -> Bool {
         if let detail, reason == .none || !GesText.isLowerName(detail) { throw GesApiError.invalidArgument("'\(detail)' is no detail of this answer.") }
         if conflicts < 0 || (conflicts > 0 && reason != .conflict) { throw GesApiError.invalidArgument("\(conflicts) conflicts do not fit this answer.") }
+        let named = try GesChangeIssue.checked(issues)
+        if !named.isEmpty && reason == .none { throw GesApiError.invalidArgument("An applied answer has no issues.") }
         guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId && $0.sink == nil }) else {
             if !lateChanges.isEmpty { try receiveLateAnswer(transactionId, reason) }
             return false
         }
         let change = pendingChanges.remove(at: index)
-        try settleSent(change, reason, detail, conflicts)
+        try settleSent(change, reason, detail, conflicts, named.isEmpty ? nil : GesLoggedIssues.of(named, change.operations))
         return true
     }
 
@@ -277,6 +290,7 @@ extension GameEventScriptHost {
         change.route = routed.route
         change.typeName = routed.type.name
         change.key = key
+        change.operations = storage.operations
         pendingChanges.append(change)
         do { try routed.route.send(id, key: key, operations: storage.operations, overwrite: storage.overwrite) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
             if let index = pendingChanges.firstIndex(where: { $0 === change }) {
@@ -321,13 +335,13 @@ extension GameEventScriptHost {
         if !storage.rejected { try validate(request) }
         if !storage.rejected { try checker.check(request) }
         if !checker.conflicts.isEmpty {
-            try park(request, checker.conflicts)
+            try park(request, checker)
             checker.conflicts.removeAll(keepingCapacity: true)
         }
 
         // A parked request runs no handler: its commit writes only its `@Conflict` entries.
         var images: [GesCompensationImages.Image] = []
-        if !storage.rejected && storage.parked == 0 && storage.checkProposal() {
+        if !storage.rejected && storage.parked == 0 && checker.checkProposal(request) {
             var changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)] = []
             storage.collectChanges(&changes)
             if !changes.isEmpty { runChangeRequestHandlers(request, changes) }
@@ -349,18 +363,19 @@ extension GameEventScriptHost {
             if reason == .none { stampRevisions(&images) } else { images = [] }
             compensationImages.add(request.author, request.transaction, id, reason == .none ? .none : .notFound, images, elapsedMicroseconds)
         }
-        sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: id, reason: reason, detail: storage.log.detail(id), conflicts: storage.log.conflicts(id)))
+        sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: id, reason: reason, detail: storage.log.detail(id), conflicts: storage.log.conflicts(id), issues: storage.log.issues(id)))
     }
 
     // Parks a request's conflicts: one `@Conflict` entry per conflicting path, keyed by the owner's transaction id of the
     // request, which its commit writes instead of the request's changes. A type over its conflict limit or a value that
-    // prints longer than the host's limit rejects the request with #ownerLimit.
-    private func park(_ request: GesChangeRequest, _ conflicts: [(operation: GesChangeOperation, current: GesChangeBase?)]) throws {
+    // prints longer than the host's limit rejects the request with #ownerLimit. The parked conflicts are the request's issues.
+    private func park(_ request: GesChangeRequest, _ checker: GesChangeChecker) throws {
+        let conflicts = checker.conflicts
         let parked = storage.conflicts
         let root = GesValue.integer(storage.log.lastId + 1)
         var entries: [(key: GesHandle, fields: [GesValue])] = []
         entries.reserveCapacity(conflicts.count)
-        for (operation, _) in conflicts {
+        for (_, operation, _) in conflicts {
             let store = storage.store(operation.typeName)!
             let entry = operation.entry!
             let entryText = GesHandle.fromWire(typeName: entry.typeName, id: entry.id, version: .nothing, part: entry.part, isKeyed: entry.isKeyed).description
@@ -388,7 +403,7 @@ extension GameEventScriptHost {
         }
 
         // A type keeps at most its limit of parked conflicts, those of earlier requests included.
-        for (operation, _) in conflicts {
+        for (_, operation, _) in conflicts {
             let type = storage.store(operation.typeName)!.type
             let prefix = type.name + ":"
             var held = 0
@@ -404,6 +419,7 @@ extension GameEventScriptHost {
             let row = storage.upsert(parked, key)
             for (field, value) in fields.enumerated() { storage.setField(row, field, value) }
         }
+        checker.addConflictIssues()
     }
 
     // The value of an operation's path in an entry state: the state, a field or one list element; Nothing when it is absent.
@@ -438,8 +454,11 @@ extension GameEventScriptHost {
             guard let validator = changeValidators[name] else { continue }
             let decision: GesChangeDecision?
             do { decision = try validator.validate(name, request: request) } catch let fault as any GesFatalRuntimeError { throw fault } catch { decision = nil }
-            if let decision {
-                if !decision.accepted { storage.reject(decision.reason, decision.detail) }
+            if let decision, GesChangeIssue.fit(decision.issues, operations.count) {
+                if !decision.accepted {
+                    storage.reject(decision.reason, decision.detail)
+                    for issue in decision.issues { storage.addIssue(operations, issue) }
+                }
             } else {
                 storage.reject(.undecided)
             }
@@ -529,15 +548,18 @@ extension GameEventScriptHost {
         }
 
         // The participant may have answered through answerChangeRequest already.
-        guard let decision, let index = pendingChanges.firstIndex(where: { $0 === change }) else { return }
+        guard var decision, let index = pendingChanges.firstIndex(where: { $0 === change }) else { return }
         pendingChanges.remove(at: index)
-        settleChange(change, decision.reason, decision.detail)
+        // A decision whose issue names an operation the request does not have decides nothing.
+        if !GesChangeIssue.fit(decision.issues, request.operations.count) { decision = .undecided }
+        settleChange(change, decision.reason, decision.detail, 0, GesLoggedIssues.of(decision.issues, request.operations))
     }
 
     private static func saturatingAdd(_ left: Int64, _ right: Int64) -> Int64 { right > Int64.max - left ? Int64.max : left + right }
 
-    private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0) {
-        storage.settle(change.id, reason, detail, conflicts: conflicts)
+    private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0, _ issues: GesLoggedIssues? = nil) {
+        storage.settle(change.id, reason, detail, conflicts: conflicts, issues: issues)
+        let named = issues?.issues ?? []
         // The participant applies the request itself, so the owner keeps no before-images of it; the window starts now.
         if change.sink != nil, let proposed = change.request, keepsImages(proposed) {
             let now = elapsedMicroseconds
@@ -546,11 +568,11 @@ extension GameEventScriptHost {
             for (repeated, _) in change.repeats { compensationImages.alias(repeated.author, repeated.transaction, change.id, now) }
         }
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
-        change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts))
+        change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts, issues: named))
         let repeats = change.repeats
         waitingRepeats -= repeats.count
         change.repeats.removeAll()
-        for (request, sink) in repeats { sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts)) }
+        for (request, sink) in repeats { sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts, issues: named)) }
         fireTransactionWatchers(change.id, reason, conflicts)
     }
 
@@ -558,7 +580,7 @@ extension GameEventScriptHost {
     // repeat keeps the place in the queue its submission took, so later submissions find the queue full.
     private func answerRepeat(_ request: GesChangeRequest, _ sink: any GesChangeAnswerSink, _ first: Int64) {
         if let kept = storage.keys.kept(first) {
-            sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: first, reason: kept.reason, detail: kept.detail, conflicts: kept.conflicts))
+            sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: first, reason: kept.reason, detail: kept.detail, conflicts: kept.conflicts, issues: kept.issues?.issues ?? []))
             return
         }
         if let change = pendingChanges.first(where: { $0.id == first }) {

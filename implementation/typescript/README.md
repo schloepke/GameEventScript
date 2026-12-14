@@ -51,7 +51,9 @@ Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.
   Answers arrive as connection events whose `store` field holds a `GesStoreEvent` (`updated`, `changeAnswered`,
   `compensationAnswered`, `subscriptionRefused`); the cache's listeners hear them when the embedding takes the event.
   The `removed` and `evicted` lists of an `updated` event hold `GesStoreRemoval` values with the handle and a
-  `GesStoreRemovalReason` (`missing`, `notVisible`, `removed`, `unlisted` or `evicted`).
+  `GesStoreRemovalReason` (`missing`, `notVisible`, `removed`, `unlisted` or `evicted`). A `changeAnswered` event carries
+  the reason, detail, parked conflicts and `issues`, one `GesChangeIssue` `{ operation, detail }` per operation of the
+  request that a rejection names (`detail` `""` for none).
   Entries over `maxStoreBytes` are evicted least recently used and forgotten towards the owner; `maxSubscriptions`
   and `maxSubscribedBytes` bound the subscriptions.
 - A view reads a cache through the `GesStoreSource` interface (`entries`, `entry`, `module`, `handles`, `listen`), whose

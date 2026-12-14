@@ -322,11 +322,11 @@ steps:
           - name: tags
             value: { type: ":List", items: [{ type: ":Text", value: "a" }, { type: ":Text", value: "b" }] }
     changeAnswers:
-      - { id: 1, author: 2, transaction: 1, status: rejected, reason: typeMismatch }
-      - { id: 2, author: 2, transaction: 6, status: rejected, reason: fieldRule }
-      - { id: 3, author: 2, transaction: 2, status: rejected, reason: fieldRule }
-      - { id: 4, author: 2, transaction: 3, status: rejected, reason: fieldRule }
-      - { id: 5, author: 2, transaction: 4, status: rejected, reason: indexOutOfBounds }
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: typeMismatch, issues: [{ operation: 0, detail: typeMismatch }] }
+      - { id: 2, author: 2, transaction: 6, status: rejected, reason: fieldRule, issues: [{ operation: 0, detail: fieldRule }] }
+      - { id: 3, author: 2, transaction: 2, status: rejected, reason: fieldRule, issues: [{ operation: 0, detail: fieldRule }] }
+      - { id: 4, author: 2, transaction: 3, status: rejected, reason: fieldRule, issues: [{ operation: 0, detail: fieldRule }] }
+      - { id: 5, author: 2, transaction: 4, status: rejected, reason: indexOutOfBounds, issues: [{ operation: 0, detail: indexOutOfBounds }] }
       - { id: 6, author: 2, transaction: 5, status: applied }
 ```
 
@@ -1066,11 +1066,11 @@ steps:
             value: { type: ":List", items: [{ type: ":Text", value: "a" }, { type: ":Text", value: "x" }] }
     changeAnswers:
       - { id: 1, author: 2, transaction: 1, status: applied }
-      - { id: 2, author: 2, transaction: 2, status: rejected, reason: conflict }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }] }
       - { id: 3, author: 2, transaction: 3, status: applied }
-      - { id: 4, author: 2, transaction: 4, status: rejected, reason: conflict }
-      - { id: 5, author: 2, transaction: 5, status: rejected, reason: conflict }
-      - { id: 6, author: 2, transaction: 6, status: rejected, reason: conflict }
+      - { id: 4, author: 2, transaction: 4, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }] }
+      - { id: 5, author: 2, transaction: 5, status: rejected, reason: conflict, issues: [{ operation: 1, detail: conflict }] }
+      - { id: 6, author: 2, transaction: 6, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }] }
       - { id: 7, author: 2, transaction: 7, status: applied }
 ```
 
@@ -1163,9 +1163,9 @@ steps:
                 - { type: ":Handle", value: "@Conflict:2/'Target:3/label'" }
                 - { type: ":Handle", value: "@Conflict:2/'Target:3/tags[2]'" }
     changeAnswers:
-      - { id: 1, author: 2, transaction: 1, status: rejected, reason: conflict, conflicts: 1 }
-      - { id: 2, author: 5, transaction: 2, status: rejected, reason: conflict, conflicts: 2 }
-      - { id: 3, author: 2, transaction: 3, status: rejected, reason: conflict }
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: conflict, conflicts: 1, issues: [{ operation: 0, detail: conflict }] }
+      - { id: 2, author: 5, transaction: 2, status: rejected, reason: conflict, conflicts: 2, issues: [{ operation: 0, detail: conflict }, { operation: 1, detail: conflict }] }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }] }
   show:
     input:
       args: [{ name: c, value: { type: ":Handle", value: "@Conflict:1/'Target:3/strength'" } }]
@@ -1273,9 +1273,9 @@ steps:
           - { name: strength, value: { type: ":Number.int64", value: "42" } }
           - { name: count, value: { type: ":Number.int64", value: "1" } }
     changeAnswers:
-      - { id: 1, author: 2, transaction: 1, status: rejected, reason: conflict, conflicts: 1 }
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: conflict, conflicts: 1, issues: [{ operation: 0, detail: conflict }] }
       - { id: 2, author: 2, transaction: 2, status: rejected, reason: ownerLimit }
-      - { id: 3, author: 2, transaction: 3, status: rejected, reason: conflict }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }, { operation: 1, detail: conflict }] }
   clear:
     input:
       args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
@@ -1293,7 +1293,7 @@ steps:
           - { name: strength, value: { type: ":Number.int64", value: "42" } }
           - { name: count, value: { type: ":Number.int64", value: "1" } }
     changeAnswers:
-      - { id: 5, author: 2, transaction: 4, status: rejected, reason: conflict, conflicts: 1 }
+      - { id: 5, author: 2, transaction: 4, status: rejected, reason: conflict, conflicts: 1, issues: [{ operation: 0, detail: conflict }] }
 ```
 
 ---
@@ -1483,13 +1483,13 @@ steps:
           - name: tags
             value: { type: ":List", items: [{ type: ":Text", value: "a" }, { type: ":Text", value: "q" }] }
     changeAnswers:
-      - { id: 1, author: 2, transaction: 1, status: rejected, reason: overwriteForbidden }
-      - { id: 2, author: 2, transaction: 2, status: rejected, reason: overwriteForbidden }
-      - { id: 3, author: 2, transaction: 3, status: rejected, reason: overwriteForbidden }
-      - { id: 4, author: 2, transaction: 4, status: rejected, reason: overwriteForbidden }
-      - { id: 5, author: 2, transaction: 5, status: rejected, reason: overwriteForbidden }
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: overwriteForbidden, issues: [{ operation: 0, detail: overwriteForbidden }] }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: overwriteForbidden, issues: [{ operation: 0, detail: overwriteForbidden }] }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: overwriteForbidden, issues: [{ operation: 0, detail: overwriteForbidden }] }
+      - { id: 4, author: 2, transaction: 4, status: rejected, reason: overwriteForbidden, issues: [{ operation: 0, detail: overwriteForbidden }] }
+      - { id: 5, author: 2, transaction: 5, status: rejected, reason: overwriteForbidden, issues: [{ operation: 0, detail: overwriteForbidden }] }
       - { id: 6, author: 2, transaction: 6, status: applied }
-      - { id: 7, author: 2, transaction: 7, status: rejected, reason: conflict }
+      - { id: 7, author: 2, transaction: 7, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }] }
       - { id: 8, author: 2, transaction: 8, status: applied }
 ```
 
@@ -1706,4 +1706,282 @@ steps:
       - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "1" } }] }
     changeAnswers:
       - { id: 3, author: 2, transaction: 6, status: applied }
+```
+
+---
+
+## Test: the host names the operations a rejection concerns
+
+A rejection by the owner's checks carries [issues](../../../specs/HostRuntime.md#answer-issues), each the position of an
+operation in the request and the reason's tag: `#overwriteForbidden` names every operation without a base, `#conflict`
+every conflicting operation but none that merged away, a replay that fails the failing operation, and a state that
+breaks its type's rules the first operation on that entry. A conflict found before a failing replay replaces its issue.
+The owner's `@Transaction` entry lists them with the entry and path of each operation.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: host-made-issues
+sources:
+  - name: host-made-issues.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, tags: :List(:Text max 8) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 without overwrite\nhandle @Peer of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target, Peer]
+  access: { Target: writable, Peer: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\ntags: ['a']\n" }
+    - { handle: "@Peer:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\ntags: ['a']\n" }
+    - { handle: "@Peer:4", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 5\ntags: []\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: "5" }
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "1" }
+          - { verb: set, type: Target, entry: "@Target:3", field: label, value: "'B'", base: absent }
+          - { verb: remove, type: Target, entry: "@Target:3" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations:
+          - { verb: set, type: Peer, entry: "@Peer:3", field: strength, value: "7", base: "bytes:00" }
+          - { verb: set, type: Peer, entry: "@Peer:3", field: label, value: "'Q'", base: absent }
+          - { verb: add, type: Peer, entry: "@Peer:3", field: strength, value: "1" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations:
+          - { verb: set, type: Peer, entry: "@Peer:3", field: strength, value: "42", base: "bytes:00" }
+          - { verb: set, type: Peer, entry: "@Peer:3", field: label, value: "'Z'", base: "bytes:00" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        operations:
+          - { verb: set, type: Peer, entry: "@Peer:3", field: strength, value: "9" }
+          - { verb: add, type: Peer, entry: "@Peer:4", field: strength, value: "1" }
+          - { verb: set, type: Peer, entry: "@Peer:4", field: strength, value: "300" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 5
+        operations:
+          - { verb: set, type: Peer, entry: "@Peer:3", field: strength, value: "9" }
+          - { verb: add, type: Peer, entry: "@Peer:3", field: label, value: "3" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 6
+        operations:
+          - { verb: set, type: Peer, entry: "@Peer:3", field: strength, value: "9", base: "bytes:00" }
+          - { verb: add, type: Peer, entry: "@Peer:3", field: label, value: "3" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Peer) { emit Out(strength: target.strength, label: target.label) }
+on Check(t) { emit Issues(reason: t.reason, issues: t.issues) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+| overwrite | Check | completion | |
+| rule | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Peer:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
+          - { name: label, value: { type: ":Text", value: "Alpha" } }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: overwriteForbidden, issues: [{ operation: 0, detail: overwriteForbidden }, { operation: 3, detail: overwriteForbidden }] }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }, { operation: 1, detail: conflict }] }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: conflict, issues: [{ operation: 1, detail: conflict }] }
+      - { id: 4, author: 2, transaction: 4, status: rejected, reason: fieldRule, issues: [{ operation: 1, detail: fieldRule }] }
+      - { id: 5, author: 2, transaction: 5, status: rejected, reason: typeMismatch, issues: [{ operation: 1, detail: typeMismatch }] }
+      - { id: 6, author: 2, transaction: 6, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }] }
+  overwrite:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Issues
+        args:
+          - { name: reason, value: { type: ":Tag", value: "overwriteForbidden" } }
+          - name: issues
+            value:
+              type: ":List"
+              items:
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Tag", value: "overwriteForbidden" } }, { key: entry, value: { type: ":Handle", value: "@Target:3" } }, { key: path, value: { type: ":Text", value: "strength" } }] }
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Tag", value: "overwriteForbidden" } }, { key: entry, value: { type: ":Handle", value: "@Target:3" } }, { key: path, value: { type: ":Text", value: "" } }] }
+  rule:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:4" } }]
+    local:
+      - name: Issues
+        args:
+          - { name: reason, value: { type: ":Tag", value: "fieldRule" } }
+          - name: issues
+            value:
+              type: ":List"
+              items:
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Tag", value: "fieldRule" } }, { key: entry, value: { type: ":Handle", value: "@Peer:4" } }, { key: path, value: { type: ":Text", value: "strength" } }] }
+```
+
+---
+
+## Test: native deciders reject with issues
+
+A validator, a participant that decides at once and a later answer reject with issues of their own, with or without a
+detail tag; the answer carries them in operation order and the owner's `@Transaction` entry lists them. A validator
+whose issue names an operation the request does not have decides nothing: the request is `#undecided` without issues.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: native-decider-issues
+sources:
+  - name: native-decider-issues.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Peer of :Contact with id :Number integer between 0 and 65535\nhandle @Rival of :Contact with id :Number integer between 0 and 65535\nhandle @Mate of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Rival, Mate]
+  sources: [Target, Peer]
+  access: { Target: writable, Peer: writable, Rival: readOnly, Mate: readOnly }
+  validators:
+    Target: { reject: refused, detail: invalid, issues: [{ operation: 0, detail: nameEmpty }, { operation: 2 }] }
+    Peer: { reject: refused, issues: [{ operation: 1, detail: late }] }
+  participants:
+    Rival: later
+    Mate: { reject: noRight, detail: locked, issues: [{ operation: 1, detail: frozen }] }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Peer:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Rival:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Mate:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: label, value: "''" }
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "1" }
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: "60" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Peer, entry: "@Peer:3", field: strength, value: "7" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations:
+          - { verb: set, type: Mate, entry: "@Mate:3", field: strength, value: "7" }
+          - { verb: set, type: Mate, entry: "@Mate:3", field: label, value: "'Q'" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        operations:
+          - { verb: set, type: Rival, entry: "@Rival:3", field: strength, value: "99" }
+          - { verb: set, type: Rival, entry: "@Rival:3", field: label, value: "'Q'" }
+      expectResult: true
+  answer:
+    - answerChangeRequest: { id: 4, decision: { reject: refused, issues: [{ operation: 0, detail: tooStrong }, { operation: 1 }] } }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Check(t) { emit Issues(reason: t.reason, detail: t.detail, issues: t.issues) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Check | completion | |
+| answer | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Issues
+        args:
+          - { name: reason, value: { type: ":Tag", value: "refused" } }
+          - { name: detail, value: { type: ":Tag", value: "invalid" } }
+          - name: issues
+            value:
+              type: ":List"
+              items:
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Tag", value: "nameEmpty" } }, { key: entry, value: { type: ":Handle", value: "@Target:3" } }, { key: path, value: { type: ":Text", value: "label" } }] }
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Nothing" } }, { key: entry, value: { type: ":Handle", value: "@Target:3" } }, { key: path, value: { type: ":Text", value: "strength" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: refused, detail: invalid, issues: [{ operation: 0, detail: nameEmpty }, { operation: 2 }] }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: undecided }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: noRight, detail: locked, issues: [{ operation: 1, detail: frozen }] }
+    changeProposals:
+      - id: 3
+        author: 2
+        transaction: 3
+        entries:
+          - entry: "@Mate:3"
+            current: { type: ":Contact", entries: [{ key: label, value: { type: ":Text", value: "Alpha" } }, { key: strength, value: { type: ":Number.int64", value: "42" } }] }
+            proposed: { type: ":Contact", entries: [{ key: label, value: { type: ":Text", value: "Q" } }, { key: strength, value: { type: ":Number.int64", value: "7" } }] }
+            fields: [strength, label]
+      - id: 4
+        author: 2
+        transaction: 4
+        entries:
+          - entry: "@Rival:3"
+            current: { type: ":Contact", entries: [{ key: label, value: { type: ":Text", value: "Alpha" } }, { key: strength, value: { type: ":Number.int64", value: "42" } }] }
+            proposed: { type: ":Contact", entries: [{ key: label, value: { type: ":Text", value: "Q" } }, { key: strength, value: { type: ":Number.int64", value: "99" } }] }
+            fields: [strength, label]
+  answer:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:4" } }]
+    local:
+      - name: Issues
+        args:
+          - { name: reason, value: { type: ":Tag", value: "refused" } }
+          - { name: detail, value: { type: ":Nothing" } }
+          - name: issues
+            value:
+              type: ":List"
+              items:
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Tag", value: "tooStrong" } }, { key: entry, value: { type: ":Handle", value: "@Rival:3" } }, { key: path, value: { type: ":Text", value: "strength" } }] }
+                - { type: ":ChangeIssue", entries: [{ key: detail, value: { type: ":Nothing" } }, { key: entry, value: { type: ":Handle", value: "@Rival:3" } }, { key: path, value: { type: ":Text", value: "label" } }] }
+    changeAnswers:
+      - { id: 4, author: 2, transaction: 4, status: rejected, reason: refused, issues: [{ operation: 0, detail: tooStrong }, { operation: 1 }] }
 ```

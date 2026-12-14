@@ -735,8 +735,8 @@ a `transaction` block in a client script that changes units becomes a change req
   `ChangeRequested` with the request. The server's host decides it with
   `SubmitChangeRequest(request, connection.ChangeAnswers)`, or the server answers directly with
   `AnswerChange(request, reason)`.
-- The client's connection reports `ChangeAnswered` with the transaction, the reason (`None` when applied), the detail
-  and the number of parked conflicts; the client passes them to its host's `ReceiveChangeAnswer`.
+- The client's connection reports `ChangeAnswered` with the transaction, the reason (`None` when applied), the detail,
+  the number of parked conflicts and the issues; the client passes them to its host's `ReceiveChangeAnswer`.
 
 The typed ends report these events with the store index: the server's handler gets `OnChangeRequested` (Swift
 `.changeRequested`) and the client's `OnChangeAnswered` (Swift `.changeAnswered`); compensations arrive as
@@ -751,8 +751,9 @@ struct ServerStores(Game.Server server, GameEventScriptHost host) : Game.IServer
 
 struct ClientStores(GameEventScriptHost host) : Game.IClientHandler
 {
-    public void OnChangeAnswered(long transaction, GesTransactionReason reason, string detail, int conflicts)
-        => host.ReceiveChangeAnswer(transaction, reason, detail.Length == 0 ? null : detail, conflicts);
+    public void OnChangeAnswered(long transaction, GesTransactionReason reason, string detail, int conflicts,
+        IReadOnlyList<GesChangeIssue> issues)
+        => host.ReceiveChangeAnswer(transaction, reason, detail.Length == 0 ? null : detail, conflicts, issues);
 }
 ```
 
@@ -763,9 +764,9 @@ try server.poll { event in
     }
 }
 try client.poll { event in
-    if case .changeAnswered(let transaction, let reason, let detail, let conflicts) = event {
+    if case .changeAnswered(let transaction, let reason, let detail, let conflicts, let issues) = event {
         _ = try host.receiveChangeAnswer(transaction, reason: reason,
-            detail: detail.isEmpty ? nil : detail, conflicts: conflicts)
+            detail: detail.isEmpty ? nil : detail, conflicts: conflicts, issues: issues)
     }
 }
 ```
@@ -792,6 +793,43 @@ Pass the state the client read, not the edited copy. Only the first operation on
 the same element. A client that holds only a projection (`owns ... as :P`) computes field bases for the fields `:P` takes
 by their bare name; it cannot compute a whole-entry base, which `GesChangeBase.of` rejects. [Change
 bases](../../specs/HostRuntime.md#change-bases) defines the forms.
+
+A rejection names the operations it concerns as [issues](../../specs/HostRuntime.md#answer-issues), each the position of
+an operation in the request with an optional detail tag, so that a form can mark every field at once rather than only
+the first. The owner's host makes them for its own checks, a conflict on each conflicting field for example, and a
+validator adds its own:
+
+```csharp
+sealed class ProfileRules : IGesChangeValidator
+{
+    public GesChangeDecision? Validate(string typeName, GesChangeRequest request)
+    {
+        var issues = new List<GesChangeIssue>();
+        for (var index = 0; index < request.Operations.Count; index++)
+        {
+            var operation = request.Operations[index];
+            if (operation.Field == "displayName" && operation.Operand.ValueKind == GesBytecodeTypeKind.Text
+                && operation.Operand.AsText().Length == 0)
+                issues.Add(new GesChangeIssue(index, "displayNameEmpty"));
+        }
+
+        return issues.Count == 0 ? GesChangeDecision.Accept : GesChangeDecision.Reject(GesTransactionReason.Refused, "invalid", issues);
+    }
+}
+```
+
+The writer's script reads them from its `@Transaction` entry, with the entry and path of each operation:
+
+```ges
+on Failed(t) {
+  for issue in t.issues {
+    emit MarkField(entry: issue.entry, path: issue.path, problem: issue.detail)
+  }
+}
+```
+
+A TypeScript client finds them in its store's `changeAnswered` event as `{ operation, detail }`, the operation being the
+position in the list it passed to `requestChange`.
 
 Without `accepting changes from` the server answers every request with `#noRight`. A request whose answer never arrives,
 for example because the connection closed, is settled by the client host's timeout. [Change

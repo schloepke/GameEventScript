@@ -294,12 +294,23 @@ def step(raw):
                 'operations': operations, **({'overwrite': True} if value.get('overwrite') else {}), **({'key': value['key']} if 'key' in value else {})}
     if name == 'answer':
         # Answers the last change request the side received: applied or a rejection reason, with an optional detail tag.
-        closed(value, {'side', 'reason', 'detail', 'conflicts'}, 'answer step')
+        closed(value, {'side', 'reason', 'detail', 'conflicts', 'issues'}, 'answer step')
         result = {'action': name, 'side': side(value.get('side')), 'reason': text(value.get('reason'), 'answer reason')}
         if 'detail' in value:
             result['detail'] = text(value['detail'], 'answer detail')
         if 'conflicts' in value:
             result['conflicts'] = integer(value['conflicts'], 'answer conflicts', 0, 2**31 - 1)
+        if 'issues' in value:
+            # The issues of the answer: operation positions and optional detail texts, which the side's AnswerChange checks.
+            if not isinstance(value['issues'], list):
+                raise InvalidDocument('answer issues are a list')
+            result['issues'] = []
+            for item in value['issues']:
+                closed(item, {'operation', 'detail'}, 'answer issue')
+                issue = {'operation': integer(item.get('operation'), 'answer issue operation', 0, 2**31 - 1)}
+                if 'detail' in item:
+                    issue['detail'] = text(item['detail'], 'answer issue detail')
+                result['issues'].append(issue)
         return result
     if name == 'compensate':
         # Sends the compensation of a request the side sent, on the channel of the named store.

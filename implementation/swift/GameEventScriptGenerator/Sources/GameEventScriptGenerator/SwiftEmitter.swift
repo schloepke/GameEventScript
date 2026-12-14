@@ -1344,7 +1344,7 @@ enum GesSwiftEmitter {
         }
         if end.answers {
             code.line("case .changeAnswered:")
-            code.line("    try handler(.changeAnswered(\(client)transaction: event.transaction, reason: event.reason, detail: event.detail, conflicts: event.conflicts))")
+            code.line("    try handler(.changeAnswered(\(client)transaction: event.transaction, reason: event.reason, detail: event.detail, conflicts: event.conflicts, issues: event.issues))")
             code.line("case .compensationAnswered:")
             code.line("    try handler(.compensationAnswered(\(client)transaction: event.transaction, reason: event.reason))")
         }
@@ -1496,8 +1496,8 @@ enum GesSwiftEmitter {
         }
         if end.answers {
             event(
-                "The owner answered a change request this side sent, with this side's transaction id, the reason (`.none` when applied), the detail tag name and the number of parked conflicts.",
-                "changeAnswered(\(client)transaction: Int64, reason: GesTransactionReason, detail: String, conflicts: Int)"
+                "The owner answered a change request this side sent, with this side's transaction id, the reason (`.none` when applied), the detail tag name, the number of parked conflicts and the issues of a rejection.",
+                "changeAnswered(\(client)transaction: Int64, reason: GesTransactionReason, detail: String, conflicts: Int, issues: [GesChangeIssue])"
             )
             event(
                 "The owner answered a compensation this side sent, with this side's transaction id and the reason (`.none` when compensated).",

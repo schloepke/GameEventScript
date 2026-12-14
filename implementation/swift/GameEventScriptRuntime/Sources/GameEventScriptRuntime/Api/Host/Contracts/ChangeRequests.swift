@@ -279,35 +279,82 @@ public enum GesChangeStatus: Sendable {
     case rejected
 }
 
+/// One issue of a rejected change request (specs/HostRuntime.md#answer-issues): the operation it concerns, by its 0-based
+/// position in `GesChangeRequest.operations`, and an optional detail tag that names the problem, such as
+/// `displayNameEmpty`, which the writer maps to its own text.
+public struct GesChangeIssue: Hashable, Sendable {
+    /// The 0-based position of the operation in the request.
+    public let operation: Int
+    /// The detail tag name, without `#`, or nil.
+    public let detail: String?
+
+    /// Creates an issue.
+    ///
+    /// - Parameters:
+    ///   - operation: The 0-based position of the operation in the request.
+    ///   - detail: An optional tag name, without `#`.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the operation is negative or the detail is no tag name.
+    public init(operation: Int, detail: String? = nil) throws(GesApiError) {
+        if operation < 0 { throw .invalidArgument("An issue names an operation by its position from 0.") }
+        if let detail, !GesText.isLowerName(detail) { throw .invalidArgument("'\(detail)' is no tag name.") }
+        self.operation = operation
+        self.detail = detail
+    }
+
+    // An issue the host made itself: its detail is the reason's tag (specs/HostRuntime.md#answer-issues).
+    init(operation: Int, reason: GesTransactionReason) {
+        self.operation = operation
+        self.detail = GesTransactionLog.reasonTag(reason)
+    }
+
+    // Checks issues for an answer or a decision: in strictly ascending operation order, so at most one per operation.
+    static func checked(_ issues: [GesChangeIssue]) throws(GesApiError) -> [GesChangeIssue] {
+        for index in issues.indices where index > 0 && issues[index].operation <= issues[index - 1].operation {
+            throw .invalidArgument("Issues name their operations in strictly ascending order.")
+        }
+        return issues
+    }
+
+    // Whether every issue names an operation of a request with the given number of operations.
+    static func fit(_ issues: [GesChangeIssue], _ operations: Int) -> Bool { issues.last.map { $0.operation < operations } ?? true }
+}
+
 /// The decision of a native validator or participant on a change request.
 public struct GesChangeDecision: Sendable {
     /// The reason of a rejection; `GesTransactionReason.none` for an acceptance.
     public let reason: GesTransactionReason
     /// The detail tag name of a rejection, or nil.
     public let detail: String?
+    /// The issues of a rejection in ascending operation order; empty for an acceptance or a rejection without issues.
+    public let issues: [GesChangeIssue]
 
-    private init(_ reason: GesTransactionReason, _ detail: String?) {
+    private init(_ reason: GesTransactionReason, _ detail: String?, _ issues: [GesChangeIssue]) {
         self.reason = reason
         self.detail = detail
+        self.issues = issues
     }
 
     /// The decision that accepts the request.
-    public static let accept = GesChangeDecision(.none, nil)
+    public static let accept = GesChangeDecision(.none, nil, [])
 
     // The decision of a participant that failed.
-    static let undecided = GesChangeDecision(.undecided, nil)
+    static let undecided = GesChangeDecision(.undecided, nil, [])
 
     /// Creates a decision that rejects the request.
     ///
     /// - Parameters:
     ///   - reason: `GesTransactionReason.noRight` or `GesTransactionReason.refused`.
     ///   - detail: An optional tag name, without `#`, that the log entry's `detail` field reports.
+    ///   - issues: The operations the rejection concerns, each with an optional detail tag, in strictly ascending operation
+    ///     order (specs/HostRuntime.md#answer-issues). An issue whose operation the request does not have makes the host
+    ///     reject the request with `GesTransactionReason.undecided`.
     /// - Returns: The decision.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the reason is another one or the detail is no tag name.
-    public static func reject(_ reason: GesTransactionReason, detail: String? = nil) throws(GesApiError) -> GesChangeDecision {
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the reason is another one, the detail is no tag name, or the
+    ///   issues are not in strictly ascending operation order.
+    public static func reject(_ reason: GesTransactionReason, detail: String? = nil, issues: [GesChangeIssue] = []) throws(GesApiError) -> GesChangeDecision {
         if reason != .noRight && reason != .refused { throw .invalidArgument("A native decision rejects with noRight or refused.") }
         if let detail, !GesText.isLowerName(detail) { throw .invalidArgument("'\(detail)' is no tag name.") }
-        return GesChangeDecision(reason, detail)
+        return GesChangeDecision(reason, detail, try GesChangeIssue.checked(issues))
     }
 
     /// Whether the decision accepts the request.
@@ -325,12 +372,16 @@ public struct GesChangeAnswer: Sendable {
     /// The conflicts the owner parked in its `@Conflict` store for a rejection with `GesTransactionReason.conflict`
     /// (specs/HostRuntime.md#parked-conflicts); 0 when it parked none.
     public let conflicts: Int
+    /// The issues of a rejection in ascending operation order (specs/HostRuntime.md#answer-issues): the operations the host
+    /// found conflicting, without a base or breaking a rule, or those a native decider named; empty when applied.
+    public let issues: [GesChangeIssue]
 
-    init(transactionId: Int64, reason: GesTransactionReason, detail: String?, conflicts: Int = 0) {
+    init(transactionId: Int64, reason: GesTransactionReason, detail: String?, conflicts: Int = 0, issues: [GesChangeIssue] = []) {
         self.transactionId = transactionId
         self.reason = reason
         self.detail = detail
         self.conflicts = conflicts
+        self.issues = issues
     }
 
     /// Whether the owner applied or rejected the request.
@@ -377,7 +428,7 @@ public protocol GesChangeAnswerSink: AnyObject {
 
 /// The writer's way to the owner of an external handle type that another host owns (specs/HostRuntime.md#change-requests):
 /// a transaction block that changes the type sends its operations here as one change request, and the block's transaction
-/// stays pending until `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:)` settles it.
+/// stays pending until `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:issues:)` settles it.
 public protocol GesChangeRoute: AnyObject {
     /// Sends the operations of one committed block to the owner; called during the block's commit. The route may answer
     /// at once, during this call.
@@ -393,7 +444,7 @@ public protocol GesChangeRoute: AnyObject {
     func send(_ transactionId: Int64, key: GesValue?, operations: [GesChangeOperation], overwrite: Bool) throws
 
     /// Asks the owner to compensate a request it applied after the writer had already settled the block as unreachable
-    /// (specs/HostRuntime.md#compensation); called during `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:)`.
+    /// (specs/HostRuntime.md#compensation); called during `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:issues:)`.
     /// The owner's answer goes to `GameEventScriptHost.receiveCompensationAnswer(_:reason:)`; the compensation is sent once
     /// and not repeated.
     ///

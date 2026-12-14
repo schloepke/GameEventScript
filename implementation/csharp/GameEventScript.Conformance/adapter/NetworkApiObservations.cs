@@ -280,7 +280,7 @@ internal static class NetworkApiObservations
                             var reason = answer == "applied" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(answer, true);
                             var detail = step.TryGetProperty("detail", out var detailText) ? detailText.GetString() : null;
                             var conflicts = step.TryGetProperty("conflicts", out var parked) ? parked.GetInt32() : 0;
-                            trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, detail, conflicts))}");
+                            trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, detail, conflicts, GameEventScriptConformanceChangeOwner.StepIssues(step)))}");
                             break;
                         case "compensate":
                             connection.ChangeRoute.Compensate(step.GetProperty("transaction").GetInt64(), step.GetProperty("type").GetString()!);
@@ -764,7 +764,7 @@ internal static class NetworkApiObservations
                     break;
                 case GesNetworkEventKind.ChangeAnswered:
                     var detailText = next.Detail.Length == 0 ? "-" : next.Detail;
-                    trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detailText}{(next.Conflicts > 0 ? " " + next.Conflicts : "")}");
+                    trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detailText}{(next.Conflicts > 0 ? " " + next.Conflicts : "")}{GameEventScriptConformanceChangeOwner.IssuesText(next.Issues)}");
                     break;
                 case GesNetworkEventKind.CompensationRequested:
                     var compensation = next.CompensationRequest!;

@@ -1625,7 +1625,7 @@ internal static partial class GesCSharpEmitter
         if (end.Answers)
         {
             code.Line("case GesNetworkEndEventKind.ChangeAnswered:");
-            code.Line($"    handler.OnChangeAnswered({client}networkEvent.Transaction, networkEvent.Reason, networkEvent.Detail, networkEvent.Conflicts);");
+            code.Line($"    handler.OnChangeAnswered({client}networkEvent.Transaction, networkEvent.Reason, networkEvent.Detail, networkEvent.Conflicts, networkEvent.Issues);");
             code.Line("    break;");
             code.Line("case GesNetworkEndEventKind.CompensationAnswered:");
             code.Line($"    handler.OnCompensationAnswered({client}networkEvent.Transaction, networkEvent.Reason);");
@@ -1756,11 +1756,12 @@ internal static partial class GesCSharpEmitter
         {
             Method(
                 "The owner answered a change request this side sent.",
-                $"OnChangeAnswered({client}long transaction, GesTransactionReason reason, string detail, int conflicts)",
+                $"OnChangeAnswered({client}long transaction, GesTransactionReason reason, string detail, int conflicts, IReadOnlyList<GesChangeIssue> issues)",
                 "/// <param name=\"transaction\">This side's transaction id that the answer answers.</param>",
                 "/// <param name=\"reason\">The reason; <see cref=\"GesTransactionReason.None\"/> when the owner applied the request.</param>",
                 "/// <param name=\"detail\">The detail tag name, empty without one.</param>",
-                "/// <param name=\"conflicts\">The number of conflicts the owner parked the request with.</param>");
+                "/// <param name=\"conflicts\">The number of conflicts the owner parked the request with.</param>",
+                "/// <param name=\"issues\">The issues of a rejection in ascending operation order, empty without any.</param>");
             Method(
                 "The owner answered a compensation this side sent.",
                 $"OnCompensationAnswered({client}long transaction, GesTransactionReason reason)",

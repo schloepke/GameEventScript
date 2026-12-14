@@ -269,10 +269,24 @@ test("a change request reaches the owner and its answer arrives as an event", ()
     assert.equal(frames.length, 1);
     assert.equal(frames[0]![0], 5);
     assert.equal(frames[0]![1], 4);
-    // Change answer: kind 6, transaction 4, reason `refused` with a detail, no conflicts.
-    server.store([6, 4, ...text("refused"), ...text("busy"), 0]);
+    // Change answer: kind 6, transaction 4, reason `refused` with a detail, no conflicts, two issues: operation 0 with the
+    // detail `hpLow` and operation 2 without one.
+    server.store([6, 4, ...text("refused"), ...text("busy"), 0, 2, 0, ...text("hpLow"), 2, 0]);
     const answered = storeEvents(server.client);
-    assert.deepEqual(answered, [{ kind: "changeAnswered", typeName: "Unit", transaction: 4n, reason: "refused", detail: "busy", conflicts: 0 }]);
+    assert.deepEqual(answered, [
+        {
+            kind: "changeAnswered",
+            typeName: "Unit",
+            transaction: 4n,
+            reason: "refused",
+            detail: "busy",
+            conflicts: 0,
+            issues: [
+                { operation: 0, detail: "hpLow" },
+                { operation: 2, detail: "" },
+            ],
+        },
+    ]);
     cache.compensate(4);
     assert.equal(server.frames()[0]![0], 7);
     server.store([8, 4, 0]);
@@ -312,7 +326,7 @@ test("a store event taken without notifying reaches no listener", () => {
     const stop = cache.listen((event) => heard.push(event.kind));
     cache.requestChange(4, [{ verb: "set", typeName: "Unit", entry: GesHandle.create("Unit", GesValue.text("a")), field: "hp", operand: GesValue.integer(9n) }]);
     server.frames();
-    server.store([6, 4, ...text("refused"), ...text("busy"), 0]);
+    server.store([6, 4, ...text("refused"), ...text("busy"), 0, 0]);
     // A client end that skips the events after its handler closed the session takes them like this.
     const skipped = (server.client as unknown as { takeEvent(notify: boolean): GesNetworkEvent }).takeEvent(false);
     assert.equal(skipped.store?.kind, "changeAnswered");

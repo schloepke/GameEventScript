@@ -95,7 +95,8 @@ public enum GesNetworkEndEventKind
 
     /// <summary>
     /// The owner answered a change request this side sent: <see cref="GesNetworkEndEvent.Transaction"/>,
-    /// <see cref="GesNetworkEndEvent.Reason"/> and <see cref="GesNetworkEndEvent.Detail"/> tell the answer.
+    /// <see cref="GesNetworkEndEvent.Reason"/>, <see cref="GesNetworkEndEvent.Detail"/>, <see cref="GesNetworkEndEvent.Conflicts"/>
+    /// and <see cref="GesNetworkEndEvent.Issues"/> tell the answer.
     /// </summary>
     ChangeAnswered,
 
@@ -150,6 +151,7 @@ public readonly ref struct GesNetworkEndEvent
         Transaction = source.Transaction;
         Reason = source.Reason;
         Conflicts = source.Conflicts;
+        Issues = source.Issues;
         Subscription = source.Subscription;
         Refusal = source.Refusal;
         Changes = source.Changes;
@@ -167,6 +169,7 @@ public readonly ref struct GesNetworkEndEvent
         Security = security;
         TickNumber = -1;
         TransferId = -1;
+        Issues = [];
         Changes = [];
         Added = [];
         Changed = [];
@@ -241,6 +244,12 @@ public readonly ref struct GesNetworkEndEvent
     /// with, whose reason is then <see cref="GesTransactionReason.Conflict"/>; 0 for other answers and events.
     /// </summary>
     public int Conflicts { get; }
+
+    /// <summary>
+    /// Gets the issues of a <see cref="GesNetworkEndEventKind.ChangeAnswered"/> event's rejection in strictly ascending
+    /// operation order (specs/HostRuntime.md#answer-issues); empty for other answers and events.
+    /// </summary>
+    public IReadOnlyList<GesChangeIssue> Issues { get; }
 
     /// <summary>Gets the target of a <see cref="GesNetworkEndEventKind.SubscriptionRefused"/> event; <see langword="null"/> for other events.</summary>
     public GesSubscriptionTarget? Subscription { get; }

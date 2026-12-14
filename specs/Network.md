@@ -725,14 +725,16 @@ store index and the request, whose author is the party the store's resolver was 
 changes needs a party of at least 1. That party is the request's author in the owner's [key
 table](HostRuntime.md#idempotency-keys): a host that wants a repeat after a reconnect recognized passes the reconnected
 peer the same party, since GES authenticates no party itself. The host submits the request with `SubmitChangeRequest` and the connection's
-`ChangeAnswers` sink (Swift `changeAnswers`), or answers it with `AnswerChange(request, reason, detail, conflicts)`, where `conflicts` counts the conflicts it
-parked and requires `#conflict`. Both queue the
+`ChangeAnswers` sink (Swift `changeAnswers`), or answers it with `AnswerChange(request, reason, detail, conflicts, issues)`, where `conflicts` counts the conflicts it
+parked and requires `#conflict`, and `issues`, the [issues](HostRuntime.md#answer-issues) of a rejection, name operations
+of the request in strictly ascending order with an optional detail tag; other issues and issues with an application are
+an invalid argument. Both queue the
 answer on the request's channel regardless of the send queue's byte limit; an answer that finds the connection no longer
 connected is dropped. When the queue holds its largest number of messages, `AnswerChange` reports `queueFull`, and an
 automatic answer or one through the sink closes the connection with `network.queueFull`.
 
 The receiver reports the answer as `changeAnswered` with the store index, the transaction id of the request, the reason
-(`None` when applied), the detail and the number of parked conflicts; its host passes them to `ReceiveChangeAnswer`. The connection keeps no state of a
+(`None` when applied), the detail, the number of parked conflicts and the issues; its host passes them to `ReceiveChangeAnswer`. The connection keeps no state of a
 request: a request whose answer never arrives, for example because the connection closed, is settled by the host's
 [timeout](HostRuntime.md#change-requests) or `Reset`.
 
@@ -1167,7 +1169,7 @@ connection ignores received data and sends nothing beyond its `close` packet.
 | `transferCancelled` | route index, transfer id, code and whether the peer cancelled it |
 | `storeUpdated` | store index, the [changes](#store-subscriptions) for the cache's watches and the [cache view](#cache-updates) `added`, `changed`, `removed`, `evicted`; a receiver cache changed *(Since: Unreleased)* |
 | `changeRequested` | store index and the [change request](#change-requests); owner only *(Since: Unreleased)* |
-| `changeAnswered` | store index, transaction id, reason, detail and parked conflicts of an answer; receiver only *(Since: Unreleased)* |
+| `changeAnswered` | store index, transaction id, reason, detail, parked conflicts and [issues](HostRuntime.md#answer-issues) of an answer; receiver only *(Since: Unreleased)* |
 | `compensationRequested` | store index and the [compensation request](#change-requests); owner only *(Since: Unreleased)* |
 | `compensationAnswered` | store index, transaction id and reason of a compensation answer; receiver only *(Since: Unreleased)* |
 | `subscriptionRefused` | store index, target and refusal of an ended [subscription](#store-subscriptions); receiver only *(Since: Unreleased)* |
@@ -1362,7 +1364,7 @@ byte:
 | `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
 | `4` forget | receiver | varint count, at least 1; per object its identity |
 | `5` change request | receiver | varint transaction id, at least 1; a flags byte (bit `1` for an overwrite block, bit `2` for a key); with bit `2` the key, a kind byte (`0` Text, `1` Number) and a varint length followed by the UTF-8 bytes of a Text of 1 to 128 bytes or the 8 bytes Little Endian of an Int64; varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the field text (empty for none), the varint index, the operand as [value JSON](MessageFormat.md) text and the [base](HostRuntime.md#change-bases) form byte (`0` none, `1` absent, `2` bytes followed by a varint count of at most 8 and the bytes, `3` hash followed by its 8 bytes Little Endian) |
-| `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict` |
+| `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict`; varint number of [issues](HostRuntime.md#answer-issues), 0 when applied; per issue the varint operation position and its detail tag without `#`, empty for none |
 | `7` compensation | receiver | varint transaction id of the request to compensate, at least 1 |
 | `8` compensation answer | owner | varint transaction id; the reason tag without `#`, empty when compensated: `conflict`, `expired`, `notFound`, `notCompensable`, `ownerLimit` or `unreachable` |
 | `9` subscribe | receiver | varint subscription number, above every earlier one of the direction; the target byte (`0` store, `1` root, `2` entry); for a root the identity of the root, written as a partless identity, for an entry its identity |
@@ -1381,7 +1383,10 @@ verb or entry byte, a flags byte with a bit other than `1` and `2`, a key of an 
 bytes, a Number key whose length is not 8, an unknown base form, a base on a verb that carries none or of more
 than 8 bytes, a root identity on another verb or on a type without a root, an operand that is no value, a
 transaction id of 0 or no operation closes the owner with `network.malformed`; so does an answer with an unknown reason,
-a transaction id of 0, or a detail that is no tag name or comes with an application at the receiver. A compensation with
+a transaction id of 0, a detail that is no tag name or comes with an application, or issues that come with an
+application, name an operation above 2³¹−1, do not name their operations in strictly ascending order or have a detail
+that is no tag name at the receiver. The receiver does not know the request's operations; its host leaves out an issue
+for an operation the request did not have. A compensation with
 a transaction id of 0 or bytes left over closes the owner with `network.malformed`, and a compensation answer with a
 transaction id of 0, a reason no compensation answers with or bytes left over closes the receiver. A change request or
 compensation frame sent by the owner or an answer sent by the receiver is a kind sent by the wrong side.

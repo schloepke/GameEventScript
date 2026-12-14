@@ -89,6 +89,7 @@ public sealed class GesChangeCheckTests
             else
             {
                 Assert.AreEqual(check.Reason, answer.Reason, $"transaction {request.Transaction}");
+                CollectionAssert.AreEqual(check.Issues.ToArray(), answer.Issues.ToArray(), $"transaction {request.Transaction}");
             }
         }
 
@@ -111,6 +112,45 @@ public sealed class GesChangeCheckTests
         Assert.AreEqual("runtime.handleResolveFailed", fault.Diagnostic.Code);
         var hidden = new Movers(hidden: true) { [Entry(1)] = Motion(0.5) };
         Assert.AreEqual(GesTransactionReason.SourceFailed, GesChangeCheck.Check(Set(1, 0.25, null), new Reader(Mover, hidden)).Reason);
+    }
+
+    [TestMethod]
+    public void IssuesAreCheckedAndCopied()
+    {
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new GesChangeIssue(-1));
+        Assert.ThrowsExactly<ArgumentException>(() => new GesChangeIssue(0, "Not a tag"));
+        Assert.AreEqual(new GesChangeIssue(1, "late"), new GesChangeIssue(1, "late"));
+        Assert.AreNotEqual(new GesChangeIssue(1, "late"), new GesChangeIssue(1));
+        Assert.ThrowsExactly<ArgumentException>(() => GesChangeDecision.Reject(GesTransactionReason.Refused, issues: [new GesChangeIssue(1), new GesChangeIssue(1)]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesChangeDecision.Reject(GesTransactionReason.Refused, issues: [new GesChangeIssue(2), new GesChangeIssue(0)]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesChangeDecision.Reject(GesTransactionReason.Refused, issues: [new GesChangeIssue(0), new GesChangeIssue(0, "x")]));
+        var issues = new List<GesChangeIssue> { new(0, "speedHigh"), new(3) };
+        var decision = GesChangeDecision.Reject(GesTransactionReason.Refused, "invalid", issues);
+        issues.Clear();
+        CollectionAssert.AreEqual(new[] { new GesChangeIssue(0, "speedHigh"), new GesChangeIssue(3) }, decision.Issues.ToArray());
+        Assert.IsEmpty(GesChangeDecision.Accept.Issues);
+
+        // A check names the operation whose value breaks its field's rule.
+        var reader = new Reader(Mover, new Movers { [Entry(1)] = Motion(0.5) });
+        var result = GesChangeCheck.Check(Set(1, 2, null), reader);
+        Assert.AreEqual(GesTransactionReason.FieldRule, result.Reason);
+        CollectionAssert.AreEqual(new[] { new GesChangeIssue(0, "fieldRule") }, result.Issues.ToArray());
+        Assert.IsEmpty(GesChangeCheck.Check(Set(2, 0.25, null), reader).Issues);
+    }
+
+    [TestMethod]
+    public void LaterAnswersNameOperationsOfTheRequest()
+    {
+        var movers = new Movers { [Entry(1)] = Motion(0.5) };
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(Mover, movers).WithChangeParticipant("Mover", new PendingParticipant()).Build();
+        host.Start();
+        var sink = new Answers();
+        host.SubmitChangeRequest(Set(1, 0.25, null), sink);
+        host.ExecuteFrame(1000);
+        Assert.IsNull(sink.Last);
+        Assert.ThrowsExactly<ArgumentException>(() => host.AnswerChangeRequest(1, GesChangeDecision.Reject(GesTransactionReason.Refused, issues: [new GesChangeIssue(1)])));
+        Assert.IsTrue(host.AnswerChangeRequest(1, GesChangeDecision.Reject(GesTransactionReason.Refused, issues: [new GesChangeIssue(0, "tooSlow")])));
+        CollectionAssert.AreEqual(new[] { new GesChangeIssue(0, "tooSlow") }, sink.Last!.Issues.ToArray());
     }
 
     // The embedding's own state of one type, read as an authoritative resolver.
@@ -150,6 +190,11 @@ public sealed class GesChangeCheckTests
             Last = proposal;
             return GesChangeDecision.Reject(GesTransactionReason.Refused);
         }
+    }
+
+    private sealed class PendingParticipant : IGesChangeParticipant
+    {
+        public GesChangeDecision? Decide(GesChangeProposal proposal) => null;
     }
 
     private sealed class Answers : IGesChangeAnswerSink

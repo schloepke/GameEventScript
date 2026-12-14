@@ -32575,16 +32575,18 @@ schema:
 
 ## Test: a type of a tag set
 
-A tag set is no schema.
+`:Type of :Mode` names a tag set as it names a named type. *Since: Unreleased.*
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-type-of-tags
+id: type-of-tags
 schemaApi:
   sources:
     - "tags :Mode as (#a, #b)\nschema :V as { t: :Type of :Mode }\n"
+  root: "V"
+  bind: false
 ```
 
 ### Expectation
@@ -32592,11 +32594,7 @@ schemaApi:
 ```yaml
 gesBlock: expect
 schema:
-  error:
-    code: "schema.unknownName"
-    line: 2
-    column: 28
-    source: "schema0.gess"
+  canonical: "gess1\nschema V\nfield t Type of Mode\n"
 ```
 
 ---
@@ -33068,6 +33066,377 @@ gesBlock: expect
 schema:
   document:
     ok: true
+```
+
+---
+
+## Test: a tag set as a type value
+
+A `:Type` field takes a tag set, which stands for a Tag of its members: `value of` takes one of them, `:Type named` and `:Type of :Actor` take the tag set. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-tag-set
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #who, type: :Actor, initial: #partner], [name: #explicit, type: :Type(:Actor)]]\nnamed: :Actor\nactor: :Actor\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a value outside the tag set of a type value
+
+`value of` a tag set takes only its members.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-tag-set-value
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #who, type: :Actor, initial: #boss]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 45
+```
+
+---
+
+## Test: another type where a tag set stands
+
+`:Type of :Actor` takes only that tag set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-tag-set-of
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nactor: :Username\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a tag set where a schema stands
+
+`:Type schema` takes no tag set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-tag-set-schema
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Actor\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: List types as type values
+
+A plain `:Type` field takes a List type of any type value the set declares, bare or explicit, with an optional `max n` or `exactly n`; `value of` checks a List of that element within the bound. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [\n  [name: #to, type: :List(:Actor) max 3, initial: [#client, #partner]]\n  [name: #pair, type: :Type(:List( :Username )\texactly 2), initial: [\"a\", \"b\"]]\n  [name: #grid, type: :List(:List(@Account)), initial: [[@Account:1], []]]\n  [name: #logins, type: :List(:Login) max 2, initial: [[user: \"ab\"]]]\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a List type value beyond its maximum
+
+`value of` a List type `max 3` takes at most three elements.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-max
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Actor) max 3, initial: [#client, #partner, #office, #client]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 2
+      column: 57
+```
+
+---
+
+## Test: a fixed List type value
+
+`value of` a List type `exactly 2` takes exactly two elements.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-exactly
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #pair, type: :List(:Username) exactly 2, initial: [\"a\"]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 2
+      column: 66
+```
+
+---
+
+## Test: an element outside a List type value
+
+Each element of `value of` a List type is checked against the element type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-element
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Actor) max 3, initial: [#client, #boss]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 67
+```
+
+---
+
+## Test: an unknown element of a List type value
+
+The element of a List type names what the set declares.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-unknown
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Nope) max 3]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 27
+```
+
+---
+
+## Test: a List type where a named type stands
+
+A List type is no named type, also of a tag set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-named
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nnamed: :List(:Actor) max 3\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a List type where a tag set stands
+
+`:Type of :Actor` takes no List of it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-of
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nactor: :List(:Actor)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a List type with an invalid bound
+
+A bound is a positive decimal integer below 10^12; any other text is no type value and keeps the error plain reading reports.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-bound
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Actor) max 0]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownType"
+      line: 2
+      column: 33
+```
+
+---
+
+## Test: type at a root of a List type
+
+A root whose type value is a List type selects it with its bound.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-at-list-root
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Actor) max 2]]\nsource: :Login\npath: to\nvalue: [#client, #office, #partner]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 5
+      column: 8
 ```
 
 ---

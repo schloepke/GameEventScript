@@ -284,9 +284,12 @@ enum GesProgramValidator {
                 }
             } else if operand == .typeName && i.opcode == .loadType {
                 if Int(i.word1) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
-                // A type value is stored as its canonical reference text, such as `:Quantity(m)` or `@Unit`.
+                // A type value is stored as its canonical reference text, such as `:Quantity(m)` or `@Unit`; source writes no List
+                // type, which only documents and `parse` read.
                 let reference = p.stringConstants[Int(i.word1)]
-                guard let parts = GesTypeReferenceText.parse(reference), parts.text.unicodeScalars.elementsEqual(reference.unicodeScalars) else { throw failure(.invalidOperand, 16, index) }
+                guard let parts = GesTypeReferenceText.parse(reference), parts.category != .list, parts.text.unicodeScalars.elementsEqual(reference.unicodeScalars) else {
+                    throw failure(.invalidOperand, 16, index)
+                }
             } else if operand.isString {
                 let stringIndex = operand == .customTypeName ? i.word2 : i.word1
                 if Int(stringIndex) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }

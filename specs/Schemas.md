@@ -277,7 +277,8 @@ A source is a sequence of declarations in any order; a reference may come before
   alternative of type `:Name` is the `:Tag(#a, #b)` written in place: the same constraints, encoding, values and
   [canonical form](#canonical-form), so the name belongs to no hash and renaming a set changes no bytes. A set
   is no root, and a union cannot hold it beside another Tag. [Generated code](#tools) declares one type per set
-  that every field of it uses, instead of one per field. *Since: 0.5.0.*
+  that every field of it uses, instead of one per field. *Since: 0.5.0.* A set is a [type value](#dependent-fields) of
+  its own name, as a named type is. *Since: Unreleased — tag sets as type values.*
 - **`type :Name as :A | label: :B`** names a type of one or more alternatives, with the labels, constraints, tag sets
   and schema types of any union. Wherever it stands, as a field, argument, List element or Map value, `:Name` is its
   alternatives written in place: the same constraints, encoding, values, [canonical form](#canonical-form) and hash, so
@@ -1359,11 +1360,11 @@ schema :UI_Argument as {
 
 | Type | Values | Anchor |
 | --- | --- | --- |
-| `:Type` | a type value of any kind, also a named type | — |
+| `:Type` | a type value of any kind, also a named type, a tag set or a List type | — |
 | `:Type handle` | `@Name` or `@Name(:P)` of a handle type | — |
 | `:Type schema` | `:Name` of a schema or projection | — |
-| `:Type named` | `:Name` of a [named type](#declarations), also a named union | — |
-| `:Type of @Name`, `:Type of :Name` | that handle type, also through a projection, that schema or a projection of it, or that named type | — |
+| `:Type named` | `:Name` of a [named type](#declarations), also a named union, or of a tag set | — |
+| `:Type of @Name`, `:Type of :Name` | that handle type, also through a projection, that schema or a projection of it, or that named type or tag set | — |
 | `:HandlerSet` | a handler set, which a message set of the schema set names | — |
 | `:Handler in f` | a signature of the set that `f` holds | a `:HandlerSet` |
 | `:Text … path in f` | a path of fields in the type that `f` holds | a `:Type` or `:Handler in` field, or a union of them |
@@ -1373,16 +1374,29 @@ schema :UI_Argument as {
 | `value of f` | a value of the type that `f` holds | a `:Type` field of the same record |
 | `:List(T) … covering f` | one element for each label of the handler that `f` holds | a `:Handler in` field |
 
-- A type value names a built-in type, a schema or projection, a handle type or a [named type](#declarations) of the set;
-  schemas and named types share the data namespace, so `:Name` names whichever the set declares, and `:Type of :Name`
-  bounds the field to that schema or named type. A tag set is no type value. A named type keeps its name and its
-  constraints: `value of t` where `t` holds `:Username`, declared `type :Username as :Text max 24`, takes a Text of at most
-  24 bytes and reports a longer one as the field `:Text max 24` would, and a named union takes a value of any of its
-  alternatives. Type values are equal when their canonical texts are, so `:Username` differs from `:Text max 24`, which
-  is no type value at all, and from `:Text`. A `path in`, `name in` or `argument of` field that selects a field declared
-  `:Username` selects `:Username`, the name written at the field as in the [layouts](#generation-layout), and a `type
-  at` field takes a value of it; a field declared `:Text max 24` selects `:Text` with that constraint. A value carries
-  no type name at run time, so `type of "ab"` stays `:Type(:Text)` ([type values](Language.md#type-values)).
+- A type value names a built-in type, a schema or projection, a handle type, a [named type](#declarations) or a tag set
+  of the set; schemas, named types and tag sets share the data namespace, so `:Name` names whichever the set declares,
+  and `:Type of :Name` bounds the field to that schema, named type or tag set. A tag set stands for the Tag of its
+  members, so `value of t` where `t` holds `:Actor`, declared `tags :Actor as (#office, #client)`, takes `#office` or
+  `#client`; `:Type named` takes it, since it is declared by its name as a named type is. *Since: Unreleased — tag sets.*
+- A type value may also be a List type, `:List(T)`, `:List(T) max n` or `:List(T) exactly n`, whose element `T` is
+  again a type value, also a List type, at most 32 Lists deep, and whose bound `n` is a positive decimal integer below
+  10^12 without a leading zero; constraints of other types, such as `:Text max 24`, are no type value, so a document
+  names such a type through a named type. Only a plain `:Type` field takes a List type, whose element names what the set
+  declares as any type value does: `:List(:Nope)` is `document.unknownName`, a List type in a `:Type named`, `:Type
+  schema`, `:Type handle` or `:Type of` field `document.fieldType`. `value of t` where `t` holds `:List(:Actor) max 3`
+  takes a List of at most three members of `:Actor`, checked as the field `:List(:Actor) max 3` would be; `type at`
+  a root of that type selects it the same way. A List type is not a named type and carries no name, and its canonical
+  text writes the element without spaces and one space around `max` or `exactly`, as in `:List(:List(:Username) exactly
+  2) max 3` ([type values](Language.md#type-values)). *Since: Unreleased — List types.*
+- A named type keeps its name and its constraints: `value of t` where `t` holds `:Username`, declared `type :Username as
+  :Text max 24`, takes a Text of at most 24 bytes and reports a longer one as the field `:Text max 24` would, and a
+  named union takes a value of any of its alternatives. Type values are equal when their canonical texts are, so
+  `:Username` differs from `:Text max 24`, which is no type value at all, and from `:Text`. A `path in`, `name in` or
+  `argument of` field that selects a field declared `:Username` selects `:Username`, the name written at the field as in
+  the [layouts](#generation-layout), and a `type at` field takes a value of it; a field declared `:Text max 24` selects
+  `:Text` with that constraint. A value carries no type name at run time, so `type of "ab"` stays `:Type(:Text)` ([type
+  values](Language.md#type-values)).
   *Since: Unreleased — named types.*
 - An anchor is looked up in the field's own record, then in the records that enclose it, outward along the way from
   the root; the nearest field of that name wins. A List or Map element belongs to the record of its field. Fields of
@@ -1493,7 +1507,7 @@ the other declaration.*
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, or a schema, message or message set takes the name of a built-in type or `Record` |
-| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, `:Type of :Name` names neither a schema nor a named type, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
+| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, or sibling `relative to` paths do |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
@@ -1698,7 +1712,7 @@ The variable of a projection is not written, so renaming it keeps the hash.
 | `@Name`, `@Name~` | `@Name`, `@Name~` |
 | `@Name(:P)`, `@Name(:P)~` | `@Name(P)`, `@Name(P)~` *Since: Unreleased.* |
 | `:Map(@Name → T) max n` | `Map(@Name -> <T>) max <n>`; `Map(@Name -> <T>)` without `max` |
-| `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type named`, `Type of @Name`, `Type of Name`, where `Name` is a schema or a named type *Since: Unreleased.* |
+| `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type named`, `Type of @Name`, `Type of Name`, where `Name` is a schema, a named type or a tag set *Since: Unreleased.* |
 | `:HandlerSet`, `:Handler in f` | `HandlerSet`, `Handler in <f>` |
 | `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written; `Text … name in <f>`, `Tag … name in <f>`, `Text … argument of <f>` |
 | `type at f`, `value of f` | `type at <f>`, `value of <f>` |

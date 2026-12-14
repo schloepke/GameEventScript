@@ -609,7 +609,12 @@ internal sealed partial class GesSchemaDocumentCheck
     internal static string? TypeValueFailure(GesResolvedType type, GesFileScope scope, string text, out string detail)
     {
         detail = "";
-        if (GesTypeReferenceText.Parse(text) is not { } reference) return FieldType;
+        return GesTypeReferenceText.Parse(text) is { } reference ? TypeValueFailure(type, scope, reference, out detail) : FieldType;
+    }
+
+    private static string? TypeValueFailure(GesResolvedType type, GesFileScope scope, GesTypeReferenceParts reference, out string detail)
+    {
+        detail = "";
         switch (reference.Category)
         {
             case GesTypeReferenceCategory.Handle:
@@ -630,10 +635,14 @@ internal sealed partial class GesSchemaDocumentCheck
                     && (type.Bound == GesSchemaTypeBound.Any || handle.State is not null)
                     && (projection is null || handle.State is { } state && projection.IsProjection && projection.Narrows(state));
                 return fits ? null : FieldType;
+            case GesTypeReferenceCategory.List:
+                // A List type is no named type and no schema: only a plain `:Type` takes it, and its element is a type value of any
+                // kind.
+                return type.Bound != GesSchemaTypeBound.Any ? FieldType : TypeValueFailure(AnyType, scope, reference.Element!.Value, out detail);
             case GesTypeReferenceCategory.Custom:
-                // Schemas and named types share the data namespace; `:Type named` takes only named types, `:Type of :Name` only
-                // that one.
-                if (scope.NamedType(reference.Name) is not null)
+                // Schemas, named types and tag sets share the data namespace; `:Type named` takes only named types and tag sets,
+                // `:Type of :Name` only that one.
+                if (scope.NamedType(reference.Name) is not null || scope.TagSetNamed(reference.Name) is not null)
                     return type.Bound == GesSchemaTypeBound.Any || type.Bound == GesSchemaTypeBound.Named && (type.BoundNamed.Length == 0 || type.BoundNamed == reference.Name)
                         ? null
                         : FieldType;
@@ -651,6 +660,9 @@ internal sealed partial class GesSchemaDocumentCheck
                 return type.Bound != GesSchemaTypeBound.Any ? FieldType : null;
         }
     }
+
+    // A plain `:Type` field, against which the element of a List type is checked.
+    private static readonly GesResolvedType AnyType = new() { Kind = GesSchemaTypeKind.Type };
 
     // A value no type reads, whose bare names keep the errors plain reading reports.
     private void NoNames(GesDocumentNode value)

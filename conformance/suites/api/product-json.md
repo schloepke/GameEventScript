@@ -914,6 +914,70 @@ message:
 
 ---
 
+## Test: type-value-list
+
+This case verifies that a List type round-trips as a type value in its canonical text. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value-list"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":List(:List(@Drone(:View)) exactly 2) max 3\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":List(:List(@Drone(:View)) exactly 2) max 3\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: type-value-list-non-canonical
+
+This case verifies that a List type with other spacing than the canonical text is invalid. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value-list-non-canonical"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":List( :Actor )  max 3\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
 ## Test: type-value-non-canonical
 
 This case verifies that a type value with another unit spelling than the canonical one is invalid.

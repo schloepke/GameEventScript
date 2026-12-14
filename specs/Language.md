@@ -2529,7 +2529,14 @@ write `:Type(reference)`; `parse` does not resolve the name inside it.
 A custom name may also name a [named type](Schemas.md#dependent-fields) of a schema set, such as `:Type(:Username)` for
 `type :Username as :Text max 24`, which a `:Type` field of a document or a store takes. It stays a name: a value carries
 no type name at run time, so `type of "ab"` is `:Type(:Text)` and `type of v = :Type(:Username)` is always false, and
-`:Type(:Username)` is not equal to `:Type(:Text)`. *Since: Unreleased — named types.*
+`:Type(:Username)` is not equal to `:Type(:Text)`. *Since: Unreleased — named types.* A tag set of a schema set is named
+the same way, `:Type(:Actor)` for `tags :Actor as (#office, #client)`. *Since: Unreleased — tag sets.*
+
+Documents and `parse` also read a List type as a type value: `:Type(:List(:Actor) max 3)`, with an element that is
+again a type reference or List type and an optional `max n` or `exactly n` ([Schemas](Schemas.md#dependent-fields) owns
+its form and canonical text). Source has no List type reference, so a script obtains such a value only as data, from a
+document, a store or `parse`, and compares it with `=`; no value has it as its runtime type, so `type of` a List is
+`:Type(:List)`. *Since: Unreleased — List types.*
 
 ### Handler sets
 

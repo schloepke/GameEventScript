@@ -760,6 +760,7 @@ symbol {"access":"public","declaration":"case lessOrEqual","kind":"swift.enum.ca
 symbol {"access":"public","declaration":"case limit","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSubscriptionRefusal.limit"}
 symbol {"access":"public","declaration":"case link","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesDiagnosticPhase.link"}
 symbol {"access":"public","declaration":"case list","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.list"}
+symbol {"access":"public","declaration":"case list","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTypeReferenceKind.list"}
 symbol {"access":"public","declaration":"case listBuilder","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.listBuilder"}
 symbol {"access":"public","declaration":"case listBuilderAdd","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.listBuilderAdd"}
 symbol {"access":"public","declaration":"case listBuilderCreate","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.listBuilderCreate"}
@@ -1551,6 +1552,7 @@ symbol {"access":"public","declaration":"let instructions: [GesBytecodeInstructi
 symbol {"access":"public","declaration":"let isAbstract: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.isAbstract"}
 symbol {"access":"public","declaration":"let isAllOptional: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaTakeInfo.isAllOptional"}
 symbol {"access":"public","declaration":"let isExact: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.isExact"}
+symbol {"access":"public","declaration":"let isExact: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesTypeReference.isExact"}
 symbol {"access":"public","declaration":"let isInteger: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaAxisInfo.isInteger"}
 symbol {"access":"public","declaration":"let isInteger: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaConstantInfo.isInteger"}
 symbol {"access":"public","declaration":"let isInteger: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.isInteger"}
@@ -1600,6 +1602,7 @@ symbol {"access":"public","declaration":"let lower: GesSchemaBound?","kind":"swi
 symbol {"access":"public","declaration":"let lower: GesSchemaBound?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.lower"}
 symbol {"access":"public","declaration":"let max: GesPoint","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.max"}
 symbol {"access":"public","declaration":"let max: Int64?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.max"}
+symbol {"access":"public","declaration":"let max: Int64?","kind":"swift.property","path":"GameEventScriptRuntime.GesTypeReference.max"}
 symbol {"access":"public","declaration":"let maxByteCount: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesBoundSchema.maxByteCount"}
 symbol {"access":"public","declaration":"let maxConflicts: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleType.maxConflicts"}
 symbol {"access":"public","declaration":"let maxLength: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleKey.maxLength"}
@@ -2355,6 +2358,7 @@ symbol {"access":"public","declaration":"var droppedWrites: Int64 { get }","kind
 symbol {"access":"public","declaration":"var elapsedMicroseconds: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesClock.elapsedMicroseconds"}
 symbol {"access":"public","declaration":"var elapsedMicroseconds: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSystemClock.elapsedMicroseconds"}
 symbol {"access":"public","declaration":"var elapsedMicroseconds: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesVirtualClock.elapsedMicroseconds"}
+symbol {"access":"public","declaration":"var element: GesTypeReference? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTypeReference.element"}
 symbol {"access":"public","declaration":"var endIndex: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBindingSegment.endIndex"}
 symbol {"access":"public","declaration":"var endIndex: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesCodeSegment.endIndex"}
 symbol {"access":"public","declaration":"var endIndex: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDataList.endIndex"}

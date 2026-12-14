@@ -11,6 +11,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- A tag set is a type value of its own name, as a named type is: a `:Type` field takes `type: :WorkflowActor` for
+  `tags :WorkflowActor as (...)`, `value of` takes one of its members, and `:Type named` and `:Type of :WorkflowActor`
+  take it too (`:Type of` a tag set was `schema.unknownName`). Documents, stores and `parse` also read a List type as a
+  type value, bare where a `:Type` fits or explicit: `type: :List(:WorkflowActor) max 3`, `:Type(:List(:Username)
+  exactly 2)`, with an element that is again a type value (also a List type, at most 32 deep) and an optional `max n` or
+  `exactly n` (a positive decimal integer below 10^12). Only a plain `:Type` field takes one; `value of` and `type at`
+  check a List of the element within the bound. Its canonical text, which equality, printing, value JSON and the
+  schema-directed printer use, is `:List(:WorkflowActor) max 3`. In a store, a List type of handle types is written
+  explicitly, `:Type(:List(@Generator))`. Source has no List type reference, and Programs hold none. `GesTypeReference`
+  gains the kind `List` (Swift `.list`, TypeScript `"list"`) with `Element`, `Max` and `IsExact` (Swift and TypeScript
+  `element`, `max`, `isExact`). An alias such as `type :ActorChoice as :WorkflowActor` or `type :WorkflowActors as
+  :List(:WorkflowActor) max 3` is no longer needed only so that a document can name the type.
 - A `:Text` field takes a text literal as its default, as in `dueTime: :Text max 5 default "17:00"` or `info: :Text
   max 512 default ""`, also in a record literal (`[note: ""]`), as the fill element of a fixed List and as a message
   argument's default. The literal follows the GES text rules (single or double quotes, the quote doubled inside) and ends

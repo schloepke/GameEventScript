@@ -152,7 +152,7 @@ the field's type says what the name means:
 
 | Field type | Bare | Explicit |
 | --- | --- | --- |
-| `:Type ...` | `@Generator`, `@Generator(:Display)`, `:Navigation`, `:Quantity(m)` | `:Type(@Generator)` |
+| `:Type ...` | `@Generator`, `@Generator(:Display)`, `:Navigation`, `:Quantity(m)`, `:List(:Actor) max 3` | `:Type(@Generator)`, `:Type(:List(:Actor) max 3)` |
 | `:HandlerSet` | `GeneratorActions`, a message set of the schema set | `:HandlerSet(SetLevel(level), Stop())` |
 | `:Handler ...` | `SetLevel(level)` | `:Handler(SetLevel(level))` |
 | `:Text ...` with an [anchor](Schemas.md#dependent-fields) | `fault.text` | `'fault.text'` |
@@ -161,6 +161,7 @@ the field's type says what the name means:
 ```text
 name       = typeref | word { "." word } | MessageName "(" [ label { "," label } ] ")"
 typeref    = "@" TypeName [ "(" ":" TypeName ")" ] | ":" TypeName [ "(" unit ")" ]
+           | ":List" "(" typeref ")" [ ( "max" | "exactly" ) bound ]
 label      = LowerName | "_"
 ```
 
@@ -172,9 +173,17 @@ label      = LowerName | "_"
   meaning. `true`, `false`, `nothing` and number tokens keep their literal meaning; a path segment spelled like one is
   quoted.
 - A type value, bare or explicit, names what the schema set declares: a schema or projection, a
-  [named type](Schemas.md#dependent-fields), a handle type, a built-in type. A name the set does not declare is `document.unknownName`; a type of the wrong kind for the field's
+  [named type](Schemas.md#dependent-fields), a tag set, a handle type, a built-in type, or a List type of any of them.
+  A name the set does not declare is `document.unknownName`; a type of the wrong kind for the field's
   bound is `document.fieldType`. A bare message set the set does not declare is `document.unknownName`, a message
-  `document.fieldType`.
+  `document.fieldType`. *Since: Unreleased — tag sets and List types.*
+- A List type, bare or inside `:Type(...)`, may hold spaces or tabs inside its parentheses and before and after `max` or
+  `exactly`, never a line break; `bound` is a positive decimal integer below 10^12 without a leading zero, and List
+  types nest at most 32 deep. Other text, as `max 0` or `:List(:Text max 8)`, is no type reference: explicit, it is
+  `document.invalidLiteral`; bare, it keeps the error plain reading reports. The value is the canonical text that
+  [Schemas](Schemas.md#dependent-fields) defines. In a store, `:List(@Generator)` reads as the List form of a
+  [reference](#references), so a List type of handle types is written explicitly there, `:Type(:List(@Generator))`,
+  and prints so. *Since: Unreleased — List types.*
 - [Store files](#stores) read their entries and imported state documents this way, since each entry is checked
   against its type's state schema; an entry of an internal type, which has no schema, keeps the plain reading errors.
   In a store, `@Name` without `~` is a [reference](#references), except where only a `:Type` value fits and no handle

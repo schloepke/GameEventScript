@@ -465,13 +465,31 @@ extension GesSchemaDocumentCheck {
     // constraints.
     private func typesFor(_ text: String) -> [GesResolvedType] {
         if let known = attempts.typeValues[text] { return known }
-        let reference = GesTypeReferenceText.parse(text)!
-        if reference.category == .custom, let named = names.namedType(reference.name) {
-            attempts.typeValues[text] = named
-            return named
-        }
+        let types = typesFor(GesTypeReferenceText.parse(text)!)
+        attempts.typeValues[text] = types
+        return types
+    }
+
+    // A tag set stands for its Tag, a List type for a List of its element's types with its bound.
+    private func typesFor(_ reference: GesTypeReferenceParts) -> [GesResolvedType] {
+        if reference.category == .custom, let named = names.namedType(reference.name) { return named }
+        if reference.category == .custom, let tagSet = names.tagSetNamed(reference.name) { return [tagSet] }
         let type: GesResolvedType
         switch reference.category {
+        case .list:
+            type = GesResolvedType(
+                kind: .list,
+                unit: .none,
+                tags: nil,
+                max: reference.max,
+                element: typesFor(reference.element!),
+                constraints: GesResolvedConstraints(),
+                axes: nil,
+                reference: nil,
+                referenceName: "",
+                offset: 0
+            )
+            type.exact = reference.exact
         case .handle:
             type = GesResolvedType(
                 kind: .handle,
@@ -514,7 +532,6 @@ extension GesSchemaDocumentCheck {
                 offset: 0
             )
         }
-        attempts.typeValues[text] = [type]
         return [type]
     }
 

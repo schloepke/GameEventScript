@@ -24,6 +24,25 @@ public sealed class GesValueAccessTests
     }
 
     [TestMethod]
+    public void ListTypeReferencesExposeTheirElementAndBound()
+    {
+        var list = GesTypeReference.Parse(":List( :List(@Drone(:View))\texactly 2 ) max 3");
+        Assert.AreEqual(GesTypeReferenceKind.List, list.Kind);
+        Assert.AreEqual("List", list.Name);
+        Assert.AreEqual(":List(:List(@Drone(:View)) exactly 2) max 3", list.Text);
+        Assert.AreEqual(3L, list.Max);
+        Assert.IsFalse(list.IsExact);
+        Assert.AreEqual(2L, list.Element!.Max);
+        Assert.IsTrue(list.Element.IsExact);
+        Assert.AreEqual(GesTypeReference.Parse("@Drone(:View)"), list.Element.Element);
+        Assert.IsNull(GesTypeReference.Parse(":List(:Actor)").Max);
+        Assert.AreEqual(GesTypeReferenceKind.BuiltIn, GesTypeReference.Parse(":List").Kind);
+        Assert.IsNull(GesTypeReference.Parse(":List").Element);
+        foreach (var invalid in new[] { ":List(:Actor) max 0", ":List(:Actor) max 012", ":List(:Actor)\nmax 3", ":List(:Actor) max 3 ", ":List(:Text max 3)" })
+            Assert.ThrowsExactly<ArgumentException>(() => GesTypeReference.Parse(invalid), invalid);
+    }
+
+    [TestMethod]
     public void EntriesRejectInvalidKeysLikeParallelArrays()
     {
         Assert.ThrowsExactly<ArgumentException>(() => GesValue.GesMap(("\uD800", GesValue.GesNothing())));

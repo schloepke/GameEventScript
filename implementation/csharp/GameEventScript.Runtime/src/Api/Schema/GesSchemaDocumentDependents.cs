@@ -477,10 +477,23 @@ internal sealed partial class GesSchemaDocumentCheck
     private GesResolvedType[] TypesFor(string text)
     {
         if (_typeValues.TryGetValue(text, out var known)) return known;
-        var reference = GesTypeReferenceText.Parse(text)!.Value;
-        if (reference.Category == GesTypeReferenceCategory.Custom && _scope.NamedType(reference.Name) is { } named) return _typeValues[text] = named;
+        return _typeValues[text] = TypesFor(GesTypeReferenceText.Parse(text)!.Value);
+    }
+
+    // A tag set stands for its Tag, a List type for a List of its element's types with its bound.
+    private GesResolvedType[] TypesFor(GesTypeReferenceParts reference)
+    {
+        if (reference.Category == GesTypeReferenceCategory.Custom && _scope.NamedType(reference.Name) is { } named) return named;
+        if (reference.Category == GesTypeReferenceCategory.Custom && _scope.TagSetNamed(reference.Name) is { } tagSet) return [tagSet];
         var type = reference.Category switch
         {
+            GesTypeReferenceCategory.List => new GesResolvedType
+            {
+                Kind = GesSchemaTypeKind.List,
+                Element = TypesFor(reference.Element!.Value),
+                Max = reference.Max,
+                Exact = reference.Exact
+            },
             GesTypeReferenceCategory.Handle => new GesResolvedType
             {
                 Kind = GesSchemaTypeKind.Handle,
@@ -496,7 +509,7 @@ internal sealed partial class GesSchemaDocumentCheck
             },
             _ => new GesResolvedType { Kind = BuiltIn(reference.Name), Unit = reference.Unit }
         };
-        return _typeValues[text] = [type];
+        return [type];
     }
 
     private static GesSchemaTypeKind BuiltIn(string name) => name switch

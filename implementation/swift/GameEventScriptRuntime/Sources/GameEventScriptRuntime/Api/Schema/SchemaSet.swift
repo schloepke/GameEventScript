@@ -68,7 +68,14 @@ public final class GesSchemaSet: @unchecked Sendable {
         for file in files { file.shareNames(tagSets, unions) }
         for file in files { try file.shareConstants(shared) }
         for file in files { try file.resolveHandles(declarations, handles) }
-        let names = GesSchemaSet.Names(schemas: declarations, messages: messages, handles: handles, unionNames: unionNames, unions: unions)
+        let names = GesSchemaSet.Names(
+            schemas: declarations,
+            messages: messages,
+            handles: handles,
+            unionNames: unionNames,
+            unions: unions,
+            tagSets: tagSets.compactMapValues { $0.kind == .union ? nil : $0.tags }
+        )
         self.names = names
         let handleTypes = orderedHandles.map { handle in
             let type = GesHandleType(handle, declarations, names)
@@ -1660,8 +1667,8 @@ final class GesFileScope {
         resolved.bound = type.bound
         if type.kind == .type && !type.boundName.isEmpty {
             if type.bound == .handle { resolved.boundHandle = try handle(type.boundName, type.boundOffset) }
-            // `:Type of :Name` names a schema or, in the same data namespace, a named type.
-            if type.bound == .schema && isNamedType(type.boundName) {
+            // `:Type of :Name` names a schema or, in the same data namespace, a named type or a tag set.
+            if type.bound == .schema && tagSets[type.boundName] != nil {
                 resolved.bound = .named
                 resolved.boundNamed = type.boundName
             } else if type.bound == .schema {
@@ -1681,7 +1688,7 @@ final class GesFileScope {
         return resolved
     }
 
-    // The schema `:Type of :Name` names where it names no named type; a tag set, message or network is neither.
+    // The schema `:Type of :Name` names where it names no named type or tag set; a message or network is neither.
     private func boundSchema(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
         guard let schema = all[type.boundName], schema.kind == .schema else {
             throw error(Code.unknownName, type.boundOffset, "Schema or named type '\(type.boundName)' is not declared.")
@@ -2182,19 +2189,22 @@ extension GesSchemaSet {
         private let handles: [String: GesResolvedHandle]
         private let unionNames: Set<String>
         private let unions: GesNamedUnions?
+        private let tagSets: [String: [String]]
 
         init(
             schemas: [String: GesResolvedDeclaration] = [:],
             messages: [String: GesResolvedDeclaration] = [:],
             handles: [String: GesResolvedHandle] = [:],
             unionNames: Set<String> = [],
-            unions: GesNamedUnions? = nil
+            unions: GesNamedUnions? = nil,
+            tagSets: [String: [String]] = [:]
         ) {
             self.schemas = schemas
             self.messages = messages
             self.handles = handles
             self.unionNames = unionNames
             self.unions = unions
+            self.tagSets = tagSets
         }
 
         /// The alternatives of a named type of the set, as a type value names it; nil for any other name. Every named type is
@@ -2202,6 +2212,24 @@ extension GesSchemaSet {
         func namedType(_ name: String) -> [GesResolvedType]? {
             guard unionNames.contains(name), let unions else { return nil }
             return unions.resolvedTypes(name)
+        }
+
+        /// The Tag a tag set of the set stands for, as a type value names it; nil for any other name.
+        func tagSetNamed(_ name: String) -> GesResolvedType? {
+            guard let tags = tagSets[name] else { return nil }
+            return GesResolvedType(
+                kind: .tag,
+                unit: .none,
+                tags: tags,
+                max: nil,
+                element: nil,
+                constraints: GesResolvedConstraints(),
+                axes: nil,
+                reference: nil,
+                referenceName: "",
+                tagSet: name,
+                offset: 0
+            )
         }
 
         /// A schema or projection of the set by name, as a type value names it.

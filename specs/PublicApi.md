@@ -755,7 +755,7 @@ A [type value](Language.md#type-values) *(Since: Unreleased)* holds one type ref
 
 | Concept | C# | Swift |
 | --- | --- | --- |
-| reference | `sealed class GesTypeReference` with `Kind` (`GesTypeReferenceKind`: `BuiltIn`, `Custom`, `Handle`), `Name`, `Unit` (the unit of `:Quantity(unit)`, else `UnitNone`), `Projection` (the projection of a handle type or empty), `Text` (the canonical text, such as `:Quantity(m/s)`), `static Parse(text)`, `ToString()`; `IEquatable<GesTypeReference>` by `Text` | `struct GesTypeReference` with `kind` (`GesTypeReferenceKind`: `.builtIn`, `.custom`, `.handle`), `name`, `unit`, `projection`, `text`, `init(parsing:) throws`, `description`; `Hashable`, `Sendable`, `Codable` |
+| reference | `sealed class GesTypeReference` with `Kind` (`GesTypeReferenceKind`: `BuiltIn`, `Custom`, `Handle`, `List`), `Name`, `Unit` (the unit of `:Quantity(unit)`, else `UnitNone`), `Projection` (the projection of a handle type or empty), `Element`, `Max` and `IsExact` (the element and bound of a List type such as `:List(:Actor) max 3`, else null, null and false), `Text` (the canonical text, such as `:Quantity(m/s)`), `static Parse(text)`, `ToString()`; `IEquatable<GesTypeReference>` by `Text` | `struct GesTypeReference` with `kind` (`GesTypeReferenceKind`: `.builtIn`, `.custom`, `.handle`, `.list`), `name`, `unit`, `projection`, `element`, `max`, `isExact`, `text`, `init(parsing:) throws`, `description`; `Hashable`, `Sendable`, `Codable` |
 | value | `GesValue.GesType(reference)`, `ValueKind == GesBytecodeTypeKind.Type`, `TypeReference` (null for another kind) | `GesValue.type(_:)`, `kind == .type`, `typeReference` |
 
 A [handler set](Language.md#handler-sets) *(Since: Unreleased)* holds distinct message signatures in order:
@@ -2130,7 +2130,7 @@ values are `bigint`, binary64 numbers `number`; times are microseconds as `numbe
 
 | Concept | `@gameeventscript/runtime` | `@gameeventscript/network` |
 | --- | --- | --- |
-| values | `GesValue` with static factories (`GesValue.integer(5n)`), `equals` and `hashCode`; `GesValueMap`, `GesHandle`, `GesTypeReference`, `GesHandlerSet`, geometry `GesVector`, `GesPoint`, `GesBox`, `GesDisc`, `GesPoly`, ranges `GesIntegerRange`, `GesFloatRange`, the data-only `GesSeries`; `GesQuantityUnit`, `GesQuantityUnits` | |
+| values | `GesValue` with static factories (`GesValue.integer(5n)`), `equals` and `hashCode`; `GesValueMap`, `GesHandle`, `GesTypeReference` (a List type has `kind` `list`, `element`, `max` and `isExact`), `GesHandlerSet`, geometry `GesVector`, `GesPoint`, `GesBox`, `GesDisc`, `GesPoly`, ranges `GesIntegerRange`, `GesFloatRange`, the data-only `GesSeries`; `GesQuantityUnit`, `GesQuantityUnits` | |
 | messages | `GameEventScriptMessage(name, arguments, tags)`, `GesMessageArgument`, `GesMessageArguments`, `GesMessageSignature` | |
 | JSON | `GameEventScriptMessage.toJson()`/`fromJson(text)`, `GesValue.toJson()`/`fromJson(text)` ([message/value JSON V1](MessageFormat.md)); `GesValueJson.read(text)` and `decode(node)` for documents that embed value objects | |
 | schema wire | `GesBitWriter`, `GesBitReader` (binary64 fields through `writeBinary64`/`readBinary64` as `number`), `GesWireRules`, `GesSchemaDelta`, `GesSchemaValues`; `GesSchemaLayout` reads the [generation layout](Schemas.md#generation-layout) or the [model layout](Schemas.md#model-layout), binds `GesBoundSchema` of schemas, messages and message sets and adds computed fields with `withComputedFields(value)` | `GesBoundNetwork.fromLayout`/`fromLayoutText` with `routes` and `stores` |

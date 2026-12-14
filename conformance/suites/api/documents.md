@@ -2093,6 +2093,75 @@ document:
 
 ---
 
+## Test: List type values read and print
+
+A type value may also be a List type: `:List(reference)` with an optional `max n` or `exactly n`, spaces or tabs inside
+its parentheses and around the bound; it prints with single spaces and its element in canonical form. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "type-values-list"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "actors: :Type(:List(:Actor) max 3)\ngrid: :Type( :List( :List(@Drone(:View))\texactly  2 ) )\nspeeds: :Type(:List(:Quantity(m/s^2)))"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "actors"
+        value:
+          type: ":Type"
+          value: ":List(:Actor) max 3"
+      - key: "grid"
+        value:
+          type: ":Type"
+          value: ":List(:List(@Drone(:View)) exactly 2)"
+      - key: "speeds"
+        value:
+          type: ":Type"
+          value: ":List(:Quantity(m/s²))"
+```
+
+---
+
+## Test: A List type value has a positive bound
+
+A List type's bound is a positive decimal integer below 10^12, so `max 0` makes `:Type(...)` an invalid literal.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "type-value-list-invalid"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: :Type(:List(:Unit) max 0)"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidLiteral"
+    line: 1
+    column: 4
+```
+
+---
+
 ## Test: Handler sets read and print
 
 `:HandlerSet(...)` holds handler signatures in their order, each written as in `:Handler(...)`.

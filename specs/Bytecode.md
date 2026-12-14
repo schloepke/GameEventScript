@@ -205,7 +205,8 @@ instruction word are encoded by typed load opcodes:
 - `LoadType` stores a `StringPool` index in the primary `X` operand; the string is
   the canonical text of a [type value](Language.md#type-values), such as
   `:Quantity(m/s)` or `@Drone(:View)` (*Since: Unreleased*). The validator rejects
-  any other text.
+  any other text, also a List type such as `:List(:Actor) max 3`, which only data
+  holds.
 
 Constants are concrete. For example `1`, `1.0`, `1m`, and `1s` remain distinct
 loads. Runtime operations and explicit `:Number` casts may normalize finite

@@ -593,6 +593,10 @@ struct GesSchemaDocumentCheck {
     // another kind than the bound takes; nil when it fits. Script-written values are checked the same way.
     static func typeValueFailure(_ type: GesResolvedType, _ names: GesSchemaSet.Names, _ text: String) -> (code: String, detail: String)? {
         guard let reference = GesTypeReferenceText.parse(text) else { return (fieldType, "") }
+        return typeValueFailure(type, names, reference)
+    }
+
+    private static func typeValueFailure(_ type: GesResolvedType, _ names: GesSchemaSet.Names, _ reference: GesTypeReferenceParts) -> (code: String, detail: String)? {
         switch reference.category {
         case .handle:
             guard let handle = names.handleNamed(reference.name) else { return (unknownName, "the set declares no handle type '@\(reference.name)'") }
@@ -606,9 +610,14 @@ struct GesSchemaDocumentCheck {
                 if let state = handle.state { fits = projection.isProjection && projection.narrows(state) } else { fits = false }
             }
             return fits ? nil : (fieldType, "")
+        case .list:
+            // A List type is no named type and no schema: only a plain `:Type` takes it, and its element is a type value of any
+            // kind.
+            return type.bound != .any ? (fieldType, "") : typeValueFailure(anyType, names, reference.element!)
         case .custom:
-            // Schemas and named types share the data namespace; `:Type named` takes only named types, `:Type of :Name` only that one.
-            if names.namedType(reference.name) != nil {
+            // Schemas, named types and tag sets share the data namespace; `:Type named` takes only named types and tag sets,
+            // `:Type of :Name` only that one.
+            if names.namedType(reference.name) != nil || names.tagSetNamed(reference.name) != nil {
                 let fits = type.bound == .any || type.bound == .named && (type.boundNamed.isEmpty || type.boundNamed == reference.name)
                 return fits ? nil : (fieldType, "")
             }
@@ -620,6 +629,20 @@ struct GesSchemaDocumentCheck {
             return type.bound != .any ? (fieldType, "") : nil
         }
     }
+
+    // A plain `:Type` field, against which the element of a List type is checked.
+    nonisolated(unsafe) private static let anyType = GesResolvedType(
+        kind: .type,
+        unit: .none,
+        tags: nil,
+        max: nil,
+        element: nil,
+        constraints: GesResolvedConstraints(),
+        axes: nil,
+        reference: nil,
+        referenceName: "",
+        offset: 0
+    )
 
     // A value no type reads, whose bare names keep the errors plain reading reports.
     private func noNames(_ value: GesDocumentNode) throws {

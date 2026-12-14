@@ -396,9 +396,11 @@ internal static class GesProgramValidator
             if (operand == GesOpcodePrinter.OperandPart.TypeName && instruction.OpCode == GesBytecodeOpCode.LoadType)
             {
                 if (instruction.StringIndex >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
-                // A type value is stored as its canonical reference text, such as `:Quantity(m)` or `@Unit`.
+                // A type value is stored as its canonical reference text, such as `:Quantity(m)` or `@Unit`; source writes no List
+                // type, which only documents and `parse` read.
                 var reference = program.StringConstants.Resolve(instruction.StringIndex);
-                if (GameEventScript.Syntax.GesTypeReferenceText.Parse(reference) is not { } parts || !string.Equals(parts.Text, reference, StringComparison.Ordinal))
+                if (GameEventScript.Syntax.GesTypeReferenceText.Parse(reference) is not { } parts || parts.Category == GameEventScript.Syntax.GesTypeReferenceCategory.List
+                    || !string.Equals(parts.Text, reference, StringComparison.Ordinal))
                     InvalidOperand("LoadType needs the canonical text of a type reference.", instructionIndex);
                 continue;
             }

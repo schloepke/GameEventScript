@@ -112,8 +112,9 @@ def value(raw):
         if not isinstance(raw['value'], str) or not re.fullmatch(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', raw['value'], re.S):
             raise InvalidDocument('Invalid handle transport')
     elif kind == ':Type':
-        # The canonical text of the type reference, such as :Quantity(m/s) or @Drone(:View).
-        if not isinstance(raw['value'], str) or not re.fullmatch(r'[:@][A-Z][^\s]*', raw['value']):
+        # The canonical text of the type reference, such as :Quantity(m/s), @Drone(:View) or the List type
+        # :List(:Actor) max 3, whose only whitespace is the single space around its bound.
+        if not isinstance(raw['value'], str) or not re.fullmatch(r'[:@][A-Z](?:[^\s]| (?:max|exactly) (?=[1-9]))*', raw['value']):
             raise InvalidDocument('Invalid type transport')
     elif kind == ':Handler':
         # The text form, such as :Handler(SetLevel(level)).

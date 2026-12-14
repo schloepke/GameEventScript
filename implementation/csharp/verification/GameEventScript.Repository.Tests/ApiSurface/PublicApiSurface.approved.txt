@@ -1893,7 +1893,10 @@ sealed class GameEventScript.Api.GesTypeReference
   method System.String ToString()
   method static GameEventScript.Api.GesTypeReference Parse(System.String text)
   property GameEventScript.Api.GesQuantityUnit Unit { get }
+  property GameEventScript.Api.GesTypeReference Element { get }
   property GameEventScript.Api.GesTypeReferenceKind Kind { get }
+  property System.Boolean IsExact { get }
+  property System.Int64? Max { get }
   property System.String Name { get }
   property System.String Projection { get }
   property System.String Text { get }
@@ -1901,6 +1904,7 @@ enum GameEventScript.Api.GesTypeReferenceKind
   enum-field BuiltIn = 0
   enum-field Custom = 1
   enum-field Handle = 2
+  enum-field List = 3
 struct GameEventScript.Api.GesUInt16IndexList
   property System.Int32 Length { get }
   property System.Int32 Start { get }

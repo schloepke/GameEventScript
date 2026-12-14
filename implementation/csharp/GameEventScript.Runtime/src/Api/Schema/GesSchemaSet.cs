@@ -1777,8 +1777,10 @@ internal sealed partial class GesFileScope
 
         var constraints = ResolveConstraints(type.Constraints, type.Unit, type.Kind == GesSchemaTypeKind.Percentage, type.Offset);
         if (type.Kind == GesSchemaTypeKind.Dice) GesSchemaBinder.CheckDice(this, constraints, type.Offset, null);
-        // `:Type of :Name` names a schema or, in the same data namespace, a named type.
-        var boundNamed = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Schema && IsNamedType(type.BoundName) ? type.BoundName : "";
+        // `:Type of :Name` names a schema or, in the same data namespace, a named type or a tag set.
+        var boundNamed = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Schema && (IsNamedType(type.BoundName) || TagSetNamed(type.BoundName) is not null)
+            ? type.BoundName
+            : "";
         return new GesResolvedType
         {
             Kind = type.Kind,
@@ -1811,7 +1813,7 @@ internal sealed partial class GesFileScope
         };
     }
 
-    // The schema `:Type of :Name` names where it names no named type; a tag set, message or network is neither.
+    // The schema `:Type of :Name` names where it names no named type or tag set; a message or network is neither.
     private GesResolvedDeclaration BoundSchema(GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
         => all.TryGetValue(type.BoundName, out var schema) && schema.Kind == GesSchemaKind.Schema ? schema
             : throw Error(Code.UnknownName, type.BoundOffset, $"Schema or named type '{type.BoundName}' is not declared.");
@@ -1822,6 +1824,12 @@ internal sealed partial class GesFileScope
     // The alternatives of a named type of the set, as a type value names it; null for any other name. Every named type is
     // resolved once the set is read.
     internal GesResolvedType[]? NamedType(string name) => IsNamedType(name) ? _unions.Resolved(name) : null;
+
+    // The Tag a tag set of the set stands for, as a type value names it; null for any other name.
+    internal GesResolvedType? TagSetNamed(string name)
+        => name.Length > 0 && _tagSets.TryGetValue(name, out var tagSet) && tagSet.Kind != GesSchemaDeclarationKind.Union
+            ? new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name }
+            : null;
 
     // A named union belongs to no schema and is the same for every file that uses it, so it names no let and no parameter.
     private GesSchemaException NamedUnionValue(string name, int offset)

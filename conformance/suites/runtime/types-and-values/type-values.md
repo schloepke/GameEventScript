@@ -221,6 +221,80 @@ steps:
 
 ---
 
+## Test: type-value-list-parse
+
+This case verifies that `parse` reads a List type in `:Type(...)`, with spaces or tabs inside its parentheses and around
+its bound, writes it canonically and compares it by that text; a bound that is no positive decimal integer below 10^12,
+an element that is no type reference and List types nested deeper than 32 levels are no type value. A List type is not a
+runtime type: `type of` a parsed one is `:Type(:Type)`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: type-value-list-parse
+```
+
+### Source code under test
+
+```ges
+on Start {
+  let deep be parse ":Type(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:List(:A)))))))))))))))))))))))))))))))))"
+  emit Done(
+    bounded: (parse ":Type(:List(:Actor) max 3)") as :Text,
+    spaced: (parse ":Type( :List( :List(@Drone(:View))  exactly 2 ) )") as :Text,
+    equal: parse ":Type(:List(:Actor) max 3)" = parse ":Type(:List( :Actor )   max 3)",
+    unbounded: parse ":Type(:List(:Actor))" = parse ":Type(:List(:Actor) max 3)",
+    plain: parse ":Type(:List)" = :Type(:List),
+    kind: type of parse ":Type(:List(:Actor))",
+    deep: deep is :Type,
+    invalid: [parse strict ":Type(:List(:Actor) max 0)", parse strict ":Type(:List(:Actor) max 012)", parse strict ":Type(:List(:Actor) max 1000000000000)",
+      parse strict ":Type(:List(:Nothing))", parse strict ":Type(:List())", parse strict ":Type(:List(:Actor) max)", parse strict ":Type(:List(" + (deep as :Text) + "))"])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input:
+      args: []
+    local:
+      - name: Done
+        args:
+          - { name: bounded, value: { type: ":Text", value: ":Type(:List(:Actor) max 3)" } }
+          - { name: spaced, value: { type: ":Text", value: ":Type(:List(:List(@Drone(:View)) exactly 2))" } }
+          - { name: equal, value: { type: ":Boolean", value: true } }
+          - { name: unbounded, value: { type: ":Boolean", value: false } }
+          - { name: plain, value: { type: ":Boolean", value: true } }
+          - { name: kind, value: { type: ":Type", value: ":Type" } }
+          - { name: deep, value: { type: ":Boolean", value: true } }
+          - name: invalid
+            value:
+              type: ":List"
+              items:
+                - { type: ":Nothing" }
+                - { type: ":Nothing" }
+                - { type: ":Nothing" }
+                - { type: ":Nothing" }
+                - { type: ":Nothing" }
+                - { type: ":Nothing" }
+                - { type: ":Nothing" }
+    runtimeLimits:
+      exclude:
+        - any: true
+```
+
+---
+
 ## Test: signature-checks
 
 This case verifies `is Name` and `is Name(labels)` on Messages, Handlers and other values, and that a labeled argument

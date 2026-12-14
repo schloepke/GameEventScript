@@ -3082,6 +3082,43 @@ schema:
 
 ---
 
+## Test: stores write tag sets and List types as bare type values
+
+An entry's `:Type` field takes a tag set and a List type bare, as a state document does; it prints them bare in canonical
+form. A List type of handle types is written explicitly in a store, where `:List(@Generator)` would read as the List form
+of a reference, and prints so. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-type-values-print
+schemaApi:
+  sources: ["tags :Mode as (#eco, #boost)\nschema :GeneratorState as { level: :Percentage }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nschema :ViewState as { type: :Type, initial: value of type optional }\nhandle @View of :ViewState with id :Text max 32 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "views.gesd"
+        text: ":Store(@View)\nmode: [type: :Mode, initial: #eco]\nmodes: [type: :List( :Mode )  max 2, initial: [#boost]]\nfleet: [type: :Type(:List(@Generator) max 2)]\ngrid: [type: :List(:List(:GeneratorState) exactly 1)]\n"
+    stores:
+      - type: "View"
+        roots:
+          - name: "content"
+            path: "views.gesd"
+    print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@View)\nfleet: [type: :Type(:List(@Generator) max 2)]\ngrid: [type: :List(:List(:GeneratorState) exactly 1)]\nmode: [initial: #eco, type: :Mode]\nmodes: [initial: [#boost], type: :List(:Mode) max 2]\n"
+```
+
+---
+
 ## Test: stores created from handles and states print without a host
 
 Stores created from handles and their states, in any order, print as the host prints the same entries: a single type

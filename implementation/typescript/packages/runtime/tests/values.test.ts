@@ -137,7 +137,21 @@ test("type references read their canonical text", () => {
     assert.equal(GesTypeReference.parse(":Quantity(J/(kg*K))").unit, GesQuantityUnit.joulePerKilogramKelvin);
     assert.equal(GesTypeReference.parse("@Drone(:DroneView)").projection, "DroneView");
     assert.equal(GesTypeReference.parse(":Unit_Weapon").kind, "custom");
-    for (const invalid of [":Record", ":Nothing", ":Quantity", ":Quantity(furlong)", "@drone", "@Drone(:Number)", ":Number(m)", ": Number"]) {
+    const list = GesTypeReference.parse(":List( :List(@Drone(:View))  exactly\t2 ) max 3");
+    assert.equal(list.text, ":List(:List(@Drone(:View)) exactly 2) max 3");
+    assert.equal(list.kind, "list");
+    assert.equal(list.max, 3);
+    assert.equal(list.isExact, false);
+    assert.equal(list.element?.isExact, true);
+    assert.equal(list.element?.element?.text, "@Drone(:View)");
+    assert.equal(GesTypeReference.parse(":List(:Actor)").max, undefined);
+    assert.equal(GesTypeReference.parse(":List").kind, "builtIn");
+    assert.equal(GesTypeReference.parse(":List(:Actor) max 999999999999").max, 999999999999);
+    const nested = ":List(".repeat(32) + ":A" + ")".repeat(32);
+    assert.equal(GesTypeReference.parse(nested).text, nested);
+    for (const invalid of [":Record", ":Nothing", ":Quantity", ":Quantity(furlong)", "@drone", "@Drone(:Number)", ":Number(m)", ": Number",
+        ":List(:Actor) max 0", ":List(:Actor) max 012", ":List(:Actor) max 1000000000000", ":List(:Actor) max", ":List(:Nothing)", ":List()",
+        ":List(:A)\nmax 3", ":List(" + nested + ")"]) {
         assert.throws(() => GesTypeReference.parse(invalid), GesApiError, invalid);
     }
     assert.equal(GesQuantityUnits.toSuffix(GesQuantityUnit.ohm), "\u03a9");

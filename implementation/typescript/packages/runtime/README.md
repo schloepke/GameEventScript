@@ -22,9 +22,10 @@ const same = GameEventScriptMessage.fromJson(json);
 encoder lives in its own entry point, so a client that only receives does not bundle it:
 
 ```ts
-import { GesSchemaEncoder } from "@gameeventscript/runtime/encode";
+import { GesChangeBase, GesSchemaEncoder } from "@gameeventscript/runtime/encode";
 
 const bytes = GesSchemaEncoder.encode(schema, GesValue.message(updateProfile)); // byte-identical to C#
+const base = GesChangeBase.of(layout, "Profile", readState, { field: "name" }); // the base of a change operation
 ```
 
 The package is an ES module with type declarations and `"sideEffects": false`, so bundlers keep only what a client

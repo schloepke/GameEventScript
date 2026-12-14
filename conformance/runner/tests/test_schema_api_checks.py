@@ -4,7 +4,7 @@ import copy
 import unittest
 from pathlib import Path
 from core.corpus import InvalidDocument, read_corpus
-from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, codec_case, compare, computed_case, positioned, prepare
+from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, change_base_case, codec_case, compare, computed_case, positioned, prepare
 from core.runner import requests, verify
 
 
@@ -264,8 +264,7 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('failed', compare(case, seen(swapped))[0])
 
 
-if __name__ == '__main__':
-    unittest.main()
+
 
 
 class SchemaValuesCodecTests(unittest.TestCase):
@@ -319,7 +318,7 @@ class SchemaValuesCodecTests(unittest.TestCase):
     def test_a_codec_environment_is_compared_on_encoding_and_decoding_and_skips_the_rest(self):
         # Encodings echo exactly; an expected decoding may hold only part of a Record, so it is no observation.
         codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:20]
-        other = [case for case in self.cases if not codec_case(case)][:20]
+        other = [case for case in self.cases if not codec_case(case) and not change_base_case(case)][:20]
         cases = codec + other
         def observe(case):
             schema = {key: case.expected['schema'][key] for key in ('encoded', 'decoded') if key in case.expected['schema']}
@@ -338,3 +337,69 @@ class SchemaValuesCodecTests(unittest.TestCase):
         self.assertEqual(1, verify(codec, self.observations(codec, ['schema-values'], wrong))['summary']['failed'])
         self.assertEqual(len(codec), verify(codec, self.observations(codec, [], observe))['summary']['error'])
 
+
+class ChangeBaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cases = read_corpus(sorted((Path(__file__).resolve().parents[3] / 'conformance/suites').rglob('*.md')))
+        cls.cases = [c for c in cases if c.kind == 'schemaApi']
+        cls.named = {c.id: c for c in cls.cases}
+
+    def case(self, name):
+        return copy.deepcopy(self.named['api.change-bases/' + name])
+
+    def observations(self, cases, capabilities, observe):
+        return {'formatVersion': 1, 'requestDigest': requests(cases)['requestDigest'],
+                'implementation': {'id': 'test-fixture', 'version': '1'}, 'capabilities': capabilities,
+                'observations': {case.id: observe(case) for case in cases}}
+
+    def test_a_change_base_reaches_the_adapter_with_its_defaults(self):
+        request = prepare(self.case('element'))
+        self.assertEqual({'field': 'tags', 'index': 2}, {key: request['changeBase'][key] for key in ('field', 'index')})
+        request = prepare(self.case('entry-long'))
+        self.assertEqual((None, 0), (request['changeBase']['field'], request['changeBase']['index']))
+
+    def test_a_change_base_needs_its_layout_roots_and_a_valid_expectation(self):
+        for key in ('handle', 'network', 'root'):
+            case = self.case('field-integer')
+            del case.metadata['schemaApi'][key]
+            with self.assertRaises(InvalidDocument, msg=key):
+                prepare(case)
+        for wanted in ('bytes:abc', 'bytes:' + '00' * 9, 'hash:00', 'conflict', 7):
+            case = self.case('field-integer')
+            case.expected['schema']['changeBase'] = wanted
+            with self.assertRaises(InvalidDocument, msg=wanted):
+                prepare(case)
+        case = self.case('field-integer')
+        case.metadata['schemaApi']['changeBase']['index'] = '1'
+        with self.assertRaises(InvalidDocument):
+            prepare(case)
+        case = self.case('field-integer')
+        del case.metadata['schemaApi']['changeBase']
+        with self.assertRaises(InvalidDocument):
+            prepare(case)
+
+    def test_change_bases_answer_only_the_change_base_cases(self):
+        bases = [case for case in self.cases if change_base_case(case)]
+        self.assertEqual(35, len(bases))
+        self.assertTrue(all(not codec_case(case, computed=True) for case in bases))
+        codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:3]
+        cases = bases + codec
+        def observe(case):
+            return {'status': 'ok', 'schema': {key: case.expected['schema'][key] for key in ('encoded', 'changeBase') if key in case.expected['schema']}}
+        result = verify(cases, self.observations(cases, ['change-bases'], observe))
+        self.assertEqual({'passed': 35, 'failed': 0, 'error': 0, 'skipped': 3}, result['summary'])
+        self.assertTrue(all(r['missing'] == ['schema-values'] for r in result['results'] if r['status'] == 'skipped'))
+        # Without change-bases a codec environment skips them; a wrong base fails.
+        result = verify(cases, self.observations(cases, ['schema-values'], observe))
+        self.assertEqual({'passed': 3, 'failed': 0, 'error': 0, 'skipped': 35}, result['summary'])
+        self.assertTrue(all(r['missing'] == ['change-bases'] for r in result['results'] if r['status'] == 'skipped'))
+        def wrong(case):
+            return {'status': 'ok', 'schema': {'changeBase': 'none' if case.expected['schema']['changeBase'] != 'none' else 'absent'}}
+        self.assertEqual(35, verify(bases, self.observations(bases, ['change-bases'], wrong))['summary']['failed'])
+        # An environment with schema-api compares the base as well.
+        self.assertEqual(35, verify(bases, self.observations(bases, ['schema-api'], wrong))['summary']['failed'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -3,11 +3,11 @@
 
 // The TypeScript Conformance adapter: answers the Python runner's protocol V1 (specs/Conformance/Runner.md) for the
 // `valueApi`, `messageApi`, `networkApi` and `schemaApi` kinds; networkApi runs the client against a recorded server
-// (network.ts), and schemaApi runs the value codec of the `schema-values` capability over exported layouts (schema.ts)
-// instead of `schema-api`, whose schema sources the client cannot read. It returns observations only; expectations and
+// (network.ts), and schemaApi runs the value codec of the `schema-values` capability and the change bases of
+// `change-bases` over exported layouts (schema.ts) instead of `schema-api`, whose schema sources the client cannot read. It returns observations only; expectations and
 // verdicts stay in Python. Cases that require an optional capability the client does not have (`literal-parsing`,
 // `external-values`, `network-datagram`, `network-encryption`, `network-client-stores`, `network-server-end`) and the
-// schemaApi cases outside the codec get no observation, so that the runner reports them as skipped.
+// schemaApi cases outside the codec and the change bases get no observation, so that the runner reports them as skipped.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -24,7 +24,7 @@ import { networkApi } from "./network.js";
 import { schemaApi } from "./schema.js";
 import { array, construct, encode, encodeMessage, fields, fromEntries, text, type Json, type JsonObject } from "./transport.js";
 
-const capabilities = ["value-api", "message-api", "network-api", "schema-values", "schema-computed"];
+const capabilities = ["value-api", "message-api", "network-api", "schema-values", "schema-computed", "change-bases"];
 const supportedKinds = ["valueApi", "messageApi", "networkApi", "schemaApi"];
 const implementation = { id: "typescript", version: "0.0.0" };
 const maxBytes = 32 * 1024 * 1024;

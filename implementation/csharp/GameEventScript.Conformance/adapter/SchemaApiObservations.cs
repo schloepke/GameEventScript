@@ -40,12 +40,19 @@ internal static class SchemaApiObservations
             "network",
             "handle",
             "contentHash",
+            "changeBase",
             "store",
             "visible");
         if (input.GetProperty("encode").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("encode"));
         if (input.GetProperty("baseline").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("baseline"));
         if (input.GetProperty("complete").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("complete"));
         if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("contentHash"));
+        if (input.GetProperty("changeBase") is { ValueKind: JsonValueKind.Object } changeBase)
+        {
+            RuntimeValues.Fields(changeBase, "state", "field", "index");
+            _ = ValueApiObservations.Construct(changeBase.GetProperty("state"));
+        }
+
         if (input.GetProperty("visible") is { ValueKind: JsonValueKind.Object } visible)
         {
             RuntimeValues.Fields(visible, "store", "state", "self", "party");
@@ -110,6 +117,7 @@ internal static class SchemaApiObservations
                     }
                     : new Dictionary<string, object> { ["canonical"] = handle.CanonicalForm, ["hash"] = handle.Hash.ToString("x16") };
                 if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) result["contentHash"] = ContentHash(handle, input.GetProperty("contentHash"));
+                if (input.GetProperty("changeBase") is { ValueKind: JsonValueKind.Object } changeBase) result["changeBase"] = ChangeBase(handle, changeBase);
             }
 
             if (input.GetProperty("document").GetString() is { } document) result["document"] = Check(set, document, root, parameters);
@@ -522,6 +530,27 @@ internal static class SchemaApiObservations
         var party = input.GetProperty("party").ValueKind == JsonValueKind.Null ? default : ValueApiObservations.Construct(input.GetProperty("party"));
         var handle = ValueApiObservations.Construct(input.GetProperty("self")).Handle ?? throw new InvalidOperationException("self is a handle.");
         return GesSchemaValues.IsVisible(store, ValueApiObservations.Construct(input.GetProperty("state")), handle, party);
+    }
+
+    // A base in its text form: absent, bytes: and the hex digits, hash: and 16 hex digits, none, or invalidArgument.
+    private static string ChangeBase(GesHandleType handle, JsonElement input)
+    {
+        try
+        {
+            var field = input.GetProperty("field").GetString();
+            var @base = GesChangeBase.Of(handle, ValueApiObservations.Construct(input.GetProperty("state")), field, input.GetProperty("index").GetInt32());
+            return @base?.Kind switch
+            {
+                null => "none",
+                GesChangeBaseKind.Absent => "absent",
+                GesChangeBaseKind.Bytes => "bytes:" + Convert.ToHexString(@base.Bytes).ToLowerInvariant(),
+                _ => "hash:" + @base.Hash.ToString("x16")
+            };
+        }
+        catch (ArgumentException)
+        {
+            return "invalidArgument";
+        }
     }
 
     private static object ContentHash(GesHandleType handle, JsonElement input)

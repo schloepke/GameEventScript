@@ -770,6 +770,29 @@ try client.poll { event in
 }
 ```
 
+A client without a script host, such as a TypeScript client, builds the operations itself and sends them with its store's
+`requestChange`. On a type declared `conflicts keep` or `without overwrite` each `set`, `removeFirst` and `remove` should
+carry the base of what the client read, so that the owner finds concurrent changes; `GesChangeBase.of` from
+`@gameeventscript/runtime/encode` computes it exactly as a host does (C# `GesChangeBase.Of`, Swift
+`GesChangeBase(of:state:field:index:)`). The layout must hold the state schema as a type, so generate it with the network
+and the state as roots, for example `ges schema layout game.gess --root Game --root UnitState`:
+
+```ts
+import { GesChangeBase } from "@gameeventscript/runtime/encode";
+
+const read = units.entry("u1")!; // the entry as read, before the edit
+units.requestChange(transaction, [
+    { verb: "set", typeName: "Unit", entry: read.handle, field: "name", operand: GesValue.text("Scout"),
+      base: GesChangeBase.of(layout, "Unit", read.value, { field: "name" }) },
+]);
+```
+
+Pass the state the client read, not the edited copy. Only the first operation on a path carries a base: none after a
+`removeAll` of the type, after an operation on the same entry without a field, on the same field without an index or on
+the same element. A client that holds only a projection (`owns ... as :P`) computes field bases for the fields `:P` takes
+by their bare name; it cannot compute a whole-entry base, which `GesChangeBase.of` rejects. [Change
+bases](../../specs/HostRuntime.md#change-bases) defines the forms.
+
 Without `accepting changes from` the server answers every request with `#noRight`. A request whose answer never arrives,
 for example because the connection closed, is settled by the client host's timeout. [Change
 requests](../../specs/Network.md#change-requests) and [Host runtime](../../specs/HostRuntime.md#change-requests) define

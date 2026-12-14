@@ -16,6 +16,9 @@ WIRE_CODE = re.compile(r'wire\.[a-zA-Z]+')
 DOCUMENT_CODE = re.compile(r'(document|schema)\.[a-zA-Z]+')
 READ_DOCUMENT_CODE = re.compile(r'(document|wire)\.[a-zA-Z]+')
 NUMERIC_PARAMETERS = {':Number.int64', ':Number.binary64', ':Quantity.int64', ':Quantity.binary64'}
+# A change base in its text form (specs/HostRuntime.md#change-bases): absent, at most 8 encoded bytes, a 64-bit hash, no
+# base, or an argument the function rejects.
+CHANGE_BASE = re.compile(r'absent|none|invalidArgument|bytes:(?:[0-9a-f]{2}){0,8}|hash:[0-9a-f]{16}')
 
 
 def text(raw, label):
@@ -117,12 +120,23 @@ def visible_input(raw):
     }
 
 
+def change_base_input(raw):
+    closed(raw, {'state', 'field', 'index'}, 'change base input')
+    if 'state' not in raw:
+        raise InvalidDocument('A change base needs the state the writer read')
+    if 'field' in raw:
+        text(raw['field'], 'change base field')
+    if 'index' in raw and type(raw['index']) is not int:
+        raise InvalidDocument('A change base index is an integer')
+    return {'state': input_value(raw['state']), 'field': raw.get('field'), 'index': raw.get('index', 0)}
+
+
 def prepare(case):
     if case.sources or case.steps or case.assembler is not None:
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store', 'visible'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -147,6 +161,8 @@ def prepare(case):
         raise InvalidDocument('A content hash requires a handle type')
     if 'visible' in raw and 'network' not in raw:
         raise InvalidDocument('A visibility test requires a network')
+    if 'changeBase' in raw and not {'handle', 'network', 'root'} <= set(raw):
+        raise InvalidDocument('A change base requires a handle type, and a network and the state as the roots of the layout a client binds')
     request = {
         'sources': sources,
         'root': text(raw['root'], 'root') if 'root' in raw else None,
@@ -175,12 +191,13 @@ def prepare(case):
         'network': text(raw['network'], 'network') if 'network' in raw else None,
         'handle': text(raw['handle'], 'handle') if 'handle' in raw else None,
         'contentHash': input_value(raw['contentHash']) if 'contentHash' in raw else None,
+        'changeBase': change_base_input(raw['changeBase']) if 'changeBase' in raw else None,
         'store': store_input(raw['store']) if 'store' in raw else None,
         'visible': visible_input(raw['visible']) if 'visible' in raw else None,
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store', 'visible'}, 'schema result')
+    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -223,6 +240,11 @@ def prepare(case):
             wire_error(wanted['error'])
         elif not isinstance(wanted, str) or not CONTENT_HASH.fullmatch(wanted):
             raise InvalidDocument('A content hash is 64 lowercase hexadecimal digits or an error')
+    if 'changeBase' in expected:
+        if request['changeBase'] is None:
+            raise InvalidDocument('A change base expectation requires a change base input')
+        if not isinstance(expected['changeBase'], str) or not CHANGE_BASE.fullmatch(expected['changeBase']):
+            raise InvalidDocument('A change base is absent, bytes:<hex>, hash:<16 hex digits>, none or invalidArgument')
     for key in ('hash', 'bindingHash'):
         if key in expected and (not isinstance(expected[key], str) or not HASH.fullmatch(expected[key])):
             raise InvalidDocument('Invalid hash')
@@ -591,6 +613,27 @@ def codec_case(case, computed=False):
     return computed or not computed_case(case)
 
 
+def change_base_case(case):
+    """Whether a layout-bound client answers a schemaApi case with its change base function (capability change-bases): the
+    case computes a base, which is all that is compared, from the layout of its network and state roots."""
+    raw = case.metadata.get('schemaApi')
+    expected = case.expected.get('schema')
+    return isinstance(raw, dict) and isinstance(expected, dict) and 'changeBase' in raw and 'changeBase' in expected
+
+
+def client_missing(case, capabilities):
+    """The capability a client without schema sources lacks for a schemaApi case, or None when it answers it: change-bases
+    for a change base, schema-values for a codec case and schema-computed for one that decodes computed fields; schema-api
+    for every other case."""
+    if change_base_case(case):
+        return None if 'change-bases' in capabilities else 'change-bases'
+    if 'schema-values' in capabilities and codec_case(case, 'schema-computed' in capabilities):
+        return None
+    if codec_case(case, True):
+        return 'schema-values' if 'schema-values' not in capabilities else 'schema-computed'
+    return 'schema-api'
+
+
 def computed_case(case):
     """Whether a schemaApi case decodes a value whose schemas declare computed fields."""
     expected = case.expected.get('schema')
@@ -607,10 +650,10 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store', 'visible'}, 'schema observation')
+    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
-        expected = {key: expected[key] for key in ('encoded', 'decoded') if key in expected}
+        expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase') if key in expected}
     differences = []
     def differ(path, wanted, seen):
         differences.append({'path': '/schema/' + path, 'expected': wanted, 'actual': seen})
@@ -621,7 +664,7 @@ def compare(case, observed, codec=False):
     if 'error' in actual:
         differ('error', None, actual['error'])
         return 'failed', differences
-    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'network', 'handle', 'visible'):
+    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'network', 'handle', 'visible', 'changeBase'):
         if key in expected and actual.get(key) != expected[key]:
             differ(key, expected[key], actual.get(key))
     if 'contentHash' in expected:

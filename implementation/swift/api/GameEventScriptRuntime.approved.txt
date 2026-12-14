@@ -1413,6 +1413,7 @@ symbol {"access":"public","declaration":"init?(bytes: [UInt8])","kind":"swift.in
 symbol {"access":"public","declaration":"init?(bytes: [UInt8])","kind":"swift.init","path":"GameEventScriptRuntime.GesHash32.init(bytes:)"}
 symbol {"access":"public","declaration":"init?(hex: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesHash20.init(hex:)"}
 symbol {"access":"public","declaration":"init?(hex: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesHash32.init(hex:)"}
+symbol {"access":"public","declaration":"init?(of type: GesHandleType, state: GesValue, field: String? = nil, index: Int = 0) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesChangeBase.init(of:state:field:index:)"}
 symbol {"access":"public","declaration":"init?(rawValue: Int)","kind":"swift.init","path":"GameEventScriptRuntime.GesDiagnosticPhase.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: Int)","kind":"swift.init","path":"GameEventScriptRuntime.GesHandleAccess.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: Int)","kind":"swift.init","path":"GameEventScriptRuntime.GesProfilePhase.init(rawValue:)"}

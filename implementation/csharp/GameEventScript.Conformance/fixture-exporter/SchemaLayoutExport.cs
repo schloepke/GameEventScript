@@ -8,9 +8,10 @@ using GameEventScript.Api;
 using GameEventScript.Generator;
 
 // Writes the generation layout of the schemaApi cases whose values a layout-bound client encodes and decodes (the
-// TypeScript client, which has no schema compiler). Each fixture holds the unchanged case input and the layout of the
-// case's root, bound with the case's parameters; the client binds the layout and runs its own value codec. Nothing the
-// client is expected to observe is exported: expectations stay in the corpus.
+// TypeScript client, which has no schema compiler), and of the cases that compute a change base. Each fixture holds the
+// unchanged case input and the layout of the case's root, after its network for a change base, bound with the case's
+// parameters; the client binds the layout and runs its own value codec or change base function. Nothing the client is
+// expected to observe is exported: expectations stay in the corpus.
 internal static class SchemaLayoutExport
 {
     internal static int Run(string requestsPath, string outputPath)
@@ -54,7 +55,11 @@ internal static class SchemaLayoutExport
             var parameters = new GesSchemaParameters();
             foreach (var parameter in literals.EnumerateArray())
                 parameters.With(parameter.GetProperty("name").GetString()!, parameter.GetProperty("literal").GetString()!);
-            return GesSchemaGenerator.Layout(GesSchemaSet.Parse(sources), [input.GetProperty("root").GetString()!], parameters);
+            // A change base needs the handle type, which a network reaches, beside the state schema.
+            string[] roots = input.TryGetProperty("changeBase", out var changeBase) && changeBase.ValueKind != JsonValueKind.Null
+                ? [input.GetProperty("network").GetString()!, input.GetProperty("root").GetString()!]
+                : [input.GetProperty("root").GetString()!];
+            return GesSchemaGenerator.Layout(GesSchemaSet.Parse(sources), roots, parameters);
         }
         catch (GesSchemaException)
         {

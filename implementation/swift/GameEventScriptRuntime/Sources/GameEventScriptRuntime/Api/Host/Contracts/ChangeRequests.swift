@@ -75,6 +75,42 @@ public struct GesChangeBase: Hashable, Sendable {
         self.init(kind: .hash, bytes: [], hash: hash)
     }
 
+    /// Computes the base of an entry, a field or one list element from the state a writer read, exactly as a host computes
+    /// the bases of the operations it routes (specs/HostRuntime.md#change-bases), so that a writer without a script host
+    /// can send them with its own `GesChangeOperation`s.
+    ///
+    /// The state is the value read before the change, not the edited copy, and always the whole state that holds the
+    /// field: defaults, sibling defaults and the filling of fixed Lists come from it. A field base also comes from a copy
+    /// that holds only some fields, such as a projection's Record, for a field the copy takes by its bare name; a
+    /// whole-entry base needs the full state. Which operations carry a base, and that only the first operation on a path
+    /// does, remain the caller's choice.
+    ///
+    /// - Parameters:
+    ///   - type: The handle type of the entry.
+    ///   - state: The state the writer read; Nothing for an entry it read as missing, which gives ``absent``.
+    ///   - field: The field of a field or element base; nil for the whole entry.
+    ///   - index: The one-based List element of an element base; 0 for the field itself.
+    /// - Returns: The canonical encoding, or its hash, of the state, the field or the element; nil when the state has no
+    ///   base there: a field that is no stored field of the state schema, such as a computed field, an element beyond the
+    ///   List or of a field that is no List, or a value that cannot be encoded.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type has no state, the index is negative or given without a
+    ///   field, or a whole-entry base is asked of a Record of another type, such as a projection's, which would give a base
+    ///   that never matches; an external value's getter failure as it is thrown.
+    public init?(of type: GesHandleType, state: GesValue, field: String? = nil, index: Int = 0) throws {
+        if index < 0 { throw GesApiError.invalidArgument("An element index is one-based, or 0 for the field itself.") }
+        if index > 0 && field == nil { throw GesApiError.invalidArgument("An element base needs the field of the List.") }
+        guard let schema = type.resolved.state else { throw GesApiError.invalidArgument("'@\(type.name)' has no state.") }
+        if state.isNothing {
+            self = .absent
+            return
+        }
+        if field == nil, let name = state.customTypeName, name != schema.name {
+            throw GesApiError.invalidArgument("A whole-entry base needs the state ':\(schema.name)', not a value of ':\(name)'.")
+        }
+        guard let base = try GesSchemaValues.changeBase(type, state, field, index) else { return nil }
+        self = base
+    }
+
     // A base of encoding bytes already known to fit.
     init(fitting bytes: [UInt8]) {
         self.init(kind: .bytes, bytes: bytes, hash: 0)

@@ -135,8 +135,15 @@ Schema values (Doctrine finding 2), in the runtime rather than in generated code
   handles, tags, flags, quantities and message sets with their parameters, and the same `wire.*` codes and paths for a
   value that does not fit. It is an entry point of its own so that a client that only receives does not bundle it
   (about 2.5 KB min+gzip on top of the runtime). Box, Disc and Poly fields encode with `wire.typeMismatch`.
-- The corpus is the oracle: the adapter advertises the optional capability `schema-values` and answers the 186 codec
-  cases of `schemaApi` against generation layouts that the C# fixture exporter computes for their sources.
+- `GesChangeBase.of(layout, typeName, state, { field, index })` in the same entry point computes the
+  [change base](../../specs/HostRuntime.md#change-bases) of an entry, field or List element from the state a client read,
+  as C# `GesChangeBase.Of` and a host do: up to 8 encoded bytes, else their FNV-1a 64 hash, or for a state that reaches
+  a parameter the hash of its normalized value JSON. The layout must hold the handle type and its state schema
+  (`--root <Network> --root <State>`). The type `GesChangeBase` belongs to the runtime; the network's
+  `GesChangeOperation.base` takes it.
+- The corpus is the oracle: the adapter advertises the optional capabilities `schema-values` and `change-bases` and
+  answers the codec cases and the change bases of `schemaApi` against generation layouts that the C# fixture exporter
+  computes for their sources.
 
 ```ts
 import { GesSchemaValues, GesValue } from "@gameeventscript/runtime";
@@ -162,8 +169,8 @@ Phase E, packages and gates:
   install the packages from a checkout before they are published
   ([Packages](../../docs/guide/distribution/Packages.md)).
 - Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 55,296
-  (54 KiB); `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder
-  entry point, which has no budget of its own.
+  (54 KiB), runtime, network client and encoder entry point at most 61,440 (60 KiB); `test-typescript.sh` fails above
+  them and prints the headroom. It also prints the runtime with the encoder entry point, which has no budget of its own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
 - `scripts/verify-port-names.py` checks every name the two entry points export against the C# types
@@ -208,17 +215,19 @@ npm run build    # tsc -b into artifacts/typescript
 runs the shared `valueApi`, `messageApi`, `networkApi` and `schemaApi` corpus with the Node adapter, runs the static
 store test with generated models, stages the npm packages and measures the min+gzip sizes of the runtime bundle, of
 runtime and network client together (without the static store, which such a client tree-shakes away), of runtime and
-the static store and of runtime with the encoder, failing above the size budgets. The adapter advertises `value-api`,
-`message-api`, `network-api` and `schema-values`; cases that require the optional capabilities `literal-parsing`,
+the static store, of runtime with the encoder and of runtime, network client and encoder, failing above the size
+budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `schema-values`, `schema-computed` and
+`change-bases`; cases that require the optional capabilities `literal-parsing`,
 `external-values`, `network-datagram`, `network-encryption`, `network-client-stores` or `network-server-end`, and the
-`schemaApi` cases outside the codec (missing `schema-api`), are reported as skipped, with their count per capability,
+`schemaApi` cases outside the codec and the change bases (missing `schema-api`), are reported as skipped, with their count per capability,
 and every other case must pass.
 
-The `schemaApi` codec cases need .NET 10 too: `scripts/prepare-schema-fixtures.py` selects them and the C# fixture
-exporter (`--schema`) writes the generation layout of each case's root for its sources and parameters below
+The `schemaApi` codec and change base cases need .NET 10 too: `scripts/prepare-schema-fixtures.py` selects them and
+the C# fixture exporter (`--schema`) writes the generation layout of each case's root, after its network for a change
+base, for its sources and parameters below
 `artifacts/typescript/schema-fixtures`, with a manifest bound to each Markdown document's SHA-256 (`--check` fails on
-a stale export). The adapter binds the root from that layout and encodes or decodes; the expected bytes and values come
-only from the corpus.
+a stale export). The adapter binds the root from that layout and encodes, decodes or computes the base; the expected
+bytes, values and bases come only from the corpus.
 
 The network replay needs .NET 10. A networkApi case has two sides, and the client has no server. So
 `scripts/prepare-network-fixtures.py` selects the cases without an optional network capability, and the C# fixture

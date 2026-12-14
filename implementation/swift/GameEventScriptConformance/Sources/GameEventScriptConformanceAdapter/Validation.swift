@@ -90,11 +90,15 @@ enum Validation {
                             "complete",
                             "dump", "dumpBaseline",
                             "deltaEncode",
-                            "deltaDecode", "describe", "document", "readDocument", "network", "handle", "contentHash", "store",
-                            "visible",
+                            "deltaDecode", "describe", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
+                            "store", "visible",
                         ]
                     )
                     if api["contentHash"] != nil && api["contentHash"] != .null { try value(api.required("contentHash")) }
+                    if let base = api["changeBase"], base != .null {
+                        try Self.fields(base, ["state", "field", "index"])
+                        try value(base.required("state"))
+                    }
                     if let visible = api["visible"], visible != .null {
                         try Self.fields(visible, ["store", "state", "self", "party"])
                         try value(visible.required("state"))

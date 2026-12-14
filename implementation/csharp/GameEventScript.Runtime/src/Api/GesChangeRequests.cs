@@ -89,6 +89,45 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
     /// <returns>The base.</returns>
     public static GesChangeBase FromHash(ulong hash) => new(GesChangeBaseKind.Hash, [], hash);
 
+    /// <summary>
+    /// Computes the base of an entry, a field or one list element from the state a writer read, exactly as a host computes
+    /// the bases of the operations it routes (specs/HostRuntime.md#change-bases), so that a writer without a script host
+    /// can send them with its own <see cref="GesChangeOperation"/>s.
+    /// </summary>
+    /// <remarks>
+    /// The state is the value read before the change, not the edited copy, and always the whole state that holds the field:
+    /// defaults, sibling defaults and the filling of fixed Lists come from it. A field base also comes from a copy that
+    /// holds only some fields, such as a projection's Record, for a field the copy takes by its bare name; a whole-entry base
+    /// needs the full state. Which operations carry a base, and that only the first operation on a path does, remain the
+    /// caller's choice.
+    /// </remarks>
+    /// <param name="type">The handle type of the entry.</param>
+    /// <param name="state">The state the writer read; Nothing for an entry it read as missing.</param>
+    /// <param name="field">The field of a field or element base; <see langword="null"/> for the whole entry.</param>
+    /// <param name="index">The one-based List element of an element base; 0 for the field itself.</param>
+    /// <returns>
+    /// <see cref="Absent"/> for a Nothing state; otherwise the canonical encoding, or its hash, of the state, the field or the
+    /// element. <see langword="null"/> when the state has no base there: a field that is no stored field of the state schema,
+    /// such as a computed field, an element beyond the List or of a field that is no List, or a value that cannot be encoded.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative.</exception>
+    /// <exception cref="ArgumentException">
+    /// The type has no state, an index is given without a field, or a whole-entry base is asked of a Record of another type,
+    /// such as a projection's, which would give a base that never matches.
+    /// </exception>
+    public static GesChangeBase? Of(GesHandleType type, GesValue state, string? field = null, int index = 0)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        if (index < 0) throw new ArgumentOutOfRangeException(nameof(index), index, "An element index is one-based, or 0 for the field itself.");
+        if (index > 0 && field is null) throw new ArgumentException("An element base needs the field of the List.", nameof(index));
+        if (type.Resolved.State is not { } schema) throw new ArgumentException($"'@{type.Name}' has no state.", nameof(type));
+        if (state.IsNothing) return Absent;
+        if (field is null && state.CustomTypeName is { } name && name != schema.Name)
+            throw new ArgumentException($"A whole-entry base needs the state ':{schema.Name}', not a value of ':{name}'.", nameof(state));
+        return GesSchemaValues.ChangeBase(type, state, field, index);
+    }
+
     /// <summary>The most bytes a <see cref="GesChangeBaseKind.Bytes"/> base holds.</summary>
     public const int MaxBytes = 8;
 

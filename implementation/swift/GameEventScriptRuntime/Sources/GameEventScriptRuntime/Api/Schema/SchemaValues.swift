@@ -966,8 +966,9 @@ public enum GesSchemaValues {
 
     // The base of an entry's state, of one of its fields or of one list element (specs/HostRuntime.md#change-bases): the
     // canonical wire bytes through the state schema bound without parameters, hashed with FNV-1a 64 above 8 bytes, or the
-    // hash of the normalized state's JSON when the schema needs parameters. Nil when the value cannot be encoded or the
-    // element is beyond the list.
+    // hash of the normalized state's JSON when the schema needs parameters. Nil when the value cannot be encoded, the field
+    // is no stored field of the state or the element is beyond the list. GesChangeBase.init(of:state:field:index:) is the
+    // public form.
     static func changeBase(_ type: GesHandleType, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
         do {
             if let schema = type.baseSchema { return try wireBase(schema, state, field, index) }
@@ -1025,7 +1026,11 @@ public enum GesSchemaValues {
             if try held(schema, 0, schema.nodes.count, fields, node, &value) != nil { value = .nothing }
             if index > 0 {
                 guard schema.nodes[node].kind == .list, value.valueKind == .list else { return nil }
-                let items = Array(value.asList)
+                var items = Array(value.asList)
+                // A fixed List that holds fewer elements is filled with its default, as its encoding is.
+                if schema.nodes[node].fixed, Int64(items.count) < schema.nodes[node].maxCount, let fallback = schema.infos[node].defaultValue, fallback.kind != .field {
+                    items = Array(filled(items, schema.nodes[node].maxCount, fillElement(schema, node, fallback)).asList)
+                }
                 if index > items.count { return nil }
                 value = items[index - 1]
                 node += 1
@@ -1060,15 +1065,27 @@ public enum GesSchemaValues {
 
     private static func jsonBase(_ type: GesHandleType, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
         guard let stateSchema = type.resolved.state else { return nil }
-        var value = try normalizeState(stateSchema, state, "", type.declarations)
+        var value: GesValue
         if let field {
-            value = value.asMap?.get(field) ?? .nothing
+            // The field alone normalizes as the whole state would, so a field base also comes from a copy that holds only
+            // some of the fields, such as a projection's; a computed or undeclared field has none.
+            guard let fields = state.asMap, let declared = stateSchema.fields.first(where: { $0.name == field }) else { return nil }
+            let held: GesValue
+            if let given = heldState(stateSchema, declared, fields) {
+                held = given
+            } else {
+                if declared.marker != .optional { return nil }
+                held = .nothing
+            }
+            value = held.isNothing && declared.marker == .optional ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), field, type.declarations, false)
             if index > 0 {
                 guard value.valueKind == .list else { return nil }
                 let items = Array(value.asList)
                 if index > items.count { return nil }
                 value = items[index - 1]
             }
+        } else {
+            value = try normalizeState(stateSchema, state, "", type.declarations)
         }
         let json = try GesJson.write(try GesMessageJsonCodec().encode(value, 0))
         return GesChangeBase(hash: fnv(json.utf8))

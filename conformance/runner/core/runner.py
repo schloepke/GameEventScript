@@ -33,7 +33,7 @@ def supported(case):
 CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 'document-api', 'schema-api', 'network-api',
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
-            'network-client-stores', 'network-server-end', 'schema-values', 'schema-computed'}
+            'network-client-stores', 'network-server-end', 'schema-values', 'schema-computed', 'change-bases'}
 
 
 def encode(value):
@@ -173,9 +173,10 @@ def verify(cases, observed, fixtures=binary_checks.FIXTURES):
         result = {'id': case.id, 'status': 'passed', 'code': 'conformance.passed'}
         missing_core = set(input_case['requires']['core']) - set(capabilities)
         missing_optional = set(input_case['requires']['optional']) - set(capabilities)
-        # An environment with the value codec of layout-bound schemas instead of schema sources answers the codec cases
-        # of schemaApi and is compared on their encoding and decoding only; it skips every other schemaApi case.
-        codec = case.kind == 'schemaApi' and 'schema-api' not in capabilities and 'schema-values' in capabilities
+        # An environment with the value codec or the change bases of layout-bound schemas instead of schema sources answers
+        # those cases of schemaApi and is compared on their encoding, decoding and change base only; it skips every other
+        # schemaApi case.
+        codec = case.kind == 'schemaApi' and 'schema-api' not in capabilities and bool({'schema-values', 'change-bases'} & set(capabilities))
         if codec:
             missing_core.discard('schema-api')
         observation = observations.get(case.id)
@@ -183,9 +184,9 @@ def verify(cases, observed, fixtures=binary_checks.FIXTURES):
             result.update(status='error', code='conformance.runner.missingCoreCapability', missing=sorted(missing_core))
         elif missing_optional:
             result.update(status='skipped', code='conformance.runner.missingOptionalCapability', missing=sorted(missing_optional))
-        elif codec and not schema_api_checks.codec_case(case, 'schema-computed' in capabilities):
-            # A decoding with computed fields needs schema-computed beside schema-values; every other case schema-api.
-            missing = 'schema-computed' if schema_api_checks.codec_case(case, True) else 'schema-api'
+        elif codec and (missing := schema_api_checks.client_missing(case, capabilities)) is not None:
+            # A change base needs change-bases, a codec case schema-values and a decoding with computed fields
+            # schema-computed beside it; every other case schema-api.
             result.update(status='skipped', code='conformance.runner.missingOptionalCapability', missing=[missing])
         elif observation is None:
             result.update(status='error', code='python.observation.missing')

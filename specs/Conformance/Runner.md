@@ -98,6 +98,8 @@ V1 defines these optional IDs:
   instead of schema sources (`schemaApi` codec cases)
 - `schema-computed`: with `schema-values`, decoding derives [computed fields](../Schemas.md#computed-fields) from the
   expressions of the generation layout (`schemaApi` codec cases that decode computed fields)
+- `change-bases`: [change bases](../HostRuntime.md#change-bases) computed from a generation layout instead of schema
+  sources (`schemaApi` cases with `changeBase`)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing` and
 `external-values`; its network client without datagrams, GES encryption, stores of its own and a server omits the four
@@ -114,7 +116,15 @@ unless the environment also advertises `schema-computed`. For these cases `schem
 `conformance.runner.missingOptionalCapability` and `missing: ["schema-computed"]` without that capability, and every
 other `schemaApi` case with `missing: ["schema-api"]`. The adapter binds
 each case's root from the generation layout that a schema implementation computed for its sources and parameters, as
-the TypeScript port's fixtures do. An environment with `schema-api` answers every case and ignores `schema-values` and `schema-computed`.
+the TypeScript port's fixtures do. An environment with `schema-api` answers every case and ignores `schema-values`,
+`schema-computed` and `change-bases`.
+
+> **Since: Unreleased** — `change-bases`
+
+An environment that advertises `change-bases` without `schema-api` likewise answers the `schemaApi` cases that expect a
+`changeBase`, and only `changeBase` is compared; without that capability such a case is `skipped` with
+`missing: ["change-bases"]`. Such a case names its handle type, a network that reaches it and the state schema as `root`,
+whose generation layout the adapter binds.
 
 Kinds add their required capabilities as specified by
 [Markdown format](MarkdownFormat.md). If a required core capability is absent, the case is

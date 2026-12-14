@@ -13,13 +13,12 @@
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { GesApiError, GesHandle, GesSchemaLayout, GesValue } from "../../packages/runtime/src/index.js";
+import { GesApiError, GesHandle, GesSchemaLayout, GesValue, type GesChangeBase } from "../../packages/runtime/src/index.js";
 import {
     GesBoundNetwork,
     GesNetworkConnection,
     GesNetworkOptions,
     GesSubscriptionTarget,
-    type GesChangeBase,
     type GesChangeOperation,
     type GesChangeVerb,
     type GesNetworkCache,

@@ -1,16 +1,17 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// The schemaApi codec cases of the `schema-values` capability: the client has no schema compiler, so it binds the
-// generation layout that the C# fixture exporter's --schema mode wrote for each case selected by
-// scripts/prepare-schema-fixtures.py, then encodes with GesSchemaEncoder and decodes with GesSchemaValues. The layout is
-// the case's input in the form a client receives; the fixture holds no expected result. The runner compares only
-// `encoded` and `decoded` of these cases and skips every other schemaApi case.
+// The schemaApi codec cases of the `schema-values` capability and the change bases of `change-bases`: the client has no
+// schema compiler, so it binds the generation layout that the C# fixture exporter's --schema mode wrote for each case
+// selected by scripts/prepare-schema-fixtures.py, then encodes with GesSchemaEncoder, decodes with GesSchemaValues and
+// computes bases with GesChangeBase.of. The layout is the case's input in the form a client receives; the fixture holds no
+// expected result. The runner compares only `encoded`, `decoded` and `changeBase` of these cases and skips every other
+// schemaApi case.
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { GesSchemaLayout, GesSchemaValues, GesWireError } from "../../packages/runtime/src/index.js";
-import { GesSchemaEncoder } from "../../packages/runtime/src/encode.js";
+import { GesApiError, GesSchemaLayout, GesSchemaValues, GesWireError } from "../../packages/runtime/src/index.js";
+import { GesChangeBase, GesSchemaEncoder } from "../../packages/runtime/src/encode.js";
 import { construct, encode, type Json, type JsonObject } from "./transport.js";
 
 /** The fixture does not match the case; the case ends with status error. */
@@ -74,7 +75,25 @@ function bytes(text: string): Uint8Array {
     return result;
 }
 
-/** Runs one schemaApi codec case; a case without a fixture gets no observation, which the runner skips or reports. */
+// A base in its text form: absent, bytes: and the hex digits, hash: and 16 hex digits, none, or invalidArgument.
+function base(layout: GesSchemaLayout, handle: string, input: JsonObject): string {
+    try {
+        const field = input["field"];
+        const index = input["index"];
+        const found = GesChangeBase.of(layout, handle, construct(input["state"]!), {
+            ...(typeof field === "string" ? { field } : {}),
+            ...(typeof index === "number" ? { index } : {}),
+        });
+        if (found === undefined) return "none";
+        if (found.kind === "absent") return "absent";
+        return found.kind === "bytes" ? "bytes:" + hex(found.bytes) : "hash:" + found.hash.toString(16).padStart(16, "0");
+    } catch (error) {
+        if (error instanceof GesApiError) return "invalidArgument";
+        throw error;
+    }
+}
+
+/** Runs one schemaApi codec or change base case; a case without a fixture gets no observation, which the runner skips or reports. */
 export function schemaApi(id: string, input: JsonObject): Json | undefined {
     let found: { input: Json; layout: string | null };
     try {
@@ -86,8 +105,14 @@ export function schemaApi(id: string, input: JsonObject): Json | undefined {
     }
     if (canonical(found.input) !== canonical(input)) return { status: "error", detail: "The schema fixture of " + id + " is stale: its input differs from the corpus." };
     if (found.layout === null) return { status: "error", detail: "The sources of " + id + " do not bind." };
-    const schema = GesSchemaLayout.parse(found.layout).schema(input["root"] as string);
+    const layout = GesSchemaLayout.parse(found.layout);
     const result: JsonObject = {};
+    const changeBase = input["changeBase"];
+    if (changeBase !== null && typeof changeBase === "object" && !Array.isArray(changeBase)) {
+        result["changeBase"] = base(layout, input["handle"] as string, changeBase);
+        return { status: "ok", schema: result };
+    }
+    const schema = layout.schema(input["root"] as string);
     if (input["encode"] !== null) {
         try {
             result["encoded"] = { bytes: hex(GesSchemaEncoder.encode(schema, construct(input["encode"]))) };

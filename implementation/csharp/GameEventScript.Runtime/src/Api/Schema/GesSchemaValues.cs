@@ -1474,8 +1474,8 @@ public static class GesSchemaValues
 
     // The base of an entry's state, of one of its fields or of one list element (specs/HostRuntime.md#change-bases): the
     // canonical wire bytes through the state schema bound without parameters, hashed with FNV-1a 64 above 8 bytes, or the
-    // hash of the normalized state's JSON when the schema needs parameters. Null when the value cannot be encoded or the
-    // element is beyond the list.
+    // hash of the normalized state's JSON when the schema needs parameters. Null when the value cannot be encoded, the field
+    // is no stored field of the state or the element is beyond the list. GesChangeBase.Of is the public form.
     internal static GesChangeBase? ChangeBase(GesHandleType type, GesValue state, string? field, int index)
     {
         try
@@ -1534,8 +1534,17 @@ public static class GesSchemaValues
             if (Held(schema, 0, schema.Nodes.Length, fields, node, out value) >= 0) value = default;
             if (index > 0)
             {
-                if (schema.Nodes[node].Kind != GesSchemaNodeKind.List || value.ValueKind != GesBytecodeTypeKind.List) return null;
+                ref readonly var list = ref schema.Nodes[node];
+                if (list.Kind != GesSchemaNodeKind.List || value.ValueKind != GesBytecodeTypeKind.List) return null;
                 var items = value.AsList();
+                // A fixed List that holds fewer elements is filled with its default, as its encoding is.
+                if (list.Fixed && items.Length < list.MaxCount && list.Default is { Kind: not GesSchemaDefaultKind.Field } fallback)
+                {
+                    var given = new GesValue[items.Length];
+                    for (var item = 0; item < given.Length; item++) given[item] = items[item];
+                    items = Filled(given, list.MaxCount, FillElement(schema, node, fallback)).AsList();
+                }
+
                 if (index > items.Length) return null;
                 value = items[index - 1];
                 node++;
@@ -1567,10 +1576,22 @@ public static class GesSchemaValues
     private static GesChangeBase? JsonBase(GesHandleType type, GesValue state, string? field, int index)
     {
         if (type.Resolved.State is not { } stateSchema) return null;
-        var value = NormalizeState(stateSchema, state, "", type.Declarations);
-        if (field is not null)
+        GesValue value;
+        if (field is null) value = NormalizeState(stateSchema, state, "", type.Declarations);
+        else
         {
-            value = value.AsMap()?.Get(field) ?? default;
+            // The field alone normalizes as the whole state would, so a field base also comes from a copy that holds only
+            // some of the fields, such as a projection's; a computed or undeclared field has none.
+            if (state.AsMap() is not { } fields || Array.Find(stateSchema.Fields, candidate => candidate.Name == field) is not { } declared) return null;
+            if (!HeldState(stateSchema, declared, fields, out var held))
+            {
+                if (declared.Marker != GesSchemaFieldMarker.Optional) return null;
+                held = default;
+            }
+
+            value = held.Kind == GesBytecodeTypeKind.Nothing && declared.Marker == GesSchemaFieldMarker.Optional
+                ? default
+                : StateElement(declared.Alternatives, FillState(declared, held), field, type.Declarations, false);
             if (index > 0)
             {
                 if (value.ValueKind != GesBytecodeTypeKind.List) return null;

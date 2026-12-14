@@ -55,6 +55,7 @@ enum SchemaApiObservations {
                 }
                 result["handle"] = observed
                 if let state = input["contentHash"], state != .null { result["contentHash"] = try contentHash(handle, state) }
+                if let base = input["changeBase"], base.objectValue != nil { result["changeBase"] = try changeBase(handle, base) }
             }
             if let document = input["document"]?.stringValue { result["document"] = check(set, document, root, parameters) }
             if let read = input["readDocument"], read != .null { result["readDocument"] = try readDocument(set, read) }
@@ -372,6 +373,21 @@ enum SchemaApiObservations {
             return ["error": ["code": error.code, "line": error.line, "column": error.column]]
         } catch {
             return ["error": ["code": "\(error)", "line": 0, "column": 0]]
+        }
+    }
+
+    // A base in its text form: absent, bytes: and the hex digits, hash: and 16 hex digits, none, or invalidArgument.
+    private static func changeBase(_ handle: GesHandleType, _ input: Input) throws -> String {
+        do {
+            let state = try RuntimeValues.decode(try input.required("state"))
+            guard let base = try GesChangeBase(of: handle, state: state, field: input["field"]?.stringValue, index: integer(input["index"]) ?? 0) else { return "none" }
+            switch base.kind {
+            case .absent: return "absent"
+            case .bytes: return "bytes:" + hexadecimal(base.bytes)
+            case .hash: return "hash:" + hex(base.hash)
+            }
+        } catch is GesApiError {
+            return "invalidArgument"
         }
     }
 

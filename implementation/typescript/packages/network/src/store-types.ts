@@ -4,7 +4,7 @@
 // The public vocabulary of stores on the client (specs/Network.md#stores): entries, updates, subscription targets,
 // change operations and the store source a view reads, as the C# and Swift types of the same concepts.
 
-import { GesApiError, GesHandle, type GesValue } from "@gameeventscript/runtime";
+import { GesApiError, GesHandle, type GesChangeBase, type GesValue } from "@gameeventscript/runtime";
 
 /**
  * One object of a store as the client holds it: its handle, its view state as a Record and as its full record, its
@@ -141,12 +141,6 @@ export type GesChangeVerb = "set" | "add" | "subtract" | "scale" | "raise" | "lo
 
 /** @internal The verbs in wire order. */
 export const changeVerbs: readonly GesChangeVerb[] = ["set", "add", "subtract", "scale", "raise", "lower", "append", "removeFirst", "remove", "removeAll"];
-
-/**
- * The base of an operation (specs/HostRuntime.md#change-bases): the value the writer read was absent, up to 8 encoded
- * bytes, or the FNV-1a 64 hash of a longer encoding.
- */
-export type GesChangeBase = { readonly kind: "absent" } | { readonly kind: "bytes"; readonly bytes: Uint8Array } | { readonly kind: "hash"; readonly hash: bigint };
 
 /** One operation of a change request (specs/Network.md#change-requests), as C# GesChangeOperation. */
 export interface GesChangeOperation {

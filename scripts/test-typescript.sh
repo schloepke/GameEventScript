@@ -14,8 +14,9 @@
 # network-client-stores, network-server-end, and schema-api for the schemaApi cases outside the codec of schema-values).
 # A static store test reads the checked-in store export with generated models, and model tests pin optional and
 # required Lists and fixed Lists filled with their defaults. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
-# together, of runtime and the static store and of runtime with the encoder entry point, and fails when the runtime
-# exceeds 30,720 bytes (30 KiB) or runtime and network client exceed 55,296 bytes (54 KiB).
+# together, of runtime and the static store, of runtime with the encoder entry point and of runtime, network client and
+# encoder, and fails when the runtime exceeds 30,720 bytes (30 KiB), runtime and network client exceed 55,296 bytes
+# (54 KiB) or runtime, network client and encoder exceed 61,440 bytes (60 KiB).
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -111,10 +112,12 @@ EOF
     esac
 done
 
-# Size budgets in bytes min+gzip (gzip -9): the runtime alone, and runtime with the network client, which a browser
-# game loads. Exceeding one fails; each report shows the remaining headroom.
+# Size budgets in bytes min+gzip (gzip -9): the runtime alone, runtime with the network client, which a browser game
+# loads, and both with the encoder entry point, which a client that sends records or change bases adds. Exceeding one
+# fails; each report shows the remaining headroom.
 runtime_budget=30720
 client_budget=55296
+sending_budget=61440
 measure() {
     # measure <label> <bundle> [budget]
     minified=$(wc -c < "$2" | tr -d ' ')
@@ -158,3 +161,10 @@ bundle="$output/bundle/runtime-encode.min.js"
 "$workspace/node_modules/.bin/esbuild" "$encoder" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime and encoder bundle" "$bundle"
+# A client that sends records or change requests with bases bundles the encoder beside runtime and network client.
+sending="$output/bundle/runtime-network-encode.ts"
+printf 'export * from "%s";\nexport * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$client" "$workspace/packages/runtime/src/encode.js" > "$sending"
+bundle="$output/bundle/runtime-network-encode.min.js"
+"$workspace/node_modules/.bin/esbuild" "$sending" --bundle --minify --format=esm \
+    --target=es2022 --log-level=warning --outfile="$bundle"
+measure "Runtime, network and encoder bundle" "$bundle" "$sending_budget"

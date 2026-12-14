@@ -1106,7 +1106,24 @@ encode alike. A state schema that needs parameters to bind encodes nothing: its 
 hash of the UTF-8 [value JSON](MessageFormat.md), its numbers written by the
 [number writing rule](MessageFormat.md#number-writing), of the state normalized as for comparison (defaults applied, absent
 optional and computed fields left out), of the field's value or of the element. A value that cannot be encoded, a field
-the schema lacks and an element beyond the List carry no base.
+the schema lacks, a computed field, an element beyond the List and an element of a field that is no List carry no base.
+The state that a base comes from is always the whole state that holds the field: a field the state leaves out takes its
+default, a sibling default reads the sibling, and a fixed List shorter than its count is filled with its default before
+its field or element base is taken. In the hashed form a field normalizes on its own as it would within the whole state.
+
+> **Since: Unreleased** — public base computation
+
+The function is public, so that a writer without a script host computes the same bases as a host: C#
+`GesChangeBase.Of(type, state, field, index)`, Swift `GesChangeBase(of:state:field:index:)` and TypeScript
+`GesChangeBase.of(layout, typeName, state, { field, index })` ([PublicApi](PublicApi.md#change-requests)). It takes the
+state the writer read, not its edited copy, and gives `Absent` for Nothing and no base where the rules above give none.
+A whole-entry base of a Record of another type, such as a projection's, is an argument error, as is a negative index or
+an index without a field and a type without state; a field base of a projection's Record is the base of the full state for
+every field the projection takes by its bare name ([Schemas](Schemas.md#projections)). Which operations carry a base,
+and that only the first operation on a path does, stays with the caller: it applies the rules of the first two
+paragraphs itself. TypeScript binds the state schema from a generation layout that holds the handle type and its state
+as a type; a state that reaches no parameter encodes there exactly as without parameters, and one that reaches a
+parameter, as its layout's `bindingHashDepends` lists, takes the `Hash` form of its JSON.
 
 ### Parked conflicts
 

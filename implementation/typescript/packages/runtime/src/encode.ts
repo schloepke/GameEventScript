@@ -5,17 +5,20 @@
  * The value encoding of the schema wire format, the entry point `@gameeventscript/runtime/encode`: a GES value becomes
  * the full record of a bound schema, message or message set, byte for byte as C# `GesSchemaValues.Encode` and Swift
  * `SchemaValues.encode` write it (specs/Schemas.md#record-values). It is an entry point of its own, so that a client
- * that only receives does not bundle it; decoding is `GesSchemaValues.decode` in the main entry point.
+ * that only receives does not bundle it; decoding is `GesSchemaValues.decode` in the main entry point. It also holds
+ * {@link GesChangeBase.of}, the base a writer sends with a change operation, which builds on the encoding.
  * @packageDocumentation
  */
 
 import { GesBitWriter } from "./bits.js";
+import type { GesChangeBase as ChangeBase } from "./change-base.js";
 import { GesQuantityUnit } from "./quantity-units.generated.js";
-import { GesWireError } from "./errors.js";
+import { GesApiError, GesMessageFormatError, GesWireError } from "./errors.js";
+import { encodeValueObject } from "./json.js";
 import { Kind } from "./kinds.js";
 import type { GesValueMap } from "./map.js";
 import type { GameEventScriptMessage } from "./message.js";
-import { NodeKind, NodeShape, type GesBoundSchema, type LayoutObject, type SchemaNode } from "./schema-layout.js";
+import { NodeKind, NodeShape, type GesBoundSchema, type GesSchemaLayout, type LayoutObject, type SchemaNode } from "./schema-layout.js";
 import { utf8Encode } from "./utf8.js";
 import { GesValue } from "./value.js";
 import { GesWireRules } from "./wire-rules.js";
@@ -473,4 +476,186 @@ function writeNumber(writer: GesBitWriter, node: SchemaNode, value: number): voi
     mismatch(node.path);
 }
 
-export { GesSchemaEncoder };
+/** The base of a change operation; see the type of the same name in the main entry point. */
+type GesChangeBase = ChangeBase;
+
+/**
+ * Computes change bases (specs/HostRuntime.md#change-bases) as C# `GesChangeBase.Of` and Swift
+ * `GesChangeBase(of:state:field:index:)`, and as a host computes them for the operations it routes.
+ */
+const GesChangeBase = {
+    /**
+     * The base of an entry, a field or one List element of a handle type from the state the writer read, for the `base`
+     * of a change operation (`GesChangeOperation` of `@gameeventscript/network`). The state is the value read before the
+     * change, not the edited copy, and always the whole state that holds the field: defaults, sibling defaults and the
+     * filling of fixed Lists come from it. A field base also comes from a copy that holds only some fields, such as a
+     * projection's Record, for a field the copy takes by its bare name; a whole-entry base needs the full state. Which
+     * operations carry a base, and that only the first operation on a path does, remain the caller's choice.
+     *
+     * The layout is a generation layout that holds the handle type and its state schema as a type, as
+     * `ges schema layout --root <Network> --root <State>` writes it. A state schema that reaches parameters gives the hash
+     * of the normalized state's value JSON, as it does in every port.
+     * @param typeName The handle type's name, without `@`.
+     * @param state The state the writer read; Nothing for an entry it read as missing, which gives `absent`.
+     * @param options `field` for a field or element base, absent for the whole entry; `index`, the one-based List element
+     * of an element base, 0 or absent for the field itself.
+     * @returns The base; undefined when the state has no base there: a field that is no stored field of the state schema,
+     * such as a computed field, an element beyond the List or of a field that is no List, or a value that cannot be encoded.
+     * @throws {@link GesApiError} when the layout holds no such handle type or not its state schema, the type has no state,
+     * the index is negative, fractional or given without a field, or a whole-entry base is asked of a Record of another
+     * type, such as a projection's, which would give a base that never matches.
+     */
+    of(layout: GesSchemaLayout, typeName: string, state: GesValue, options: { readonly field?: string; readonly index?: number } = {}): GesChangeBase | undefined {
+        const { field, index = 0 } = options;
+        if (!Number.isSafeInteger(index) || index < 0) throw new GesApiError("An element index is one-based, or 0 for the field itself.");
+        if (index > 0 && field === undefined) throw new GesApiError("An element base needs the field of the List.");
+        const stateName = layout.handleType(typeName).state;
+        if (stateName === "") throw new GesApiError("'@" + typeName + "' has no state.");
+        if (!layout.hasType(stateName)) throw new GesApiError("The layout holds no state ':" + stateName + "' of '@" + typeName + "'; generate it with --root " + stateName + ".");
+        if (state.isNothing) return { kind: "absent" };
+        const name = state.customTypeName;
+        if (field === undefined && name !== undefined && name !== stateName)
+            throw new GesApiError("A whole-entry base needs the state ':" + stateName + "', not a value of ':" + name + "'.");
+        const schema = layout.schema(stateName);
+        // The parameterless binding encodes exactly as the layout's binding when the state reaches no parameter; one that
+        // does has no parameterless binding, and its bases hash the normalized state's JSON.
+        const json = (layout.type(stateName)["bindingHashDepends"] as unknown[] | undefined ?? []).length > 0;
+        try {
+            return json ? jsonBase(schema, state, field, index) : wireBase(schema, state, field, index);
+        } catch (error) {
+            if (error instanceof GesWireError || error instanceof GesMessageFormatError) return undefined;
+            throw error;
+        }
+    },
+};
+
+// The top-level field of the name, or -1.
+function fieldNode(nodes: readonly SchemaNode[], field: string): number {
+    for (let index = 0; index < nodes.length; index = nodes[index]!.next) if (nodes[index]!.name === field) return index;
+    return -1;
+}
+
+function wireBase(schema: GesBoundSchema, state: GesValue, field: string | undefined, index: number): GesChangeBase | undefined {
+    const nodes = schema.nodes;
+    let node = -1;
+    let value = state;
+    if (field !== undefined) {
+        const fields = state.asMap;
+        node = fieldNode(nodes, field);
+        if (fields === undefined || node < 0) return undefined;
+        const [last, held_] = held(nodes, 0, nodes.length, fields, node);
+        value = last >= 0 ? GesValue.nothing : held_;
+        if (index > 0) {
+            if (nodes[node]!.kind !== NodeKind.List || value.k !== Kind.List) return undefined;
+            // A fixed List that holds fewer elements is filled with its default, as its encoding is.
+            const items = filledState(nodes, node, value).asList;
+            if (index > items.length) return undefined;
+            value = items[index - 1]!;
+            node++;
+        }
+    }
+    // A field or element is encoded on its own from bit 0, padded to whole bytes.
+    for (let size = 64; ; size *= 2) {
+        const buffer = new Uint8Array(Math.min(size, Math.max(schema.maxByteCount, 1)));
+        try {
+            let length: number;
+            if (node < 0) length = GesSchemaEncoder.encodeInto(schema, value, buffer);
+            else {
+                const writer = new GesBitWriter(buffer);
+                encodeNode(writer, nodes, node, value, false);
+                length = writer.finish();
+            }
+            return length <= 8 ? { kind: "bytes", bytes: buffer.slice(0, length) } : { kind: "hash", hash: fnv(buffer.subarray(0, length)) };
+        } catch (error) {
+            if (!(error instanceof GesWireError) || error.code !== GesWireError.bufferTooSmall || buffer.length >= schema.maxByteCount) throw error;
+        }
+    }
+}
+
+function jsonBase(schema: GesBoundSchema, state: GesValue, field: string | undefined, index: number): GesChangeBase | undefined {
+    const nodes = schema.nodes;
+    let value: GesValue;
+    if (field === undefined) value = normalized(nodes, 0, nodes.length, state.asMap ?? mismatch(""), schema.name);
+    else {
+        // The field alone normalizes as the whole state would, so that a copy with only some fields gives the same base.
+        const fields = state.asMap;
+        const node = fieldNode(nodes, field);
+        if (fields === undefined || node < 0) return undefined;
+        const [last, held_] = held(nodes, 0, nodes.length, fields, node);
+        if (last >= 0 && !nodes[node]!.optional) return undefined;
+        value = last >= 0 || (held_.isNothing && nodes[node]!.optional) ? GesValue.nothing : element(nodes, node, filledState(nodes, node, held_));
+        if (index > 0) {
+            if (value.k !== Kind.List || index > value.asList.length) return undefined;
+            value = value.asList[index - 1]!;
+        }
+    }
+    return { kind: "hash", hash: fnv(utf8Encode(encodeValueObject(value))) };
+}
+
+function fnv(bytes: Uint8Array): bigint {
+    let hash = 0xcbf29ce484222325n;
+    for (const byte of bytes) hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
+    return hash;
+}
+
+// The Record of a schema's fields as C# GesSchemaValues.NormalizeState writes it: defaults applied, absent or nothing
+// optional fields, computed fields and undeclared keys left out.
+function normalized(nodes: readonly SchemaNode[], start: number, end: number, fields: GesValueMap, name: string): GesValue {
+    const entries: [string, GesValue][] = [];
+    for (let index = start; index < end; index = nodes[index]!.next) {
+        const node = nodes[index]!;
+        const [last, value] = held(nodes, start, end, fields, index);
+        if (last >= 0 || (value.isNothing && node.optional)) {
+            if (node.optional) continue;
+            throw new GesWireError(GesWireError.missingField, node.path);
+        }
+        entries.push([node.name, element(nodes, index, filledState(nodes, index, value))]);
+    }
+    return GesValue.record(name, entries);
+}
+
+// A fixed List with a literal default fills a shorter List at its end.
+function filledState(nodes: readonly SchemaNode[], index: number, value: GesValue): GesValue {
+    const node = nodes[index]!;
+    const fallback = node.fallback;
+    if (node.kind !== NodeKind.List || !node.fixed || fallback === undefined || fallback["kind"] === "field" || value.k !== Kind.List || value.asList.length >= node.maxCount)
+        return value;
+    return filled(value.asList, node.maxCount, fillElement(nodes, index, fallback));
+}
+
+// Nested Records normalize against their schema, chosen by the Record's name among the alternatives; Lists and handle
+// Map values normalize element by element.
+function element(nodes: readonly SchemaNode[], index: number, value: GesValue): GesValue {
+    if (value.isNothing) return value;
+    const node = nodes[index]!;
+    const alternatives: number[] = [];
+    if (node.kind === NodeKind.Union) for (let alternative = index + 1; alternative < node.next; alternative = nodes[alternative]!.next) alternatives.push(alternative);
+    else alternatives.push(index);
+    const record = (candidate: SchemaNode): boolean => candidate.kind === NodeKind.Group && candidate.shape === NodeShape.Plain && candidate.schemaName !== "";
+    for (const alternative of alternatives) {
+        const candidate = nodes[alternative]!;
+        const map = value.asMap;
+        if (record(candidate) && map !== undefined) {
+            const name = value.customTypeName;
+            const chosen = name === undefined ? alternative : (alternatives.find((other) => record(nodes[other]!) && nodes[other]!.schemaName === name) ?? alternative);
+            return normalized(nodes, chosen + 1, nodes[chosen]!.next, map, nodes[chosen]!.schemaName);
+        }
+        if (candidate.kind === NodeKind.List && candidate.shape === NodeShape.Plain && candidate.depthLimit === 0 && value.k === Kind.List)
+            return GesValue.list(value.asList.map((item) => element(nodes, alternative + 1, item)));
+        if (candidate.kind === NodeKind.List && candidate.shape === NodeShape.HandleMap && map !== undefined && value.customTypeName === undefined) {
+            const keys: GesValue[] = [];
+            const values: GesValue[] = [];
+            for (let position = 0; position < map.length; position++) {
+                const handle = map.handleKey(position);
+                keys.push(handle === undefined ? GesValue.text(map.key(position)) : GesValue.handle(handle));
+                values.push(element(nodes, nodes[alternative + 2]!.next, map.value(position)));
+            }
+            return GesValue.mapOfKeys(keys, values);
+        }
+    }
+    // A field that only takes Records accepts no other value; other values are hashed as they are.
+    if (value.asMap === undefined && alternatives.every((alternative) => record(nodes[alternative]!))) mismatch(node.path);
+    return value;
+}
+
+export { GesChangeBase, GesSchemaEncoder };

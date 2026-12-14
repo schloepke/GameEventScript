@@ -857,6 +857,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- A document path `relative to g` whose optional sibling `g` the document leaves out or sets to `nothing` now starts at
+  its anchor, as a plain `path in` does, so `list: [sections: party]` checks against the view's `source` when `path` is
+  absent; it was `document.missingAnchor` ('the document gives 'path' no value'). This holds for documents,
+  schema-checked documents and stores, in Lists of such records, for `type at` such a path and for paths `with roots`.
+  Only `g` decides: a `g` that is itself `relative to` an absent `h` starts at the anchor and the path continues in it. A
+  required `g` that is absent stays `document.missingAnchor`, and a `g` that is present but selects no record stays
+  `document.unknownName`, now also when it holds a value of another alternative of its union (was
+  `document.missingAnchor`).
 - A `name in vars` value inside an element of the keyed List `vars`, at any depth, now checks against the names of
   `vars` in documents, schema-checked documents and stores, as a sibling's value does; it was `document.missingAnchor`
   ('the document gives 'vars' no value'). It may name an earlier entry, a later one, also one written as a block, and

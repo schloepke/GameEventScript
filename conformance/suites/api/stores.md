@@ -3270,3 +3270,45 @@ schema:
           column: 32
         fieldPath: "vars[].follows"
 ```
+
+---
+
+## Test: a store path relative to an absent optional sibling
+
+A store entry whose optional sibling `path` is absent reads `sections: party` in the view's `source`, as a plain path does; a
+name that is no field of the source fails its entry with `document.unknownName` at the path. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-relative-to-absent-sibling
+schemaApi:
+  sources: ["handle @Actor of :Actor with id :Text max 16\nschema :Party as { title: :Text max 16 }\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n}\nhandle @View of :View with id :Text max 16\nschema :View as {\n  source: :Type handle\n  list: :Collection\n}\nschema :Collection as {\n  path: :Text max 64 path in source optional\n  sections: :Text max 64 path in source relative to path optional\n}\n"]
+  store:
+    files:
+      - root: "content"
+        path: "views.gesd"
+        text: ":Store(@View)\nall: [source: @Actor, list: [sections: party]]\nbad: [source: @Actor, list: [sections: title]]\n"
+    stores:
+      - type: "View"
+        roots:
+          - name: "content"
+            path: "views.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.unknownName"
+        location:
+          root: "content"
+          path: "views.gesd"
+          line: 3
+          column: 40
+        fieldPath: "list.sections"
+```

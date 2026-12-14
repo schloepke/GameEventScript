@@ -446,17 +446,25 @@ extension GesSchemaDocumentCheck {
     }
 
     // The record type a path starts in: the selection of the nearest enclosing path of the same field, or of g for `relative to
-    // enclosing g`, for a relative path, a sibling's for `relative to`, else the anchor's type; nil when it has no fields. A
-    // path that a root starts needs no anchor.
+    // enclosing g`, for a relative path, a sibling's for `relative to` (an optional sibling the document leaves out keeps the
+    // anchor's), else the anchor's type; nil when it has no fields. A path that a root starts needs no anchor.
     private func start(_ type: GesResolvedType, _ start: Int, required: Bool) throws -> GesResolvedDeclaration? {
         let frame = attempts.frame!
         if !type.relativeTo.isEmpty {
-            guard let sibling = frame.selected[type.relativeTo] else { throw missing(type.relativeTo, start) }
-            // A sibling that selects no record gives the path nothing to continue in.
-            guard let schema = sibling.schema else { throw fail(Self.unknownName, start, detail: "'\(type.relativeTo)' selects no record that the path could continue in") }
-            return schema
-        }
-        if type.relative {
+            if let sibling = frame.selected[type.relativeTo] {
+                // A sibling that selects no record gives the path nothing to continue in.
+                guard let schema = sibling.schema else { throw fail(Self.unknownName, start, detail: "'\(type.relativeTo)' selects no record that the path could continue in") }
+                return schema
+            }
+            // An optional sibling that the document leaves out or holds nothing in leaves the path at the anchor, as a plain path
+            // starts; a required one that is absent is a missing anchor, and a value that is no path selects no record.
+            let field = frame.schema.fields.first { $0.name == type.relativeTo }!
+            let held = frame.values[type.relativeTo].map { given($0.node, $0.start) }
+            if let held, held != .nothing {
+                throw fail(Self.unknownName, start, detail: "'\(type.relativeTo)' selects no record that the path could continue in")
+            }
+            if held == nil, GesSchemaRules.required(field) { throw missing(type.relativeTo, start) }
+        } else if type.relative {
             let continued = type.enclosing.isEmpty ? frame.current : type.enclosing
             var outer = frame.outer
             while let current = outer {

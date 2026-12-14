@@ -447,18 +447,28 @@ internal sealed partial class GesSchemaDocumentCheck
     }
 
     // The record type a path starts in: the selection of the nearest enclosing path of the same field, or of g for `relative to
-    // enclosing g`, that selects a record, for a relative path (a scalar keeps the start outside it), a sibling's for `relative to`, else the anchor's type; null when it has no fields. A
-    // path that a root starts needs no anchor.
+    // enclosing g`, that selects a record, for a relative path (a scalar keeps the start outside it), a sibling's for `relative
+    // to` (an optional sibling the document leaves out keeps the anchor's), else the anchor's type; null when it has no fields.
+    // A path that a root starts needs no anchor.
     private GesResolvedDeclaration? Start(GesResolvedType type, GesDocumentNode value, bool required)
     {
         if (type.RelativeTo.Length > 0)
         {
-            if (!_frame!.Selected.TryGetValue(type.RelativeTo, out var sibling)) throw Missing(type.RelativeTo, value);
-            // A sibling that selects no record gives the path nothing to continue in.
-            return sibling.Schema ?? throw Fail(UnknownName, value.Start, detail: $"'{type.RelativeTo}' selects no record that the path could continue in");
-        }
+            if (_frame!.Selected.TryGetValue(type.RelativeTo, out var sibling))
+            {
+                // A sibling that selects no record gives the path nothing to continue in.
+                return sibling.Schema ?? throw Fail(UnknownName, value.Start, detail: $"'{type.RelativeTo}' selects no record that the path could continue in");
+            }
 
-        if (type.Relative)
+            // An optional sibling that the document leaves out or holds nothing in leaves the path at the anchor, as a plain path
+            // starts; a required one that is absent is a missing anchor, and a value that is no path selects no record.
+            var field = Array.Find(_frame.Schema.Fields, candidate => candidate.Name == type.RelativeTo)!;
+            var held = _frame.Values.TryGetValue(type.RelativeTo, out var written) ? Given(written) : null;
+            if (held is not null && held.Kind != GesDocumentNodeKind.Nothing)
+                throw Fail(UnknownName, value.Start, detail: $"'{type.RelativeTo}' selects no record that the path could continue in");
+            if (held is null && GesSchemaRules.Required(field)) throw Missing(type.RelativeTo, value);
+        }
+        else if (type.Relative)
         {
             var continued = type.Enclosing.Length > 0 ? type.Enclosing : _frame!.Current;
             for (var frame = _frame!.Outer; frame is not null; frame = frame.Outer)

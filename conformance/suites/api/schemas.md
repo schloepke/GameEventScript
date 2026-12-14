@@ -33599,6 +33599,229 @@ schema:
 
 ---
 
+## Test: a sibling path relative to an absent optional path
+
+When the document leaves the optional sibling `path` of `relative to path` out or holds `nothing` in it, the path starts at the anchor, as a plain `path in source` does: `sections` names fields of `:Actor`, also several segments deep, and `type at sections` takes the type that path selects. A present `path` still decides, also in other elements of a List. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nlist: [sections: party.title, kind: 'Ops']\nlists: [[sections: party], [path: nothing, sections: name], [path: parties, sections: size]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path relative to an absent sibling that names no field of the anchor
+
+A path that starts at the anchor because its sibling is absent names a field of the anchor's type; a field of what the sibling would select is `document.unknownName` at the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-unknown
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nlist: [sections: title]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 18
+```
+
+---
+
+## Test: type at a path relative to an absent sibling
+
+`type at` a path that starts at the anchor takes the type of the anchor's field: `name` selects a Text, which a Number does not fit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-type-at
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nlist: [sections: name, kind: 3]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 3
+      column: 30
+```
+
+---
+
+## Test: a path with roots relative to an absent sibling
+
+A path `with roots` whose sibling is absent starts at a root's entry or at the anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-root
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nstate: [[name: #rows, type: :List(:Party) max 4]]\nlists: [[sections: rows], [sections: name], [path: rows, sections: title]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a sibling path relative to an absent required path
+
+A required sibling that the document leaves out is a missing anchor of the relative path, as a missing anchor of a plain path is: `document.missingAnchor` at the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-required-sibling
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nrequired: [sections: name]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.missingAnchor"
+      line: 3
+      column: 22
+```
+
+---
+
+## Test: a chain of relative paths with absent siblings
+
+Only the sibling a path is relative to decides where it starts: `g` relative to an absent `h` starts at the anchor and `sections` continues in it; `sections` relative to an absent `g` starts at the anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-chain
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nchains: [[sections: party], [g: party, sections: title], [h: party, g: title], [h: parties, g: size]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path relative to an absent sibling beside a present one further along
+
+A path whose sibling `g` is absent starts at the anchor even when `g` would have continued a present `h`: `title` of the `:Party` that `h` selects is `document.unknownName`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-chain-unknown
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nchains: [[h: party, sections: title]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 31
+```
+
+---
+
+## Test: a path relative to a sibling that holds another alternative of its union
+
+A sibling that holds a value of an alternative of its union other than the path selects no record: `document.unknownName` at the relative path. Left out, it lets the path start at the anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-other-alternative
+schemaApi:
+  sources:
+    - "schema :Party as { title: :Text max 16 }\nschema :Actor as { name: :Text max 32, party: :Party }\nschema :View as {\n  source: :Type schema\n  at: number: :Number | path: :Text max 64 path in source optional\n  sections: :Text max 64 path in source relative to at optional\n}\n"
+  document: ":Schema(:View)\nsource: :Actor\nat: 3\nsections: title\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 11
+```
+
+---
+
 ## Test: a name in a keyed List from inside an element of that List
 
 A `name in vars` value inside an element of `vars`, also in a record nested in it, checks against the names of `vars` as a sibling's does: a name of an earlier or a later entry, or of its own entry. *Since: Unreleased.*

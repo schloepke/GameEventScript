@@ -1438,7 +1438,12 @@ schema :UI_Argument as {
   skipped, whether it starts at the anchor or at a root. `g` is looked up only outward, never in the own record, and
   must be a `path in` field of the same anchor. Without such a record the path starts at the anchor. Plain `relative` continues the enclosing field of the field's
   own name. `enclosing` after `to` always starts this form. `relative to g` reads it in the type the sibling field `g`
-  selects, a `path in` field of the same anchor; a `g` that selects no record is `document.unknownName` at the path. Roots are not relative.
+  selects, a `path in` field of the same anchor; a `g` that selects no record, or holds a value of another alternative of
+  its union, is `document.unknownName` at the path. When the document leaves an optional `g` out or holds `nothing` in
+  it, the path starts at the anchor, as a plain `path in` does, so a record without `g` reads such paths in the anchor's
+  type, and `type at` the path takes what they select there; only `g` decides this, not the fields `g` itself is relative to. A required `g` that is absent is
+  `document.missingAnchor` at the path, as a missing anchor is. *Since: Unreleased — an absent optional sibling.* Roots
+  are not relative.
 - `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
@@ -1462,7 +1467,7 @@ schema :UI_Argument as {
 
   | Code | Reported when | Position |
   | --- | --- | --- |
-  | `document.missingAnchor` | the anchor a value depends on, or a sibling `relative to` names, is absent or `nothing` in the document | the value |
+  | `document.missingAnchor` | the anchor a value depends on, or a required sibling `relative to` names, is absent or `nothing` in the document | the value |
   | `document.unknownName` | a path names no field, continues past a field of no single schema, or a name, label or signature is not in its root list, handler or set | the value |
   | `document.fieldType`, `document.outOfRange` | a `type at` or `value of` value does not fit the selected field's union and constraints or the held type | the value |
   | `document.unnamedParameter` | a `:Handler in` value, or a handler a path starts at, has a parameter without a name (`_`) | the handler |

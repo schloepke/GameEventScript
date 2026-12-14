@@ -49,12 +49,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   })` in the entry point `@gameeventscript/runtime/encode` give the base of an entry, a field or a List element from the
   state the writer read: `Absent` for Nothing, up to 8 encoded bytes or their FNV-1a 64 hash, the hash of the
   normalized value JSON for a state that reaches parameters, and none for a computed or unknown field, an element beyond
-  the List or a value that does not encode. A whole-entry base of a projection's Record is an argument error; a field
-  base of one works for the fields the projection takes by name, also in the JSON form. The TypeScript type
+  the List or a value that does not encode. A whole-entry base needs the state as the owner holds it: a Map or Record
+  that lacks a stored field other than an optional one, such as a draft of the edited fields, is an argument error, as is
+  a projection's Record, since the left-out fields would take their defaults and give a base that never matches; a field
+  base of a projection's Record works for the fields the projection takes by name, also in the JSON form. The TypeScript type
   `GesChangeBase` moves from `@gameeventscript/network` to `@gameeventscript/runtime` (type only, so neither bundle
   grows); `test-typescript.sh` adds a third size budget, runtime, network client and encoder at most 60 KiB. The element
   base of a fixed List that the state holds shorter is its fill default, in hosts too, where it had none. Conformance:
-  `api.change-bases` (35 vectors) for C#, Swift and the TypeScript client (optional capability `change-bases`).
+  `api.change-bases` (37 vectors) for C#, Swift and the TypeScript client (optional capability `change-bases`).
 - A tag set is a type value of its own name, as a named type is: a `:Type` field takes `type: :WorkflowActor` for
   `tags :WorkflowActor as (...)`, `value of` takes one of its members, and `:Type named` and `:Type of :WorkflowActor`
   take it too (`:Type of` a tag set was `schema.unknownName`). Documents, stores and `parse` also read a List type as a

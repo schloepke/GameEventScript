@@ -791,7 +791,8 @@ units.requestChange(transaction, [
 Pass the state the client read, not the edited copy. Only the first operation on a path carries a base: none after a
 `removeAll` of the type, after an operation on the same entry without a field, on the same field without an index or on
 the same element. A client that holds only a projection (`owns ... as :P`) computes field bases for the fields `:P` takes
-by their bare name; it cannot compute a whole-entry base, which `GesChangeBase.of` rejects. [Change
+by their bare name; it cannot compute a whole-entry base, which `GesChangeBase.of` rejects, as it rejects one of a
+draft or any other Map that lacks a stored field: the base of a whole entry needs every field the owner holds. [Change
 bases](../../specs/HostRuntime.md#change-bases) defines the forms.
 
 A rejection names the operations it concerns as [issues](../../specs/HostRuntime.md#answer-issues), each the position of

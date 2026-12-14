@@ -82,7 +82,8 @@ public struct GesChangeBase: Hashable, Sendable {
     /// The state is the value read before the change, not the edited copy, and always the whole state that holds the
     /// field: defaults, sibling defaults and the filling of fixed Lists come from it. A field base also comes from a copy
     /// that holds only some fields, such as a projection's Record, for a field the copy takes by its bare name; a
-    /// whole-entry base needs the full state. Which operations carry a base, and that only the first operation on a path
+    /// whole-entry base needs the full state as the owner holds it: a Map or Record that holds every stored field of the
+    /// state schema, where only an optional field may be left out. Which operations carry a base, and that only the first operation on a path
     /// does, remain the caller's choice.
     ///
     /// - Parameters:
@@ -94,8 +95,9 @@ public struct GesChangeBase: Hashable, Sendable {
     ///   base there: a field that is no stored field of the state schema, such as a computed field, an element beyond the
     ///   List or of a field that is no List, or a value that cannot be encoded.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type has no state, the index is negative or given without a
-    ///   field, or a whole-entry base is asked of a Record of another type, such as a projection's, which would give a base
-    ///   that never matches; an external value's getter failure as it is thrown.
+    ///   field, or a whole-entry base is asked of a Record of another type, such as a projection's, or of a Map or Record
+    ///   that lacks a stored field that is not optional, such as a draft of the edited fields, either of which would give a
+    ///   base that never matches; an external value's getter failure as it is thrown.
     public init?(of type: GesHandleType, state: GesValue, field: String? = nil, index: Int = 0) throws {
         if index < 0 { throw GesApiError.invalidArgument("An element index is one-based, or 0 for the field itself.") }
         if index > 0 && field == nil { throw GesApiError.invalidArgument("An element base needs the field of the List.") }
@@ -106,6 +108,11 @@ public struct GesChangeBase: Hashable, Sendable {
         }
         if field == nil, let name = state.customTypeName, name != schema.name {
             throw GesApiError.invalidArgument("A whole-entry base needs the state ':\(schema.name)', not a value of ':\(name)'.")
+        }
+        // A whole-entry base encodes the state as the owner holds it, with every stored field present; a field a partial Map
+        // or Record leaves out would take its default here and give a base the owner never computes.
+        if field == nil, let fields = state.asMap, let lacking = schema.fields.first(where: { $0.marker != .optional && !fields.containsKey($0.name) }) {
+            throw GesApiError.invalidArgument("A whole-entry base needs every stored field of ':\(schema.name)'; the state lacks '\(lacking.name)'.")
         }
         guard let base = try GesSchemaValues.changeBase(type, state, field, index) else { return nil }
         self = base

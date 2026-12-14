@@ -35,6 +35,8 @@ public sealed class GesChangeBaseTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => GesChangeBase.Of(Mover, Motion(0.5), "speed", -1));
         Assert.ThrowsExactly<ArgumentException>(() => GesChangeBase.Of(Mover, Motion(0.5), null, 1));
         Assert.ThrowsExactly<ArgumentException>(() => GesChangeBase.Of(Mover, GesValue.GesRecord("Other", ("speed", GesValue.GesFloat(0.5)))));
+        Assert.ThrowsExactly<ArgumentException>(() => GesChangeBase.Of(Mover, GesValue.GesRecord("Motion", ("speed", GesValue.GesFloat(0.5)))));
+        Assert.IsNotNull(GesChangeBase.Of(Mover, GesValue.GesRecord("Motion", ("speed", GesValue.GesFloat(0.5))), "speed"));
         Assert.AreSame(GesChangeBase.Absent, GesChangeBase.Of(Mover, default, "speed"));
     }
 }

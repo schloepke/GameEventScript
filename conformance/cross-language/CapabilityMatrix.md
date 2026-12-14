@@ -41,12 +41,12 @@ The TypeScript column is the client subset in `implementation/typescript`: a das
 marks a capability outside it, which its adapter does not advertise, so the runner
 selects none of its cases. It advertises `value-api`, `message-api`, `network-api`,
 `schema-values`, `schema-computed` and `change-bases` and omits the optional capabilities its client deliberately
-lacks. Verified on 2026-12-14 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 78
+lacks. Verified on 2026-12-15 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 78
 cases, 30 passed and 48 skipped for `literal-parsing` (34) and `external-values` (14);
-`messageApi` 158 passed; `networkApi` 178 cases against a server recorded from C#, 149
+`messageApi` 159 passed; `networkApi` 185 cases against a server recorded from C#, 156
 passed and 29 skipped for `network-datagram` (13), `network-encryption` (13),
-`network-server-end` (5) and `network-client-stores` (2); `schemaApi` 1,428 cases, the
-223 codec cases and the 35 change bases passed against generation layouts exported from C# and 1,170
+`network-server-end` (5) and `network-client-stores` (2); `schemaApi` 1,431 cases, the
+223 codec cases and the 37 change bases passed against generation layouts exported from C# and 1,171
 skipped for `schema-api`. No case failed or ended with an error. C# and Swift answer the codec
 and change base cases through `schema-api`, which contains them.
 

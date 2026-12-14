@@ -1189,7 +1189,10 @@ The function is public, so that a writer without a script host computes the same
 `GesChangeBase.Of(type, state, field, index)`, Swift `GesChangeBase(of:state:field:index:)` and TypeScript
 `GesChangeBase.of(layout, typeName, state, { field, index })` ([PublicApi](PublicApi.md#change-requests)). It takes the
 state the writer read, not its edited copy, and gives `Absent` for Nothing and no base where the rules above give none.
-A whole-entry base of a Record of another type, such as a projection's, is an argument error, as is a negative index or
+A whole-entry base takes the state as the owner holds it, with defaults applied: a Map or Record of the state that lacks
+a stored field is an argument error, since the field would take its default and give a base the owner never computes from
+its stored value; only an optional field may be left out or hold Nothing, as the owner's state leaves it out. A
+whole-entry base of a Record of another type, such as a projection's, is an argument error too, as is a negative index or
 an index without a field and a type without state; a field base of a projection's Record is the base of the full state for
 every field the projection takes by its bare name ([Schemas](Schemas.md#projections)). Which operations carry a base,
 and that only the first operation on a path does, stays with the caller: it applies the rules of the first two

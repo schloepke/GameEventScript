@@ -32,6 +32,8 @@ final class ChangeBaseTests: XCTestCase {
         XCTAssertThrowsError(try GesChangeBase(of: type, state: Self.motion(0.5), field: "speed", index: -1))
         XCTAssertThrowsError(try GesChangeBase(of: type, state: Self.motion(0.5), index: 1))
         XCTAssertThrowsError(try GesChangeBase(of: type, state: .record(typeName: "Other", [(key: "speed", value: .float(0.5))])))
+        XCTAssertThrowsError(try GesChangeBase(of: type, state: .record(typeName: "Motion", [(key: "speed", value: .float(0.5))])))
+        XCTAssertNotNil(try GesChangeBase(of: type, state: .record(typeName: "Motion", [(key: "speed", value: .float(0.5))]), field: "speed"))
         XCTAssertEqual(try GesChangeBase(of: type, state: .nothing, field: "speed"), .absent)
     }
 }

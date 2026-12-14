@@ -28,14 +28,14 @@ of any implementation.
 
 ## Test: a whole entry longer than 8 bytes is hashed
 
-The state encodes in 15 bytes through the parameterless state schema: rank and tier take their defaults and the fixed List `cells` is filled with 2; the base is the FNV-1a 64 hash of those bytes.
+The state encodes in 15 bytes through the parameterless state schema: rank and tier hold their default 3, as the owner's state does, and the fixed List `cells` is filled with 2; the base is the FNV-1a 64 hash of those bytes.
 
 ### Case description
 
 ```yaml
 gesBlock: case
 id: entry-long
-schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Profile as {\n  level: :Number integer between 0 and 100\n  name: :Text max 20\n  tags: :List(:Number integer between 0 and 15) max 4\n  mass: :Quantity(kg) between 0kg and 10kg step 0.5kg\n  rank: :Number integer between 0 and 7 default 3\n  tier: :Number integer between 0 and 7 default rank\n  speed: :Number between -1 and 1\n  cells: :List(:Number integer between 0 and 3) exactly 3 default 2\n  score: :Number computed by level * 2\n}\nprojection :ProfileCard of :Profile as { level, title: name }\nschema :Spot as { x: :Number integer between 0 and 255, lit: :Boolean }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  label: :Text max 8 default \"box\"\n  note: :Text max 8 optional\n  sizes: :List(:Number integer between 0 and 9) max 4 default []\n  double: :Number computed by count * 2\n}\nprojection :CrateTag of :Crate as { label }\nhandle @Player of :Profile with id :Number integer between 0 and 255\nhandle @Lamp of :Spot with id :Number integer between 0 and 255\nhandle @Box of :Crate with id :Number integer between 0 and 255\nhandle @Marker with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Player\n  server owns @Lamp\n  server owns @Box\n  server owns @Marker\n}\n"], "root": "Profile", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Player", "changeBase": {"state": {"type": ":Profile", "entries": [{"key": "level", "value": {"type": ":Number.int64", "value": "42"}}, {"key": "name", "value": {"type": ":Text", "value": "Al"}}, {"key": "tags", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Number.int64", "value": "2"}]}}, {"key": "mass", "value": {"type": ":Quantity.binary64", "value": "2.5", "unit": ":kilogram"}}, {"key": "speed", "value": {"type": ":Number.binary64", "value": "0.5"}}, {"key": "cells", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}]}}]}}}
+schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Profile as {\n  level: :Number integer between 0 and 100\n  name: :Text max 20\n  tags: :List(:Number integer between 0 and 15) max 4\n  mass: :Quantity(kg) between 0kg and 10kg step 0.5kg\n  rank: :Number integer between 0 and 7 default 3\n  tier: :Number integer between 0 and 7 default rank\n  speed: :Number between -1 and 1\n  cells: :List(:Number integer between 0 and 3) exactly 3 default 2\n  score: :Number computed by level * 2\n}\nprojection :ProfileCard of :Profile as { level, title: name }\nschema :Spot as { x: :Number integer between 0 and 255, lit: :Boolean }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  label: :Text max 8 default \"box\"\n  note: :Text max 8 optional\n  sizes: :List(:Number integer between 0 and 9) max 4 default []\n  double: :Number computed by count * 2\n}\nprojection :CrateTag of :Crate as { label }\nhandle @Player of :Profile with id :Number integer between 0 and 255\nhandle @Lamp of :Spot with id :Number integer between 0 and 255\nhandle @Box of :Crate with id :Number integer between 0 and 255\nhandle @Marker with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Player\n  server owns @Lamp\n  server owns @Box\n  server owns @Marker\n}\n"], "root": "Profile", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Player", "changeBase": {"state": {"type": ":Profile", "entries": [{"key": "level", "value": {"type": ":Number.int64", "value": "42"}}, {"key": "name", "value": {"type": ":Text", "value": "Al"}}, {"key": "tags", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Number.int64", "value": "2"}]}}, {"key": "mass", "value": {"type": ":Quantity.binary64", "value": "2.5", "unit": ":kilogram"}}, {"key": "rank", "value": {"type": ":Number.int64", "value": "3"}}, {"key": "tier", "value": {"type": ":Number.int64", "value": "3"}}, {"key": "speed", "value": {"type": ":Number.binary64", "value": "0.5"}}, {"key": "cells", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}]}}]}}}
 ```
 
 ### Expectation
@@ -509,6 +509,48 @@ schema: {"changeBase": "invalidArgument"}
 
 ---
 
+## Test: a whole-entry base of a Map that lacks a stored field is an argument error
+
+A writer's draft that holds only some fields would take the defaults of the others, `rank` and `tier` here, while the owner's state holds their stored values, so its base would not match.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: entry-partial-map
+schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Profile as {\n  level: :Number integer between 0 and 100\n  name: :Text max 20\n  tags: :List(:Number integer between 0 and 15) max 4\n  mass: :Quantity(kg) between 0kg and 10kg step 0.5kg\n  rank: :Number integer between 0 and 7 default 3\n  tier: :Number integer between 0 and 7 default rank\n  speed: :Number between -1 and 1\n  cells: :List(:Number integer between 0 and 3) exactly 3 default 2\n  score: :Number computed by level * 2\n}\nprojection :ProfileCard of :Profile as { level, title: name }\nschema :Spot as { x: :Number integer between 0 and 255, lit: :Boolean }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  label: :Text max 8 default \"box\"\n  note: :Text max 8 optional\n  sizes: :List(:Number integer between 0 and 9) max 4 default []\n  double: :Number computed by count * 2\n}\nprojection :CrateTag of :Crate as { label }\nhandle @Player of :Profile with id :Number integer between 0 and 255\nhandle @Lamp of :Spot with id :Number integer between 0 and 255\nhandle @Box of :Crate with id :Number integer between 0 and 255\nhandle @Marker with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Player\n  server owns @Lamp\n  server owns @Box\n  server owns @Marker\n}\n"], "root": "Profile", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Player", "changeBase": {"state": {"type": ":Map", "entries": [{"key": "level", "value": {"type": ":Number.int64", "value": "42"}}, {"key": "name", "value": {"type": ":Text", "value": "Al"}}, {"key": "tags", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Number.int64", "value": "2"}]}}, {"key": "mass", "value": {"type": ":Quantity.binary64", "value": "2.5", "unit": ":kilogram"}}, {"key": "speed", "value": {"type": ":Number.binary64", "value": "0.5"}}, {"key": "cells", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}]}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "invalidArgument"}
+```
+
+---
+
+## Test: a whole-entry base of a state Record that lacks a stored field is an argument error
+
+The Record has the state's type name but leaves out `label` and `sizes`, which have defaults; only an optional field such as `note` may be left out.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: json-entry-partial-record
+schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Profile as {\n  level: :Number integer between 0 and 100\n  name: :Text max 20\n  tags: :List(:Number integer between 0 and 15) max 4\n  mass: :Quantity(kg) between 0kg and 10kg step 0.5kg\n  rank: :Number integer between 0 and 7 default 3\n  tier: :Number integer between 0 and 7 default rank\n  speed: :Number between -1 and 1\n  cells: :List(:Number integer between 0 and 3) exactly 3 default 2\n  score: :Number computed by level * 2\n}\nprojection :ProfileCard of :Profile as { level, title: name }\nschema :Spot as { x: :Number integer between 0 and 255, lit: :Boolean }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  label: :Text max 8 default \"box\"\n  note: :Text max 8 optional\n  sizes: :List(:Number integer between 0 and 9) max 4 default []\n  double: :Number computed by count * 2\n}\nprojection :CrateTag of :Crate as { label }\nhandle @Player of :Profile with id :Number integer between 0 and 255\nhandle @Lamp of :Spot with id :Number integer between 0 and 255\nhandle @Box of :Crate with id :Number integer between 0 and 255\nhandle @Marker with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Player\n  server owns @Lamp\n  server owns @Box\n  server owns @Marker\n}\n"], "root": "Crate", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Box", "changeBase": {"state": {"type": ":Crate", "entries": [{"key": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"key": "label", "value": {"type": ":Text", "value": "box"}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "invalidArgument"}
+```
+
+---
+
 ## Test: a negative index is an argument error
 
 Elements count from 1, and 0 names the field itself.
@@ -574,14 +616,14 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: a state that needs parameters hashes its normalized value JSON
 
-`:Crate` reaches the parameter `maxCount`, so it has no parameterless encoding: the base hashes the compact value JSON of the state with its defaults, `label` "box" and `sizes` [], the absent optional `note` left out.
+`:Crate` reaches the parameter `maxCount`, so it has no parameterless encoding: the base hashes the compact value JSON of the state, which holds `label` "box" and `sizes` [] and leaves out the optional `note`, as the owner's normalized state does.
 
 ### Case description
 
 ```yaml
 gesBlock: case
 id: json-entry
-schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Profile as {\n  level: :Number integer between 0 and 100\n  name: :Text max 20\n  tags: :List(:Number integer between 0 and 15) max 4\n  mass: :Quantity(kg) between 0kg and 10kg step 0.5kg\n  rank: :Number integer between 0 and 7 default 3\n  tier: :Number integer between 0 and 7 default rank\n  speed: :Number between -1 and 1\n  cells: :List(:Number integer between 0 and 3) exactly 3 default 2\n  score: :Number computed by level * 2\n}\nprojection :ProfileCard of :Profile as { level, title: name }\nschema :Spot as { x: :Number integer between 0 and 255, lit: :Boolean }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  label: :Text max 8 default \"box\"\n  note: :Text max 8 optional\n  sizes: :List(:Number integer between 0 and 9) max 4 default []\n  double: :Number computed by count * 2\n}\nprojection :CrateTag of :Crate as { label }\nhandle @Player of :Profile with id :Number integer between 0 and 255\nhandle @Lamp of :Spot with id :Number integer between 0 and 255\nhandle @Box of :Crate with id :Number integer between 0 and 255\nhandle @Marker with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Player\n  server owns @Lamp\n  server owns @Box\n  server owns @Marker\n}\n"], "root": "Crate", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Box", "changeBase": {"state": {"type": ":Crate", "entries": [{"key": "count", "value": {"type": ":Number.int64", "value": "3"}}]}}}
+schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Profile as {\n  level: :Number integer between 0 and 100\n  name: :Text max 20\n  tags: :List(:Number integer between 0 and 15) max 4\n  mass: :Quantity(kg) between 0kg and 10kg step 0.5kg\n  rank: :Number integer between 0 and 7 default 3\n  tier: :Number integer between 0 and 7 default rank\n  speed: :Number between -1 and 1\n  cells: :List(:Number integer between 0 and 3) exactly 3 default 2\n  score: :Number computed by level * 2\n}\nprojection :ProfileCard of :Profile as { level, title: name }\nschema :Spot as { x: :Number integer between 0 and 255, lit: :Boolean }\nschema :Crate as {\n  count: :Number integer between 0 and maxCount\n  label: :Text max 8 default \"box\"\n  note: :Text max 8 optional\n  sizes: :List(:Number integer between 0 and 9) max 4 default []\n  double: :Number computed by count * 2\n}\nprojection :CrateTag of :Crate as { label }\nhandle @Player of :Profile with id :Number integer between 0 and 255\nhandle @Lamp of :Spot with id :Number integer between 0 and 255\nhandle @Box of :Crate with id :Number integer between 0 and 255\nhandle @Marker with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @Player\n  server owns @Lamp\n  server owns @Box\n  server owns @Marker\n}\n"], "root": "Crate", "parameters": {"maxCount": "8"}, "network": "Game", "handle": "Box", "changeBase": {"state": {"type": ":Crate", "entries": [{"key": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"key": "label", "value": {"type": ":Text", "value": "box"}}, {"key": "sizes", "value": {"type": ":List", "items": []}}]}}}
 ```
 
 ### Expectation

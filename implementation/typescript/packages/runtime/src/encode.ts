@@ -489,7 +489,9 @@ const GesChangeBase = {
      * of a change operation (`GesChangeOperation` of `@gameeventscript/network`). The state is the value read before the
      * change, not the edited copy, and always the whole state that holds the field: defaults, sibling defaults and the
      * filling of fixed Lists come from it. A field base also comes from a copy that holds only some fields, such as a
-     * projection's Record, for a field the copy takes by its bare name; a whole-entry base needs the full state. Which
+     * projection's Record, for a field the copy takes by its bare name; a whole-entry base needs the full state as the owner
+     * holds it: a Map or Record that holds every stored field of the state schema, where only an optional field may be left
+     * out. Which
      * operations carry a base, and that only the first operation on a path does, remain the caller's choice.
      *
      * The layout is a generation layout that holds the handle type and its state schema as a type, as
@@ -503,7 +505,8 @@ const GesChangeBase = {
      * such as a computed field, an element beyond the List or of a field that is no List, or a value that cannot be encoded.
      * @throws {@link GesApiError} when the layout holds no such handle type or not its state schema, the type has no state,
      * the index is negative, fractional or given without a field, or a whole-entry base is asked of a Record of another
-     * type, such as a projection's, which would give a base that never matches.
+     * type, such as a projection's, or of a Map or Record that lacks a stored field that is not optional, such as a draft of
+     * the edited fields, either of which would give a base that never matches.
      */
     of(layout: GesSchemaLayout, typeName: string, state: GesValue, options: { readonly field?: string; readonly index?: number } = {}): GesChangeBase | undefined {
         const { field, index = 0 } = options;
@@ -517,6 +520,15 @@ const GesChangeBase = {
         if (field === undefined && name !== undefined && name !== stateName)
             throw new GesApiError("A whole-entry base needs the state ':" + stateName + "', not a value of ':" + name + "'.");
         const schema = layout.schema(stateName);
+        // A whole-entry base encodes the state as the owner holds it, with every stored field present; a field a partial Map
+        // or Record leaves out would take its default here and give a base the owner never computes.
+        const fields = state.asMap;
+        if (field === undefined && fields !== undefined)
+            for (let node = 0; node < schema.nodes.length; node = schema.nodes[node]!.next) {
+                const declared = schema.nodes[node]!;
+                if (!declared.optional && !fields.containsKey(declared.name))
+                    throw new GesApiError("A whole-entry base needs every stored field of ':" + stateName + "'; the state lacks '" + declared.name + "'.");
+            }
         // The parameterless binding encodes exactly as the layout's binding when the state reaches no parameter; one that
         // does has no parameterless binding, and its bases hash the normalized state's JSON.
         const json = (layout.type(stateName)["bindingHashDepends"] as unknown[] | undefined ?? []).length > 0;

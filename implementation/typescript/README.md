@@ -141,7 +141,8 @@ Schema values (Doctrine finding 2), in the runtime rather than in generated code
   [change base](../../specs/HostRuntime.md#change-bases) of an entry, field or List element from the state a client read,
   as C# `GesChangeBase.Of` and a host do: up to 8 encoded bytes, else their FNV-1a 64 hash, or for a state that reaches
   a parameter the hash of its normalized value JSON. The layout must hold the handle type and its state schema
-  (`--root <Network> --root <State>`). The type `GesChangeBase` belongs to the runtime; the network's
+  (`--root <Network> --root <State>`). A whole-entry base needs every stored field of the state, optional ones aside;
+  a draft or projection that leaves one out is a `GesApiError`. The type `GesChangeBase` belongs to the runtime; the network's
   `GesChangeOperation.base` takes it.
 - The corpus is the oracle: the adapter advertises the optional capabilities `schema-values` and `change-bases` and
   answers the codec cases and the change bases of `schemaApi` against generation layouts that the C# fixture exporter

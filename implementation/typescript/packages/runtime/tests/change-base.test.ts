@@ -48,5 +48,7 @@ test("arguments are checked", () => {
     assert.throws(() => GesChangeBase.of(layout, "Mover", motion(0), { field: "speed", index: 1.5 }), GesApiError);
     assert.throws(() => GesChangeBase.of(layout, "Mover", motion(0), { index: 1 }), GesApiError);
     assert.throws(() => GesChangeBase.of(layout, "Mover", GesValue.record("Other", [["speed", GesValue.float(0)]])), GesApiError);
+    assert.throws(() => GesChangeBase.of(layout, "Mover", GesValue.record("Motion", [["speed", GesValue.float(0.5)]])), /lacks 'turn'/);
+    assert.notEqual(GesChangeBase.of(layout, "Mover", GesValue.record("Motion", [["speed", GesValue.float(0.5)]]), { field: "speed" }), undefined);
     assert.deepEqual(GesChangeBase.of(layout, "Mover", GesValue.nothing, { field: "speed" }), { kind: "absent" });
 });

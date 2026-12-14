@@ -98,7 +98,8 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
     /// The state is the value read before the change, not the edited copy, and always the whole state that holds the field:
     /// defaults, sibling defaults and the filling of fixed Lists come from it. A field base also comes from a copy that
     /// holds only some fields, such as a projection's Record, for a field the copy takes by its bare name; a whole-entry base
-    /// needs the full state. Which operations carry a base, and that only the first operation on a path does, remain the
+    /// needs the full state as the owner holds it: a Map or Record that holds every stored field of the state schema, where
+    /// only an optional field may be left out. Which operations carry a base, and that only the first operation on a path does, remain the
     /// caller's choice.
     /// </remarks>
     /// <param name="type">The handle type of the entry.</param>
@@ -114,7 +115,8 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative.</exception>
     /// <exception cref="ArgumentException">
     /// The type has no state, an index is given without a field, or a whole-entry base is asked of a Record of another type,
-    /// such as a projection's, which would give a base that never matches.
+    /// such as a projection's, or of a Map or Record that lacks a stored field that is not optional, such as a draft of the
+    /// edited fields, either of which would give a base that never matches.
     /// </exception>
     public static GesChangeBase? Of(GesHandleType type, GesValue state, string? field = null, int index = 0)
     {
@@ -125,6 +127,12 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
         if (state.IsNothing) return Absent;
         if (field is null && state.CustomTypeName is { } name && name != schema.Name)
             throw new ArgumentException($"A whole-entry base needs the state ':{schema.Name}', not a value of ':{name}'.", nameof(state));
+        // A whole-entry base encodes the state as the owner holds it, with every stored field present; a field a partial Map
+        // or Record leaves out would take its default here and give a base the owner never computes.
+        if (field is null && state.AsMap() is { } fields)
+            foreach (var declared in schema.Fields)
+                if (declared.Marker != GesSchemaFieldMarker.Optional && !fields.ContainsKey(declared.Name))
+                    throw new ArgumentException($"A whole-entry base needs every stored field of ':{schema.Name}'; the state lacks '{declared.Name}'.", nameof(state));
         return GesSchemaValues.ChangeBase(type, state, field, index);
     }
 

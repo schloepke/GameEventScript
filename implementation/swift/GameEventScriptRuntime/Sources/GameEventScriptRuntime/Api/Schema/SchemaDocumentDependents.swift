@@ -132,16 +132,16 @@ extension GesSchemaDocumentCheck {
     }
 
     // The value of the nearest field of that name from the current record outward, with where it starts, its record and
-    // field; the value is nil when the document leaves the field out or holds nothing there. A root list is also the anchor
-    // of the values inside its own entries while they are checked, so an entry may name any entry of its List, itself
-    // included.
-    private func nearest(_ name: String) -> (value: (node: GesDocumentNode, start: Int)?, frame: Frame?, field: GesResolvedField?) {
+    // field; the value is nil when the document leaves the field out or holds nothing there. For `name in`, a root list is
+    // also the anchor of the values inside its own entries while they are checked, so an entry may name any entry of its
+    // List, itself included; a path with roots does not see the List it stands in.
+    private func nearest(_ name: String, checking: Bool = false) -> (value: (node: GesDocumentNode, start: Int)?, frame: Frame?, field: GesResolvedField?) {
         var frame = attempts.frame
         while let current = frame {
             frame = current.outer
             guard let field = current.schema.fields.first(where: { $0.name == name }) else { continue }
             var found = current.values[name]
-            if found == nil, current !== attempts.frame, current.current == name, current.schema.rootLists.contains(name), let checking = current.currentValue {
+            if checking, found == nil, current !== attempts.frame, current.current == name, current.schema.rootLists.contains(name), let checking = current.currentValue {
                 found = (checking, current.currentStart)
             }
             guard let written = found else { return (nil, current, field) }
@@ -285,8 +285,17 @@ extension GesSchemaDocumentCheck {
         default:
             return given
         }
-        if let known = attempts.spelled[SpelledKey(offset: offset, schema: ObjectIdentifier(schema))] { return known }
-        return (try? GesSchemaBlocks.record(head, block, offset: offset, schema)) ?? given
+        let key = SpelledKey(offset: offset, schema: ObjectIdentifier(schema))
+        if let known = attempts.spelled[key] { return known }
+        if attempts.unspelled.contains(key) { return given }
+        // The spelling depends only on the entry and the schema, so the check of the entry later takes the same record; one that
+        // spells none is kept apart, and that check reports its error itself.
+        guard let record = try? GesSchemaBlocks.record(head, block, offset: offset, schema) else {
+            attempts.unspelled.insert(key)
+            return given
+        }
+        attempts.spelled[key] = record
+        return record
     }
 
     // Each entry of a root list declares a name of its own.
@@ -299,7 +308,7 @@ extension GesSchemaDocumentCheck {
 
     // `name in r`: a name an entry of the root list r declares.
     private func declared(_ anchor: String, _ start: Int, _ text: String) throws -> Selection {
-        let (list, _, field) = nearest(anchor)
+        let (list, _, field) = nearest(anchor, checking: true)
         guard let list else { throw missing(anchor, start) }
         guard let entry = rootEntry(list, field!, text) else { throw fail(Self.unknownName, start, detail: "'\(anchor)' declares no '\(text)'") }
         return typed(entry.type)
@@ -457,11 +466,11 @@ extension GesSchemaDocumentCheck {
                 return schema
             }
             // An optional sibling that the document leaves out or holds nothing in leaves the path at the anchor, as a plain path
-            // starts; a required one that is absent is a missing anchor, and a value that is no path selects no record.
+            // starts; a required one that is absent is a missing anchor, and a value that is no path gives none to continue.
             let field = frame.schema.fields.first { $0.name == type.relativeTo }!
             let held = frame.values[type.relativeTo].map { given($0.node, $0.start) }
             if let held, held != .nothing {
-                throw fail(Self.unknownName, start, detail: "'\(type.relativeTo)' selects no record that the path could continue in")
+                throw fail(Self.unknownName, start, detail: "'\(type.relativeTo)' holds no path that the path could continue in")
             }
             if held == nil, GesSchemaRules.required(field) { throw missing(type.relativeTo, start) }
         } else if type.relative {

@@ -107,6 +107,8 @@ struct GesSchemaDocumentCheck {
         var madeNames: [Attempt: [(name: Int, value: GesDocumentNode)]] = [:]
         // The record Map each block or lone word spells for a schema, by its offset and the schema.
         var spelled: [SpelledKey: GesDocumentNode] = [:]
+        // The unchecked entries of a root list that spell no record for their schema, which a lookup leaves as they stand.
+        var unspelled: Set<SpelledKey> = []
         // The record being checked, inside the records that enclose it, and the caches of dependent fields
         // (SchemaDocumentDependents.swift).
         var frame: Frame?

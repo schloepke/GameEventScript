@@ -33905,7 +33905,7 @@ schema:
 
 ## Test: a type at a name of a later entry of the own List
 
-`type at link` takes the type of the entry `link` names, also of a later entry whose type is written bare, and a path that starts at a root continues in a later entry's type.
+`type at link` takes the type of the entry `link` names, also of a later entry whose type is written bare.
 
 ### Case description
 
@@ -33915,7 +33915,7 @@ id: document-name-in-own-list-type-at
 schemaApi:
   sources:
     - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  link: :Text max 16 name in vars optional\n  initial: type at link optional\n  from: :Text max 32 path in source with roots vars optional\n}\n"
-  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #a, type: :Number, link: b, initial: 3, from: c.x], [name: #b, type: :Number], [name: #c, type: :P]]\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #a, type: :Number, link: b, initial: 3], [name: #b, type: :Number], [name: #c, type: :P]]\n"
 ```
 
 ### Expectation
@@ -33954,6 +33954,61 @@ schema:
       code: "document.fieldType"
       line: 3
       column: 52
+```
+
+---
+
+## Test: a rooted path inside an entry of its own roots List
+
+Only `name in` sees a keyed List from inside its entries; a path `with roots vars` inside an entry of `vars` does not see that List, so a first segment that an entry declares and the anchor holds as a field is the anchor's field. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-roots-inside-own-list
+schemaApi:
+  sources:
+    - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 32 path in source with roots vars optional\n}\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #x, type: :P, from: x]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a rooted path inside its own roots List names no entry
+
+A path inside an entry of its roots List starts at the anchor, so an entry's name that is no field of the anchor is `document.unknownName` at the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-roots-inside-own-list-entry
+schemaApi:
+  sources:
+    - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 32 path in source with roots vars optional\n}\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #a, type: :Number, from: c.x], [name: #c, type: :P]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 40
 ```
 
 ---

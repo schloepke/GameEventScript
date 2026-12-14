@@ -79,6 +79,9 @@ internal sealed partial class GesSchemaDocumentCheck
     // The record Map each block or lone word spells for a schema.
     private readonly Dictionary<(GesDocumentNode Node, GesResolvedDeclaration Schema), GesDocumentNode> _spelled = new();
 
+    // The unchecked entries of a root list that spell no record for their schema, which a lookup leaves as they stand.
+    private readonly HashSet<(GesDocumentNode Node, GesResolvedDeclaration Schema)> _unspelled = new();
+
     // The path of the value being checked, and its exact path with list indices.
     private string _path = "";
     private string _position = "";

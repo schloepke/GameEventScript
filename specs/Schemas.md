@@ -1403,10 +1403,12 @@ schema :UI_Argument as {
 - An anchor is looked up in the field's own record, then in the records that enclose it, outward along the way from
   the root; the nearest field of that name wins. A List or Map element belongs to the record of its field. Fields of
   siblings, other entries and other documents are never searched, so a node deep in a recursive List finds its view's
-  `source`. `value of` looks only in the own record. A keyed List is also the anchor, and a root list the root, of the
-  values inside its own entries, at any depth: they check against all of its entries, earlier and later ones and their
-  own, as a value outside the List does, so `[name: #a, follows: a]` names its own entry and a variable may name a later
-  one as its conflict flag. *Since: Unreleased — anchors inside their own List.*
+  `source`. `value of` looks only in the own record. A keyed List is also the `name in` anchor of the values inside its
+  own entries, at any depth: they check against all of its entries, earlier and later ones and their own, as a value
+  outside the List does, so `[name: #a, follows: a]` names its own entry and a variable may name a later one as its
+  conflict flag; `type at` such a value takes the named entry's type. A path `with roots` inside an entry of its own
+  root list does not see that List: its first segment is read in the anchor's type.
+  *Since: Unreleased — anchors inside their own List.*
 - A path is `LowerName` segments joined by `.`, read in the type its anchor holds: a schema's or projection's fields, a
   handle's state or the projection `@Name(:P)` names, or a handler's named parameters with the types its message set
   declares. An anchor that is a union reads in whichever alternative the document holds; a type without fields, such as
@@ -1428,9 +1430,10 @@ schema :UI_Argument as {
   value fits (`document.fieldType`).
 - `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
   in that entry's type. A root list is a keyed List whose schema also has one `:Type` field (the type). Roots are
-  looked up like anchors and hold everywhere below them. A path that is only the name selects the entry's type as a
-  path to a field of that type does, so for `relative to` and `relative to enclosing` a root whose type value is a List
-  of one schema, a List type or a named one such as `:WorkflowSteps`, selects that schema.
+  looked up like anchors and hold everywhere below them except in the entries of their own root list. A path that is
+  only the name selects the entry's type as a path to a field of that type does, so for `relative to` and `relative to
+  enclosing` a root whose type value is a List of one schema, a List type or a named one such as `:WorkflowSteps`,
+  selects that schema.
   *Since: Unreleased — relative paths after a root.*
 - `relative to enclosing g` reads a path that starts at its anchor in the type that `g` selects in the nearest record
   that encloses the field's own record and whose `g` selects a schema or the element schema of a List of one schema;

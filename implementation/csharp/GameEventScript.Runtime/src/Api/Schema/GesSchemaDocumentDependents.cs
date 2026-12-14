@@ -144,16 +144,17 @@ internal sealed partial class GesSchemaDocumentCheck
     }
 
     // The value of the nearest field of that name from the current record outward, with its record and field; the value is null
-    // when the document leaves the field out or holds nothing there. A root list is also the anchor of the values inside its
-    // own entries while they are checked, so an entry may name any entry of its List, itself included.
-    private (GesDocumentNode? Value, Frame? Frame, GesResolvedField? Field) Anchor(string name)
+    // when the document leaves the field out or holds nothing there. For `name in`, a root list is also the anchor of the values
+    // inside its own entries while they are checked, so an entry may name any entry of its List, itself included; a path with
+    // roots does not see the List it stands in.
+    private (GesDocumentNode? Value, Frame? Frame, GesResolvedField? Field) Anchor(string name, bool checking = false)
     {
         for (var frame = _frame; frame is not null; frame = frame.Outer)
         {
             if (Array.Find(frame.Schema.Fields, candidate => candidate.Name == name) is not { } field) continue;
             if (!frame.Values.TryGetValue(name, out var value))
             {
-                if (!field.IsRootList || frame == _frame || frame.Current != name || frame.CurrentValue is null) return (null, frame, field);
+                if (!checking || !field.IsRootList || frame == _frame || frame.Current != name || frame.CurrentValue is null) return (null, frame, field);
                 value = frame.CurrentValue;
             }
             value = Given(value);
@@ -270,7 +271,12 @@ internal sealed partial class GesSchemaDocumentCheck
         var spells = given.Kind == GesDocumentNodeKind.Block || given.Kind == GesDocumentNodeKind.Name && given.NameForm == GesDocumentNameForm.Word;
         if (!spells || schema.HeadWords is null) return given;
         if (_spelled.TryGetValue((given, schema), out var record)) return record;
-        return GesSchemaBlocks.Record(given, schema).Record ?? given;
+        if (_unspelled.Contains((given, schema))) return given;
+        // The spelling depends only on the entry and the schema, so the check of the entry later takes the same record; one that
+        // spells none is kept apart, and that check reports its error itself.
+        if (GesSchemaBlocks.Record(given, schema).Record is { } spelled) return _spelled[(given, schema)] = spelled;
+        _unspelled.Add((given, schema));
+        return given;
     }
 
     // The type value of an entry's `:Type` field; one written bare in an entry not checked yet counts when the field takes it.
@@ -292,7 +298,7 @@ internal sealed partial class GesSchemaDocumentCheck
     // `name in r`: a name an entry of the root list r declares.
     private Selection Declared(string anchor, GesDocumentNode value, string text)
     {
-        var (list, _, field) = Anchor(anchor);
+        var (list, _, field) = Anchor(anchor, checking: true);
         if (list is null) throw Missing(anchor, value);
         if (Entry(list, field!, text) is not { } entry) throw Fail(UnknownName, value.Start, detail: $"'{anchor}' declares no '{text}'");
         return Typed(entry.Type);
@@ -461,11 +467,11 @@ internal sealed partial class GesSchemaDocumentCheck
             }
 
             // An optional sibling that the document leaves out or holds nothing in leaves the path at the anchor, as a plain path
-            // starts; a required one that is absent is a missing anchor, and a value that is no path selects no record.
+            // starts; a required one that is absent is a missing anchor, and a value that is no path gives none to continue.
             var field = Array.Find(_frame.Schema.Fields, candidate => candidate.Name == type.RelativeTo)!;
             var held = _frame.Values.TryGetValue(type.RelativeTo, out var written) ? Given(written) : null;
             if (held is not null && held.Kind != GesDocumentNodeKind.Nothing)
-                throw Fail(UnknownName, value.Start, detail: $"'{type.RelativeTo}' selects no record that the path could continue in");
+                throw Fail(UnknownName, value.Start, detail: $"'{type.RelativeTo}' holds no path that the path could continue in");
             if (held is null && GesSchemaRules.Required(field)) throw Missing(type.RelativeTo, value);
         }
         else if (type.Relative)

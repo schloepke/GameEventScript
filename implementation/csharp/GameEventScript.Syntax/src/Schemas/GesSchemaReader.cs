@@ -973,7 +973,7 @@ internal sealed partial class GesSchemaSourceReader
         return new GesSchemaFieldSyntax { Name = name, Unlabeled = unlabeled, Alternatives = alternatives, Marker = marker, Block = block, BlockOffset = blockOffset, Default = fallback, Offset = offset };
     }
 
-    // A tag, `true`, `false`, a record literal, or a value: a number, a constant, or the name of a let or a sibling field.
+    // A tag, `true`, `false`, a text, a record literal, or a value: a number, a constant, or the name of a let or a sibling field.
     private GesSchemaDefaultSyntax ReadDefault(int offset)
     {
         return _position < _text.Length && _text[_position] == '[' ? ReadRecordDefault(offset, 1) : ReadEntryValue(offset);
@@ -1015,6 +1015,7 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaDefaultSyntax ReadEntryValue(int offset)
     {
         if (Consume('#')) return new GesSchemaDefaultSyntax { Tag = ReadName(GesText.IsTagName, "tag name"), Offset = offset };
+        if (_position < _text.Length && _text[_position] is '"' or '\'') return new GesSchemaDefaultSyntax { Text = ReadTextLiteral(), Offset = offset };
         foreach (var word in new[] { "true", "false" })
             if (AtWord(word))
             {
@@ -1023,6 +1024,16 @@ internal sealed partial class GesSchemaSourceReader
             }
 
         return new GesSchemaDefaultSyntax { Value = ReadValue(), Offset = offset };
+    }
+
+    // A text literal as GES writes one: single or double quotes, the quote doubled inside, no other escape. The field stays on
+    // one line, so the literal ends on the line where it starts.
+    private string ReadTextLiteral()
+    {
+        var start = _position;
+        var text = GesTextLiteralReader.Read(_text, ref _position);
+        if (text is null || text.IndexOfAny(['\r', '\n']) >= 0) throw new SyntaxFailure(start, "A text literal ends with its quote on the line where it starts.");
+        return text;
     }
 
     // Alternatives separated by `|`, which may end a line or start the next one; comments and blank lines may stand between.

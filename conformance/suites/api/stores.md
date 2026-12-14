@@ -2945,6 +2945,143 @@ schema:
 
 ---
 
+## Test: entries take the text defaults of the fields they leave out
+
+A store entry that leaves out a Text field with a text default holds the default, and its content hash counts it as
+written. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-text-default
+schemaApi:
+  sources: ["schema :Task as { name: :Text max 32, dueTime: :Text max 5 default \"17:00\", info: :Text max 512 default \"\" }\nhandle @Task of :Task with id :Text max 16 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "tasks.gesd"
+        text: ":Store(@Task)\nreport: [name: 'Report']\nlate: [name: 'Late', dueTime: '22:30', info: 'Call first.']\nsame: [name: 'Same', dueTime: '17:00', info: '']\n"
+    stores:
+      - type: "Task"
+        roots:
+          - name: "content"
+            path: "tasks.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "late"
+        handle: "@Task:late~f5ad29734d1628f4e6e935969438340577e70138aef076b98887660955bd63ae"
+        origin:
+          root: "content"
+          path: "tasks.gesd"
+          line: 3
+          column: 1
+        value:
+          type: ":Task"
+          entries:
+            - key: "dueTime"
+              value:
+                type: ":Text"
+                value: "22:30"
+            - key: "info"
+              value:
+                type: ":Text"
+                value: "Call first."
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Late"
+      - id: "report"
+        handle: "@Task:report~1a8fc4982b6e3e69bce11490e4facf4db0d3311733d813da9e786a5174ba627f"
+        origin:
+          root: "content"
+          path: "tasks.gesd"
+          line: 2
+          column: 1
+        value:
+          type: ":Task"
+          entries:
+            - key: "dueTime"
+              value:
+                type: ":Text"
+                value: "17:00"
+            - key: "info"
+              value:
+                type: ":Text"
+                value: ""
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Report"
+      - id: "same"
+        handle: "@Task:same~a8c0dd510ed2fa2adb7ea41f83017efb5cc15aeebf81bde22f99063b9ce6bbff"
+        origin:
+          root: "content"
+          path: "tasks.gesd"
+          line: 4
+          column: 1
+        value:
+          type: ":Task"
+          entries:
+            - key: "dueTime"
+              value:
+                type: ":Text"
+                value: "17:00"
+            - key: "info"
+              value:
+                type: ":Text"
+                value: ""
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Same"
+```
+
+---
+
+## Test: printed stores leave out text defaults
+
+A field equal to its text default is left out of the printed entry, as a field equal to any other default is.
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-text-default
+schemaApi:
+  sources: ["schema :Task as { name: :Text max 32, dueTime: :Text max 5 default \"17:00\", info: :Text max 512 default \"\" }\nhandle @Task of :Task with id :Text max 16 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "tasks.gesd"
+        text: ":Store(@Task)\nreport: [name: 'Report']\nlate: [name: 'Late', dueTime: '22:30', info: 'Call first.']\nsame: [name: 'Same', dueTime: '17:00', info: '']\n"
+    stores:
+      - type: "Task"
+        roots:
+          - name: "content"
+            path: "tasks.gesd"
+    print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@Task)\nlate: [dueTime: \"22:30\", info: \"Call first.\", name: \"Late\"]\nreport: [name: \"Report\"]\nsame: [name: \"Same\"]\n"
+```
+
+---
+
 ## Test: stores created from handles and states print without a host
 
 Stores created from handles and their states, in any order, print as the host prints the same entries: a single type

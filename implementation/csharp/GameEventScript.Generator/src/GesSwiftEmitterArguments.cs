@@ -29,6 +29,7 @@ internal static partial class GesSwiftEmitter
     {
         (GameEventScript.Api.GesSchemaDefaultKind.Boolean, GesLayoutKind.Boolean) => fallback.Boolean ? "true" : "false",
         (GameEventScript.Api.GesSchemaDefaultKind.Tag, GesLayoutKind.Tag) => "." + Name(fallback.Value),
+        (GameEventScript.Api.GesSchemaDefaultKind.Text, GesLayoutKind.Text) => GesSchemaPlanner.Literal(fallback.Value, true),
         (GameEventScript.Api.GesSchemaDefaultKind.Number, GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float) => GesCSharpEmitter.ArgumentNumber(fallback.Value, value.Encoding.Kind == GesLayoutKind.Integer),
         _ => null
     };

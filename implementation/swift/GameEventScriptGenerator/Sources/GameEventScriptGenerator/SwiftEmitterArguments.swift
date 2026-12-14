@@ -29,6 +29,7 @@ extension GesSwiftEmitter {
         switch (fallback.kind, value.encoding.kind) {
         case (.boolean, .boolean): return fallback.boolean ? "true" : "false"
         case (.tag, .tag): return "." + name(fallback.value)
+        case (.text, .text): return GesSchemaPlanner.literal(fallback.value, swift: true)
         case (.number, .integer), (.number, .quantized), (.number, .float): return GesCSharpEmitter.argumentNumber(fallback.value, integer: value.encoding.kind == .integer)
         default: return nil
         }

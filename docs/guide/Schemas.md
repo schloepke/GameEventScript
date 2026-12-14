@@ -205,6 +205,10 @@ arguments: `DriveUnit(power: 2000)` has a `maxPower` of `2000`. The wire still c
 defaults cost no bits and no presence flags. Rules that reject data, such as `power <= maxPower`, stay in
 your code; a default only fills in.
 
+A `:Text` field takes a text literal, written as in GES with the quote doubled inside, and at most `max` bytes long.
+Unlike `optional`, a reader always gets a value: `dueTime: :Text max 5 default "17:00"` or `info: :Text max 512
+default ""`.
+
 A field whose type is another schema takes a record literal as its default. It names the fields that differ,
 and every other field keeps its own default; `[:]` names none:
 
@@ -750,8 +754,8 @@ tags :FireMode as (#aimed, #snap)
 wire(combat) message Fire(count: :Number integer between 1 and 1024 default 1, mode: :FireMode default #aimed, loud: :Boolean default false)
 ```
 
-A default is a literal: a number in the argument's unit, range and step, `true` or `false`, a tag of the set, or `[]`
-and `[:]` for a List or a Map. The wire still carries every argument, so a default costs no bits and decoding stays
+A default is a literal: a number in the argument's unit, range and step, `true` or `false`, a tag of the set, a text
+such as `"hi"` within the argument's `max`, or `[]` and `[:]` for a List or a Map. The wire still carries every argument, so a default costs no bits and decoding stays
 strict. The default belongs to the hash, so both sides fill in alike.
 
 The *lenient read* fills in: it takes a message such as `Fire(mode: #snap)`, whose labels must keep their declared

@@ -85,6 +85,21 @@ test("encoding writes the bytes C# writes for records, messages and message sets
     }
 });
 
+test("encoding fills left-out Text fields with their text defaults, as C# does", () => {
+    // schema :S as { name: :Text max 8 default "ab", info: :Text max 4 default "", marks: :List(:Text max 2) exactly 2 default "-" }
+    const texts = GesSchemaLayout.parse(
+        '{"layout":1,"roots":["S"],"parameters":[],"types":[{"name":"S","kind":"schema","hash":"fab1afc95636ea9e","bindingHash":"47a93f5847280bc2","bindingHashDepends":[],"maxByteCount":18,"maxByteCountDepends":[],"fields":[{"name":"name","path":"name","optional":false,"key":false,"unlabeled":false,"default":{"kind":"text","value":"ab"},"encoding":{"kind":"text","tagName":false,"maxCount":8,"width":4}},{"name":"info","path":"info","optional":false,"key":false,"unlabeled":false,"default":{"kind":"text","value":""},"encoding":{"kind":"text","tagName":false,"maxCount":4,"width":3}},{"name":"marks","path":"marks","optional":false,"key":false,"unlabeled":false,"default":{"kind":"text","value":"-"},"encoding":{"kind":"list","dice":false,"maxCount":2,"fixed":true,"width":0,"keyed":false,"positionWidth":0,"element":{"name":"[]","path":"marks[]","encoding":{"kind":"text","tagName":false,"maxCount":2,"width":2}}}}]}]}',
+    );
+    const schema = texts.schema("S");
+    assert.equal(hex(GesSchemaEncoder.encode(schema, GesValue.map([]))), "1226865a6a01");
+    const given = GesValue.map([["name", GesValue.text("ab")], ["info", GesValue.text("")], ["marks", GesValue.list([GesValue.text("-"), GesValue.text("-")])]]);
+    assert.equal(hex(GesSchemaEncoder.encode(schema, given)), "1226865a6a01");
+    // Decoding is strict and gives the Record the encoder was handed, defaults written out.
+    const decoded = GesSchemaValues.decode(schema, bytes("1226865a6a01"));
+    assert.equal(decoded.customTypeName, "S");
+    for (const name of ["name", "info", "marks"]) assert.ok(decoded.get(name).equals(given.get(name)), name);
+});
+
 test("encoding rejects values with the wire codes and paths of C#", () => {
     const cases: [string, GesValue, string, string][] = [
         ["Card", card(["accent", GesValue.float(2, GesQuantityUnits.parseTypeName("meter")!)]), GesWireError.typeMismatch, "accent"],

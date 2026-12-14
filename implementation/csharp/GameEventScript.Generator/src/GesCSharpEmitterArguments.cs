@@ -38,6 +38,7 @@ internal static partial class GesCSharpEmitter
     {
         (GesSchemaDefaultKind.Boolean, GesLayoutKind.Boolean) => fallback.Boolean ? "true" : "false",
         (GesSchemaDefaultKind.Tag, GesLayoutKind.Tag) => NestedName(value) + "." + GesSchemaPlanner.Pascal(fallback.Value),
+        (GesSchemaDefaultKind.Text, GesLayoutKind.Text) => GesSchemaPlanner.Literal(fallback.Value, false),
         (GesSchemaDefaultKind.Number, GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float) => ArgumentNumber(fallback.Value, value.Encoding.Kind == GesLayoutKind.Integer),
         _ => null
     };

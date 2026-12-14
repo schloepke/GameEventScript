@@ -594,13 +594,13 @@ internal sealed class GesResolvedDefault
 
     internal bool Boolean { get; init; }
 
-    // The tag without '#', or the sibling field.
+    // The tag without '#', the sibling field, or the text of a text literal.
     internal string Name { get; init; } = "";
 
     internal int Offset { get; init; }
 }
 
-// A field a record literal names, with its default-like value: a number, a Boolean, a tag, or again a record literal.
+// A field a record literal names, with its default-like value: a number, a Boolean, a tag, a text, or again a record literal.
 internal sealed class GesResolvedRecordEntry
 {
     internal GesResolvedField Field { get; init; } = null!;
@@ -1238,7 +1238,7 @@ internal sealed partial class GesFileScope
         return entries;
     }
 
-    // A default is a number, a Boolean or a tag of the field's single type, a record literal of a schema, `[:]` of a Map, `[]`
+    // A default is a number, a Boolean, a tag or a text of the field's single type, a record literal of a schema, `[:]` of a Map, `[]`
     // of a List, or a sibling field of the same type whose value it
     // takes; chains resolve in dependency order and must not form a cycle.
     private void ResolveDefaults(GesResolvedDeclaration declaration)
@@ -1298,6 +1298,11 @@ internal sealed partial class GesFileScope
                 if (type.Tags is { } tags && Array.IndexOf(tags, tag) < 0) throw Error(Code.InvalidDefault, written.Offset, $"'#{tag}' is no tag of the field.");
                 if (type.Max is { } max && System.Text.Encoding.UTF8.GetByteCount(tag) > max) throw Error(Code.InvalidDefault, written.Offset, $"'#{tag}' is longer than {max} bytes.");
                 return new GesResolvedDefault { Kind = GesSchemaDefaultKind.Tag, Name = tag, Offset = written.Offset };
+            // A text literal fits the field's maximum in UTF-8 bytes; a dependent Text takes none, since its anchor decides it.
+            case GesSchemaTypeKind.Text when written.Text is { } text && type.Anchor == GesSchemaAnchorKind.None:
+                if (type.Max is { } longest && System.Text.Encoding.UTF8.GetByteCount(text) > longest)
+                    throw Error(Code.InvalidDefault, written.Offset, $"The text default is longer than {longest} bytes.");
+                return new GesResolvedDefault { Kind = GesSchemaDefaultKind.Text, Name = text, Offset = written.Offset };
             case GesSchemaTypeKind.Number or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Quantity when written.Value is { } value:
                 var resolved = ResolveValue(value, type.Unit, type.Kind == GesSchemaTypeKind.Percentage, bound: false)!;
                 GesSchemaBinder.CheckDefault(this, type.Constraints, resolved.Value, written.Offset, null);
@@ -1345,12 +1350,13 @@ internal sealed partial class GesFileScope
             {
                 GesSchemaTypeKind.Boolean => value.Boolean is not null,
                 GesSchemaTypeKind.Tag => value.Tag is not null,
+                GesSchemaTypeKind.Text => value.Text is not null,
                 GesSchemaTypeKind.Number or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Quantity => value.Value is not null,
                 _ => false
             };
             if (!takes)
                 throw Error(Code.InvalidDefault, entry.Offset, $"'{entry.Name}' is a {type.Kind} field, which takes no such value in a record literal.");
-            resolved[index] = ResolveDefault(type, new GesSchemaDefaultSyntax { Value = value.Value, Boolean = value.Boolean, Tag = value.Tag, Offset = entry.Offset });
+            resolved[index] = ResolveDefault(type, new GesSchemaDefaultSyntax { Value = value.Value, Boolean = value.Boolean, Tag = value.Tag, Text = value.Text, Offset = entry.Offset });
         }
 
         var result = new List<GesResolvedRecordEntry>();
@@ -2110,6 +2116,7 @@ internal static class GesSchemaCanonical
                 GesSchemaDefaultKind.Number => fallback.Value.Canonical,
                 GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
                 GesSchemaDefaultKind.Tag => "#" + fallback.Name,
+                GesSchemaDefaultKind.Text => Quoted(fallback.Name),
                 GesSchemaDefaultKind.Record => RecordText(fallback),
                 GesSchemaDefaultKind.Empty => field.Alternatives[0].Kind == GesSchemaTypeKind.Map ? "[:]" : "[]",
                 _ => "field " + fallback.Name
@@ -2133,11 +2140,20 @@ internal static class GesSchemaCanonical
                 GesSchemaDefaultKind.Number => entry.Value.Value.Canonical,
                 GesSchemaDefaultKind.Boolean => entry.Value.Boolean ? "true" : "false",
                 GesSchemaDefaultKind.Tag => "#" + entry.Value.Name,
+                GesSchemaDefaultKind.Text => Quoted(entry.Value.Name),
                 _ => RecordText(entry.Value)
             });
         }
 
         return builder.Append(']').ToString();
+    }
+
+    // A text in double quotes with each `"` doubled, as a GES text literal.
+    private static string Quoted(string text)
+    {
+        var builder = new StringBuilder();
+        GesTextLiteralReader.AppendQuoted(builder, text);
+        return builder.ToString();
     }
 
     // The canonical type of a field that a sibling may default to, without delta ranges, which constrain no value, and with

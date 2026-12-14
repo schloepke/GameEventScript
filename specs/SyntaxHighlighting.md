@@ -145,6 +145,8 @@ one Number. A word of ASCII letters and digits is Keyword when it is one of `sch
 `by`, `when`, `otherwise`, `or`, `not`, `of`, `min`, `clamp`, `abs`, `has`, `handle`, `attached`, `keyed`, `versioned`, `owns`, `projection` and `sending`, or `state` directly after `sending`, `to` directly after `attached`, `id` or `part` directly after `with`, or `revision` or `hash` directly after `by`, `block` directly before `word`, `value` or `body`, and those three directly after `block`; otherwise a word that starts with an
 uppercase letter, joined like a Type, is Message, and any other word is Identifier. `@` before an uppercase letter
 starts a Type joined the same way, including a directly following `(:Name)` and `~`, as in `@Unit(:UnitDisplay)~`. *Since: Unreleased — handles, projections, `sending state`, `exactly`, handle clauses, `shared`, block markers.*
+A `"` or `'` starts a String that ends after the same quote, where a doubled quote stays inside, or else at the end of
+its line, as in `default "17:00"`. *Since: Unreleased — text defaults.*
 
 The diagnostics hold the first error of reading the source, with the code and position [Schemas](Schemas.md) defines.
 Its range covers the scalar at the position, both UTF-16 units of one outside the BMP, or has length zero at the end
@@ -166,7 +168,7 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | Tag | tags | segment names, units after `unit:` | tags | `#name` |
 | Constant | `$constant` references | — | — | `$name` |
 | Number | numeric literals with their whole unit spelling, such as `2m²`, `2m^2` and `4/s`, compact dice such as `2d6`, math constants | numbers, `#` immediates | numbers with units, `Infinity`, `NaN` | numbers with their unit spelling |
-| String | strings, including an unterminated string to the end of the document | dumper strings | quoted Text and keys, also unterminated | — |
+| String | strings, including an unterminated string to the end of the document | dumper strings | quoted Text and keys, also unterminated | text defaults, an unterminated one to the end of its line |
 | Comment | `//` comments | comments, `@` addresses, region lines | `//` comments | `//` comments |
 | Symbol | punctuation, `_` | punctuation | brackets, parentheses, commas, colons | — |
 | Function | function and predicate names where declared, called or tested | — | — | — |

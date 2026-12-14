@@ -35,7 +35,9 @@ public enum GesSchemaDefaultKind : byte
     /// default.</summary>
     Record,
     /// <summary>The empty value of a Map field, written <c>[:]</c>, or of a List field, written <c>[]</c>.</summary>
-    Empty
+    Empty,
+    /// <summary>A text literal of a Text field, such as <c>"17:00"</c> or <c>""</c>.</summary>
+    Text
 }
 
 /// <summary>The value a field takes when a value or document leaves it out, declared with <c>default</c>; the wire always
@@ -63,7 +65,8 @@ public sealed class GesSchemaDefaultInfo
     public bool Boolean { get; }
 
     /// <summary>Gets the tag without <c>#</c> of a <see cref="GesSchemaDefaultKind.Tag"/> default, the sibling field of a
-    /// <see cref="GesSchemaDefaultKind.Field"/> default, or an empty string.</summary>
+    /// <see cref="GesSchemaDefaultKind.Field"/> default, the text of a <see cref="GesSchemaDefaultKind.Text"/> default, or an
+    /// empty string.</summary>
     public string Name { get; }
 
     /// <summary>Gets the fields a <see cref="GesSchemaDefaultKind.Record"/> default names, in the field order of its schema;
@@ -84,7 +87,8 @@ public sealed class GesSchemaDefaultEntryInfo
     public string Name { get; }
 
     /// <summary>Gets the value: a <see cref="GesSchemaDefaultKind.Number"/>, <see cref="GesSchemaDefaultKind.Boolean"/>,
-    /// <see cref="GesSchemaDefaultKind.Tag"/> or nested <see cref="GesSchemaDefaultKind.Record"/> default.</summary>
+    /// <see cref="GesSchemaDefaultKind.Tag"/>, <see cref="GesSchemaDefaultKind.Text"/> or nested
+    /// <see cref="GesSchemaDefaultKind.Record"/> default.</summary>
     public GesSchemaDefaultInfo Value { get; }
 }
 

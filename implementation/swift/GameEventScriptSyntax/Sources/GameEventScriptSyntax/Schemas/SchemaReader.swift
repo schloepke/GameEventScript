@@ -829,7 +829,7 @@
         return result
     }
 
-    /// A tag, `true`, `false`, a record literal, or a value: a number, a constant, or the name of a let or a sibling field.
+    /// A tag, `true`, `false`, a text, a record literal, or a value: a number, a constant, or the name of a let or a sibling field.
     private mutating func defaultValue(_ offset: Int) throws -> GesSchemaDefaultSyntax {
         position < bytes.count && bytes[position] == 91 ? try recordDefault(offset, depth: 1) : try entryValue(offset)
     }
@@ -863,11 +863,32 @@
 
     private mutating func entryValue(_ offset: Int) throws -> GesSchemaDefaultSyntax {
         if consume(35) { return GesSchemaDefaultSyntax(tag: try name(GesNames.plain, "tag name"), offset: offset) }
+        if position < bytes.count && (bytes[position] == 34 || bytes[position] == 39) { return GesSchemaDefaultSyntax(text: try textLiteral(), offset: offset) }
         for written in ["true", "false"] where atWord(written) {
             _ = word()
             return GesSchemaDefaultSyntax(boolean: written == "true", offset: offset)
         }
         return GesSchemaDefaultSyntax(value: try value(), offset: offset)
+    }
+
+    /// A text literal as GES writes one: single or double quotes, the quote doubled inside, no other escape. The field stays
+    /// on one line, so the literal ends on the line where it starts.
+    private mutating func textLiteral() throws -> String {
+        let start = position
+        let quote = bytes[position]
+        position += 1
+        var output: [UInt8] = []
+        while position < bytes.count && bytes[position] != 10 && bytes[position] != 13 {
+            let byte = bytes[position]
+            position += 1
+            if byte != quote {
+                output.append(byte)
+                continue
+            }
+            if !consume(quote) { return String(decoding: output, as: UTF8.self) }
+            output.append(quote)
+        }
+        throw Failure(offset: start, message: "A text literal ends with its quote on the line where it starts.")
     }
 
     // Alternatives separated by `|`, which may end a line or start the next one; comments and blank lines may stand between.

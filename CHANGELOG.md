@@ -11,6 +11,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- A `:Text` field takes a text literal as its default, as in `dueTime: :Text max 5 default "17:00"` or `info: :Text
+  max 512 default ""`, also in a record literal (`[note: ""]`), as the fill element of a fixed List and as a message
+  argument's default. The literal follows the GES text rules (single or double quotes, the quote doubled inside) and ends
+  on its line; it has at most `max` UTF-8 bytes, and a longer one, a text default of another type or of a dependent Text
+  is `schema.invalidDefault`. The default enters the canonical form and the hash (`default "17:00"`, `"` doubled), both
+  layouts write it as `{"kind": "text", "value": "17:00"}`, and values, documents, stores, store exports and printing,
+  lenient message reads, generated C#, Swift and TypeScript models and message initializers and the TypeScript encoder
+  apply it like the other literal defaults. `GesSchemaDefaultKind` gains `Text` (Swift `.text`), whose text
+  `GesSchemaDefaultInfo.Name` holds. The schema highlighters and the TextMate grammars mark text literals as strings.
 - A handle's `id` or `part` written as a named type (`with id :WorkflowQuery`) keeps its name in both layouts, as a
   field's type does: `{"kind": "text", "named": "WorkflowQuery", "max": 32}`. The model layout (`ges schema layout
   --model`) also lists `namedTypes` after `handles`: every named type of one alternative that a field, element,

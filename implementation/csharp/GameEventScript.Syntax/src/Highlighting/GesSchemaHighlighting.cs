@@ -7,7 +7,7 @@ using Code = GameEventScript.Syntax.GesSchemaDiagnostic;
 
 namespace GameEventScript.Syntax;
 
-// Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers and
+// Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers, texts and
 // comments. The diagnostic is the reader's.
 internal static class GesSchemaHighlighting
 {
@@ -72,6 +72,12 @@ internal static class GesSchemaHighlighting
                 position++;
                 while (position < text.Length && !IsNumberEnd(text, position)) position++;
                 kind = GesSyntaxKind.Number;
+            }
+            else if (c is '"' or '\'')
+            {
+                // A text literal of a default ends at its closing quote, a doubled quote inside it, or else at the line's end.
+                position = TextEnd(text, position);
+                kind = GesSyntaxKind.String;
             }
             else if (c == '`' && QuotedEnd(text, position) is var quoted and > 0)
             {
@@ -142,6 +148,20 @@ internal static class GesSchemaHighlighting
         var end = position + 1;
         while (end < text.Length && GesText.IsAsciiLetter(text[end]) || end < text.Length && text[end] is >= '0' and <= '9') end++;
         return end > position + 1 && end < text.Length && text[end] == '`' ? end + 1 : 0;
+    }
+
+    // The end of a text literal: after its closing quote, where a doubled quote stays inside, or at the end of its line.
+    private static int TextEnd(string text, int position)
+    {
+        var quote = text[position++];
+        while (position < text.Length && text[position] is not ('\r' or '\n'))
+        {
+            if (text[position++] != quote) continue;
+            if (position < text.Length && text[position] == quote) position++;
+            else return position;
+        }
+
+        return position;
     }
 
     private static int WordEnd(string text, int position)

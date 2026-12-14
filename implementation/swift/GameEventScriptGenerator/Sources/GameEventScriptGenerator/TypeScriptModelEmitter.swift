@@ -275,7 +275,7 @@ final class GesTypeScriptModelEmitter {
         }
         switch fallback.kind {
         case .boolean: return fallback.boolean ? "true" : "false"
-        case .tag: return Self.quote(fallback.value)
+        case .tag, .text: return Self.quote(fallback.value)
         case .record: return recordNative(value, fallback)
         case .empty: return value.kind == .map ? "new GesValueMap([], [])" : "[]"
         default: return GesModelPlanner.number(value, fallback) + (big(value) ? "n" : "")

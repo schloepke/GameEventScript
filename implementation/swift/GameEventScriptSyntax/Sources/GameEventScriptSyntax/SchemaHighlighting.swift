@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers and
+// Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers, texts and
 // comments. The diagnostic is the reader's.
 enum GesSchemaHighlighting {
     private static let keywords: Set<String> = [
@@ -54,6 +54,10 @@ enum GesSchemaHighlighting {
                 position += 1
                 while position < bytes.count && !isNumberEnd(bytes, position) { position += 1 }
                 kind = .number
+            } else if byte == 34 || byte == 39 {
+                // A text literal of a default ends at its closing quote, a doubled quote inside it, or else at the line's end.
+                position = textEnd(bytes, position)
+                kind = .string
             } else if byte == 96, let quoted = quotedEnd(bytes, position) {
                 // A name in backticks is a name, also where its word is a keyword.
                 position = quoted
@@ -119,6 +123,22 @@ enum GesSchemaHighlighting {
     private static func quotedEnd(_ bytes: [UInt8], _ start: Int) -> Int? {
         let end = wordEnd(bytes, start + 1)
         return end > start + 1 && end < bytes.count && bytes[end] == 96 ? end + 1 : nil
+    }
+
+    /// The end of a text literal: after its closing quote, where a doubled quote stays inside, or at the end of its line.
+    private static func textEnd(_ bytes: [UInt8], _ start: Int) -> Int {
+        let quote = bytes[start]
+        var position = start + 1
+        while position < bytes.count && bytes[position] != 13 && bytes[position] != 10 {
+            position += 1
+            if bytes[position - 1] != quote { continue }
+            if position < bytes.count && bytes[position] == quote {
+                position += 1
+            } else {
+                return position
+            }
+        }
+        return position
     }
 
     private static func wordEnd(_ bytes: [UInt8], _ start: Int) -> Int {

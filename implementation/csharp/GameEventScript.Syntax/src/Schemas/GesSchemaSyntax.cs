@@ -369,7 +369,7 @@ internal sealed class GesSchemaExpressionSyntax
 }
 
 // The value a field takes when a value or document leaves it out: `default` with a number, a constant, a let or a sibling field
-// (both in Value), `true` or `false`, a tag, or a record literal such as `[:]` or `[efficiency: 90%]`.
+// (both in Value), `true` or `false`, a tag, a text literal, or a record literal such as `[:]` or `[efficiency: 90%]`.
 internal sealed class GesSchemaDefaultSyntax
 {
     internal GesSchemaValueSyntax? Value { get; init; }
@@ -377,6 +377,9 @@ internal sealed class GesSchemaDefaultSyntax
     internal bool? Boolean { get; init; }
 
     internal string? Tag { get; init; }
+
+    // The decoded text of a text literal, `"17:00"` or `'it''s'`.
+    internal string? Text { get; init; }
 
     // The named fields of a record literal in written order, empty for `[:]`; null for every other default.
     internal GesSchemaRecordEntrySyntax[]? Record { get; init; }
@@ -387,7 +390,8 @@ internal sealed class GesSchemaDefaultSyntax
     internal int Offset { get; init; }
 }
 
-// One `name: value` of a record literal; the value is again a number, a constant, `true`, `false`, a tag or a record literal.
+// One `name: value` of a record literal; the value is again a number, a constant, `true`, `false`, a tag, a text or a record
+// literal.
 internal sealed class GesSchemaRecordEntrySyntax
 {
     internal string Name { get; init; } = "";

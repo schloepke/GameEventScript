@@ -316,6 +316,7 @@ internal static class GesSchemaFormatter
         }
         else if (fallback.EmptyList) builder.Append("[]");
         else if (fallback.Tag is { } tag) builder.Append('#').Append(tag);
+        else if (fallback.Text is { } text) GesTextLiteralReader.AppendQuoted(builder, text);
         else if (fallback.Boolean is { } boolean) builder.Append(boolean ? "true" : "false");
         else builder.Append(Value(fallback.Value!));
     }

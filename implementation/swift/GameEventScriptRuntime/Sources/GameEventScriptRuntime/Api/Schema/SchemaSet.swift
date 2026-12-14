@@ -528,14 +528,14 @@ struct GesResolvedDefault: Sendable {
     var kind = GesSchemaDefaultKind.number
     var value = GesSchemaDecimal(0, 0)
     var boolean = false
-    /// The tag without `#`, or the sibling field.
+    /// The tag without `#`, the sibling field, or the text of a text literal.
     var name = ""
     /// The fields a record literal names, which every copy of the field taken with `with` shares.
     var record: GesResolvedRecord?
     var offset = 0
 }
 
-/// A field a record literal names, with its default-like value: a number, a Boolean, a tag, or again a record literal.
+/// A field a record literal names, with its default-like value: a number, a Boolean, a tag, a text, or again a record literal.
 struct GesResolvedRecordEntry {
     let field: GesResolvedField
     let value: GesResolvedDefault
@@ -1200,6 +1200,11 @@ final class GesFileScope {
             if let tags = type.tags, !tags.contains(tag) { throw error(Code.invalidDefault, written.offset, "'#\(tag)' is no tag of the field.") }
             if let max = type.max, tag.utf8.count > max { throw error(Code.invalidDefault, written.offset, "'#\(tag)' is longer than \(max) bytes.") }
             return GesResolvedDefault(kind: .tag, name: tag, offset: written.offset)
+        // A text literal fits the field's maximum in UTF-8 bytes; a dependent Text takes none, since its anchor decides it.
+        case .text where written.text != nil && type.anchor == .none:
+            let text = written.text!
+            if let longest = type.max, text.utf8.count > longest { throw error(Code.invalidDefault, written.offset, "The text default is longer than \(longest) bytes.") }
+            return GesResolvedDefault(kind: .text, name: text, offset: written.offset)
         case .number, .percentage, .quantity:
             guard let value = written.value else { break }
             let resolved = try resolveValue(value, type.unit, type.kind == .percentage, bound: false)!
@@ -1245,6 +1250,7 @@ final class GesFileScope {
             switch type.kind {
             case .boolean: takes = value.boolean != nil
             case .tag: takes = value.tag != nil
+            case .text: takes = value.text != nil
             case .number, .percentage, .quantity: takes = value.value != nil
             default: takes = false
             }
@@ -1971,6 +1977,7 @@ enum GesSchemaCanonical {
             case .number: output += fallback.value.canonical
             case .boolean: output += fallback.boolean ? "true" : "false"
             case .tag: output += "#" + fallback.name
+            case .text: output += GesText.quoted(fallback.name)
             case .field: output += "field " + fallback.name
             case .record: output += recordText(fallback)
             case .empty: output += field.alternatives[0].kind == .map ? "[:]" : "[]"
@@ -1991,6 +1998,7 @@ enum GesSchemaCanonical {
             case .number: output += entry.value.value.canonical
             case .boolean: output += entry.value.boolean ? "true" : "false"
             case .tag: output += "#" + entry.value.name
+            case .text: output += GesText.quoted(entry.value.name)
             default: output += recordText(entry.value)
             }
         }

@@ -420,8 +420,8 @@ public static class GesSchemaValues
         }
     }
 
-    // The value of a literal default that names no sibling: a Boolean, a tag, the Map of a record literal, the empty List,
-    // or a number of the field's kind and unit.
+    // The value of a literal default that names no sibling: a Boolean, a tag, a text, the Map of a record literal, the empty
+    // List, or a number of the field's kind and unit.
     internal static GesValue Literal(GesResolvedDefault fallback, bool integer, bool percentage, GesQuantityUnit unit)
     {
         switch (fallback.Kind)
@@ -430,6 +430,8 @@ public static class GesSchemaValues
                 return GesValue.GesBoolean(fallback.Boolean);
             case GesSchemaDefaultKind.Tag:
                 return GesValue.GesTag(fallback.Name);
+            case GesSchemaDefaultKind.Text:
+                return GesValue.GesText(fallback.Name);
             case GesSchemaDefaultKind.Record:
                 return fallback.Record!.Value;
             case GesSchemaDefaultKind.Empty:

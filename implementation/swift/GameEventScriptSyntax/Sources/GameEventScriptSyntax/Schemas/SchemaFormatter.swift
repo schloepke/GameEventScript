@@ -400,6 +400,8 @@
             output += "[]"
         } else if let tag = fallback.tag {
             output += "#" + tag
+        } else if let text = fallback.text {
+            output += GesText.quoted(text)
         } else if let boolean = fallback.boolean {
             output += boolean ? "true" : "false"
         } else {

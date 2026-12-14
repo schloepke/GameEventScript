@@ -244,7 +244,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         _ when GesModelPlanner.Fill(value, fallback)
             => $"Array.from({{ length: {N(value.Model.Max!.Value)} }}, (): {Type(value.Element!, owner)} => {Native(value.Element!, fallback, owner)})",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
-        GesSchemaDefaultKind.Tag => Quote(fallback.Value),
+        GesSchemaDefaultKind.Tag or GesSchemaDefaultKind.Text => Quote(fallback.Value),
         GesSchemaDefaultKind.Record => RecordNative(value, fallback),
         GesSchemaDefaultKind.Empty => value.Kind == GesModelKind.Map ? "new GesValueMap([], [])" : "[]",
         _ => GesModelPlanner.Number(value, fallback) + (Big(value) ? "n" : "")

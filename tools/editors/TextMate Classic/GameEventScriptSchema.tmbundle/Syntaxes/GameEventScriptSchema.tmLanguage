@@ -22,6 +22,10 @@
 		</dict>
 		<dict>
 			<key>include</key>
+			<string>#strings</string>
+		</dict>
+		<dict>
+			<key>include</key>
 			<string>#names</string>
 		</dict>
 		<dict>
@@ -64,6 +68,24 @@
 					<string>//.*$</string>
 					<key>name</key>
 					<string>comment.line.double-slash.gameeventscript.schema</string>
+				</dict>
+			</array>
+		</dict>
+		<key>strings</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>'(?:[^'\r\n]|'')*'?</string>
+					<key>name</key>
+					<string>string.quoted.single.gameeventscript.schema</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>"(?:[^"\r\n]|"")*"?</string>
+					<key>name</key>
+					<string>string.quoted.double.gameeventscript.schema</string>
 				</dict>
 			</array>
 		</dict>

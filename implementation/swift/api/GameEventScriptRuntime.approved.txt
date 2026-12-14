@@ -936,6 +936,7 @@ symbol {"access":"public","declaration":"case takeWeighted","kind":"swift.enum.c
 symbol {"access":"public","declaration":"case tan","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.tan"}
 symbol {"access":"public","declaration":"case term","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.term"}
 symbol {"access":"public","declaration":"case text","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.text"}
+symbol {"access":"public","declaration":"case text","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSchemaDefaultKind.text"}
 symbol {"access":"public","declaration":"case tooManyEntries","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.tooManyEntries"}
 symbol {"access":"public","declaration":"case tooManySections","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.tooManySections"}
 symbol {"access":"public","declaration":"case transactionArithmetic","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionArithmetic"}

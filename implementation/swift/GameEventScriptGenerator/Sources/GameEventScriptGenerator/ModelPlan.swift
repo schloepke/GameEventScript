@@ -415,6 +415,7 @@ enum GesModelPlanner {
         case .number: return decimal(fallback.value, value.type == "Percentage" ? 2 : 0)
         case .boolean: return fallback.boolean ? "true" : "false"
         case .tag: return "#" + fallback.value
+        case .text: return describeText(fallback.value)
         case .record:
             if fallback.entries.isEmpty { return "[:]" }
             let fields = layout.type(value.schema).fields
@@ -423,6 +424,24 @@ enum GesModelPlanner {
         case .field: return fallback.value
         case .empty: return value.kind == .map ? "[:]" : "[]"
         }
+    }
+
+    // A text default as GES writes it, in double quotes with `"` doubled; a control character or a line or paragraph separator,
+    // which would end a generated comment line, is written `\u{XXXX}` instead.
+    private static func describeText(_ text: String) -> String {
+        var output = "\""
+        for scalar in text.unicodeScalars {
+            let value = scalar.value
+            if value == 0x22 {
+                output += "\"\""
+            } else if value < 0x20 || (value >= 0x7F && value <= 0x9F) || value == 0x2028 || value == 0x2029 {
+                let hex = String(value, radix: 16, uppercase: true)
+                output += "\\u{" + String(repeating: "0", count: 4 - hex.count) + hex + "}"
+            } else {
+                output.unicodeScalars.append(scalar)
+            }
+        }
+        return output + "\""
     }
 
     // The fields of the record's schema that a record default names, with their values, in field order.

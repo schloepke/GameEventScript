@@ -10,6 +10,9 @@
       "include": "#comments"
     },
     {
+      "include": "#strings"
+    },
+    {
       "include": "#names"
     },
     {
@@ -40,6 +43,18 @@
         {
           "match": "//.*$",
           "name": "comment.line.double-slash.gameeventscript.schema"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "match": "'(?:[^'\\r\\n]|'')*'?",
+          "name": "string.quoted.single.gameeventscript.schema"
+        },
+        {
+          "match": "\"(?:[^\"\\r\\n]|\"\")*\"?",
+          "name": "string.quoted.double.gameeventscript.schema"
         }
       ]
     },

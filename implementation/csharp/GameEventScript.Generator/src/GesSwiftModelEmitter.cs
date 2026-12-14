@@ -554,7 +554,7 @@ internal static partial class GesSwiftModelEmitter
             => $"(0..<{value.Model.Max!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}).map {{ _ -> {Type(value.Element!)} in {Native(layout, value.Element!, fallback)} }}",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
         GesSchemaDefaultKind.Tag when value.ClosedTag => "." + Name(fallback.Value),
-        GesSchemaDefaultKind.Tag => GesSchemaPlanner.Literal(fallback.Value, true),
+        GesSchemaDefaultKind.Tag or GesSchemaDefaultKind.Text => GesSchemaPlanner.Literal(fallback.Value, true),
         GesSchemaDefaultKind.Record => $"{Plain(value)}({string.Join(", ", GesModelPlanner.Entries(layout, value, fallback).ConvertAll(entry => $"{Label(entry.Field.Base)}: {Native(layout, entry.Field.Value, entry.Value)}"))})",
         GesSchemaDefaultKind.Empty => value.Kind is GesModelKind.Map or GesModelKind.Values ? ".empty" : "[]",
         _ => GesModelPlanner.Number(value, fallback)

@@ -552,6 +552,7 @@ internal static partial class GesModelPlanner
             case GesSchemaDefaultKind.Number: return Decimal(fallback.Value, value.Type == "Percentage" ? 2 : 0);
             case GesSchemaDefaultKind.Boolean: return fallback.Boolean ? "true" : "false";
             case GesSchemaDefaultKind.Tag: return "#" + fallback.Value;
+            case GesSchemaDefaultKind.Text: return DescribeText(fallback.Value);
             case GesSchemaDefaultKind.Empty: return value.Kind == GesModelKind.Map ? "[:]" : "[]";
             case GesSchemaDefaultKind.Record:
                 if (fallback.Entries.Count == 0) return "[:]";
@@ -560,6 +561,21 @@ internal static partial class GesModelPlanner
                 return "[" + string.Join(", ", entries) + "]";
             default: return fallback.Value;
         }
+    }
+
+    // A text default as GES writes it, in double quotes with `"` doubled; a control character or a line or paragraph separator,
+    // which would end a generated comment line, is written `\u{XXXX}` instead.
+    private static string DescribeText(string text)
+    {
+        var builder = new StringBuilder("\"");
+        foreach (var c in text)
+        {
+            if (c == '"') builder.Append("\"\"");
+            else if (c < 0x20 || c is >= (char)0x7F and <= (char)0x9F or '\u2028' or '\u2029') builder.Append("\\u{").Append(((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture)).Append('}');
+            else builder.Append(c);
+        }
+
+        return builder.Append('"').ToString();
     }
 
     // The fields of the record's schema that a record default names, with their values, in field order.

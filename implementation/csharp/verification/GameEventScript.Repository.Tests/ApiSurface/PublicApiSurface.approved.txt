@@ -1488,6 +1488,7 @@ enum GameEventScript.Api.GesSchemaDefaultKind
   enum-field Field = 3
   enum-field Record = 4
   enum-field Empty = 5
+  enum-field Text = 6
 static class GameEventScript.Api.GesSchemaDelta
   method static GameEventScript.Api.GesSchemaDeltaDecoded Decode(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> delta, System.ReadOnlySpan<System.Byte> baseline, System.Span<System.Byte> buffer, System.Int64 byteLimit)
   method static System.Int32 Encode(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> record, System.ReadOnlySpan<System.Byte> baseline, System.Span<System.Byte> buffer)

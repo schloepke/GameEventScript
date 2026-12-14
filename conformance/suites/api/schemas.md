@@ -2686,6 +2686,291 @@ schema:
 
 ---
 
+## Test: text defaults in the canonical form
+
+A text literal is the default of a `:Text` field, in single or double quotes with the quote doubled inside, also in a
+record literal and as a message argument's default; the canonical form writes it in double quotes with each `"` doubled.
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-text-default
+schemaApi:
+  sources:
+    - "schema :Task as {\n  name: :Text max 32\n  dueTime: :Text max 5 default \"17:00\"\n  info: :Text max 512 default ''\n  quote: :Text max 16 default 'it''s \"x\"'\n}\nschema :Plan as { task: :Task default [name: 'Report', info: \"Call first.\"] }\n"
+  root: "Plan"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Plan\nfield task Task default [name: \"Report\", info: \"Call first.\"]\nschema Task\nfield name Text max 32\nfield dueTime Text max 5 default \"17:00\"\nfield info Text max 512 default \"\"\nfield quote Text max 16 default \"it's \"\"x\"\"\"\n"
+  hash: "4e72da219dd895d7"
+```
+
+---
+
+## Test: the description of a text default
+
+A text default keeps its kind and its decoded text. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-text-default
+schemaApi:
+  sources:
+    - "schema :Task as {\n  dueTime: :Text max 5 default \"17:00\"\n  info: :Text default ''\n}\n"
+  root: "Task"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  description:
+    name: "Task"
+    kind: "Schema"
+    fields:
+      - name: "dueTime"
+        alternatives:
+          - kind: "Text"
+            max: 5
+        default:
+          kind: "Text"
+          value: "17:00"
+      - name: "info"
+        alternatives:
+          - kind: "Text"
+        default:
+          kind: "Text"
+          value: ""
+```
+
+---
+
+## Test: a value takes the text defaults of the fields it leaves out
+
+A left-out Text field takes its text default, also as the element that fills a fixed List; the wire carries every field.
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-text-default
+schemaApi:
+  sources:
+    - "schema :S as {\n  name: :Text max 8 default \"ab\"\n  info: :Text max 4 default \"\"\n  marks: :List(:Text max 2) exactly 2 default \"-\"\n}\n"
+  root: "S"
+  encode:
+    type: ":S"
+    entries: []
+  decode: "1226865a6a01"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "1226865a6a01"
+  decoded:
+    value:
+      type: ":S"
+      entries:
+        - key: "info"
+          value:
+            type: ":Text"
+            value: ""
+        - key: "marks"
+          value:
+            type: ":List"
+            items:
+              - type: ":Text"
+                value: "-"
+              - type: ":Text"
+                value: "-"
+        - key: "name"
+          value:
+            type: ":Text"
+            value: "ab"
+    byteCount: 6
+```
+
+---
+
+## Test: a text default longer than its maximum
+
+A text default of a `:Text max n` has at most `n` UTF-8 bytes. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-max
+schemaApi:
+  sources:
+    - "schema :S as {\n  dueTime: :Text max 4 default \"17:00\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 24
+```
+
+---
+
+## Test: a text default counts UTF-8 bytes
+
+`max` counts the UTF-8 bytes of a text default, not its characters. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-max-bytes
+schemaApi:
+  sources:
+    - "schema :S as {\n  mark: :Text max 2 default \"ü!\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 21
+```
+
+---
+
+## Test: a text default of another kind
+
+A text literal is the default of a Text field only. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-kind
+schemaApi:
+  sources:
+    - "schema :S as {\n  count: :Number integer between 0 and 9 default \"1\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 42
+```
+
+---
+
+## Test: a text default of a dependent field
+
+A dependent Text takes no default, since its anchor decides its values. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-dependent
+schemaApi:
+  sources:
+    - "schema :S as {\n  type: :Type\n  path: :Text max 32 path in type default \"name\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 3
+    column: 35
+```
+
+---
+
+## Test: a text default that does not end on its line
+
+A field stays on one line, so its text literal closes there. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-line
+schemaApi:
+  sources:
+    - "schema :S as {\n  info: :Text default \"one\ntwo\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 2
+    column: 23
+```
+
+---
+
+## Test: a text default in a record literal of a field that is no Text
+
+A record literal gives a text only to a Text field. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-record-text-kind
+schemaApi:
+  sources:
+    - "schema :C as { on: :Boolean default true }\nschema :S as { c: :C default [on: \"true\"] }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 31
+```
+
+---
+
 ## Test: record defaults in the canonical form
 
 A record literal lists the fields it names in the field order of their schema, each value exact in base units, and `[:]` names none; a constant is replaced by its value.
@@ -30273,7 +30558,7 @@ schema: {"canonical": "gess1\nmessage Fire\nargument count Number integer betwee
 
 ## Test: an invalid argument default: text
 
-A Text argument has no literal default.
+A Text argument takes a text literal as its default, not a bare word.
 
 ### Case description
 
@@ -30281,6 +30566,49 @@ A Text argument has no literal default.
 gesBlock: case
 id: error-argument-default-text
 schemaApi: {"sources": ["message M(name: :Text max 4 default hello)\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 29}}
+```
+
+---
+
+## Test: a text argument default completes a message
+
+A Text argument takes a text literal as its default, checked against its `max`, and a lenient read fills a left-out
+argument with it. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: complete-text-argument-default
+schemaApi: {"sources": ["wire message Note(text: :Text max 8 default \"hi\", loud: :Boolean default false)\n"], "root": "Note", "complete": {"type": ":Message", "message": {"name": "Note", "args": []}}, "decode": "829606"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nmessage Note\nargument text Text max 8 default \"hi\"\nargument loud Boolean default false\n", "hash": "957e208953d1518d", "decoded": {"value": {"type": ":Message", "message": {"name": "Note", "tags": [], "args": [{"name": "text", "value": {"type": ":Text", "value": "hi"}}, {"name": "loud", "value": {"type": ":Boolean", "value": false}}]}}, "byteCount": 3}, "completed": {"value": {"type": ":Message", "message": {"name": "Note", "tags": [], "args": [{"name": "text", "value": {"type": ":Text", "value": "hi"}}, {"name": "loud", "value": {"type": ":Boolean", "value": false}}]}}, "bytes": "829606"}}
+```
+
+---
+
+## Test: an invalid argument default: text above its maximum
+
+A text default of an argument has at most `max` UTF-8 bytes. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-text-max
+schemaApi: {"sources": ["message M(name: :Text max 4 default 'hello')\n"]}
 ```
 
 ### Expectation

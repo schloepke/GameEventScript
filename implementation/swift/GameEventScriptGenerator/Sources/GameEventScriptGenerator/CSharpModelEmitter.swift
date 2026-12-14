@@ -742,7 +742,7 @@ enum GesCSharpModelEmitter {
         return switch fallback.kind {
         case .boolean: fallback.boolean ? "true" : "false"
         case .tag where value.closedTag: plain(value, qualifier, owner) + "." + GesSchemaPlanner.pascal(fallback.value)
-        case .tag: literal(fallback.value)
+        case .tag, .text: literal(fallback.value)
         case .record: recordNative(layout, value, fallback, qualifier)
         case .empty: isData(value) ? "default" : "new \(plain(value, qualifier, owner))()"
         default: GesModelPlanner.number(value, fallback)

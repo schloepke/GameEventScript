@@ -214,6 +214,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema text default","language":"gess","source":"schema :T as {\n  due: :Text max 5 default \"17:00\" // usual\n  note: :Text default 'it''s // no comment'\n  open: :Text default \"x\n}\n","expect":[{"text":"\"17:00\"","kind":"string"},{"text":"// usual","kind":"comment"},{"text":"'it''s // no comment'","kind":"string"},{"text":"\"x","kind":"string"}],"diagnostics":[{"code":"schema.syntax","text":"\"","occurrence":2}]}
+```
+
+```highlight
 {"name":"schema functions and names in backticks","language":"gess","source":"schema :S as {\n  length: :Number\n  half: :Number computed by sqrt `length` + round half up length2\n}\n","expect":[{"text":"sqrt","kind":"keyword"},{"text":"`length`","kind":"identifier"},{"text":"round","kind":"keyword"},{"text":"half","occurrence":1,"kind":"keyword"},{"text":"up","kind":"keyword"},{"text":"length2","kind":"identifier"}],"diagnostics":[]}
 ```
 

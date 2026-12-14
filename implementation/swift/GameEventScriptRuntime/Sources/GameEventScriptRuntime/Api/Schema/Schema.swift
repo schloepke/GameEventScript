@@ -290,6 +290,8 @@ public enum GesSchemaDefaultKind: Sendable {
     case record
     /// The empty value of a Map field, written `[:]`, or of a List field, written `[]`.
     case empty
+    /// A text literal of a Text field, such as `"17:00"` or `""`.
+    case text
 }
 
 /// The value a field takes when a value or document leaves it out, declared with `default`; the wire always carries the field.
@@ -301,7 +303,7 @@ public struct GesSchemaDefaultInfo: Sendable {
     /// The value of a ``GesSchemaDefaultKind/boolean`` default.
     public let boolean: Bool
     /// The tag without `#` of a ``GesSchemaDefaultKind/tag`` default, the sibling field of a ``GesSchemaDefaultKind/field``
-    /// default, or an empty string.
+    /// default, the text of a ``GesSchemaDefaultKind/text`` default, or an empty string.
     public let name: String
     /// The fields a ``GesSchemaDefaultKind/record`` default names, in the field order of its schema; empty for `[:]` and every
     /// other kind.
@@ -320,8 +322,8 @@ public struct GesSchemaDefaultInfo: Sendable {
 public struct GesSchemaDefaultEntryInfo: Sendable {
     /// The name of the field in the record's schema.
     public let name: String
-    /// The value: a ``GesSchemaDefaultKind/number``, ``GesSchemaDefaultKind/boolean``, ``GesSchemaDefaultKind/tag`` or nested
-    /// ``GesSchemaDefaultKind/record`` default.
+    /// The value: a ``GesSchemaDefaultKind/number``, ``GesSchemaDefaultKind/boolean``, ``GesSchemaDefaultKind/tag``,
+    /// ``GesSchemaDefaultKind/text`` or nested ``GesSchemaDefaultKind/record`` default.
     public let value: GesSchemaDefaultInfo
 
     init(_ entry: GesResolvedRecordEntry) {

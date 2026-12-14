@@ -740,7 +740,7 @@ internal static partial class GesCSharpModelEmitter
                 + $"_ => {Native(layout, value.Element!, fallback, qualifier, owner)}))",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
         GesSchemaDefaultKind.Tag when value.ClosedTag => Plain(value, qualifier, owner) + "." + GesSchemaPlanner.Pascal(fallback.Value),
-        GesSchemaDefaultKind.Tag => GesSchemaPlanner.Literal(fallback.Value, false),
+        GesSchemaDefaultKind.Tag or GesSchemaDefaultKind.Text => GesSchemaPlanner.Literal(fallback.Value, false),
         GesSchemaDefaultKind.Record => RecordNative(layout, value, fallback, qualifier),
         GesSchemaDefaultKind.Empty => IsData(value) ? "default" : $"new {Plain(value, qualifier, owner)}()",
         _ => GesModelPlanner.Number(value, fallback)

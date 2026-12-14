@@ -208,8 +208,9 @@ internal sealed class GesLayoutParameter(string name, string type, string unit, 
     internal string Literal { get; } = literal;
 }
 
-// The default of a field: its kind, `number`, `boolean`, `tag`, `field` or `record`, and its value, a canonical decimal in
-// base units, a Boolean, a tag without `#` or a sibling field's name; a record lists the fields it names with their defaults.
+// The default of a field: its kind, `number`, `boolean`, `tag`, `text`, `field`, `record` or `empty`, and its value, a canonical
+// decimal in base units, a Boolean, a tag without `#`, a text or a sibling field's name; a record lists the fields it names with
+// their defaults.
 internal sealed class GesLayoutDefault
 {
     internal GesSchemaDefaultKind Kind;
@@ -242,6 +243,7 @@ internal sealed class GesLayoutDefault
             GesSchemaDefaultKind.Number => "number",
             GesSchemaDefaultKind.Boolean => "boolean",
             GesSchemaDefaultKind.Tag => "tag",
+            GesSchemaDefaultKind.Text => "text",
             GesSchemaDefaultKind.Record => "record",
             GesSchemaDefaultKind.Empty => "empty",
             _ => "field"

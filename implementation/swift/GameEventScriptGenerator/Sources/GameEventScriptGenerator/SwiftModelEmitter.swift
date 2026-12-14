@@ -571,7 +571,7 @@ enum GesSwiftModelEmitter {
         return switch fallback.kind {
         case .boolean: fallback.boolean ? "true" : "false"
         case .tag where value.closedTag: "." + name(fallback.value)
-        case .tag: literal(fallback.value)
+        case .tag, .text: literal(fallback.value)
         case .record:
             "\(plain(value))(\(GesModelPlanner.entries(layout, value, fallback).map { "\(label($0.field.base)): \(native(layout, $0.field.value, $0.value))" }.joined(separator: ", ")))"
         case .empty: value.kind == .map || value.kind == .values ? ".empty" : "[]"

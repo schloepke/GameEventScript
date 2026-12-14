@@ -175,6 +175,7 @@ struct GesLayoutDefault {
             case .number: "number"
             case .boolean: "boolean"
             case .tag: "tag"
+            case .text: "text"
             case .field: "field"
             case .record: "record"
             case .empty: "empty"

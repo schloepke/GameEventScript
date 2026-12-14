@@ -13,6 +13,8 @@
     -
       "include": "comments"
     -
+      "include": "strings"
+    -
       "include": "names"
     -
       "include": "types"
@@ -32,6 +34,13 @@
     -
       "match": "//.*$"
       "scope": "comment.line.double-slash.gameeventscript.schema"
+  "strings":
+    -
+      "match": "'(?:[^'\\r\\n]|'')*'?"
+      "scope": "string.quoted.single.gameeventscript.schema"
+    -
+      "match": "\"(?:[^\"\\r\\n]|\"\")*\"?"
+      "scope": "string.quoted.double.gameeventscript.schema"
   "types":
     -
       "match": ":[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*"

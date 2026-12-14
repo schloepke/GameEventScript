@@ -122,9 +122,9 @@ constraints = [ "integer" ] [ range ] [ "step" value ] [ "delta" "within" value 
 range       = [ "wrapping" ] "between" value "and" value
 value       = literal | "$" ConstantName | LowerName
 maximum     = integer | LowerName
-fallback    = "true" | "false" | "#" TagName | value | record | "[" "]"
+fallback    = "true" | "false" | "#" TagName | text | value | record | "[" "]"
 record      = "[" ":" "]" | "[" entry { "," entry } "]"
-entry       = LowerName ":" ( literal | "$" ConstantName | "true" | "false" | "#" TagName | record )
+entry       = LowerName ":" ( literal | "$" ConstantName | "true" | "false" | "#" TagName | text | record )
 tagset      = "(" "#" TagName { "," "#" TagName } ")"
 network     = "network" ":" TypeName "as" "{" ( route | party ) { sep ( route | party ) } "}"
 route       = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
@@ -176,7 +176,10 @@ is such an integer from 1 to 999, and a [recursive List](#recursion) needs at le
 is read by the one number reader of GES; the canonical form, the hash and generated code write their values in decimal,
 so `0xffff` and `65535` give the same hash. *Since: Unreleased — hexadecimal literals, maximums and depths.* A
 `LowerName` in a `value` or `maximum` names a `let` of the schema or, only in a range, a parameter of the file; in a
-`fallback` it names a `let` or a sibling field. An [expression](#computed-fields) has its own names.
+`fallback` it names a `let` or a sibling field. An [expression](#computed-fields) has its own names. `text` is a GES
+[text literal](Language.md#lexical-rules) in single or double quotes, where only the doubled quote escapes the quote and
+a backslash is an ordinary character; since a field stays on one line, it ends on the line where it starts, and one that
+does not is `schema.syntax`. *Since: Unreleased — text defaults.*
 
 **Layout.** Spaces and tabs may separate any two tokens, and a line comment may end any
 line. A source may start with a BOM. Fields, lets, axes and routes are separated by commas or line breaks,
@@ -518,15 +521,18 @@ schema :DriveUnit as {
   maxWaypoints: :Number integer between 1 and 1024 default waypoints
   armed: :Boolean default true
   mount: :Tag(#front, #rear) default #front
+  dueTime: :Text max 5 default "17:00"
 }
 ```
 
 - **A literal default** is a number, a file constant or a let of the field's schema for a numeric field, `true` or
-  `false` for a `:Boolean`, or a tag for a `:Tag`. It has the field's unit, lies in its range (a wrapping range is
-  half-open), on its step, is whole within Int64 for an `integer` field and keeps its meaning in binary64 otherwise, and a
-  tag belongs to the set or fits `max`. A bound that a parameter decides checks it at binding. Other types, apart from a
-  schema with a record default, and unions take no literal default: their values have no literal in the schema language, and a literal that picks a union alternative by
-  its kind would add a rule for a rare case.
+  `false` for a `:Boolean`, a tag for a `:Tag`, or a [text literal](#grammar) for a `:Text`. It has the field's unit, lies
+  in its range (a wrapping range is half-open), on its step, is whole within Int64 for an `integer` field and keeps its
+  meaning in binary64 otherwise, a tag belongs to the set or fits `max`, and a text has at most `max` UTF-8 bytes, as a
+  value of the field does; `""` is a text default too. A [dependent](#dependent-fields) Text takes none. A bound that a
+  parameter decides checks it at binding. Other types, apart from a schema with a record default, and unions take no
+  literal default: their values have no literal in the schema language, and a literal that picks a union alternative by
+  its kind would add a rule for a rare case. *Since: Unreleased — text defaults.*
 - **A sibling default** names another field of the same schema, whose value the field takes, after that field's own
   default; chains resolve in dependency order and must not form a cycle. Both have the same type, constraints included,
   so every value of one is valid for the other without a check on read; only `delta within` may differ, since it constrains
@@ -539,8 +545,9 @@ schema :DriveUnit as {
   literal default of that field would be, also against a bound a parameter decides at binding; a field whose type is
   again a schema takes a nested record literal. A field it leaves out takes its own default, or is absent where it is
   optional or accepts `:Nothing`; a required field without a default that it leaves out makes it
-  `schema.invalidDefault`. It names no let, parameter or sibling, and no computed field, union, List, Text, Bytes,
-  Flags, spatial or other field without a literal: such a field keeps its own default or stays out. The literal applies
+  `schema.invalidDefault`. It names no let, parameter or sibling, and no computed field, union, List, Bytes,
+  Flags, spatial or other field without a literal: such a field keeps its own default or stays out. A Text field takes a
+  text literal, as in `[note: ""]`. *Since: Unreleased — text entries.* The literal applies
   only when the whole record is left out; a given record, even a partial one, takes the defaults of its own schema for
   what it leaves out.
 - **An empty default**, `[:]` for a `:Map` and `[]` for a `:List`, with or without an element type, gives the field an
@@ -584,10 +591,10 @@ message Fire(count: :Number integer between 1 and 1024 default 1, mode: :FireMod
 ```
 
 - It follows the rules of a [literal default](#defaults): a number or file constant of the argument's unit, in its range
-  and on its step, `true` or `false`, a tag of the set, or an [empty default](#defaults), `[]` for a List and `[:]` for a
-  Map. A sibling, a record literal, a union argument and an argument that is also `optional` take none and are
-  `schema.invalidDefault`; so is a Text, Bytes or other argument without a literal. *Since: Unreleased — empty argument
-  defaults.*
+  and on its step, `true` or `false`, a tag of the set, a text of at most `max` UTF-8 bytes, or an
+  [empty default](#defaults), `[]` for a List and `[:]` for a Map. A sibling, a record literal, a union argument and an
+  argument that is also `optional` take none and are `schema.invalidDefault`; so is a Bytes or other argument without a
+  literal. *Since: Unreleased — empty argument defaults, text defaults.*
 - A defaulted argument is required on the wire: it has no presence bit, an encoder writes the value the message holds,
   and strict decoding gives every argument as before. A default never fills an argument while encoding or decoding.
 - The default belongs to the [canonical form](#canonical-form) and the hash, so both sides fill a left-out argument
@@ -1513,7 +1520,7 @@ the other declaration.*
 | `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, or a second `owns` or `subscribes` names the same handle type |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
 | `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in another view ([Network](Network.md#declaration)) *Since: Unreleased.* |
-| `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set or longer than `max`, has another kind than its field, stands on a key, a union or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
+| `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set, is a tag or text longer than `max`, has another kind than its field, stands on a key, a union, a dependent field or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
 
 `schema.notEncodable`, `schema.invalidRange`, `schema.invalidStep`, `schema.invalidBound`,
 `schema.invalidConstraint`, `schema.tooWide` and `schema.tooLarge` can also arise at binding,
@@ -1699,8 +1706,8 @@ The variable of a projection is not written, so renaming it keeps the hash.
 
 A numeric type is followed by its constraints, and any field or argument then by its
 marker, in this order: `integer`, `between <a> <b>` or `wrapping between <a> <b>`,
-`step <s>`, `delta <d>`, then `optional` or `key`, then `default` and a number, `true`, `false`, `#<tag>`,
-`field <name>` for a sibling, `[]` for an empty List, or a record literal: `[:]`, which is also an empty Map, or `[<name>: <value>, ...]` with the named fields in the order of
+`step <s>`, `delta <d>`, then `optional` or `key`, then `default` and a number, `true`, `false`, `#<tag>`, a text in
+double quotes with each `"` doubled, as in `"say ""hi"""`, `field <name>` for a sibling, `[]` for an empty List, or a record literal: `[:]`, which is also an empty Map, or `[<name>: <value>, ...]` with the named fields in the order of
 their schema, each value written like a default and a nested record literal again in brackets. A union writes its alternatives in
 source order with ` | ` between them, also inside `List(...)`; the marker follows the last
 one. A [block marker](#block-forms) is not written, like a [role](#roles), so it changes no hash. Unit names are the
@@ -3809,8 +3816,8 @@ any, then `members` and `memberWidth`; a schema
   arithmetic operations `first`, `second` and `third`, the unit checks the virtual machine makes for them, and an operation
   `children`.
 - A field has `name`, `path`, `optional`, `key`, `unlabeled`, with a [default](#defaults) `default` with `kind`
-  (`number`, `boolean`, `tag`, `field`, `record` or `empty`) and `value` (an exact decimal in base units, a Boolean, a tag without
-  `#` or the sibling's name; none for `empty`), or for a record `entries`, each with `name` and its own `default`, and `encoding`. List elements,
+  (`number`, `boolean`, `tag`, `text`, `field`, `record` or `empty`) and `value` (an exact decimal in base units, a Boolean, a tag
+  without `#`, the text as a JSON string or the sibling's name; none for `empty`), or for a record `entries`, each with `name` and its own `default`, and `encoding`. List elements,
   axes and union alternatives are written with `name`, `path` and `encoding` only; an element is
   named `[]` and an alternative by its label, else for a Quantity beside another Quantity by its unit's portable name
   (`displayPoint`), else by its type, as in its path.

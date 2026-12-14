@@ -289,9 +289,15 @@ public sealed partial class GesNetworkConnection
     /// <summary>Gets the received bytes of incomplete messages and transfers and of undelivered events.</summary>
     public long PendingReceiveBytes => _pending + _pendingBulk;
 
+    // The reliable messages (store frames included) and the bulk transfers (cancelled ones included) completely
+    // received from the peer, in order: the next id of each is its count modulo 65536 (specs/Network.md#retention).
+    internal long ReceivedReliableCount { get; private set; }
+
+    internal long ReceivedTransferCount { get; private set; }
+
     /// <summary>
-    /// Gets the queued reliable and bulk bytes not yet completely sent, on a datagram transport not yet completely
-    /// acknowledged.
+    /// Gets the queued reliable and bulk bytes the peer has not yet completely acknowledged, on every transport: sent
+    /// messages and transfers stay queued until then.
     /// </summary>
     public long QueuedSendBytes => _sendReliable.Bytes + _sendBulk.Bytes;
 
@@ -627,7 +633,7 @@ public sealed partial class GesNetworkConnection
     private bool HasPendingFrames()
     {
         if (_datagram) return HasPendingDatagramFrames();
-        if (_sendReliable.Count > 0 || _sendBulk.Count > 0 || _cancelCount > 0 || _tickFrameDue) return true;
+        if (_sendReliable.HasUnwritten || _sendBulk.HasUnwritten || _cancelCount > 0 || _tickFrameDue) return true;
         foreach (var slot in _sendLatest)
         {
             if (slot is { HasCurrent: true } && !Barred(slot)) return true;

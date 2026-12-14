@@ -182,7 +182,7 @@ public sealed partial class GesNetworkConnection
     }
 
     // Whether a latest slot's message waits for store frames queued before it (specs/Network.md#store-frames).
-    private bool Barred(GesNetworkLatestSlot slot) => !slot.Started && slot.Barrier > _sendReliable.Serial(0);
+    private bool Barred(GesNetworkLatestSlot slot) => !slot.Started && slot.Barrier > _sendReliable.WrittenSerial;
 
     // Handles a complete store frame. False when it closed the connection.
     private bool ReceiveStoreFrame(int index, ReadOnlySpan<byte> message)

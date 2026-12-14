@@ -378,7 +378,9 @@ extension GesNetworkConnection {
         while let ready = ordered.ready {
             ordered.nextId &+= 1
             var delivered = true
-            if !ready.cancelled {
+            if ready.cancelled {
+                receivedTransferCount += 1
+            } else {
                 let route = Int(ready.channel) - 1
                 // The message's bytes are pending already; the event counts them again.
                 if classes[route] == .bulk {

@@ -182,27 +182,33 @@ public sealed partial class GesNetworkConnection
         return position;
     }
 
-    // Writes fragments of reliable or bulk messages until the packet is full or the queue is empty.
+    // Writes fragments of reliable or bulk messages until the packet is full or every message is written. A written
+    // message stays in the queue until the peer acknowledges this packet (specs/Network.md#retention).
     private int WriteQueue(GesNetworkSendQueue queue, ref ushort nextId, Span<byte> packet, int position, int limit)
     {
-        while (queue.Count > 0)
+        while (queue.HasUnwritten)
         {
-            if (queue.Preassigned && queue.Cancelled(0))
+            var index = queue.Written;
+            if (queue.Preassigned && queue.Cancelled(index))
             {
-                // A cancelled transfer tells the peer in queue order; one the peer refused needs no cancel.
-                var code = queue.Code(0);
-                if (code.Length > 0)
+                // A cancelled transfer tells the peer in queue order and waits for the acknowledgement; one the peer
+                // refused needs no cancel and leaves once the messages before it have left.
+                var code = queue.Code(index);
+                if (code.Length == 0)
                 {
-                    if (limit - position < CancelFrameSize(queue.CurrentRoute, code)) break;
-                    position = WriteCancelFrame(packet, position, queue.CurrentRoute, queue.EntryId(0), code);
+                    queue.MarkWritten(-1);
+                    queue.Release(_ackedIndex);
+                    continue;
                 }
 
-                queue.Pop();
+                if (limit - position < CancelFrameSize(queue.CurrentRoute, code)) break;
+                position = WriteCancelFrame(packet, position, queue.CurrentRoute, queue.EntryId(index), code);
+                queue.MarkWritten(_sentCount);
                 continue;
             }
 
             var message = queue.Current;
-            var id = queue.Preassigned ? queue.EntryId(0) : queue.Started ? queue.Id : nextId;
+            var id = queue.Preassigned ? queue.EntryId(index) : queue.Started ? queue.Id : nextId;
             var next = WriteFrame(packet, position, limit, (uint)queue.CurrentRoute + 1, id, queue.Offset, message, out var chunk);
             if (next < 0) break;
             position = next;
@@ -217,7 +223,7 @@ public sealed partial class GesNetworkConnection
             queue.Offset += chunk;
             if (queue.Offset < message.Length) break;
             _topics[queue.CurrentRoute]?.MarkSent(_sentCount);
-            queue.Pop();
+            queue.MarkWritten(_sentCount);
         }
 
         return position;

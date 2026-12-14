@@ -94,6 +94,13 @@ class Server {
         this.client.receive(Uint8Array.from(packet), this.client.now);
     }
 
+    // Acknowledges the client's packets up to the one with the sequence in a data packet without frames.
+    acknowledge(sequence: number): void {
+        const packet = [5, 1, this.sequence & 0xff, this.sequence >> 8, sequence & 0xff, sequence >> 8, 0, 0, 0, 0];
+        this.sequence++;
+        this.client.receive(Uint8Array.from(packet), this.client.now);
+    }
+
     // The store frames of the client's next packets: channel, then the frame (single-frame messages only).
     frames(): number[][] {
         const result: number[][] = [];
@@ -203,6 +210,24 @@ test("a fetch lists the index, requests the entries and fills the cache", () => 
     assert.equal(cache.module("b").length, 0);
     assert.deepEqual(cache.handles().map((handle) => handle.toString()), ["@Unit:a.b"]);
     assert.equal(cache.entry(GesHandle.create("Unit", GesValue.text("a.b"))), entry);
+});
+
+test("sent frames stay queued until acknowledged and received frames are counted", () => {
+    const server = connected();
+    const client = server.client as unknown as GesNetworkConnection & { receivedReliableCount: number };
+    const cache = client.store("Unit");
+    assert.equal(cache.fetch(""), "queued");
+    assert.equal(client.queuedSendBytes, 2);
+    // Written in the client's first data packet, the request stays queued until the server acknowledges that packet.
+    assert.deepEqual(server.frames(), [[0, 0]]);
+    assert.equal(client.queuedSendBytes, 2);
+    assert.equal(client.receivedReliableCount, 0);
+    server.store([1, 0, 1, 0]);
+    assert.equal(client.receivedReliableCount, 1);
+    assert.equal(client.queuedSendBytes, 2);
+    server.acknowledge(0);
+    assert.equal(client.state, "connected");
+    assert.equal(client.queuedSendBytes, 0);
 });
 
 test("cached entries hold the computed fields of their state, which the content hash leaves out", () => {

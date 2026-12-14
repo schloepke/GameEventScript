@@ -845,6 +845,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- Network: every transport now keeps a sent reliable message, store frames included, and a transfer in its send queue
+  until the peer acknowledges the packet that carried its last fragment (a cancelled transfer: its cancel frame), not
+  only datagram transports; stream and message transports previously dropped it once written. Retained bytes count
+  toward `MaxSendQueueBytes`, the 65536 reliable messages and the queued bulk bytes, so `QueuedSendBytes` (Swift
+  `queuedSendBytes`, TypeScript `queuedSendBytes`) now reports them until acknowledged and a send right after a large
+  one may report `queueFull` for about one round trip plus the acknowledgement delay; a written transfer can no longer
+  be cancelled. Packets and their order are unchanged. Each connection also counts the reliable messages and transfers it
+  has completely received per direction (64-bit) (specs/Network.md#retention).
 - A resolver's `SetState` or `SetDocument` (Swift `setState(_:version:)`, `setDocument(_:version:)`) with a version
   other than Nothing for a handle type without `versioned by` is rejected at the call as an invalid argument (C#
   `ArgumentException`, Swift `GesApiError.invalidArgument`) whose message names the type, such as `@Profile has no

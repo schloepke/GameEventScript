@@ -566,7 +566,7 @@ networkApi:
     - {"advance": 0}
     - {"send": {"side": "server", "route": 1, "payload": {"length": 5000, "seed": 1}}}
     - {"send": {"side": "server", "route": 1, "payload": "02"}}
-    - {"advance": 1000}
+    - {"advance": 20000}
 ```
 
 ### Expectation
@@ -583,6 +583,218 @@ network:
     - "client message 1 5000:0d278930cbd1af38"
     - "client message 1 02"
   client: {"pendingReceiveBytes": 0}
+  server: {"queuedSendBytes": 0}
+```
+
+---
+
+## Test: Written messages stay queued until acknowledged on a stream
+
+On a stream transport a reliable message and a transfer the client has received in full stay in the server's send queue until the client acknowledges the packets that carried them ([retention](../../../specs/Network.md#retention)).
+
+### Case description
+
+```yaml
+gesBlock: case
+id: retention-stream
+networkApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
+  network: "Game"
+  options: {"transport": "stream", "maxPacketBytes": 1200, "deflateTransfers": false}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"send": {"side": "server", "route": 1, "payload": {"length": 3000, "seed": 1}}}
+    - {"send": {"side": "server", "route": 3, "payload": {"length": 2000, "seed": 2}}}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "server send queued"
+    - "client message 1 3000:fa6971f4e34952e0"
+    - "client progress 3 0 2035/2035"
+    - "client message 3 2000:38799603b446eec5"
+  server: {"queuedSendBytes": 5035}
+```
+
+---
+
+## Test: The acknowledgement frees retained messages on a stream
+
+Once the client's acknowledgement arrives after its delay, the server's send queue is empty.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: retention-stream-acknowledged
+networkApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
+  network: "Game"
+  options: {"transport": "stream", "maxPacketBytes": 1200, "deflateTransfers": false}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"send": {"side": "server", "route": 1, "payload": {"length": 3000, "seed": 1}}}
+    - {"send": {"side": "server", "route": 3, "payload": {"length": 2000, "seed": 2}}}
+    - {"advance": 1000}
+    - {"advance": 20000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "server send queued"
+    - "client message 1 3000:fa6971f4e34952e0"
+    - "client progress 3 0 2035/2035"
+    - "client message 3 2000:38799603b446eec5"
+    - "server progress 3 0 2035/2035"
+  server: {"queuedSendBytes": 0}
+```
+
+---
+
+## Test: Written messages stay queued until acknowledged on a message transport
+
+A message transport keeps written messages until they are acknowledged as a stream does.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: retention-message
+networkApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
+  network: "Game"
+  options: {"transport": "message", "maxPacketBytes": 1200, "deflateTransfers": false}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"send": {"side": "server", "route": 1, "payload": {"length": 3000, "seed": 1}}}
+    - {"send": {"side": "server", "route": 3, "payload": {"length": 2000, "seed": 2}}}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "server send queued"
+    - "client message 1 3000:fa6971f4e34952e0"
+    - "client progress 3 0 2035/2035"
+    - "client message 3 2000:38799603b446eec5"
+  server: {"queuedSendBytes": 5035}
+```
+
+---
+
+## Test: The acknowledgement frees retained messages on a message transport
+
+The acknowledgement empties the send queue of a message transport.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: retention-message-acknowledged
+networkApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
+  network: "Game"
+  options: {"transport": "message", "maxPacketBytes": 1200, "deflateTransfers": false}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"send": {"side": "server", "route": 1, "payload": {"length": 3000, "seed": 1}}}
+    - {"send": {"side": "server", "route": 3, "payload": {"length": 2000, "seed": 2}}}
+    - {"advance": 1000}
+    - {"advance": 20000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "server send queued"
+    - "client message 1 3000:fa6971f4e34952e0"
+    - "client progress 3 0 2035/2035"
+    - "client message 3 2000:38799603b446eec5"
+    - "server progress 3 0 2035/2035"
+  server: {"queuedSendBytes": 0}
+```
+
+---
+
+## Test: Retained messages count toward the send queue limit
+
+A written message the client has not acknowledged yet still counts toward `maxSendQueueBytes`, so the next send fails with `queueFull` until the acknowledgement frees its bytes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: retention-queue-limit
+networkApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
+  network: "Game"
+  options: {"transport": "message", "maxPacketBytes": 1200, "deflateTransfers": false, "maxSendQueueBytes": 100}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"send": {"side": "server", "route": 1, "payload": {"length": 80, "seed": 1}}}
+    - {"advance": 1000}
+    - {"send": {"side": "server", "route": 1, "payload": {"length": 80, "seed": 2}}}
+    - {"advance": 20000}
+    - {"send": {"side": "server", "route": 1, "payload": {"length": 80, "seed": 3}}}
+    - {"advance": 40000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "client message 1 80:efeda9554b943cd5"
+    - "server send queueFull"
+    - "server send queued"
+    - "client message 1 80:4bb8b6c486438b35"
   server: {"queuedSendBytes": 0}
 ```
 

@@ -395,6 +395,8 @@ public sealed partial class GesNetworkConnection
 
         _ackedIndex = index;
         ConfirmWritten(index);
+        _sendReliable.Release(index);
+        _sendBulk.Release(index);
         return true;
     }
 
@@ -478,8 +480,14 @@ public sealed partial class GesNetworkConnection
     // latest message or the topic's count of reliable states. False when it closed the connection.
     private bool Deliver(int route, ushort id, ReadOnlySpan<byte> message)
     {
+        if (_classes[route] == GesNetworkClass.Reliable) ReceivedReliableCount++;
         if (route >= _routeCount) return ReceiveStoreFrame(route - _routeCount, message);
-        if (_classes[route] == GesNetworkClass.Bulk) return DeliverTransfer(route, id, message);
+        if (_classes[route] == GesNetworkClass.Bulk)
+        {
+            ReceivedTransferCount++;
+            return DeliverTransfer(route, id, message);
+        }
+
         if (_topics[route] is { } topic)
         {
             if (message.IsEmpty) return Fail(GesNetworkCodes.Malformed);

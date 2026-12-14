@@ -167,22 +167,28 @@ extension GesNetworkConnection {
         return position
     }
 
-    // Writes fragments of reliable or bulk messages until the packet is full or the queue is empty.
+    // Writes fragments of reliable or bulk messages until the packet is full or every message is written. A written
+    // message stays in the queue until the peer acknowledges this packet (specs/Network.md#retention).
     private func writeQueue(_ queue: GesNetworkSendQueue, _ nextId: inout UInt16, _ packet: UnsafeMutableRawBufferPointer, _ position: Int, _ limit: Int) -> Int {
         var position = position
-        while queue.count > 0 {
-            if queue.preassigned && queue.isCancelled(0) {
-                // A cancelled transfer tells the peer in queue order; one the peer refused needs no cancel.
-                let code = queue.code(0)
-                if !code.isEmpty {
-                    if limit - position < Self.cancelFrameSize(queue.currentRoute, code) { break }
-                    position = Self.writeCancelFrame(packet, position, queue.currentRoute, queue.entryId(0), code)
+        while queue.hasUnwritten {
+            let index = queue.written
+            if queue.preassigned && queue.isCancelled(index) {
+                // A cancelled transfer tells the peer in queue order and waits for the acknowledgement; one the peer
+                // refused needs no cancel and leaves once the messages before it have left.
+                let code = queue.code(index)
+                if code.isEmpty {
+                    queue.markWritten(-1)
+                    queue.release(ackedIndex)
+                    continue
                 }
-                queue.pop()
+                if limit - position < Self.cancelFrameSize(queue.currentRoute, code) { break }
+                position = Self.writeCancelFrame(packet, position, queue.currentRoute, queue.entryId(index), code)
+                queue.markWritten(sentCount)
                 continue
             }
 
-            let id = queue.preassigned ? queue.entryId(0) : queue.started ? queue.id : nextId
+            let id = queue.preassigned ? queue.entryId(index) : queue.started ? queue.id : nextId
             let offset = queue.offset
             let route = queue.currentRoute
             var chunk = 0
@@ -203,7 +209,7 @@ extension GesNetworkConnection {
             queue.offset += chunk
             if queue.offset < queue.currentLength { break }
             topics[route]?.markSent(sentCount)
-            queue.pop()
+            queue.markWritten(sentCount)
         }
         return position
     }

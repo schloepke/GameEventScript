@@ -470,7 +470,11 @@ public sealed partial class GesNetworkConnection
         {
             ordered.NextId++;
             var delivered = true;
-            if (!ready.Cancelled)
+            if (ready.Cancelled)
+            {
+                ReceivedTransferCount++;
+            }
+            else
             {
                 var route = (int)ready.Channel - 1;
                 // The message's bytes are pending already; the event counts them again.

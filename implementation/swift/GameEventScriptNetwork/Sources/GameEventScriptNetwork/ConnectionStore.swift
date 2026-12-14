@@ -110,7 +110,7 @@ extension GesNetworkConnection {
     }
 
     // Whether a latest slot's message waits for store frames queued before it (specs/Network.md#store-frames).
-    func barred(_ slot: GesNetworkLatestSlot) -> Bool { !slot.started && slot.barrier > sendReliable.serial(0) }
+    func barred(_ slot: GesNetworkLatestSlot) -> Bool { !slot.started && slot.barrier > sendReliable.writtenSerial }
 
     // The text of a wire error as the close detail of a malformed frame.
     private static func wireMessage(_ error: GesWireError) -> String {

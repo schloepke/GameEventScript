@@ -483,8 +483,14 @@ public final class GesNetworkConnection {
     /// The received bytes of incomplete messages and transfers and of events not yet taken.
     public var pendingReceiveBytes: Int64 { pending + pendingBulk }
 
-    /// The reliable and bulk bytes not yet completely sent, on a datagram transport not yet completely acknowledged.
+    /// The queued reliable and bulk bytes the peer has not yet completely acknowledged, on every transport: sent messages
+    /// and transfers stay queued until then.
     public var queuedSendBytes: Int64 { sendReliable.byteCount + sendBulk.byteCount }
+
+    // The reliable messages (store frames included) and the bulk transfers (cancelled ones included) completely
+    // received from the peer, in order: the next id of each is its count modulo 65536 (specs/Network.md#retention).
+    var receivedReliableCount: Int64 = 0
+    var receivedTransferCount: Int64 = 0
 
     /// Whether `receive(_:now:)` takes further bytes. On a stream or message transport it is false while the frame
     /// bucket holds less than one frame, after the frames received drew it down; leave the bytes unread until
@@ -844,7 +850,7 @@ public final class GesNetworkConnection {
 
     func hasPendingFrames() -> Bool {
         if datagram { return hasPendingDatagramFrames() }
-        if sendReliable.count > 0 || sendBulk.count > 0 || cancels.pendingCount > 0 || tickFrameDue { return true }
+        if sendReliable.hasUnwritten || sendBulk.hasUnwritten || cancels.pendingCount > 0 || tickFrameDue { return true }
         for case let slot? in sendLatest where slot.hasCurrent && !barred(slot) { return true }
         return false
     }

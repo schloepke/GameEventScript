@@ -6,9 +6,11 @@ using System.Collections.Generic;
 
 namespace GameEventScript.Network;
 
-// A FIFO of reliable or bulk messages to send. The bytes and entries are reused. A stream or message transport sends
-// the head in fragments and removes it when sent; a datagram transport keeps each message until all its bytes are
-// acknowledged, sends new fragments at a cursor and resends lost ranges first. A bulk queue numbers its transfers when
+// A FIFO of reliable or bulk messages to send. The bytes and entries are reused. Every transport keeps a message until
+// the peer acknowledged it (specs/Network.md#retention). A stream or message transport sends the first message not yet
+// written in fragments, then keeps it with the packet that carried its last fragment until the peer acknowledges that
+// packet; a datagram transport keeps each message until all its bytes are acknowledged, sends new fragments at a cursor
+// and resends lost ranges first. A bulk queue numbers its transfers when
 // they are queued and keeps a cancelled transfer as a placeholder until its cancel is sent in queue order.
 internal sealed class GesNetworkSendQueue(bool preassigned = false)
 {
@@ -30,6 +32,7 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
     private bool[] _done = new bool[8];
     private bool[] _cancelled = new bool[8];
     private string[] _codes = new string[8];
+    private long[] _packets = new long[8];
     private int _first;
     private int _count;
     private long _firstSerial;
@@ -39,17 +42,26 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
     // Whether the ids were assigned when the messages were queued.
     internal bool Preassigned => preassigned;
 
-    // Bytes of messages not yet completely sent, or on a datagram transport not yet acknowledged.
+    // Bytes of the messages the queue holds: not yet completely sent, or not yet acknowledged.
     internal long Bytes => _tail - _head;
 
-    // The send state of the head on a stream or message transport.
+    // On a stream or message transport: the messages, counted from the head, that are completely written and wait for
+    // the acknowledgement of their last packet, and the send state of the message after them.
+    internal int Written;
     internal bool Started;
     internal int Offset;
     internal ushort Id;
 
-    internal int CurrentRoute => _routes[_first];
+    // Whether a stream or message transport has a message not yet completely written.
+    internal bool HasUnwritten => _count > Written;
 
-    internal ReadOnlySpan<byte> Current => Entry(0);
+    // The serial of the first message not yet written on a stream or message transport; on a datagram transport, which
+    // writes none, of the first one not yet acknowledged.
+    internal long WrittenSerial => _firstSerial + Written;
+
+    internal int CurrentRoute => Route(Written);
+
+    internal ReadOnlySpan<byte> Current => Entry(Written);
 
     // On a datagram transport: the message, counted from the head, whose new fragments are sent next, whether it is
     // started, its offset, and the ranges of lost fragments to resend first.
@@ -174,6 +186,7 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         var done = new bool[size];
         var cancelled = new bool[size];
         var codes = new string[size];
+        var packets = new long[size];
         for (var index = 0; index < _count; index++)
         {
             var slot = Slot(index);
@@ -186,6 +199,7 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
             done[index] = _done[slot];
             cancelled[index] = _cancelled[slot];
             codes[index] = _codes[slot];
+            packets[index] = _packets[slot];
         }
 
         _routes = routes;
@@ -197,20 +211,44 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         _done = done;
         _cancelled = cancelled;
         _codes = codes;
+        _packets = packets;
         _first = 0;
     }
 
-    // Removes the head message.
+    // Removes the head message of a datagram transport.
     internal void Pop()
+    {
+        RemoveHead();
+        if (Cursor > 0) Cursor--;
+    }
+
+    private void RemoveHead()
     {
         _head += _lengths[_first];
         _first = Slot(1);
         _count--;
         _firstSerial++;
+        if (_count == 0) _head = _tail = 0;
+    }
+
+    // Keeps the message being written on a stream or message transport, completely written in the packet, until the
+    // peer acknowledges that packet.
+    internal void MarkWritten(long packet)
+    {
+        _packets[Slot(Written)] = packet;
+        Written++;
         Started = false;
         Offset = 0;
-        if (Cursor > 0) Cursor--;
-        if (_count == 0) _head = _tail = 0;
+    }
+
+    // Removes the written messages whose last packet the peer acknowledged with the packet at the index.
+    internal void Release(long acknowledged)
+    {
+        while (Written > 0 && _packets[_first] <= acknowledged)
+        {
+            RemoveHead();
+            Written--;
+        }
     }
 
     // Moves the datagram cursor past a message whose last new fragment is sent.
@@ -262,6 +300,7 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
     internal void Clear()
     {
         _head = _tail = _first = _count = 0;
+        Written = 0;
         Started = false;
         Offset = 0;
         Cursor = 0;

@@ -59,7 +59,7 @@ public sealed partial class GesNetworkConnection
         code ??= GesNetworkCodes.TransferCancelled;
         if (!IsValidCode(code)) throw new ArgumentException("A code holds 1 to 64 characters from '!' to '~'.", nameof(code));
         if (State != GesNetworkState.Connected || (uint)transferId > ushort.MaxValue) return false;
-        if (!_sendBulk.FindTransfer(route, (ushort)transferId, out var index) || (_datagram && index < _sendBulk.Cursor)) return false;
+        if (!_sendBulk.FindTransfer(route, (ushort)transferId, out var index) || index < (_datagram ? _sendBulk.Cursor : _sendBulk.Written)) return false;
         CancelAt(route, (ushort)transferId, index, code);
         return true;
     }
@@ -67,9 +67,10 @@ public sealed partial class GesNetworkConnection
     // Cancels the queued transfer at the index of the send queue: the caller checked the connection, the id and the code.
     private void CancelAt(int route, ushort transferId, int index, string code)
     {
-        // On a stream the started transfer is the head; its written bytes are no longer reported. The stream writes the
-        // cancel frame when the placeholder reaches the head; a datagram transport sends it at once.
-        if (!_datagram && index == 0 && _sendBulk.Started) _written.CancelNewest();
+        // On a stream the started transfer is the first one not yet written; its written bytes are no longer reported.
+        // The stream writes the cancel frame when the placeholder is next to be written; a datagram transport sends it
+        // at once.
+        if (!_datagram && index == _sendBulk.Written && _sendBulk.Started) _written.CancelNewest();
         CancelQueued(index, code);
         if (_datagram && !QueueCancel(route, transferId, code)) return;
         if (!AddEvent(GesNetworkEventKind.TransferCancelled, route, default, Counter.None, code, string.Empty, false, transferId)) Fail(GesNetworkCodes.QueueFull);
@@ -292,6 +293,7 @@ public sealed partial class GesNetworkConnection
             return Fail(GesNetworkCodes.Malformed);
         }
 
+        ReceivedTransferCount++;
         return AddCancelled(route, id, characters);
     }
 

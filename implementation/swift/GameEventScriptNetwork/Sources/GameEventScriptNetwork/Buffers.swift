@@ -1,9 +1,11 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// A FIFO of reliable or bulk messages to send. The bytes and entries are reused. A stream or message transport sends
-// the head in fragments and removes it when sent; a datagram transport keeps each message until all its bytes are
-// acknowledged, sends new fragments at a cursor and resends lost ranges first. A bulk queue numbers its transfers when
+// A FIFO of reliable or bulk messages to send. The bytes and entries are reused. Every transport keeps a message until
+// the peer acknowledged it (specs/Network.md#retention). A stream or message transport sends the first message not yet
+// written in fragments, then keeps it with the packet that carried its last fragment until the peer acknowledges that
+// packet; a datagram transport keeps each message until all its bytes are acknowledged, sends new fragments at a cursor
+// and resends lost ranges first. A bulk queue numbers its transfers when
 // they are queued and keeps a cancelled transfer as a placeholder until its cancel is sent in queue order.
 final class GesNetworkSendQueue {
     // The most messages a datagram transport has started and still holds.
@@ -24,11 +26,14 @@ final class GesNetworkSendQueue {
     private var done = [Bool](repeating: false, count: 8)
     private var cancelled = [Bool](repeating: false, count: 8)
     private var codes = [String](repeating: "", count: 8)
+    private var packets = [Int64](repeating: 0, count: 8)
     private var first = 0
     private(set) var count = 0
     private var firstSerial: Int64 = 0
 
-    // The send state of the head on a stream or message transport.
+    // On a stream or message transport: the messages, counted from the head, that are completely written and wait for
+    // the acknowledgement of their last packet, and the send state of the message after them.
+    var written = 0
     var started = false
     var offset = 0
     var id: UInt16 = 0
@@ -47,21 +52,28 @@ final class GesNetworkSendQueue {
         self.preassigned = preassigned
     }
 
-    // Bytes of messages not yet completely sent, or on a datagram transport not yet acknowledged.
+    // Bytes of the messages the queue holds: not yet completely sent, or not yet acknowledged.
     var byteCount: Int64 { Int64(tail - head) }
 
-    var currentRoute: Int { routes[first] }
+    // Whether a stream or message transport has a message not yet completely written.
+    var hasUnwritten: Bool { count > written }
 
-    var currentLength: Int { lengths[first] }
+    // The serial of the first message not yet written on a stream or message transport; on a datagram transport, which
+    // writes none, of the first one not yet acknowledged.
+    var writtenSerial: Int64 { firstSerial + Int64(written) }
+
+    var currentRoute: Int { routes[slot(written)] }
+
+    var currentLength: Int { lengths[slot(written)] }
 
     // Whether a datagram transport has new fragments to send.
     var hasNew: Bool { cursor < count && (cursorStarted || cursor < Self.maximumStarted) }
 
     private func slot(_ index: Int) -> Int { (first + index) & (routes.count - 1) }
 
-    // Calls the body with the current message's bytes.
+    // Calls the body with the bytes of the message being written on a stream or message transport.
     func withCurrent<Result>(_ body: (UnsafeRawBufferPointer) -> Result) -> Result {
-        withEntry(0, body)
+        withEntry(written, body)
     }
 
     // Calls the body with the bytes of the message the index counts from the head.
@@ -191,6 +203,7 @@ final class GesNetworkSendQueue {
         var grownDone = [Bool](repeating: false, count: size)
         var grownCancelled = [Bool](repeating: false, count: size)
         var grownCodes = [String](repeating: "", count: size)
+        var grownPackets = [Int64](repeating: 0, count: size)
         for index in 0..<count {
             let slot = slot(index)
             grownRoutes[index] = routes[slot]
@@ -202,6 +215,7 @@ final class GesNetworkSendQueue {
             grownDone[index] = done[slot]
             grownCancelled[index] = cancelled[slot]
             grownCodes[index] = codes[slot]
+            grownPackets[index] = packets[slot]
         }
         routes = grownRoutes
         starts = grownStarts
@@ -212,21 +226,41 @@ final class GesNetworkSendQueue {
         done = grownDone
         cancelled = grownCancelled
         codes = grownCodes
+        packets = grownPackets
         first = 0
     }
 
-    // Removes the head message.
+    // Removes the head message of a datagram transport.
     func pop() {
+        removeHead()
+        if cursor > 0 { cursor -= 1 }
+    }
+
+    private func removeHead() {
         head += lengths[first]
         first = slot(1)
         count -= 1
         firstSerial += 1
-        started = false
-        offset = 0
-        if cursor > 0 { cursor -= 1 }
         if count == 0 {
             head = 0
             tail = 0
+        }
+    }
+
+    // Keeps the message being written on a stream or message transport, completely written in the packet, until the
+    // peer acknowledges that packet.
+    func markWritten(_ packet: Int64) {
+        packets[slot(written)] = packet
+        written += 1
+        started = false
+        offset = 0
+    }
+
+    // Removes the written messages whose last packet the peer acknowledged with the packet at the index.
+    func release(_ acknowledged: Int64) {
+        while written > 0 && packets[first] <= acknowledged {
+            removeHead()
+            written -= 1
         }
     }
 
@@ -278,6 +312,7 @@ final class GesNetworkSendQueue {
         tail = 0
         first = 0
         count = 0
+        written = 0
         started = false
         offset = 0
         cursor = 0

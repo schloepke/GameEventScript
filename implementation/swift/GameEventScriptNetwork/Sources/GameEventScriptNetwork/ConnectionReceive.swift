@@ -361,6 +361,8 @@ extension GesNetworkConnection {
         }
         ackedIndex = index
         confirmWritten(index)
+        sendReliable.release(index)
+        sendBulk.release(index)
         return true
     }
 
@@ -440,8 +442,12 @@ extension GesNetworkConnection {
     // Reports a complete message with its id; a topic message becomes its state's full record, numbered by the id of a
     // latest message or the topic's count of reliable states. False when it closed the connection.
     func deliver(_ route: Int, _ id: UInt16, _ message: UnsafeRawBufferPointer) -> Bool {
+        if classes[route] == .reliable { receivedReliableCount += 1 }
         if route >= routeCount { return receiveStoreFrame(route - routeCount, message) }
-        if classes[route] == .bulk { return deliverTransfer(route, id, message) }
+        if classes[route] == .bulk {
+            receivedTransferCount += 1
+            return deliverTransfer(route, id, message)
+        }
         var message = message
         if let topic = topics[route] {
             if message.isEmpty { return fail(GesNetworkCodes.malformed) }

@@ -158,6 +158,13 @@ export class GesNetworkConnection {
     private readonly sendAsks = new Array<boolean>(sendTimeWindow).fill(false);
     private ackedIndex = -1;
     private receivedCount = 0;
+    /**
+     * @internal The reliable messages (store frames included) and the bulk transfers (cancelled ones included) completely
+     * received from the peer, in order: the next id of each is its count modulo 65536 (specs/Network.md#retention).
+     */
+    receivedReliableCount = 0;
+    /** @internal */
+    receivedTransferCount = 0;
     private ackDue = false;
     private ackDeadline = 0;
     private frameUnits: number;
@@ -354,7 +361,7 @@ export class GesNetworkConnection {
         return this.pending + this.pendingBulk;
     }
 
-    /** The bytes of reliable messages and transfers not yet completely sent. */
+    /** The bytes of reliable messages and transfers the peer has not yet completely acknowledged. */
     get queuedSendBytes(): number {
         return this.sendReliable.bytes + this.sendBulk.bytes;
     }
@@ -578,14 +585,14 @@ export class GesNetworkConnection {
     }
 
     private hasPendingFrames(): boolean {
-        if (this.sendReliable.count > 0 || this.sendBulk.count > 0 || this.cancels.length > 0 || this.tickFrameDue) return true;
+        if (this.sendReliable.hasUnwritten || this.sendBulk.hasUnwritten || this.cancels.length > 0 || this.tickFrameDue) return true;
         for (const slot of this.sendLatest) if (slot?.hasCurrent && !this.barred(slot)) return true;
         return false;
     }
 
     // Whether a latest slot's message waits for store frames queued before it (specs/Network.md#store-frames).
     private barred(slot: LatestSlot): boolean {
-        return !slot.started && slot.barrier > this.sendReliable.firstSerial;
+        return !slot.started && slot.barrier > this.sendReliable.writtenSerial;
     }
 
     // Adds an event; a counted payload adds to its pending received bytes. Returns false when they exceed their limit or
@@ -883,6 +890,8 @@ export class GesNetworkConnection {
         }
         this.ackedIndex = index;
         this.confirmWritten(index);
+        this.sendReliable.release(index);
+        this.sendBulk.release(index);
         return true;
     }
 
@@ -948,8 +957,12 @@ export class GesNetworkConnection {
 
     // Reports a complete message; a topic message becomes its state's full record. False when it closed the connection.
     private deliver(route: number, id: number, message: Uint8Array): boolean {
+        if (this.classes[route] === "reliable") this.receivedReliableCount++;
         if (route >= this.routeCount) return this.stores.receive(route - this.routeCount, message);
-        if (this.classes[route] === "bulk") return this.deliverTransfer(route, id, message);
+        if (this.classes[route] === "bulk") {
+            this.receivedTransferCount++;
+            return this.deliverTransfer(route, id, message);
+        }
         const topic = this.topics[route];
         if (topic !== undefined) {
             if (message.length === 0) return this.fail(GesNetworkCodes.malformed);
@@ -1108,21 +1121,27 @@ export class GesNetworkConnection {
         return position;
     }
 
-    // Writes fragments of reliable or bulk messages until the packet is full or the queue is empty.
+    // Writes fragments of reliable or bulk messages until the packet is full or every message is written. A written
+    // message stays in the queue until the peer acknowledges this packet (specs/Network.md#retention).
     private writeQueue(queue: SendQueue, bulk: boolean, packet: Uint8Array, position: number, limit: number): number {
-        while (queue.count > 0) {
-            if (queue.preassigned && queue.isCancelled(0)) {
-                // A cancelled transfer tells the peer in queue order; one the peer refused needs no cancel.
-                const code = queue.code(0);
-                if (code.length > 0) {
-                    if (limit - position < cancelFrameSize(queue.currentRoute, code)) break;
-                    position = writeCancelFrame(packet, position, queue.currentRoute, queue.entryId(0), code);
+        while (queue.hasUnwritten) {
+            const index = queue.written;
+            if (queue.preassigned && queue.isCancelled(index)) {
+                // A cancelled transfer tells the peer in queue order and waits for the acknowledgement; one the peer
+                // refused needs no cancel and leaves once the messages before it have left.
+                const code = queue.code(index);
+                if (code.length === 0) {
+                    queue.markWritten(-1);
+                    queue.release(this.ackedIndex);
+                    continue;
                 }
-                queue.pop();
+                if (limit - position < cancelFrameSize(queue.currentRoute, code)) break;
+                position = writeCancelFrame(packet, position, queue.currentRoute, queue.entryId(index), code);
+                queue.markWritten(this.sentCount);
                 continue;
             }
             const message = queue.current;
-            const id = queue.preassigned ? queue.entryId(0) : queue.started ? queue.id : bulk ? this.nextBulkId : this.nextReliableId;
+            const id = queue.preassigned ? queue.entryId(index) : queue.started ? queue.id : bulk ? this.nextBulkId : this.nextReliableId;
             const written = writeFrame(packet, position, limit, queue.currentRoute + 1, id, queue.offset, message);
             if (written === undefined) break;
             position = written[0];
@@ -1141,7 +1160,7 @@ export class GesNetworkConnection {
             queue.offset += chunk;
             if (queue.offset < message.length) break;
             this.topics[queue.currentRoute]?.markSent(this.sentCount);
-            queue.pop();
+            queue.markWritten(this.sentCount);
         }
         return position;
     }
@@ -1197,15 +1216,15 @@ export class GesNetworkConnection {
         if (!isValidCode(code)) throw new GesApiError("A code holds 1 to 64 characters from '!' to '~'.");
         if (this._state !== "connected" || !Number.isInteger(transferId) || transferId < 0 || transferId > 0xffff) return false;
         const index = this.sendBulk.findTransfer(route, transferId);
-        if (index < 0) return false;
+        if (index < this.sendBulk.written) return false;
         this.cancelAt(route, transferId, index, code);
         return true;
     }
 
     private cancelAt(route: number, transferId: number, index: number, code: string): void {
-        // The started transfer is the head; its written bytes are no longer reported. The cancel frame is written when
-        // the placeholder reaches the head.
-        if (index === 0 && this.sendBulk.started && this.written.length > 0) this.written[this.written.length - 1]!.cancelled = true;
+        // The started transfer is the first one not yet written; its written bytes are no longer reported. The cancel
+        // frame is written when the placeholder is next to be written.
+        if (index === this.sendBulk.written && this.sendBulk.started && this.written.length > 0) this.written[this.written.length - 1]!.cancelled = true;
         this.sendBulk.cancel(index, code);
         if (!this.addEvent("transferCancelled", route, emptyBytes, "none", code, "", false, transferId)) this.fail(GesNetworkCodes.queueFull);
     }
@@ -1303,6 +1322,7 @@ export class GesNetworkConnection {
         } else {
             return this.fail(GesNetworkCodes.malformed);
         }
+        this.receivedTransferCount++;
         return this.addCancelled(route, id, code);
     }
 

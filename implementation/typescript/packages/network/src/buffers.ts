@@ -17,15 +17,22 @@ interface QueueEntry {
     readonly id: number;
     cancelled: boolean;
     code: string;
+    /** The packet that carried the last fragment of a written message. */
+    packet: number;
 }
 
-/** @internal A FIFO of reliable or bulk messages; the head is sent in fragments and removed when sent. */
+/**
+ * @internal A FIFO of reliable or bulk messages; the first message not yet written is sent in fragments, then kept
+ * with the packet that carried its last fragment until the peer acknowledges that packet (specs/Network.md#retention).
+ */
 export class SendQueue {
     private entries: QueueEntry[] = [];
     private first = 0;
     private total = 0;
     /** The serial of the head message: every enqueued message takes the next serial. */
     firstSerial = 0;
+    /** The messages, counted from the head, that are written and wait for the acknowledgement of their last packet. */
+    written = 0;
     started = false;
     offset = 0;
     id = 0;
@@ -36,17 +43,26 @@ export class SendQueue {
         return this.entries.length - this.first;
     }
 
-    /** Bytes of messages not yet completely sent. */
+    /** Bytes of the messages the queue holds: not yet completely sent, or not yet acknowledged. */
     get bytes(): number {
         return this.total;
     }
 
+    get hasUnwritten(): boolean {
+        return this.count > this.written;
+    }
+
+    /** The serial of the first message not yet written. */
+    get writtenSerial(): number {
+        return this.firstSerial + this.written;
+    }
+
     get currentRoute(): number {
-        return this.entries[this.first]!.route;
+        return this.entries[this.first + this.written]!.route;
     }
 
     get current(): Uint8Array {
-        return this.entries[this.first]!.bytes;
+        return this.entries[this.first + this.written]!.bytes;
     }
 
     /** The serial the next enqueued message takes. */
@@ -83,7 +99,7 @@ export class SendQueue {
 
     /** Adds a message; number is the topic state's number, or -1. */
     enqueue(route: number, payload: Uint8Array, number = -1, id = 0): void {
-        this.entries.push({ route, bytes: payload.slice(), number, id, cancelled: false, code: "" });
+        this.entries.push({ route, bytes: payload.slice(), number, id, cancelled: false, code: "", packet: 0 });
         this.total += payload.length;
     }
 
@@ -94,25 +110,34 @@ export class SendQueue {
         entry.bytes = entry.bytes.subarray(0, length);
     }
 
-    pop(): void {
-        this.total -= this.entries[this.first]!.bytes.length;
-        this.entries[this.first++] = undefined as unknown as QueueEntry;
-        this.firstSerial++;
+    /** Keeps the message being written, completely written in the packet, until the peer acknowledges that packet. */
+    markWritten(packet: number): void {
+        this.entries[this.first + this.written++]!.packet = packet;
         this.started = false;
         this.offset = 0;
-        if (this.first === this.entries.length) {
-            this.entries = [];
-            this.first = 0;
-        } else if (this.first >= 64 && this.first * 2 >= this.entries.length) {
-            this.entries = this.entries.slice(this.first);
-            this.first = 0;
+    }
+
+    /** Removes the written messages whose last packet the peer acknowledged with the packet at the index. */
+    release(acknowledged: number): void {
+        while (this.written > 0 && this.entries[this.first]!.packet <= acknowledged) {
+            this.written--;
+            this.total -= this.entries[this.first]!.bytes.length;
+            this.entries[this.first++] = undefined as unknown as QueueEntry;
+            this.firstSerial++;
+            if (this.first === this.entries.length) {
+                this.entries = [];
+                this.first = 0;
+            } else if (this.first >= 64 && this.first * 2 >= this.entries.length) {
+                this.entries = this.entries.slice(this.first);
+                this.first = 0;
+            }
         }
     }
 
     clear(): void {
         this.firstSerial += this.count;
         this.entries = [];
-        this.first = 0;
+        this.first = this.written = 0;
         this.total = 0;
         this.started = false;
         this.offset = 0;

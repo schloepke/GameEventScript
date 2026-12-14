@@ -922,9 +922,9 @@ limit. Deflate is used only when both sides accept it. A value outside its range
 At most 65536 events wait untaken; any further event other than `closed` closes the
 connection with `network.queueFull`. Taken events free their place.
 
-At most 65536 reliable messages wait to be sent, also before the handshake, whatever their
-length; a further send or publish on a `reliable` route reports `queueFull`. A message frees
-its place once it is sent, on a datagram transport once it is acknowledged.
+At most 65536 reliable messages wait to be sent or acknowledged, also before the handshake,
+whatever their length; a further send or publish on a `reliable` route reports `queueFull`. A
+message frees its place once the peer has acknowledged it ([retention](#retention)).
 
 The frame bucket starts full with as many frames as the limit and refills with the limit
 per second, counted in exact integer steps of one microsecond. On a datagram transport a
@@ -973,6 +973,30 @@ On a stream or message transport packets arrive complete and in order, so nothin
 resent, a data packet must carry exactly the next sequence, and an acknowledgement must
 name a sequence the receiver has sent and not be older than the previous one. A datagram
 transport follows [datagram delivery](#datagram-delivery) instead.
+
+### Retention
+
+> **Since: Unreleased**
+
+On every transport a side keeps each reliable message, store frames included, and each
+transfer it sends in its send queue until the peer has acknowledged it. On a stream or
+message transport that is when an acknowledgement names the packet that carried the
+message's last fragment, or a later packet; for a cancelled transfer the packet that
+carried its [cancel frame](#control-frames). A transfer the peer refused needs no cancel
+frame and leaves once the messages queued before it have left. On a datagram transport a
+message leaves once all its fragments are acknowledged ([datagram delivery](#datagram-delivery)).
+
+Retained messages count toward the queued reliable bytes, the 65536 reliable messages and,
+for transfers, the queued bulk bytes of [sending](#sending), and the connection reports their
+bytes as queued send bytes on every transport. A written message is no longer sent again on
+a stream or message transport and can no longer be cancelled; retention changes neither the
+packets nor their order, it only holds the bytes about one round trip plus the peer's
+acknowledgement delay longer than writing them.
+
+Each side counts, per direction and as 64-bit numbers, the reliable messages, store frames
+included, and the transfers, cancelled ones included, it has completely received in order.
+The id of the next reliable message and of the next transfer it receives is the respective
+count modulo 65536.
 
 ### Datagram delivery
 

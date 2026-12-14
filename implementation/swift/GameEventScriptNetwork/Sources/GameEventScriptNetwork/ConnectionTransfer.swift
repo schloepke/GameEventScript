@@ -36,16 +36,17 @@ extension GesNetworkConnection {
         if !Self.isValidCode(code) { throw GesApiError.invalidArgument("A code holds 1 to 64 characters from '!' to '~'.") }
         if state != .connected || transferId < 0 || transferId > Int(UInt16.max) { return false }
         var index = 0
-        if !sendBulk.findTransfer(route, UInt16(transferId), &index) || (datagram && index < sendBulk.cursor) { return false }
+        if !sendBulk.findTransfer(route, UInt16(transferId), &index) || index < (datagram ? sendBulk.cursor : sendBulk.written) { return false }
         cancelAt(route, UInt16(transferId), index, code)
         return true
     }
 
     // Cancels the queued transfer at the index of the send queue: the caller checked the connection, the id and the code.
     private func cancelAt(_ route: Int, _ transferId: UInt16, _ index: Int, _ code: String) {
-        // On a stream the started transfer is the head; its written bytes are no longer reported. The stream writes the
-        // cancel frame when the placeholder reaches the head; a datagram transport sends it at once.
-        if !datagram && index == 0 && sendBulk.started { written.cancelNewest() }
+        // On a stream the started transfer is the first one not yet written; its written bytes are no longer reported.
+        // The stream writes the cancel frame when the placeholder is next to be written; a datagram transport sends it
+        // at once.
+        if !datagram && index == sendBulk.written && sendBulk.started { written.cancelNewest() }
         cancelQueued(index, code)
         if datagram && !queueCancel(route, transferId, code) { return }
         if !addEvent(.transferCancelled, route, UnsafeRawBufferPointer(start: nil, count: 0), .none, code, "", false, Int(transferId)) { fail(GesNetworkCodes.queueFull) }
@@ -241,6 +242,7 @@ extension GesNetworkConnection {
         } else {
             return fail(GesNetworkCodes.malformed)
         }
+        receivedTransferCount += 1
         return addCancelled(route, id, codeBytes)
     }
 

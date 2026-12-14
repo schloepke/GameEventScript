@@ -516,6 +516,12 @@ enum GameEventScript.Api.GesChangeBaseKind
   enum-field Absent = 0
   enum-field Bytes = 1
   enum-field Hash = 2
+static class GameEventScript.Api.GesChangeCheck
+  method static GameEventScript.Api.GesChangeCheckResult Check(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.IGesChangeReader reader)
+sealed class GameEventScript.Api.GesChangeCheckResult
+  property GameEventScript.Api.GesTransactionReason Reason { get }
+  property System.Boolean Accepted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeEntry> Changes { get }
 sealed class GameEventScript.Api.GesChangeDecision
   method static GameEventScript.Api.GesChangeDecision Reject(GameEventScript.Api.GesTransactionReason reason, System.String detail)
   property GameEventScript.Api.GesChangeDecision Accept { get }
@@ -1994,6 +2000,9 @@ interface GameEventScript.Api.IGesChangeAnswerSink
   method System.Void ChangeAnswered(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.GesChangeAnswer answer)
 interface GameEventScript.Api.IGesChangeParticipant
   method GameEventScript.Api.GesChangeDecision Decide(GameEventScript.Api.GesChangeProposal proposal)
+interface GameEventScript.Api.IGesChangeReader
+  method GameEventScript.Api.GesHandleType HandleType(System.String typeName)
+  method GameEventScript.Api.IGesHandleResolver Resolver(GameEventScript.Api.GesHandleType type)
 interface GameEventScript.Api.IGesChangeRoute
   method System.Boolean Subscribe(GameEventScript.Api.GesSubscriptionTarget target)
   method System.Boolean SubscribesStore(System.String typeName)

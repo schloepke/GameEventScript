@@ -20,7 +20,14 @@ internal sealed class AdapterHandles
     // The handle texts the cache resolvers hold: the case's held handles and the initial states accepted subscriptions filled.
     private HashSet<string> _held = new(StringComparer.Ordinal);
 
+    // The types the host owns through a store, a source or an authoritative resolver, with what reads them; the reader of
+    // the change check (specs/HostRuntime.md#change-checks).
+    private readonly Dictionary<string, (GesHandleType Type, IGesHandleResolver Resolver)> _owned = new(StringComparer.Ordinal);
+
     private AdapterHandles(JsonElement store) => _store = store;
+
+    // The reader of the change check over the types the host owns, as registered.
+    internal IGesChangeReader Reader => new OwnedReader(_owned);
 
     internal static AdapterHandles? From(JsonElement test) => test.TryGetProperty("handles", out var store) ? new AdapterHandles(store) : null;
 
@@ -140,13 +147,23 @@ internal sealed class AdapterHandles
         {
             // Another host owns a routed type, so only a cache resolver may serve it here.
             if (routed.TryGetProperty(type.Name, out _) && !caches.Contains(type.Name)) continue;
-            if (stores.TryGetValue(type.Name, out var store)) builder.WithHandleResolver(type, store);
+            if (stores.TryGetValue(type.Name, out var store))
+            {
+                builder.WithHandleResolver(type, store);
+                _owned[type.Name] = (type, store);
+            }
             else if (sources.Contains(type.Name))
-                builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters, _states, streams.Contains(type.Name), _sourceWatches), _states));
+            {
+                var source = new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters, _states, streams.Contains(type.Name), _sourceWatches), _states);
+                builder.WithHandleSource(type, source);
+                _owned[type.Name] = (type, source);
+            }
             else if (selected is null || selected.Contains(type.Name))
             {
                 var cache = caches.Contains(type.Name) ? held : null;
-                builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, cache, _waiters, _states, streams.Contains(type.Name), _sourceWatches));
+                var resolver = new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, cache, _waiters, _states, streams.Contains(type.Name), _sourceWatches);
+                builder.WithHandleResolver(type, resolver);
+                _owned[type.Name] = (type, resolver);
             }
         }
 
@@ -471,6 +488,14 @@ internal sealed class AdapterHandles
 
     // A writable source over the case's scripted answers: it keeps the states its host commits, which then answer reads in
     // place of the scripted answers, a removed entry as missing.
+    // The change check's reader: the registered types and their resolvers; a cache resolver's authority owns nothing.
+    private sealed class OwnedReader(Dictionary<string, (GesHandleType Type, IGesHandleResolver Resolver)> owned) : IGesChangeReader
+    {
+        public GesHandleType? HandleType(string typeName) => owned.TryGetValue(typeName, out var item) ? item.Type : null;
+
+        public IGesHandleResolver Resolver(GesHandleType type) => owned[type.Name].Resolver;
+    }
+
     private sealed class ScriptedSource(ScriptedResolver answers, Dictionary<GesHandle, GesValue> states) : IGesHandleSource
     {
         public GesHandleAuthority Authority => GesHandleAuthority.Authoritative;

@@ -216,6 +216,9 @@ final class GesStorage {
 
     var rejected: Bool { reason != .none }
 
+    // The reason of the running block's rejection; none while it is not rejected.
+    var rejection: GesTransactionReason { reason }
+
     // Whether the running block is a compensation, which the storage limit never refuses (specs/HostRuntime.md#compensation).
     var limitExempt = false
 

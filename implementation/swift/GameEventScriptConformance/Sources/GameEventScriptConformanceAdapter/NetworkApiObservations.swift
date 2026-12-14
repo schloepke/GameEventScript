@@ -69,6 +69,8 @@ enum NetworkApiObservations {
         var requests: [String: GesChangeRequest] = [:]
         var compensations: [String: GesCompensationRequest] = [:]
         var owners: [String: Objects] = [:]
+        // The owner hosts without a Program that decide a side's change requests (own steps with decide: host).
+        var deciders: [String: ChangeOwner] = [:]
         // The unchanged answers of owners that answer unchanged, traced after their step.
         let unchanged = Log()
         // With serverEnd the server connection belongs to a server end, which takes its events and serves the server's
@@ -142,6 +144,11 @@ enum NetworkApiObservations {
                         )
                         owners[name + " " + owned.name] = objects
                         try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0))
+                        if step["decide"]?.stringValue == "host" {
+                            let decider = deciders[name] ?? ChangeOwner()
+                            deciders[name] = decider
+                            try decider.own(owned, objects)
+                        }
                     case "setParty":
                         try connection.setParty(step["values"] == nil ? .nothing : try GesDocument(parsing: step.text("values")).value)
                         trace.append("\(name) setParty")
@@ -232,11 +239,11 @@ enum NetworkApiObservations {
             }
             trace.append(contentsOf: unchanged.lines)
             unchanged.lines.removeAll()
-            drain(client, "client", &trace, &requests, &compensations)
+            try drain(client, "client", &trace, &requests, &compensations, deciders)
             if let end {
                 try end.poll { trace.append(contentsOf: endLines($0)) }
             } else {
-                drain(server, "server", &trace, &requests, &compensations)
+                try drain(server, "server", &trace, &requests, &compensations, deciders)
             }
         }
 
@@ -551,8 +558,9 @@ enum NetworkApiObservations {
         _ name: String,
         _ trace: inout [String],
         _ requests: inout [String: GesChangeRequest],
-        _ compensations: inout [String: GesCompensationRequest]
-    ) {
+        _ compensations: inout [String: GesCompensationRequest],
+        _ deciders: [String: ChangeOwner]
+    ) throws {
         while true {
             let next = connection.nextEvent()
             switch next.kind {
@@ -588,6 +596,7 @@ enum NetworkApiObservations {
                     let operand = (try? operation.operand.json()) ?? "?"
                     trace.append("\(name) operation \(operation.verb) \(operation.typeName) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
                 }
+                if let decider = deciders[name] { trace.append(contentsOf: try decider.decide(name, request, connection.changeAnswers)) }
             case .changeAnswered:
                 trace.append("\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)\(next.conflicts > 0 ? " \(next.conflicts)" : "")")
             case .compensationRequested:

@@ -12,6 +12,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     private var answers: [[String: Any]] = []
     fileprivate var sends: [[String: Any]] = []
     fileprivate var proposals: [[String: Any]] = []
+    private var checks: [[String: Any]] = []
     // The proposals the participants left pending, by transaction id, which a later accepting answer writes.
     fileprivate var pending: [Int64: GesChangeProposal] = [:]
     fileprivate let handles: AdapterHandles?
@@ -55,6 +56,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     func clear() {
         answers.removeAll()
         proposals.removeAll()
+        checks.removeAll()
         sends.removeAll()
         compensations.removeAll()
         subscriptions.removeAll()
@@ -64,6 +66,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     func capture(_ observation: inout [String: Any]) {
         observation["changeAnswers"] = answers
         observation["changeProposals"] = proposals
+        observation["changeChecks"] = checks
         observation["changeSends"] = sends
         observation["compensations"] = compensations
         observation["subscriptions"] = subscriptions
@@ -130,6 +133,17 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     // Submits the request; the host answers the sink at its next pump, or at once with a full queue.
     func submit(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
         try host.submitChangeRequest(Self.request(target), sink: self)
+        return true
+    }
+
+    // Checks the request with the public change check against the types the host owns (specs/HostRuntime.md#change-checks);
+    // it changes nothing, so the host's own state stays as it was.
+    func check(_ target: Input) throws -> Bool {
+        let result = try GesChangeCheck.check(Self.request(target), reader: handles?.reader ?? OwnedReader())
+        var item: [String: Any] = ["status": result.accepted ? "accepted" : "rejected"]
+        if !result.accepted { item["reason"] = String(describing: result.reason) }
+        item["entries"] = try Self.entries(result.changes)
+        checks.append(item)
         return true
     }
 
@@ -274,10 +288,14 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     fileprivate static func encode(_ proposal: GesChangeProposal) throws -> [String: Any] {
         [
             "id": proposal.transactionId, "author": proposal.author, "transaction": proposal.transaction,
-            "entries": try proposal.changes.map { change -> [String: Any] in
-                ["entry": change.entry.description, "current": try RuntimeValues.encode(change.current), "proposed": try RuntimeValues.encode(change.proposed), "fields": change.fields]
-            },
+            "entries": try entries(proposal.changes),
         ]
+    }
+
+    private static func entries(_ changes: [GesChangeEntry]) throws -> [[String: Any]] {
+        try changes.map { change -> [String: Any] in
+            ["entry": change.entry.description, "current": try RuntimeValues.encode(change.current), "proposed": try RuntimeValues.encode(change.proposed), "fields": change.fields]
+        }
     }
 }
 

@@ -313,16 +313,16 @@ extension GameEventScriptHost {
         } else {
             storage.begin()
         }
-        changeMismatches.removeAll(keepingCapacity: true)
-        route(request)
+        let checker = changeChecker
+        checker.bindings = handleResolvers
+        checker.modelChecks = modelChecks
+        defer { checker.bindings = [:] }
+        checker.route(request, changeParticipants)
         if !storage.rejected { try validate(request) }
-        if !storage.rejected { checkOverwrite(request) }
-        if !storage.rejected {
-            for operation in request.operations {
-                try replay(operation)
-                if storage.rejected { break }
-            }
-            if !changeMismatches.isEmpty { try checkConflicts(request) }
+        if !storage.rejected { try checker.check(request) }
+        if !checker.conflicts.isEmpty {
+            try park(request, checker.conflicts)
+            checker.conflicts.removeAll(keepingCapacity: true)
         }
 
         // A parked request runs no handler: its commit writes only its `@Conflict` entries.
@@ -352,73 +352,10 @@ extension GameEventScriptHost {
         sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: id, reason: reason, detail: storage.log.detail(id), conflicts: storage.log.conflicts(id)))
     }
 
-    // The route of each type the request changes, in first-named order: the host owns it, through its storage or a native
-    // source, and a read-only one has a participant.
-    private func route(_ request: GesChangeRequest) {
-        for operation in request.operations {
-            let name = operation.typeName
-            guard !storage.isInternal(name), let store = storage.store(name) else {
-                storage.reject(.notOwned)
-                return
-            }
-            if store.readOnly && changeParticipants[name] == nil {
-                storage.reject(.readOnly)
-                return
-            }
-        }
-    }
-
-    // Rejects a request that may undo another writer's change of a type declared `without overwrite` without carrying a base
-    // (specs/HostRuntime.md#change-requests): an overwrite request, a removeAll, or a set, remove or removeFirst without base.
-    private func checkOverwrite(_ request: GesChangeRequest) {
-        for operation in request.operations where storage.store(operation.typeName)!.type.forbidsOverwrite {
-            let unbased = operation.base == nil && (operation.verb == .set || operation.verb == .remove || operation.verb == .removeFirst)
-            if request.overwrite || operation.verb == .removeAll || unbased {
-                storage.reject(.overwriteForbidden)
-                return
-            }
-        }
-    }
-
-    // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
-    private func checkBase(_ store: GesInternalStore, _ operation: GesChangeOperation) throws {
-        guard let written = operation.base else { return }
-        let slot = store.find(operation.entry!)
-        let current = try Self.pathBase(store, slot >= 0 ? store.record(slot) : .nothing, operation)
-        if written == current { return }
-        changeMismatches.append((operation, current))
-    }
-
-    // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
-    // the owner's committed one is merged away. A replay that failed rejects the request with #conflict, and so do the other
-    // conflicts unless every one is on a type declared `conflicts keep` that the host stores itself: those park the request
-    // (specs/HostRuntime.md#parked-conflicts).
-    private func checkConflicts(_ request: GesChangeRequest) throws {
-        defer { changeMismatches.removeAll(keepingCapacity: true) }
-        if storage.rejected {
-            storage.override(.conflict)
-            return
-        }
-        var keep = true
-        var count = 0
-        for index in changeMismatches.indices {
-            let (operation, current) = changeMismatches[index]
-            let store = storage.store(operation.typeName)!
-            let replayed = try Self.pathBase(store, storage.stagedState(store, operation.entry!), operation)
-            if let current, let replayed, current == replayed { continue }
-            changeMismatches[count] = (operation, current)
-            count += 1
-            if store.type.conflicts != .keep || store.readOnly { keep = false }
-        }
-        changeMismatches.removeSubrange(count...)
-        if count == 0 { return }
-        if keep { try park(request, changeMismatches) } else { storage.override(.conflict) }
-    }
-
     // Parks a request's conflicts: one `@Conflict` entry per conflicting path, keyed by the owner's transaction id of the
     // request, which its commit writes instead of the request's changes. A type over its conflict limit or a value that
     // prints longer than the host's limit rejects the request with #ownerLimit.
-    private func park(_ request: GesChangeRequest, _ conflicts: [(GesChangeOperation, GesChangeBase?)]) throws {
+    private func park(_ request: GesChangeRequest, _ conflicts: [(operation: GesChangeOperation, current: GesChangeBase?)]) throws {
         let parked = storage.conflicts
         let root = GesValue.integer(storage.log.lastId + 1)
         var entries: [(key: GesHandle, fields: [GesValue])] = []
@@ -490,11 +427,6 @@ extension GameEventScriptHost {
     // One line, so a parked value's text does not depend on a layout.
     private static let conflictFormat = GesDocumentFormat(lineWidth: .max)
 
-    // The base of an operation's path in an entry state; absent for a missing entry, nil when the value cannot be encoded.
-    private static func pathBase(_ store: GesInternalStore, _ state: GesValue, _ operation: GesChangeOperation) throws -> GesChangeBase? {
-        state.isNothing ? .absent : try GesSchemaValues.changeBase(store.type, state, operation.field, operation.index)
-    }
-
     // The native validators of the types the request changes, once per type in first-named order; the first rejection
     // decides.
     private func validate(_ request: GesChangeRequest) throws {
@@ -557,7 +489,7 @@ extension GameEventScriptHost {
             GesValue.record(
                 typeName: "Change",
                 keys: ["entry", "current", "proposed", "fields"],
-                values: [.handle(change.entry), change.current, change.proposed, .list(changedFields(request, change.entry).map { .text($0) })]
+                values: [.handle(change.entry), change.current, change.proposed, .list(GesChangeChecker.changedFields(request, change.entry).map { .text($0) })]
             )
         }
         return .record(
@@ -567,169 +499,14 @@ extension GameEventScriptHost {
         )
     }
 
-    // Stages one operation as the transaction block verb of the same name does.
-    private func replay(_ operation: GesChangeOperation) throws {
-        let store = storage.store(operation.typeName)!
-        switch operation.verb {
-        case .removeAll:
-            if let root = operation.entry, root.hasPart || store.type.root == nil || root.typeName != store.type.root!.name {
-                storage.reject(.typeMismatch)
-                return
-            }
-            if try !shadowAllForChange(store, operation.entry) { return }
-            storage.removeAll(store, operation.entry)
-            return
-        case .remove:
-            if try !shadowForChange(store, operation.entry!) { return }
-            try checkBase(store, operation)
-            storage.remove(store, operation.entry!)
-            return
-        default:
-            break
-        }
-
-        let key = operation.entry!
-        if try !shadowForChange(store, key) { return }
-        try checkBase(store, operation)
-        let row = storage.upsert(store, key)
-        let operand = operation.operand
-        guard let name = operation.field else {
-            if !storage.readRecord(row, operand) { storage.reject(.typeMismatch) }
-            return
-        }
-
-        let field = store.fieldIndex(name)
-        if field < 0 {
-            storage.reject(.fieldRule)
-            return
-        }
-
-        let slot = storage.field(row, field)
-        if operation.index > 0 {
-            guard let position = GesVirtualMachine.elementIndex(storage, slot, .integer(Int64(operation.index))) else { return }
-            var copy = slot.listValue!
-            if operation.verb == .set {
-                if operand.isNothing {
-                    storage.reject(.typeMismatch)
-                    return
-                }
-                copy[position] = operand
-                storage.setField(row, field, .list(copy))
-                return
-            }
-            switch GesVirtualMachine.combine(Self.changeOperator(operation.verb), &copy[position], operand) {
-            case .mismatch: storage.reject(.typeMismatch)
-            case .notANumber: storage.countDroppedWrite()
-            case .changed: storage.setField(row, field, .list(copy))
-            }
-            return
-        }
-
-        switch operation.verb {
-        case .set:
-            storage.setField(row, field, operand.isNothing ? store.defaults[field] : operand)
-            return
-        case .append, .removeFirst:
-            if slot.kind != .list && !slot.isNothing {
-                storage.reject(.typeMismatch)
-                return
-            }
-            var items = slot.listValue ?? []
-            if operation.verb == .append {
-                if operand.isNothing {
-                    storage.reject(.typeMismatch)
-                    return
-                }
-                if Int64(items.count) >= store.listBound(field) {
-                    storage.reject(.indexOutOfBounds)
-                    return
-                }
-                items.append(operand)
-                storage.setField(row, field, .list(items))
-                return
-            }
-            if items.isEmpty {
-                storage.reject(.indexOutOfBounds)
-                return
-            }
-            items.removeFirst()
-            storage.setField(row, field, .list(items))
-            return
-        default:
-            break
-        }
-
-        let op = Self.changeOperator(operation.verb)
-        if var copy = slot.listValue {
-            for index in copy.indices {
-                switch GesVirtualMachine.combine(op, &copy[index], operand) {
-                case .mismatch:
-                    storage.reject(.typeMismatch)
-                    return
-                case .notANumber: storage.countDroppedWrite()
-                case .changed: break
-                }
-            }
-            storage.setField(row, field, .list(copy))
-            return
-        }
-
-        var result = slot
-        switch GesVirtualMachine.combine(op, &result, operand) {
-        case .mismatch: storage.reject(.typeMismatch)
-        case .notANumber: storage.countDroppedWrite()
-        case .changed: storage.setField(row, field, result)
-        }
-    }
-
-    private static func changeOperator(_ verb: GesChangeVerb) -> GesTransactionOperator {
-        switch verb {
-        case .add: .add
-        case .subtract: .subtract
-        case .scale: .scale
-        case .raise: .raise
-        default: .lower
-        }
-    }
-
-    // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an
-    // entry the source hides from the host, or a failing source, rejects the request.
+    // Loads a native source's committed entry into its shadow the first time a compensation touches it, with the checks'
+    // own rule (GesChangeChecker.shadow).
     func shadowForChange(_ store: GesInternalStore, _ key: GesHandle) throws -> Bool {
-        if store.source == nil || storage.hasRow(store, key) { return true }
-        guard let binding = handleResolvers[store.type.name] else {
-            storage.reject(.sourceFailed)
-            return false
-        }
-
-        let state: GesHandleState
-        do { state = try GesHandleStates.resolve(binding, changeResolveCall, key, nil, 0, modelChecks: modelChecks) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
-            storage.reject(.sourceFailed)
-            return false
-        }
-
-        if state.notVisible {
-            storage.reject(.sourceFailed)
-            return false
-        }
-
-        storage.shadow(store, key, state.state)
-        return true
-    }
-
-    private func shadowAllForChange(_ store: GesInternalStore, _ root: GesHandle?) throws -> Bool {
-        if store.source == nil { return true }
-        var handles: [GesHandle]?
-        if let binding = handleResolvers[store.type.name] {
-            do { handles = try GesHandleStates.handles(binding, root) } catch let fault as any GesFatalRuntimeError { throw fault } catch { handles = nil }
-        }
-
-        guard let handles else {
-            storage.reject(.sourceFailed)
-            return false
-        }
-
-        for handle in handles where try !shadowForChange(store, handle) { return false }
-        return true
+        let checker = changeChecker
+        checker.bindings = handleResolvers
+        checker.modelChecks = modelChecks
+        defer { checker.bindings = [:] }
+        return try checker.shadow(store, key)
     }
 
     // Logs the checked request as pending and asks the participant, which may decide now or later.
@@ -739,7 +516,7 @@ extension GameEventScriptHost {
         _ participant: any GesChangeParticipant,
         _ staged: [(entry: GesHandle, current: GesValue, proposed: GesValue)]
     ) throws {
-        let entries = staged.map { GesChangeEntry(entry: $0.entry, current: $0.current, proposed: $0.proposed, fields: Self.changedFields(request, $0.entry)) }
+        let entries = staged.map { GesChangeEntry(entry: $0.entry, current: $0.current, proposed: $0.proposed, fields: GesChangeChecker.changedFields(request, $0.entry)) }
         storage.discard()
         let id = storage.log.addPending()
         storage.recordPendingKey(id)
@@ -758,18 +535,6 @@ extension GameEventScriptHost {
     }
 
     private static func saturatingAdd(_ left: Int64, _ right: Int64) -> Int64 { right > Int64.max - left ? Int64.max : left + right }
-
-    // The fields the request's field operations name for one entry, as `field` or `field[index]`, distinct, in request
-    // order.
-    private static func changedFields(_ request: GesChangeRequest, _ entry: GesHandle) -> [String] {
-        var fields: [String] = []
-        for operation in request.operations {
-            guard let field = operation.field, let key = operation.entry, key == entry else { continue }
-            let path = operation.index > 0 ? "\(field)[\(operation.index)]" : field
-            if !fields.contains(path) { fields.append(path) }
-        }
-        return fields
-    }
 
     private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0) {
         storage.settle(change.id, reason, detail, conflicts: conflicts)

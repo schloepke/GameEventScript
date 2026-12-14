@@ -67,7 +67,7 @@ public sealed partial class GameEventScriptHost
         var conflict = false;
         foreach (var image in record.Images)
         {
-            if (storage.Store(image.Entry.TypeName) is not { } store || !ShadowForChange(store, image.Entry))
+            if (storage.Store(image.Entry.TypeName) is not { } store || !ChangeChecker.Shadow(store, image.Entry))
             {
                 conflict = true;
                 if (storage.Rejected) break;

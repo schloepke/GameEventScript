@@ -1,7 +1,7 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
-"""Change requests to an owner host and from a writer host: scripted native decisions and routes, the submit and answer
-actions and the observed proposals, answers and sends (specs/Conformance/MarkdownFormat.md#change-requests)."""
+"""Change requests to an owner host and from a writer host: scripted native decisions and routes, the submit, check and
+answer actions and the observed proposals, checks, answers and sends (specs/Conformance/MarkdownFormat.md#change-requests)."""
 import re
 
 from core.corpus import InvalidDocument, closed
@@ -17,7 +17,7 @@ TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 VALIDATOR_DECISIONS = ('accept', 'undecided', 'fail')
 PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
 # The observation fields of one runtime phase.
-FIELDS = ('changeAnswers', 'changeProposals', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches')
+FIELDS = ('changeAnswers', 'changeProposals', 'changeChecks', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches')
 # The reasons a compensation fails with (specs/HostRuntime.md#compensation); `none` is a compensated request.
 COMPENSATION_REASONS = ('conflict', 'expired', 'notFound', 'notCompensable', 'unreachable', 'ownerLimit')
 # Verbs whose operation carries an operand.
@@ -280,6 +280,44 @@ def answers(raw, expectation):
     return raw
 
 
+def entries(raw, value, label, nonempty):
+    """The proposed entries of a proposal or a check: the entry's handle text, its current and proposed value and the
+    changed field paths."""
+    if not isinstance(raw, list) or (nonempty and not raw):
+        raise InvalidDocument(label + ' has entries')
+    normalized = []
+    for entry in raw:
+        closed(entry, {'entry', 'current', 'proposed', 'fields'}, 'proposed entry')
+        if entry.keys() != {'entry', 'current', 'proposed', 'fields'}:
+            raise InvalidDocument('A proposed entry has entry, current, proposed and fields')
+        if not isinstance(entry['entry'], str) or not HANDLE.fullmatch(entry['entry']):
+            raise InvalidDocument('A proposed entry names a handle in its text form')
+        fields = entry['fields']
+        if not isinstance(fields, list) or any(not isinstance(f, str) or not f for f in fields) or len(set(fields)) != len(fields):
+            raise InvalidDocument('A proposed entry lists distinct changed field paths')
+        normalized.append({'entry': entry['entry'], 'current': value(entry['current']), 'proposed': value(entry['proposed']), 'fields': list(fields)})
+    return normalized
+
+
+def checks(raw, value):
+    """The results of the change check action in order (specs/HostRuntime.md#change-checks): `accepted` with the entries
+    the request changes, or `rejected` with the reason and no entries."""
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a change check sequence')
+    result = []
+    for item in raw:
+        closed(item, {'status', 'reason', 'entries'}, 'change check')
+        if item.get('status') not in ('accepted', 'rejected'):
+            raise InvalidDocument('A change check is accepted or rejected')
+        if ('reason' in item) != (item['status'] == 'rejected') or item.get('reason', 'conflict') not in REASONS:
+            raise InvalidDocument('A rejected change check, and only it, has a reason')
+        normalized = entries(item.get('entries'), value, 'A change check', False)
+        if item['status'] == 'rejected' and normalized:
+            raise InvalidDocument('A rejected change check has no entries')
+        result.append({'status': item['status'], **({'reason': item['reason']} if 'reason' in item else {}), 'entries': normalized})
+    return result
+
+
 def proposals(raw, value):
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a change proposal sequence')
@@ -288,20 +326,7 @@ def proposals(raw, value):
         closed(item, {'id', 'author', 'transaction', 'entries'}, 'change proposal')
         for key, minimum in (('id', 1), ('author', 1), ('transaction', 1)):
             integer(item.get(key), 'A change proposal ' + key, minimum)
-        entries = item.get('entries')
-        if not isinstance(entries, list) or not entries:
-            raise InvalidDocument('A change proposal has entries')
-        normalized = []
-        for entry in entries:
-            closed(entry, {'entry', 'current', 'proposed', 'fields'}, 'proposed entry')
-            if entry.keys() != {'entry', 'current', 'proposed', 'fields'}:
-                raise InvalidDocument('A proposed entry has entry, current, proposed and fields')
-            if not isinstance(entry['entry'], str) or not HANDLE.fullmatch(entry['entry']):
-                raise InvalidDocument('A proposed entry names a handle in its text form')
-            fields = entry['fields']
-            if not isinstance(fields, list) or any(not isinstance(f, str) or not f for f in fields) or len(set(fields)) != len(fields):
-                raise InvalidDocument('A proposed entry lists distinct changed field paths')
-            normalized.append({'entry': entry['entry'], 'current': value(entry['current']), 'proposed': value(entry['proposed']), 'fields': list(fields)})
+        normalized = entries(item.get('entries'), value, 'A change proposal', True)
         result.append({'id': item['id'], 'author': item['author'], 'transaction': item['transaction'], 'entries': normalized})
     return result
 
@@ -311,6 +336,8 @@ def validate(exp, value):
         answers(exp['changeAnswers'], True)
     if 'changeProposals' in exp:
         proposals(exp['changeProposals'], value)
+    if 'changeChecks' in exp:
+        checks(exp['changeChecks'], value)
     if 'changeSends' in exp:
         sends(exp['changeSends'], value)
     if 'compensations' in exp:
@@ -324,10 +351,11 @@ def validate(exp, value):
 
 
 def compare(exp, obs, value, check):
-    """The answers, proposals, sends, compensations, subscriptions, store changes and source watches of one phase, in the
+    """The answers, proposals, checks, sends, compensations, subscriptions, store changes and source watches of one phase, in the
     order the host gave them; an expectation without them checks none."""
     observed_answers = answers(obs.get('changeAnswers'), False)
     observed_proposals = proposals(obs.get('changeProposals'), value)
+    observed_checks = checks(obs.get('changeChecks'), value)
     observed_sends = sends(obs.get('changeSends'), value)
     observed_compensations = compensations(obs.get('compensations'))
     observed_subscriptions = subscriptions(obs.get('subscriptions'))
@@ -337,6 +365,8 @@ def compare(exp, obs, value, check):
         check('/changeAnswers', exp['changeAnswers'], observed_answers)
     if 'changeProposals' in exp:
         check('/changeProposals', proposals(exp['changeProposals'], value), observed_proposals)
+    if 'changeChecks' in exp:
+        check('/changeChecks', checks(exp['changeChecks'], value), observed_checks)
     if 'changeSends' in exp:
         check('/changeSends', sends(exp['changeSends'], value), observed_sends)
     if 'compensations' in exp:

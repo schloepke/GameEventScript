@@ -16,6 +16,9 @@ struct AdapterHandles {
     private let records = ScriptedRecords()
     // The handle texts the cache resolvers hold: the case's held handles and the initial states accepted subscriptions filled.
     private let held = ScriptedHeld()
+    // The types the host owns through a store, a source or an authoritative resolver, with what reads them; the reader of
+    // the change check (specs/HostRuntime.md#change-checks).
+    let reader = OwnedReader()
 
     private init(_ store: Input) { self.store = store }
 
@@ -108,10 +111,15 @@ struct AdapterHandles {
             if routed.contains(type.name) && !caches.contains(type.name) { continue }
             if let read = stores[type.name] {
                 try builder.withHandleResolver(read, for: type)
+                reader.owned[type.name] = (type, read)
             } else if sources.contains(type.name) {
-                try builder.withHandleSource(ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters, states, records, streams: streams.contains(type.name)), states), for: type)
+                let source = ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters, states, records, streams: streams.contains(type.name)), states)
+                try builder.withHandleSource(source, for: type)
+                reader.owned[type.name] = (type, source)
             } else if selected?.contains(type.name) ?? true {
-                try builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters, states, records, streams: streams.contains(type.name)), for: type)
+                let resolver = ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters, states, records, streams: streams.contains(type.name))
+                try builder.withHandleResolver(resolver, for: type)
+                reader.owned[type.name] = (type, resolver)
             }
         }
         for item in try store.required("listeners").objectValue ?? [] {
@@ -478,4 +486,13 @@ private final class RecordingListener: GesStoreListener {
         records.storeChanges.append(["type": typeName, "created": texts(created), "changed": texts(changed), "removed": texts(removed)])
         if fail { throw ScriptedResolverError(description: "The case's store listener of @\(typeName) fails.") }
     }
+}
+
+// The change check's reader: the registered types and their resolvers; a cache resolver's authority owns nothing.
+final class OwnedReader: GesChangeReader {
+    var owned: [String: (type: GesHandleType, resolver: any GesHandleResolver)] = [:]
+
+    func handleType(_ typeName: String) -> GesHandleType? { owned[typeName]?.type }
+
+    func resolver(for type: GesHandleType) -> any GesHandleResolver { owned[type.name]!.resolver }
 }

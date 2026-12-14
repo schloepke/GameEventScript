@@ -30,7 +30,8 @@ followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where
 `<side> changeRequested <index> <author> <transaction> <count>[ overwrite]` followed by
 `<side> operation <verb> <type> <id>[ <part>]|- <field>|- <index> <operand JSON>[ <base>]` per operation for a received
 one, where a base is `absent`, `bytes:<hex>` or `hash:<16 hex digits>`,
-`<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-[ <conflicts>]`
+`<side> proposal <id>[ <part>] <proposed value JSON> <field paths joined by ,>|-` for each entry an owner host without a
+Program (an `own` step with `decide: host`) proposes to its accepting participant, `<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-[ <conflicts>]`
 for a received answer, with the number of parked conflicts when there are any.
 [Compensations](../../../specs/Network.md#compensation) add `<side> compensation sent` for a sent compensation,
 `<side> compensationRequested <index> <author> <transaction> <type>` for a received one,
@@ -1324,6 +1325,62 @@ network:
     - "server operation add Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 7 applied -"
+```
+
+---
+
+## Test: An owner host without a Program decides change requests
+
+The server decides the requests its connection reports with a host that holds no Program: the host owns `@Unit` behind
+the same read-only resolver as the connection and proposes each checked request to its participant
+(specs/HostRuntime.md#change-checks). A request whose base the owner's state no longer matches is answered `conflict`
+without a proposal; one whose base matches reaches the participant with the proposed state and changed fields, and its
+acceptance reaches the client as applied. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-owner-host
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "decide": "host", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "6", "base": "bytes:0700"}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+    - {"advance": 3000}
+    - {"advance": 4000}
+    - {"change": {"side": "client", "transaction": 8, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "6", "base": "bytes:0500"}]}}
+    - {"advance": 5000}
+    - {"advance": 6000}
+    - {"advance": 7000}
+    - {"advance": 8000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "server changeRequested 0 2 7 1"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"},\"version\":1} bytes:0700"
+    - "client changeAnswered 0 7 conflict -"
+    - "client change sent"
+    - "server changeRequested 0 2 8 1"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"},\"version\":1} bytes:0500"
+    - "server proposal fleet.alpha {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1} mass"
+    - "client changeAnswered 0 8 applied -"
 ```
 
 ---

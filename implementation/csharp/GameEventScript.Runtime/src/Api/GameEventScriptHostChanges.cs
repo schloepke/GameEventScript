@@ -7,7 +7,6 @@ using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Runtime.Vm;
 using GameEventScript.Syntax;
-using static GameEventScript.Api.GesBytecodeTypeKind;
 
 namespace GameEventScript.Api;
 
@@ -25,6 +24,11 @@ public sealed partial class GameEventScriptHost
     private Dictionary<string, IGesChangeParticipant>? _changeParticipants;
     private long _changeTimeout;
     private List<(GesHandle Entry, GesValue Current, GesValue Proposed)>? _changeScratch;
+
+    // The checks of a request (specs/HostRuntime.md#change-checks) over the host's storage, which GesChangeCheck shares.
+    private GesChangeChecker? _changeChecker;
+
+    private GesChangeChecker ChangeChecker => _changeChecker ??= new GesChangeChecker(Storage, HandleResolvers, ModelChecks, false);
 
     // Compensation (specs/HostRuntime.md#compensation). The owner keeps the before-images of the requests it committed for
     // the window; the writer remembers the routed requests the timeout settled for the window, and the late-accepted ones
@@ -378,19 +382,14 @@ public sealed partial class GameEventScriptHost
             storage.Begin();
         }
 
-        _changeMismatches?.Clear();
-        Route(request);
+        var checker = ChangeChecker;
+        checker.Route(request, _changeParticipants);
         if (!storage.Rejected) Validate(request);
-        if (!storage.Rejected) CheckOverwrite(request);
-        if (!storage.Rejected)
+        if (!storage.Rejected) checker.Check(request);
+        if (checker.Conflicts.Count > 0)
         {
-            foreach (var operation in request.Operations)
-            {
-                Replay(operation);
-                if (storage.Rejected) break;
-            }
-
-            if (_changeMismatches is { Count: > 0 } mismatches) CheckConflicts(request, mismatches);
+            Park(request, checker.Conflicts);
+            checker.Conflicts.Clear();
         }
 
         // A parked request runs no handler: its commit writes only its `@Conflict` entries.
@@ -431,87 +430,6 @@ public sealed partial class GameEventScriptHost
         }
 
         sink.ChangeAnswered(request, new GesChangeAnswer(id, reason, storage.Log.Detail(id), storage.Log.Conflicts(id)));
-    }
-
-    // The route of each type the request changes, in first-named order: the host owns it, through its storage or a native
-    // source, and a read-only one has a participant.
-    private void Route(GesChangeRequest request)
-    {
-        var storage = Storage;
-        foreach (var operation in request.Operations)
-        {
-            var name = operation.TypeName;
-            if (storage.IsInternal(name) || storage.Store(name) is not { } store)
-            {
-                storage.Reject(GesTransactionReason.NotOwned);
-                return;
-            }
-
-            if (store.ReadOnly && _changeParticipants?.ContainsKey(name) != true)
-            {
-                storage.Reject(GesTransactionReason.ReadOnly);
-                return;
-            }
-        }
-    }
-
-    // Rejects a request that may undo another writer's change of a type declared `without overwrite` without carrying a base
-    // (specs/HostRuntime.md#change-requests): an overwrite request, a RemoveAll, or a Set, Remove or RemoveFirst without base.
-    private void CheckOverwrite(GesChangeRequest request)
-    {
-        foreach (var operation in request.Operations)
-        {
-            if (!Storage.Store(operation.TypeName)!.Type.ForbidsOverwrite) continue;
-            if (request.Overwrite || operation.Verb == GesChangeVerb.RemoveAll ||
-                (operation.Base is null && operation.Verb is GesChangeVerb.Set or GesChangeVerb.Remove or GesChangeVerb.RemoveFirst))
-            {
-                Storage.Reject(GesTransactionReason.OverwriteForbidden);
-                return;
-            }
-        }
-    }
-
-    // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
-    private void CheckBase(GesInternalStore store, GesChangeOperation operation)
-    {
-        if (operation.Base is not { } written) return;
-        var slot = store.Find(operation.Entry!);
-        var current = PathBase(store, slot >= 0 ? store.Record(slot) : default, operation);
-        if (written.Equals(current)) return;
-        (_changeMismatches ??= []).Add((operation, current));
-    }
-
-    // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
-    // the owner's committed one is merged away. A replay that failed rejects the request with #conflict, and so do the other
-    // conflicts unless every one is on a type declared `conflicts keep` that the host stores itself: those park the request
-    // (specs/HostRuntime.md#parked-conflicts).
-    private void CheckConflicts(GesChangeRequest request, List<(GesChangeOperation Operation, GesChangeBase? Current)> mismatches)
-    {
-        var storage = Storage;
-        if (storage.Rejected)
-        {
-            mismatches.Clear();
-            storage.Override(GesTransactionReason.Conflict);
-            return;
-        }
-
-        var keep = true;
-        var count = 0;
-        for (var index = 0; index < mismatches.Count; index++)
-        {
-            var (operation, current) = mismatches[index];
-            var store = storage.Store(operation.TypeName)!;
-            var replayed = PathBase(store, storage.StagedState(store, operation.Entry!), operation);
-            if (current is not null && replayed is not null && current.Equals(replayed)) continue;
-            mismatches[count++] = (operation, current);
-            if (store.Type.Conflicts != GesConflictPolicy.Keep || store.ReadOnly) keep = false;
-        }
-
-        mismatches.RemoveRange(count, mismatches.Count - count);
-        if (count == 0) return;
-        if (!keep) storage.Override(GesTransactionReason.Conflict);
-        else Park(request, mismatches);
-        mismatches.Clear();
     }
 
     // Parks a request's conflicts: one `@Conflict` entry per conflicting path, keyed by the owner's transaction id of the
@@ -602,12 +520,6 @@ public sealed partial class GameEventScriptHost
 
     // One line, so a parked value's text does not depend on a layout.
     private static readonly GesDocumentFormat ConflictFormat = new() { LineWidth = int.MaxValue };
-
-    // The base of an operation's path in an entry state; absent for a missing entry, null when the value cannot be encoded.
-    private static GesChangeBase? PathBase(GesInternalStore store, GesValue state, GesChangeOperation operation) =>
-        state.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(store.Type, state, operation.Field, operation.Index);
-
-    private List<(GesChangeOperation Operation, GesChangeBase? Current)>? _changeMismatches;
 
     // The native validators of the types the request changes, once per type in first-named order; the first rejection decides.
     private void Validate(GesChangeRequest request)
@@ -703,7 +615,7 @@ public sealed partial class GameEventScriptHost
         for (var index = 0; index < items.Length; index++)
         {
             var (entry, current, proposed) = own[index];
-            var paths = ChangedFields(request, entry);
+            var paths = GesChangeChecker.ChangedFields(request, entry);
             var fields = new GesValue[paths.Count];
             for (var field = 0; field < fields.Length; field++) fields[field] = GesValue.GesText(paths[field]);
             items[index] = GesValue.GesRecord("Change", ChangeFields, [GesValue.GesHandle(entry), current, proposed, GesValue.GesList(fields)]);
@@ -713,238 +625,6 @@ public sealed partial class GameEventScriptHost
             [GesValue.GesInteger(request.Author), GesValue.GesInteger(request.Transaction), request.Key, GesValue.GesList(items)]);
     }
 
-    // Stages one operation as the transaction block verb of the same name does.
-    private void Replay(GesChangeOperation operation)
-    {
-        var storage = Storage;
-        var store = storage.Store(operation.TypeName)!;
-        switch (operation.Verb)
-        {
-            case GesChangeVerb.RemoveAll:
-                if (operation.Entry is { } root &&
-                    (root.HasPart || store.Type.Root is not { } rootType || !string.Equals(root.TypeName, rootType.Name, StringComparison.Ordinal)))
-                {
-                    storage.Reject(GesTransactionReason.TypeMismatch);
-                    return;
-                }
-
-                if (!ShadowAllForChange(store, operation.Entry)) return;
-                storage.RemoveAll(store, operation.Entry);
-                return;
-            case GesChangeVerb.Remove:
-                if (!ShadowForChange(store, operation.Entry!)) return;
-                CheckBase(store, operation);
-                storage.Remove(store, operation.Entry!);
-                return;
-        }
-
-        var key = operation.Entry!;
-        if (!ShadowForChange(store, key)) return;
-        CheckBase(store, operation);
-        var row = storage.Upsert(store, key);
-        var operand = operation.Operand;
-        if (operation.Field is not { } name)
-        {
-            var fields = storage.Fields(row);
-            var scratch = storage.Scratch(fields.Length);
-            if (!store.ReadRecord(in operand, scratch)) storage.Reject(GesTransactionReason.TypeMismatch);
-            else scratch.CopyTo(fields);
-            return;
-        }
-
-        var field = store.FieldIndex(name);
-        if (field < 0)
-        {
-            storage.Reject(GesTransactionReason.FieldRule);
-            return;
-        }
-
-        ref var slot = ref storage.Field(row, field);
-        var element = default(GesValue);
-        if (operation.Index > 0)
-        {
-            element.SetInteger(operation.Index);
-            if (GesVirtualMachine.ElementIndex(storage, in slot, in element) is not { } position) return;
-            switch (operation.Verb)
-            {
-                case GesChangeVerb.Set:
-                {
-                    if (operand.IsNothing)
-                    {
-                        storage.Reject(GesTransactionReason.TypeMismatch);
-                        return;
-                    }
-
-                    var copy = GesVirtualMachine.CopyList(in slot);
-                    copy[position] = operand;
-                    slot.SetList(copy);
-                    return;
-                }
-                default:
-                {
-                    var item = slot.AsList()[position];
-                    var status = GesVirtualMachine.Combine(Operator(operation.Verb), ref item, in operand);
-                    if (status == GesVirtualMachine.ArithmeticStatus.Mismatch) storage.Reject(GesTransactionReason.TypeMismatch);
-                    else if (status == GesVirtualMachine.ArithmeticStatus.NotANumber) storage.CountDroppedWrite();
-                    else
-                    {
-                        var copy = GesVirtualMachine.CopyList(in slot);
-                        copy[position] = item;
-                        slot.SetList(copy);
-                    }
-
-                    return;
-                }
-            }
-        }
-
-        switch (operation.Verb)
-        {
-            case GesChangeVerb.Set:
-                slot = operand.IsNothing ? store.Defaults[field] : operand;
-                return;
-            case GesChangeVerb.Append or GesChangeVerb.RemoveFirst:
-            {
-                if (slot.Kind is not (List or Nothing))
-                {
-                    storage.Reject(GesTransactionReason.TypeMismatch);
-                    return;
-                }
-
-                var length = slot.Kind == List ? slot.AsList().Length : 0;
-                if (operation.Verb == GesChangeVerb.Append)
-                {
-                    if (operand.IsNothing)
-                    {
-                        storage.Reject(GesTransactionReason.TypeMismatch);
-                        return;
-                    }
-
-                    if (length >= store.ListBound(field))
-                    {
-                        storage.Reject(GesTransactionReason.IndexOutOfBounds);
-                        return;
-                    }
-
-                    var grown = new GesValue[length + 1];
-                    for (var index = 0; index < length; index++) grown[index] = slot.AsList()[index];
-                    grown[length] = operand;
-                    slot.SetList(grown);
-                    return;
-                }
-
-                if (length == 0)
-                {
-                    storage.Reject(GesTransactionReason.IndexOutOfBounds);
-                    return;
-                }
-
-                var shrunk = new GesValue[length - 1];
-                for (var index = 1; index < length; index++) shrunk[index - 1] = slot.AsList()[index];
-                slot.SetList(shrunk);
-                return;
-            }
-        }
-
-        var op = Operator(operation.Verb);
-        if (slot.Kind == List)
-        {
-            var copy = GesVirtualMachine.CopyList(in slot);
-            for (var index = 0; index < copy.Length; index++)
-            {
-                var status = GesVirtualMachine.Combine(op, ref copy[index], in operand);
-                if (status == GesVirtualMachine.ArithmeticStatus.Mismatch)
-                {
-                    storage.Reject(GesTransactionReason.TypeMismatch);
-                    return;
-                }
-
-                if (status == GesVirtualMachine.ArithmeticStatus.NotANumber) storage.CountDroppedWrite();
-            }
-
-            slot.SetList(copy);
-            return;
-        }
-
-        var result = slot;
-        switch (GesVirtualMachine.Combine(op, ref result, in operand))
-        {
-            case GesVirtualMachine.ArithmeticStatus.Mismatch:
-                storage.Reject(GesTransactionReason.TypeMismatch);
-                return;
-            case GesVirtualMachine.ArithmeticStatus.NotANumber:
-                storage.CountDroppedWrite();
-                return;
-            default:
-                slot = result;
-                return;
-        }
-    }
-
-    private static GesTransactionOperator Operator(GesChangeVerb verb) => verb switch
-    {
-        GesChangeVerb.Add => GesTransactionOperator.Add,
-        GesChangeVerb.Subtract => GesTransactionOperator.Subtract,
-        GesChangeVerb.Scale => GesTransactionOperator.Scale,
-        GesChangeVerb.Raise => GesTransactionOperator.Raise,
-        _ => GesTransactionOperator.Lower,
-    };
-
-    // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an
-    // entry the source hides from the host, or a failing source, rejects the request.
-    private bool ShadowForChange(GesInternalStore store, GesHandle key)
-    {
-        var storage = Storage;
-        if (store.Source is null || storage.HasRow(store, key)) return true;
-        if (!HandleResolvers.TryGetValue(store.Type.Name, out var binding))
-        {
-            storage.Reject(GesTransactionReason.SourceFailed);
-            return false;
-        }
-
-        GesHandleState state;
-        try { state = GesHandleStates.Resolve(binding, _changeResolveCall ??= new GesHandleResolveCall(), key, null, 0, ModelChecks); }
-        catch (GesFatalRuntimeException) { throw; }
-        catch (Exception)
-        {
-            storage.Reject(GesTransactionReason.SourceFailed);
-            return false;
-        }
-
-        if (state.NotVisible)
-        {
-            storage.Reject(GesTransactionReason.SourceFailed);
-            return false;
-        }
-
-        storage.Shadow(store, key, state.State);
-        return true;
-    }
-
-    private GesHandleResolveCall? _changeResolveCall;
-
-    private bool ShadowAllForChange(GesInternalStore store, GesHandle? root)
-    {
-        if (store.Source is null) return true;
-        IReadOnlyList<GesHandle>? handles = null;
-        if (HandleResolvers.TryGetValue(store.Type.Name, out var binding))
-        {
-            try { handles = GesHandleStates.Handles(binding, root); }
-            catch (GesFatalRuntimeException) { throw; }
-            catch (Exception) { handles = null; }
-        }
-
-        if (handles is null)
-        {
-            Storage.Reject(GesTransactionReason.SourceFailed);
-            return false;
-        }
-
-        for (var index = 0; index < handles.Count; index++)
-            if (!ShadowForChange(store, handles[index])) return false;
-        return true;
-    }
-
     // Logs the checked request as pending and asks the participant, which may decide now or later.
     private void Propose(GesChangeRequest request, IGesChangeAnswerSink sink, IGesChangeParticipant participant, List<(GesHandle Entry, GesValue Current, GesValue Proposed)> staged)
     {
@@ -952,7 +632,7 @@ public sealed partial class GameEventScriptHost
         for (var index = 0; index < entries.Length; index++)
         {
             var (entry, current, proposed) = staged[index];
-            entries[index] = new GesChangeEntry(entry, current, proposed, ChangedFields(request, entry));
+            entries[index] = new GesChangeEntry(entry, current, proposed, GesChangeChecker.ChangedFields(request, entry));
         }
 
         staged.Clear();
@@ -972,21 +652,6 @@ public sealed partial class GameEventScriptHost
     }
 
     private static long SaturatingAdd(long left, long right) => right > long.MaxValue - left ? long.MaxValue : left + right;
-
-    // The fields the request's field operations name for one entry, as `field` or `field[index]`, distinct, in request order.
-    private static IReadOnlyList<string> ChangedFields(GesChangeRequest request, GesHandle entry)
-    {
-        List<string>? fields = null;
-        foreach (var operation in request.Operations)
-        {
-            if (operation.Field is not { } field || operation.Entry is not { } key || !key.Equals(entry)) continue;
-            var path = operation.Index > 0 ? $"{field}[{operation.Index}]" : field;
-            fields ??= [];
-            if (!fields.Contains(path)) fields.Add(path);
-        }
-
-        return fields is null ? [] : GesReadOnlyArray<string>.FromOwnedArray(fields.ToArray());
-    }
 
     private void SettleChange(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0)
     {

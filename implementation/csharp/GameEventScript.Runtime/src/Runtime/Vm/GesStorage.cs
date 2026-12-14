@@ -231,6 +231,9 @@ internal sealed class GesStorage
 
     internal bool Rejected => _reason != GesTransactionReason.None;
 
+    // The reason of the running block's rejection; None while it is not rejected.
+    internal GesTransactionReason Reason => _reason;
+
     // Whether the running block is a compensation, which the storage limit never refuses (specs/HostRuntime.md#compensation).
     internal bool LimitExempt { get; set; }
 

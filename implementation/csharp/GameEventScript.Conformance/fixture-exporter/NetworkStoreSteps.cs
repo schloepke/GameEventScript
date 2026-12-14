@@ -16,6 +16,8 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
     private readonly Dictionary<string, Objects> _owners = [];
     private readonly List<string> _unchanged = [];
     private GesChangeRequest? _request;
+    // The owner host without a Program that decides this side's change requests (own steps with decide: host).
+    private GameEventScriptConformanceChangeOwner? _decider;
     private GesCompensationRequest? _compensation;
 
     internal static readonly HashSet<string> Actions = new(StringComparer.Ordinal)
@@ -45,6 +47,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                     step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (_unchanged, name) : null);
                 _owners[owned.Name] = objects;
                 connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
+                if (step.TryGetProperty("decide", out var decide) && decide.GetString() == "host") (_decider ??= new()).Own(owned, objects);
                 break;
             case "setParty":
                 connection.SetParty(step.TryGetProperty("values", out var partyValues) ? GesDocument.Parse(partyValues.GetString()!).Value : default);
@@ -158,6 +161,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                     trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                 }
 
+                if (_decider is { } decider) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));
                 break;
             case GesNetworkEventKind.ChangeAnswered:
                 var detail = next.Detail.Length == 0 ? "-" : next.Detail;

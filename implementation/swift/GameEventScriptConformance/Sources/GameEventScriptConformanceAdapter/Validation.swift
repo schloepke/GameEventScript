@@ -250,7 +250,7 @@ enum Validation {
                     continue
                 }
                 let operation = try action.text("operation")
-                if operation == "submitChangeRequest" {
+                if operation == "submitChangeRequest" || operation == "checkChangeRequest" {
                     try AdapterChanges.validateSubmit(action.required("target"))
                     continue
                 }

@@ -65,6 +65,24 @@ class ChangeCheckTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 change_checks.validate({'changeProposals': [broken]}, identity)
 
+    def test_checks_carry_a_reason_or_entries(self):
+        entry = {'entry': '@Target:3', 'current': 'a', 'proposed': 'b', 'fields': ['strength']}
+        change_checks.validate({'changeChecks': [{'status': 'accepted', 'entries': [entry]}, {'status': 'accepted', 'entries': []},
+                                                 {'status': 'rejected', 'reason': 'conflict', 'entries': []}]}, identity)
+        for broken in ({'status': 'accepted', 'reason': 'conflict', 'entries': []},
+                       {'status': 'rejected', 'entries': []},
+                       {'status': 'rejected', 'reason': 'conflict', 'entries': [entry]},
+                       {'status': 'rejected', 'reason': 'later', 'entries': []},
+                       {'status': 'applied', 'entries': []},
+                       {'status': 'accepted'},
+                       {'status': 'accepted', 'entries': [], 'extra': 1}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.validate({'changeChecks': [broken]}, identity)
+        self.assertEqual([{'operation': 'checkChangeRequest', 'target': {'author': 2, 'transaction': 1, 'operations': [
+            {'verb': 'removeAll', 'type': 'Target'}]}}],
+            actions([{'checkChangeRequest': {'author': 2, 'transaction': 1, 'operations': [{'verb': 'removeAll', 'type': 'Target'}]},
+                      'expectResult': True}], {'main'}, [], set()))
+
     def test_routes_and_sends(self):
         self.assertEqual({'Target': 'north'}, change_checks.routes({'Target': 'north'}))
         for broken in ([], {'@Target': 'north'}, {'Target': 'North'}, {'Target': 3}):
@@ -112,13 +130,13 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_compare_checks_only_expected_channels(self):
         seen = []
-        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': []}
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': []}
         change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([], seen)
         change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
         with self.assertRaises(InvalidDocument):
-            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': []}, identity, lambda *args: None)
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': []}, identity, lambda *args: None)
 
 
     def test_subscriptions(self):

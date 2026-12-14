@@ -28,7 +28,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         foreach (var action in actions.EnumerateArray())
         {
             var operation = action.GetProperty("operation").GetString();
-            var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "submitChangeRequest" or "answerChangeRequest"
+            var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "submitChangeRequest" or "checkChangeRequest" or "answerChangeRequest"
                 or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer"
                 ? ""
                 : action.GetProperty("target").GetString()!;
@@ -49,6 +49,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "loadStores" => LoadStores(action.GetProperty("target")),
                     "printStores" => PrintStores(action.GetProperty("target")),
                     "submitChangeRequest" => changes.Submit(host, action.GetProperty("target")),
+                    "checkChangeRequest" => changes.Check(action.GetProperty("target")),
                     "answerChangeRequest" => changes.Answer(host, action.GetProperty("target")),
                     "receiveChangeAnswer" => AdapterChanges.Receive(host, action.GetProperty("target")),
                     "compensateChangeRequest" => changes.Compensate(host, action.GetProperty("target")),
@@ -224,7 +225,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     continue;
                 }
 
-                if (operation == "submitChangeRequest")
+                if (operation is "submitChangeRequest" or "checkChangeRequest")
                 {
                     AdapterChanges.ValidateSubmit(action.GetProperty("target"));
                     continue;

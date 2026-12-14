@@ -13,5 +13,6 @@
         <ProjectReference Include="../../GameEventScript.Generator/src/GameEventScript.Generator.csproj" />
         <Compile Include="../fixtures/GameEventScriptConformanceExternalTypes.cs" Link="Fixtures/ExternalTypes.cs" />
         <Compile Include="../fixtures/GameEventScriptConformanceCallbackProbe.cs" Link="Fixtures/CallbackProbe.cs" />
+        <Compile Include="../fixtures/GameEventScriptConformanceChangeOwner.cs" Link="Fixtures/ChangeOwner.cs" />
     </ItemGroup>
 </Project>

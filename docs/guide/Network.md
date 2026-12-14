@@ -798,6 +798,119 @@ for example because the connection closed, is settled by the client host's timeo
 requests](../../specs/Network.md#change-requests) and [Host runtime](../../specs/HostRuntime.md#change-requests) define
 the rules; [Keep and change state with stores](Stores.md) shows the script side.
 
+### An owner without a Program
+
+> **Since: Unreleased**
+
+A server that keeps its units in its own game logic needs no script to decide change requests. The owner's checks
+(the route, `without overwrite`, the replay of every operation with its base, the field and record rules) are one
+public function, [change checks](../../specs/HostRuntime.md#change-checks), which a host runs too. Choose one of two
+ways.
+
+**A host without a Program.** Build a host that owns the type and load nothing into it. It keeps everything that needs
+state: idempotency keys, parked conflicts (`conflicts keep`), the transaction log, compensation and the timeout. Register
+the units as a writable source, so the host commits accepted requests, and the server end's store listener, so every
+commit reaches the clients that subscribe. Submit each request the end reports and pump the host beside the end:
+
+```csharp
+var host = GameEventScriptHost.CreateBuilder()
+    .WithHandleSource(unit, units)                      // units: your IGesHandleSource
+    .WithStoreListener("Unit", server.End.StoreListener)
+    .Build();
+host.Start();
+
+struct ServerStores(Game.Server server, GameEventScriptHost host) : Game.IServerHandler
+{
+    public void OnChangeRequested(int client, int store, GesChangeRequest request)
+        => host.SubmitChangeRequest(request, server.Connection(client).ChangeAnswers);
+}
+
+// each frame
+server.Poll(ref handler);
+host.ExecuteFrame(10_000);   // decides the submitted requests and answers through ChangeAnswers
+```
+
+```swift
+let host = try GameEventScriptHost.makeBuilder()
+    .withHandleSource(units, for: unit)                // units: your GesHandleSource
+    .withStoreListener(server.end.storeListener, for: "Unit")
+    .build()
+_ = try host.start()
+
+// each frame
+try server.poll { event in
+    if case .changeRequested(let client, _, let request) = event {
+        host.submitChangeRequest(request, sink: try server.connection(client: client).changeAnswers)
+    }
+}
+_ = try host.executeFrame(opcodeBudget: 10_000)
+```
+
+To decide each request in game code instead of committing it, register the units with `WithHandleResolver` (Swift
+`withHandleResolver(_:for:)`) and a participant with `WithChangeParticipant` (Swift `withChangeParticipant(_:for:)`):
+the host proposes each checked request with its proposed states and changed fields, the participant writes an accepted
+one itself and reports it with `ReportChanges`. A native validator (`WithChangeValidator`) decides rights before the
+checks.
+
+**The check alone.** An embedding that keeps keys, rights and its log itself calls the check directly. A reader gives
+the types it owns and their resolvers; the result is the reason, or the proposed state and changed fields of each entry.
+Apply an accepted proposal, tell the end's store listener, and answer:
+
+```csharp
+sealed class Owned(GesHandleType unit, IGesHandleResolver units) : IGesChangeReader
+{
+    public GesHandleType? HandleType(string typeName) => typeName == unit.Name ? unit : null;
+    public IGesHandleResolver Resolver(GesHandleType type) => units;
+}
+
+public void OnChangeRequested(int client, int store, GesChangeRequest request)
+{
+    var connection = server.Connection(client);
+    var result = GesChangeCheck.Check(request, owned);
+    if (!result.Accepted)
+    {
+        connection.AnswerChange(request, result.Reason);
+        return;
+    }
+
+    var changed = new List<GesHandle>();
+    foreach (var change in result.Changes)
+    {
+        game.Apply(change.Entry, change.Proposed);   // your state
+        changed.Add(change.Entry);
+    }
+
+    server.End.StoreListener.StoreChanged("Unit", [], changed, []);
+    connection.AnswerChange(request, GesTransactionReason.None);
+}
+```
+
+```swift
+struct Owned: GesChangeReader {
+    let unit: GesHandleType
+    let units: any GesHandleResolver
+    func handleType(_ typeName: String) -> GesHandleType? { typeName == unit.name ? unit : nil }
+    func resolver(for type: GesHandleType) -> any GesHandleResolver { units }
+}
+
+try server.poll { event in
+    guard case .changeRequested(let client, _, let request) = event else { return }
+    let connection = try server.connection(client: client)
+    let result = try GesChangeCheck.check(request, reader: owned)
+    guard result.accepted else {
+        _ = try connection.answerChange(request, reason: result.reason)
+        return
+    }
+    for change in result.changes { game.apply(change.entry, change.proposed) } // your state
+    try server.end.storeListener.storeChanged("Unit", created: [], changed: result.changes.map(\.entry), removed: [])
+    _ = try connection.answerChange(request, reason: .none)
+}
+```
+
+The check reads each entry through the resolver once and changes nothing; it parks no conflicts, since parking needs the
+host's `@Conflict` store, so a stale base is always `#conflict`. Created entries belong in `created` and removed ones (a
+`Proposed` of Nothing) in `removed`.
+
 ### Party values and visibility rules
 
 A filtered projection hides the same objects from every client. When what a client may see depends on *who* it is, the

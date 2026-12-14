@@ -89,11 +89,11 @@ public final class GameEventScriptHost {
     @exclusivity(unchecked) var pendingChanges: [PendingChange] = []
     // The repeats of keyed requests waiting for their pending first request; each takes a place in the queue.
     @exclusivity(unchecked) var waitingRepeats = 0
-    var changeMismatches: [(operation: GesChangeOperation, current: GesChangeBase?)] = []
     var changeValidators: [String: any GesChangeValidator] = [:]
     var changeParticipants: [String: any GesChangeParticipant] = [:]
     @exclusivity(unchecked) var changeTimeout: Int64 = 0
-    lazy var changeResolveCall = GesHandleResolveCall()
+    // The checks of a request over the host's storage, which GesChangeCheck shares (specs/HostRuntime.md#change-checks).
+    lazy var changeChecker = GesChangeChecker(storage, proposing: false)
     // Compensation (specs/HostRuntime.md#compensation). The owner keeps the before-images of the requests it committed for
     // the window; the writer remembers the routed requests the timeout settled for the window, and the late-accepted ones
     // whose compensation it awaits.

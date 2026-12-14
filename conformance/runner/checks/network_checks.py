@@ -172,7 +172,9 @@ def step(raw):
         # An owner that is not enumerable cannot list its entries. One that answers unchanged does so while the held version
         # is the object's revision and traces "side unchanged id".
         # One that traces party values logs "side partyValues id json" for each resolve call.
-        closed(value, {'side', 'type', 'objects', 'party', 'enumerable', 'unchanged', 'traceParty'}, 'own step')
+        # One with decide: host decides the change requests its connection reports with an owner host without a Program
+        # behind the same objects, whose participant traces "side proposal id[ part] json fields|-" and accepts.
+        closed(value, {'side', 'type', 'objects', 'party', 'enumerable', 'unchanged', 'traceParty', 'decide'}, 'own step')
         result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': owned_objects(value.get('objects'))}
         if 'party' in value:
             # The party of the resolve calls and, for a store that accepts changes, the author of the other side's requests.
@@ -185,6 +187,10 @@ def step(raw):
             if type(value['unchanged']) is not bool:
                 raise InvalidDocument('unchanged is true or false')
             result['unchanged'] = value['unchanged']
+        if 'decide' in value:
+            if value['decide'] != 'host':
+                raise InvalidDocument('decide is host')
+            result['decide'] = value['decide']
         if 'traceParty' in value:
             if type(value['traceParty']) is not bool:
                 raise InvalidDocument('traceParty is true or false')

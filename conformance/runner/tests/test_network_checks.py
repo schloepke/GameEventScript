@@ -222,6 +222,16 @@ class NetworkInputTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             prepare(self.case('handshake-loopback', steps=[{'setParty': {'side': 'client'}}]))
 
+    def test_an_owner_host_decides_only_when_asked(self):
+        steps = prepare(self.case('handshake-loopback', steps=[
+            {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'decide': 'host'}},
+            {'own': {'side': 'server', 'type': 'Unit', 'objects': []}}]))['steps']
+        self.assertEqual('host', steps[0]['decide'])
+        self.assertNotIn('decide', steps[1])
+        for decide in ('participant', True, None):
+            with self.assertRaises(InvalidDocument, msg=decide):
+                prepare(self.case('handshake-loopback', steps=[{'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'decide': decide}}]))
+
     def test_cases_declare_exactly_the_optional_capabilities_they_need(self):
         # A client adapter skips only cases that need datagrams, GES encryption or a client that owns stores with
         # objects, so each declares them; a client that receives stores, or owns them without objects, needs nothing.

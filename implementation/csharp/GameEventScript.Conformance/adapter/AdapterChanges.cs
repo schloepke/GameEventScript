@@ -15,6 +15,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
     private readonly List<object> _subscriptions = new();
     private readonly List<object> _answers = new();
     private readonly List<object> _proposals = new();
+    private readonly List<object> _checks = new();
     private readonly List<object> _sends = new();
     // The proposals the participants left pending, by transaction id, which a later accepting answer writes.
     private readonly Dictionary<long, GesChangeProposal> _pending = new();
@@ -63,6 +64,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
     {
         _answers.Clear();
         _proposals.Clear();
+        _checks.Clear();
         _sends.Clear();
         _compensations.Clear();
         _subscriptions.Clear();
@@ -73,6 +75,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
     {
         observation["changeAnswers"] = _answers.ToArray();
         observation["changeProposals"] = _proposals.ToArray();
+        observation["changeChecks"] = _checks.ToArray();
         observation["changeSends"] = _sends.ToArray();
         observation["compensations"] = _compensations.ToArray();
         observation["subscriptions"] = _subscriptions.ToArray();
@@ -151,6 +154,25 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
     {
         host.SubmitChangeRequest(Request(target), this);
         return true;
+    }
+
+    // Checks the request with the public change check against the types the host owns (specs/HostRuntime.md#change-checks);
+    // it changes nothing, so the host's own state stays as it was.
+    internal bool Check(JsonElement target)
+    {
+        var result = GesChangeCheck.Check(Request(target), _handles?.Reader ?? new NoReader());
+        var item = new Dictionary<string, object> { ["status"] = result.Accepted ? "accepted" : "rejected" };
+        if (!result.Accepted) item["reason"] = Tag(result.Reason);
+        item["entries"] = Entries(result.Changes);
+        _checks.Add(item);
+        return true;
+    }
+
+    private sealed class NoReader : IGesChangeReader
+    {
+        public GesHandleType? HandleType(string typeName) => null;
+
+        public IGesHandleResolver Resolver(GesHandleType type) => throw new InvalidOperationException("No type is owned.");
     }
 
     // Answers a pending request; the participant writes an accepted one and reports it, as it does when it decides at once.
@@ -271,14 +293,16 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         id = proposal.TransactionId,
         author = proposal.Author,
         transaction = proposal.Transaction,
-        entries = proposal.Changes.Select(change => new
-        {
-            entry = change.Entry.ToString(),
-            current = RuntimeValues.Encode(change.Current),
-            proposed = RuntimeValues.Encode(change.Proposed),
-            fields = change.Fields.ToArray(),
-        }).ToArray(),
+        entries = Entries(proposal.Changes),
     };
+
+    private static object[] Entries(IReadOnlyList<GesChangeEntry> changes) => changes.Select(change => (object)new
+    {
+        entry = change.Entry.ToString(),
+        current = RuntimeValues.Encode(change.Current),
+        proposed = RuntimeValues.Encode(change.Proposed),
+        fields = change.Fields.ToArray(),
+    }).ToArray();
 
     // Records each sent request with its operations, copied during the call; a route named `fail` throws, and a route named
     // `subscribed` keeps the whole store of each of its types current, like a static network subscription.

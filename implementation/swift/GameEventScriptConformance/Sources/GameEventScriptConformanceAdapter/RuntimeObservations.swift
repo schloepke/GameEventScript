@@ -175,6 +175,10 @@ final class HostScenario {
                     results.append(["result": try changes.submit(host, action.required("target")), "errors": [Any]()])
                     continue
                 }
+                if operation == "checkChangeRequest" {
+                    results.append(["result": try changes.check(action.required("target")), "errors": [Any]()])
+                    continue
+                }
                 if operation == "answerChangeRequest" {
                     results.append(["result": try changes.answer(host, action.required("target")), "errors": [Any]()])
                     continue

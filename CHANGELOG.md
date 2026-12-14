@@ -11,6 +11,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- An owner without a script host checks change requests as a host does: C# `GesChangeCheck.Check(request, reader)` and
+  Swift `GesChangeCheck.check(_:reader:)` run the owner's checks (route, `without overwrite`, the replay of every
+  operation with its base and the merge-away of mismatched bases, the field, type and record rules) against the
+  committed entries an `IGesChangeReader` (Swift `GesChangeReader`) gives, and return a `GesChangeCheckResult` with the
+  reason or the proposed state and changed fields of each entry. Owner hosts run the same function, so there is one
+  implementation; keys, validators, the read-only rule, parked conflicts, handlers, participants, the log and the commit
+  stay in the host. The network guide shows both ways, a host without a Program pumped beside a server end and the
+  direct call, in C# and Swift. Conformance: `runtime.change-checks` (the action `checkChangeRequest` beside the same
+  submissions) and `network.stores` `change-request-owner-host` (an `own` step with `decide: host`).
 - A writer without a script host computes change bases as a host does: C# `GesChangeBase.Of(type, state, field, index)`,
   Swift `GesChangeBase(of:state:field:index:)` and TypeScript `GesChangeBase.of(layout, typeName, state, { field, index
   })` in the entry point `@gameeventscript/runtime/encode` give the base of an entry, a field or a List element from the

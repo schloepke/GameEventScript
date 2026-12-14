@@ -987,7 +987,9 @@ handle every part of the root.
 answers at once, before `SubmitChangeRequest` returns, with id 0 and `#ownerLimit`. Otherwise the next frame checks the
 queued requests in submission order between messages, before the next queued message.
 
-**Checks.** The host checks one request in this order; the first rejection decides, and later checks do not run:
+**Checks.** The host checks one request in this order; the first rejection decides, and later checks do not run.
+Checks 1 and 3 to 6 are the public [change check](#change-checks), which the host runs with its validators between
+the route and the other checks:
 
 1. *Route.* Each type the request names, in first-named order, must have an owned source on this host
    ([Sources](#sources)): an internal type or one without a source is `#notOwned`, a type with a read-only source and no
@@ -1072,6 +1074,39 @@ which the log shows as the transaction's `conflicts` and only a `Conflict` answe
 and the route may call it during `Send`. A route that throws settles the transaction as `#unreachable`. The timeout and
 `Reset` apply as to a participant's request, and the owner's changes arrive through the type's cache like any other
 change.
+
+### Change checks
+
+> **Since: Unreleased**
+
+Checks 1 and 3 to 6 of [change requests](#change-requests), without the read-only rule of check 1 and without parking,
+are one public function: C# `GesChangeCheck.Check(request, reader)`, Swift `GesChangeCheck.check(_:reader:)`
+([PublicApi](PublicApi.md#change-requests)). It is the single implementation of these checks: an owner host runs it on
+every request it decides, and an embedding that owns its state without a host calls it directly. It is synchronous,
+changes nothing and keeps nothing between calls.
+
+The *reader* (`IGesChangeReader`, Swift `GesChangeReader`) gives the caller's owned state: `HandleType(name)` gives the
+handle type of a name the request changes, or none, and `Resolver(type)` the resolver of its committed entries. A name
+without a type, a type without state, an internal type and a type whose resolver's authority is a cache are
+`#notOwned`, as a type without an owned source is for a host; a reader that answers a type of another name is an
+invalid operation. The function reads each entry once through the resolver, as a host reads a native source's entries:
+one that hides an entry or does not enumerate for a `RemoveAll` is `#sourceFailed`, and one that throws raises
+`runtime.handleResolveFailed`, which ends a host's frame.
+
+The result (`GesChangeCheckResult`) holds the `Reason`, `None` when the request passes, and on a pass the `Changes`, one
+`GesChangeEntry` per entry the request writes with its current and proposed state and changed fields exactly as a
+[participant](#change-requests) receives them; a request that changes nothing passes with no changes. A rejection holds
+no changes. Conflicts are `#conflict` also on a `conflicts keep` type, since parking writes the owner's `@Conflict`
+store.
+
+What needs state stays with the caller: a host keeps the [keys](#idempotency-keys), the queue and its limits, the
+validators, the read-only rule, [parking](#parked-conflicts), the change request handlers, the participant and its
+timeout, [compensation](#compensation), the transaction ids and the [log](#transaction-log), and the commit. An
+embedding that calls the function decides rights and duplicates itself, applies an accepted proposal to its state,
+reports the changes to its readers, such as a network connection's store listener, and answers the writer. An
+embedding that wants all of that without writing scripts uses a host without a Program: it registers the type's
+writable source with `WithHandleSource`, or its resolver with `WithHandleResolver` and a participant with
+`WithChangeParticipant`, starts the host, submits each request with `SubmitChangeRequest` and pumps the host.
 
 ### Change bases
 

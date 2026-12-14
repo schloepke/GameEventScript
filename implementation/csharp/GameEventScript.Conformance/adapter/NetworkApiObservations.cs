@@ -107,6 +107,8 @@ internal static class NetworkApiObservations
         var requests = new Dictionary<string, GesChangeRequest>(StringComparer.Ordinal);
         var compensations = new Dictionary<string, GesCompensationRequest>(StringComparer.Ordinal);
         var owners = new Dictionary<string, Objects>(StringComparer.Ordinal);
+        // The owner hosts without a Program that decide a side's change requests (own steps with decide: host).
+        var deciders = new Dictionary<string, GameEventScriptConformanceChangeOwner>(StringComparer.Ordinal);
         // The unchanged answers of owners that answer unchanged, traced after their step.
         var unchanged = new List<string>();
         foreach (var step in input.GetProperty("steps").EnumerateArray())
@@ -205,6 +207,11 @@ internal static class NetworkApiObservations
                                 step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (unchanged, name) : null);
                             owners[name + " " + owned.Name] = objects;
                             connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
+                            if (step.TryGetProperty("decide", out var decide) && decide.GetString() == "host")
+                            {
+                                if (!deciders.TryGetValue(name, out var decider)) deciders.Add(name, decider = new GameEventScriptConformanceChangeOwner());
+                                decider.Own(owned, objects);
+                            }
                             break;
                         case "setParty":
                             connection.SetParty(step.TryGetProperty("values", out var partyValues) ? GesDocument.Parse(partyValues.GetString()!).Value : default);
@@ -300,8 +307,8 @@ internal static class NetworkApiObservations
 
             trace.AddRange(unchanged);
             unchanged.Clear();
-            Drain(client, "client", trace, requests, compensations);
-            if (end is null) Drain(server, "server", trace, requests, compensations);
+            Drain(client, "client", trace, requests, compensations, deciders);
+            if (end is null) Drain(server, "server", trace, requests, compensations, deciders);
             else end.Poll(ref endTrace);
         }
 
@@ -700,7 +707,7 @@ internal static class NetworkApiObservations
     }
 
     private static void Drain(GesNetworkConnection connection, string name, List<string> trace, Dictionary<string, GesChangeRequest> requests,
-        Dictionary<string, GesCompensationRequest> compensations)
+        Dictionary<string, GesCompensationRequest> compensations, Dictionary<string, GameEventScriptConformanceChangeOwner> deciders)
     {
         while (true)
         {
@@ -753,6 +760,7 @@ internal static class NetworkApiObservations
                         trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                     }
 
+                    if (deciders.TryGetValue(name, out var decider)) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));
                     break;
                 case GesNetworkEventKind.ChangeAnswered:
                     var detailText = next.Detail.Length == 0 ? "-" : next.Detail;

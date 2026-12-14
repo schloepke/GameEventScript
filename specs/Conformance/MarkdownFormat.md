@@ -569,6 +569,11 @@ without `@`; optionally `entry` (a handle's text form), `field` (a field name), 
 none) or `hash:<16 hex digits>`. The map may add `overwrite: true` for a `transaction overwrite` block. It reports true; the host answers at its next pump, or at once when its queue
 is full.
 
+`checkChangeRequest` checks a request of the same form with the public [change check](../HostRuntime.md#change-checks)
+against the types the handle setup registers with the host, as an embedding's `GesChangeCheck.Check` call does: each
+store, source and resolver of the setup, with its scripted answers, reads the committed entries. It runs at once,
+changes nothing, records its result in `changeChecks` and reports true.
+
 `answerChangeRequest` answers a request a participant left pending, as `AnswerChangeRequest` does. Its target is
 `{ id: 1, decision: accept }`: the owner's transaction id and either `accept` or `{ reject: refused, detail: tag }`. An
 accepting answer makes the scripted participant write the proposed states and report them as `reportChanges` does. It
@@ -781,9 +786,9 @@ Text of the same spelling stay distinct.
 
 > **Since: Unreleased** — change requests
 
-Initialization and step expectations may assert `changeAnswers`, `changeProposals` and `changeSends`, the
-[change request](../HostRuntime.md#change-requests) answers the adapter's sink received and the proposals its
-participants were asked to decide during that phase, in order. An answer has `id` (the owner's transaction id, 0 for
+Initialization and step expectations may assert `changeAnswers`, `changeProposals`, `changeChecks` and `changeSends`, the
+[change request](../HostRuntime.md#change-requests) answers the adapter's sink received, the proposals its
+participants were asked to decide and the results of its change checks during that phase, in order. An answer has `id` (the owner's transaction id, 0 for
 a request answered before it got one), `author`, `transaction`, `status` (`applied` or `rejected`) and, exactly when
 rejected, `reason`, a [transaction reason](../Language.md#transaction-log) tag, with an optional `detail` tag and,
 for a request parked with `conflict`, `conflicts`, the positive number of [parked conflicts](../HostRuntime.md#parked-conflicts). A
@@ -795,7 +800,9 @@ form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absen
 `verb`, `type` and the optional `entry`, `field` and `index` of a submitted operation, and `value`, the operand in the
 portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`, and `base` in the
 text form of `submitChangeRequest` exactly when the operation carries one; `overwrite: true` appears exactly for an
-overwrite block. They may also assert `compensations`, the
+overwrite block. A change check is one result of `checkChangeRequest`: `status` (`accepted` or `rejected`), exactly
+when rejected `reason`, a transaction reason tag, and `entries` in the form of a proposal's, empty when rejected or when
+the request changes nothing. They may also assert `compensations`, the
 [compensation](../HostRuntime.md#compensation) events of the phase in order: `{ event: compensate, id, route, type }`
 for a compensation the host sent through a route, `{ event: answered, author, transaction }` with an optional `reason`
 for an answer its compensation sink received, and `{ event: failed, id, reason }` for an observer's
@@ -1253,7 +1260,11 @@ compensationAnswered <route> <transaction> compensated|<reason>`. *Since: Unrele
 [party values](../Network.md#party-values) of the side's connection from the GES [document](../Documents.md) text
 `values`, whose root entries name them, or clears them without `values`, and traces `<side> setParty`; an `own` step
 with `traceParty: true` gives a resolver that traces `<side> partyValues <id> <value JSON>` with the party values of
-each resolve call after the step. A payload is lowercase hexadecimal or a mapping of `length`
+each resolve call after the step. *Since: Unreleased:* an `own` step with `decide: host` also registers the objects of the
+type with the side's owner host without a Program (specs/HostRuntime.md#change-checks), behind the same resolver and with
+an accepting participant; each change request the side's connection reports is submitted to that host with the
+connection's answer sink and the host is pumped once, and the participant traces each proposed entry as `<side> proposal
+<id>[ <part>] <proposed value JSON> <field paths joined by ,>|-`. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 
 *Since: Unreleased:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a

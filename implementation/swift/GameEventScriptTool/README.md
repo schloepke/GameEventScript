@@ -87,6 +87,7 @@ ges document format views/main.gesd --schema ui-view.gess --blocks
 ges store export content/hulls.gesd content/units.gesd --schema units.gess -o stores.json
 ges build verify programs --keep-going
 ges build --plan dist --param worldWidth=2km
+ges launch local --port 47100 -- --fullscreen
 ges schema check bot.gess
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data data.bin
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data delta.bin --baseline record.bin
@@ -149,6 +150,12 @@ kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep
 `{variables}` from `build.local.gesd`; it prints the same text as `dotnet ges build`
 apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/tool/debug/ges` checks it against the
 shared expectations. See the C# CLI README.
+
+`launch` builds a [launch's](../../../specs/Build.md#launches) target and starts its processes together (Since:
+Unreleased), each through `posix_spawn` in a process group of its own, with prefixed output lines, parameters, flags and
+the rest of the command line; when one process ends, or on Ctrl-C or SIGTERM, it stops every group with SIGINT, SIGTERM
+after 5 s and SIGKILL after another 5 s. It prints the same text and exit codes as `dotnet ges launch`, checked by the
+same script.
 
 `store export` reads store files as `document check` does and writes their entries as one
 [store export](../../../specs/Documents.md#store-exports) (`--format json`, the default), the same bytes as

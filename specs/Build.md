@@ -12,7 +12,8 @@ processes. It also owns the built-in schemas of the CLIs, through which a build 
 A build file is ordinary document data. Its schema is [`implementation/schemas/build/GesBuild.gess`](../implementation/schemas/build/GesBuild.gess),
 which is normative: every field, constraint and default stated there belongs to this contract. This document explains
 the rules that the schema expresses and those that it cannot. `ges build` runs a build file's steps
-([Running a build](#running-a-build)); `ges launch` is not available yet.
+([Running a build](#running-a-build)); `ges launch` builds a launch's target and runs its processes together
+([Launches](#launches)).
 
 ```gesd
 :Schema(:GesBuild)
@@ -67,9 +68,10 @@ without `systems` runs on every system.
 `sets` name schema sets: `files`, the `with` sets they extend and `parameters`, a Map of the set's
 [parameters](Schemas.md#set-parameters). `defaults.generate` holds generation options that every `generate` step takes
 unless it gives its own; targets have no defaults, so a step's output never depends on the selected target. A `target` lists the steps it builds in its
-block body and `includes` other targets. A `launch` names the target it `build`s first, its `parameters` and the
-`process` blocks it starts, each with `program`, `arguments`, `directory`, `environment`, `systems`, whether it takes
-the `rest` of the command line and the steps whose changes `restart` it.
+block body and `includes` other targets. A `launch` names the target it `build`s first, its `parameters` (a
+`parameter` with an optional `default`, or a `flag` with the `value` it inserts) and the `process` blocks it starts, each
+with `program`, `arguments`, `directory`, `environment`, `systems`, whether it takes the `rest` of the command line and
+the steps whose changes `restart` it; `ges launch` checks `restart` but does not use it yet.
 
 `variables` declare per-machine values: `variable #godot, environment: 'GODOT', macos: '/Applications/Godot.app'`.
 `:GesBuild_Local`, a Map of variable values, is the schema of an optional local file beside a build file
@@ -113,8 +115,8 @@ The built-in variables are `{system}` (`macos`, `linux` or `windows`), `{archite
 running CLI in the spelling of .NET runtime identifiers: `arm64` or `x64`), `{exe}` (`.exe` on Windows, empty
 elsewhere) and `{root}` (the absolute directory of the build file, with `/` separators); a declaration may not take
 their names (`build.duplicateName`), nor may `--set` or `build.local.gesd` give them. A name that is no variable is
-`build.unknownVariable` at the text that names it; a launch's texts also know its parameters, which `ges launch`
-replaces. A variable without a value is an error only when a step that runs uses it, through its own texts or the
+`build.unknownVariable` at the text that names it; the texts of a launch's processes also know its parameters, which
+`ges launch` replaces ([Launches](#launches)). A variable without a value is an error only when a step that runs uses it, through its own texts or the
 sources of its set: `build.missingVariable` at the text, for instance
 
 ```text
@@ -270,11 +272,11 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | Code | Reported for |
 | --- | --- |
 | `build.notFound` | a build file that does not exist |
-| `build.duplicateName` | a target named like a step, a built-in variable name (`system`, `architecture`, `exe`, `root`), a launch parameter named `no-build`, `watch` or `help` or declared twice, a process declared twice in a launch |
+| `build.duplicateName` | a target named like a step, a built-in variable name (`system`, `architecture`, `exe`, `root`), a launch parameter named like an option of `ges launch` (`no-build`, `watch`, `help`, `set`, `plan`) or a variable, or declared twice, a process declared twice in a launch |
 | `build.unknownVariable` | a `{name}` that no variable declares, a `build.local.gesd` entry or a `--set` (exit code 2) for a name that is no declared variable |
 | `build.missingVariable` | a variable without a value that a step that runs uses |
 | `build.variableType` | a `build.local.gesd` value that is no Text |
-| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores`, `bindings` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output`; an `environment` entry not written `NAME=value` |
+| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores`, `bindings` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output`; an `environment` entry not written `NAME=value`; a launch `flag` without `value` or with `default`, a launch `parameter` with `value`, more than one process of a launch with `rest` |
 | `build.invalidReference` | `useSchemas` naming no `generate` step with a `schemaSet` of the same language, `useModels` naming no `generate` step with `model` of the same language |
 | `build.cycle` | a cycle of step dependencies, of sets through `with` or of targets through `includes`, at the reference that closes it |
 | `build.outputConflict` | two steps writing the same file, or one writing into the `folder` of another, at the later step's output; copy steps may share folders, `run` outputs are not checked; two files of one step on one path |
@@ -286,6 +288,8 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | `build.programNotFound` | a `run` program that does not exist, is not executable or is not on `PATH`, or that does not start |
 | `build.unsafeArgument` | on Windows, an argument with `"&\|<>^%` for a `.cmd` or `.bat` program |
 | `build.stepFailed` | the summary of a build in which a step failed or, with `--check`, was outdated |
+| `build.unknownLaunch` | a `ges launch` name that is no launch (exit code 2) |
+| `build.processEnded` | the summary of a launch whose process ended with another exit code than 0 or through a signal |
 
 | Exit code | Meaning |
 | --- | --- |
@@ -293,6 +297,117 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | 1 | a document or validation error, a failed or outdated step, a missing build file |
 | 2 | a usage error (`cli.usage`), an unknown target or step, a wrong `--param`, a `--set` of no declared variable |
 | 130 | interrupted by SIGINT (Ctrl+C), which ends the CLI and the running program at once |
+
+## Launches
+
+> **Since: Unreleased**
+
+```text
+ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--set <name>=<value> ...]
+           [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
+```
+
+`ges launch` reads and validates the build file as `ges build` does (stages 1 and 2 of
+[Running a build](#running-a-build)), including `--set`. Without a name it lists the launches, one line each with their
+options (a parameter with a default in brackets), the target they build and the processes they start:
+
+```text
+Launches in build.gesd:
+  server: builds contract, starts server.
+  dist [--address <value>]: builds dist, starts client (only on macos).
+```
+
+A name that is no launch is `build.unknownLaunch` with exit code 2.
+
+### Command line
+
+The build file is the argument that ends in `.gesd`. `--no-build`, `--plan`, `--set` and `--help` may stand anywhere
+before `--`; the first other argument is the launch's name, and the launch's parameters follow it: `--name value` or
+`--name=value` for a parameter, `--name` for a flag. A parameter value that ends in `.gesd` is written `--name=value`.
+Every argument after `--` is passed on as written. A usage error (`cli.usage`, exit code 2) is an option before the name,
+an argument that is no option, an unknown parameter, a parameter given twice, a flag with a value, a parameter without its
+value and a parameter without `default` that is not given. `--watch` is a usage error: it is not available yet.
+
+### Parameters
+
+A `parameter` takes the text the command line gives, as written, otherwise its `default`; a `flag` takes its `value`
+when it is given, otherwise the empty text. The texts of `default` and `value` name variables only; the texts of a
+process (`program`, `arguments`, `directory`, `environment`) name variables and the launch's parameters as `{name}`. An
+argument that is exactly `{name}` of a parameter whose value is empty is left out, so that a flag inserts or omits an
+argument:
+
+```gesd
+launch #server, build: contract, parameters: [[name: #port, default: '47000'], [name: #trace, kind: #flag, value: '--trace']] {
+  process #server, program: 'swift', arguments: ['run', 'Server', '--port', '{port}', '{trace}']
+}
+```
+
+`ges launch server --port 47100` runs `swift run Server --port 47100`, `ges launch server --trace` runs
+`swift run Server --port 47000 --trace`. A parameter's name is no option of `ges launch` (`no-build`, `watch`, `help`,
+`set`, `plan`) and no variable's name (`build.duplicateName`).
+
+### Starting
+
+1. Unless `--no-build` is given, the launch first builds its `build` target as `ges build <target>` does, with its
+   output; a failed build ends the launch with exit code 1 before any process starts. A variable without a value that
+   a selected step or a process that runs here uses is `build.missingVariable`.
+2. The processes whose `systems` include this system are checked as `run` steps are: a missing `directory`
+   (`build.noMatch`), a program that is not found (`build.programNotFound`), unsafe arguments on Windows
+   (`build.unsafeArgument`). Programs are resolved after the build, so a launch may start what its build made. Any
+   error starts no process.
+3. The launch prints `Launch <file>, <name>: N processes.` and starts the processes in file order, each after the line
+   `process <name>: <program and arguments>`; a process of another system prints
+   `skip process <name>: only on <systems>.`
+4. Each process runs as a `run` step does: without a shell, in its `directory` (by default the build file's), with its
+   `environment` entries over the CLI's environment and standard input from the null device. The arguments after `--`
+   follow the arguments of the process marked `rest`, otherwise those of the first process that runs here. Each line of
+   its output is printed with `<name> | ` before it, on the stream it was written to, as for `run` steps.
+
+On macOS and Linux each process runs in a process group of its own, so that the terminal's Ctrl-C reaches only the CLI,
+which forwards it, and a signal reaches everything the process started. On Windows the processes share the CLI's
+console, which gives each of them Ctrl-C.
+
+`--plan` runs nothing: it prints the build's plan (unless `--no-build`), then each process as `process <name>: ` and
+the line a shell would run, as a `run` step prints in a plan, and the `skip` lines.
+
+### Stopping
+
+A launch runs until one of its processes ends, or until the CLI receives Ctrl-C (SIGINT) or SIGTERM. Then it stops every
+process together: each process group receives SIGINT, the groups that still run SIGTERM after 5 s and SIGKILL after
+another 5 s; a second Ctrl-C sends SIGKILL at once. The group of a process that ended receives them too, since it may
+hold what that process started. The launch waits until every process and the other members of its group have ended (after
+SIGKILL only for the processes) and at most 1 s more for their output. On Windows the processes receive no signal: after
+a Ctrl-C they have 10 s before their process trees are killed, and when a process ends, the trees of the others are
+killed at once.
+
+The process that ended prints `process <name>: ended with exit code N.`, on standard output for 0 and on standard error
+otherwise, or `process <name>: ended by signal S.` on standard error, once its output has ended; then each other process
+prints `process <name>: stopped.` in file order. A launch whose process ended with another exit code than 0 or through a
+signal ends with
+
+```text
+build.gesd: error build.processEnded: Launch local stopped: process server ended with exit code 3.
+```
+
+```text
+Launch build.gesd, local: 2 processes.
+process server: swift run DoctrineServer
+process client: /Applications/Godot_mono.app/Contents/MacOS/Godot --path Clients/Godot -- --connect 127.0.0.1:47000
+server | Listening on 127.0.0.1:47000
+client | Godot Engine v4.3.stable.mono.official
+process client: ended with exit code 0.
+server | Stopping
+process server: stopped.
+```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | the process that ended exited with 0, no process runs on this system, or the launches or the plan were printed |
+| N | the process that ended exited with N |
+| 1 | a signal ended the process; a document or validation error, a failed build, a process that cannot start |
+| 2 | a usage error (`cli.usage`), an unknown launch, a `--set` of no declared variable |
+| 130 | stopped by SIGINT (Ctrl+C) |
+| 143 | stopped by SIGTERM |
 
 ## Built-in schemas
 

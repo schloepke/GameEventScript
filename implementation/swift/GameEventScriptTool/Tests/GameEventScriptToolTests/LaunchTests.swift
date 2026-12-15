@@ -1,0 +1,98 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import XCTest
+
+@testable import GameEventScriptTool
+
+/// Verifies `ges launch`, like the C# CLI tests; scripts/test-cli-build.py holds the expectations both CLIs share, including
+/// the interrupt.
+final class LaunchTests: XCTestCase {
+    private let header = ":Schema(:GesBuild)\n"
+    // swift-corelibs-xctest on Linux creates a test case only from a name and a closure.
+    #if canImport(Darwin)
+        private let tool = ToolTests()
+    #else
+        private let tool = ToolTests(name: "LaunchTests.tool", testClosure: { _ in })
+    #endif
+    private var previous = ""
+
+    override func setUpWithError() throws {
+        try tool.setUpWithError()
+        previous = FileManager.default.currentDirectoryPath
+        XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(tool.directory.path))
+    }
+
+    override func tearDownWithError() throws {
+        _ = FileManager.default.changeCurrentDirectoryPath(previous)
+        try tool.tearDownWithError()
+    }
+
+    func testOneProcessEndingStopsTheOthers() throws {
+        _ = try tool.file(
+            "build.gesd",
+            header + "steps: [run #prepare, program: 'sh', arguments: ['-c', 'echo prepared']]\ntargets: [target #play { prepare }]\nlaunches: [\n"
+                + "  launch #pair, build: play {\n"
+                + "    process #server, program: 'sh', arguments: ['-c', 'trap \"echo stopping; exit 0\" INT; echo listening; touch ready; while true; do sleep 0.05; done']\n"
+                + "    process #client, program: 'sh', arguments: ['-c', 'while [ ! -f ready ]; do sleep 0.02; done; echo done >&2; exit 4']\n  }\n]\n"
+        )
+        let result = tool.run(["launch", "pair"])
+        XCTAssertEqual(result.code, 4, result.error)
+        XCTAssertTrue(result.output.hasPrefix("Build build.gesd, target play: 1 step.\nrun prepare: sh -c 'echo prepared'\nprepare | prepared\nrun prepare: done.\n"), result.output)
+        XCTAssertTrue(
+            result.output.hasSuffix(
+                "Launch build.gesd, pair: 2 processes.\n"
+                    + "process server: sh -c 'trap \"echo stopping; exit 0\" INT; echo listening; touch ready; while true; do sleep 0.05; done'\n"
+                    + "process client: sh -c 'while [ ! -f ready ]; do sleep 0.02; done; echo done >&2; exit 4'\n"
+                    + "server | listening\nserver | stopping\nprocess server: stopped.\n"
+            ),
+            result.output
+        )
+        XCTAssertEqual(
+            result.error,
+            "client | done\nprocess client: ended with exit code 4.\nbuild.gesd: error build.processEnded: Launch pair stopped: process client ended with exit code 4.\n"
+        )
+    }
+
+    func testParametersFlagsAndTheRestFillTheArguments() throws {
+        _ = try tool.file(
+            "build.gesd",
+            header + "variables: [variable #tool, default: 'sh']\nsteps: [run #prepare, program: 'sh', arguments: ['-c', 'echo prepared']]\n"
+                + "targets: [target #play { prepare }]\nlaunches: [\n"
+                + "  launch #play, build: play, parameters: [[name: #port, default: '4000'], [name: #mode], [name: #verbose, kind: #flag, value: '-v']] {\n"
+                + "    process #server, program: '{tool}', arguments: ['server.sh', '{verbose}', '--port={port}', '{mode}'], directory: 'srv', environment: ['PORT={port}']\n"
+                + "    process #client, program: 'client', arguments: ['{verbose}'], rest: true\n"
+                + "    process #win, program: 'win.exe', systems: [#windows]\n  }\n]\n"
+        )
+        let plan = tool.run(["launch", "play", "--plan", "--mode", "", "--port=5", "--", "a b", "c"])
+        XCTAssertEqual(plan.code, 0, plan.error)
+        XCTAssertEqual(
+            plan.output,
+            "sh -c 'echo prepared'\nprocess server: (cd srv && PORT=5 sh server.sh --port=5)\nprocess client: client 'a b' c\nskip process win: only on windows.\n"
+        )
+        let flagged = tool.run(["launch", "play", "--plan", "--no-build", "--verbose", "--mode", "fast", "--set", "tool=bash"])
+        XCTAssertEqual(flagged.output, "process server: (cd srv && PORT=4000 bash server.sh -v --port=4000 fast)\nprocess client: client -v\nskip process win: only on windows.\n")
+        let list = tool.run(["launch"])
+        XCTAssertEqual(list.output, "Launches in build.gesd:\n  play [--port <value>] --mode <value> [--verbose]: builds play, starts server, client, win (only on windows).\n")
+        let missing = tool.run(["launch", "play"])
+        XCTAssertEqual(missing.code, 2)
+        XCTAssertEqual(missing.error, "error cli.usage: The launch play needs --mode <value>. Run 'ges launch --help' for usage.\n")
+    }
+
+    func testParametersKeepNamesOfTheirOwn() throws {
+        _ = try tool.file(
+            "build.gesd",
+            header + "variables: [variable #tool, default: 'sh']\nsteps: []\nlaunches: [\n"
+                + "  launch #a, parameters: [[name: #plan], [name: #root], [name: #tool]] {\n    process #p, program: 'sh'\n  }\n]\n"
+        )
+        let result = tool.run(["launch", "a"])
+        XCTAssertEqual(result.code, 1)
+        XCTAssertEqual(
+            result.error,
+            "build.gesd(5,34): error build.duplicateName: 'plan' is an option of ges launch.\n"
+                + "build.gesd(5,49): error build.duplicateName: 'root' names a variable; a parameter of the launch a takes a name of its own.\n"
+                + "build.gesd(5,64): error build.duplicateName: 'tool' names a variable; a parameter of the launch a takes a name of its own.\n"
+        )
+    }
+}

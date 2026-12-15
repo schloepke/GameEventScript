@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
-"""Check `ges build` of the CLIs against the shared expectations of specs/Build.md.
+"""Check `ges build` and `ges launch` of the CLIs against the shared expectations of specs/Build.md.
 
-Each case copies a project into a disposable workspace below artifacts/cli/build-tests, runs a sequence of `build`
-commands (with file edits, environment changes and an interrupt between them) and compares every command's stdout, stderr
-and exit code with the expected text: durations read `(T)` and `dotnet ges` reads `ges`, nothing else is normalized;
-expectations write this system and architecture as `<system>` and `<architecture>`. Run steps start `python3` from PATH.
+Each case copies a project into a disposable workspace below artifacts/cli/build-tests, runs a sequence of `build` or
+`launch` commands (with file edits, environment changes and interrupts between them) and compares every command's stdout,
+stderr and exit code with the expected text: durations read `(T)` and `dotnet ges` reads `ges`, nothing else is normalized;
+expectations write this system and architecture as `<system>` and `<architecture>`. Run steps and launched processes start
+`python3` from PATH; the cases' launched processes order their output through files, and the interrupt checks also that no
+process the CLI started is left.
 With both CLIs, the files each case leaves must also be equal, except the compiled Programs, whose BuildMetadata names the
 producing CLI. `--self-test` qualifies the comparison with negative controls and runs no CLI. POSIX only (the interrupt
 uses SIGINT).
@@ -145,6 +147,95 @@ steps: [
 ]
 """
 
+# Launches: a server that runs until SIGINT and a client that ends once the server listens, with parameters, a flag, a
+# variable, the rest of the command line and a process of another system; a launch whose build fails, one whose program is
+# missing, and one that SIGINT stops (a process with a child of its own, one that only SIGTERM stops).
+LAUNCH = HEADER + """:Schema(:GesBuild)
+variables: [variable #greeting, default: 'hello']
+steps: [
+  run #prepare, program: 'python3', arguments: ['-c', 'print("prepared")']
+  run #broken, program: 'python3', arguments: ['-c', 'import sys; sys.exit(2)']
+]
+targets: [
+  target #play { prepare }
+  target #bad { broken }
+]
+launches: [
+  launch #pair, build: play, parameters: [[name: #port, default: '4000'], [name: #mode], [name: #verbose, kind: #flag, value: '--verbose']] {
+    process #server, program: 'python3', arguments: ['server.py', '{port}', '{verbose}', '{greeting}']
+    process #client, program: 'python3', arguments: ['client.py', '--mode={mode}'], environment: ['CLIENT_PORT={port}'], rest: true
+    process #other, program: 'tool.exe', systems: [#windows]
+  }
+  launch #broken, build: bad {
+    process #never, program: 'python3', arguments: ['-c', 'print("never")']
+  }
+  launch #lost {
+    process #missing, program: 'ges-launch-no-such-program'
+  }
+  launch #stay {
+    process #keeper, program: 'python3', arguments: ['keeper.py']
+    process #stubborn, program: 'python3', arguments: ['stubborn.py']
+  }
+]
+"""
+SERVER = """import os, signal, sys, time
+def stop(*_):
+    os.remove("server.ready")
+    print("server stopping", flush=True)
+    sys.exit(0)
+signal.signal(signal.SIGINT, stop)
+time.sleep(0.2)
+print("server listening on " + " ".join(sys.argv[1:]), flush=True)
+open("server.ready", "w").close()
+while True:
+    time.sleep(0.05)
+"""
+CLIENT = """import os, sys, time
+while not os.path.exists("server.ready"):
+    time.sleep(0.02)
+print("client " + " ".join(sys.argv[1:]) + " port " + os.environ.get("CLIENT_PORT", "-"), flush=True)
+print("client warns", file=sys.stderr, flush=True)
+sys.exit(3 if "--fail" in sys.argv else 0)
+"""
+KEEPER = """import os, signal, subprocess, sys, time
+def stop(*_):
+    os.remove("keeper.ready")
+    print("keeper stopping", flush=True)
+    sys.exit(0)
+signal.signal(signal.SIGINT, stop)
+child = subprocess.Popen(["sleep", "60"])
+open("pid", "w").write(str(child.pid))
+print("keeper ready", flush=True)
+open("keeper.ready", "w").close()
+while True:
+    time.sleep(0.05)
+"""
+STUBBORN = """import os, signal, sys, time
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+def stop(*_):
+    print("stubborn terminated", flush=True)
+    sys.exit(0)
+signal.signal(signal.SIGTERM, stop)
+while not os.path.exists("keeper.ready"):
+    time.sleep(0.02)
+print("stubborn ready", flush=True)
+while True:
+    time.sleep(0.05)
+"""
+LAUNCH_FILES = {"build.gesd": LAUNCH, "server.py": SERVER, "client.py": CLIENT, "keeper.py": KEEPER, "stubborn.py": STUBBORN}
+
+# Launches whose validation fails in every way the launch validation knows.
+LAUNCH_INVALID = HEADER + """:Schema(:GesBuild)
+variables: [variable #tool, default: 'x']
+steps: []
+launches: [
+  launch #a, parameters: [[name: #plan], [name: #tool], [name: #p], [name: #p], [name: #f, kind: #flag], [name: #g, kind: #flag, value: 'x', default: 'y'], [name: #q, value: 'v'], [name: #r, default: '{p}']] {
+    process #one, program: '{nope}', arguments: ['{p}', '{f}'], rest: true, environment: ['X={p}', 'Y']
+    process #one, program: 'x', rest: true
+  }
+]
+"""
+
 GAME_PLAN = """ges schema check schemas/World.gess schemas/Crew.gess -q
 ges schema generate schemas/World.gess --wire world --param worldWidth=500m --language csharp --namespace Game.Wire --values --message-suffix Message --schemas Schemas -d out/Wire --split file
 ges schema generate schemas/World.gess --model view --language csharp --namespace Game.Model --message-suffix Message --use-schemas Game.Wire.Schemas -d out/Model --split file
@@ -200,7 +291,7 @@ ges document check prototype/server/workflows.gesd --schema prototype/schemas/Ac
 # run in, and its commands: (arguments, exit code, stdout, stderr), or ("write", path, text) / ("remove", path) to change
 # the project in between, ("environment", {name: value or None}) for the commands that follow, ("executable", path) to
 # require a file's executable permission, or ("interrupt", arguments, line, exit code, stdout, stderr) to send SIGINT once
-# stdout printed the line.
+# stdout printed the line. Arguments that begin with "launch" run `ges launch`, all others `ges build`.
 CASES = [
     ("game", GAME, ".", [
         (["--plan", "dist"], 0, GAME_PLAN, ""),
@@ -443,7 +534,7 @@ build.local.gesd(4,34): error build.unknownVariable: The build file declares no 
         (["--set", "tool"], 2, "", "error cli.usage: A variable is written name=value. Run 'ges build --help' for usage.\n"),
     ]),
     ("interrupt", {"build.gesd": INTERRUPT, "bot.ges": BOT}, ".", [
-        ("interrupt", ["slow"], "slow | ready\n", 130, """Build build.gesd, step slow: 2 steps.
+        ("interrupt", ["build", "slow"], "slow | ready\n", 130, """Build build.gesd, step slow: 2 steps.
 compile programs: 1 file written to out.
 run slow: python3 -c 'import os, time; open("pid", "w").write(str(os.getpid())); print("ready", flush=True); time.sleep(60)'
 slow | ready
@@ -454,6 +545,98 @@ slow | ready
         (["doctrine/build.gesd", "--plan", "contract", "check"], 0, DOCTRINE_PLAN, ""),
         (["doctrine/build.gesd", "--plan", "serverContent"], 0, DOCTRINE_SERVER_PLAN, ""),
         (["prototype/build.gesd", "--plan", "client", "server", "serverData"], 0, PROTOTYPE_PLAN, ""),
+        (["launch", "doctrine/build.gesd"], 0, """Launches in doctrine/build.gesd:
+  server: builds contract, starts server.
+  dist [--address <value>]: builds dist, starts client (only on macos).
+  local: builds play, starts server, client (only on macos).
+""", ""),
+        (["launch", "doctrine/build.gesd", "server", "--plan"], 0, "\n".join(DOCTRINE_PLAN.splitlines()[:9]) + """
+process server: (cd doctrine && swift run DoctrineServer)
+""", ""),
+        (["launch", "prototype/build.gesd"], 0, "Launches in prototype/build.gesd:\n  dev: builds all, starts server, client.\n", ""),
+        (["launch", "prototype/build.gesd", "dev", "--plan", "--no-build"], 0, """process server: (cd prototype/server && swift run prototype-server --port 47200)
+process client: (cd prototype/client && PORT=5173 node build.mjs --serve)
+""", ""),
+    ]),
+    ("launch", LAUNCH_FILES, ".", [
+        (["launch"], 0, """Launches in build.gesd:
+  pair [--port <value>] --mode <value> [--verbose]: builds play, starts server, client, other (only on windows).
+  broken: builds bad, starts never.
+  lost: starts missing.
+  stay: starts keeper, stubborn.
+""", ""),
+        (["launch", "pair", "--plan", "--mode", "m"], 0, """python3 -c 'print("prepared")'
+process server: python3 server.py 4000 hello
+process client: CLIENT_PORT=4000 python3 client.py --mode=m
+skip process other: only on windows.
+""", ""),
+        (["launch", "pair", "--mode", "fast", "--verbose", "--", "--fail"], 3, """Build build.gesd, target play: 1 step.
+run prepare: python3 -c 'print("prepared")'
+prepare | prepared
+run prepare: done.
+Built target play: 1 step done (T).
+Launch build.gesd, pair: 2 processes.
+process server: python3 server.py 4000 --verbose hello
+process client: python3 client.py --mode=fast --fail
+skip process other: only on windows.
+server | server listening on 4000 --verbose hello
+client | client --mode=fast --fail port 4000
+server | server stopping
+process server: stopped.
+""", """client | client warns
+process client: ended with exit code 3.
+build.gesd: error build.processEnded: Launch pair stopped: process client ended with exit code 3.
+"""),
+        (["launch", "pair", "--no-build", "--mode=slow", "--port", "5", "--set", "greeting=hi"], 0, """Launch build.gesd, pair: 2 processes.
+process server: python3 server.py 5 hi
+process client: python3 client.py --mode=slow
+skip process other: only on windows.
+server | server listening on 5 hi
+client | client --mode=slow port 5
+process client: ended with exit code 0.
+server | server stopping
+process server: stopped.
+""", "client | client warns\n"),
+        (["launch", "broken"], 1, """Build build.gesd, target bad: 1 step.
+run broken: python3 -c 'import sys; sys.exit(2)'
+""", """run broken: failed with exit code 2.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (run broken).
+"""),
+        (["launch", "lost"], 1, "", "build.gesd(23,32): error build.programNotFound: process missing: 'ges-launch-no-such-program' is no program on PATH.\n"),
+        (["launch", "nope"], 2, "", "error build.unknownLaunch: build.gesd declares no launch 'nope'.\n"),
+        (["launch", "pair"], 2, "", "error cli.usage: The launch pair needs --mode <value>. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--mode"], 2, "", "error cli.usage: Specify a value after --mode. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--mode", "a", "--mode", "b"], 2, "", "error cli.usage: --mode is given twice. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--mode", "a", "--nope"], 2, "", "error cli.usage: The launch pair has no parameter 'nope'. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--verbose=1", "--mode", "a"], 2, "", "error cli.usage: The flag --verbose takes no value. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--mode", "a", "stray"], 2, "",
+         "error cli.usage: Unexpected argument 'stray'; arguments for the processes follow --. Run 'ges launch --help' for usage.\n"),
+        (["launch", "--mode", "a"], 2, "", "error cli.usage: Give the launch's name before its option '--mode'. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--watch"], 2, "", "error cli.usage: --watch is not available yet; launch without it. Run 'ges launch --help' for usage.\n"),
+        ("interrupt", ["launch", "stay"], "stubborn | stubborn ready\n", 130, """Launch build.gesd, stay: 2 processes.
+process keeper: python3 keeper.py
+process stubborn: python3 stubborn.py
+keeper | keeper ready
+stubborn | stubborn ready
+keeper | keeper stopping
+stubborn | stubborn terminated
+process keeper: stopped.
+process stubborn: stopped.
+""", ""),
+    ]),
+    ("launch-validation", {"build.gesd": LAUNCH_INVALID}, ".", [
+        (["launch", "a"], 1, "", """build.gesd(7,34): error build.duplicateName: 'plan' is an option of ges launch.
+build.gesd(7,49): error build.duplicateName: 'tool' names a variable; a parameter of the launch a takes a name of its own.
+build.gesd(7,76): error build.duplicateName: The launch a declares the parameter 'p' twice.
+build.gesd(7,88): error build.invalidStep: The flag f of the launch a gives no value; give the text it inserts.
+build.gesd(7,151): error build.invalidStep: The flag g of the launch a takes a value, not a default.
+build.gesd(7,175): error build.invalidStep: The parameter q of the launch a takes a default, not a value; a flag inserts a value.
+build.gesd(7,201): error build.unknownVariable: 'p' names no variable; declare it under variables.
+build.gesd(8,28): error build.unknownVariable: 'nope' names no variable; declare it under variables.
+build.gesd(8,100): error build.invalidStep: The process one of the launch a: the environment entry 'Y' is written NAME=value.
+build.gesd(9,13): error build.duplicateName: The launch a declares the process 'one' twice.
+build.gesd(9,39): error build.invalidStep: The launch a gives the rest of the command line to one and one; mark one process.
+"""),
     ]),
     ("document", {"build.gesd": HEADER + ":Schema(:GesBuild)\nsteps: [x]\n"}, ".", [
         ([], 1, "", "build.gesd(4,9): error document.unknownName: The document breaks its schema (document.unknownName) at line 4, column 9: "
@@ -494,6 +677,11 @@ def tree(directory):
     return files
 
 
+def arguments(words):
+    """The CLI arguments of a command: `launch` commands as written, all others after `build`."""
+    return words if words[:1] == ["launch"] else ["build", *words]
+
+
 def run_case(command, case, workspace):
     """Runs one case in a fresh copy of its project; the observations and the files it leaves."""
     name, project, where, steps = case
@@ -528,7 +716,7 @@ def run_case(command, case, workspace):
         elif step[0] == "interrupt":
             observations.append((step, interrupt(command, step, (root / where).resolve(), environment, workspace)))
         else:
-            result = subprocess.run([*command, "build", *step[0]], cwd=(root / where).resolve(), capture_output=True, text=True,
+            result = subprocess.run([*command, *arguments(step[0])], cwd=(root / where).resolve(), capture_output=True, text=True,
                                     encoding="utf-8", timeout=300, env=environment)
             observations.append((step, (result.returncode, normalize(result.stdout), normalize(result.stderr))))
     return observations, tree(root)
@@ -539,7 +727,7 @@ def interrupt(command, step, directory, environment, workspace):
     _, arguments, line, *_ = step
     temporary = workspace / ("tmp-" + directory.parent.name)
     temporary.mkdir(parents=True, exist_ok=True)
-    process = subprocess.Popen([*command, "build", *arguments], cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    process = subprocess.Popen([*command, *arguments], cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, encoding="utf-8", env={**environment, "TMPDIR": str(temporary) + "/"})
     printed = ""
     for text in process.stdout:
@@ -643,7 +831,7 @@ def main():
         problems = check(commands, workspace)
         if problems:
             raise SystemExit("\n\n".join(problems))
-    print(f"ges build follows its contract in {', '.join(commands)}: {len(CASES)} cases.")
+    print(f"ges build and ges launch follow their contract in {', '.join(commands)}: {len(CASES)} cases.")
 
 
 if __name__ == "__main__":

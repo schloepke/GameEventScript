@@ -1,7 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
-// The programs of `ges build` run steps (specs/Build.md#run-steps): spawned without a shell in a process group of their own,
-// with standard input from /dev/null and standard output and error into pipes that the CLI reads line by line. This file
+// The programs of `ges build` run steps (specs/Build.md#run-steps) and of `ges launch` (specs/Build.md#launches): spawned
+// without a shell in a process group of their own, with standard input from /dev/null and standard output and error into
+// pipes that the CLI reads line by line. This file
 // keeps its own feature macros: posix_spawn_file_actions_addchdir_np is a BSD/GNU extension that _XOPEN_SOURCE hides.
 #if defined(__linux__)
 #define _GNU_SOURCE
@@ -110,6 +111,31 @@ int ges_build_wait(int pid, int *exit_code) {
 
 void ges_build_kill(int pid) {
     if (pid > 0) killpg((pid_t)pid, SIGKILL);
+}
+
+int ges_launch_wait(int pid, int *exit_code, int *signal_number) {
+    int status;
+    pid_t result;
+    do { result = waitpid((pid_t)pid, &status, 0); } while (result < 0 && errno == EINTR);
+    if (result < 0) return errno;
+    *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
+    *signal_number = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+    return 0;
+}
+
+int ges_launch_signal(int pid, int signal_number) {
+    if (pid <= 0) return ESRCH;
+    return killpg((pid_t)pid, signal_number) == 0 ? 0 : errno;
+}
+
+void ges_launch_handle_signals(void) {
+    signal(SIGINT, SIG_IGN);
+    signal(SIGTERM, SIG_IGN);
+}
+
+void ges_launch_restore_signals(void) {
+    signal(SIGINT, SIG_DFL);
+    signal(SIGTERM, SIG_DFL);
 }
 
 void ges_build_ignore_interrupt(void) {

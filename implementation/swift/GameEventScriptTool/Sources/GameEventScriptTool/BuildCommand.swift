@@ -59,32 +59,9 @@ extension Tool {
         if check && plan { throw ToolError.usage("--check runs the steps and --plan prints them; give one of them.") }
 
         let current = FileManager.default.currentDirectoryPath
-        let fullPath = BuildGlob.absolute(path ?? "build.gesd")
-        let display = BuildGlob.relative(current, fullPath)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: fullPath, isDirectory: &isDirectory), !isDirectory.boolValue else {
-            io.line("\(display): error build.notFound: The build file does not exist.", toError: true)
-            return 1
-        }
-        let data = try Data(contentsOf: URL(fileURLWithPath: fullPath))
-        guard let text = String(data: data, encoding: .utf8) else {
-            io.line("\(display): error cli.invalidEncoding: Expected valid UTF-8.", toError: true)
-            return 1
-        }
-
-        guard try checkBuildDocument(display, text) else { return 1 }
-        let directory = (fullPath as NSString).deletingLastPathComponent
-        guard let local = try BuildLocal.read(directory, current, io) else { return 1 }
-        let sources = BuildFile.VariableSources(set: variables, local: local.values, environment: { ProcessInfo.processInfo.environment[$0] })
-        let file = try BuildFile.read(text, directory: directory, sources: sources)
-        let context = BuildContext(file: file, display: display, directory: directory, current: current, check: check, keepGoing: keepGoing || check, io: io)
-        let invalid = context.report(file.diagnostics)
-        if local.report(file, io) || invalid { return 1 }
-        for name in variables.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) })
-        where file.findVariable(name) == nil || BuildFile.builtinVariables.contains(name) {
-            io.line("error build.unknownVariable: \(display) declares no variable '\(name)'.", toError: true)
-            return 2
-        }
+        let (opened, display, code) = try openBuildFile(path, variables, current)
+        guard let file = opened else { return code }
+        let context = BuildContext(file: file, display: display, directory: file.directory, current: current, check: check, keepGoing: keepGoing || check, io: io)
 
         let (selection, title, unknown) = Self.select(file, names)
         if let unknown {
@@ -97,9 +74,41 @@ extension Tool {
         return plan ? context.plan(selection) : context.build(selection, title)
     }
 
+    // Reads and checks a build file as `ges build` and `ges launch` do (specs/Build.md#running-a-build): the document check,
+    // build.local.gesd with the variables, and the build validation, whose errors it reports; a --set for no declared variable
+    // exits with 2. Nil with the exit code when the file cannot run.
+    func openBuildFile(_ path: String?, _ variables: [String: String], _ current: String) throws -> (file: BuildFile?, display: String, code: Int) {
+        let fullPath = BuildGlob.absolute(path ?? "build.gesd")
+        let display = BuildGlob.relative(current, fullPath)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: fullPath, isDirectory: &isDirectory), !isDirectory.boolValue else {
+            io.line("\(display): error build.notFound: The build file does not exist.", toError: true)
+            return (nil, display, 1)
+        }
+        let data = try Data(contentsOf: URL(fileURLWithPath: fullPath))
+        guard let text = String(data: data, encoding: .utf8) else {
+            io.line("\(display): error cli.invalidEncoding: Expected valid UTF-8.", toError: true)
+            return (nil, display, 1)
+        }
+
+        guard try checkBuildDocument(display, text) else { return (nil, display, 1) }
+        let directory = (fullPath as NSString).deletingLastPathComponent
+        guard let local = try BuildLocal.read(directory, current, io) else { return (nil, display, 1) }
+        let sources = BuildFile.VariableSources(set: variables, local: local.values, environment: { ProcessInfo.processInfo.environment[$0] })
+        let file = try BuildFile.read(text, directory: directory, sources: sources)
+        let invalid = BuildContext(file: file, display: display, directory: directory, current: current, check: false, keepGoing: false, io: io).report(file.diagnostics)
+        if local.report(file, io) || invalid { return (nil, display, 1) }
+        for name in variables.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) })
+        where file.findVariable(name) == nil || BuildFile.builtinVariables.contains(name) {
+            io.line("error build.unknownVariable: \(display) declares no variable '\(name)'.", toError: true)
+            return (nil, display, 2)
+        }
+        return (file, display, 0)
+    }
+
     // The variables without a value that the steps to run use (specs/Build.md#variables): a step skipped on this system or, under
     // --check, a run step without checks runs nothing.
-    private static func missingVariables(_ file: BuildFile, _ selection: [Int], _ check: Bool) -> [BuildFile.Diagnostic] {
+    static func missingVariables(_ file: BuildFile, _ selection: [Int], _ check: Bool) -> [BuildFile.Diagnostic] {
         var diagnostics: [BuildFile.Diagnostic] = []
         for index in selection {
             let step = file.steps[index]
@@ -107,18 +116,23 @@ extension Tool {
             if check, case .gesBuild_Run(let run) = step.model, !run.checks { continue }
             var missing = step.missing
             if let set = step.set { for chained in file.setChain(set) { missing += chained.missing } }
-            for item in missing where !diagnostics.contains(where: { $0.offset == item.offset }) {
-                let environment = file.findVariable(item.name)?.environment.map { "set \($0), " } ?? ""
-                diagnostics.append(
-                    BuildFile.Diagnostic(
-                        offset: item.offset,
-                        code: "build.missingVariable",
-                        message: "'\(item.name)' has no value on \(BuildFile.system); \(environment)add it to build.local.gesd or pass --set \(item.name)=…."
-                    )
-                )
-            }
+            addMissing(file, missing, &diagnostics)
         }
         return diagnostics
+    }
+
+    // Adds build.missingVariable for each variable without a value, once per position.
+    static func addMissing(_ file: BuildFile, _ missing: [BuildFile.Missing], _ diagnostics: inout [BuildFile.Diagnostic]) {
+        for item in missing where !diagnostics.contains(where: { $0.offset == item.offset }) {
+            let environment = file.findVariable(item.name)?.environment.map { "set \($0), " } ?? ""
+            diagnostics.append(
+                BuildFile.Diagnostic(
+                    offset: item.offset,
+                    code: "build.missingVariable",
+                    message: "'\(item.name)' has no value on \(BuildFile.system); \(environment)add it to build.local.gesd or pass --set \(item.name)=…."
+                )
+            )
+        }
     }
 
     // Checks the build file against the built-in schema and reports the first error as `document check` does.
@@ -137,7 +151,7 @@ extension Tool {
 
     // The selected steps in build order: the named targets and steps, or the target default, or every step, with all they
     // depend on. Unknown is the first name that is neither a target nor a step.
-    private static func select(_ file: BuildFile, _ names: [String]) -> (selection: [Int], title: String, unknown: String?) {
+    static func select(_ file: BuildFile, _ names: [String]) -> (selection: [Int], title: String, unknown: String?) {
         var chosen = Set<Int>()
         var parts: [String] = []
         var unknown: String?
@@ -244,14 +258,14 @@ final class BuildContext {
         return !diagnostics.isEmpty
     }
 
-    private func format(_ diagnostic: BuildFile.Diagnostic) -> String {
+    func format(_ diagnostic: BuildFile.Diagnostic) -> String {
         let (line, column) = file.location(diagnostic.offset)
         return "\(display)(\(line),\(column)): error \(diagnostic.code): \(diagnostic.message)"
     }
 
     // A path relative to the build file as the commands and reports see it: relative to the current directory, with `./`
     // before a name that starts with `-`.
-    private func show(_ relative: String) -> String {
+    func show(_ relative: String) -> String {
         let shown = BuildGlob.relative(current, BuildGlob.join(directory, relative))
         return shown.hasPrefix("-") ? "./" + shown : shown
     }
@@ -446,19 +460,27 @@ final class BuildContext {
     // A run step as a shell runs it: its environment entries before the program, in a subshell that changes into its directory
     // when that is not the current one.
     private func planRun(_ step: BuildFile.Step) -> String {
+        shellLine(step.environment.map(\.value), step.program.value, step.arguments.map(\.value), step.workingDirectory)
+    }
+
+    // A program as a shell runs it: environment entries before the program and its arguments, in a subshell that changes into
+    // its working directory (relative to the build file) when that is not the current one.
+    func shellLine(_ environment: [String], _ program: String, _ arguments: [String], _ workingDirectory: String?) -> String {
         var words: [String] = []
-        for entry in step.environment {
-            let separator = entry.value.firstIndex(of: "=")!
-            words.append(String(entry.value[..<separator]) + "=" + Self.quote(String(entry.value[entry.value.index(after: separator)...])))
+        for entry in environment {
+            let separator = entry.firstIndex(of: "=")!
+            words.append(String(entry[..<separator]) + "=" + Self.quote(String(entry[entry.index(after: separator)...])))
         }
-        words.append(Self.commandLine(step))
+        words.append(Self.commandLine(program, arguments))
         let line = words.joined(separator: " ")
-        let shown = show(step.workingDirectory ?? ".")
+        let shown = show(workingDirectory ?? ".")
         return shown == "." ? line : "(cd \(Self.quote(shown)) && \(line))"
     }
 
     // The program and its arguments as a POSIX shell reads them.
-    private static func commandLine(_ step: BuildFile.Step) -> String { ([step.program.value] + step.arguments.map(\.value)).map(quote).joined(separator: " ") }
+    static func commandLine(_ program: String, _ arguments: [String]) -> String { ([program] + arguments).map(quote).joined(separator: " ") }
+
+    private static func commandLine(_ step: BuildFile.Step) -> String { commandLine(step.program.value, step.arguments.map(\.value)) }
 
     // A copy step: its files, less the excluded ones, below their base into its folder, which it cleans.
     private func planCopy(_ step: BuildFile.Step, _ copy: Build.GesBuild_Copy) -> String {
@@ -471,7 +493,7 @@ final class BuildContext {
     }
 
     // An argument as a POSIX shell reads it: bare when it holds only safe characters, else in single quotes.
-    private static func quote(_ argument: String) -> String {
+    static func quote(_ argument: String) -> String {
         let safe =
             !argument.isEmpty
             && argument.unicodeScalars.allSatisfy { scalar in
@@ -863,7 +885,7 @@ final class BuildContext {
             let reason = String(cString: strerror(failure))
             return fail(step, [BuildFile.Diagnostic(offset: step.program.offset, code: "build.programNotFound", message: "\(step.title): '\(step.program.value)' does not start: \(reason)")])
         }
-        pump(output, error, step.name + " | ")
+        Self.pump(output, error, step.name + " | ") { line, toError in self.io.line(line, toError: toError) }
         var code: Int32 = 0
         _ = ges_build_wait(pid, &code)
         gate.lock()
@@ -879,7 +901,7 @@ final class BuildContext {
 
     // Writes the lines of a program's standard output and error with a prefix until both end: split at `\n`, one `\r` before
     // it removed, decoded as UTF-8 with replacement characters; a last line without `\n` too.
-    private func pump(_ output: Int32, _ error: Int32, _ prefix: String) {
+    static func pump(_ output: Int32, _ error: Int32, _ prefix: String, _ write: (String, Bool) -> Void) {
         var descriptors = [output, error]
         var lines: [[UInt8]] = [[], []]
         var buffer = [UInt8](repeating: 0, count: 8192)
@@ -887,7 +909,7 @@ final class BuildContext {
         func emit(_ index: Int) {
             var line = lines[index]
             if line.last == 13 { line.removeLast() }
-            io.line(prefix + String(decoding: line, as: UTF8.self), toError: index == 1)
+            write(prefix + String(decoding: line, as: UTF8.self), index == 1)
             lines[index].removeAll(keepingCapacity: true)
         }
 
@@ -913,7 +935,7 @@ final class BuildContext {
 
     // The file a program runs from: a name with a `/` relative to the working directory, a bare name the first match in PATH;
     // nil with the reason when there is none.
-    private static func resolveProgram(_ program: String, _ working: String) -> (path: String?, problem: String?) {
+    static func resolveProgram(_ program: String, _ working: String) -> (path: String?, problem: String?) {
         if program.contains("/") {
             let path = BuildGlob.join(working, BuildGlob.normalize(program))
             if isProgram(path) { return (path, nil) }

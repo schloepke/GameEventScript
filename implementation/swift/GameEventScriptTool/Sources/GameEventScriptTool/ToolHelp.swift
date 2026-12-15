@@ -21,6 +21,7 @@ enum ToolHelp {
           ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
           ges schema builtin [<Name>]
           ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--param <name>=<literal> ...]
+          ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
 
         Commands:
           compile     Compile UTF-8 source files together to .gesb. Use 'ges compile --help' for options.
@@ -32,6 +33,7 @@ enum ToolHelp {
           store       Export the entries of GES store files as JSON. Use 'ges store --help' for options.
           schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'ges schema --help' for options.
           build       Run the steps of a build file (build.gesd) in dependency order. Use 'ges build --help' for options.
+          launch      Build a launch's target and run its processes together. Use 'ges launch --help' for options.
 
         Options:
           -h, --help  Show this help.
@@ -64,6 +66,33 @@ enum ToolHelp {
         writes the files whose bytes or permissions differ. Texts name variables as {name}; a variable
         without a value fails only the steps that run and use it. Ctrl-C stops the running program and
         exits with 130.
+        """#
+    static let launch = #"""
+        Usage:
+          ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--set <name>=<value> ...]
+                     [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
+
+        Options:
+          --no-build          Start the processes without building the launch's target first.
+          --plan              Print the commands of the build and the processes' command lines without
+                              running them.
+          --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
+                              and its defaults. Repeatable.
+          --<parameter> <v>   Give the launch's parameter the text v instead of its default.
+          --<flag>            Give the launch's flag, which inserts its value.
+          -h, --help          Show this help.
+
+        Without a name, the launches of the build file are listed with their parameters. The build
+        file is the argument ending in .gesd, otherwise build.gesd in the current directory; the
+        launch's parameters follow its name, and a value that ends in .gesd is written --name=value.
+        A launch builds its target, then starts every process that runs on this system, each without
+        a shell and with standard input from the null device, and prefixes each line of their output
+        with the process's name. Texts name variables and the launch's parameters as {name}; an
+        argument that is only a parameter with an empty value is left out. The arguments after -- go
+        to the process marked rest, otherwise to the first. When one process ends, or on Ctrl-C, all
+        processes stop: they get SIGINT, after 5 s SIGTERM, after another 5 s SIGKILL; a second Ctrl-C
+        kills them at once. The launch exits with the code of the process that ended (1 if a signal
+        ended it), with 130 after Ctrl-C and 143 after SIGTERM.
         """#
     static let bench = #"""
         Usage:

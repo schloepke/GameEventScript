@@ -140,6 +140,55 @@ final class BuildFile {
         }
     }
 
+    // A launch (specs/Build.md#launches): its parameters and processes, whose texts `ges launch` expands with the parameter
+    // values it is given.
+    final class Launch {
+        let name: String
+        let offset: Int
+        let model: Build.GesBuild_Launch
+        var parameters: [LaunchParameter] = []
+        var processes: [Process] = []
+
+        init(name: String, offset: Int, model: Build.GesBuild_Launch) {
+            self.name = name
+            self.offset = offset
+            self.model = model
+        }
+    }
+
+    // A parameter or flag of a launch with the positions of its texts, which name variables only.
+    struct LaunchParameter {
+        let name: String
+        let flag: Bool
+        let `default`: Text?
+        let value: Text?
+    }
+
+    // A process of a launch: its texts as written with their positions, and on which systems it runs.
+    final class Process {
+        let name: String
+        let model: Build.GesBuild_Process
+        let systems: [String]?
+        let program: Text
+        let arguments: [Text]
+        let directory: Text?
+        let environment: [Text]
+
+        init(name: String, model: Build.GesBuild_Process, systems: [String]?, program: Text, arguments: [Text], directory: Text?, environment: [Text]) {
+            self.name = name
+            self.model = model
+            self.systems = systems
+            self.program = program
+            self.arguments = arguments
+            self.directory = directory
+            self.environment = environment
+        }
+
+        var title: String { "process " + name }
+
+        var runsHere: Bool { systems.map { $0.contains(BuildFile.system) } ?? true }
+    }
+
     // The system this CLI runs on, as `systems` names it.
     static var system: String {
         #if os(macOS)
@@ -167,6 +216,9 @@ final class BuildFile {
     // The names of the built-in variables, which no declaration may take.
     static let builtinVariables = ["system", "architecture", "exe", "root"]
 
+    // The options of `ges launch`, which no launch parameter may take as its name.
+    static let launchOptions = ["no-build", "watch", "help", "set", "plan"]
+
     let bytes: [UInt8]
     let model: Build.GesBuild
     let root: Located
@@ -175,6 +227,7 @@ final class BuildFile {
     var steps: [Step] = []
     var sets: [Set] = []
     var targets: [Target] = []
+    var launches: [Launch] = []
     var diagnostics: [Diagnostic] = []
     // The value of each variable: the built-in ones and the declared ones that have a value here.
     private var values: [String: String] = [:]
@@ -224,8 +277,8 @@ final class BuildFile {
 
     // A text with each `{name}` replaced by the variable's value and `{{` and `}}` by one brace. An unknown name is
     // build.unknownVariable at the text; a known one without a value stays as written and is added to missing. Launch texts
-    // also know the launch's parameters, which `ges launch` replaces.
-    private func expand(_ text: String, _ offset: Int, _ missing: inout [Missing], _ parameters: [String]? = nil) -> String {
+    // also know the launch's parameters: a parameter with a value is replaced by it, one without (validation) stays.
+    private func expand(_ text: String, _ offset: Int, _ missing: inout [Missing], _ parameters: [String: String?]? = nil) -> String {
         let units = Array(text.utf16)
         guard units.contains(where: { $0 == 0x7B || $0 == 0x7D }) else { return text }
         var result: [UInt16] = []
@@ -246,14 +299,14 @@ final class BuildFile {
             let name = String(decoding: units[(index + 1)..<close], as: UTF16.self)
             if let value = values[name] {
                 result.append(contentsOf: value.utf16)
+            } else if let parameter = parameters?[name] {
+                if let parameter { result.append(contentsOf: parameter.utf16) } else { result.append(contentsOf: units[index...close]) }
             } else {
                 result.append(contentsOf: units[index...close])
-                if !(parameters?.contains(name) ?? false) {
-                    if findVariable(name) == nil {
-                        error(offset, "build.unknownVariable", "'\(name)' names no variable; declare it under variables.")
-                    } else if !missing.contains(Missing(name: name, offset: offset)) {
-                        missing.append(Missing(name: name, offset: offset))
-                    }
+                if findVariable(name) == nil {
+                    error(offset, "build.unknownVariable", "'\(name)' names no variable; declare it under variables.")
+                } else if !missing.contains(Missing(name: name, offset: offset)) {
+                    missing.append(Missing(name: name, offset: offset))
                 }
             }
             index = close + 1
@@ -270,14 +323,23 @@ final class BuildFile {
     }
 
     // The texts of a list with their positions and variables replaced.
-    private func texts(_ values: [String]?, _ list: Located, _ owner: Located, _ missing: inout [Missing], _ parameters: [String]? = nil) -> [Text] {
+    private func texts(_ values: [String]?, _ list: Located, _ owner: Located, _ missing: inout [Missing]) -> [Text] {
         var texts: [Text] = []
         for (index, value) in (values ?? []).enumerated() {
             let offset = Self.start(Self.item(list, index), owner)
-            texts.append(Text(value: expand(value, offset, &missing, parameters), offset: offset))
+            texts.append(Text(value: expand(value, offset, &missing), offset: offset))
         }
         return texts
     }
+
+    // The texts of a list as written, with their positions.
+    private static func written(_ values: [String]?, _ list: Located, _ owner: Located) -> [Text] {
+        (values ?? []).enumerated().map { Text(value: $0.element, offset: start(item(list, $0.offset), owner)) }
+    }
+
+    // A text of a launch with the variables and the given parameter values replaced; variables without a value are added to
+    // missing. A parameter text (nil parameters) names variables only.
+    func expandLaunch(_ text: Text, _ parameters: [String: String?]?, _ missing: inout [Missing]) -> String { expand(text.value, text.offset, &missing, parameters) }
 
     // The 1-based line and column of an offset of the text.
     func location(_ offset: Int) -> (line: Int, column: Int) { GesDocumentSyntax.location(bytes, offset) }
@@ -287,6 +349,8 @@ final class BuildFile {
     func findSet(_ name: String) -> Set? { sets.first { BuildGlob.same($0.name, name) } }
 
     func findTarget(_ name: String) -> Target? { targets.first { BuildGlob.same($0.name, name) } }
+
+    func findLaunch(_ name: String) -> Launch? { launches.first { BuildGlob.same($0.name, name) } }
 
     private func collect() {
         let setList = Self.field(root, "sets")
@@ -500,47 +564,87 @@ final class BuildFile {
         findOutputConflicts()
     }
 
+    // Collects the launches and reports what their schema cannot state: parameters named like an option of `ges launch` or a
+    // variable, or declared twice; a flag without the value it inserts, a flag with a default, a parameter with a value;
+    // processes declared twice or more than one taking the rest; unknown names in their texts and environment entries not
+    // written NAME=value. Parameter texts name variables only, process texts also the launch's parameters.
     private func validateLaunches() {
         let list = Self.field(root, "launches")
-        for (index, launch) in (model.launches ?? []).enumerated() {
+        for (index, model) in (self.model.launches ?? []).enumerated() {
             let node = Self.item(list, index)
+            let launch = Launch(name: model.name, offset: Self.start(Self.field(node, "name"), node), model: model)
             let parameters = Self.field(node, "parameters")
-            var seen: [String] = []
-            for (item, parameter) in (launch.parameters ?? []).enumerated() {
+            var names: [String: String?] = [:]
+            var ignored: [Missing] = []
+            for (item, parameter) in (model.parameters ?? []).enumerated() {
                 let entry = Self.item(parameters, item)
                 let offset = Self.start(Self.field(entry, "name"), entry)
-                if ["no-build", "watch", "help"].contains(parameter.name) {
-                    error(offset, "build.duplicateName", "'\(parameter.name)' is an option of ges launch.")
-                } else if seen.contains(where: { BuildGlob.same($0, parameter.name) }) {
-                    error(offset, "build.duplicateName", "The launch \(launch.name) declares the parameter '\(parameter.name)' twice.")
+                let name = parameter.name
+                if Self.launchOptions.contains(name) {
+                    error(offset, "build.duplicateName", "'\(name)' is an option of ges launch.")
+                } else if Self.builtinVariables.contains(name) || findVariable(name) != nil {
+                    error(offset, "build.duplicateName", "'\(name)' names a variable; a parameter of the launch \(model.name) takes a name of its own.")
+                } else if names.keys.contains(where: { BuildGlob.same($0, name) }) {
+                    error(offset, "build.duplicateName", "The launch \(model.name) declares the parameter '\(name)' twice.")
                 } else {
-                    seen.append(parameter.name)
+                    names[name] = .some(nil)
                 }
-            }
-            var ignored: [Missing] = []
-            for (item, parameter) in (launch.parameters ?? []).enumerated() {
-                let entry = Self.item(parameters, item)
-                for (field, value) in [("default", parameter.default), ("value", parameter.value)] {
-                    if let value { _ = expand(value, Self.start(Self.field(entry, field), entry), &ignored, seen) }
+                let flag = parameter.kind == .flag
+                if flag && parameter.default != nil {
+                    error(Self.start(Self.field(entry, "default"), entry), "build.invalidStep", "The flag \(name) of the launch \(model.name) takes a value, not a default.")
+                } else if flag && parameter.value == nil {
+                    error(offset, "build.invalidStep", "The flag \(name) of the launch \(model.name) gives no value; give the text it inserts.")
+                } else if !flag && parameter.value != nil {
+                    error(
+                        Self.start(Self.field(entry, "value"), entry),
+                        "build.invalidStep",
+                        "The parameter \(name) of the launch \(model.name) takes a default, not a value; a flag inserts a value."
+                    )
                 }
+                let defaultText = parameter.default.map { Text(value: $0, offset: Self.start(Self.field(entry, "default"), entry)) }
+                let valueText = parameter.value.map { Text(value: $0, offset: Self.start(Self.field(entry, "value"), entry)) }
+                for text in [defaultText, valueText] { if let text { _ = expand(text.value, text.offset, &ignored) } }
+                launch.parameters.append(LaunchParameter(name: name, flag: flag, default: defaultText, value: valueText))
             }
-            let names = seen
             let processes = Self.field(node, "processes")
-            seen.removeAll()
-            for (item, process) in launch.processes.enumerated() {
+            var seen: [String] = []
+            var rest: String?
+            for (item, process) in model.processes.enumerated() {
                 let entry = Self.item(processes, item)
                 if seen.contains(where: { BuildGlob.same($0, process.name) }) {
-                    error(Self.start(Self.field(entry, "name"), entry), "build.duplicateName", "The launch \(launch.name) declares the process '\(process.name)' twice.")
+                    error(Self.start(Self.field(entry, "name"), entry), "build.duplicateName", "The launch \(model.name) declares the process '\(process.name)' twice.")
                 } else {
                     seen.append(process.name)
                 }
-                _ = expand(process.program, Self.start(Self.field(entry, "program"), entry), &ignored, names)
-                if let directory = process.directory { _ = expand(directory, Self.start(Self.field(entry, "directory"), entry), &ignored, names) }
-                _ = texts(process.arguments, Self.field(entry, "arguments"), entry, &ignored, names)
-                for text in texts(process.environment, Self.field(entry, "environment"), entry, &ignored, names) {
-                    environmentEntry(text, "The process \(process.name) of the launch \(launch.name)")
+                if process.rest, let rest {
+                    error(
+                        Self.start(Self.field(entry, "rest"), entry),
+                        "build.invalidStep",
+                        "The launch \(model.name) gives the rest of the command line to \(rest) and \(process.name); mark one process."
+                    )
+                } else if process.rest {
+                    rest = process.name
                 }
+                let program = Text(value: process.program, offset: Self.start(Self.field(entry, "program"), entry))
+                let directory = process.directory.map { Text(value: $0, offset: Self.start(Self.field(entry, "directory"), entry)) }
+                let arguments = Self.written(process.arguments, Self.field(entry, "arguments"), entry)
+                let environment = Self.written(process.environment, Self.field(entry, "environment"), entry)
+                for text in [program] + (directory.map { [$0] } ?? []) + arguments { _ = expand(text.value, text.offset, &ignored, names) }
+                for text in environment {
+                    environmentEntry(Text(value: expand(text.value, text.offset, &ignored, names), offset: text.offset), "The process \(process.name) of the launch \(model.name)")
+                }
+                let systems = process.systems?.map { system in
+                    switch system {
+                    case .macos: "macos"
+                    case .linux: "linux"
+                    case .windows: "windows"
+                    }
+                }
+                launch.processes.append(
+                    Process(name: process.name, model: process, systems: systems, program: program, arguments: arguments, directory: directory, environment: environment)
+                )
             }
+            launches.append(launch)
         }
     }
 

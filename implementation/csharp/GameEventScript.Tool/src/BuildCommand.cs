@@ -122,43 +122,9 @@ exits with 130.
         if (check && plan) return UsageError("--check runs the steps and --plan prints them; give one of them.");
 
         var current = Directory.GetCurrentDirectory();
-        var fullPath = Path.GetFullPath(path ?? "build.gesd");
-        var display = BuildGlob.Relative(current, fullPath);
-        string text;
-        try
-        {
-            if (!File.Exists(fullPath))
-            {
-                Console.Error.WriteLine($"{display}: error build.notFound: The build file does not exist.");
-                return 1;
-            }
-            text = StrictUtf8.GetString(File.ReadAllBytes(fullPath));
-        }
-        catch (DecoderFallbackException exception)
-        {
-            Console.Error.WriteLine($"{display}: error cli.invalidEncoding: {exception.Message}");
-            return 1;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"error cli.io: {exception.Message}");
-            return 1;
-        }
-
-        if (!CheckDocument(display, text)) return 1;
-        var directory = Path.GetDirectoryName(fullPath)!;
-        var local = BuildLocal.Read(directory, current);
-        if (local is null) return 1;
-        var file = BuildFile.Read(text, directory, new BuildFile.VariableSources(variables, local.Values, Environment.GetEnvironmentVariable));
-        var context = new Context(file, display, directory, current, check, keepGoing || check);
-        var invalid = context.Report(file.Diagnostics);
-        if (local.Report(file) || invalid) return 1;
-        foreach (var name in variables.Keys)
-            if (file.FindVariable(name) is null || BuildFile.BuiltinVariables.Contains(name))
-            {
-                Console.Error.WriteLine($"error build.unknownVariable: {display} declares no variable '{name}'.");
-                return 2;
-            }
+        var file = Open(path, variables, current, out var display, out var code);
+        if (file is null) return code;
+        var context = new Context(file, display, file.Directory, current, check, keepGoing || check);
 
         var selection = Select(file, names, out var title, out var unknown);
         if (unknown is not null)
@@ -173,9 +139,55 @@ exits with 130.
         return plan ? context.Plan(selection) : context.Build(selection, title);
     }
 
+    // Reads and checks a build file as `ges build` and `ges launch` do (specs/Build.md#running-a-build): the document check,
+    // build.local.gesd with the variables, and the build validation, whose errors it reports; a --set for no declared variable
+    // exits with 2. Null with the exit code when the file cannot run.
+    internal static BuildFile? Open(string? path, Dictionary<string, string> variables, string current, out string display, out int code)
+    {
+        code = 1;
+        var fullPath = Path.GetFullPath(path ?? "build.gesd");
+        display = BuildGlob.Relative(current, fullPath);
+        string text;
+        try
+        {
+            if (!File.Exists(fullPath))
+            {
+                Console.Error.WriteLine($"{display}: error build.notFound: The build file does not exist.");
+                return null;
+            }
+            text = StrictUtf8.GetString(File.ReadAllBytes(fullPath));
+        }
+        catch (DecoderFallbackException exception)
+        {
+            Console.Error.WriteLine($"{display}: error cli.invalidEncoding: {exception.Message}");
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"error cli.io: {exception.Message}");
+            return null;
+        }
+
+        if (!CheckDocument(display, text)) return null;
+        var directory = Path.GetDirectoryName(fullPath)!;
+        var local = BuildLocal.Read(directory, current);
+        if (local is null) return null;
+        var file = BuildFile.Read(text, directory, new BuildFile.VariableSources(variables, local.Values, Environment.GetEnvironmentVariable));
+        var invalid = new Context(file, display, directory, current, false, false).Report(file.Diagnostics);
+        if (local.Report(file) || invalid) return null;
+        foreach (var name in variables.Keys)
+            if (file.FindVariable(name) is null || BuildFile.BuiltinVariables.Contains(name))
+            {
+                Console.Error.WriteLine($"error build.unknownVariable: {display} declares no variable '{name}'.");
+                code = 2;
+                return null;
+            }
+        return file;
+    }
+
     // The variables without a value that the steps to run use (specs/Build.md#variables): a step skipped on this system or, under
     // --check, a run step without checks runs nothing.
-    private static List<BuildFile.Diagnostic> MissingVariables(BuildFile file, List<int> selection, bool check)
+    internal static List<BuildFile.Diagnostic> MissingVariables(BuildFile file, List<int> selection, bool check)
     {
         var diagnostics = new List<BuildFile.Diagnostic>();
         foreach (var index in selection)
@@ -185,14 +197,20 @@ exits with 130.
             var missing = new List<BuildFile.Missing>(step.Missing);
             if (step.Set is not null)
                 foreach (var set in file.SetChain(step.Set)) missing.AddRange(set.Missing);
-            foreach (var (name, offset) in missing)
-            {
-                if (diagnostics.Exists(diagnostic => diagnostic.Offset == offset)) continue;
-                var environment = file.FindVariable(name)?.Environment is { } variable ? $"set {variable}, " : "";
-                diagnostics.Add(new BuildFile.Diagnostic(offset, "build.missingVariable", $"'{name}' has no value on {BuildFile.System}; {environment}add it to build.local.gesd or pass --set {name}=…."));
-            }
+            AddMissing(file, missing, diagnostics);
         }
         return diagnostics;
+    }
+
+    // Adds build.missingVariable for each variable without a value, once per position.
+    internal static void AddMissing(BuildFile file, List<BuildFile.Missing> missing, List<BuildFile.Diagnostic> diagnostics)
+    {
+        foreach (var (name, offset) in missing)
+        {
+            if (diagnostics.Exists(diagnostic => diagnostic.Offset == offset)) continue;
+            var environment = file.FindVariable(name)?.Environment is { } variable ? $"set {variable}, " : "";
+            diagnostics.Add(new BuildFile.Diagnostic(offset, "build.missingVariable", $"'{name}' has no value on {BuildFile.System}; {environment}add it to build.local.gesd or pass --set {name}=…."));
+        }
     }
 
     // Checks the build file against the built-in schema and reports the first error as `document check` does.
@@ -214,7 +232,7 @@ exits with 130.
 
     // The selected steps in build order: the named targets and steps, or the target default, or every step, with all they
     // depend on. Unknown is the first name that is neither a target nor a step.
-    private static List<int> Select(BuildFile file, List<string> names, out string title, out string? unknown)
+    internal static List<int> Select(BuildFile file, List<string> names, out string title, out string? unknown)
     {
         unknown = null;
         var chosen = new SortedSet<int>();
@@ -285,7 +303,7 @@ exits with 130.
     }
 
     // One run of `ges build`: the file, where it lives and prints, the options and the parameter values of the sets.
-    private sealed class Context(BuildFile file, string display, string directory, string current, bool check, bool keepGoing)
+    internal sealed class Context(BuildFile file, string display, string directory, string current, bool check, bool keepGoing)
     {
         // The values of each set's parameters by name, as literals: the set's own over those of the sets it builds on, under
         // the values of --param.
@@ -293,7 +311,9 @@ exits with 130.
 
         // Guards the running program and the temporary folder against the interrupt handler, and keeps output lines whole.
         private readonly object _gate = new();
-        private readonly object _console = new();
+
+        // Keeps the lines of programs and the CLI whole when threads write them.
+        private static readonly object ConsoleGate = new();
         private string? _temporary;
         private Process? _program;
 
@@ -336,7 +356,7 @@ exits with 130.
             return diagnostics.Count > 0;
         }
 
-        private string Format(BuildFile.Diagnostic diagnostic)
+        internal string Format(BuildFile.Diagnostic diagnostic)
         {
             var (line, column) = file.Location(diagnostic.Offset);
             return $"{display}({line},{column}): error {diagnostic.Code}: {diagnostic.Message}";
@@ -344,7 +364,7 @@ exits with 130.
 
         // A path relative to the build file as the commands and reports see it: relative to the current directory, with
         // `./` before a name that starts with `-`.
-        private string Show(string relative)
+        internal string Show(string relative)
         {
             var shown = BuildGlob.Relative(current, BuildGlob.Join(directory, relative));
             return shown.StartsWith('-') ? "./" + shown : shown;
@@ -523,27 +543,34 @@ exits with 130.
             return 0;
         }
 
-        private static string SkipLine(BuildFile.Step step) => $"skip {step.Title}: only on {BuildFile.Join(step.Systems!)}.";
+        internal static string SkipLine(BuildFile.Step step) => $"skip {step.Title}: only on {BuildFile.Join(step.Systems!)}.";
 
         // A run step as a shell runs it: its environment entries before the program, in a subshell that changes into its
         // directory when that is not the current one.
         private string PlanRun(BuildFile.Step step)
+            => ShellLine(step.Environment.ConvertAll(entry => entry.Value), step.Program.Value, step.Arguments.ConvertAll(argument => argument.Value), step.WorkingDirectory);
+
+        // A program as a shell runs it: environment entries before the program and its arguments, in a subshell that changes
+        // into its working directory (relative to the build file) when that is not the current one.
+        internal string ShellLine(List<string> environment, string program, List<string> arguments, string? workingDirectory)
         {
             var words = new List<string>();
-            foreach (var entry in step.Environment)
+            foreach (var entry in environment)
             {
-                var separator = entry.Value.IndexOf('=');
-                words.Add(entry.Value[..separator] + "=" + Quote(entry.Value[(separator + 1)..]));
+                var separator = entry.IndexOf('=');
+                words.Add(entry[..separator] + "=" + Quote(entry[(separator + 1)..]));
             }
-            words.Add(CommandLine(step));
+            words.Add(CommandLine(program, arguments));
             var line = string.Join(' ', words);
-            var shown = Show(step.WorkingDirectory ?? ".");
+            var shown = Show(workingDirectory ?? ".");
             return shown == "." ? line : $"(cd {Quote(shown)} && {line})";
         }
 
         // The program and its arguments as a POSIX shell reads them.
-        private static string CommandLine(BuildFile.Step step)
-            => string.Join(' ', step.Arguments.Select(argument => Quote(argument.Value)).Prepend(Quote(step.Program.Value)));
+        internal static string CommandLine(string program, List<string> arguments)
+            => string.Join(' ', arguments.Select(Quote).Prepend(Quote(program)));
+
+        private static string CommandLine(BuildFile.Step step) => CommandLine(step.Program.Value, step.Arguments.ConvertAll(argument => argument.Value));
 
         // A copy step: its files, less the excluded ones, below their base into its folder, which it cleans.
         private string PlanCopy(BuildFile.Step step, GesBuild_Copy copy)
@@ -558,7 +585,7 @@ exits with 130.
         }
 
         // An argument as a POSIX shell reads it: bare when it holds only safe characters, else in single quotes.
-        private static string Quote(string argument)
+        internal static string Quote(string argument)
         {
             if (argument.Length > 0 && argument.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' or '-' or '.' or '/' or ':' or '=' or '@' or '%' or '+' or ','))
                 return argument;
@@ -990,7 +1017,7 @@ exits with 130.
 
         // Writes the lines of a program's stream with a prefix: split at `\n`, one `\r` before it removed, decoded as UTF-8 with
         // replacement characters; a last line without `\n` too.
-        private void Pump(Stream stream, TextWriter writer, string prefix)
+        internal static void Pump(Stream stream, TextWriter writer, string prefix)
         {
             var buffer = new byte[8192];
             var line = new List<byte>();
@@ -1009,20 +1036,25 @@ exits with 130.
             if (line.Count > 0) WriteLine(writer, prefix, line);
         }
 
-        private void WriteLine(TextWriter writer, string prefix, List<byte> line)
+        private static void WriteLine(TextWriter writer, string prefix, List<byte> line)
         {
             if (line.Count > 0 && line[^1] == (byte)'\r') line.RemoveAt(line.Count - 1);
-            var text = prefix + Encoding.UTF8.GetString(line.ToArray()) + "\n";
-            lock (_console)
+            Write(writer, prefix + Encoding.UTF8.GetString(line.ToArray()));
+        }
+
+        // Writes one whole line while programs may write theirs.
+        internal static void Write(TextWriter writer, string line)
+        {
+            lock (ConsoleGate)
             {
-                writer.Write(text);
+                writer.Write(line + "\n");
                 writer.Flush();
             }
         }
 
         // The file a program runs from: a name with a directory separator relative to the working directory, a bare name the
         // first match in PATH (with the extensions of PATHEXT on Windows); null with the reason when there is none.
-        private static string? ResolveProgram(string program, string working, out string? problem)
+        internal static string? ResolveProgram(string program, string working, out string? problem)
         {
             problem = null;
             var windows = OperatingSystem.IsWindows();

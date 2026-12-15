@@ -131,6 +131,57 @@ internal sealed class BuildFile
         internal List<(string Name, int Offset)> Includes { get; } = [];
     }
 
+    // A launch (specs/Build.md#launches): its parameters and processes, whose texts `ges launch` expands with the parameter
+    // values it is given.
+    internal sealed class Launch(string name, int offset, GesBuild_Launch model)
+    {
+        internal string Name { get; } = name;
+
+        internal int Offset { get; } = offset;
+
+        internal GesBuild_Launch Model { get; } = model;
+
+        internal List<LaunchParameter> Parameters { get; } = [];
+
+        internal List<Process> Processes { get; } = [];
+    }
+
+    // A parameter or flag of a launch with the positions of its texts, which name variables only.
+    internal sealed class LaunchParameter(string name, bool flag, Text? @default, Text? value)
+    {
+        internal string Name { get; } = name;
+
+        internal bool Flag { get; } = flag;
+
+        internal Text? Default { get; } = @default;
+
+        internal Text? Value { get; } = value;
+    }
+
+    // A process of a launch: its texts as written with their positions, and on which systems it runs.
+    internal sealed class Process(string name, GesBuild_Process model, GesDocumentNode? node)
+    {
+        internal string Name { get; } = name;
+
+        internal GesBuild_Process Model { get; } = model;
+
+        internal GesDocumentNode? Node { get; } = node;
+
+        internal List<string>? Systems { get; init; }
+
+        internal Text Program { get; init; }
+
+        internal List<Text> Arguments { get; } = [];
+
+        internal Text? Directory { get; init; }
+
+        internal List<Text> Environment { get; } = [];
+
+        internal string Title => "process " + Name;
+
+        internal bool RunsHere => Systems is null || Systems.Contains(BuildFile.System);
+    }
+
     // The system this CLI runs on, as `systems` names it.
     internal static string System => OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
 
@@ -172,6 +223,8 @@ internal sealed class BuildFile
 
     internal List<Target> Targets { get; } = [];
 
+    internal List<Launch> Launches { get; } = [];
+
     internal List<Diagnostic> Diagnostics { get; } = [];
 
     // Reads a checked build file in its directory; the document check has passed, so reading the model and the tree succeeds.
@@ -212,8 +265,8 @@ internal sealed class BuildFile
 
     // A text with each `{name}` replaced by the variable's value and `{{` and `}}` by one brace. An unknown name is
     // build.unknownVariable at the text; a known one without a value stays as written and is added to missing. Launch
-    // texts also know the launch's parameters, which `ges launch` replaces.
-    private string Expand(string text, int offset, List<Missing>? missing, ICollection<string>? parameters = null)
+    // texts also know the launch's parameters: a parameter with a value is replaced by it, one without (validation) stays.
+    private string Expand(string text, int offset, List<Missing>? missing, IReadOnlyDictionary<string, string?>? parameters = null)
     {
         if (text.IndexOfAny(['{', '}']) < 0) return text;
         var builder = new StringBuilder(text.Length);
@@ -234,14 +287,16 @@ internal sealed class BuildFile
             }
             var name = text[(index + 1)..close];
             if (_values.TryGetValue(name, out var value)) builder.Append(value);
+            else if (parameters is not null && parameters.TryGetValue(name, out var parameter))
+            {
+                if (parameter is null) builder.Append(text, index, close - index + 1);
+                else builder.Append(parameter);
+            }
             else
             {
                 builder.Append(text, index, close - index + 1);
-                if (parameters?.Contains(name) != true)
-                {
-                    if (FindVariable(name) is null) Error(offset, "build.unknownVariable", $"'{name}' names no variable; declare it under variables.");
-                    else if (missing is not null && !missing.Contains(new Missing(name, offset))) missing.Add(new Missing(name, offset));
-                }
+                if (FindVariable(name) is null) Error(offset, "build.unknownVariable", $"'{name}' names no variable; declare it under variables.");
+                else if (missing is not null && !missing.Contains(new Missing(name, offset))) missing.Add(new Missing(name, offset));
             }
             index = close;
         }
@@ -257,7 +312,14 @@ internal sealed class BuildFile
         return true;
     }
 
+    // A text of a launch with the variables and the given parameter values replaced; variables without a value are added to
+    // missing. A parameter text (null parameters) names variables only.
+    internal string ExpandLaunch(Text text, IReadOnlyDictionary<string, string?>? parameters, List<Missing> missing)
+        => Expand(text.Value, text.Offset, missing, parameters);
+
     internal Step? FindStep(string name) => Steps.Find(step => step.Name == name);
+
+    internal Launch? FindLaunch(string name) => Launches.Find(launch => launch.Name == name);
 
     internal Set? FindSet(string name) => Sets.Find(set => set.Name == name);
 
@@ -414,13 +476,13 @@ internal sealed class BuildFile
     }
 
     // The texts of a list with their positions and variables replaced.
-    private List<Text> Texts(List<string>? values, GesDocumentNode? list, GesDocumentNode? owner, List<Missing>? missing, ICollection<string>? parameters = null)
+    private List<Text> Texts(List<string>? values, GesDocumentNode? list, GesDocumentNode? owner, List<Missing>? missing)
     {
         var texts = new List<Text>();
         for (var index = 0; index < (values?.Count ?? 0); index++)
         {
             var offset = Start(Item(list, index), owner);
-            texts.Add(new Text(Expand(values![index], offset, missing, parameters), offset));
+            texts.Add(new Text(Expand(values![index], offset, missing), offset));
         }
         return texts;
     }
@@ -501,43 +563,82 @@ internal sealed class BuildFile
         FindOutputConflicts();
     }
 
+    // Collects the launches and reports what their schema cannot state: parameters named like an option of `ges launch` or
+    // a variable, or declared twice; a flag without the value it inserts, a flag with a default, a parameter with a value;
+    // processes declared twice or more than one taking the rest; unknown names in their texts and environment entries
+    // not written NAME=value. Parameter texts name variables only, process texts also the launch's parameters.
     private void ValidateLaunches()
     {
         var list = Field(Root, "launches");
         for (var index = 0; index < (Model.Launches?.Count ?? 0); index++)
         {
-            var launch = Model.Launches![index];
+            var model = Model.Launches![index];
             var node = Item(list, index);
+            var launch = new Launch(model.Name, Start(Field(node, "name"), node), model);
             var parameters = Field(node, "parameters");
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            for (var item = 0; item < (launch.Parameters?.Count ?? 0); item++)
+            var names = new Dictionary<string, string?>(StringComparer.Ordinal);
+            for (var item = 0; item < (model.Parameters?.Count ?? 0); item++)
             {
-                var name = launch.Parameters![item].Name;
-                var offset = Start(Field(Item(parameters, item), "name"), Item(parameters, item));
-                if (name is "no-build" or "watch" or "help") Error(offset, "build.duplicateName", $"'{name}' is an option of ges launch.");
-                else if (!seen.Add(name)) Error(offset, "build.duplicateName", $"The launch {launch.Name} declares the parameter '{name}' twice.");
+                var parameter = model.Parameters![item];
+                var entry = Item(parameters, item);
+                var offset = Start(Field(entry, "name"), entry);
+                var name = parameter.Name;
+                if (LaunchOptions.Contains(name)) Error(offset, "build.duplicateName", $"'{name}' is an option of ges launch.");
+                else if (BuiltinVariables.Contains(name) || FindVariable(name) is not null)
+                    Error(offset, "build.duplicateName", $"'{name}' names a variable; a parameter of the launch {model.Name} takes a name of its own.");
+                else if (!names.TryAdd(name, null)) Error(offset, "build.duplicateName", $"The launch {model.Name} declares the parameter '{name}' twice.");
+                var flag = parameter.Kind == GesBuild_LaunchParameter.KindTag.Flag;
+                if (flag && parameter.Default is not null) Error(Start(Field(entry, "default"), entry), "build.invalidStep", $"The flag {name} of the launch {model.Name} takes a value, not a default.");
+                else if (flag && parameter.Value is null) Error(offset, "build.invalidStep", $"The flag {name} of the launch {model.Name} gives no value; give the text it inserts.");
+                else if (!flag && parameter.Value is not null) Error(Start(Field(entry, "value"), entry), "build.invalidStep", $"The parameter {name} of the launch {model.Name} takes a default, not a value; a flag inserts a value.");
+                var @default = parameter.Default is null ? (Text?)null : new Text(parameter.Default, Start(Field(entry, "default"), entry));
+                var value = parameter.Value is null ? (Text?)null : new Text(parameter.Value, Start(Field(entry, "value"), entry));
+                foreach (var text in new[] { @default, value })
+                    if (text is { } written) Expand(written.Value, written.Offset, null);
+                launch.Parameters.Add(new LaunchParameter(name, flag, @default, value));
             }
-            for (var item = 0; item < (launch.Parameters?.Count ?? 0); item++)
-            {
-                var parameter = Item(parameters, item);
-                foreach (var (field, value) in new[] { ("default", launch.Parameters![item].Default), ("value", launch.Parameters[item].Value) })
-                    if (value is not null) Expand(value, Start(Field(parameter, field), parameter), null, seen);
-            }
-            var names = new HashSet<string>(seen, StringComparer.Ordinal);
             var processes = Field(node, "processes");
-            seen.Clear();
-            for (var item = 0; item < launch.Processes.Count; item++)
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            string? rest = null;
+            for (var item = 0; item < model.Processes.Count; item++)
             {
-                var process = launch.Processes[item];
-                var processNode = Item(processes, item);
+                var process = model.Processes[item];
+                var entry = Item(processes, item);
                 if (!seen.Add(process.Name))
-                    Error(Start(Field(processNode, "name"), processNode), "build.duplicateName", $"The launch {launch.Name} declares the process '{process.Name}' twice.");
-                Expand(process.Program, Start(Field(processNode, "program"), processNode), null, names);
-                if (process.Directory is not null) Expand(process.Directory, Start(Field(processNode, "directory"), processNode), null, names);
-                Texts(process.Arguments, Field(processNode, "arguments"), processNode, null, names);
-                foreach (var entry in Texts(process.Environment, Field(processNode, "environment"), processNode, null, names)) EnvironmentEntry(entry, $"The process {process.Name} of the launch {launch.Name}");
+                    Error(Start(Field(entry, "name"), entry), "build.duplicateName", $"The launch {model.Name} declares the process '{process.Name}' twice.");
+                if (process.Rest && rest is not null)
+                    Error(Start(Field(entry, "rest"), entry), "build.invalidStep", $"The launch {model.Name} gives the rest of the command line to {rest} and {process.Name}; mark one process.");
+                else if (process.Rest) rest = process.Name;
+                var program = new Text(process.Program, Start(Field(entry, "program"), entry));
+                Expand(program.Value, program.Offset, null, names);
+                Text? directory = process.Directory is null ? null : new Text(process.Directory, Start(Field(entry, "directory"), entry));
+                if (directory is { } written) Expand(written.Value, written.Offset, null, names);
+                var collected = new Process(process.Name, process, entry)
+                {
+                    Systems = process.Systems?.ConvertAll(system => system.ToString().ToLowerInvariant()),
+                    Program = program,
+                    Directory = directory
+                };
+                collected.Arguments.AddRange(Written(process.Arguments, Field(entry, "arguments"), entry));
+                collected.Environment.AddRange(Written(process.Environment, Field(entry, "environment"), entry));
+                foreach (var argument in collected.Arguments) Expand(argument.Value, argument.Offset, null, names);
+                foreach (var environment in collected.Environment)
+                    EnvironmentEntry(new Text(Expand(environment.Value, environment.Offset, null, names), environment.Offset), $"The process {process.Name} of the launch {model.Name}");
+                launch.Processes.Add(collected);
             }
+            Launches.Add(launch);
         }
+    }
+
+    // The options of `ges launch`, which no launch parameter may take as its name.
+    internal static readonly string[] LaunchOptions = ["no-build", "watch", "help", "set", "plan"];
+
+    // The texts of a list as written, with their positions.
+    private static List<Text> Written(List<string>? values, GesDocumentNode? list, GesDocumentNode? owner)
+    {
+        var texts = new List<Text>();
+        for (var index = 0; index < (values?.Count ?? 0); index++) texts.Add(new Text(values![index], Start(Item(list, index), owner)));
+        return texts;
     }
 
     private void ValidateStep(Step step)

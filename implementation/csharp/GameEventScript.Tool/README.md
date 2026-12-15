@@ -844,6 +844,25 @@ variables, `130` after Ctrl-C, which also kills the running program. Both CLIs p
 text; `scripts/test-cli-build.py` checks them against shared expectations. The codes, the output and the step
 commands are specified in [Running a build](../../../specs/Build.md#running-a-build).
 
+```bash
+dotnet ges launch
+dotnet ges launch local --port 47100 --trace -- --fullscreen
+dotnet ges launch dev --no-build
+dotnet ges launch local --plan
+```
+
+`launch` builds a [launch's](../../../specs/Build.md#launches) target as `build` does, unless `--no-build` is given,
+then starts its processes together, each as a `run` step does in a process group of its own, and prints each output
+line as `<process> | <line>` on the stream it was written to. Without a name it lists the launches with their options.
+The launch's parameters follow its name (`--port 47100` or `--port=47100`, a flag as `--trace`) and are replaced as
+`{port}` in the processes' texts; an argument that is exactly an empty parameter is left out. Arguments after `--` go to
+the process marked `rest`, otherwise to the first. When one process ends, or on Ctrl-C or SIGTERM, every process group
+receives SIGINT, after 5 s SIGTERM and after another 5 s SIGKILL (a second Ctrl-C kills at once); on Windows the
+processes share the console and their process trees are killed. Exit codes: the ended process's exit code (`1` if a
+signal ended it, with `error build.processEnded` for any failure), `1` for errors of the file, the build or a program
+that cannot start, `2` for usage errors and unknown launches (`build.unknownLaunch`), `130` after Ctrl-C and `143`
+after SIGTERM. `--plan` prints the build's plan and each process's command line; `--watch` is not available yet.
+
 ## Check GES schemas and read binary data
 
 ```sh

@@ -790,7 +790,9 @@ process, `run` steps as child processes (C# `Process`, Swift `posix_spawn` in Te
 process group, killed on SIGINT with exit 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--param`,
 `--set` and `{variables}` (`build.local.gesd`); processes, signals and file I/O stay in the CLIs. Both CLIs print identical text, checked by
 `python3 scripts/test-cli-build.py` (`--self-test`) against shared expectations and the fixture project under
-`implementation/schemas/build/fixtures/projects`. `check` uses the complete compiler pipeline without writing a binary or executing
+`implementation/schemas/build/fixtures/projects`. `launch` builds a launch's target, then runs its processes together
+in process groups of their own (C# `LaunchProcess` over libc `posix_spawn`, Swift `BuildProcess.c`) and stops them all
+when one ends or on SIGINT/SIGTERM (SIGINT, SIGTERM after 5 s, SIGKILL after another 5 s); the same script checks it. `check` uses the complete compiler pipeline without writing a binary or executing
 handlers. `document check` reads `.gesd` files and reports the first error of each
 as `path(line,column): error document.code: message`, with `--schema` also against
 the schema each header names; `document format` prints the

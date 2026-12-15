@@ -11,6 +11,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- `ges launch` (specs/Build.md#launches): both CLIs build a launch's target (unless `--no-build`) and start its
+  processes together, filtered by `systems`, each without a shell in a process group of its own, and print each output
+  line as `<process> | <line>` on the stream it was written to. Parameters follow the launch's name (`--port 47100`,
+  `--port=47100`, a flag as `--trace`) and replace `{name}` in the processes' texts beside the variables; an argument
+  that is exactly an empty parameter is left out; arguments after `--` go to the process marked `rest`, otherwise to
+  the first. When one process ends, or on Ctrl-C or SIGTERM, every process group receives SIGINT, after 5 s SIGTERM and
+  after another 5 s SIGKILL (a second Ctrl-C kills at once); the launch waits until everything the processes started
+  has ended. Exit codes: the ended process's code (`1` for a signal, reported as `build.processEnded`), `1` for file,
+  build and start errors, `2` for usage errors and `build.unknownLaunch`, `130` and `143` for SIGINT and SIGTERM.
+  Without a name it lists the launches; `--plan` prints the build's plan and the processes' command lines; `--watch` is
+  a usage error until it is available. The build validation now also rejects a launch parameter named like a variable
+  or `set`/`plan`, a flag without `value` or with `default`, a parameter with `value`, and more than one `rest` process.
 - `ges build` (specs/Build.md#running-a-build): both CLIs run a build file's own steps (`generate`, `layout`, `hash`,
   `schemas`, `documents`, `scripts`, `compile`, `export`) in process, in dependency order (`after`, `useSchemas`,
   `useModels` and outputs that another step reads), for the named targets and steps, the target `default` or every

@@ -126,4 +126,58 @@ variables: [godot: '/opt/godot/Godot_mono']
 A variable without a value only fails a build that runs a step that uses it: a Linux CI machine never needs `{godot}`
 for a step that runs on macOS only. Write `{{` and `}}` for a literal brace.
 
-Ctrl-C stops the build and the program it runs. `ges launch` is described in the specification but not available yet.
+Ctrl-C stops the build and the program it runs.
+
+## Launch a server and its client
+
+A **launch** builds a target and then starts several programs together, for example a game server and a client that
+connects to it. Each program is a `process`, written like a `run` step:
+
+```gesd
+launches: [
+  launch #local, build: play, parameters: [[name: #port, default: '47000'], [name: #trace, kind: #flag, value: '--trace']] {
+    process #server, program: 'swift', arguments: ['run', 'Server', '--port', '{port}', '{trace}']
+    process #client, program: '{godot}', arguments: ['--path', 'Clients/Godot', '--', '--connect', '127.0.0.1:{port}'],
+      systems: [#macos, #windows], rest: true
+  }
+]
+```
+
+```text
+$ ges launch local --port 47100 -- --fullscreen
+Build build.gesd, target play: 3 steps.
+...
+Built target play: 3 steps done (4.2 s).
+Launch build.gesd, local: 2 processes.
+process server: swift run Server --port 47100
+process client: /Applications/Godot_mono.app/Contents/MacOS/Godot --path Clients/Godot -- --connect 127.0.0.1:47100 --fullscreen
+server | Listening on 127.0.0.1:47100
+client | Godot Engine v4.3.stable.mono.official
+```
+
+Each line of output carries the name of the process that wrote it. A `parameter` takes the value you give after its
+name, otherwise its default; a `flag` such as `--trace` inserts its `value` and is left out when you do not give it. The
+arguments after `--` go to the process marked `rest`. `ges launch` alone lists the launches and their options, and
+`--no-build` starts the processes without building first, `--plan` prints what would run.
+
+The launch runs until you press Ctrl-C or one of its programs ends, for example when you close the client: then it
+stops the others too, first with Ctrl-C's signal, after 5 seconds more firmly. So a server never keeps running behind a
+closed client, and everything a program started stops with it. A program that ends with an error makes the launch end
+with its exit code.
+
+## A development server beside the server
+
+A web client often comes with a development server that rebuilds it on every change. Start both with one launch:
+
+```gesd
+launches: [
+  launch #dev, build: all {
+    process #server, program: 'swift', arguments: ['run', 'prototype-server', '--port', '47200'], directory: 'server'
+    process #client, program: 'node', arguments: ['build.mjs', '--serve'], directory: 'client', environment: ['PORT=5173']
+  }
+]
+```
+
+`ges launch dev` builds the target `all`, which generates the server's and the client's schema code, then starts the
+server in `server` and the development server in `client`, which finds its port in the environment variable `PORT`.
+A process that should not run on every machine says so with `systems`; the launch prints `skip process ...` for it.

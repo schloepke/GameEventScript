@@ -26,4 +26,11 @@ int ges_build_wait(int pid, int *exit_code);
 void ges_build_kill(int pid);
 /* Ignores SIGINT, which `ges build` then receives through a dispatch source. */
 void ges_build_ignore_interrupt(void);
+/* Waits for a spawned program of `ges launch`: its exit code, or the signal that ended it (else 0). */
+int ges_launch_wait(int pid, int *exit_code, int *signal_number);
+/* Sends a signal to the process group of a spawned program; 0, or the error (ESRCH once the group is empty). */
+int ges_launch_signal(int pid, int signal_number);
+/* Ignores SIGINT and SIGTERM, which `ges launch` then receives through dispatch sources, and restores their defaults. */
+void ges_launch_handle_signals(void);
+void ges_launch_restore_signals(void);
 #endif

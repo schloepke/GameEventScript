@@ -27,7 +27,7 @@ final class Tool {
                 return 0
             }
         }
-        guard ["compile", "check", "dump", "bench", "document", "store", "schema", "build", "run"].contains(command) else {
+        guard ["compile", "check", "dump", "bench", "document", "store", "schema", "build", "launch", "run"].contains(command) else {
             io.line("Unknown command or arguments. Run 'ges --help' for usage.", toError: true)
             return 2
         }
@@ -41,6 +41,7 @@ final class Tool {
             case "store": result = try store(args)
             case "schema": result = try schema(args)
             case "build": result = try build(args)
+            case "launch": result = try launch(args)
             default: result = try runPrograms(args)
             }
             return io.outputError == nil ? result : 1

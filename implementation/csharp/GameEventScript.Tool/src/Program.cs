@@ -26,6 +26,7 @@ Usage:
   dotnet ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
   dotnet ges schema builtin [<Name>]
   dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--param <name>=<literal> ...]
+  dotnet ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
 
 Commands:
   compile     Compile UTF-8 source files together to .gesb. Use 'dotnet ges compile --help' for options.
@@ -37,6 +38,7 @@ Commands:
   store       Export the entries of GES store files as JSON. Use 'dotnet ges store --help' for options.
   schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'dotnet ges schema --help' for options.
   build       Run the steps of a build file (build.gesd) in dependency order. Use 'dotnet ges build --help' for options.
+  launch      Build a launch's target and run its processes together. Use 'dotnet ges launch --help' for options.
 
 Options:
   -h, --help  Show this help.
@@ -58,6 +60,7 @@ Options:
         if (arguments is ["store", ..]) return StoreCommand.Run(arguments[1..]);
         if (arguments is ["schema", ..]) return SchemaCommand.Run(arguments[1..]);
         if (arguments is ["build", ..]) return BuildCommand.Run(arguments[1..]);
+        if (arguments is ["launch", ..]) return LaunchCommand.Run(arguments[1..]);
 
         if (arguments.Length == 0 || arguments is ["--help"] or ["-h"])
         {

@@ -30,6 +30,10 @@ extension Tool {
         var variables: [String: String] = [:]
         var options: [String] = []
         var rest: [String] = []
+        // The arguments ending in .gesd that directly follow an option `--name`: the value of the launch's parameter name, or
+        // else the build file.
+        var valued: [(option: Int, name: String, argument: String)] = []
+        var lastOption = -1
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -53,11 +57,15 @@ extension Tool {
                 let variable = arguments[index]
                 guard let separator = variable.firstIndex(of: "="), separator != variable.startIndex else { throw ToolError.usage("A variable is written name=value.") }
                 variables[String(variable[..<separator])] = String(variable[variable.index(after: separator)...])
+            } else if argument.hasSuffix(".gesd") && !argument.hasPrefix("-") && lastOption >= 0 && lastOption == index - 1 {
+                valued.append((options.count, String(options[options.count - 1].dropFirst(2)), argument))
+                options.append(argument)
             } else if argument.hasSuffix(".gesd") && !argument.hasPrefix("-") {
                 guard path == nil else { throw ToolError.usage("Specify one build file.") }
                 path = argument
             } else if argument.hasPrefix("-") {
                 guard name != nil else { throw ToolError.usage("Give the launch's name before its option '\(argument)'.") }
+                if argument.hasPrefix("--") && argument.count > 2 && !argument.contains("=") { lastOption = index }
                 options.append(argument)
             } else if name == nil {
                 if argument.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ToolError.usage("The launch's name must not be empty.") }
@@ -69,9 +77,28 @@ extension Tool {
         }
 
         let current = FileManager.default.currentDirectoryPath
-        let (opened, display, code) = try openBuildFile(path, variables, current)
-        guard let file = opened else { return code }
+        // Without another build file and without build.gesd here, the one .gesd argument after an option is the build file.
+        var determined = path != nil
+        if path == nil && !valued.isEmpty && !FileManager.default.fileExists(atPath: BuildGlob.join(current, "build.gesd")) {
+            guard valued.count == 1 else { throw ToolError.usage("Specify one build file.") }
+            path = valued[0].argument
+            options.remove(at: valued[0].option)
+            valued = []
+            determined = true
+        }
+        var (opened, display, code) = try openBuildFile(path, variables, current)
+        guard var file = opened else { return code }
         guard let name else { return listLaunches(file, display) }
+        // A .gesd argument after an option that is no parameter of the launch, a flag or an unknown name, is the build file.
+        let files = valued.filter { !Self.isParameter(file.findLaunch(name), $0.name) }
+        if let first = files.first {
+            guard !determined && files.count == 1 else { throw ToolError.usage("Specify one build file.") }
+            options.remove(at: first.option)
+            (opened, display, code) = try openBuildFile(first.argument, variables, current)
+            guard let reopened = opened else { return code }
+            file = reopened
+            if valued.contains(where: { $0.option != first.option && !Self.isParameter(file.findLaunch(name), $0.name) }) { throw ToolError.usage("Specify one build file.") }
+        }
         guard let launch = file.findLaunch(name) else {
             io.line("error build.unknownLaunch: \(display) declares no launch '\(name)'.", toError: true)
             return 2
@@ -188,6 +215,11 @@ extension Tool {
     }
 
     // Whether an argument is only `{name}` of a parameter whose value is empty, which leaves it out.
+    // Whether the launch has a parameter, not a flag, of this name.
+    private static func isParameter(_ launch: BuildFile.Launch?, _ name: String) -> Bool {
+        launch?.parameters.first { $0.name.utf8.elementsEqual(name.utf8) }.map { !$0.flag } ?? false
+    }
+
     private static func isEmptyParameter(_ argument: String, _ values: [String: String?]) -> Bool {
         guard argument.count > 2, argument.hasPrefix("{"), argument.hasSuffix("}") else { return false }
         if case .some(.some("")) = values[String(argument.dropFirst().dropLast())] { return true }

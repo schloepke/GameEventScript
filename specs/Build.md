@@ -168,8 +168,10 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
    (`build.unknownParameter`), with a literal of the declared kind and unit (`build.parameterType`): `:Number`,
    `:Percentage` or `:Quantity(unit)`. A set's values extend those of the sets it builds on. `--param name=literal`
    overrides the value in every selected set whose sources declare it, `--param set.name=literal` in that set alone; a
-   name that no such set declares, an unknown set or a literal of the wrong kind exits with code 2. A step passes only
-   the values that its roots reach; model code takes none.
+   name that no such set declares, an unknown set or a literal of the wrong kind exits with code 2. A `generate`,
+   `layout` or `hash` step passes only the values that its roots reach, model code none; a `documents` step passes
+   every value of its set. `ges document check --param name=literal` checks its values against the sources of
+   `--schema` with the same codes and exit code.
 6. **Steps.** Each CLI step runs in process as the CLI command its kind names, on the paths of its files relative to the
    current directory; `run` and `copy` steps follow [their own rules](#run-steps). A step with `systems` that excludes
    this system prints `skip <kind> <name>: only on <systems>.` and counts as skipped.
@@ -180,7 +182,7 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
 | `layout` | `schema layout`, printed into `output` |
 | `hash` | `schema hash --root root`, printed into `output` |
 | `schemas` | `schema check` |
-| `documents` | `document check` on `files` with `--schema` of the set's sources and `--store` of `stores` |
+| `documents` | `document check` on `files` with `--schema` of the set's sources, `--param` of every parameter value of the set and `--store` of `stores` |
 | `scripts` | `check` on each file, or on all `together` |
 | `compile` | `compile` of each file into `folder`, keeping its path below the directory before the pattern's first wildcard segment, with `.gesb` instead of its extension; with `together`, one Program into `output`; `--no-debug` when `debug` is false |
 | `export` | `store export` into `output` |
@@ -282,8 +284,8 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | `build.outputConflict` | two steps writing the same file, or one writing into the `folder` of another, at the later step's output; copy steps may share folders, `run` outputs are not checked; two files of one step on one path |
 | `build.unsafeClean` | a `copy` with `clean` into the build file's directory or outside it |
 | `build.unknownTarget` | a name that is neither a target nor a step |
-| `build.unknownParameter` | a parameter that no source of its set declares, or a `--param` that no selected set declares |
-| `build.parameterType` | a parameter value of another kind or unit than its declaration |
+| `build.unknownParameter` | a parameter that no source of its set declares, or a `--param` that no selected set declares (in `ges document check`: no source of `--schema`) |
+| `build.parameterType` | a parameter value of another kind or unit than its declaration, here or in `ges document check --param` |
 | `build.noMatch` | a file-list entry that matches nothing, a `files` list that `exclude` empties, a `run` directory that does not exist |
 | `build.programNotFound` | a `run` program that does not exist, is not executable or is not on `PATH`, or that does not start |
 | `build.unsafeArgument` | on Windows, an argument with `"&\|<>^%` for a `.cmd` or `.bat` program |
@@ -321,10 +323,15 @@ A name that is no launch is `build.unknownLaunch` with exit code 2.
 
 ### Command line
 
-The build file is the argument that ends in `.gesd`. `--no-build`, `--plan`, `--set` and `--help` may stand anywhere
-before `--`; the first other argument is the launch's name, and the launch's parameters follow it: `--name value` or
-`--name=value` for a parameter, `--name` for a flag. A parameter value that ends in `.gesd` is written `--name=value`.
-Every argument after `--` is passed on as written. A usage error (`cli.usage`, exit code 2) is an option before the name,
+The build file is the argument that ends in `.gesd`, otherwise `build.gesd` in the current directory. `--no-build`,
+`--plan`, `--set` and `--help` may stand anywhere before `--`; the first other argument is the launch's name, and the
+launch's parameters follow it: `--name value` or `--name=value` for a parameter, `--name` for a flag. An argument that
+ends in `.gesd` and directly follows an option `--name` without `=` is the value of `name` when `name` is a parameter,
+not a flag, of the selected launch and the build file is otherwise determined: by another `.gesd` argument that follows
+no such option, or by `build.gesd` in the current directory. Otherwise it is the build file: when nothing else determines
+one (then exactly one such argument may stand), and after a flag or a name that is no parameter of the launch, the
+`--name` before it then standing alone. Two build files are a usage error (`Specify one build file.`). `--name=value`
+always gives a parameter its value. Every argument after `--` is passed on as written. A usage error (`cli.usage`, exit code 2) is an option before the name,
 an argument that is no option, an unknown parameter, a parameter given twice, a flag with a value, a parameter without its
 value and a parameter without `default` that is not given. `--watch` is a usage error: it is not available yet.
 

@@ -80,6 +80,29 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(missing.error, "error cli.usage: The launch play needs --mode <value>. Run 'ges launch --help' for usage.\n")
     }
 
+    func testGesdArgumentsAfterParametersAreTheirValues() throws {
+        let text =
+            header + "steps: []\nlaunches: [\n"
+            + "  launch #play, parameters: [[name: #config], [name: #verbose, kind: #flag, value: '-v']] {\n"
+            + "    process #server, program: 'sh', arguments: ['{config}', '{verbose}']\n  }\n]\n"
+        _ = try tool.file("build.gesd", text)
+        _ = try tool.file("sub/build.gesd", text)
+        let value = tool.run(["launch", "play", "--plan", "--config", "game.gesd"])
+        XCTAssertEqual(value.code, 0, value.error)
+        XCTAssertEqual(value.output, "process server: sh game.gesd\n")
+        XCTAssertEqual(tool.run(["launch", "sub/build.gesd", "play", "--plan", "--config", "game.gesd"]).output, "process server: (cd sub && sh game.gesd)\n")
+        XCTAssertEqual(tool.run(["launch", "play", "--plan", "--config", "a.gesd", "--verbose", "sub/build.gesd"]).output, "process server: (cd sub && sh a.gesd -v)\n")
+        let twice = tool.run(["launch", "build.gesd", "play", "--verbose", "sub/build.gesd"])
+        XCTAssertEqual(twice.code, 2)
+        XCTAssertEqual(twice.error, "error cli.usage: Specify one build file. Run 'ges launch --help' for usage.\n")
+        XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(tool.directory.appendingPathComponent("sub").path))
+        XCTAssertEqual(tool.run(["launch", "play", "--plan", "--config", "../build.gesd"]).output, "process server: sh ../build.gesd\n")
+        try FileManager.default.removeItem(atPath: tool.directory.appendingPathComponent("sub/build.gesd").path)
+        let file = tool.run(["launch", "play", "--plan", "--config", "../build.gesd"])
+        XCTAssertEqual(file.code, 2)
+        XCTAssertEqual(file.error, "error cli.usage: Specify a value after --config. Run 'ges launch --help' for usage.\n")
+    }
+
     func testParametersKeepNamesOfTheirOwn() throws {
         _ = try tool.file(
             "build.gesd",

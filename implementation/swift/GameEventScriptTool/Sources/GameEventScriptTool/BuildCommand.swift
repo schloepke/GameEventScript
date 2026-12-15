@@ -382,7 +382,7 @@ final class BuildContext {
     }
 
     // Why a value does not fit a declared parameter, or nil: it must be a literal of the declared kind and unit.
-    private static func typeError(_ name: String, _ literal: String?, _ kind: String, _ declaration: (type: GesSchemaTypeSyntax, source: String)) -> String? {
+    static func typeError(_ name: String, _ literal: String?, _ kind: String, _ declaration: (type: GesSchemaTypeSyntax, source: String)) -> String? {
         let declared =
             switch declaration.type.kind {
             case .percentage: ":Percentage"
@@ -606,7 +606,7 @@ final class BuildContext {
         case .gesBuild_Schemas:
             invocations.append(Invocation(arguments: ["schema", "check"] + setFiles + ["-q"]))
         case .gesBuild_Documents(let documents):
-            invocations.append(Invocation(arguments: ["document", "check"] + files + schemas + Self.stores(documents.stores) + ["-q"]))
+            invocations.append(Invocation(arguments: ["document", "check"] + files + schemas + setParameters(step, schemas) + Self.stores(documents.stores) + ["-q"]))
         case .gesBuild_Scripts(let scripts):
             if scripts.together {
                 invocations.append(Invocation(arguments: ["check"] + files + schemas + ["-q"]))
@@ -631,6 +631,12 @@ final class BuildContext {
             break
         }
         return invocations
+    }
+
+    // Every parameter value of the step's set, which its documents are checked with; none without schemas.
+    private func setParameters(_ step: BuildFile.Step, _ schemas: [String]) -> [String] {
+        guard !schemas.isEmpty, let set = step.set, let values = parameters[set] else { return [] }
+        return Self.sortedNames(values).flatMap { ["--param", $0.0 + "=" + $0.1] }
     }
 
     private static func stores(_ stores: [String]?) -> [String] { (stores ?? []).flatMap { ["--store", $0.hasPrefix("@") ? $0 : "@" + $0] } }

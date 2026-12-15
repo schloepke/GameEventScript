@@ -11,6 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- `GesStore.ReadState` (Swift `GesStore.readState`, specs/Documents.md#state-documents) reads a state document of a
+  handle type alone, against stores already read: every reference names the complete id in the store of its type, the
+  document's own type included (`[use: @chassis.rover.basic]`), pins carry the entry's content hash, and errors are
+  reported together as for a store read (`store.unknownReference` with a suggestion; `store.importKind` and
+  `store.importType` for a document that names no or another state).
+- `ges document check --param name=literal` (repeatable) binds the parameters of the schemas of `--schema`, checked
+  like `ges build --param` (`build.unknownParameter`, `build.parameterType`, exit code 2); a `documents` step of
+  `ges build` now passes every parameter value of its set.
 - `ges launch` (specs/Build.md#launches): both CLIs build a launch's target (unless `--no-build`) and start its
   processes together, filtered by `systems`, each without a shell in a process group of its own, and print each output
   line as `<process> | <line>` on the stream it was written to. Parameters follow the launch's name (`--port 47100`,
@@ -939,6 +947,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- `ges launch`: an argument ending in `.gesd` right after `--name` is the value of the launch's parameter `name` when
+  another `.gesd` argument or `build.gesd` in the current directory gives the build file (`ges launch play --map
+  arena.gesd`); after a flag, an unknown name, or without another build file it stays the build file as before.
 - Names that begin with `Ges` and an uppercase letter are reserved for GES's own schemas (specs/Schemas.md#reserved-names):
   a schema, named type, tag set, network, message, message set or handle type of any other schema with such a name,
   such as `:GesUnit` or `@GesItem`, is the new error `schema.reservedName`; rename it, for example to `:Unit` or
@@ -1016,6 +1027,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- `ges document check` rejected the references of a state document beside the store of its type, such as a loadout
+  `:Schema(:Composition)` with `[use: @chassis.rover.basic]` checked together with `:Store(@Composition)`, with
+  `document.invalidHandle`: it checked the document against its schema alone, which reads no references. Both CLIs now
+  read such a document after the stores with `GesStore.ReadState`, its references naming the entries of the stores read.
 - `ges schema generate --use-models` may be repeated (specs/Schemas.md#shared-models): a model generation uses the
   models of several other generations and takes each part from the first of them, in the order given, that declares it.
   A repeated option was silently reduced to its last value, so `--use-models view=Model --use-models data=Documents`

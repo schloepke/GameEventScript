@@ -55,7 +55,8 @@ Three options help around the build:
 
 - `ges build --plan` prints the `ges` commands the steps would run, one per line, for a script or a review.
 - `ges build --check` writes nothing and fails when a generated file is outdated, for example in CI.
-- `ges build --param worldWidth=2km` overrides a set parameter for this run.
+- `ges build --param worldWidth=2km` overrides a set parameter for this run. A `documents` step checks its documents
+  with the parameters of its set, as `ges document check --param worldWidth=2km` does.
 
 After a failed step the build stops, unless you pass `--keep-going`; steps that need the failed one never run. Every
 problem in the build file itself, such as a step that writes where another writes or a cycle of `after`, is reported
@@ -159,6 +160,11 @@ Each line of output carries the name of the process that wrote it. A `parameter`
 name, otherwise its default; a `flag` such as `--trace` inserts its `value` and is left out when you do not give it. The
 arguments after `--` go to the process marked `rest`. `ges launch` alone lists the launches and their options, and
 `--no-build` starts the processes without building first, `--plan` prints what would run.
+
+A parameter's value may itself be a GES document: `ges launch play --map arena.gesd` passes `arena.gesd` to the
+parameter `map` as long as `build.gesd` lies in the current directory or the command names the build file too
+(`ges launch game/build.gesd play --map arena.gesd`). Without either, the `.gesd` argument is taken for the build file;
+write `--map=arena.gesd` to be explicit.
 
 The launch runs until you press Ctrl-C or one of its programs ends, for example when you close the client: then it
 stops the others too, first with Ctrl-C's signal, after 5 seconds more firmly. So a server never keeps running behind a

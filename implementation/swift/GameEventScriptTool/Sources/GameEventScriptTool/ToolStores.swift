@@ -21,10 +21,29 @@ enum ToolStores {
 
     // Reads the stores of the given root files and reports each error as `path(line,column): error code: message`;
     // returns the number of failures.
-    static func check(_ files: [(path: String, types: [String])], _ selected: [String], _ schemas: ToolDocumentSchemas?, _ host: GameEventScriptHost?, quiet: Bool, _ io: ToolIO) throws -> Int {
+    static func check(_ files: [(path: String, types: [String])], _ selected: [String], _ schemas: ToolDocumentSchemas?, _ host: GameEventScriptHost?, quiet: Bool, _ io: ToolIO) throws -> (Int, [GesStore]?) {
         let (failed, stores) = try read(files, selected, schemas, host, io)
         if !quiet, let stores { for store in stores { io.line("Checked store @\(store.type.name): \(count(store.entries.count)).") } }
-        return failed
+        return (failed, stores)
+    }
+
+    // Reads a document of the state of a store's type against the stores read (specs/Documents.md#state-documents) and
+    // reports each error as `path(line,column): error code: message`; returns whether it reads.
+    static func checkState(_ path: String, _ text: String, _ owner: GesStore, _ stores: [GesStore], _ io: ToolIO) -> Bool {
+        do {
+            _ = try GesStore.readState(owner.type, text: text, stores: stores)
+            return true
+        } catch let error as GesStoreError {
+            for diagnostic in error.diagnostics {
+                let location = diagnostic.location
+                let place = (location.line ?? 0) > 0 ? "\(path)(\(location.line!),\(location.column!))" : path
+                io.line("\(place): error \(diagnostic.code): \(diagnostic.message)", toError: true)
+            }
+            return false
+        } catch {
+            io.report(error)
+            return false
+        }
     }
 
     // Reads the stores of the given root files: without selected types every type their headers name, in the order they

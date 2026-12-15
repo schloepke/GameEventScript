@@ -734,6 +734,13 @@ the given files. Errors with a position use `path(line,column): error code: mess
 errors without one, such as `schema.unknownName` for a schema the set does not
 hold, use `path: error code: message`. Documents without a header are only read.
 
+`--param name=literal` (repeatable, Since: Unreleased) binds a parameter of the schemas of `--schema`, such as
+`--param worldWidth=2000m`; the checks then test the bounds that name it, which they skip without a value. A source of
+`--schema` must declare the parameter (`error build.unknownParameter: No source of --schema declares the parameter
+'x'.`) with a literal of its kind and unit (`error build.parameterType`, as for
+[`build --param`](../../../specs/Build.md#running-a-build)); both exit with code `2` before any document is read, as
+does `--param` without `--schema` or not written `name=literal` (`cli.usage`).
+
 > **Since: Unreleased** — built-in schemas
 
 The CLI knows GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`. A header that
@@ -767,6 +774,14 @@ such a Program declares with `handle @X of :R ...` is read as its host loads it
 ([loading stores](../../../specs/HostRuntime.md#loading-stores)): ids must lie in
 the declared range, and the record constructor fills omitted defaults and checks
 the field rules. Compile and link errors are reported as for `compile`.
+
+A document whose header names the state of a type the check reads as a store, such as a loadout
+`:Schema(:Composition)` beside the store of `@Composition`, is read after the stores as a
+[state document](../../../specs/Documents.md#state-documents) (Since: Unreleased): its references, such as
+`[use: @chassis.rover.basic]`, name entries of the stores read, its own type's included, as those of a root entry do,
+and each error is reported at its position in the document, an unknown reference with a suggested id. When the stores
+have errors, such documents are not read. Without a store of its type in the check, the document is checked against
+its schema alone, where a reference is `document.invalidHandle`.
 
 In the event console, `:show <file>` displays a `.ges`, `.gesa`, `.gesd` or `.gess` file
 on stderr, highlighted with `--color`, and lists each error below the text with
@@ -855,7 +870,9 @@ dotnet ges launch local --plan
 then starts its processes together, each as a `run` step does in a process group of its own, and prints each output
 line as `<process> | <line>` on the stream it was written to. Without a name it lists the launches with their options.
 The launch's parameters follow its name (`--port 47100` or `--port=47100`, a flag as `--trace`) and are replaced as
-`{port}` in the processes' texts; an argument that is exactly an empty parameter is left out. Arguments after `--` go to
+`{port}` in the processes' texts. A `.gesd` argument right after `--name` is the value of the parameter `name` when the
+build file is otherwise known, from another `.gesd` argument or `build.gesd` in the current directory; without either,
+or after a flag, it is the build file (see [Command line](../../../specs/Build.md#command-line)); an argument that is exactly an empty parameter is left out. Arguments after `--` go to
 the process marked `rest`, otherwise to the first. When one process ends, or on Ctrl-C or SIGTERM, every process group
 receives SIGINT, after 5 s SIGTERM and after another 5 s SIGKILL (a second Ctrl-C kills at once); on Windows the
 processes share the console and their process trees are killed. Exit codes: the ended process's exit code (`1` if a

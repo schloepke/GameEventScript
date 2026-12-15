@@ -359,6 +359,22 @@ public final class GesStore: GesHandleResolver {
         return try reading.run(roots, nil)
     }
 
+    /// Reads a state document of a handle type alone, outside a store (specs/Documents.md#state-documents): its header names
+    /// the type's state, and its references and handles name entries of the given stores as those of a root entry of the
+    /// type do, the type's own store included.
+    /// - Parameters:
+    ///   - type: The handle type, which has a state and is not internal.
+    ///   - text: The document text.
+    ///   - stores: The stores whose entries the document may name or pin, of distinct types.
+    /// - Returns: The state, its references read as handles of the named entries.
+    /// - Throws: `GesApiError.invalidArgument` when the type has no state or is internal, or two stores share a type;
+    ///   `GesStoreError` listing every error, without root or path, when the document has errors.
+    public static func readState(_ type: GesHandleType, text: String, stores: [GesStore] = []) throws -> GesValue {
+        try checkTypes([type])
+        var reading = Reading(types: [], fetch: { _, _ in nil }, dependencies: try Self.dependencies([], stores))
+        return try reading.runState(type, text)
+    }
+
     /// Reads a store of a handle type from versioned sources (specs/Documents.md#reading-from-handles): each root is a root
     /// handle and the path of its root file, and every file is requested from the source by the root handle and the file's
     /// root-relative path.
@@ -604,6 +620,11 @@ public final class GesStore: GesHandleResolver {
         // (specs/Documents.md#references).
         var typeNames: Set<Int> = []
         var broken = false
+        // Whether the entry is a state document read alone (readState), which has no id and whose own references name
+        // entries of its type's given store.
+        var alone = false
+        // The state of a document read alone, once it is checked.
+        var aloneState = GesValue.nothing
         // Whether the id check kept the entry: its key fits its type's id form and its id is the first of its store.
         var kept = false
         // 0 unvisited, 1 on the current pin chain, 2 checked, 3 failed or skipped.
@@ -822,6 +843,36 @@ public final class GesStore: GesHandleResolver {
         }
 
         private static func key(_ root: String, _ path: String) -> [UInt8] { Array((root + "\n" + path).utf8) }
+
+        // Reads a state document of `type` alone: its references resolve against the dependencies, the type's own store
+        // included.
+        mutating func runState(_ type: GesHandleType, _ text: String) throws -> GesValue {
+            let owner = TypeReading(type)
+            let file = addFile("", "", text)
+            let syntax = GesDocumentReader.read(text, references: true, names: true)
+            var pending: Pending?
+            if GesDocumentReader.readStore(text).isStore {
+                report(file, -1, GesStoreError.importKind, "The document is a store file, not a state document.")
+            } else if let diagnostic = syntax.diagnostic {
+                reportDocument(file, diagnostic)
+            } else if case .type(let name) = syntax.schema {
+                if name != type.stateName {
+                    report(file, -1, GesStoreError.importType, "The document is a :\(name) document, not a :\(type.stateName) state.")
+                } else {
+                    let entry = Pending(owner, file, .standalone(type.name), file, syntax.root!, 0)
+                    entry.alone = true
+                    entry.kept = true
+                    var counter = 0
+                    collect(entry, entry.value, owner.stateTypes, &counter)
+                    if !entry.broken { _ = try check(entry) }
+                    pending = entry
+                }
+            } else {
+                report(file, -1, GesStoreError.importKind, "The document names no state type in a :Schema header.")
+            }
+            if !diagnostics.isEmpty { throw GesStoreError(diagnostics: sorted()) }
+            return pending!.aloneState
+        }
 
         // Step 1: the parts of a store file of the wanted types and, at each import, the imported file. An import in the body
         // of `section` needs that type in the imported header; a root import of a file of several types needs the imported
@@ -1171,7 +1222,8 @@ public final class GesStore: GesHandleResolver {
             }
             let owner = pending.owner
             let typeName = types.first ?? owner.type.name
-            if typeName != owner.type.name {
+            // A document read alone names entries of its own type's store like those of any other type.
+            if typeName != owner.type.name || pending.alone {
                 resolveOther(pending, site, name, offset, pinned, typeName)
                 return
             }
@@ -1313,6 +1365,10 @@ public final class GesStore: GesHandleResolver {
                 // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
                 if GesDocumentNode.firstName(root) != nil { value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName, names: names) }
                 let state = try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations)
+                if pending.alone {
+                    pending.aloneState = state
+                    return true
+                }
                 var handle = pending.identity!
                 if GesStore.hashed(type) {
                     handle = try handle.withVersion(.bytes(try GesSchemaValues.contentHash(type, state: state).bytes))

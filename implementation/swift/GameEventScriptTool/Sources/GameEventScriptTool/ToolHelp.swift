@@ -84,7 +84,9 @@ enum ToolHelp {
 
         Without a name, the launches of the build file are listed with their parameters. The build
         file is the argument ending in .gesd, otherwise build.gesd in the current directory; the
-        launch's parameters follow its name, and a value that ends in .gesd is written --name=value.
+        launch's parameters follow its name. A .gesd argument right after --name is the value of
+        the launch's parameter name when another argument or build.gesd here gives the build file,
+        otherwise, or after a flag, the build file; --name=value always works.
         A launch builds its target, then starts every process that runs on this system, each without
         a shell and with standard input from the null device, and prefixes each line of their output
         with the process's name. Texts name variables and the launch's parameters as {name}; an
@@ -424,7 +426,7 @@ enum ToolHelp {
         """#
     static let document = #"""
         Usage:
-          ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
+          ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [--param <name>=<literal> ...] [-q]
           ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
           ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
 
@@ -435,6 +437,8 @@ enum ToolHelp {
         Options:
           --schema <file.gess> Check each document against the schema its header names, or
                                format it as that check reads it; repeatable.
+          --param <n>=<v>      Check against the schemas of --schema with the parameter n bound to
+                               the literal v, such as worldWidth=2000m; repeatable.
           --blocks             With a schema, format records of schemas with a block form
                                as blocks where they read back as the same records.
           --program <file>     Read the internal stores of this Program: sources are compiled
@@ -459,7 +463,9 @@ enum ToolHelp {
         document with a header against its schema: :Schema(:Name) names a schema of the
         set, :Schema('file.gess') a file relative to the document that must be one of the
         given files. A schema that the set does not hold is schema.unknownName. Documents
-        without a header are only read.
+        without a header are only read. A parameter of --param must be declared by a source
+        of --schema with a literal of its kind and unit (build.unknownParameter,
+        build.parameterType, exit code 2); a bound whose parameter has no value is not checked.
 
         The CLI also knows GES's own schemas, such as :GesBuild of build files (list them
         with 'ges schema builtin'). A document whose header names one is checked and
@@ -470,10 +476,13 @@ enum ToolHelp {
         and reports every error: without --store every handle type their headers name,
         with --store only the named types, which every store file must hold. Imports are
         read relative to the directory of their root file and cannot leave it. Entries
-        may pin entries of every type of the read. An internal type that a Program of
-        --program declares is read against that Program as its host loads it: its
-        record constructor fills defaults and checks the field rules. Other types come
-        from the schemas of --schema.
+        may pin entries of every type of the read. A document whose header names the state
+        of a type the check reads as a store is read as that state, after the stores: its
+        references and handles name entries of the stores read, its own type's included, as
+        those of a root entry do; when the stores have errors, it is not read. An internal
+        type that a Program of --program declares is read against that Program as its host
+        loads it: its record constructor fills defaults and checks the field rules. Other
+        types come from the schemas of --schema.
         """#
 
     static let store = #"""

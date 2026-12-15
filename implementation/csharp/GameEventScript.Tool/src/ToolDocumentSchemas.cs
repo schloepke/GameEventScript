@@ -25,6 +25,9 @@ internal sealed class ToolDocumentSchemas
     private readonly GesSchemaSet? _set;
     private readonly Dictionary<(int Source, string Name), GesSchemaSet> _fileSets = [];
 
+    // The values of --param, which the checks of documents against the set use.
+    private GesSchemaParameters? _parameters;
+
     private ToolDocumentSchemas(GesSchemaSource[] sources)
     {
         _sources = sources;
@@ -35,6 +38,37 @@ internal sealed class ToolDocumentSchemas
     // The schema set of `--schema`, or null without the option; a schema error throws as for compile.
     internal static ToolDocumentSchemas? Load(IReadOnlyList<string> arguments, ref string? activePath)
         => ToolSchemas.Sources(arguments, ref activePath) is { } sources ? new ToolDocumentSchemas(sources) : null;
+
+    // Binds the values of --param, each written name=literal (specs/Build.md#parameters): a source of the set must declare the
+    // parameter, and the literal must have its kind and unit. Returns 0, or 2 after reporting the first that does not fit.
+    internal int BindParameters(IReadOnlyList<string> parameters)
+    {
+        if (parameters.Count == 0) return 0;
+        var declarations = new Dictionary<string, (GesSchemaTypeSyntax Type, string Source)>(StringComparer.Ordinal);
+        foreach (var source in _sources)
+            foreach (var declaration in GesSchemaSourceReader.Read(source.Text).Declarations)
+                if (declaration.Kind == GesSchemaDeclarationKind.Parameter && declaration.Type is { } type) declarations.TryAdd(declaration.Name, (type, source.Name));
+        var values = new GesSchemaParameters();
+        foreach (var parameter in parameters)
+        {
+            var separator = parameter.IndexOf('=');
+            var name = parameter[..separator];
+            var literal = parameter[(separator + 1)..];
+            if (!declarations.TryGetValue(name, out var declared))
+            {
+                Console.Error.WriteLine($"error build.unknownParameter: No source of --schema declares the parameter '{name}'.");
+                return 2;
+            }
+            if (BuildCommand.Context.TypeError(name, literal, "no literal", declared) is { } message)
+            {
+                Console.Error.WriteLine($"error build.parameterType: {message}");
+                return 2;
+            }
+            values.With(name, literal);
+        }
+        _parameters = values;
+        return 0;
+    }
 
     // The handle type of the set with this name, or null.
     internal GesHandleType? HandleType(string name)
@@ -66,7 +100,7 @@ internal sealed class ToolDocumentSchemas
     internal bool Check(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header)
         => Run(path, header, set =>
         {
-            set.CheckDocument(text);
+            set.CheckDocument(text, set == _set || _fileSets.ContainsValue(set) ? _parameters : null);
             return "";
         }) is not null;
 

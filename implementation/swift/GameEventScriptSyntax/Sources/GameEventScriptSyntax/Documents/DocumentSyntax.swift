@@ -268,6 +268,14 @@
     @_spi(Syntax) public var name: GesStoreKey? = nil
 }
 
+extension GesStoreItem {
+    /// The item of a state document read alone, outside a store file: an entry import of the type `section` at the root,
+    /// without key or path.
+    @_spi(Syntax) public static func standalone(_ section: String) -> GesStoreItem {
+        GesStoreItem(kind: .entryImport, section: section, module: "", key: "", keyOffset: -1, value: nil, valueOffset: -1, path: "", pathOffset: -1)
+    }
+}
+
 /// The written form of an entry's key: whether the id segment is quoted, the part after `/` and whether it is quoted,
 /// and the offset of the module name of the block holding the entry. The store reader interprets it by the type's id
 /// form.

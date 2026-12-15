@@ -795,7 +795,9 @@ in process groups of their own (C# `LaunchProcess` over libc `posix_spawn`, Swif
 when one ends or on SIGINT/SIGTERM (SIGINT, SIGTERM after 5 s, SIGKILL after another 5 s); the same script checks it. `check` uses the complete compiler pipeline without writing a binary or executing
 handlers. `document check` reads `.gesd` files and reports the first error of each
 as `path(line,column): error document.code: message`, with `--schema` also against
-the schema each header names; `document format` prints the
+the schema each header names (`--param name=literal` binds its parameters, checked like `build --param`); a document
+of the state of a type the check reads as a store is read after the stores with `GesStore.ReadState`, its references
+naming their entries; `document format` prints the
 recommended layout (`--color`, `-o`).
 `run` accepts jointly compiled sources or multiple `.gesb` files loaded in input
 order. All Programs are loaded into one host before execution. By default it

@@ -232,7 +232,7 @@ enum SchemaApiObservations {
     // of every type the last read names, with the sources of its last type, the errors of the first that fails, or the code
     // of a source failure. A printed input adds the document of the last read, or of the stores created from entries.
     private static func stores(_ set: GesSchemaSet, _ input: Input) throws -> [String: Any] {
-        try Validation.fields(input, ["files", "stores", "latest", "index", "print", "create", "format"])
+        try Validation.fields(input, ["files", "stores", "latest", "index", "print", "create", "format", "state"])
         let format = try input["format"].flatMap { $0 == .null ? nil : try DocumentApiObservations.format($0) } ?? GesDocumentFormat()
         let read: [[GesStore]]
         do {
@@ -241,6 +241,15 @@ enum SchemaApiObservations {
             return ["errors": error.diagnostics.map(storeError)]
         } catch let error as GesHandleError {
             return ["failure": error.code]
+        }
+        // A state document read alone against every store read.
+        if let state = input["state"], state != .null {
+            do {
+                let value = try GesStore.readState(try set.handleType(try state.text("type")), text: try state.text("text"), stores: read.flatMap { $0 })
+                return ["state": try RuntimeValues.encode(value)]
+            } catch let error as GesStoreError {
+                return ["errors": error.diagnostics.map(storeError)]
+            }
         }
         let last = read.last?.last
         var result: [String: Any] = [

@@ -352,6 +352,9 @@ def prepare(case):
         if request['store'] is None:
             raise InvalidDocument('A store expectation requires a store')
         store_result(expected['store'])
+        if ('state' in expected['store']) != (request['store']['state'] is not None) and 'errors' not in expected['store'] \
+                or 'state' in expected['store'] and {'sources', 'indexes'} & set(expected['store']):
+            raise InvalidDocument('A state document expects its state or errors')
         if set(expected['store'].get('indexes', {})) != set(request['store']['index']) and 'entries' in expected['store']:
             raise InvalidDocument('Store indexes expect exactly the requested projections')
         printing = request['store']['print'] or request['store']['create'] is not None
@@ -385,9 +388,18 @@ def revision(raw, label):
 # root handles with the paths of their root files; for sources, the table's root is the root handle's id, a file answers
 # with its own `version`, else the root handle's, else `latest`. `print` prints the stores of the last read as one store
 # document without a host; `create` instead creates stores from handles and states and prints them, and needs no read.
-# `format` gives the layout options of either print.
+# `format` gives the layout options of either print. `state` reads a state document of a handle type alone, against every
+# store read before (specs/Documents.md#state-documents).
 def store_input(raw):
-    closed(raw, {'files', 'stores', 'latest', 'index', 'print', 'create', 'format'}, 'store input')
+    closed(raw, {'files', 'stores', 'latest', 'index', 'print', 'create', 'format', 'state'}, 'store input')
+    state = None
+    if 'state' in raw:
+        closed(raw['state'], {'type', 'text'}, 'state document')
+        if not isinstance(raw['state'].get('type'), str) or not STORE_NAME.fullmatch(raw['state']['type']):
+            raise InvalidDocument('A state document names its handle type')
+        state = {'type': raw['state']['type'], 'text': text(raw['state'].get('text'), 'state document text')}
+        if raw.get('print') or 'create' in raw:
+            raise InvalidDocument('A state document is read without printing')
     if 'print' in raw and raw['print'] is not True:
         raise InvalidDocument('A store print flag is true')
     if 'print' in raw and 'create' in raw:
@@ -437,7 +449,7 @@ def store_input(raw):
             raise InvalidDocument('A store has a list of roots')
         read.append({'types': names, 'roots': [store_root(root, 'store root') for root in roots], 'sources': None})
     return {'files': table, 'stores': read, 'latest': latest, 'index': index, 'print': raw.get('print', False), 'create': create,
-            'format': print_format(raw['format']) if 'format' in raw else None}
+            'format': print_format(raw['format']) if 'format' in raw else None, 'state': state}
 
 
 # A store created from entries: its handle type and each entry's handle text and state.
@@ -479,9 +491,10 @@ def store_location(raw, label, positioned_required):
 
 
 # Entries of the last read, of each of its types in requested order and sorted by id within it, with the sources of its last
-# type, or the errors of the first store that could not be read, in report order, or the code of a resolver failure.
+# type, or the errors of the first store that could not be read, in report order, or the code of a resolver failure; with
+# a state document, its state or its errors.
 def store_result(raw):
-    closed(raw, {'entries', 'sources', 'indexes', 'errors', 'failure', 'printed', 'printFailure'}, 'store result')
+    closed(raw, {'entries', 'sources', 'indexes', 'errors', 'failure', 'printed', 'printFailure', 'state'}, 'store result')
     extra = {'sources', 'indexes', 'printed', 'printFailure'}
     printed = 'printed' in raw or 'printFailure' in raw
     if len(set(raw) - extra) != (0 if printed and 'entries' not in raw else 1) or {'sources', 'indexes'} & set(raw) and 'entries' not in raw \
@@ -499,6 +512,9 @@ def store_result(raw):
     if 'failure' in raw:
         if raw['failure'] not in ('runtime.handleResolveFailed', 'runtime.handleVersionMismatch'):
             raise InvalidDocument('A store failure is a handle resolution code')
+        return
+    if 'state' in raw:
+        value(raw['state'])
         return
     if 'sources' in raw and (not isinstance(raw['sources'], list) or any(not isinstance(source, str) for source in raw['sources'])):
         raise InvalidDocument('Store sources are a list of handles')
@@ -551,6 +567,8 @@ def compare_store(wanted, seen, options):
     for key in ('printed', 'printFailure'):
         if key in wanted and seen.get(key) != wanted[key]:
             return False
+    if 'state' in wanted:
+        return 'state' in seen and numeric_checks.equal(value(wanted['state']), input_value(seen['state']), options)
     if 'entries' not in wanted and 'errors' not in wanted:
         return True
     if 'errors' in wanted:

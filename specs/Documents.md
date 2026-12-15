@@ -611,7 +611,8 @@ word       = 1*( ASCII letter | digit | "_" | "-" )
 
 A document read as a plain document rejects a `:Store` header with
 `document.invalidSchemaHeader` and a `module` block with `document.unexpectedModule`;
-references are `document.invalidHandle` there.
+references are `document.invalidHandle` there, and in a document checked against its schema alone. Only a store read
+and a [state document read against stores](#state-documents) resolve them.
 
 ### Ids
 
@@ -687,6 +688,26 @@ at most 3, to the written id, the first in id order among equals. A one-segment
 reference compares with the ids of both the own module and the root. Without such an id
 there is no suggestion.
 
+### State documents
+
+> **Since: Unreleased**
+
+A state document of a handle type may also be read alone, outside a store, against stores already read
+(`GesStore.ReadState`, Swift `GesStore.readState`): a loadout that names the units of a store, for instance. Its
+header must be `:Schema(:StateName)` of the type's state; a document without one, or a store file, is
+`store.importKind`, another schema `store.importType`, both without a position. It is read like the state of a root
+entry of the type, with these differences:
+
+- It has no id and joins no store. Every reference names the complete id in the store of its type, the type its place
+  declares or else the document's own type: `@chassis.rover.basic` and `@scout` alike. The store of the own type is
+  one of the given stores like any other; a reference or a pinned handle of a type without a given store is
+  `store.unknownReference`.
+- Pins carry the content hash of the named entry; the given stores are complete, so pins cannot form a cycle.
+- Its errors are reported together as for a store read, positioned in the document, without root or path.
+
+The result is the state, its references read as handles of the named entries. `document check` reads a document whose
+header names the state of a type it reads as a store this way.
+
 ### Import paths
 
 An import path is a non-empty quoted Text of segments separated by `/`. It is relative
@@ -751,8 +772,8 @@ Errors of all types of a read share this order and fail the whole read.
 | `store.importMissing` | the host has no file for a root or an import | the import's path; no line and column for a root file |
 | `store.importOutsideRoot` | an import path steps above the root | the import's path |
 | `store.importCycle` | an import names a file on its own import chain | the import's path |
-| `store.importKind` | a root file or root import is no store file, or an entry import no state document of a type schema | the import's path; the start of a root file |
-| `store.importType` | such a file names another handle or state type | the import's path; the header of a root file |
+| `store.importKind` | a root file or root import is no store file, or an entry import or a state document read alone no state document of a type schema | the import's path; the start of a root file; none for a state document |
+| `store.importType` | such a file names another handle or state type | the import's path; the header of a root file; none for a state document |
 | `store.sectionType` | a section names a type its file's header does not name | the section's `@` |
 | `store.typeNotInHeader` | a read type is named by no root file's header | the header of the first root file |
 | `store.unexpectedModule` | a module holds entries of a type with a root or without a Text id | the module name |

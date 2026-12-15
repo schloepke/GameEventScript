@@ -242,7 +242,7 @@ ges schema generate schemas/World.gess --model view --language csharp --namespac
 ges schema generate schemas/World.gess --root Pose --param worldWidth=500m --language typescript --message-suffix Message -o out/client/Pose.ts
 ges schema layout schemas/World.gess --model view -o out/types.json
 ges schema hash schemas/World.gess --root Pose --param worldWidth=500m > out/pose.hash
-ges document check data/crew.gesd data/status.gesd --schema schemas/World.gess --schema schemas/Crew.gess -q
+ges document check data/crew.gesd data/status.gesd --schema schemas/World.gess --schema schemas/Crew.gess --param worldWidth=500m -q
 ges check scripts/bots/guard.ges -q
 ges check scripts/bots/scout.ges -q
 ges compile scripts/bots/guard.ges --no-debug -q -o out/programs/bots/guard.gesb
@@ -261,7 +261,7 @@ ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schema
 ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --root Game --param worldHeight=2000m --param worldWidth=2000m --language csharp --namespace Contract.Wire --values --message-suffix Message --models Contract.Model --schemas Schemas -d doctrine/Clients/Godot/Generated/Wire --split file
 ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model view --language csharp --namespace Contract.Model --values --message-suffix Message --use-schemas Contract.Wire.Schemas -d doctrine/Clients/Godot/Generated/Model --split file
 ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model user --language csharp --namespace Contract.User --message-suffix Message --documents --use-schemas Contract.Wire.Schemas -d doctrine/Clients/Godot/Generated/User --split file
-ges document check 'doctrine/Content/**/*.gesd' 'doctrine/Games/**/*.gesd' 'doctrine/Bots/**/*.gesd' --schema 'doctrine/Contract/Schemas/*.gess' --schema 'doctrine/Contract/Schemas/Core/*.gess' --schema 'doctrine/Contract/Schemas/Modules/*.gess' -q
+ges document check 'doctrine/Content/**/*.gesd' 'doctrine/Games/**/*.gesd' 'doctrine/Bots/**/*.gesd' --schema 'doctrine/Contract/Schemas/*.gess' --schema 'doctrine/Contract/Schemas/Core/*.gess' --schema 'doctrine/Contract/Schemas/Modules/*.gess' --param worldHeight=2000m --param worldWidth=2000m -q
 ges check 'doctrine/Bots/**/*.ges' --schema 'doctrine/Contract/Schemas/*.gess' --schema 'doctrine/Contract/Schemas/Core/*.gess' --schema 'doctrine/Contract/Schemas/Modules/*.gess' -q
 ges check 'doctrine/Games/**/*.ges' --schema 'doctrine/Contract/Schemas/*.gess' --schema 'doctrine/Contract/Schemas/Core/*.gess' --schema 'doctrine/Contract/Schemas/Modules/*.gess' -q
 """
@@ -613,6 +613,22 @@ build.gesd: error build.stepFailed: Build failed: 1 step failed (run broken).
          "error cli.usage: Unexpected argument 'stray'; arguments for the processes follow --. Run 'ges launch --help' for usage.\n"),
         (["launch", "--mode", "a"], 2, "", "error cli.usage: Give the launch's name before its option '--mode'. Run 'ges launch --help' for usage.\n"),
         (["launch", "pair", "--watch"], 2, "", "error cli.usage: --watch is not available yet; launch without it. Run 'ges launch --help' for usage.\n"),
+        # A .gesd argument after a parameter is its value when build.gesd here or another argument gives the build file; after
+        # a flag it is the build file.
+        (["launch", "pair", "--plan", "--no-build", "--mode", "config.gesd"], 0, """process server: python3 server.py 4000 hello
+process client: CLIENT_PORT=4000 python3 client.py --mode=config.gesd
+skip process other: only on windows.
+""", ""),
+        (["launch", "pair", "--plan", "--no-build", "--mode", "a.gesd", "--port", "b.gesd", "build.gesd"], 0, """process server: python3 server.py b.gesd hello
+process client: CLIENT_PORT=b.gesd python3 client.py --mode=a.gesd
+skip process other: only on windows.
+""", ""),
+        (["launch", "pair", "--plan", "--no-build", "--mode", "m", "--verbose", "build.gesd"], 0, """process server: python3 server.py 4000 --verbose hello
+process client: CLIENT_PORT=4000 python3 client.py --mode=m
+skip process other: only on windows.
+""", ""),
+        (["launch", "build.gesd", "pair", "--mode", "m", "--verbose", "other.gesd"], 2, "",
+         "error cli.usage: Specify one build file. Run 'ges launch --help' for usage.\n"),
         ("interrupt", ["launch", "stay"], "stubborn | stubborn ready\n", 130, """Launch build.gesd, stay: 2 processes.
 process keeper: python3 keeper.py
 process stubborn: python3 stubborn.py
@@ -622,6 +638,21 @@ keeper | keeper stopping
 stubborn | stubborn terminated
 process keeper: stopped.
 process stubborn: stopped.
+""", ""),
+    ]),
+    # Without build.gesd here, the one .gesd argument after a parameter stays the build file.
+    ("launch-gesd", {"sub/" + path: text for path, text in LAUNCH_FILES.items()}, ".", [
+        (["launch", "pair", "--plan", "--no-build", "--mode", "sub/build.gesd"], 2, "",
+         "error cli.usage: Specify a value after --mode. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--plan", "--no-build", "--verbose", "sub/build.gesd", "--mode", "m"], 0, """process server: (cd sub && python3 server.py 4000 --verbose hello)
+process client: (cd sub && CLIENT_PORT=4000 python3 client.py --mode=m)
+skip process other: only on windows.
+""", ""),
+        (["launch", "pair", "--plan", "--no-build", "--mode", "a.gesd", "--port", "sub/build.gesd"], 2, "",
+         "error cli.usage: Specify one build file. Run 'ges launch --help' for usage.\n"),
+        (["launch", "sub/build.gesd", "pair", "--plan", "--no-build", "--mode", "m.gesd"], 0, """process server: (cd sub && python3 server.py 4000 hello)
+process client: (cd sub && CLIENT_PORT=4000 python3 client.py --mode=m.gesd)
+skip process other: only on windows.
 """, ""),
     ]),
     ("launch-validation", {"build.gesd": LAUNCH_INVALID}, ".", [

@@ -452,6 +452,26 @@ public sealed partial class GesStore : IGesHandleResolver
         return new Reading(read, sources.Read, others).Run(names, sources);
     }
 
+    /// <summary>
+    /// Reads a state document of a handle type alone, outside a store (specs/Documents.md#state-documents): its header names
+    /// the type's state, and its references and handles name entries of the given stores as those of a root entry of the type
+    /// do, the type's own store included.
+    /// </summary>
+    /// <param name="type">The handle type, which has a state and is not internal.</param>
+    /// <param name="text">The document text.</param>
+    /// <param name="stores">The stores whose entries the document may name or pin, of distinct types; none when <see langword="null"/>.</param>
+    /// <returns>The state, its references read as handles of the named entries.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="text"/> or a store is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The type has no state or is internal, or two stores share a type.</exception>
+    /// <exception cref="GesStoreException">The document has errors; the exception lists every one, without root or path.</exception>
+    public static GesValue ReadState(GesHandleType type, string text, IReadOnlyList<GesStore>? stores = null)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        if (text is null) throw new ArgumentNullException(nameof(text));
+        Types([type]);
+        return new Reading([], static (_, _) => null, Dependencies([], stores)).RunState(type, text);
+    }
+
     /// <summary>Returns whether the store holds an entry for a handle's identity, its id and part; its version is not compared.</summary>
     /// <param name="handle">The handle.</param>
     /// <returns><see langword="true"/> when the store has an entry of the handle's type with its identity.</returns>
@@ -674,6 +694,13 @@ public sealed partial class GesStore : IGesHandleResolver
 
         internal bool Broken { get; set; }
 
+        // Whether the entry is a state document read alone (ReadState), which has no id and whose own references name
+        // entries of its type's given store.
+        internal bool Alone { get; init; }
+
+        // The state of a document read alone, once it is checked.
+        internal GesValue AloneState { get; set; }
+
         // Whether the id check kept the entry: its key fits its type's id form and its id is the first of its store.
         internal bool Kept { get; set; }
 
@@ -865,6 +892,30 @@ public sealed partial class GesStore : IGesHandleResolver
             }
 
             return result;
+        }
+
+        // Reads a state document of `type` alone: its references resolve against the dependencies, the type's own store included.
+        internal GesValue RunState(GesHandleType type, string text)
+        {
+            var owner = new TypeReading(type);
+            var file = AddFile("", "", text);
+            var syntax = GesDocumentReader.Read(text, references: true, names: true);
+            Pending? pending = null;
+            if (GesDocumentReader.ReadStore(text).IsStore) Report(file, -1, GesStoreException.ImportKind, "The document is a store file, not a state document.");
+            else if (syntax.Diagnostic is { } diagnostic) ReportDocument(file, diagnostic);
+            else if (syntax.Schema != GesDocumentSchemaSyntax.Type) Report(file, -1, GesStoreException.ImportKind, "The document names no state type in a :Schema header.");
+            else if (syntax.SchemaName != type.StateName)
+                Report(file, -1, GesStoreException.ImportType, $"The document is a :{syntax.SchemaName} document, not a :{type.StateName} state.");
+            else
+            {
+                var item = new GesStoreItem(GesStoreItemKind.EntryImport, type.Name, "", "", -1, null, "", -1);
+                pending = new Pending(owner, file, item, file, syntax.Root!) { Alone = true, Kept = true };
+                Collect(pending, pending.Value, owner.StateTypes);
+                if (!pending.Broken) Check(pending);
+            }
+
+            if (_diagnostics.Count > 0) throw new GesStoreException(Sorted());
+            return pending!.AloneState;
         }
 
         // Step 1: the parts of a store file of the wanted types and, at each import, the imported file. An import in the body of
@@ -1277,7 +1328,8 @@ public sealed partial class GesStore : IGesHandleResolver
 
             var owner = pending.Owner;
             var typeName = types.Count == 1 ? types[0] : owner.Type.Name;
-            if (typeName != owner.Type.Name)
+            // A document read alone names entries of its own type's store like those of any other type.
+            if (typeName != owner.Type.Name || pending.Alone)
             {
                 ResolveOther(pending, node, keyIndex, name, offset, pinned, typeName);
                 return;
@@ -1480,6 +1532,12 @@ public sealed partial class GesStore : IGesHandleResolver
                 if (GesDocumentNode.FirstName(root) is not null) value = GesDocumentReading.Entries(text, root, type.StateName);
 
                 var state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations);
+                if (pending.Alone)
+                {
+                    pending.AloneState = state;
+                    return true;
+                }
+
                 var handle = pending.Identity!;
                 if (Hashed(type))
                 {

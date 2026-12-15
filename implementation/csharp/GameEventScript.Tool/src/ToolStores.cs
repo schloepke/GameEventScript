@@ -29,9 +29,9 @@ internal static class ToolStores
 
     // Reads the stores of the given root files and reports each error as `path(line,column): error code: message`;
     // returns the number of failures.
-    internal static int Check(IReadOnlyList<(string Path, string[] Types)> files, IReadOnlyList<string> selected, ToolDocumentSchemas? schemas, GameEventScriptHost? host, bool quiet)
+    internal static int Check(IReadOnlyList<(string Path, string[] Types)> files, IReadOnlyList<string> selected, ToolDocumentSchemas? schemas, GameEventScriptHost? host, bool quiet, out IReadOnlyList<GesStore>? stores)
     {
-        var failed = Read(files, selected, schemas, host, out var stores);
+        var failed = Read(files, selected, schemas, host, out stores);
         if (!quiet && stores is not null)
             foreach (var store in stores) Console.WriteLine($"Checked store @{store.Type.Name}: {Count(store.Entries.Count)}.");
         return failed;
@@ -80,6 +80,27 @@ internal static class ToolStores
             failed++;
         }
         return failed;
+    }
+
+    // Reads a document of the state of a store's type against the stores read (specs/Documents.md#state-documents) and reports
+    // each error as `path(line,column): error code: message`; returns whether it reads.
+    internal static bool CheckState(string path, string text, GesStore owner, IReadOnlyList<GesStore> stores)
+    {
+        try
+        {
+            GesStore.ReadState(owner.Type, text, stores);
+            return true;
+        }
+        catch (GesStoreException exception)
+        {
+            foreach (var diagnostic in exception.Diagnostics)
+            {
+                var location = diagnostic.Location;
+                var place = location.Line > 0 ? $"{path}({location.Line},{location.Column})" : path;
+                Console.Error.WriteLine($"{place}: error {diagnostic.Code}: {diagnostic.Message}");
+            }
+            return false;
+        }
     }
 
     private static string Count(int entries) => entries == 1 ? "1 entry" : $"{entries} entries";

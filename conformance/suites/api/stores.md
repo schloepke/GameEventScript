@@ -510,6 +510,197 @@ schema:
 
 ---
 
+## Test: a state document read alone names entries of the stores read
+
+A state document of a handle type, read alone against stores, reads its references as handles of their entries: a reference with dots, in a field or as a union alternative of a List element, names the complete id in the own type's store, a one-segment reference a root entry, and a reference to another type is pinned with its content hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-state-document
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, parts: :List(composition: @Unit | part: :Part) max 8 optional }\nschema :Part as { use: @Unit, mount: :Tag max 16 optional, parts: :List(composition: @Unit | part: :Part) max 8 depth 2 optional }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "hulls.gesd"
+        text: ":Store(@Hull)\nlight: [name: 'Light', armor: 20]\nheavy: [name: 'Heavy', armor: 80]\n"
+      - root: "content"
+        path: "units.gesd"
+        text: ":Store(@Unit)\nscout: [name: 'Scout']\nmodule chassis.rover {\n  basic: [name: 'Rover']\n}\nmodule drive.wheeled {\n  basic: [name: 'Wheels']\n}\n"
+    stores:
+      - type: "Hull"
+        roots:
+          - name: "content"
+            path: "hulls.gesd"
+      - type: "Unit"
+        roots:
+          - name: "content"
+            path: "units.gesd"
+    state:
+      type: "Unit"
+      text: ":Schema(:Composition)\nname: 'Rusher'\nhull: @light~\nparts: [\n  [use: @chassis.rover.basic, mount: #front, parts: [@drive.wheeled.basic, [use: @scout]]]\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    state:
+      type: ":Composition"
+      entries:
+        - key: "hull"
+          value:
+            type: ":Handle"
+            value: "@Hull:light~ceb617dc154ff63867314365e0b1b213314376f154fccf932aac68e3a3096966"
+        - key: "name"
+          value:
+            type: ":Text"
+            value: "Rusher"
+        - key: "parts"
+          value:
+            type: ":List"
+            items:
+              - type: ":Part"
+                entries:
+                  - key: "mount"
+                    value:
+                      type: ":Tag"
+                      value: "front"
+                  - key: "parts"
+                    value:
+                      type: ":List"
+                      items:
+                        - type: ":Handle"
+                          value: "@Unit:drive.wheeled.basic"
+                        - type: ":Part"
+                          entries:
+                            - key: "use"
+                              value:
+                                type: ":Handle"
+                                value: "@Unit:scout"
+                  - key: "use"
+                    value:
+                      type: ":Handle"
+                      value: "@Unit:chassis.rover.basic"
+```
+
+---
+
+## Test: the references of a state document read alone must name entries
+
+A reference to an entry that the store of its type lacks is store.unknownReference with a suggestion, as is a pinned complete handle; a reference to a type without a store read is store.unknownReference too. Errors carry no root or path and come in reading order.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-state-document-errors
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, parts: :List(composition: @Unit | part: :Part) max 8 optional }\nschema :Part as { use: @Unit, mount: :Tag max 16 optional, parts: :List(composition: @Unit | part: :Part) max 8 depth 2 optional }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "units.gesd"
+        text: ":Store(@Unit)\nscout: [name: 'Scout']\nmodule chassis.rover {\n  basic: [name: 'Rover']\n}\nmodule drive.wheeled {\n  basic: [name: 'Wheels']\n}\n"
+    stores:
+      - type: "Unit"
+        roots:
+          - name: "content"
+            path: "units.gesd"
+    state:
+      type: "Unit"
+      text: ":Schema(:Composition)\nname: 'Broken'\nhull: @light~\nparts: [@drive.wheeled.basik, [use: @scouts], @scout, @Unit:rover~]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.unknownReference"
+        location:
+          root: ""
+          path: ""
+          line: 3
+          column: 7
+      - code: "store.unknownReference"
+        location:
+          root: ""
+          path: ""
+          line: 4
+          column: 9
+        suggestion: "drive.wheeled.basic"
+      - code: "store.unknownReference"
+        location:
+          root: ""
+          path: ""
+          line: 4
+          column: 37
+        suggestion: "scout"
+      - code: "store.unknownReference"
+        location:
+          root: ""
+          path: ""
+          line: 4
+          column: 55
+```
+
+---
+
+## Test: a state document read alone names its type's state in its header
+
+A document whose header names another schema than the type's state is store.importType, without a position.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-state-document-header
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, parts: :List(composition: @Unit | part: :Part) max 8 optional }\nschema :Part as { use: @Unit, mount: :Tag max 16 optional, parts: :List(composition: @Unit | part: :Part) max 8 depth 2 optional }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "hulls.gesd"
+        text: ":Store(@Hull)\nlight: [name: 'Light', armor: 20]\nheavy: [name: 'Heavy', armor: 80]\n"
+      - root: "content"
+        path: "units.gesd"
+        text: ":Store(@Unit)\nscout: [name: 'Scout']\nmodule chassis.rover {\n  basic: [name: 'Rover']\n}\nmodule drive.wheeled {\n  basic: [name: 'Wheels']\n}\n"
+    stores:
+      - type: "Hull"
+        roots:
+          - name: "content"
+            path: "hulls.gesd"
+      - type: "Unit"
+        roots:
+          - name: "content"
+            path: "units.gesd"
+    state:
+      type: "Unit"
+      text: ":Schema(:Hull)\nname: 'Light', armor: 20\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.importType"
+        location:
+          root: ""
+          path: ""
+```
+
+---
+
 ## Test: a store without entries
 
 A store file with only its header reads to a store without entries.

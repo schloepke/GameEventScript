@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-@_spi(Tool) import GameEventScriptRuntime
+@_spi(Compiler) @_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 // Reads GES documents for the document commands and :show, with the Syntax module's explanation of an error.
@@ -65,6 +65,7 @@ extension Tool {
         var schemaArguments: [String] = []
         var storeTypes: [String] = []
         var programArguments: [String] = []
+        var parameterArguments: [String] = []
         var output: String?
         var quiet = false
         var color = false
@@ -90,6 +91,12 @@ extension Tool {
                 }
                 index += 1
                 schemaArguments.append(arguments[index])
+            } else if options && check && argument == "--param" {
+                guard index + 1 < arguments.count else { throw ToolError.usage("Specify name=literal after --param.") }
+                index += 1
+                let parameter = arguments[index]
+                guard let separator = parameter.firstIndex(of: "="), separator != parameter.startIndex else { throw ToolError.usage("A parameter is written name=literal.") }
+                parameterArguments.append(parameter)
             } else if options && check && argument == "--program" {
                 guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-"), !arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw ToolError.usage("Specify a program path after --program; prefix a path starting with '-' with './'.")
@@ -118,6 +125,7 @@ extension Tool {
         }
         guard !paths.isEmpty else { throw ToolError.usage("Specify a document file.") }
         guard storeTypes.isEmpty || !schemaArguments.isEmpty || !programArguments.isEmpty else { throw ToolError.usage("--store needs --schema or --program.") }
+        guard parameterArguments.isEmpty || !schemaArguments.isEmpty else { throw ToolError.usage("--param needs --schema.") }
         guard check || paths.count == 1 else { throw ToolError.usage("Format accepts exactly one document file.") }
         if let path = output {
             guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("The output path must not be empty.") }
@@ -126,10 +134,17 @@ extension Tool {
         }
         if check {
             let schemas = try ToolDocumentSchemas.load(schemaArguments)
+            if let schemas {
+                let bound = schemas.bindParameters(parameterArguments, io)
+                if bound != 0 { return bound }
+            }
             let host = programArguments.isEmpty ? nil : try ToolStores.programHost(programArguments, schemas?.handleTypes)
             var failed = 0
             var documents: [String] = []
             var stores: [(path: String, types: [String])] = []
+            // The states of the types the stores of the check hold: a document of one is read after the stores.
+            let states = schemas.map { Self.storeStates(paths, storeTypes, $0, host) } ?? []
+            var deferred: [(path: String, text: String, state: String)] = []
             // An unreadable file fails like an invalid one; the remaining files are still checked.
             for path in paths {
                 let text: String
@@ -151,7 +166,10 @@ extension Tool {
                 // (specs/Documents.md#type-directed-names); it reports reading errors as well.
                 // A built-in schema needs no --schema (specs/Build.md#built-in-schemas).
                 let documentSchemas = try schemas ?? ToolDocumentSchemas.builtin()
-                if let header = ToolDocumentSchemas.header(text), try documentSchemas.checks(header) {
+                let header = ToolDocumentSchemas.header(text)
+                if case .type(let name) = header, states.contains(name) {
+                    deferred.append((path, text, name))
+                } else if let header, try documentSchemas.checks(header) {
                     if !documentSchemas.check(path, text, header, io) { failed += 1 }
                 } else if try readDocument(path, text) == nil {
                     failed += 1
@@ -159,7 +177,18 @@ extension Tool {
             }
             guard storeTypes.isEmpty || !stores.isEmpty else { throw ToolError.usage("--store needs a store file.") }
             guard programArguments.isEmpty || !stores.isEmpty else { throw ToolError.usage("--program needs a store file.") }
-            if !stores.isEmpty { failed += try ToolStores.check(stores, storeTypes, schemas, host, quiet: quiet, io) }
+            var read: [GesStore]?
+            if !stores.isEmpty {
+                let (storeFailures, storesRead) = try ToolStores.check(stores, storeTypes, schemas, host, quiet: quiet, io)
+                failed += storeFailures
+                read = storesRead
+            }
+            if let read {
+                for (path, text, state) in deferred {
+                    let owner = read.first { !$0.type.isInternal && $0.type.stateName.utf8.elementsEqual(state.utf8) }!
+                    if !ToolStores.checkState(path, text, owner, read, io) { failed += 1 }
+                }
+            }
             if !quiet && failed == 0 && !documents.isEmpty { io.line(documents.count == 1 ? "Checked \(documents[0])." : "Checked \(documents.count) documents.") }
             return failed == 0 ? 0 : 1
         }
@@ -190,6 +219,19 @@ extension Tool {
         return 0
     }
 
+    // The state names of the handle types with a schema that the store files among the paths hold: the types of --store,
+    // otherwise every type their headers name. Unreadable files are skipped here; the check reports them.
+    private static func storeStates(_ paths: [String], _ selected: [String], _ schemas: ToolDocumentSchemas, _ host: GameEventScriptHost?) -> Set<String> {
+        var states = Set<String>()
+        for path in paths {
+            guard let text = try? ToolFiles.source(path), let types = ToolStores.storeTypes(text) else { continue }
+            for name in selected.isEmpty ? types : selected where host?.internalHandleType(name) == nil {
+                if let type = schemas.handleType(name), type.hasState { states.insert(type.stateName) }
+            }
+        }
+        return states
+    }
+
     // Reads one document and reports its error as `path(line,column): error code: message`.
     private func readDocument(_ path: String, _ text: String) throws -> GesDocument? {
         let (document, failure) = try ToolDocuments.read(text)
@@ -216,6 +258,8 @@ final class ToolDocumentSchemas {
     private let fullPaths: [String]
     private let set: GesSchemaSet?
     private var fileSets: [FileKey: GesSchemaSet] = [:]
+    // The values of --param, which the checks of documents against the set use.
+    private var parameters: GesSchemaParameters?
 
     private init(_ sources: [GesSchemaSource]) throws {
         self.sources = sources
@@ -228,6 +272,36 @@ final class ToolDocumentSchemas {
         var activePath = ""
         guard let sources = try ToolFiles.schemaSources(arguments, activePath: &activePath) else { return nil }
         return try ToolDocumentSchemas(sources)
+    }
+
+    // Binds the values of --param, each written name=literal (specs/Build.md#parameters): a source of the set must declare
+    // the parameter, and the literal must have its kind and unit. Returns 0, or 2 after reporting the first that does not
+    // fit.
+    func bindParameters(_ arguments: [String], _ io: ToolIO) -> Int {
+        if arguments.isEmpty { return 0 }
+        var declarations: [String: (type: GesSchemaTypeSyntax, source: String)] = [:]
+        for source in sources {
+            for declaration in GesSchemaSourceReader.read(source.text).declarations where declaration.kind == .parameter {
+                if let type = declaration.type, declarations[declaration.name] == nil { declarations[declaration.name] = (type, source.name) }
+            }
+        }
+        let values = GesSchemaParameters()
+        for argument in arguments {
+            let separator = argument.firstIndex(of: "=")!
+            let name = String(argument[..<separator])
+            let literal = String(argument[argument.index(after: separator)...])
+            guard let declared = declarations[name] else {
+                io.line("error build.unknownParameter: No source of --schema declares the parameter '\(name)'.", toError: true)
+                return 2
+            }
+            if let message = BuildContext.typeError(name, literal, "no literal", declared) {
+                io.line("error build.parameterType: \(message)", toError: true)
+                return 2
+            }
+            _ = try? values.with(name, literal: literal)
+        }
+        parameters = values
+        return 0
     }
 
     // The handle types of the set.
@@ -256,7 +330,7 @@ final class ToolDocumentSchemas {
     // document without a header has nothing to check against.
     func check(_ path: String, _ text: String, _ header: GesDocumentSchemaSyntax, _ io: ToolIO) -> Bool {
         run(path, header, io) { set in
-            try set.checkDocument(text)
+            try set.checkDocument(text, parameters: set === self.set || fileSets.values.contains { $0 === set } ? parameters : nil)
             return ""
         } != nil
     }

@@ -475,7 +475,7 @@ exits with 130.
         }
 
         // Why a value does not fit a declared parameter, or null: it must be a literal of the declared kind and unit.
-        private static string? TypeError(string name, string? literal, string kind, (GesSchemaTypeSyntax Type, string Source) declaration)
+        internal static string? TypeError(string name, string? literal, string kind, (GesSchemaTypeSyntax Type, string Source) declaration)
         {
             var declared = declaration.Type.Kind switch
             {
@@ -711,7 +711,7 @@ exits with 130.
                     invocations.Add(new Invocation(["schema", "check", .. setFiles, "-q"]));
                     break;
                 case GesBuild_Step.GesBuild_Documents { Value: var documents }:
-                    invocations.Add(new Invocation(["document", "check", .. files, .. schemas, .. Stores(documents.Stores), "-q"]));
+                    invocations.Add(new Invocation(["document", "check", .. files, .. schemas, .. SetParameters(step, schemas), .. Stores(documents.Stores), "-q"]));
                     break;
                 case GesBuild_Step.GesBuild_Scripts { Value: var scripts }:
                     if (scripts.Together) invocations.Add(new Invocation(["check", .. files, .. schemas, "-q"]));
@@ -737,6 +737,15 @@ exits with 130.
                     break;
             }
             return invocations;
+        }
+
+        // Every parameter value of the step's set, which its documents are checked with; none without schemas.
+        private List<string> SetParameters(BuildFile.Step step, List<string> schemas)
+        {
+            var arguments = new List<string>();
+            if (schemas.Count == 0 || step.Set is null || !_parameters.TryGetValue(step.Set, out var values)) return arguments;
+            foreach (var (name, literal) in values) arguments.AddRange(["--param", name + "=" + literal]);
+            return arguments;
         }
 
         private static List<string> Stores(List<string>? stores)

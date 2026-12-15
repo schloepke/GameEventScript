@@ -35,7 +35,9 @@ Options:
 
 Without a name, the launches of the build file are listed with their parameters. The build
 file is the argument ending in .gesd, otherwise build.gesd in the current directory; the
-launch's parameters follow its name, and a value that ends in .gesd is written --name=value.
+launch's parameters follow its name. A .gesd argument right after --name is the value of
+the launch's parameter name when another argument or build.gesd here gives the build file,
+otherwise, or after a flag, the build file; --name=value always works.
 A launch builds its target, then starts every process that runs on this system, each without
 a shell and with standard input from the null device, and prefixes each line of their output
 with the process's name. Texts name variables and the launch's parameters as {name}; an
@@ -68,6 +70,10 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
         var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         var options = new List<string>();
         var rest = new List<string>();
+        // The arguments ending in .gesd that directly follow an option `--name`: the value of the launch's parameter name, or
+        // else the build file.
+        var valued = new List<(int Option, string Name, string Argument)>();
+        var lastOption = -1;
         for (var index = 0; index < arguments.Length; index++)
         {
             var argument = arguments[index];
@@ -92,6 +98,11 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
                 if (separator <= 0) return UsageError("A variable is written name=value.");
                 variables[variable[..separator]] = variable[(separator + 1)..];
             }
+            else if (argument.EndsWith(".gesd", StringComparison.Ordinal) && !argument.StartsWith('-') && lastOption >= 0 && lastOption == index - 1)
+            {
+                valued.Add((options.Count, options[^1][2..], argument));
+                options.Add(argument);
+            }
             else if (argument.EndsWith(".gesd", StringComparison.Ordinal) && !argument.StartsWith('-'))
             {
                 if (path is not null) return UsageError("Specify one build file.");
@@ -100,6 +111,7 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
             else if (argument.StartsWith('-'))
             {
                 if (name is null) return UsageError($"Give the launch's name before its option '{argument}'.");
+                if (argument.StartsWith("--", StringComparison.Ordinal) && argument.Length > 2 && argument.IndexOf('=') < 0) lastOption = index;
                 options.Add(argument);
             }
             else if (name is null)
@@ -111,10 +123,32 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
         }
 
         var current = Directory.GetCurrentDirectory();
+        // Without another build file and without build.gesd here, the one .gesd argument after an option is the build file.
+        var determined = path is not null;
+        if (path is null && valued.Count > 0 && !File.Exists(Path.Combine(current, "build.gesd")))
+        {
+            if (valued.Count > 1) return UsageError("Specify one build file.");
+            path = valued[0].Argument;
+            options.RemoveAt(valued[0].Option);
+            valued.Clear();
+            determined = true;
+        }
         var file = BuildCommand.Open(path, variables, current, out var display, out var code);
         if (file is null) return code;
         if (name is null) return List(file, display);
         var launch = file.FindLaunch(name);
+        // A .gesd argument after an option that is no parameter of the launch, a flag or an unknown name, is the build file.
+        var files = valued.FindAll(item => !IsParameter(launch, item.Name));
+        if (files.Count > 0)
+        {
+            if (determined || files.Count > 1) return UsageError("Specify one build file.");
+            path = files[0].Argument;
+            options.RemoveAt(files[0].Option);
+            file = BuildCommand.Open(path, variables, current, out display, out code);
+            if (file is null) return code;
+            launch = file.FindLaunch(name);
+            if (valued.Exists(item => item != files[0] && !IsParameter(launch, item.Name))) return UsageError("Specify one build file.");
+        }
         if (launch is null)
         {
             Console.Error.WriteLine($"error build.unknownLaunch: {display} declares no launch '{name}'.");
@@ -260,6 +294,9 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
         }
         return values;
     }
+
+    // Whether the launch has a parameter, not a flag, of this name.
+    private static bool IsParameter(BuildFile.Launch? launch, string name) => launch?.Parameters.Find(parameter => parameter.Name == name) is { Flag: false };
 
     // Whether an argument is only `{name}` of a parameter whose value is empty, which leaves it out.
     private static bool IsEmptyParameter(string argument, Dictionary<string, string?> values)

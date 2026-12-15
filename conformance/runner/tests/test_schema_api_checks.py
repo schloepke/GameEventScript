@@ -122,6 +122,23 @@ class SchemaApiExternalInputTests(unittest.TestCase):
             case.expected['schema']['store'] = expected
         return case
 
+    def test_a_state_document_is_read_against_the_stores_and_compared_by_value(self):
+        request = prepare(self.cases['store-state-document'])['store']
+        self.assertEqual('Unit', request['state']['type'])
+        self.assertIsNone(prepare(self.cases['store-entries'])['store']['state'])
+        for change in (lambda store: store['state'].update(type='unit'), lambda store: store['state'].update(extra=1),
+                       lambda store: store.update(print=True)):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-state-document', change))
+        with self.assertRaises(InvalidDocument):
+            prepare(self.store_case('store-entries', expected={'state': {'type': ':Text', 'value': 'x'}}))
+        case = self.cases['store-state-document']
+        wanted = case.expected['schema']['store']['state']
+        seen = lambda store: {'status': 'ok', 'schema': {'store': store}}
+        self.assertEqual('passed', compare(case, seen({'state': wanted}))[0])
+        self.assertEqual('failed', compare(case, seen({'state': {'type': ':Text', 'value': 'x'}}))[0])
+        self.assertEqual('failed', compare(case, seen({'entries': []}))[0])
+
     def test_store_sources_reach_the_adapter_with_versions(self):
         request = prepare(self.cases['store-handle-roots'])['store']
         self.assertEqual(3, request['latest'])

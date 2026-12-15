@@ -134,7 +134,10 @@ the C# CLI prints the same text.
 `path(line,column): error document.code: message`, and with `--schema <file.gess>`
 also checks each document against the schema its header names. Store files (`:Store(@Type, ...)` headers, with
 `--schema` or `--program`) are read together as the roots of one store read, of every type their headers name or only of
-the types of `--store @Type` (repeatable); the internal types of a `--program` Program are read as its host loads them. `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like
+the types of `--store @Type` (repeatable); the internal types of a `--program` Program are read as its host loads them.
+A document whose header names the state of a type read as a store is read after the stores as a
+[state document](../../../specs/Documents.md#state-documents), its references naming their entries, and `--param
+name=literal` binds the parameters of the schemas of `--schema` (Since: Unreleased). `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like
 the C# commands documented in the C# CLI README.
 
 A header that names one of GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`, is
@@ -153,7 +156,8 @@ shared expectations. See the C# CLI README.
 
 `launch` builds a [launch's](../../../specs/Build.md#launches) target and starts its processes together (Since:
 Unreleased), each through `posix_spawn` in a process group of its own, with prefixed output lines, parameters, flags and
-the rest of the command line; when one process ends, or on Ctrl-C or SIGTERM, it stops every group with SIGINT, SIGTERM
+the rest of the command line (a `.gesd` argument after a parameter is its value when another argument or `build.gesd`
+here gives the build file); when one process ends, or on Ctrl-C or SIGTERM, it stops every group with SIGINT, SIGTERM
 after 5 s and SIGKILL after another 5 s. It prints the same text and exit codes as `dotnet ges launch`, checked by the
 same script.
 

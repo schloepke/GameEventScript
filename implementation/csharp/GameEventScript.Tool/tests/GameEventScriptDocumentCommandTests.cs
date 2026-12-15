@@ -118,6 +118,11 @@ public sealed class GameEventScriptDocumentCommandTests
     [DataRow("document", "format", "a.gesd", "--store", "@Unit")]
     [DataRow("document", "format", "a.gesd", "--blocks")]
     [DataRow("document", "check", "a.gesd", "--schema", "a.gess", "--blocks")]
+    [DataRow("document", "check", "a.gesd", "--param", "x=1")]
+    [DataRow("document", "check", "a.gesd", "--schema", "a.gess", "--param")]
+    [DataRow("document", "check", "a.gesd", "--schema", "a.gess", "--param", "x")]
+    [DataRow("document", "check", "a.gesd", "--schema", "a.gess", "--param", "=1")]
+    [DataRow("document", "format", "a.gesd", "--schema", "a.gess", "--param", "x=1")]
     public void UsageErrorsExitWithTwo(params string[] arguments)
     {
         Write("a.gesd", Valid);
@@ -321,6 +326,55 @@ public sealed class GameEventScriptDocumentCommandTests
         var unknown = Run("document", "check", "--schema", "units.gess", "ships.gesd");
         Assert.AreEqual(1, unknown.ExitCode);
         Assert.AreEqual(Lines("ships.gesd: error schema.unknownName: The schemas of --schema declare no handle type @Ship."), unknown.StandardError);
+    }
+
+    /// <summary>Verifies that a document of the state of a store's type is read after the stores, its references naming their
+    /// entries, and that one of another type or without stores keeps the plain schema check.</summary>
+    [TestMethod]
+    public void CheckReadsStateDocumentsAgainstTheStores()
+    {
+        Write("units.gess", "schema :Composition as { name: :Text max 64, parts: :List(composition: @Unit | part: :Part) max 8 optional }\n"
+            + "schema :Part as { use: @Unit, mount: :Tag max 16 optional }\n"
+            + "handle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\n");
+        Write("units.gesd", ":Store(@Unit)\nmodule chassis.rover {\n  basic: [name: 'Rover']\n}\nmodule drive.wheeled { basic: [name: 'Wheels'] }\n");
+        Write("bot.gesd", ":Schema(:Composition)\nname: 'Rusher'\nparts: [[use: @chassis.rover.basic, mount: #front], @drive.wheeled.basic]\n");
+        Write("bad.gesd", ":Schema(:Composition)\nname: 'Bad'\nparts: [[use: @chassis.rover.basik]]\n");
+
+        var valid = Run("document", "check", "bot.gesd", "units.gesd", "--schema", "units.gess");
+        Assert.AreEqual(0, valid.ExitCode, valid.StandardError);
+        Assert.AreEqual(Lines("Checked store @Unit: 2 entries.", "Checked bot.gesd."), valid.StandardOutput);
+        var invalid = Run("document", "check", "bot.gesd", "bad.gesd", "units.gesd", "--schema", "units.gess", "-q");
+        Assert.AreEqual(1, invalid.ExitCode);
+        Assert.AreEqual(Lines("bad.gesd(3,15): error store.unknownReference: @chassis.rover.basik names no entry. Did you mean @chassis.rover.basic?"), invalid.StandardError);
+        var alone = Run("document", "check", "bot.gesd", "--schema", "units.gess");
+        Assert.AreEqual(1, alone.ExitCode);
+        Assert.AreEqual(Lines("bot.gesd(3,15): error document.invalidHandle: This is not a handle, or a handle key has a version."), alone.StandardError);
+        Write("units.gesd", ":Store(@Unit)\nscout: [name: 3]\n");
+        var broken = Run("document", "check", "bad.gesd", "units.gesd", "--schema", "units.gess");
+        Assert.AreEqual(1, broken.ExitCode);
+        StringAssert.StartsWith(broken.StandardError, "units.gesd(2,15): error document.");
+        Assert.DoesNotContain("\n", broken.StandardError.TrimEnd(), broken.StandardError);
+    }
+
+    /// <summary>Verifies that --param binds the parameters of the schemas of --schema, declared with the kind and unit of their
+    /// literal, and that the bounds of the check use them.</summary>
+    [TestMethod]
+    public void CheckBindsParameters()
+    {
+        Write("world.gess", "parameter worldWidth: :Quantity(m)\nschema :Place as { x: :Quantity(m) between 0m and worldWidth }\n");
+        Write("place.gesd", ":Schema(:Place)\nx: 300m\n");
+        Assert.AreEqual(0, Run("document", "check", "place.gesd", "--schema", "world.gess").ExitCode);
+        var wide = Run("document", "check", "place.gesd", "--schema", "world.gess", "--param", "worldWidth=500m");
+        Assert.AreEqual(0, wide.ExitCode, wide.StandardError);
+        var narrow = Run("document", "check", "place.gesd", "--schema", "world.gess", "--param", "worldWidth=200m");
+        Assert.AreEqual(1, narrow.ExitCode);
+        StringAssert.StartsWith(narrow.StandardError, "place.gesd(2,4): error document.");
+        var unknown = Run("document", "check", "place.gesd", "--schema", "world.gess", "--param", "height=2m");
+        Assert.AreEqual(2, unknown.ExitCode);
+        Assert.AreEqual(Lines("error build.unknownParameter: No source of --schema declares the parameter 'height'."), unknown.StandardError);
+        var kind = Run("document", "check", "place.gesd", "--schema", "world.gess", "--param", "worldWidth=5");
+        Assert.AreEqual(2, kind.ExitCode);
+        Assert.AreEqual(Lines("error build.parameterType: 'worldWidth' is declared :Quantity(m) in world.gess; this is a Number."), kind.StandardError);
     }
 
     /// <summary>Verifies that check reads the internal stores of the Programs of --program against their record constructors.</summary>

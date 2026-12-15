@@ -100,6 +100,38 @@ public sealed class GameEventScriptLaunchCommandTests
             + "build.gesd(5,64): error build.duplicateName: 'tool' names a variable; a parameter of the launch a takes a name of its own.\n", result.StandardError);
     }
 
+    /// <summary>Verifies that a .gesd argument after a parameter is its value when build.gesd here or another argument gives
+    /// the build file, that after a flag it is the build file, and that without either it stays the build file.</summary>
+    [TestMethod]
+    public void GesdArgumentsAfterParametersAreTheirValues()
+    {
+        Write("build.gesd", Header + """
+            steps: []
+            launches: [
+              launch #play, parameters: [[name: #config], [name: #verbose, kind: #flag, value: '-v']] {
+                process #server, program: 'sh', arguments: ['{config}', '{verbose}']
+              }
+            ]
+            """);
+        Write(Path.Combine("sub", "build.gesd"), File.ReadAllText(Path.Combine(_directory, "build.gesd")));
+        var value = ToolProcess.Execute(_directory, "launch", "play", "--plan", "--config", "game.gesd");
+        Assert.AreEqual(0, value.ExitCode, value.StandardError);
+        Assert.AreEqual("process server: sh game.gesd\n", value.StandardOutput);
+        var named = ToolProcess.Execute(_directory, "launch", "sub/build.gesd", "play", "--plan", "--config", "game.gesd");
+        Assert.AreEqual("process server: (cd sub && sh game.gesd)\n", named.StandardOutput);
+        var flag = ToolProcess.Execute(_directory, "launch", "play", "--plan", "--config", "a.gesd", "--verbose", "sub/build.gesd");
+        Assert.AreEqual("process server: (cd sub && sh a.gesd -v)\n", flag.StandardOutput);
+        var twice = ToolProcess.Execute(_directory, "launch", "build.gesd", "play", "--verbose", "sub/build.gesd");
+        Assert.AreEqual(2, twice.ExitCode);
+        Assert.AreEqual("error cli.usage: Specify one build file. Run 'dotnet ges launch --help' for usage.\n", twice.StandardError);
+        var alone = ToolProcess.Execute(Path.Combine(_directory, "sub"), "launch", "play", "--plan", "--config", "../build.gesd");
+        Assert.AreEqual("process server: sh ../build.gesd\n", alone.StandardOutput);
+        File.Delete(Path.Combine(_directory, "sub", "build.gesd"));
+        var file = ToolProcess.Execute(Path.Combine(_directory, "sub"), "launch", "play", "--plan", "--config", "../build.gesd");
+        Assert.AreEqual(2, file.ExitCode);
+        Assert.AreEqual("error cli.usage: Specify a value after --config. Run 'dotnet ges launch --help' for usage.\n", file.StandardError);
+    }
+
     private void Write(string relative, string text)
     {
         var path = Path.Combine(_directory, relative);

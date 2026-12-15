@@ -283,6 +283,49 @@ final class DocumentTests: XCTestCase {
     }
 
     // An internal type of a Program of --program is read as its host loads it: id range and field rules apply.
+    func testCheckReadsStateDocumentsAgainstTheStores() throws {
+        let schemas = try tool.file(
+            "units.gess",
+            "schema :Composition as { name: :Text max 64, parts: :List(composition: @Unit | part: :Part) max 8 optional }\n"
+                + "schema :Part as { use: @Unit, mount: :Tag max 16 optional }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\n"
+        )
+        let units = try tool.file("units.gesd", ":Store(@Unit)\nmodule chassis.rover {\n  basic: [name: 'Rover']\n}\nmodule drive.wheeled { basic: [name: 'Wheels'] }\n")
+        let bot = try tool.file("bot.gesd", ":Schema(:Composition)\nname: 'Rusher'\nparts: [[use: @chassis.rover.basic, mount: #front], @drive.wheeled.basic]\n")
+        let bad = try tool.file("bad.gesd", ":Schema(:Composition)\nname: 'Bad'\nparts: [[use: @chassis.rover.basik]]\n")
+
+        let valid = tool.run(["document", "check", bot, units, "--schema", schemas])
+        XCTAssertEqual(valid.code, 0, valid.error)
+        XCTAssertEqual(valid.output, "Checked store @Unit: 2 entries.\nChecked \(bot).\n")
+        let invalid = tool.run(["document", "check", bot, bad, units, "--schema", schemas, "-q"])
+        XCTAssertEqual(invalid.code, 1)
+        XCTAssertEqual(invalid.error, "\(bad)(3,15): error store.unknownReference: @chassis.rover.basik names no entry. Did you mean @chassis.rover.basic?\n")
+        let alone = tool.run(["document", "check", bot, "--schema", schemas])
+        XCTAssertEqual(alone.code, 1)
+        XCTAssertEqual(alone.error, "\(bot)(3,15): error document.invalidHandle: This is not a handle, or a handle key has a version.\n")
+        _ = try tool.file("units.gesd", ":Store(@Unit)\nscout: [name: 3]\n")
+        let broken = tool.run(["document", "check", bad, units, "--schema", schemas])
+        XCTAssertEqual(broken.code, 1)
+        XCTAssertTrue(broken.error.hasPrefix("\(units)(2,15): error document."), broken.error)
+        XCTAssertFalse(broken.error.dropLast().contains("\n"), broken.error)
+    }
+
+    func testCheckBindsParameters() throws {
+        let world = try tool.file("world.gess", "parameter worldWidth: :Quantity(m)\nschema :Place as { x: :Quantity(m) between 0m and worldWidth }\n")
+        let place = try tool.file("place.gesd", ":Schema(:Place)\nx: 300m\n")
+        XCTAssertEqual(tool.run(["document", "check", place, "--schema", world]).code, 0)
+        let wide = tool.run(["document", "check", place, "--schema", world, "--param", "worldWidth=500m"])
+        XCTAssertEqual(wide.code, 0, wide.error)
+        let narrow = tool.run(["document", "check", place, "--schema", world, "--param", "worldWidth=200m"])
+        XCTAssertEqual(narrow.code, 1)
+        XCTAssertTrue(narrow.error.hasPrefix("\(place)(2,4): error document."), narrow.error)
+        let unknown = tool.run(["document", "check", place, "--schema", world, "--param", "height=2m"])
+        XCTAssertEqual(unknown.code, 2)
+        XCTAssertEqual(unknown.error, "error build.unknownParameter: No source of --schema declares the parameter 'height'.\n")
+        let kind = tool.run(["document", "check", place, "--schema", world, "--param", "worldWidth=5"])
+        XCTAssertEqual(kind.code, 2)
+        XCTAssertEqual(kind.error, "error build.parameterType: 'worldWidth' is declared :Quantity(m) in \(world); this is a Number.\n")
+    }
+
     func testCheckReadsInternalStoresAgainstTheirPrograms() throws {
         let source = try tool.file(
             "tides.ges",
@@ -334,6 +377,8 @@ final class DocumentTests: XCTestCase {
             ["document", "check", "--schema", g, "--store", "@Unit"], ["document", "check", "--schema", g, "--store", "@Unit", a],
             ["document", "check", "--schema", g, "--store", "@Unit", "--store", "@Unit", s], ["document", "check", "--schema", g, s, s],
             ["document", "check", s], ["document", "format", a, "--store", "@Unit"], ["document", "format", a, "--blocks"], ["document", "check", a, "--schema", g, "--blocks"],
+            ["document", "check", a, "--param", "x=1"], ["document", "check", a, "--schema", g, "--param"], ["document", "check", a, "--schema", g, "--param", "x"],
+            ["document", "check", a, "--schema", g, "--param", "=1"], ["document", "format", a, "--schema", g, "--param", "x=1"],
         ] {
             let result = tool.run(arguments)
             XCTAssertEqual(result.code, 2, "\(arguments) \(result.error)")

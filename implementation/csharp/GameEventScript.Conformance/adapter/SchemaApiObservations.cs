@@ -314,7 +314,7 @@ internal static class SchemaApiObservations
     // of a source failure. A printed input adds the document of the last read, or of the stores created from entries.
     private static object Stores(GesSchemaSet set, JsonElement input)
     {
-        RuntimeValues.Fields(input, "files", "stores", "latest", "index", "print", "create", "format");
+        RuntimeValues.Fields(input, "files", "stores", "latest", "index", "print", "create", "format", "state");
         List<IReadOnlyList<GesStore>> read;
         try
         {
@@ -327,6 +327,20 @@ internal static class SchemaApiObservations
         catch (GesHandleException exception)
         {
             return new { failure = exception.Code };
+        }
+
+        // A state document read alone against every store read.
+        if (input.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.Object)
+        {
+            try
+            {
+                var value = GesStore.ReadState(set.HandleType(state.GetProperty("type").GetString()!), state.GetProperty("text").GetString()!, read.SelectMany(group => group).ToArray());
+                return new { state = RuntimeValues.Encode(value) };
+            }
+            catch (GesStoreException exception)
+            {
+                return new { errors = exception.Diagnostics.Select(StoreError).ToArray() };
+            }
         }
 
         var last = read.Count > 0 ? read[^1] : [];

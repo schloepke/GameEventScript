@@ -11,6 +11,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Incremental builds (specs/Build.md#incremental-builds): `ges build`, and `ges launch` when it builds, skip a step whose
+  key is unchanged since its last successful run and print `<kind> <name>: up to date.`; the summary counts them
+  (`Built target dist: 2 steps done, 8 up to date (0.3 s).`). A key is a SHA-256 over the CLI and its version, the step's
+  resolved arguments with parameters and variables, and its input and output files with their contents and permissions
+  (set sources, `files`, a `run` step's `inputs` and `outputs`, generated folders by their manifest, copy sources and
+  destinations), so a changed source, a hand-edited or deleted output or another `--param`/`--set` runs the step again.
+  A `run` step without `inputs` always runs. The keys live in canonical JSON in `.ges-build/state.json` beside the
+  build file (with its own `.gitignore`), written atomically after each step; a failed step forgets its key, and a
+  damaged or unknown state builds everything. `--force` (build and launch) runs every step; `--check` and `--plan` ignore
+  the state. `force` joins the names a launch parameter may not take.
 - `GesStore.ReadState` (Swift `GesStore.readState`, specs/Documents.md#state-documents) reads a state document of a
   handle type alone, against stores already read: every reference names the complete id in the store of its type, the
   document's own type included (`[use: @chassis.rover.basic]`), pins carry the entry's content hash, and errors are

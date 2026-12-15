@@ -41,7 +41,7 @@ enum ToolHelp {
         """#
     static let build = #"""
         Usage:
-          ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going]
+          ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--force]
                     [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
 
         Options:
@@ -49,6 +49,7 @@ enum ToolHelp {
                               checks; outdated files fail the build. Implies --keep-going.
           --plan              Print the commands that the steps run, one 'ges' line each, without running them.
           --keep-going        After a failed step, go on with the steps that do not depend on it.
+          --force             Run every selected step, also those that are up to date.
           --param <n>=<v>     Bind the parameter n of every selected set whose sources declare it to the literal v;
                               <set>.<n>=<v> binds it in that set only. Repeatable.
           --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
@@ -64,16 +65,19 @@ enum ToolHelp {
         directory. A run step starts its program without a shell and prefixes each line of its output
         with the step's name; under --check it is skipped unless it says checks: true. A copy step
         writes the files whose bytes or permissions differ. Texts name variables as {name}; a variable
-        without a value fails only the steps that run and use it. Ctrl-C stops the running program and
-        exits with 130.
+        without a value fails only the steps that run and use it. A step whose arguments, input files
+        and outputs are unchanged since its last successful run prints 'up to date' instead of running;
+        .ges-build/state.json beside the build file keeps its key, and a run step without inputs always
+        runs. Ctrl-C stops the running program and exits with 130.
         """#
     static let launch = #"""
         Usage:
-          ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--set <name>=<value> ...]
+          ges launch [<name>] [<build.gesd>] [--no-build] [--force] [--plan] [--set <name>=<value> ...]
                      [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
 
         Options:
           --no-build          Start the processes without building the launch's target first.
+          --force             Run every step of the build, also those that are up to date.
           --plan              Print the commands of the build and the processes' command lines without
                               running them.
           --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
@@ -87,9 +91,9 @@ enum ToolHelp {
         launch's parameters follow its name. A .gesd argument right after --name is the value of
         the launch's parameter name when another argument or build.gesd here gives the build file,
         otherwise, or after a flag, the build file; --name=value always works.
-        A launch builds its target, then starts every process that runs on this system, each without
-        a shell and with standard input from the null device, and prefixes each line of their output
-        with the process's name. Texts name variables and the launch's parameters as {name}; an
+        A launch builds its target as ges build does, skipping the steps that are up to date, then
+        starts every process that runs on this system, each without a shell and with standard input
+        from the null device, and prefixes each line of their output with the process's name. Texts name variables and the launch's parameters as {name}; an
         argument that is only a parameter with an empty value is left out. The arguments after -- go
         to the process marked rest, otherwise to the first. When one process ends, or on Ctrl-C, all
         processes stop: they get SIGINT, after 5 s SIGTERM, after another 5 s SIGKILL; a second Ctrl-C

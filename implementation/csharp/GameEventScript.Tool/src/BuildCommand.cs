@@ -21,7 +21,7 @@ internal static class BuildCommand
 
     private const string HelpText = """
 Usage:
-  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going]
+  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--force]
                    [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
 
 Options:
@@ -29,6 +29,7 @@ Options:
                       checks; outdated files fail the build. Implies --keep-going.
   --plan              Print the commands that the steps run, one 'ges' line each, without running them.
   --keep-going        After a failed step, go on with the steps that do not depend on it.
+  --force             Run every selected step, also those that are up to date.
   --param <n>=<v>     Bind the parameter n of every selected set whose sources declare it to the literal v;
                       <set>.<n>=<v> binds it in that set only. Repeatable.
   --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
@@ -44,8 +45,10 @@ file order. Paths in the file are relative to it; the CLI prints them relative t
 directory. A run step starts its program without a shell and prefixes each line of its output
 with the step's name; under --check it is skipped unless it says checks: true. A copy step
 writes the files whose bytes or permissions differ. Texts name variables as {name}; a variable
-without a value fails only the steps that run and use it. Ctrl-C stops the running program and
-exits with 130.
+without a value fails only the steps that run and use it. A step whose arguments, input files
+and outputs are unchanged since its last successful run prints 'up to date' instead of running;
+.ges-build/state.json beside the build file keeps its key, and a run step without inputs always
+runs. Ctrl-C stops the running program and exits with 130.
 """;
 
     private enum Outcome
@@ -82,6 +85,7 @@ exits with 130.
         var check = false;
         var plan = false;
         var keepGoing = false;
+        var force = false;
         var parameters = new List<string>();
         var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var index = 0; index < arguments.Length; index++)
@@ -95,6 +99,7 @@ exits with 130.
             if (argument == "--check") check = true;
             else if (argument == "--plan") plan = true;
             else if (argument == "--keep-going") keepGoing = true;
+            else if (argument == "--force") force = true;
             else if (argument == "--param")
             {
                 if (index + 1 == arguments.Length) return UsageError("Specify name=literal after --param.");
@@ -124,7 +129,7 @@ exits with 130.
         var current = Directory.GetCurrentDirectory();
         var file = Open(path, variables, current, out var display, out var code);
         if (file is null) return code;
-        var context = new Context(file, display, file.Directory, current, check, keepGoing || check);
+        var context = new Context(file, display, file.Directory, current, check, keepGoing || check, force);
 
         var selection = Select(file, names, out var title, out var unknown);
         if (unknown is not null)
@@ -303,8 +308,13 @@ exits with 130.
     }
 
     // One run of `ges build`: the file, where it lives and prints, the options and the parameter values of the sets.
-    internal sealed class Context(BuildFile file, string display, string directory, string current, bool check, bool keepGoing)
+    internal sealed class Context(BuildFile file, string display, string directory, string current, bool check, bool keepGoing, bool force = false)
     {
+        // The directory that shown paths are relative to: the current one, and the build file's while a key is computed, so
+        // that a key does not depend on where the build runs.
+        private readonly string _current = current;
+        private string _from = current;
+
         // The values of each set's parameters by name, as literals: the set's own over those of the sets it builds on, under
         // the values of --param.
         private readonly Dictionary<string, SortedDictionary<string, string>> _parameters = new(StringComparer.Ordinal);
@@ -366,7 +376,7 @@ exits with 130.
         // `./` before a name that starts with `-`.
         internal string Show(string relative)
         {
-            var shown = BuildGlob.Relative(current, BuildGlob.Join(directory, relative));
+            var shown = BuildGlob.Relative(_from, BuildGlob.Join(directory, relative));
             return shown.StartsWith('-') ? "./" + shown : shown;
         }
 
@@ -592,16 +602,20 @@ exits with 130.
             return "'" + argument.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
         }
 
-        // Runs the selected steps in order and prints a line per step and the summary.
+        // Runs the selected steps in order and prints a line per step and the summary. Outside --check, a step whose key the
+        // state records is up to date unless --force is given; each step that runs records its key or, when it fails or has
+        // none, forgets it.
         internal int Build(List<int> selection, string title)
         {
             var stopwatch = Stopwatch.StartNew();
             Console.WriteLine($"{(check ? "Check" : "Build")} {display}, {title}: {Count(selection.Count, "step")}.");
+            var state = check ? null : BuildState.Read(directory, _current, file.Steps.Select(step => step.Name));
             var outcomes = new Dictionary<int, Outcome>();
             var failed = new List<string>();
             var outdated = new List<string>();
             var skipped = 0;
             var done = 0;
+            var upToDate = 0;
             var stopped = false;
             using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Interrupt);
             try
@@ -621,6 +635,13 @@ exits with 130.
                         skipped++;
                         continue;
                     }
+                    if (state is not null && !force && state.IsCurrent(step.Name, Key(step)))
+                    {
+                        Console.WriteLine($"{step.Title}: up to date.");
+                        outcomes[index] = Outcome.Done;
+                        upToDate++;
+                        continue;
+                    }
                     var outcome = step.Model switch
                     {
                         GesBuild_Step.GesBuild_Run => RunProgram(step),
@@ -628,6 +649,7 @@ exits with 130.
                         _ => RunStep(step)
                     };
                     outcomes[index] = outcome;
+                    state?.Record(step.Name, outcome == Outcome.Done ? Key(step) : null);
                     if (outcome == Outcome.Done) done++;
                     else if (outcome == Outcome.Outdated) outdated.Add(step.Title);
                     else
@@ -641,11 +663,11 @@ exits with 130.
             {
                 lock (_gate) RemoveTemporary();
             }
-            var notRun = selection.Count - done - skipped - failed.Count - outdated.Count;
+            var notRun = selection.Count - done - upToDate - skipped - failed.Count - outdated.Count;
             if (failed.Count == 0 && outdated.Count == 0)
             {
                 var seconds = stopwatch.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-                Console.WriteLine($"{(check ? "Checked" : "Built")} {title}: {Count(done, "step")} done{(skipped > 0 ? $", {skipped} skipped" : "")} ({seconds} s).");
+                Console.WriteLine($"{(check ? "Checked" : "Built")} {title}: {Count(done, "step")} done{(upToDate > 0 ? $", {upToDate} up to date" : "")}{(skipped > 0 ? $", {skipped} skipped" : "")} ({seconds} s).");
                 return 0;
             }
             var parts = new List<string>();
@@ -657,6 +679,105 @@ exits with 130.
         }
 
         internal static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+        // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with
+        // the paths relative to the build file, and each of its input and output files with its content hash. Null, so that the
+        // step runs, for a run step without inputs, an entry that matches nothing and a file that cannot be read.
+        private string? Key(BuildFile.Step step)
+        {
+            var parts = new List<string> { "ges build key 1", BuildState.Tool, step.Kind, step.Name };
+            var inputs = new SortedSet<string>(StringComparer.Ordinal);
+            var outputs = new SortedSet<string>(StringComparer.Ordinal);
+            List<string> surplus = [];
+            try
+            {
+                switch (step.Model)
+                {
+                    case GesBuild_Step.GesBuild_Run:
+                    {
+                        if (step.Files.Count == 0) return null;
+                        var (files, errors) = Expand(step.Files, []);
+                        if (errors.Count > 0) return null;
+                        parts.AddRange(["program", step.Program.Value, "directory", step.WorkingDirectory ?? "."]);
+                        foreach (var argument in step.Arguments) parts.AddRange(["argument", argument.Value]);
+                        foreach (var entry in step.Environment) parts.AddRange(["environment", entry.Value]);
+                        foreach (var match in files) inputs.Add(match.Path);
+                        foreach (var pattern in step.OutputPatterns)
+                        {
+                            parts.AddRange(["declares", pattern]);
+                            if (!BuildGlob.HasWildcard(pattern)) outputs.Add(pattern);
+                            else
+                                foreach (var match in BuildGlob.Expand(directory, pattern)) outputs.Add(match);
+                        }
+                        break;
+                    }
+                    case GesBuild_Step.GesBuild_Copy { Value: var copy }:
+                    {
+                        var (files, errors) = CopyFiles(step);
+                        if (errors.Count > 0) return null;
+                        parts.AddRange(["folder", step.FolderPath!, "clean", copy.Clean ? "true" : "false"]);
+                        foreach (var (source, target) in files)
+                        {
+                            parts.AddRange(["copy", source, target]);
+                            inputs.Add(source);
+                            outputs.Add(target);
+                        }
+                        if (copy.Clean) surplus = Surplus(BuildGlob.Join(directory, step.FolderPath!), step.FolderPath!, Kept(step, files));
+                        break;
+                    }
+                    default:
+                    {
+                        List<Invocation> invocations;
+                        List<BuildFile.Diagnostic> errors;
+                        _from = directory;
+                        try
+                        {
+                            invocations = Invocations(step, plan: false, out errors, out _, out _);
+                        }
+                        finally
+                        {
+                            _from = _current;
+                        }
+                        if (errors.Count > 0) return null;
+                        foreach (var invocation in invocations)
+                        {
+                            parts.AddRange(["command", invocation.Arguments.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), .. invocation.Arguments]);
+                            if (invocation.Output is not { } output) continue;
+                            parts.AddRange(["output", output]);
+                            outputs.Add(output);
+                        }
+                        AddSources(step, inputs, []);
+                        if (step.Files.Count > 0)
+                            foreach (var match in Expand(step.Files, step.Exclude).Files) inputs.Add(match.Path);
+                        if (step.Model is GesBuild_Step.GesBuild_Generate && step.FolderPath is { } folder)
+                        {
+                            outputs.Add(folder + "/.ges-generated.json");
+                            foreach (var name in Snapshot(BuildGlob.Join(directory, folder)).Keys) outputs.Add(BuildGlob.Normalize(folder + "/" + name));
+                        }
+                        break;
+                    }
+                }
+                foreach (var input in inputs) BuildState.AddFile(parts, "input", input, BuildGlob.Join(directory, input));
+                foreach (var output in outputs) BuildState.AddFile(parts, "output", output, BuildGlob.Join(directory, output));
+                foreach (var path in surplus) parts.AddRange(["surplus", path]);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+            return BuildState.Digest(parts);
+        }
+
+        // The sources of a step's set and, for a generate step, those of the steps whose schemas or models it uses.
+        private void AddSources(BuildFile.Step step, SortedSet<string> inputs, HashSet<string> visited)
+        {
+            if (!visited.Add(step.Name)) return;
+            if (step.Set is not null)
+                foreach (var source in Expand(file.SetInputs(step.Set), []).Files) inputs.Add(source.Path);
+            if (step.Model is not GesBuild_Step.GesBuild_Generate { Value: var generate }) return;
+            foreach (var used in (generate.UseModels ?? []).Append(generate.UseSchemas))
+                if (used is not null && file.FindStep(used) is { } other) AddSources(other, inputs, visited);
+        }
 
         // The commands of a step with the number of files and schema sources they read; errors when a file entry matches nothing.
         private List<Invocation> Invocations(BuildFile.Step step, bool plan, out List<BuildFile.Diagnostic> errors, out int fileCount, out int schemaCount)
@@ -772,7 +893,7 @@ exits with 130.
             List<string>? roots = null;
             try
             {
-                set = ToolBuiltinSchemas.Parse(setFiles.ConvertAll(source => new GesSchemaSource(source, StrictUtf8.GetString(File.ReadAllBytes(source)))).ToArray());
+                set = ToolBuiltinSchemas.Parse(setFiles.ConvertAll(source => new GesSchemaSource(source, StrictUtf8.GetString(File.ReadAllBytes(Path.Combine(_from, source))))).ToArray());
                 roots = root is not null ? [root]
                     : selection!.AllRoots == true ? SchemaCommand.AllRoots(set)
                     : selection.Wire is { } wire ? [.. GesSchemaGenerator.WireRoots(set, wire)]
@@ -1153,12 +1274,8 @@ exits with 130.
                 }
                 if (copy.Clean)
                 {
-                    var kept = new HashSet<string>(files.Select(file => file.Target), StringComparer.Ordinal);
-                    foreach (var other in file.Steps)
-                        if (other != step && other.RunsHere && other.Kind == "copy" && other.FolderPath == folder)
-                            foreach (var (_, target) in CopyFiles(other).Files) kept.Add(target);
                     var root = BuildGlob.Join(directory, folder);
-                    foreach (var path in Surplus(root, folder, kept))
+                    foreach (var path in Surplus(root, folder, Kept(step, files)))
                     {
                         if (check) outdated.Add($"error cli.outdated: {Show(path)} is not copied.");
                         else
@@ -1187,6 +1304,16 @@ exits with 130.
                 ? $"{step.Title}: {shown} unchanged ({Count(files.Count, "file")})."
                 : $"{step.Title}: {Count(copied, "file")} copied to {shown}{(removed > 0 ? $", {removed} removed" : "")}.");
             return Outcome.Done;
+        }
+
+        // The files in a copy step's folder that it or another copy step into that folder that runs here copies.
+        private HashSet<string> Kept(BuildFile.Step step, List<(string Source, string Target)> files)
+        {
+            var kept = new HashSet<string>(files.Select(file => file.Target), StringComparer.Ordinal);
+            foreach (var other in file.Steps)
+                if (other != step && other.RunsHere && other.Kind == "copy" && other.FolderPath == step.FolderPath)
+                    foreach (var (_, target) in CopyFiles(other).Files) kept.Add(target);
+            return kept;
         }
 
         // Whether two files have the same permissions; Windows keeps none.

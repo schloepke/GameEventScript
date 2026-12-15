@@ -26,6 +26,7 @@ extension Tool {
         var path: String?
         var name: String?
         var noBuild = false
+        var force = false
         var plan = false
         var variables: [String: String] = [:]
         var options: [String] = []
@@ -47,6 +48,8 @@ extension Tool {
             }
             if argument == "--no-build" {
                 noBuild = true
+            } else if argument == "--force" {
+                force = true
             } else if argument == "--plan" {
                 plan = true
             } else if argument == "--watch" {
@@ -106,7 +109,7 @@ extension Tool {
         var missing: [BuildFile.Missing] = []
         let values = try Self.launchValues(file, launch, options, &missing)
 
-        let context = BuildContext(file: file, display: display, directory: file.directory, current: current, check: false, keepGoing: false, io: io)
+        let context = BuildContext(file: file, display: display, directory: file.directory, current: current, check: false, keepGoing: false, force: force, io: io)
         let running = launch.processes.filter(\.runsHere)
         let restProcess = launch.processes.first { $0.model.rest } ?? running.first
         var prepared: [LaunchPrepared] = []

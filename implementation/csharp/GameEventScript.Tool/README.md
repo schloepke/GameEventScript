@@ -824,6 +824,7 @@ dotnet ges build verify programs --keep-going
 dotnet ges build game/build.gesd --check
 dotnet ges build --plan dist --param worldWidth=2km
 dotnet ges build dist --set godot=/opt/godot/Godot_mono
+dotnet ges build dist --force
 ```
 
 `build` reads a [build file](../../../specs/Build.md) (`build.gesd` in the current directory unless an argument ends
@@ -835,7 +836,11 @@ shell, in its `directory` with its `environment` entries, and prints each output
 stream the program wrote it to; another exit code than 0 fails it. A `copy` step copies files into a folder, keeping
 their permissions and writing only what changed, and with `clean` removes what no copy into that folder copies. Paths
 in the file are relative to it and printed relative to the current directory. A step writes a file only when its
-content changes.
+content changes. A step whose arguments, input files and output files are unchanged since its last successful run
+prints `<kind> <name>: up to date.` instead of running, and the summary counts it (`0 steps done, 10 up to date`); the
+keys live in `.ges-build/state.json` beside the build file, which carries its own `.gitignore`. A `run` step runs every
+time unless it declares `inputs`; `--force` runs every step; `--check` and `--plan` ignore the keys
+([Incremental builds](../../../specs/Build.md#incremental-builds)).
 
 ```text
 Build build.gesd, target dist: 10 steps.
@@ -866,8 +871,8 @@ dotnet ges launch dev --no-build
 dotnet ges launch local --plan
 ```
 
-`launch` builds a [launch's](../../../specs/Build.md#launches) target as `build` does, unless `--no-build` is given,
-then starts its processes together, each as a `run` step does in a process group of its own, and prints each output
+`launch` builds a [launch's](../../../specs/Build.md#launches) target as `build` does, skipping the steps that are up
+to date unless `--force` is given, and not at all with `--no-build`, then starts its processes together, each as a `run` step does in a process group of its own, and prints each output
 line as `<process> | <line>` on the stream it was written to. Without a name it lists the launches with their options.
 The launch's parameters follow its name (`--port 47100` or `--port=47100`, a flag as `--trace`) and are replaced as
 `{port}` in the processes' texts. A `.gesd` argument right after `--name` is the value of the parameter `name` when the

@@ -225,6 +225,118 @@ public sealed class GameEventScriptBuildCommandTests
         Assert.AreEqual("say | err\nlate | late\nrun stop: failed with exit code 4.\nbuild.gesd: error build.stepFailed: Build failed: 1 step failed (run stop).\n", result.StandardError);
     }
 
+    /// <summary>Verifies that a second build finds every step up to date, and the state's canonical form beside the build file
+    /// with its own .gitignore.</summary>
+    [TestMethod]
+    public void SecondBuildIsUpToDate()
+    {
+        Write("World.gess", "schema :Pose as { x: :Number between 0 and 10 step 1 }\n");
+        Write("bots/scout.ges", string.Format(Bot, "scout"));
+        Write("build.gesd", Header + """
+            sets: [set #world, files: ['World.gess']]
+            steps: [
+              layout #types, set: world, allRoots: true, output: 'out/types.json'
+              compile #programs, files: ['bots/*.ges'], folder: 'out/programs'
+              scripts #bots, files: ['bots/*.ges']
+            ]
+            """);
+        var first = ToolProcess.Execute(_directory, "build");
+        Assert.AreEqual(0, first.ExitCode, first.StandardError);
+        StringAssert.Contains(first.StandardOutput, "Built all steps: 3 steps done (");
+        var second = ToolProcess.Execute(_directory, "build");
+        Assert.AreEqual(0, second.ExitCode, second.StandardError);
+        StringAssert.Contains(second.StandardOutput, "layout types: up to date.\ncompile programs: up to date.\nscripts bots: up to date.\nBuilt all steps: 0 steps done, 3 up to date (");
+        var state = File.ReadAllText(Path.Combine(_directory, ".ges-build", "state.json"));
+        StringAssert.Matches(state, new System.Text.RegularExpressions.Regex("""^\{"steps":\{"bots":"[0-9a-f]{64}","programs":"[0-9a-f]{64}","types":"[0-9a-f]{64}"\},"version":1\}\n$"""));
+        Assert.AreEqual("*\n", File.ReadAllText(Path.Combine(_directory, ".ges-build", ".gitignore")));
+
+        // Keys name paths relative to the build file, so another current directory finds the steps up to date too.
+        var elsewhere = ToolProcess.Execute(Path.Combine(_directory, "bots"), "build", "../build.gesd");
+        Assert.AreEqual(0, elsewhere.ExitCode, elsewhere.StandardError);
+        StringAssert.Contains(elsewhere.StandardOutput, "Built all steps: 0 steps done, 3 up to date (");
+
+        // --check and --plan neither read nor write the state.
+        var check = ToolProcess.Execute(_directory, "build", "--check");
+        Assert.AreEqual(0, check.ExitCode, check.StandardError);
+        StringAssert.Contains(check.StandardOutput, "layout types: out/types.json unchanged.");
+        Assert.AreEqual(state, File.ReadAllText(Path.Combine(_directory, ".ges-build", "state.json")));
+    }
+
+    /// <summary>Verifies that a changed input, a hand-edited or deleted output and changed parameters or variables run the steps
+    /// they concern again, and only those.</summary>
+    [TestMethod]
+    public void ChangesRunTheirStepsAgain()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("World.gess", "parameter width: :Quantity(m)\nschema :Pose as { x: :Quantity(m) between 0m and width step 1m }\n");
+        Write("bots/scout.ges", string.Format(Bot, "scout"));
+        Write("build.gesd", Header + """
+            variables: [variable #mode, default: 'debug']
+            sets: [set #world, files: ['World.gess'], parameters: [width: 40m]]
+            steps: [
+              layout #types, set: world, allRoots: true, output: 'out/types.json'
+              compile #programs, files: ['bots/*.ges'], folder: 'out/programs'
+              run #stamp, program: 'sh', arguments: ['-c', 'echo "$0" > out/stamp.txt', '{mode}'], inputs: ['out/types.json'], outputs: ['out/stamp.*']
+            ]
+            """);
+        Assert.AreEqual(0, ToolProcess.Execute(_directory, "build").ExitCode);
+        AssertRuns(["programs"], () => Write("bots/scout.ges", string.Format(Bot, "scout2")));
+        AssertRuns(["types"], () => Write("out/types.json", "{}\n"));
+        AssertRuns(["programs"], () => File.Delete(Path.Combine(_directory, "out", "programs", "scout.gesb")));
+        AssertRuns(["stamp"], () => Write("out/stamp.txt", "edited\n"));
+        AssertRuns([], () => Write("out/note.md", "not an output\n"));
+        AssertRuns(["stamp"], () => Write("out/stamp.old", "an output\n"));
+        AssertRuns(["stamp"], () => { }, "--set", "mode=release");
+        Assert.AreEqual("release\n", File.ReadAllText(Path.Combine(_directory, "out", "stamp.txt")));
+        AssertRuns(["types", "stamp"], () => { }, "--param", "width=50m");
+        AssertRuns(["types", "stamp"], () => { });
+        AssertRuns([], () => { });
+    }
+
+    /// <summary>Verifies that a run step without inputs always runs, that --force runs every step, that a damaged state builds
+    /// every step without failing, and that a failed step forgets its key.</summary>
+    [TestMethod]
+    public void ForceDamageAndFailuresRunStepsAgain()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("World.gess", "schema :Pose as { x: :Number between 0 and 10 step 1 }\n");
+        Write("build.gesd", Header + """
+            sets: [set #world, files: ['World.gess']]
+            steps: [
+              layout #types, set: world, allRoots: true, output: 'out/types.json'
+              run #always, program: 'sh', arguments: ['-c', 'echo ran']
+            ]
+            """);
+        Assert.AreEqual(0, ToolProcess.Execute(_directory, "build").ExitCode);
+        AssertRuns(["always"], () => { });
+        AssertRuns(["types", "always"], () => { }, "--force");
+        AssertRuns(["types", "always"], () => Write(".ges-build/state.json", "{\"steps\":{\"types\":\"x\"},\"version\":1}\n"));
+        AssertRuns(["types", "always"], () => Write(".ges-build/state.json", "{\"steps\":{},\"version\":2}\n"));
+        AssertRuns(["always"], () => { });
+
+        Write("World.gess", "schema :Pose as { x: :Nmber }\n");
+        var failed = ToolProcess.Execute(_directory, "build", "types");
+        Assert.AreEqual(1, failed.ExitCode);
+        StringAssert.DoesNotMatch(File.ReadAllText(Path.Combine(_directory, ".ges-build", "state.json")), new System.Text.RegularExpressions.Regex("types"));
+        Write("World.gess", "schema :Pose as { x: :Number between 0 and 10 step 1 }\n");
+        var again = ToolProcess.Execute(_directory, "build", "types");
+        Assert.AreEqual(0, again.ExitCode, again.StandardError);
+        StringAssert.Contains(again.StandardOutput, "layout types: out/types.json unchanged.");
+    }
+
+    // Changes the project, builds it and checks which steps ran; every other step is up to date.
+    private void AssertRuns(string[] steps, Action change, params string[] options)
+    {
+        change();
+        var result = ToolProcess.Execute(_directory, ["build", .. options]);
+        Assert.AreEqual(0, result.ExitCode, result.StandardError);
+        var lines = result.StandardOutput.ReplaceLineEndings("\n").Split('\n');
+        var ran = lines.Where(line => line.Contains(": ", StringComparison.Ordinal) && !line.Contains(" | ", StringComparison.Ordinal) && !line.StartsWith("Buil", StringComparison.Ordinal)
+                && !line.EndsWith(": up to date.", StringComparison.Ordinal) && !line.EndsWith(": done.", StringComparison.Ordinal))
+            .Select(line => line[(line.IndexOf(' ') + 1)..line.IndexOf(':')]).ToArray();
+        CollectionAssert.AreEqual(steps, ran, result.StandardOutput);
+    }
+
     private void Write(string relative, string text)
     {
         var path = Path.Combine(_directory, relative);

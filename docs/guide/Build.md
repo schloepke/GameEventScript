@@ -49,12 +49,27 @@ Built target default: 2 steps done (0.1 s).
 
 Name targets or steps to build them instead: `ges build verify programs`. The build adds everything they depend on:
 the steps in `after`, and any step that writes a file another step reads. Steps run in that order, otherwise in file
-order. A step writes a file only when its content changes, so a second run reports `unchanged`.
+order. A step writes a file only when its content changes.
+
+A second run skips every step whose inputs, outputs and arguments have not changed since it last succeeded:
+
+```text
+$ ges build
+Build build.gesd, target default: 2 steps.
+generate wire: up to date.
+generate clientWire: up to date.
+Built target default: 0 steps done, 2 up to date (0.0 s).
+```
+
+Edit a schema and the steps that read it run again; edit or delete a generated file by hand and its step writes it
+again. `ges build --force` runs every step anyway. The CLI keeps what it needs in `.ges-build/` beside the build file,
+which carries its own `.gitignore`.
 
 Three options help around the build:
 
 - `ges build --plan` prints the `ges` commands the steps would run, one per line, for a script or a review.
-- `ges build --check` writes nothing and fails when a generated file is outdated, for example in CI.
+- `ges build --check` writes nothing and fails when a generated file is outdated, for example in CI. It always
+  compares every step, whatever the last build recorded.
 - `ges build --param worldWidth=2km` overrides a set parameter for this run. A `documents` step checks its documents
   with the parameters of its set, as `ges document check --param worldWidth=2km` does.
 
@@ -99,6 +114,30 @@ write anything; give a step that only checks `checks: true` to run it there too.
 `copy` writes only the files whose bytes or permissions changed, so the server binary stays executable. `clean: true`
 removes what no `copy` step into the folder copies, so a file deleted from `Content` disappears from `dist` too; it only
 cleans folders inside the project. `copy` and `run` show up in `--plan` as well.
+
+## Skip an expensive program
+
+`ges build` cannot know what a program reads, so a `run` step without `inputs` runs every time. Declare `inputs` and
+`outputs`, and the step runs only when one of them changed, or when its program, arguments or environment did. The
+server step above recompiles only after a change below `Server` or in `Package.swift`, or when its binary is missing.
+A Godot import is a typical candidate:
+
+```gesd
+steps: [
+  run #import, program: '{godot}', arguments: ['--headless', '--path', 'Clients/Godot', '--import'],
+    inputs: ['Clients/Godot/project.godot', 'Clients/Godot/assets/**'], outputs: ['Clients/Godot/.godot/imported']
+]
+```
+
+```text
+$ ges build import
+Build build.gesd, step import: 1 step.
+run import: up to date.
+Built step import: 0 steps done, 1 up to date (0.4 s).
+```
+
+List everything the program reads that you change: a file it reads without your listing it does not count. An output
+that is a folder counts with every file below it, an entry with wildcards with every file it matches.
 
 ## Values that differ per machine
 

@@ -92,6 +92,8 @@ final class BuildFile {
         var arguments: [Text] = []
         var workingDirectory: String?
         var environment: [Text] = []
+        // A run step's outputs as written, normalized, for its key.
+        var outputPatterns: [String] = []
         // A copy step: the directory below which each file keeps its path (normalized), or nil for its pattern's.
         var base: String?
 
@@ -217,7 +219,7 @@ final class BuildFile {
     static let builtinVariables = ["system", "architecture", "exe", "root"]
 
     // The options of `ges launch`, which no launch parameter may take as its name.
-    static let launchOptions = ["no-build", "watch", "help", "set", "plan"]
+    static let launchOptions = ["no-build", "watch", "help", "set", "plan", "force"]
 
     let bytes: [UInt8]
     let model: Build.GesBuild
@@ -455,6 +457,7 @@ final class BuildFile {
                 step.files = inputs(value.inputs, Self.field(node, "inputs"), node, &step.missing)
                 for output in texts(value.outputs, Self.field(node, "outputs"), node, &step.missing) {
                     let path = BuildGlob.normalize(output.value)
+                    step.outputPatterns.append(path)
                     step.outputs.append(
                         BuildGlob.hasWildcard(path)
                             ? Output(path: BuildGlob.literalBase(path), folder: true, offset: output.offset, declared: true)

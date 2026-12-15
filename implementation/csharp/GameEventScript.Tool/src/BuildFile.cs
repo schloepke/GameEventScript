@@ -93,6 +93,9 @@ internal sealed class BuildFile
 
         internal List<Text> Environment { get; } = [];
 
+        // A run step's outputs as written, normalized, for its key.
+        internal List<string> OutputPatterns { get; } = [];
+
         // A copy step: the directory below which each file keeps its path (normalized), or null for its pattern's.
         internal string? Base { get; set; }
 
@@ -416,6 +419,7 @@ internal sealed class BuildFile
                     foreach (var output in Texts(value.Outputs, Field(node, "outputs"), node, step.Missing))
                     {
                         var path = BuildGlob.Normalize(output.Value);
+                        step.OutputPatterns.Add(path);
                         step.Outputs.Add(BuildGlob.HasWildcard(path)
                             ? new Output(BuildGlob.LiteralBase(path), true, output.Offset, Declared: true)
                             : new Output(path, false, output.Offset, Declared: true));
@@ -631,7 +635,7 @@ internal sealed class BuildFile
     }
 
     // The options of `ges launch`, which no launch parameter may take as its name.
-    internal static readonly string[] LaunchOptions = ["no-build", "watch", "help", "set", "plan"];
+    internal static readonly string[] LaunchOptions = ["no-build", "watch", "help", "set", "plan", "force"];
 
     // The texts of a list as written, with their positions.
     private static List<Text> Written(List<string>? values, GesDocumentNode? list, GesDocumentNode? owner)

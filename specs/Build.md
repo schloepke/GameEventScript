@@ -142,7 +142,7 @@ file do; a name that the build file declares no variable for is `build.unknownVa
 > **Since: Unreleased**
 
 ```text
-ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going]
+ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--force]
           [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
 ```
 
@@ -174,7 +174,8 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
    `--schema` with the same codes and exit code.
 6. **Steps.** Each CLI step runs in process as the CLI command its kind names, on the paths of its files relative to the
    current directory; `run` and `copy` steps follow [their own rules](#run-steps). A step with `systems` that excludes
-   this system prints `skip <kind> <name>: only on <systems>.` and counts as skipped.
+   this system prints `skip <kind> <name>: only on <systems>.` and counts as skipped. A step whose key is unchanged since
+   its last successful run prints `<kind> <name>: up to date.` instead of running ([Incremental builds](#incremental-builds)).
 
 | Step | Runs |
 | --- | --- |
@@ -212,8 +213,8 @@ directory; a bare name is the first executable file of that name in the director
 extension of `PATHEXT`; none is `build.programNotFound` at `program`. On Windows a `.cmd` or `.bat` program runs
 through `cmd.exe`, which interprets `"&|<>^%` in its arguments whatever their quoting; an argument with one of them is
 `build.unsafeArgument`. The `inputs` must match files as every file list does (`build.noMatch`); they and `outputs`
-order the build, while `ges build` checks neither what the program reads nor what it writes, and `outputs` take part in
-no `build.outputConflict`.
+order the build and make up the step's key ([Incremental builds](#incremental-builds)), while `ges build` checks
+neither what the program reads nor what it writes, and `outputs` take part in no `build.outputConflict`.
 
 The step prints `run <name>: <program and arguments>` before the program starts. Each line the program writes is
 printed with `<name> | ` before it on the stream it was written to, as soon as it ends: lines end at `\n`, one `\r`
@@ -243,6 +244,53 @@ copied.`).
 Ctrl-C (SIGINT) ends the build at once: the CLI kills the running program with everything it started, removes its
 temporary folder and exits with code 130 without a message.
 
+### Incremental builds
+
+> **Since: Unreleased**
+
+`ges build`, and `ges launch` when it builds, skip a step whose key equals the key of its last successful run: the step
+prints `<kind> <name>: up to date.` and counts as done for the steps that depend on it. A step's key is a SHA-256 digest
+over
+
+- the CLI and its version as `--version` prints them, so that every new version, and each of the two CLIs, builds with
+  keys of its own;
+- the step's kind, name and resolved arguments, with its parameters (also those of `--param`) and variables (also those
+  of `--set`): for a CLI step the arguments of the commands it runs, as `--plan` prints them but with paths relative to
+  the build file, and the files they write; for a `run` step its program, arguments, directory and `environment`
+  entries; for a `copy` step its folder, `clean` and each file with its destination;
+- its input files in ordinal order of their paths, each with its content hash and permissions: the sources of its set
+  and of the sets that set builds on, for a `generate` step also those of its `useSchemas` and `useModels` steps; the
+  files of `files` less `exclude`; a `run` step's `inputs`; a `copy` step's files;
+- its output files with the same: an `output`; the files of a generated `folder` that its manifest lists, and the
+  manifest; the programs of a `compile` folder; the destinations of a `copy` step and, with `clean`, the files in its
+  folder that it would remove; the entries of a `run` step's `outputs` as written, and the files they name: an entry
+  with wildcards the files it matches, a directory every file below it but a `.ges-build` folder. A symbolic link
+  counts with its target, a missing file as missing.
+
+So a changed or added source, a hand-edited or deleted output and a changed parameter or variable run the step again,
+and a step that reads another step's outputs runs again when that step changed them. A key covers what the step
+declares: files that a `run` program reads without listing them in `inputs` do not count. A `run` step without `inputs`
+has no key and always runs. A step whose key cannot be computed, because an entry matches nothing or a file cannot be
+read, runs and reports its error.
+
+After each step that runs, the build records its key, or forgets the step when it failed or has no key; a step that does
+not run (selected out, skipped for its system or blocked by a failure) keeps its entry. `--force` runs every selected
+step and records its key. `--check` and `--plan` neither read nor write the keys: `--check` always compares every step.
+
+The keys live in `.ges-build/state.json` beside the build file, which is written atomically after each step that changes
+it, so that an interrupted build keeps the keys of the steps it finished. Beside it the CLI writes `.ges-build/.gitignore`
+with `*`, which keeps the folder out of version control. The state is canonical JSON: an object `steps` with one entry
+per step name in ordinal order, each a key of 64 lowercase hexadecimal digits, and `version` 1, without spaces, ending
+with a line break:
+
+```json
+{"steps":{"types":"444a1013…","wire":"5896029b…"},"version":1}
+```
+
+A state that is not exactly in this form, of another version included, counts as empty, so that every step runs; the
+entries of steps that the build file no longer declares are dropped. A state that cannot be written prints
+`warning cli.io: <path> cannot be written; the steps it misses run again.` once, and the build goes on.
+
 ### Output
 
 Standard output carries the header, a line per step and the summary; standard error carries diagnostics, the lines of
@@ -257,6 +305,9 @@ compile programs: 2 files written to out/programs.
 Built target dist: 10 steps done (0.2 s).
 ```
 
+A second build without changes prints `<kind> <name>: up to date.` per step and
+`Built target dist: 0 steps done, 10 up to date (0.1 s).`; the summary counts the steps that ran (`done`), were up to date
+and were skipped (`, K skipped`), each part only when it is not zero, apart from `done`.
 The header names what was selected (`target dist`, `step pin`, or `all steps`); `--check` says `Check` and `Checked`.
 A step line reports what the step did: `N schemas checked`, `N documents checked`, `N programs checked`,
 `N files checked as one program`, `<file> written` or `unchanged`, or for a folder `N files written to <folder>[, K removed]`
@@ -274,7 +325,7 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | Code | Reported for |
 | --- | --- |
 | `build.notFound` | a build file that does not exist |
-| `build.duplicateName` | a target named like a step, a built-in variable name (`system`, `architecture`, `exe`, `root`), a launch parameter named like an option of `ges launch` (`no-build`, `watch`, `help`, `set`, `plan`) or a variable, or declared twice, a process declared twice in a launch |
+| `build.duplicateName` | a target named like a step, a built-in variable name (`system`, `architecture`, `exe`, `root`), a launch parameter named like an option of `ges launch` (`no-build`, `watch`, `help`, `set`, `plan`, `force`) or a variable, or declared twice, a process declared twice in a launch |
 | `build.unknownVariable` | a `{name}` that no variable declares, a `build.local.gesd` entry or a `--set` (exit code 2) for a name that is no declared variable |
 | `build.missingVariable` | a variable without a value that a step that runs uses |
 | `build.variableType` | a `build.local.gesd` value that is no Text |
@@ -305,7 +356,7 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 > **Since: Unreleased**
 
 ```text
-ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--set <name>=<value> ...]
+ges launch [<name>] [<build.gesd>] [--no-build] [--force] [--plan] [--set <name>=<value> ...]
            [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
 ```
 
@@ -324,8 +375,8 @@ A name that is no launch is `build.unknownLaunch` with exit code 2.
 ### Command line
 
 The build file is the argument that ends in `.gesd`, otherwise `build.gesd` in the current directory. `--no-build`,
-`--plan`, `--set` and `--help` may stand anywhere before `--`; the first other argument is the launch's name, and the
-launch's parameters follow it: `--name value` or `--name=value` for a parameter, `--name` for a flag. An argument that
+`--force`, `--plan`, `--set` and `--help` may stand anywhere before `--`; the first other argument is the launch's
+name, and the launch's parameters follow it: `--name value` or `--name=value` for a parameter, `--name` for a flag. An argument that
 ends in `.gesd` and directly follows an option `--name` without `=` is the value of `name` when `name` is a parameter,
 not a flag, of the selected launch and the build file is otherwise determined: by another `.gesd` argument that follows
 no such option, or by `build.gesd` in the current directory. Otherwise it is the build file: when nothing else determines
@@ -351,13 +402,14 @@ launch #server, build: contract, parameters: [[name: #port, default: '47000'], [
 
 `ges launch server --port 47100` runs `swift run Server --port 47100`, `ges launch server --trace` runs
 `swift run Server --port 47000 --trace`. A parameter's name is no option of `ges launch` (`no-build`, `watch`, `help`,
-`set`, `plan`) and no variable's name (`build.duplicateName`).
+`set`, `plan`, `force`) and no variable's name (`build.duplicateName`).
 
 ### Starting
 
 1. Unless `--no-build` is given, the launch first builds its `build` target as `ges build <target>` does, with its
-   output; a failed build ends the launch with exit code 1 before any process starts. A variable without a value that
-   a selected step or a process that runs here uses is `build.missingVariable`.
+   output, skipping the steps that are up to date ([Incremental builds](#incremental-builds)) unless `--force` is
+   given; a failed build ends the launch with exit code 1 before any process starts. A variable without a value that a
+   selected step or a process that runs here uses is `build.missingVariable`.
 2. The processes whose `systems` include this system are checked as `run` steps are: a missing `directory`
    (`build.noMatch`), a program that is not found (`build.programNotFound`), unsafe arguments on Windows
    (`build.unsafeArgument`). Programs are resolved after the build, so a launch may start what its build made. Any

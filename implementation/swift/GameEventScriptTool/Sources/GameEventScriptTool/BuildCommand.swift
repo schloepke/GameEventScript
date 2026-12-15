@@ -17,6 +17,7 @@ extension Tool {
         var check = false
         var plan = false
         var keepGoing = false
+        var force = false
         var parameters: [String] = []
         var variables: [String: String] = [:]
         var index = 0
@@ -32,6 +33,8 @@ extension Tool {
                 plan = true
             } else if argument == "--keep-going" {
                 keepGoing = true
+            } else if argument == "--force" {
+                force = true
             } else if argument == "--param" {
                 guard index + 1 < arguments.count else { throw ToolError.usage("Specify name=literal after --param.") }
                 index += 1
@@ -61,7 +64,7 @@ extension Tool {
         let current = FileManager.default.currentDirectoryPath
         let (opened, display, code) = try openBuildFile(path, variables, current)
         guard let file = opened else { return code }
-        let context = BuildContext(file: file, display: display, directory: file.directory, current: current, check: check, keepGoing: keepGoing || check, io: io)
+        let context = BuildContext(file: file, display: display, directory: file.directory, current: current, check: check, keepGoing: keepGoing || check, force: force, io: io)
 
         let (selection, title, unknown) = Self.select(file, names)
         if let unknown {
@@ -233,7 +236,11 @@ final class BuildContext {
     private let current: String
     private let check: Bool
     private let keepGoing: Bool
+    private let force: Bool
     private let io: ToolIO
+    // The directory that shown paths are relative to: the current one, and the build file's while a key is computed, so that a
+    // key does not depend on where the build runs.
+    private var from: String
     // The values of each set's parameters by name, as literals: the set's own over those of the sets it builds on, under the
     // values of --param.
     private var parameters: [String: [String: String]] = [:]
@@ -242,14 +249,16 @@ final class BuildContext {
     private var temporary: String?
     private var program: Int32 = 0
 
-    init(file: BuildFile, display: String, directory: String, current: String, check: Bool, keepGoing: Bool, io: ToolIO) {
+    init(file: BuildFile, display: String, directory: String, current: String, check: Bool, keepGoing: Bool, force: Bool = false, io: ToolIO) {
         self.file = file
         self.display = display
         self.directory = directory
         self.current = current
         self.check = check
         self.keepGoing = keepGoing
+        self.force = force
         self.io = io
+        self.from = current
     }
 
     // Prints diagnostics in file order as `path(line,column): error code: message`; whether there were any.
@@ -266,7 +275,7 @@ final class BuildContext {
     // A path relative to the build file as the commands and reports see it: relative to the current directory, with `./`
     // before a name that starts with `-`.
     func show(_ relative: String) -> String {
-        let shown = BuildGlob.relative(current, BuildGlob.join(directory, relative))
+        let shown = BuildGlob.relative(from, BuildGlob.join(directory, relative))
         return shown.hasPrefix("-") ? "./" + shown : shown
     }
 
@@ -502,15 +511,19 @@ final class BuildContext {
         return safe ? argument : "'" + argument.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    // Runs the selected steps in order and prints a line per step and the summary.
+    // Runs the selected steps in order and prints a line per step and the summary. Outside --check, a step whose key the state
+    // records is up to date unless --force is given; each step that runs records its key or, when it fails or has none, forgets
+    // it.
     func build(_ selection: [Int], _ title: String) -> Int {
         let started = ProcessInfo.processInfo.systemUptime
         io.line("\(check ? "Check" : "Build") \(display), \(title): \(Self.count(selection.count, "step")).")
+        let state = check ? nil : BuildState.read(directory, current, file.steps.map(\.name), io)
         var outcomes: [Int: Outcome] = [:]
         var failed: [String] = []
         var outdated: [String] = []
         var skipped = 0
         var done = 0
+        var upToDate = 0
         var stopped = false
         ges_build_ignore_interrupt()
         let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
@@ -537,6 +550,12 @@ final class BuildContext {
                 skipped += 1
                 continue
             }
+            if let state, !force, state.isCurrent(step.name, key(step)) {
+                io.line("\(step.title): up to date.")
+                outcomes[index] = .done
+                upToDate += 1
+                continue
+            }
             let outcome: Outcome
             switch step.model {
             case .gesBuild_Run: outcome = runProgram(step)
@@ -544,6 +563,7 @@ final class BuildContext {
             default: outcome = runStep(step)
             }
             outcomes[index] = outcome
+            state?.record(step.name, outcome == .done ? key(step) : nil)
             switch outcome {
             case .done: done += 1
             case .outdated: outdated.append(step.title)
@@ -552,10 +572,10 @@ final class BuildContext {
                 if !keepGoing { stopped = true }
             }
         }
-        let notRun = selection.count - done - skipped - failed.count - outdated.count
+        let notRun = selection.count - done - upToDate - skipped - failed.count - outdated.count
         if failed.isEmpty && outdated.isEmpty {
             let seconds = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), ProcessInfo.processInfo.systemUptime - started)
-            io.line("\(check ? "Checked" : "Built") \(title): \(Self.count(done, "step")) done\(skipped > 0 ? ", \(skipped) skipped" : "") (\(seconds) s).")
+            io.line("\(check ? "Checked" : "Built") \(title): \(Self.count(done, "step")) done\(upToDate > 0 ? ", \(upToDate) up to date" : "")\(skipped > 0 ? ", \(skipped) skipped" : "") (\(seconds) s).")
             return 0
         }
         var parts: [String] = []
@@ -567,6 +587,88 @@ final class BuildContext {
     }
 
     static func count(_ count: Int, _ noun: String) -> String { count == 1 ? "1 \(noun)" : "\(count) \(noun)s" }
+
+    // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with the
+    // paths relative to the build file, and each of its input and output files with its content hash. Nil, so that the step
+    // runs, for a run step without inputs, an entry that matches nothing and a file that cannot be read.
+    private func key(_ step: BuildFile.Step) -> String? {
+        var parts = ["ges build key 1", BuildState.tool, step.kind, step.name]
+        var inputs = Swift.Set<String>()
+        var outputs = Swift.Set<String>()
+        var surplus: [String] = []
+        switch step.model {
+        case .gesBuild_Run:
+            if step.files.isEmpty { return nil }
+            let (files, errors) = expand(step.files, [])
+            if !errors.isEmpty { return nil }
+            parts += ["program", step.program.value, "directory", step.workingDirectory ?? "."]
+            for argument in step.arguments { parts += ["argument", argument.value] }
+            for entry in step.environment { parts += ["environment", entry.value] }
+            for match in files { inputs.insert(match.path) }
+            for pattern in step.outputPatterns {
+                parts += ["declares", pattern]
+                if !BuildGlob.hasWildcard(pattern) {
+                    outputs.insert(pattern)
+                } else {
+                    for match in BuildGlob.expand(directory, pattern) { outputs.insert(match) }
+                }
+            }
+        case .gesBuild_Copy(let copy):
+            let (files, errors) = copyFiles(step)
+            if !errors.isEmpty { return nil }
+            parts += ["folder", step.folderPath!, "clean", copy.clean ? "true" : "false"]
+            for (source, target) in files {
+                parts += ["copy", source, target]
+                inputs.insert(source)
+                outputs.insert(target)
+            }
+            if copy.clean { surplus = Self.surplus(BuildGlob.join(directory, step.folderPath!), step.folderPath!, kept(step, files)) }
+        default:
+            var errors: [BuildFile.Diagnostic] = []
+            var fileCount = 0
+            var schemaCount = 0
+            from = directory
+            let invocations = invocations(step, plan: false, &errors, &fileCount, &schemaCount)
+            from = current
+            if !errors.isEmpty { return nil }
+            for invocation in invocations {
+                parts += ["command", String(invocation.arguments.count)] + invocation.arguments
+                guard let output = invocation.output else { continue }
+                parts += ["output", output]
+                outputs.insert(output)
+            }
+            var visited: [String] = []
+            addSources(step, &inputs, &visited)
+            if !step.files.isEmpty {
+                for match in expand(step.files, step.exclude).files { inputs.insert(match.path) }
+            }
+            if case .gesBuild_Generate = step.model, let folder = step.folderPath {
+                outputs.insert(folder + "/.ges-generated.json")
+                for name in Self.snapshot(BuildGlob.join(directory, folder)).keys { outputs.insert(BuildGlob.normalize(folder + "/" + name)) }
+            }
+        }
+        for input in BuildState.sorted(inputs) {
+            guard BuildState.addFile(&parts, "input", input, BuildGlob.join(directory, input)) else { return nil }
+        }
+        for output in BuildState.sorted(outputs) {
+            guard BuildState.addFile(&parts, "output", output, BuildGlob.join(directory, output)) else { return nil }
+        }
+        for path in surplus { parts += ["surplus", path] }
+        return BuildState.digest(parts)
+    }
+
+    // The sources of a step's set and, for a generate step, those of the steps whose schemas or models it uses.
+    private func addSources(_ step: BuildFile.Step, _ inputs: inout Swift.Set<String>, _ visited: inout [String]) {
+        if visited.contains(where: { BuildGlob.same($0, step.name) }) { return }
+        visited.append(step.name)
+        if let set = step.set {
+            for source in expand(file.setInputs(set), []).files { inputs.insert(source.path) }
+        }
+        guard case .gesBuild_Generate(let generate) = step.model else { return }
+        for used in (generate.useModels ?? []) + (generate.useSchemas.map { [$0] } ?? []) {
+            if let other = file.findStep(used) { addSources(other, &inputs, &visited) }
+        }
+    }
 
     // The commands of a step with the number of files and schema sources they read; errors when a file entry matches nothing.
     private func invocations(_ step: BuildFile.Step, plan: Bool, _ errors: inout [BuildFile.Diagnostic], _ fileCount: inout Int, _ schemaCount: inout Int) -> [Invocation] {
@@ -655,7 +757,7 @@ final class BuildContext {
         var schemaSet: GesSchemaSet?
         var roots: [String] = []
         do {
-            let sources = try setFiles.map { GesSchemaSource(name: $0, text: try ToolFiles.source($0)) }
+            let sources = try setFiles.map { GesSchemaSource(name: $0, text: try ToolFiles.source(BuildGlob.join(from, $0))) }
             let parsed = try ToolBuiltinSchemas.parse(sources)
             if let root {
                 roots = [root]
@@ -1013,12 +1115,8 @@ final class BuildContext {
                 copied += 1
             }
             if copy.clean {
-                var kept = Swift.Set(files.map(\.target))
-                for other in file.steps where other !== step && other.runsHere && other.kind == "copy" && other.folderPath.map({ BuildGlob.same($0, folder) }) == true {
-                    for (_, target) in copyFiles(other).files { kept.insert(target) }
-                }
                 let root = BuildGlob.join(directory, folder)
-                for path in Self.surplus(root, folder, kept) {
+                for path in Self.surplus(root, folder, kept(step, files)) {
                     if check {
                         outdated.append("error cli.outdated: \(show(path)) is not copied.")
                     } else {
@@ -1045,6 +1143,15 @@ final class BuildContext {
                 : "\(step.title): \(Self.count(copied, "file")) copied to \(shown)\(removed > 0 ? ", \(removed) removed" : "")."
         )
         return .done
+    }
+
+    // The files in a copy step's folder that it or another copy step into that folder that runs here copies.
+    private func kept(_ step: BuildFile.Step, _ files: [(source: String, target: String)]) -> Swift.Set<String> {
+        var kept = Swift.Set(files.map(\.target))
+        for other in file.steps where other !== step && other.runsHere && other.kind == "copy" && other.folderPath.map({ BuildGlob.same($0, step.folderPath!) }) == true {
+            for (_, target) in copyFiles(other).files { kept.insert(target) }
+        }
+        return kept
     }
 
     // The permissions of a file.

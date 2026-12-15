@@ -149,13 +149,14 @@ file as GES's own when its text is a source it embeds. See [Built-in schemas](..
 
 `build` runs the steps of a [build file](../../../specs/Build.md#running-a-build) in dependency order
 (Since: Unreleased): the CLI steps in process, `run` steps through `posix_spawn` in a process group of their own (Ctrl-C
-kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--param` and `--set`, and
-`{variables}` from `build.local.gesd`; it prints the same text as `dotnet ges build`
-apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/tool/debug/ges` checks it against the
+kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--force`, `--param` and
+`--set`, `{variables}` from `build.local.gesd`, and skips the steps that are up to date by the keys in
+`.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)); it prints the same text as
+`dotnet ges build` apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/tool/debug/ges` checks it against the
 shared expectations. See the C# CLI README.
 
-`launch` builds a [launch's](../../../specs/Build.md#launches) target and starts its processes together (Since:
-Unreleased), each through `posix_spawn` in a process group of its own, with prefixed output lines, parameters, flags and
+`launch` builds a [launch's](../../../specs/Build.md#launches) target incrementally (`--force` runs every step) and
+starts its processes together (Since: Unreleased), each through `posix_spawn` in a process group of its own, with prefixed output lines, parameters, flags and
 the rest of the command line (a `.gesd` argument after a parameter is its value when another argument or `build.gesd`
 here gives the build file); when one process ends, or on Ctrl-C or SIGTERM, it stops every group with SIGINT, SIGTERM
 after 5 s and SIGKILL after another 5 s. It prints the same text and exit codes as `dotnet ges launch`, checked by the

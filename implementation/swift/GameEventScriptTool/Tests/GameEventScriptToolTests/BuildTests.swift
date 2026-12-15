@@ -194,4 +194,101 @@ final class BuildTests: XCTestCase {
         )
         XCTAssertEqual(result.error, "say | err\nlate | late\nrun stop: failed with exit code 4.\nbuild.gesd: error build.stepFailed: Build failed: 1 step failed (run stop).\n")
     }
+
+    func testSecondBuildIsUpToDate() throws {
+        _ = try tool.file("World.gess", "schema :Pose as { x: :Number between 0 and 10 step 1 }\n")
+        _ = try tool.file("bots/scout.ges", bot("scout"))
+        _ = try tool.file(
+            "build.gesd",
+            header + "sets: [set #world, files: ['World.gess']]\nsteps: [\n  layout #types, set: world, allRoots: true, output: 'out/types.json'\n"
+                + "  compile #programs, files: ['bots/*.ges'], folder: 'out/programs'\n  scripts #bots, files: ['bots/*.ges']\n]\n"
+        )
+        let first = tool.run(["build"])
+        XCTAssertEqual(first.code, 0, first.error)
+        XCTAssertTrue(first.output.contains("Built all steps: 3 steps done ("), first.output)
+        let second = tool.run(["build"])
+        XCTAssertEqual(second.code, 0, second.error)
+        XCTAssertTrue(
+            second.output.contains("layout types: up to date.\ncompile programs: up to date.\nscripts bots: up to date.\nBuilt all steps: 0 steps done, 3 up to date ("),
+            second.output
+        )
+        let statePath = tool.directory.appendingPathComponent(".ges-build/state.json").path
+        let state = try String(contentsOfFile: statePath, encoding: .utf8)
+        XCTAssertNotNil(
+            state.range(of: #"^\{"steps":\{"bots":"[0-9a-f]{64}","programs":"[0-9a-f]{64}","types":"[0-9a-f]{64}"\},"version":1\}\n$"#, options: .regularExpression),
+            state
+        )
+        XCTAssertEqual(try String(contentsOfFile: tool.directory.appendingPathComponent(".ges-build/.gitignore").path, encoding: .utf8), "*\n")
+
+        // Keys name paths relative to the build file, so another current directory finds the steps up to date too.
+        XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(tool.directory.appendingPathComponent("bots").path))
+        let elsewhere = tool.run(["build", "../build.gesd"])
+        XCTAssertTrue(FileManager.default.changeCurrentDirectoryPath(tool.directory.path))
+        XCTAssertEqual(elsewhere.code, 0, elsewhere.error)
+        XCTAssertTrue(elsewhere.output.contains("Built all steps: 0 steps done, 3 up to date ("), elsewhere.output)
+
+        // --check and --plan neither read nor write the state.
+        let check = tool.run(["build", "--check"])
+        XCTAssertEqual(check.code, 0, check.error)
+        XCTAssertTrue(check.output.contains("layout types: out/types.json unchanged."), check.output)
+        XCTAssertEqual(try String(contentsOfFile: statePath, encoding: .utf8), state)
+    }
+
+    func testChangesRunTheirStepsAgain() throws {
+        _ = try tool.file("World.gess", "parameter width: :Quantity(m)\nschema :Pose as { x: :Quantity(m) between 0m and width step 1m }\n")
+        _ = try tool.file("bots/scout.ges", bot("scout"))
+        _ = try tool.file(
+            "build.gesd",
+            header + "variables: [variable #mode, default: 'debug']\nsets: [set #world, files: ['World.gess'], parameters: [width: 40m]]\nsteps: [\n"
+                + "  layout #types, set: world, allRoots: true, output: 'out/types.json'\n  compile #programs, files: ['bots/*.ges'], folder: 'out/programs'\n"
+                + "  run #stamp, program: 'sh', arguments: ['-c', 'echo \"$0\" > out/stamp.txt', '{mode}'], inputs: ['out/types.json'], outputs: ['out/stamp.*']\n]\n"
+        )
+        XCTAssertEqual(tool.run(["build"]).code, 0)
+        try assertRuns(["programs"]) { _ = try tool.file("bots/scout.ges", bot("scout2")) }
+        try assertRuns(["types"]) { _ = try tool.file("out/types.json", "{}\n") }
+        try assertRuns(["programs"]) { try FileManager.default.removeItem(at: tool.directory.appendingPathComponent("out/programs/scout.gesb")) }
+        try assertRuns(["stamp"]) { _ = try tool.file("out/stamp.txt", "edited\n") }
+        try assertRuns([]) { _ = try tool.file("out/note.md", "not an output\n") }
+        try assertRuns(["stamp"]) { _ = try tool.file("out/stamp.old", "an output\n") }
+        try assertRuns(["stamp"], ["--set", "mode=release"]) {}
+        XCTAssertEqual(try String(contentsOfFile: tool.directory.appendingPathComponent("out/stamp.txt").path, encoding: .utf8), "release\n")
+        try assertRuns(["types", "stamp"], ["--param", "width=50m"]) {}
+        try assertRuns(["types", "stamp"]) {}
+        try assertRuns([]) {}
+    }
+
+    func testForceDamageAndFailuresRunStepsAgain() throws {
+        let valid = "schema :Pose as { x: :Number between 0 and 10 step 1 }\n"
+        _ = try tool.file("World.gess", valid)
+        _ = try tool.file(
+            "build.gesd",
+            header + "sets: [set #world, files: ['World.gess']]\nsteps: [\n  layout #types, set: world, allRoots: true, output: 'out/types.json'\n"
+                + "  run #always, program: 'sh', arguments: ['-c', 'echo ran']\n]\n"
+        )
+        XCTAssertEqual(tool.run(["build"]).code, 0)
+        try assertRuns(["always"]) {}
+        try assertRuns(["types", "always"], ["--force"]) {}
+        try assertRuns(["types", "always"]) { _ = try tool.file(".ges-build/state.json", "{\"steps\":{\"types\":\"x\"},\"version\":1}\n") }
+        try assertRuns(["types", "always"]) { _ = try tool.file(".ges-build/state.json", "{\"steps\":{},\"version\":2}\n") }
+        try assertRuns(["always"]) {}
+
+        _ = try tool.file("World.gess", "schema :Pose as { x: :Nmber }\n")
+        XCTAssertEqual(tool.run(["build", "types"]).code, 1)
+        XCTAssertFalse(try String(contentsOfFile: tool.directory.appendingPathComponent(".ges-build/state.json").path, encoding: .utf8).contains("types"))
+        _ = try tool.file("World.gess", valid)
+        let again = tool.run(["build", "types"])
+        XCTAssertEqual(again.code, 0, again.error)
+        XCTAssertTrue(again.output.contains("layout types: out/types.json unchanged."), again.output)
+    }
+
+    // Changes the project, builds it and checks which steps ran; every other step is up to date.
+    private func assertRuns(_ steps: [String], _ options: [String] = [], file: StaticString = #filePath, line: UInt = #line, _ change: () throws -> Void) throws {
+        try change()
+        let result = tool.run(["build"] + options)
+        XCTAssertEqual(result.code, 0, result.error, file: file, line: line)
+        let ran = result.output.split(separator: "\n").map(String.init).filter {
+            $0.contains(": ") && !$0.contains(" | ") && !$0.hasPrefix("Buil") && !$0.hasSuffix(": up to date.") && !$0.hasSuffix(": done.")
+        }.map { line in String(line[line.index(after: line.firstIndex(of: " ")!)..<line.firstIndex(of: ":")!]) }
+        XCTAssertEqual(ran, steps, result.output, file: file, line: line)
+    }
 }

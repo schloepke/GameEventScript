@@ -788,7 +788,10 @@ configurations (JIT, JIT without tiering, ReadyToRun, NativeAOT) in one table. T
 `build` runs the steps of a `build.gesd` (specs/Build.md#running-a-build) in dependency order: the CLI steps in
 process, `run` steps as child processes (C# `Process`, Swift `posix_spawn` in TerminalSupport's `BuildProcess.c`, own
 process group, killed on SIGINT with exit 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--param`,
-`--set` and `{variables}` (`build.local.gesd`); processes, signals and file I/O stay in the CLIs. Both CLIs print identical text, checked by
+`--set` and `{variables}` (`build.local.gesd`); a step whose SHA-256 key (CLI version, resolved arguments, input and
+output file hashes) is unchanged prints `up to date`, keys in canonical `.ges-build/state.json` beside the build file
+(C# `BuildState`, Swift `BuildState.swift` over the Runtime's SHA-256), `--force` runs everything, `--check`/`--plan`
+ignore the state; processes, signals and file I/O stay in the CLIs. Both CLIs print identical text, checked by
 `python3 scripts/test-cli-build.py` (`--self-test`) against shared expectations and the fixture project under
 `implementation/schemas/build/fixtures/projects`. `launch` builds a launch's target, then runs its processes together
 in process groups of their own (C# `LaunchProcess` over libc `posix_spawn`, Swift `BuildProcess.c`) and stops them all

@@ -20,11 +20,12 @@ internal static class LaunchCommand
 
     private const string HelpText = """
 Usage:
-  dotnet ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--set <name>=<value> ...]
+  dotnet ges launch [<name>] [<build.gesd>] [--no-build] [--force] [--plan] [--set <name>=<value> ...]
                     [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
 
 Options:
   --no-build          Start the processes without building the launch's target first.
+  --force             Run every step of the build, also those that are up to date.
   --plan              Print the commands of the build and the processes' command lines without
                       running them.
   --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
@@ -38,9 +39,9 @@ file is the argument ending in .gesd, otherwise build.gesd in the current direct
 launch's parameters follow its name. A .gesd argument right after --name is the value of
 the launch's parameter name when another argument or build.gesd here gives the build file,
 otherwise, or after a flag, the build file; --name=value always works.
-A launch builds its target, then starts every process that runs on this system, each without
-a shell and with standard input from the null device, and prefixes each line of their output
-with the process's name. Texts name variables and the launch's parameters as {name}; an
+A launch builds its target as ges build does, skipping the steps that are up to date, then
+starts every process that runs on this system, each without a shell and with standard input
+from the null device, and prefixes each line of their output with the process's name. Texts name variables and the launch's parameters as {name}; an
 argument that is only a parameter with an empty value is left out. The arguments after -- go
 to the process marked rest, otherwise to the first. When one process ends, or on Ctrl-C, all
 processes stop: they get SIGINT, after 5 s SIGTERM, after another 5 s SIGKILL; a second Ctrl-C
@@ -66,6 +67,7 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
         string? path = null;
         string? name = null;
         var noBuild = false;
+        var force = false;
         var plan = false;
         var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         var options = new List<string>();
@@ -88,6 +90,7 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
                 return 0;
             }
             if (argument == "--no-build") noBuild = true;
+            else if (argument == "--force") force = true;
             else if (argument == "--plan") plan = true;
             else if (argument == "--watch") return UsageError("--watch is not available yet; launch without it.");
             else if (argument == "--set")
@@ -157,7 +160,7 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
         var values = Values(file, launch, options, out var usage, out var missing);
         if (values is null) return UsageError(usage!);
 
-        var context = new BuildCommand.Context(file, display, file.Directory, current, false, false);
+        var context = new BuildCommand.Context(file, display, file.Directory, current, false, false, force);
         var running = launch.Processes.FindAll(process => process.RunsHere);
         var restProcess = launch.Processes.Find(process => process.Model.Rest) ?? running.FirstOrDefault();
         var prepared = new List<Prepared>();

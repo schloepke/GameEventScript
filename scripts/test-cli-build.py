@@ -10,7 +10,7 @@ expectations write this system and architecture as `<system>` and `<architecture
 `python3` from PATH; the cases' launched processes order their output through files, and the interrupt checks also that no
 process the CLI started is left.
 With both CLIs, the files each case leaves must also be equal, except the compiled Programs, whose BuildMetadata names the
-producing CLI. `--self-test` qualifies the comparison with negative controls and runs no CLI. POSIX only (the interrupt
+producing CLI, and the build states, whose keys name it. `--self-test` qualifies the comparison with negative controls and runs no CLI. POSIX only (the interrupt
 uses SIGINT).
 
 Usage: test-cli-build.py [--swift <ges>] [--csharp <dotnet-ges.dll>] [--self-test]
@@ -150,6 +150,35 @@ steps: [
 # Launches: a server that runs until SIGINT and a client that ends once the server listens, with parameters, a flag, a
 # variable, the rest of the command line and a process of another system; a launch whose build fails, one whose program is
 # missing, and one that SIGINT stops (a process with a child of its own, one that only SIGTERM stops).
+# Incremental builds: a second build is up to date; a changed input, a hand-edited or deleted output, a changed variable or
+# parameter run the steps it concerns again; a run step without inputs always runs; --force runs everything; a damaged
+# state builds everything; a failed step forgets its key; --check and --plan ignore the state; a launch builds the same way.
+INCREMENTAL = HEADER + """:Schema(:GesBuild)
+variables: [variable #mode, default: 'debug']
+sets: [set #world, files: ['World.gess'], parameters: [width: 40m]]
+steps: [
+  layout #types, set: world, allRoots: true, output: 'out/types.json'
+  compile #programs, files: ['bots/*.ges'], folder: 'out/programs'
+  run #bundle, program: 'python3', arguments: ['bundle.py', '{mode}'], inputs: ['out/types.json', 'bundle.py'], outputs: ['out/bundle.txt']
+  run #always, program: 'python3', arguments: ['-c', 'print("always")']
+  copy #dist, files: ['out/bundle.txt'], base: 'out', folder: 'dist'
+]
+targets: [target #default { types, programs, bundle, dist }]
+launches: [
+  launch #show, build: default {
+    process #shown, program: 'python3', arguments: ['-c', 'print(open("dist/bundle.txt").read().strip())']
+  }
+]
+"""
+
+BUNDLE = """import sys
+types = open("out/types.json", encoding="utf-8").read()
+open("out/bundle.txt", "w", encoding="utf-8").write(f"{sys.argv[1]} {len(types)}\\n")
+print("bundled", sys.argv[1])
+"""
+
+INCREMENTAL_FILES = {"build.gesd": INCREMENTAL, "World.gess": WORLD, "bots/bot.ges": BOT, "bundle.py": BUNDLE}
+
 LAUNCH = HEADER + """:Schema(:GesBuild)
 variables: [variable #greeting, default: 'hello']
 steps: [
@@ -340,7 +369,7 @@ hash pin: outdated (1 file).
 error cli.outdated: out/pose.hash does not exist.
 build.gesd: error build.stepFailed: Check failed: 3 steps outdated (generate wire, layout types, hash pin).
 """),
-        (["dist"], 0, """Build build.gesd, target dist: 10 steps.
+        (["dist", "--force"], 0, """Build build.gesd, target dist: 10 steps.
 schemas check: 2 schemas checked.
 generate wire: out/Wire unchanged (2 files).
 generate view: out/Model unchanged (2 files).
@@ -356,15 +385,15 @@ Built target dist: 10 steps done (T).
         ("remove", "out/Wire/Extra.cs"),
         ("write", "data/status.gesd", HEADER + ":Schema(:Status)\nname: 'ready'\nlevel: 150%\n"),
         (["verify", "programs"], 1, """Build build.gesd, target verify, step programs: 4 steps.
-schemas check: 2 schemas checked.
+schemas check: up to date.
 """, """data/status.gesd(5,8): error document.outOfRange: The document breaks its schema (document.outOfRange) at line 5, column 8.
 documents data: failed.
 build.gesd: error build.stepFailed: Build failed: 1 step failed (documents data), 2 steps not run.
 """),
         (["verify", "programs", "--keep-going"], 1, """Build build.gesd, target verify, step programs: 4 steps.
-schemas check: 2 schemas checked.
-scripts bots: 2 programs checked.
-compile programs: out/programs unchanged (2 files).
+schemas check: up to date.
+scripts bots: up to date.
+compile programs: up to date.
 """, """data/status.gesd(5,8): error document.outOfRange: The document breaks its schema (document.outOfRange) at line 5, column 8.
 documents data: failed.
 build.gesd: error build.stepFailed: Build failed: 1 step failed (documents data).
@@ -558,6 +587,142 @@ process server: (cd doctrine && swift run DoctrineServer)
 process client: (cd prototype/client && PORT=5173 node build.mjs --serve)
 """, ""),
     ]),
+    ("incremental", INCREMENTAL_FILES, ".", [
+        ([], 0, """Build build.gesd, target default: 4 steps.
+layout types: out/types.json written.
+compile programs: 1 file written to out/programs.
+run bundle: python3 bundle.py debug
+bundle | bundled debug
+run bundle: done.
+copy dist: 1 file copied to dist.
+Built target default: 4 steps done (T).
+""", ""),
+        ([], 0, """Build build.gesd, target default: 4 steps.
+layout types: up to date.
+compile programs: up to date.
+run bundle: up to date.
+copy dist: up to date.
+Built target default: 0 steps done, 4 up to date (T).
+""", ""),
+        ("write", "bots/bot.ges", BOT.replace('"bot"', '"bot 2"')),
+        ([], 0, """Build build.gesd, target default: 4 steps.
+layout types: up to date.
+compile programs: 1 file written to out/programs.
+run bundle: up to date.
+copy dist: up to date.
+Built target default: 1 step done, 3 up to date (T).
+""", ""),
+        ("write", "out/bundle.txt", "edited\n"),
+        ([], 0, """Build build.gesd, target default: 4 steps.
+layout types: up to date.
+compile programs: up to date.
+run bundle: python3 bundle.py debug
+bundle | bundled debug
+run bundle: done.
+copy dist: up to date.
+Built target default: 1 step done, 3 up to date (T).
+""", ""),
+        ("remove", "dist/bundle.txt"),
+        ([], 0, """Build build.gesd, target default: 4 steps.
+layout types: up to date.
+compile programs: up to date.
+run bundle: up to date.
+copy dist: 1 file copied to dist.
+Built target default: 1 step done, 3 up to date (T).
+""", ""),
+        (["--set", "mode=release"], 0, """Build build.gesd, target default: 4 steps.
+layout types: up to date.
+compile programs: up to date.
+run bundle: python3 bundle.py release
+bundle | bundled release
+run bundle: done.
+copy dist: 1 file copied to dist.
+Built target default: 2 steps done, 2 up to date (T).
+""", ""),
+        (["--param", "width=50m"], 0, """Build build.gesd, target default: 4 steps.
+layout types: out/types.json written.
+compile programs: up to date.
+run bundle: python3 bundle.py debug
+bundle | bundled debug
+run bundle: done.
+copy dist: 1 file copied to dist.
+Built target default: 3 steps done, 1 up to date (T).
+""", ""),
+        (["always", "types"], 0, """Build build.gesd, step always, step types: 2 steps.
+layout types: out/types.json written.
+run always: python3 -c 'print("always")'
+always | always
+run always: done.
+Built step always, step types: 2 steps done (T).
+""", ""),
+        (["--force", "types", "always"], 0, """Build build.gesd, step types, step always: 2 steps.
+layout types: out/types.json unchanged.
+run always: python3 -c 'print("always")'
+always | always
+run always: done.
+Built step types, step always: 2 steps done (T).
+""", ""),
+        ("write", ".ges-build/state.json", "{damaged"),
+        ([], 0, """Build build.gesd, target default: 4 steps.
+layout types: out/types.json unchanged.
+compile programs: out/programs unchanged (1 file).
+run bundle: python3 bundle.py debug
+bundle | bundled debug
+run bundle: done.
+copy dist: dist unchanged (1 file).
+Built target default: 4 steps done (T).
+""", ""),
+        ("write", "World.gess", WORLD.replace("step 1m }", "step 1m, y: :Nmber }")),
+        ([], 1, """Build build.gesd, target default: 4 steps.
+""", """World.gess(4,68): error schema.unknownName: Schema 'Nmber' is not declared.
+layout types: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (layout types), 3 steps not run.
+"""),
+        ("write", "World.gess", WORLD),
+        ([], 0, """Build build.gesd, target default: 4 steps.
+layout types: out/types.json unchanged.
+compile programs: up to date.
+run bundle: up to date.
+copy dist: up to date.
+Built target default: 1 step done, 3 up to date (T).
+""", ""),
+        ("write", "out/types.json", "{}\n"),
+        (["--check"], 1, """Check build.gesd, target default: 4 steps.
+compile programs: out/programs unchanged (1 file).
+skip run bundle: not run with --check.
+copy dist: dist unchanged (1 file).
+""", """layout types: outdated (1 file).
+error cli.outdated: out/types.json differs from the output of layout types.
+build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types).
+"""),
+        (["--plan", "bundle"], 0, """ges schema layout World.gess --all-roots --param width=40m -o out/types.json
+python3 bundle.py debug
+""", ""),
+        (["launch", "show"], 0, """Build build.gesd, target default: 4 steps.
+layout types: out/types.json written.
+compile programs: up to date.
+run bundle: up to date.
+copy dist: up to date.
+Built target default: 1 step done, 3 up to date (T).
+Launch build.gesd, show: 1 process.
+process shown: python3 -c 'print(open("dist/bundle.txt").read().strip())'
+shown | debug 1171
+process shown: ended with exit code 0.
+""", ""),
+        (["launch", "show", "--force"], 0, """Build build.gesd, target default: 4 steps.
+layout types: out/types.json unchanged.
+compile programs: out/programs unchanged (1 file).
+run bundle: python3 bundle.py debug
+bundle | bundled debug
+run bundle: done.
+copy dist: dist unchanged (1 file).
+Built target default: 4 steps done (T).
+Launch build.gesd, show: 1 process.
+process shown: python3 -c 'print(open("dist/bundle.txt").read().strip())'
+shown | debug 1171
+process shown: ended with exit code 0.
+""", ""),
+    ]),
     ("launch", LAUNCH_FILES, ".", [
         (["launch"], 0, """Launches in build.gesd:
   pair [--port <value>] --mode <value> [--verbose]: builds play, starts server, client, other (only on windows).
@@ -699,12 +864,14 @@ def compare(case, index, arguments, expected, actual):
 
 
 def tree(directory):
-    """The files below a directory by relative path, compiled Programs only by presence."""
+    """The files below a directory by relative path, compiled Programs and build states only by presence: the keys of a
+    build state name the CLI that built."""
     files = {}
     for path in sorted(directory.rglob("*")):
         if path.is_file():
             relative = path.relative_to(directory).as_posix()
-            files[relative] = None if path.suffix == ".gesb" else path.read_bytes()
+            by_presence = path.suffix == ".gesb" or relative.endswith(".ges-build/state.json")
+            files[relative] = None if by_presence else path.read_bytes()
     return files
 
 
@@ -839,6 +1006,15 @@ def self_test():
         assert tree(left) != tree(right)
         (right / "file.txt").write_text("a", encoding="utf-8")
         assert tree(left) == tree(right), "Compiled Programs are compared by presence only."
+        for directory, text in ((left, "a"), (right, "b")):
+            (directory / ".ges-build").mkdir()
+            (directory / ".ges-build/state.json").write_text(text, encoding="utf-8")
+            (directory / ".ges-build/.gitignore").write_text(text, encoding="utf-8")
+        assert tree(left) != tree(right), "Only the state itself is compared by presence."
+        (right / ".ges-build/.gitignore").write_text("a", encoding="utf-8")
+        assert tree(left) == tree(right), "Build states are compared by presence only."
+        (right / ".ges-build/state.json").unlink()
+        assert tree(left) != tree(right), "A missing build state differs."
     print("test-cli-build self-test passed.")
 
 

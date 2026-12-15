@@ -182,7 +182,10 @@ export class GesNetworkConnection {
     private deflater: GesNetworkDeflater | undefined;
     private inflater: GesNetworkInflater | undefined;
     private readonly hash = new Uint8Array(Wire.hashBytes);
-    private cancels: { route: number; id: number; code: string }[] = [];
+    // The cancel frames of refused transfers: each is kept with the packet that carried it until the peer acknowledges
+    // that packet, so that a resumed session sends it again; the first cancelsSent are written.
+    private cancels: { route: number; id: number; code: string; packet: number }[] = [];
+    private cancelsSent = 0;
     private readonly peerCancelled = new Uint32Array(65536 / 32);
     private bulkWritten = 0;
     private readonly bulkMarks = new Array<number>(sendTimeWindow).fill(0);
@@ -227,6 +230,17 @@ export class GesNetworkConnection {
     dropDetail = "";
     /** @internal */
     dropByPeer = false;
+
+    // Resuming (specs/Network.md#resuming): the key of the last welcome, whether the last hello presented it, and the
+    // queue serials of the session's first reliable message and transfer, where the peer's received counts start.
+    private resumeKey: Uint8Array | undefined;
+    private helloResumes = false;
+    private reliableBase = 0;
+    private transferBase = 0;
+    /** @internal Whether a reconnect attempt presents the resume key; set by a client end from its policy. */
+    resumeAttempts = false;
+    /** @internal Whether the last welcome resumed the session. */
+    lastResumed = false;
 
     // Stores: the reliable serial behind the last queued store frame, which a latest message set now waits for.
     private readonly channelCount: number;
@@ -597,6 +611,7 @@ export class GesNetworkConnection {
         this.sendReliable.clear();
         this.sendBulk.clear();
         this.cancels = [];
+        this.cancelsSent = 0;
         this.written = [];
         for (const slot of this.sendLatest) slot?.clear();
         this.clearStage();
@@ -605,7 +620,7 @@ export class GesNetworkConnection {
     }
 
     private hasPendingFrames(): boolean {
-        if (this.sendReliable.hasUnwritten || this.sendBulk.hasUnwritten || this.cancels.length > 0 || this.tickFrameDue) return true;
+        if (this.sendReliable.hasUnwritten || this.sendBulk.hasUnwritten || this.cancelsSent < this.cancels.length || this.tickFrameDue) return true;
         for (const slot of this.sendLatest) if (slot?.hasCurrent && !this.barred(slot)) return true;
         return false;
     }
@@ -787,20 +802,33 @@ export class GesNetworkConnection {
         if (limit < 0) return;
         const baseline = this.readBaselineLimit(packet, cursor);
         if (baseline < 0 || !this.readTransferLimits(packet, cursor)) return;
-        // A server with a resume window gives a new session's resume key (field 1, then 16 bytes); this client never
-        // resumes, so it skips the key, and a resumed field answers no hello it sent (specs/Network.md#resuming).
-        if (cursor.position < packet.length && packet[cursor.position] === 1 && packet.length - cursor.position > 16) cursor.position += 17;
-        if (cursor.position !== packet.length) {
+        // The resume field of a server with a resume window: a new session's key (1), or a resumed session's key and the
+        // server's received counts (2), which answer only a hello that presented a key (specs/Network.md#resuming).
+        const start = cursor.position + 1;
+        const field = start <= packet.length;
+        const resume = field ? packet[start - 1]! : 0;
+        if (field && ((resume !== 1 && resume !== 2) || packet.length - start !== (resume === 2 ? 32 : 16) || (resume === 2 && !this.helloResumes))) {
             this.fail(GesNetworkCodes.malformed);
             return;
         }
         this.peerPacketLimit = limit;
         this.baselineLimit = Math.min(this.maxBaseline, baseline);
-        // A reconnected client starts a new session: what the previous one queued, numbered and cached is gone.
+        this.resumeKey = field ? packet.slice(start, start + 16) : undefined;
+        this.lastResumed = resume === 2;
+        // A reconnected client continues a resumed session, or starts a new one: what the previous one queued, numbered
+        // and cached is gone.
         const renewed = this._state === "suspended";
-        if (renewed) this.resetSession();
+        if (this.lastResumed) {
+            if (!this.resumeSession(Number(Wire.readUInt64(packet, start + 16)), Number(Wire.readUInt64(packet, start + 24)))) return;
+        } else if (renewed) this.resetSession();
         this._state = "connected";
         this.addEvent("connected", -1, emptyBytes, "none", "", "", false);
+        if (this.lastResumed) {
+            // The first data packet commits the resumption on the server; it leaves at once.
+            this.ackDue = true;
+            this.ackDeadline = this._now;
+            return;
+        }
         if (renewed) this.reportReset();
         this.stores.startStaticSubscriptions();
         if (renewed && this._state === "connected" && !this.stores.resubscribe()) this.fail(GesNetworkCodes.queueFull);
@@ -925,6 +953,10 @@ export class GesNetworkConnection {
         this.confirmWritten(index);
         this.sendReliable.release(index);
         this.sendBulk.release(index);
+        while (this.cancelsSent > 0 && this.cancels[0]!.packet <= index) {
+            this.cancels.shift();
+            this.cancelsSent--;
+        }
         return true;
     }
 
@@ -1093,12 +1125,23 @@ export class GesNetworkConnection {
         position = Wire.writeVarint(packet, position, this.maxPacketBytes);
         position = Wire.writeVarint(packet, position, this.maxBaseline);
         position = this.writeTransferLimits(packet, position);
-        // No cookie, and the plain security with the token.
+        // No cookie, and the plain security with the token. A reconnect attempt that resumes presents the resume key and
+        // the received counts after the token (security 3), unless that hello would exceed the smallest packet limit
+        // (specs/Network.md#resuming).
         position = Wire.writeVarint(packet, position, 0);
-        packet[position++] = 0;
-        position = Wire.writeVarint(packet, position, this.token.length);
+        const token = this.token.length;
+        const key = this.resumeKey;
+        this.helloResumes =
+            this.resumeAttempts && key !== undefined && this._state === "suspended" && position + 1 + Wire.varintSize(token + 32) + token + 32 <= Math.min(packet.length, Wire.minimumPacketBytes);
+        packet[position++] = this.helloResumes ? 3 : 0;
+        position = Wire.writeVarint(packet, position, token);
         packet.set(this.token, position);
-        return position + this.token.length;
+        position += token;
+        if (!this.helloResumes) return position;
+        packet.set(key!, position);
+        Wire.writeUInt64(packet, position + 16, BigInt(this.receivedReliableCount));
+        Wire.writeUInt64(packet, position + 24, BigInt(this.receivedTransferCount));
+        return position + 32;
     }
 
     private writeTransferLimits(packet: Uint8Array, position: number): number {
@@ -1308,16 +1351,17 @@ export class GesNetworkConnection {
     // Queues a cancel frame for the peer; false when it closed the connection because too many are pending.
     private queueCancel(route: number, id: number, code: string): boolean {
         if (this.cancels.length >= maximumCancels) return this.fail(GesNetworkCodes.queueFull);
-        this.cancels.push({ route, id, code });
+        this.cancels.push({ route, id, code, packet: 0 });
         return true;
     }
 
     private writeCancels(packet: Uint8Array, position: number, limit: number): number {
-        while (this.cancels.length > 0) {
-            const cancel = this.cancels[0]!;
+        while (this.cancelsSent < this.cancels.length) {
+            const cancel = this.cancels[this.cancelsSent]!;
             if (limit - position < cancelFrameSize(cancel.route, cancel.code)) break;
             position = writeCancelFrame(packet, position, cancel.route, cancel.id, cancel.code);
-            this.cancels.shift();
+            cancel.packet = this.sentCount;
+            this.cancelsSent++;
         }
         return position;
     }
@@ -1739,17 +1783,12 @@ export class GesNetworkConnection {
     // message, transfer, topic state and tick restarts. The token stays.
     private resetSession(): void {
         this.dropSending();
+        this.reliableBase = this.sendReliable.nextSerial;
+        this.transferBase = this.sendBulk.nextSerial;
         this.peerCancelled.fill(0);
         for (const slot of this.sendLatest) slot?.reset();
-        this.tickNumber = this.nextTick = this.tickPending = 0;
-        this.tickMembers.fill(false);
-        this.tickUnsent.fill(false);
-        this.held.fill(false);
-        this.reported.fill(false);
+        this.resetTicks();
         this.lastRecords.fill(undefined);
-        this.hasHeldTick = this.hasReportedTick = false;
-        this.heldTickRoutes = [];
-        this.heldTickStates = [];
         this.nextReliableId = this.nextBulkId = 0;
         this.bulkIdsWrapped = false;
         this.receiveReliable.reset(true);
@@ -1758,13 +1797,67 @@ export class GesNetworkConnection {
         for (const topic of this.topics) topic?.reset();
         this.receivedReliableCount = this.receivedTransferCount = 0;
         this.stores.resetSession();
-        // The pending received bytes are those of the events not yet taken.
+        this.recountPending();
+    }
+
+    // The pending received bytes are those of the events not yet taken.
+    private recountPending(): void {
         this.pending = this.pendingBulk = 0;
         for (let position = this.eventHead; position < this.events.length; position++) {
             const entry = this.events[position]!;
             if (entry.counter === "pending") this.pending += entry.payload.length;
             else if (entry.counter === "bulk") this.pendingBulk += entry.payload.length;
         }
+    }
+
+    // No tick is in transmission or held and the numbering restarts; a closed tick that waited starts.
+    private resetTicks(): void {
+        this.tickSending = this.tickFrameDue = false;
+        this.tickNumber = this.nextTick = this.tickPending = 0;
+        this.tickMembers.fill(false);
+        this.tickUnsent.fill(false);
+        this.held.fill(false);
+        this.reported.fill(false);
+        this.hasHeldTick = this.hasReportedTick = false;
+        this.heldTickRoutes = [];
+        this.heldTickStates = [];
+        if (this.tickWaiting) this.startTick();
+    }
+
+    // Continues the session over the new transport from the server's received counts (specs/Network.md#resuming): what
+    // the server received leaves the queues, the rest is written again from offset 0 with its first ids; partly received
+    // messages are dropped and sent again by the server; latest numbering, latest topic rings and ticks start anew. False
+    // when a count lies outside what this side holds, which closes the connection.
+    private resumeSession(reliable: number, transfer: number): boolean {
+        const queue = this.sendReliable;
+        const bulk = this.sendBulk;
+        if (
+            reliable < queue.firstSerial - this.reliableBase ||
+            reliable > queue.writtenSerial - this.reliableBase ||
+            transfer < bulk.firstSerial - this.transferBase ||
+            transfer > bulk.writtenSerial - this.transferBase
+        )
+            return this.fail(GesNetworkCodes.malformed);
+        queue.rewind(this.reliableBase + reliable);
+        bulk.rewind(this.transferBase + transfer);
+        this.nextReliableId = reliable % 65536;
+        const unsent = new Array<number>(this.channelCount).fill(0);
+        for (let index = 0; index < queue.count; index++) unsent[queue.route(index)]!++;
+        for (let route = 0; route < this.routeCount; route++) {
+            if (this.classes[route] === "latest") this.topics[route]?.reset();
+            else if (this.localSends[route]) this.topics[route]?.resume(unsent[route]!);
+            this.sendLatest[route]?.resume();
+        }
+        this.resetTicks();
+        this.cancelsSent = 0;
+        this.written = [];
+        this.receiveReliable.reset(false);
+        this.receiveReliable.nextId = this.receivedReliableCount % 65536;
+        this.receiveBulk.reset(false);
+        this.receiveBulk.nextId = this.receivedTransferCount % 65536;
+        for (const assembly of this.receiveLatest) assembly?.reset(true);
+        this.recountPending();
+        return true;
     }
 
     // After the connected event of a new session: every open change request is answered #unreachable and every cache is

@@ -203,7 +203,7 @@ test("sends before the handshake wait in the end and pass on connect", () => {
     assert.equal(data[0], 5);
 });
 
-test("a welcome with a resume key connects, a resumed one is malformed", () => {
+test("a welcome with a resume key connects, a resumed one without a resume hello is malformed", () => {
     for (const [field, kinds] of [[[1, ...new Array<number>(16).fill(9)], ["connected"]], [[2, ...new Array<number>(32).fill(0)], ["disconnected"]], [[1, 9], ["disconnected"]]] as const) {
         const { end: client, server } = end();
         client.poll(() => {});
@@ -439,6 +439,64 @@ test("a dropped transport reconnects with a new session over a new transport", (
     client.poll(record);
     const data = servers[1]!.receive()!;
     assert.equal(data[0], 5);
+});
+
+test("a resumed session presents its key and counts and sends again what the server lacks", () => {
+    const servers: GesNetworkMemoryTransport[] = [];
+    const connector = new GesNetworkMessageConnector(() => {
+        const [client, server] = GesNetworkMemoryTransport.pair();
+        servers.push(server);
+        return client;
+    });
+    const clock = new GesVirtualClock();
+    const reconnect = new GesNetworkReconnect({ firstDelayMicroseconds: 1000, jitterPercent: 0 });
+    const client = new GesNetworkClientEnd(network(), connector, GesNetworkOptions.message(), new Uint8Array(0), clock, reconnect);
+    const seen: string[] = [];
+    const record = (event: GesNetworkEndEvent) => seen.push(event.kind === "reconnected" ? `reconnected ${event.resumed}` : event.kind + (event.code === "" ? "" : " " + event.code));
+    const key = new Array<number>(16).fill(9);
+    client.poll(record);
+    const firstHello = servers[0]!.receive()!;
+    servers[0]!.send(Uint8Array.from([...welcome(), 1, ...key]));
+    // A complete transfer of three bytes from the server: the client counts it.
+    const data = Uint8Array.from([1, 2, 3]);
+    const hash = new Uint8Array(32);
+    Sha256.sha256(data, hash);
+    const transfer = [0, 3, ...hash, ...data];
+    servers[0]!.send(Uint8Array.from([5, 2, 0, 0, 2, 0, 0, 0, transfer.length, transfer.length, ...transfer]));
+    client.poll(record);
+    assert.deepEqual(seen.splice(0), ["connected", "transferProgress", "message", "received"]);
+    assert.equal(client.send(0, Uint8Array.from([5])), "queued");
+    client.poll(record);
+    assert.ok(servers[0]!.receive() !== undefined, "The first send left, unacknowledged.");
+
+    servers[0]!.close();
+    client.poll(record);
+    assert.equal(client.send(0, Uint8Array.from([6])), "queued");
+    clock.advance(1000);
+    client.poll(record);
+    // The hello's security byte 3, then the empty token, the key and the received counts: no reliable message, one transfer.
+    const hello = servers[1]!.receive()!;
+    assert.equal(hello.length, firstHello.length + 32);
+    assert.deepEqual(Array.from(hello.subarray(firstHello.length - 2, firstHello.length)), [3, 0]);
+    assert.deepEqual(Array.from(hello.subarray(firstHello.length)), [...key, ...[0, 0, 0, 0, 0, 0, 0, 0], ...[1, 0, 0, 0, 0, 0, 0, 0]]);
+
+    // The resuming welcome: a new key and the server's counts, which received nothing. The client keeps both sends and
+    // writes them again with their first ids in its first data packet, which leaves at once and commits the resumption.
+    servers[1]!.send(Uint8Array.from([...welcome(), 2, ...new Array<number>(16).fill(4), ...new Array<number>(16).fill(0)]));
+    client.poll(record);
+    assert.deepEqual(seen.splice(0), [`reconnecting ${GesNetworkCodes.transportClosed}`, "reconnected true"]);
+    assert.equal(client.connection.queuedSendBytes, 2);
+    assert.deepEqual(Array.from(servers[1]!.receive()!), [5, 2, 0, 0, 1, 0, 0, 0, 1, 1, 5, 1, 1, 0, 0, 1, 1, 6]);
+
+    // Counts beyond what the client sent close the session as malformed.
+    servers[1]!.close();
+    client.poll(record);
+    clock.advance(1000);
+    client.poll(record);
+    assert.equal(servers[2]!.receive()![firstHello.length - 2], 3);
+    servers[2]!.send(Uint8Array.from([...welcome(), 2, ...new Array<number>(16).fill(4), 3, ...new Array<number>(15).fill(0)]));
+    client.poll(record);
+    assert.deepEqual(seen.splice(0), [`reconnecting ${GesNetworkCodes.transportClosed}`, `disconnected ${GesNetworkCodes.malformed}`]);
 });
 
 test("a session that never connected does not reconnect", () => {

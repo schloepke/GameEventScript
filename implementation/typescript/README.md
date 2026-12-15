@@ -37,9 +37,12 @@ Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)
   wait in the end. Connectors are injectable: `GesNetworkMessageConnector` drives any `GesNetworkMessageTransport`,
   `GesNetworkWebSocketConnector` uses the global `WebSocket` (binary messages, `arraybuffer`, no subprotocol) and
   `GesNetworkMemoryTransport.pair()` connects in memory. With a `GesNetworkReconnect` policy the end opens a new
-  transport after a lost transport, a timeout or a restarting server and reports `reconnecting` and `reconnected`; each
-  attempt is a new session ([reconnecting](../../specs/Network.md#reconnecting)). The client has no test key seed, so the
-  jitter comes from `crypto.getRandomValues`.
+  transport after a lost transport, a timeout or a restarting server and reports `reconnecting` and `reconnected`
+  ([reconnecting](../../specs/Network.md#reconnecting)). An attempt of a policy with `resume` (the default) presents the
+  resume key of a server with a resume window and the received counts in its hello; when the server's host resumes,
+  `reconnected` has `resumed: true`, both sides send again what the other lacks, and caches, subscriptions and open
+  change requests stay; otherwise the attempt is a new session ([resuming](../../specs/Network.md#resuming)). The client
+  has no test key seed, so the jitter comes from `crypto.getRandomValues`.
 - Times are microseconds as `number` (safe integers up to 2^53 µs, about 285 years) from a `GesClock`;
   `GesSystemClock` reads `performance.now()`, `GesVirtualClock` moves only when advanced. A deadline of
   `Number.MAX_SAFE_INTEGER` means none.
@@ -176,7 +179,7 @@ Phase E, packages and gates:
   ([Packages](../../docs/guide/distribution/Packages.md)).
 - Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 57,344
   (56 KiB), runtime, network client and encoder entry point at most 63,488 (62 KiB), both client budgets 2 KiB larger
-  since reconnecting; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, which has no budget of its own.
+  since reconnecting, which with resuming they still hold; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, which has no budget of its own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
 - `scripts/verify-port-names.py` checks every name the two entry points export against the C# types
@@ -222,9 +225,10 @@ runs the shared `valueApi`, `messageApi`, `networkApi` and `schemaApi` corpus wi
 store test with generated models, stages the npm packages and measures the min+gzip sizes of the runtime bundle, of
 runtime and network client together (without the static store, which such a client tree-shakes away), of runtime and
 the static store, of runtime with the encoder and of runtime, network client and encoder, failing above the size
-budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `schema-values`, `schema-computed` and
-`change-bases`; cases that require the optional capabilities `literal-parsing`,
-`external-values`, `network-datagram`, `network-encryption`, `network-client-stores`, `network-server-end` or `network-resume`, and the
+budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `network-server-end`, `network-resume`,
+`schema-values`, `schema-computed` and `change-bases`, the two network ones because the recorded C# server stands in for
+the server end and the resuming server; cases that require the optional capabilities `literal-parsing`,
+`external-values`, `network-datagram`, `network-encryption` or `network-client-stores`, and the
 `schemaApi` cases outside the codec and the change bases (missing `schema-api`), are reported as skipped, with their count per capability,
 and every other case must pass.
 
@@ -236,12 +240,14 @@ a stale export). The adapter binds the root from that layout and encodes, decode
 bytes, values and bases come only from the corpus.
 
 The network replay needs .NET 10. A networkApi case has two sides, and the client has no server. So
-`scripts/prepare-network-fixtures.py` selects the cases without an optional network capability, and the C# fixture
+`scripts/prepare-network-fixtures.py` selects the cases without an optional network capability other than
+`network-server-end` and `network-resume`, and the C# fixture
 exporter (`--network`) runs each twice: once as the C# adapter does, and once over a recording proxy of the server and
 a copy of the network simulator that records its drawn delays. Both traces must be equal. It writes the unchanged
 case input, the client's generation layout (with each store's view as a further root), the value JSON of the GES
 literals in the client's change steps and the server recording, whose store steps and store events carry the C#
-adapter's trace lines, below `artifacts/typescript/network-fixtures`,
+adapter's trace lines, below `artifacts/typescript/network-fixtures`; with `serverEnd` the recording holds the server
+end, whose events, resumptions included, arrive as its trace lines after each step,
 with a manifest bound to each Markdown document's SHA-256 (`--check` fails on a stale export). The adapter replays the
 server: each call, argument and received packet of the TypeScript run must match the recording, and every recorded
 call must be made, else the case ends with status `error` and a detail. The recording holds no client result; the

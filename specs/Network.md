@@ -2075,9 +2075,8 @@ deadline includes the window's end.
 
 **Client.** A client end reports `reconnected` with resumed set after a resuming `welcome`. A
 `welcome` with the field `1` or none starts a [new session](#reconnecting). A client whose
-policy does not resume sends no block and always starts a new session. A client implementation without
-resuming, such as the TypeScript client, skips the key of a field `1`, never presents one and
-starts a new session after every reconnect.
+policy does not resume sends no block and always starts a new session. A client without GES
+encryption, such as the TypeScript client, presents the key only in the plain block of security `3`.
 
 ### Waiting
 

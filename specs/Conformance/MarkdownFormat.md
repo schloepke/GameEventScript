@@ -1328,7 +1328,8 @@ client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setPart
 `network-server-end` when the case has `serverEnd`, and `network-resume` when the server's options set
 `resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`.
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
-features, such as the TypeScript client, skips exactly those cases.
+features, such as the TypeScript client, skips exactly those cases; one that replays a recorded server, as the
+TypeScript client does, may run the server-side `network-server-end` and `network-resume` cases against it.
 
 ```yaml
 networkApi:

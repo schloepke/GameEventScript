@@ -42,7 +42,10 @@ bytes. Unexpected errors fail the process. See
 cases that `scripts/prepare-network-fixtures.py` selects for the TypeScript client, which
 has no server. Each case runs as the C# adapter runs it and again over a recording proxy of
 the server and a copy of the network simulator that records its drawn delays; both traces
-must be equal. Each fixture holds the unchanged case input, the client's generation layout
+must be equal. A case with `serverEnd` records the server end: the transport calls reach the
+connection of the client's last attempt, which after a resumption carries the resumed session,
+the session steps act through the end, and each poll's events are recorded as the C# adapter's
+trace lines. Each fixture holds the unchanged case input, the client's generation layout
 and the recorded server calls with their client-side arguments and results; `manifest.tsv`
 (header `GES-NETWORK-FIXTURES-V1`) lists case ID, file and Markdown-document SHA-256. No
 client result is exported. `scripts/test-typescript.sh` runs it.

@@ -142,6 +142,17 @@ internal static class NetworkExport
                 return Setup(script, "invalidArgument", "create");
             }
 
+            // With serverEnd a server end owns the server connections, as in the C# adapter.
+            EndServer? endServer;
+            try
+            {
+                endServer = input.TryGetProperty("serverEnd", out var endInput) ? new EndServer(serverNetwork, server, serverSet, clock, endInput) : null;
+            }
+            catch (ArgumentException)
+            {
+                return Setup(script, "invalidArgument", "create");
+            }
+
             script?.Add(new JsonObject { ["op"] = "server" });
             var clientEnd = new Direct(client, clientSet, "client");
             var link = input.GetProperty("link");
@@ -149,7 +160,8 @@ internal static class NetworkExport
             // for each further attempt of the client end, recorded as a server setup of its own.
             ISimulator? Connect(GesNetworkConnection connection)
             {
-                IEndpoint serverEnd = script is null ? new Direct(connection, serverSet, "server") : new Recorder(new Direct(connection, serverSet, "server"), script);
+                var side = endServer is null ? new Direct(connection, serverSet, "server") : endServer.Attach(connection);
+                IEndpoint serverEnd = script is null ? side : new Recorder(side, script);
                 session._server = serverEnd;
                 session._sent = new Dictionary<IEndpoint, List<byte[]>> { [clientEnd] = [], [serverEnd] = [] };
                 return link.ValueKind switch
@@ -286,6 +298,9 @@ internal static class NetworkExport
                             break;
                         case "unsubscribe":
                             connection.Unsubscribe(step.GetProperty("route").GetInt32());
+                            break;
+                        case "unpublish":
+                            connection.Unpublish(step.GetProperty("route").GetInt32());
                             break;
                         case "beginTick":
                             connection.BeginTick();
@@ -526,6 +541,8 @@ internal static class NetworkExport
                 case GesNetworkEndEventKind.Tick:
                     trace.Add($"client tick {next.TickNumber}");
                     break;
+                case GesNetworkEndEventKind.Received:
+                    break;
                 default:
                     if (NetworkStoreSteps.EndEventLines("client", next) is not { } lines) throw new NotSupportedException("An event the exporter does not know.");
                     trace.AddRange(lines);
@@ -565,6 +582,7 @@ internal static class NetworkExport
                 case "maxStoreBytes": options.MaxStoreBytes = property.Value.GetInt64(); break;
                 case "maxSubscriptions": options.MaxSubscriptions = checked((int)property.Value.GetInt64()); break;
                 case "maxSubscribedBytes": options.MaxSubscribedBytes = property.Value.GetInt64(); break;
+                case "resumeWindowMicroseconds": options.ResumeWindowMicroseconds = property.Value.GetInt64(); break;
                 case "clientSecurity":
                     options.ClientSecurity = property.Value.GetString() == "none"
                         ? GesNetworkClientSecurity.None
@@ -633,6 +651,7 @@ internal static class NetworkExport
         bool Cancel(int route, int id, string? code);
         void Subscribe(int route);
         void Unsubscribe(int route);
+        void Unpublish(int route);
         void BeginTick();
         void Include(int route);
         GesNetworkSendStatus EndTick();
@@ -651,12 +670,14 @@ internal static class NetworkExport
         // FrameRefill is internal to the Network assembly; only this development exporter reads it.
         private static readonly PropertyInfo Refill = typeof(GesNetworkConnection).GetProperty("FrameRefill", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
+        internal static long FrameRefillOf(GesNetworkConnection connection) => (long)Refill.GetValue(connection)!;
+
         public int MaxPacketBytes => connection.MaxPacketBytes;
         public long NextDeadline => connection.NextDeadline;
         public long Now => connection.Now;
         public GesNetworkState State => connection.State;
         public bool CanReceive => connection.CanReceive;
-        public long FrameRefill => (long)Refill.GetValue(connection)!;
+        public long FrameRefill => FrameRefillOf(connection);
         public int Transmit(Span<byte> buffer) => connection.Transmit(buffer);
         public void Advance(long now) => connection.Advance(now);
         public void Receive(ReadOnlySpan<byte> data, long now) => connection.Receive(data, now);
@@ -668,6 +689,12 @@ internal static class NetworkExport
         public bool Cancel(int route, int id, string? code) => connection.Cancel(route, id, code);
         public void Subscribe(int route) => connection.Subscribe(route);
         public void Unsubscribe(int route) => connection.Unsubscribe(route);
+
+        // Without a server end, unpublish is no step of a connection, as in the C# adapter.
+        public void Unpublish(int route)
+        {
+        }
+
         public void BeginTick() => connection.BeginTick();
         public void Include(int route) => connection.Include(route);
         public GesNetworkSendStatus EndTick() => connection.EndTick();
@@ -699,7 +726,9 @@ internal static class NetworkExport
             return result;
         }
 
-        public JsonObject Describe() => new()
+        public JsonObject Describe() => Description(connection);
+
+        internal static JsonObject Description(GesNetworkConnection connection) => new()
         {
             ["state"] = Lower(connection.State.ToString()),
             ["security"] = Lower(connection.Security.ToString()),
@@ -774,6 +803,7 @@ internal static class NetworkExport
         public bool Cancel(int route, int id, string? code) => Call("cancel", () => server.Cancel(route, id, code), cancelled => JsonValue.Create(cancelled));
         public void Subscribe(int route) => Act("subscribe", () => server.Subscribe(route));
         public void Unsubscribe(int route) => Act("unsubscribe", () => server.Unsubscribe(route));
+        public void Unpublish(int route) => Act("unpublish", () => server.Unpublish(route));
         public void BeginTick() => Act("beginTick", server.BeginTick);
         public void Include(int route) => Act("include", () => server.Include(route));
         public GesNetworkSendStatus EndTick() => Call("endTick", server.EndTick, status => JsonValue.Create(Status(status)));
@@ -841,6 +871,162 @@ internal static class NetworkExport
             {
                 entry["error"] = "invalidArgument";
                 throw;
+            }
+        }
+    }
+
+    // The server side of a case with serverEnd: a server end owns the server connections, which its acceptor hands it once
+    // each. The transport calls act on the connection of the last attempt, which after a resumption carries the resumed
+    // session (specs/Network.md#resuming); the session steps act through the end or on the session's connection, and each
+    // poll's events become the trace lines of the C# adapter, which a replay finds as one event with lines.
+    private sealed class EndServer : IEndpoint, IGesNetworkEndHandler
+    {
+        private readonly GesNetworkServerEnd _end;
+        private readonly Queue<GesNetworkConnection> _waiting = [];
+        private readonly NetworkStoreSteps _stores;
+        private readonly bool _resume;
+        private readonly List<string> _lines = [];
+        private GesNetworkConnection _transport;
+        private GesNetworkConnection _session;
+        private GesNetworkConnection? _resumed;
+        private bool _polled;
+
+        internal EndServer(GesBoundNetwork network, GesNetworkConnection server, GesSchemaSet set, IGesClock clock, JsonElement input)
+        {
+            _transport = _session = server;
+            _stores = new NetworkStoreSteps(server, set);
+            _resume = input.TryGetProperty("resume", out var resume) && resume.GetBoolean();
+            _end = new GesNetworkServerEnd(network, new Acceptor(_waiting), clock, input.GetProperty("subscribeAll").GetBoolean(),
+                input.TryGetProperty("maxSuspended", out var maxSuspended) ? checked((int)maxSuspended.GetInt64()) : 256);
+        }
+
+        // Hands the end the server connection of an attempt; the steps act on it until a resumption.
+        internal IEndpoint Attach(GesNetworkConnection connection)
+        {
+            _waiting.Enqueue(connection);
+            _transport = _session = connection;
+            _stores.Rebind(connection);
+            return this;
+        }
+
+        public int MaxPacketBytes => _transport.MaxPacketBytes;
+        public long NextDeadline => _transport.NextDeadline;
+        public long Now => _transport.Now;
+        public GesNetworkState State => _transport.State;
+        public bool CanReceive => _transport.CanReceive;
+        public long FrameRefill => Direct.FrameRefillOf(_transport);
+        public int Transmit(Span<byte> buffer) => _transport.Transmit(buffer);
+        public void Advance(long now) => _transport.Advance(now);
+        public void Receive(ReadOnlySpan<byte> data, long now) => _transport.Receive(data, now);
+        public void Accept() => _transport.Accept();
+        public void Refuse(string detail) => _transport.Refuse(detail);
+        public void Close(string detail, bool reconnect) => _end.Close(detail, reconnect);
+        public GesNetworkSendStatus Send(int route, ReadOnlySpan<byte> payload) => _end.Send(route, payload);
+        public GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload) => _end.Publish(route, payload);
+        public bool Cancel(int route, int id, string? code) => _session.Cancel(route, id, code);
+        public void Subscribe(int route) => _end.Subscribe(0, route);
+        public void Unsubscribe(int route) => _end.Unsubscribe(0, route);
+        public void Unpublish(int route) => _end.Unpublish(route);
+        public void BeginTick() => _end.BeginTick();
+        public void Include(int route) => _end.Include(route);
+        public GesNetworkSendStatus EndTick() => _end.EndTick();
+        public void TransportClosed() => _transport.TransportClosed();
+        public void SetBudget(long bytesPerSecond) => _session.SendBudgetBytesPerSecond = bytesPerSecond;
+        public List<string> Store(string name, JsonElement step) => _stores.Run(name, step);
+        public List<string> TakeLogged() => _stores.TakeLogged();
+        public JsonObject Describe() => Direct.Description(_session);
+
+        // Polls the end once and returns its lines as one event, then none.
+        public JsonObject NextEvent()
+        {
+            if (!_polled)
+            {
+                _lines.Clear();
+                var handler = this;
+                _end.Poll(ref handler);
+                if (_resumed is { } resumed)
+                {
+                    _session = resumed;
+                    _stores.Rebind(resumed);
+                    _resumed = null;
+                }
+
+                _polled = _lines.Count > 0;
+                if (_polled) return new JsonObject { ["kind"] = "lines", ["lines"] = new JsonArray([.. _lines.Select(line => JsonValue.Create(line))]) };
+            }
+
+            _polled = false;
+            return new JsonObject
+            {
+                ["kind"] = "none",
+                ["route"] = -1,
+                ["payload"] = "",
+                ["code"] = "",
+                ["detail"] = "",
+                ["cause"] = "",
+                ["byPeer"] = false,
+                ["transferId"] = -1,
+                ["bytes"] = 0,
+                ["total"] = 0,
+                ["tickNumber"] = -1,
+            };
+        }
+
+        // Traces the end's events as the C# adapter does; a connecting client whose hello presented a resume key names the
+        // previous client, which the end resumes when the case asks for it.
+        public void Handle(GesNetworkEndEvent next)
+        {
+            var by = next.ByPeer ? "peer" : "local";
+            switch (next.Kind)
+            {
+                case GesNetworkEndEventKind.Connecting:
+                    _lines.Add($"server connecting {Bytes(next.Payload)}{(next.Previous >= 0 ? " previous " + next.Previous : "")}");
+                    if (_resume && next.Previous >= 0)
+                    {
+                        _end.Resume(next.Client, next.Previous);
+                        _resumed = _end.Connection(next.Previous);
+                    }
+
+                    break;
+                case GesNetworkEndEventKind.ClientSuspended:
+                    _lines.Add($"server suspended {next.Code} {by} \"{next.Detail}\"");
+                    break;
+                case GesNetworkEndEventKind.ClientResumed:
+                    _lines.Add($"server resumed {Lower(next.Security.ToString())}");
+                    break;
+                case GesNetworkEndEventKind.ClientConnected:
+                    _lines.Add("server connected");
+                    break;
+                case GesNetworkEndEventKind.ClientDisconnected:
+                    _lines.Add($"server closed {next.Code} {by} \"{next.Detail}\"{(next.Cause.Length > 0 ? " cause" : "")}");
+                    break;
+                case GesNetworkEndEventKind.Received:
+                    break;
+                case GesNetworkEndEventKind.Message:
+                    _lines.Add($"server message {next.Route} {Bytes(next.Payload)}");
+                    break;
+                case GesNetworkEndEventKind.TransferProgress:
+                    _lines.Add($"server progress {next.Route} {next.TransferId} {next.Bytes}/{next.Total}");
+                    break;
+                case GesNetworkEndEventKind.TransferCancelled:
+                    _lines.Add($"server cancelled {next.Route} {next.TransferId} {next.Code} {by}");
+                    break;
+                case GesNetworkEndEventKind.Tick:
+                    _lines.Add($"server tick {next.TickNumber}");
+                    break;
+                default:
+                    _lines.AddRange(_stores.ServerEndEventLines("server", next, _end.Connection(next.Client)) ?? throw new NotSupportedException("An event the exporter does not know."));
+                    break;
+            }
+        }
+
+        // Hands the server connections to the end once each; their links move no packets, which the steps move.
+        private sealed class Acceptor(Queue<GesNetworkConnection> waiting) : IGesNetworkAcceptor
+        {
+            public IGesNetworkLink? Accept(long now) => waiting.TryDequeue(out var connection) ? new StepLink(connection) : null;
+
+            public void Dispose()
+            {
             }
         }
     }

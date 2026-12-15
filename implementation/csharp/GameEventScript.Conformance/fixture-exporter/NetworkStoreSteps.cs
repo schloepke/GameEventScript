@@ -26,6 +26,10 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         "compensationAnswer", "setParty",
     };
 
+    // Moves the steps to another connection of the side: a server end's next client, or the session a client resumed. The
+    // owned objects and the decider stay, as in the C# adapter.
+    internal void Rebind(GesNetworkConnection next) => connection = next;
+
     // The lines an owner logged while answering since the last call: `<side> unchanged <id>`.
     internal List<string> TakeLogged()
     {
@@ -179,6 +183,34 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         }
 
         return trace;
+    }
+
+    // The trace lines of a server end's store event of the client's connection, as the C# adapter writes them; null for
+    // another event. A change request is kept for the answer step and decided by the side's decider.
+    internal List<string>? ServerEndEventLines(string name, GesNetworkEndEvent next, GesNetworkConnection client)
+    {
+        switch (next.Kind)
+        {
+            case GesNetworkEndEventKind.ChangeRequested:
+                var request = _request = next.ChangeRequest!;
+                var trace = new List<string>();
+                var keyText = request.Key.ValueKind == GesBytecodeTypeKind.Nothing ? "" : " key " + Key(request.Key);
+                trace.Add($"{name} changeRequested {next.Route} {request.Author} {request.Transaction} {request.Operations.Count}{(request.Overwrite ? " overwrite" : "")}{keyText}");
+                foreach (var operation in request.Operations)
+                {
+                    var entry = operation.Entry is { } handle ? Identity(handle) : "-";
+                    var baseText = operation.Base is { } @base ? " " + BaseText(@base) : "";
+                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                }
+
+                if (_decider is { } decider) trace.AddRange(decider.Decide(name, request, client.ChangeAnswers));
+                return trace;
+            case GesNetworkEndEventKind.CompensationRequested:
+                var compensation = _compensation = next.CompensationRequest!;
+                return [$"{name} compensationRequested {next.Route} {compensation.Author} {compensation.Transaction} {compensation.TypeName}"];
+            default:
+                return EndEventLines(name, next);
+        }
     }
 
     // The trace lines of a client end's store event, as the C# adapter writes them; null for another event. A client end

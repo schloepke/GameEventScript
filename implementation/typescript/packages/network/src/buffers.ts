@@ -121,17 +121,36 @@ export class SendQueue {
     release(acknowledged: number): void {
         while (this.written > 0 && this.entries[this.first]!.packet <= acknowledged) {
             this.written--;
-            this.total -= this.entries[this.first]!.bytes.length;
-            this.entries[this.first++] = undefined as unknown as QueueEntry;
-            this.firstSerial++;
-            if (this.first === this.entries.length) {
-                this.entries = [];
-                this.first = 0;
-            } else if (this.first >= 64 && this.first * 2 >= this.entries.length) {
-                this.entries = this.entries.slice(this.first);
-                this.first = 0;
-            }
+            this.pop();
         }
+    }
+
+    private pop(): void {
+        this.total -= this.entries[this.first]!.bytes.length;
+        this.entries[this.first++] = undefined as unknown as QueueEntry;
+        this.firstSerial++;
+        if (this.first === this.entries.length) {
+            this.entries = [];
+            this.first = 0;
+        } else if (this.first >= 64 && this.first * 2 >= this.entries.length) {
+            this.entries = this.entries.slice(this.first);
+            this.first = 0;
+        }
+    }
+
+    /** The route of the held message at the index, counted from the head. */
+    route(index: number): number {
+        return this.entries[this.first + index]!.route;
+    }
+
+    /**
+     * A resumed session sends again from the message with the serial: the earlier ones, which the peer received, leave,
+     * and every later one is written anew from offset 0 and waits for a new acknowledgement (specs/Network.md#resuming).
+     */
+    rewind(serial: number): void {
+        while (this.count > 0 && this.firstSerial < serial) this.pop();
+        this.written = this.offset = 0;
+        this.started = false;
     }
 
     clear(): void {
@@ -164,6 +183,8 @@ export class LatestSlot {
      */
     barrier = 0;
     private waitingBarrier = 0;
+    /** Whether the current buffer still holds the last completely written message, which a resumed session sends again. */
+    private resendable = false;
 
     set(payload: Uint8Array, member = false, barrier = 0): void {
         if (this.hasCurrent && this.started) {
@@ -174,6 +195,7 @@ export class LatestSlot {
             return;
         }
         this.current = payload.slice();
+        this.resendable = false;
         this.currentMember = member || (this.hasCurrent && !this.started && this.currentMember);
         this.barrier = barrier;
         this.hasCurrent = true;
@@ -192,13 +214,28 @@ export class LatestSlot {
             this.hasWaiting = false;
             return;
         }
-        this.currentMember = false;
-        this.hasCurrent = false;
+        this.currentMember = this.hasCurrent = false;
+        this.resendable = true;
     }
 
     clear(): void {
-        this.hasCurrent = this.hasWaiting = this.started = this.currentMember = this.waitingMember = this.hasSent = false;
+        this.hasCurrent = this.hasWaiting = this.started = this.currentMember = this.waitingMember = this.hasSent = this.resendable = false;
         this.offset = 0;
+    }
+
+    /**
+     * A resumed session (specs/Network.md#resuming): the newest state, sent or not, is sent again in full under a restarted
+     * numbering, since the drop may have lost it; no state is a tick member any longer.
+     */
+    resume(): void {
+        if (this.hasWaiting) {
+            [this.current, this.waiting] = [this.waiting, this.current];
+            this.barrier = this.waitingBarrier;
+            this.hasWaiting = false;
+            this.hasCurrent = true;
+        } else if (this.resendable) this.hasCurrent = true;
+        this.started = this.hasSent = this.currentMember = this.waitingMember = this.resendable = false;
+        this.offset = this.nextId = this.id = 0;
     }
 
     /** Drops every message and restarts the numbering, as for a new session. */
@@ -213,6 +250,7 @@ export class LatestSlot {
         this.hasWaiting = this.waitingMember = false;
         if (this.started) return member;
         member ||= this.hasCurrent && this.currentMember;
+        if (this.hasCurrent) this.resendable = false;
         this.hasCurrent = this.currentMember = false;
         return member;
     }
@@ -312,11 +350,21 @@ export class Topic {
     base(acknowledged: number, number: number): [number, Uint8Array] | undefined {
         for (let index = this.count - 1; index >= 0; index--) {
             const slot = this.slot(index);
+            // -1: not completely sent; -2: confirmed by a resumption.
             const packet = this.packets[slot]!;
-            if (packet < 0 || packet > acknowledged) continue;
+            if (packet === -1 || packet > acknowledged) continue;
             return [(number - this.numbers[slot]!) & 0xffff, this.records[slot]!];
         }
         return undefined;
+    }
+
+    /**
+     * A resumed session (specs/Network.md#resuming): the peer holds every state but the newest unsent ones, which are
+     * sent again and confirmed anew; the packets of the previous transport no longer count.
+     */
+    resume(unsent: number): void {
+        for (let index = 0; index < this.count; index++) this.packets[this.slot(index)] = this.count - index <= unsent ? -1 : -2;
+        this.completed = this.added - Math.min(unsent, this.added);
     }
 
     /** Empties the ring and restarts the numbering, as for a new session. */

@@ -25,7 +25,7 @@ export interface GesNetworkReconnectOptions {
     readonly maxAttempts?: number | undefined;
     /** The largest random addition to a delay in percent of it, 0 to 20; 20 by default. */
     readonly jitterPercent?: number | undefined;
-    /** Whether an attempt asks the server to resume the session; reserved, every session is new for now. True by default. */
+    /** Whether an attempt asks the server to resume the session with the key of its last welcome; true by default. */
     readonly resume?: boolean | undefined;
 }
 
@@ -46,7 +46,10 @@ export class GesNetworkReconnect {
     readonly maxAttempts: number;
     /** The largest random addition to a delay in percent of it. */
     readonly jitterPercent: number;
-    /** Whether an attempt asks the server to resume the session; reserved, every session is new for now. */
+    /**
+     * Whether an attempt asks the server to resume the session with the key of its last welcome; a server without a resume
+     * window, or whose host does not resume it, starts a new session (specs/Network.md#resuming).
+     */
     readonly resume: boolean;
 
     /** Creates a reconnect policy; fails with a GesApiError for a value outside its range. */

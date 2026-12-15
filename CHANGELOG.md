@@ -11,7 +11,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
-- Servers resume sessions (C# and Swift; the TypeScript client starts a new session for now): a server with the new
+- Servers resume sessions (C# and Swift servers; C#, Swift and TypeScript clients): a server with the new
   option `ResumeWindowMicroseconds`/`resumeWindowMicroseconds` (0 to one hour, default 0 for none) gives its client a
   resume key in `welcome` and keeps the session of a client whose transport ended or timed out; the server end reports
   the new event `ClientSuspended`/`clientSuspended`, keeps at most `maxSuspended` (default 256) suspended clients and
@@ -24,7 +24,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   client's first packet commits it. Keys are compared in constant time, rotated per resumption, sealed on encrypted
   sessions and never resume over a weaker session. Without a window or a resumption every reconnect starts a new
   session as before. Wire: hello security bytes `3` and `4` carry the resume block, `welcome` gains a resume field only
-  on servers with a window. Conformance: `network.resume` (capability `network-resume`). specs/Network.md#resuming.
+  on servers with a window. The TypeScript client presents the key in the plain block (security `3`), keeps cancel
+  frames until acknowledged and resumes like the C# client; its `GesNetworkReconnect` `resume` is no longer reserved.
+  Conformance: `network.resume` (capability `network-resume`; the TypeScript client replays C# server-end recordings
+  of the cases without datagrams or GES encryption, so its adapter now also advertises `network-server-end`).
+  specs/Network.md#resuming.
 - Client ends reconnect (C# `GesNetworkReconnect`, Swift `GesNetworkReconnect`, TypeScript `GesNetworkReconnect`): a
   client end created with a reconnect policy connects again when its established session loses the transport, times out
   or the server closes it with the new code `network.restarting` (C# `GesNetworkServerEnd.Close(detail, reconnect: true)`,

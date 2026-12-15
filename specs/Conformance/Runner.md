@@ -104,8 +104,9 @@ V1 defines these optional IDs:
   sources (`schemaApi` cases with `changeBase`)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing` and
-`external-values`; its network client without datagrams, GES encryption, stores of its own and a server omits the four
-`network-*` IDs.
+`external-values`; its network client without datagrams, GES encryption and stores of its own omits
+`network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
+cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 
 > **Since: Unreleased** — `schema-values`, `schema-computed`
 

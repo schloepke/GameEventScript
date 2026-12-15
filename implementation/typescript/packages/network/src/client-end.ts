@@ -20,7 +20,7 @@ interface Queued {
 
 const emptyBytes: Uint8Array = new Uint8Array(0);
 
-function endEvent(kind: GesNetworkEndEventKind, source: GesNetworkEvent | undefined, security: "none" | "encrypted" | "verified"): GesNetworkEndEvent {
+function endEvent(kind: GesNetworkEndEventKind, source: GesNetworkEvent | undefined, security: "none" | "encrypted" | "verified", resumed = false): GesNetworkEndEvent {
     return {
         kind,
         route: source?.route ?? -1,
@@ -31,7 +31,7 @@ function endEvent(kind: GesNetworkEndEventKind, source: GesNetworkEvent | undefi
         security,
         attempt: 0,
         delayMicroseconds: 0,
-        resumed: false,
+        resumed,
         tickNumber: source?.tickNumber ?? -1,
         transferId: source?.transferId ?? -1,
         bytes: source?.bytes ?? 0,
@@ -128,6 +128,7 @@ export class GesNetworkClientEnd {
         this.connection = GesNetworkConnection.createClient(network, token, clock.elapsedMicroseconds, options);
         this.reconnect = reconnect;
         this.connection.reconnects = reconnect !== undefined;
+        this.connection.resumeAttempts = reconnect?.resume === true;
         const routes = this.connection.routes;
         this.latest = new Array<Uint8Array | undefined>(routes).fill(undefined);
         this.latestSerials = new Array<number>(routes).fill(0);
@@ -328,7 +329,7 @@ export class GesNetworkClientEnd {
             const kind = renewed ? "reconnected" : endKind(next.kind);
             state.received ||= kind === "message" || kind === "tick";
             const open = !this.isClosed();
-            handler(endEvent(kind, next, next.kind === "connected" ? this.connection.security : "none"));
+            handler(endEvent(kind, next, next.kind === "connected" ? this.connection.security : "none", renewed && this.connection.lastResumed));
             state.skipping = open && this.isClosed();
         }
     }

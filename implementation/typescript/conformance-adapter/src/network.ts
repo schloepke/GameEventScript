@@ -11,7 +11,8 @@
 // lines; those of the client run on the client's store caches. A client that owns stores with objects needs the optional
 // capability network-client-stores, which this client lacks. With clientEnd the client connection belongs to a client
 // end, which serves the client's send, publish, tick and close steps; each later attempt of its connector replays the
-// next recorded server setup over a new link.
+// next recorded server setup over a new link. With serverEnd the recording holds the C# server end, which resumes the
+// sessions of reconnecting clients when the case asks for it: its events arrive as recorded trace lines.
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
@@ -154,6 +155,10 @@ function options(raw: Json | undefined): GesNetworkOptions {
             case "maxStoreBytes": result.maxStoreBytes = integer(value); break;
             case "maxSubscriptions": result.maxSubscriptions = integer(value); break;
             case "maxSubscribedBytes": result.maxSubscribedBytes = integer(value); break;
+            // A resume window belongs to a server; a client's options accept it within its range and ignore it.
+            case "resumeWindowMicroseconds":
+                if (integer(value) < 0 || integer(value) > GesNetworkReconnect.maximumDelayMicroseconds) throw new GesApiError("The resume window is 0 to one hour.");
+                break;
             case "clientSecurity":
             case "serverSecurity":
                 if (value !== "none") throw new Divergence("The client has no GES encryption.");
@@ -471,8 +476,7 @@ class StepLink implements GesNetworkLink {
 }
 
 function run(input: JsonObject, recorded: Fixture): Json {
-    if ("clientEnd" in input) fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps", "clientEnd");
-    else fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps");
+    fields(input, ...["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps", "serverEnd", "clientEnd"].filter((name) => (name !== "serverEnd" && name !== "clientEnd") || name in input));
     const script = recorded.script;
     // The C# adapter binds the server before the client; a server that fails to bind ends the case before the client.
     // An empty recording: the C# client failed before its server was created.
@@ -599,6 +603,10 @@ function run(input: JsonObject, recorded: Fixture): Json {
                     // Topic subscriptions belong to the server; a client connection rejects them.
                     if (isClient) throw new GesApiError("This is a client connection.", "invalidOperation");
                     server.act(action);
+                    break;
+                case "unpublish":
+                    // A topic of a server end; no step of a client connection, as in the C# adapter.
+                    if (!isClient) server.act("unpublish");
                     break;
                 case "beginTick":
                     if (isClient) connection.beginTick();

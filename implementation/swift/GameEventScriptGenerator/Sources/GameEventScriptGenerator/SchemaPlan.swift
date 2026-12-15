@@ -572,6 +572,16 @@ enum GesSchemaPlanner {
         return sign + digits + "e" + String(exponent)
     }
 
+    // The call that parses the embedded sources: GES's own schemas parse through the runtime's internal entry, which only
+    // GES's own assemblies and Swift modules that import its Builtin SPI reach.
+    static func parseCall(_ builtin: Bool, swift: Bool) -> String {
+        if swift { return builtin ? "try GesSchemaSet(builtinSources: [" : "try GesSchemaSet(sources: [" }
+        return builtin ? "GesSchemaSet.ParseBuiltin(" : "GesSchemaSet.Parse("
+    }
+
+    // The Swift import of the runtime, with the SPI that parses GES's own schemas where the generated code embeds them.
+    static func runtimeImport(_ builtin: Bool) -> String { builtin ? "@_spi(Builtin) import GameEventScriptRuntime" : "import GameEventScriptRuntime" }
+
     static func literal(_ text: String, swift: Bool) -> String {
         var result = "\""
         for scalar in text.unicodeScalars {
@@ -688,11 +698,32 @@ enum GesSchemaPlanner {
         "UInt8", "UTF8", "UnsafeMutableRawBufferPointer", "UnsafeRawBufferPointer", "Void",
     ]
 
-    // Names of the form Ges and a capital letter belong to the runtime types that generated code names without qualification.
-    private static func isRuntimeName(_ name: String) -> Bool {
-        let scalars = Array(name.unicodeScalars)
-        return scalars.count > 3 && name.hasPrefix("Ges") && ("A"..."Z").contains(scalars[3])
-    }
+    // The runtime types that generated code names without qualification, in C#, Swift or TypeScript, which no generated type
+    // may take. Schemas other than GES's own cannot declare names that begin with Ges and an uppercase letter at all
+    // (schema.reservedName); GES's own schemas, such as the build schema, may take every other such name. The generator tests
+    // require every such name of the checked-in generated code to be listed.
+    private static let runtimeNames: Set<String> = [
+        "GesApiError", "GesBitReader", "GesBitWriter", "GesBoundNetwork", "GesBoundSchema", "GesBox", "GesBytecodeTypeKind",
+        "GesChangeIssue", "GesChangeRequest", "GesClock", "GesCompensationRequest", "GesComputed", "GesComputedValue",
+        "GesDataList", "GesDataMap", "GesDataValue", "GesDisc", "GesDocumentError", "GesDocumentException", "GesDocumentFormat",
+        "GesExternalTypeCatalog", "GesExternalTypeConstructor", "GesExternalTypeConstructorCall",
+        "GesExternalTypeConstructorDefinition", "GesExternalTypeConstructorReference", "GesExternalTypeDefinition",
+        "GesExternalTypeFieldDefinition", "GesExternalTypeParameterDefinition", "GesExternalTypeRegistry", "GesExternalValue",
+        "GesHandle", "GesHandleAuthority", "GesHandleEnumeration", "GesHandleError", "GesHandleException",
+        "GesHandleResolveBatch", "GesHandleResolveCall", "GesHandleResolver", "GesHandleType", "GesHandlerSet", "GesHash20",
+        "GesHash32", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageSignature", "GesModel",
+        "GesNetworkCache", "GesNetworkClientEnd", "GesNetworkConnection", "GesNetworkConnector", "GesNetworkEndEvent",
+        "GesNetworkEndEventKind", "GesNetworkOptions", "GesNetworkSecurity", "GesNetworkSendStatus", "GesNetworkServerEnd",
+        "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",
+        "GesSchemaParameters", "GesSchemaSet", "GesSchemaSource", "GesSchemaValues", "GesSourceLocation", "GesStore",
+        "GesStoreEntry", "GesStoreError", "GesStoreException", "GesStoreFiles", "GesStoreRemoval", "GesStoreRoot",
+        "GesStoreSource", "GesStoreSourceRoot", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
+        "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "IGesExternalTypeCatalog",
+        "IGesExternalTypeConstructor", "IGesExternalTypeRegistry", "IGesExternalValue", "IGesHandleResolver", "IGesHandleWaiter",
+        "IGesModel", "IGesNetworkEndHandler", "IGesStoreFiles", "IGesStoreSource",
+    ]
+
+    private static func isRuntimeName(_ name: String) -> Bool { runtimeNames.contains(name) }
 
     // How many leading Swift namespace components another generation declares, which this one extends: the `extended` ones
     // that extendNamespace names, and those that the wire code shares with the models' namespace.

@@ -49,6 +49,9 @@ internal sealed class GesSchemaLayout
     // The sources the schemas come from, under their file names, which code that converts GES values embeds. Not part of the JSON.
     internal List<GesSchemaSource> Sources { get; }
 
+    // Whether the sources are GES's own schemas, whose embedded copies generated code parses as such.
+    internal bool Builtin { get; set; }
+
     internal GesLayoutType Type(string name) => Types.Find(type => type.Name == name) ?? throw new InvalidOperationException($"Type '{name}' is not in the layout.");
 
     // The name a schema set looks a root up by.
@@ -495,7 +498,7 @@ internal static class GesSchemaLayoutBuilder
         var layoutNetworks = networks.ConvertAll(network => Network(set, network, parameters, messageSuffix));
         var sources = new List<GesSchemaSource>();
         foreach (var source in set.Sources) sources.Add(new GesSchemaSource(source.Name.Substring(source.Name.LastIndexOfAny(['/', '\\']) + 1), source.Text));
-        return new GesSchemaLayout(rootTypes, rootNames, layoutParameters, types, layoutHandles, layoutNetworks, sources);
+        return new GesSchemaLayout(rootTypes, rootNames, layoutParameters, types, layoutHandles, layoutNetworks, sources) { Builtin = set.Builtin };
     }
 
     // A network named plainly or `:Name`; a plain name that a message shares is ambiguous.

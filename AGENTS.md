@@ -362,6 +362,16 @@ view, models `GesBox`, `GesPoly` and `GesDisc`, and
 `conformance/fixtures/SchemaGeneration/geometry.gess` has goldens (`GeometryWire`, `GeometryModel`) and native tests in both
 ports.
 
+Names that begin with `Ges` and an uppercase letter belong to GES's own schemas (`schema.reservedName` elsewhere,
+specs/Schemas.md#reserved-names); only the internal C# `GesSchemaSet.ParseBuiltin` and Swift `@_spi(Builtin)
+init(builtinSources:)` read such sets, and the generators reject only the runtime names of their explicit list, which
+`TheRuntimeNamesCoverTheCheckedInGeneratedCode` in both Generator test projects keeps complete. The build schema
+(specs/Build.md) lives in `implementation/schemas/build/GesBuild.gess`; both CLIs embed its generated models under
+`Generated/Build` and resolve built-in schemas through `ToolBuiltinSchemas` (`--schema` first, then the providers) in `document check`,
+`document format` and `:show`; `ges schema builtin` lists or prints them.
+The Tool tests `TheEmbeddedBuildModelsAreCurrent` require them current and regenerate them with
+`GES_UPDATE_BUILTIN_SCHEMAS=1`; `compare-schema-generation.py` checks both CLIs.
+
 ## Host and runtime
 
 `GameEventScriptHost` is the autonomous serial execution unit. It may contain

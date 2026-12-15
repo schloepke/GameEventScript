@@ -55,7 +55,7 @@ internal static partial class GesSwiftEmitter
         code.Line("struct Mismatch: Error {}");
         code.Blank();
         code.Open("static let set = Result<GesSchemaSet, any Error> {");
-        code.Open("try GesSchemaSet(sources: [");
+        code.Open(GesSchemaPlanner.ParseCall(layout.Builtin, true));
         foreach (var source in layout.Sources)
         {
             code.Open($"GesSchemaSource(name: {GesSchemaPlanner.Literal(source.Name, true)}, text: [");

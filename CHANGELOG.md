@@ -11,6 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Build files and built-in schemas (specs/Build.md): the schema `:GesBuild` with its `:GesBuild_…` types describes build
+  files, documents with the header `:Schema(:GesBuild)` that list schema sets, steps (`generate`, `layout`, `hash`,
+  `schemas`, `documents`, `scripts`, `compile`, `export`, `run`, `copy`), targets, launches and per-machine variables;
+  a file-list entry that may match nothing is marked `[optional: 'path']`. Both CLIs embed the schema as generated
+  models and resolve a header that names it without `--schema`: `document check`, `document format` (also `--blocks`)
+  and the console's `:show` check build files, and a schema of `--schema` with the same name comes first. `ges schema
+  builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source. Executing build files
+  (`ges build`, `ges launch`) follows in later changes.
 - Keyed Lists of a union of schemas (specs/Schemas.md#dependent-fields): `name in f` may name a List whose element is a
   union of schemas, written in place or through a named union, such as `steps: :List(:Generate | :Run)`, when every
   alternative has one `key` field of the same name and kind (all `:Text` or all open `:Tag`); a key of another name or
@@ -896,6 +904,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- Names that begin with `Ges` and an uppercase letter are reserved for GES's own schemas (specs/Schemas.md#reserved-names):
+  a schema, named type, tag set, network, message, message set or handle type of any other schema with such a name,
+  such as `:GesUnit` or `@GesItem`, is the new error `schema.reservedName`; rename it, for example to `:Unit` or
+  `:Ges_Unit`. In exchange the generators reject only the runtime type names that generated code actually names without
+  qualification (such as `GesValue` or `IGesModel`) instead of every name of that form (`generate.nameCollision`).
 - Generated typed server ends pass the previous client whose resume key a hello presented to `connecting`, -1 without
   one: C# `IServerHandler.OnConnecting(int client, ReadOnlySpan<byte> token, int previous)` and Swift
   `ServerEvent.connecting(client:token:previous:)`; handlers written for 0.6.0 add the parameter. A received route whose

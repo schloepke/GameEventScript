@@ -45,10 +45,28 @@ public final class GesSchemaSet: @unchecked Sendable {
     /// The sources as given, which generated code embeds to convert to and from GES values.
     @_spi(Generator) public let sources: [GesSchemaSource]
 
+    /// Whether the sources are GES's own schemas, which alone may declare names that begin with `Ges` and an uppercase
+    /// letter (specs/Schemas.md#reserved-names); generated code of such a set parses its embedded sources alike.
+    @_spi(Generator) public let isBuiltin: Bool
+
     /// Reads and validates one or several sources. References resolve across all of them.
     /// - Throws: `GesSchemaError` for the first rule a source breaks.
     public init(sources: [GesSchemaSource]) throws {
         self.sources = sources
+        isBuiltin = false
+        try load()
+    }
+
+    /// Reads and validates GES's own schema sources, such as the built-in schemas of the CLIs, whose names may begin with
+    /// `Ges` and an uppercase letter; generated code of such a set calls it.
+    /// - Throws: `GesSchemaError` for the first rule a source breaks.
+    @_spi(Builtin) public init(builtinSources sources: [GesSchemaSource]) throws {
+        self.sources = sources
+        isBuiltin = true
+        try load()
+    }
+
+    private func load() throws {
         var files: [GesFileScope] = []
         for source in sources {
             let syntax = GesSchemaSourceReader.read(source.text)
@@ -61,6 +79,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         var orderedHandles: [GesResolvedHandle] = []
         let unions = GesNamedUnions()
         for file in files {
+            if !isBuiltin { try file.checkReservedNames() }
             try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = file.sourceName }
         }
@@ -687,6 +706,20 @@ final class GesFileScope {
             }
         }
         for (name, other) in shared where other.scope !== self { constants[name] = other.declaration.value }
+    }
+
+    /// Only GES's own schemas may declare a name that begins with `Ges` and an uppercase letter, so that no project schema
+    /// takes the name of a built-in schema or of a runtime type that generated code uses.
+    func checkReservedNames() throws {
+        for declaration in syntax.declarations where declaration.kind != .constant && declaration.kind != .parameter && Self.isReservedName(declaration.name) {
+            let written = declaration.kind == .handle ? "@" + declaration.name : declaration.kind == .message || declaration.kind == .messages ? declaration.name : ":" + declaration.name
+            throw error(Code.reservedName, declaration.offset, "'\(written)' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.")
+        }
+    }
+
+    static func isReservedName(_ name: String) -> Bool {
+        let scalars = Array(name.unicodeScalars.prefix(4))
+        return scalars.count == 4 && scalars[0] == "G" && scalars[1] == "e" && scalars[2] == "s" && ("A"..."Z").contains(scalars[3])
     }
 
     func declareNames(

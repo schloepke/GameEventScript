@@ -575,6 +575,7 @@ internal sealed class GesSchemaDiagnostic
     internal const string InvalidAnchor = "schema.invalidAnchor";
     internal const string InvalidRoot = "schema.invalidRoot";
     internal const string InvalidBlock = "schema.invalidBlock";
+    internal const string ReservedName = "schema.reservedName";
 
     internal GesSchemaDiagnostic(string code, string text, int offset, string message)
     {

@@ -15,7 +15,7 @@ internal static class DocumentCommand
 Usage:
   dotnet ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
   dotnet ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
-  dotnet ges document format <data.gesd> [--schema <file.gess> ... [--blocks]] [-o <output.gesd>] [--color]
+  dotnet ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
 
 Commands:
   check   Read GES documents and report the first error of each with its line and column.
@@ -24,7 +24,7 @@ Commands:
 Options:
   --schema <file.gess> Check each document against the schema its header names, or
                        format it as that check reads it; repeatable.
-  --blocks             With --schema, format records of schemas with a block form
+  --blocks             With a schema, format records of schemas with a block form
                        as blocks where they read back as the same records.
   --program <file>     Read the internal stores of this Program: sources are compiled
                        together, .gesb files are read; repeatable.
@@ -49,6 +49,10 @@ document with a header against its schema: :Schema(:Name) names a schema of the
 set, :Schema('file.gess') a file relative to the document that must be one of the
 given files. A schema that the set does not hold is schema.unknownName. Documents
 without a header are only read.
+
+The CLI also knows GES's own schemas, such as :GesBuild of build files (list them
+with 'dotnet ges schema builtin'). A document whose header names one is checked and
+formatted against it without --schema; a schema of --schema of that name comes first.
 
 A document with a :Store(@Type, ...) header is a store file and needs --schema
 or --program. Check reads all given store files together as the roots of one read
@@ -125,7 +129,6 @@ from the schemas of --schema.
         if (paths.Count == 0) return UsageError("Specify a document file.");
         if (storeTypes.Count > 0 && schemaArguments.Count == 0 && programArguments.Count == 0) return UsageError("--store needs --schema or --program.");
         if (!check && paths.Count > 1) return UsageError("Format accepts exactly one document file.");
-        if (blocks && schemaArguments.Count == 0) return UsageError("--blocks needs --schema.");
         if (outputPath is not null && string.IsNullOrWhiteSpace(outputPath)) return UsageError("The output path must not be empty.");
         string? activePath = null;
         try
@@ -153,9 +156,11 @@ from the schemas of --schema.
                         documents++;
                         // A document that names its schema may write bare names, which only the schema check reads
                         // (specs/Documents.md#type-directed-names); it reports reading errors as well.
-                        if (schemas is not null && ToolDocumentSchemas.Header(source) is { Kind: not GesDocumentSchemaSyntax.None } header)
+                        // A built-in schema needs no --schema (specs/Build.md#built-in-schemas).
+                        var documentSchemas = schemas ?? ToolDocumentSchemas.Builtin;
+                        if (ToolDocumentSchemas.Header(source) is var header && documentSchemas.Checks(header))
                         {
-                            if (!schemas.Check(path, source, header)) failed++;
+                            if (!documentSchemas.Check(path, source, header)) failed++;
                         }
                         else if (Read(path, source) is null) failed++;
                     }
@@ -186,14 +191,17 @@ from the schemas of --schema.
             }
             var input = StrictUtf8.GetString(File.ReadAllBytes(paths[0]));
             string text;
-            // With --schema, a document with a schema header is formatted as its check reads it, bare names included.
-            if (ToolDocumentSchemas.Load(schemaArguments, ref activePath) is { } formatSchemas
-                && ToolDocumentSchemas.Header(input) is { Kind: not GesDocumentSchemaSyntax.None } formatHeader)
+            // With --schema or a built-in schema, a document with a schema header is formatted as its check reads it, bare
+            // names included.
+            var formatSchemas = ToolDocumentSchemas.Load(schemaArguments, ref activePath) ?? ToolDocumentSchemas.Builtin;
+            var formatHeader = ToolDocumentSchemas.Header(input);
+            if (formatSchemas.Checks(formatHeader))
             {
                 activePath = paths[0];
                 if (formatSchemas.Format(paths[0], input, formatHeader, new GesDocumentFormat { Blocks = blocks }) is not { } formatted) return 1;
                 text = formatted;
             }
+            else if (blocks && schemaArguments.Count == 0) return UsageError("--blocks needs --schema or a document whose header names a built-in schema.");
             else if (ToolDocuments.FormatText(input, out var error) is { } formatted) text = formatted;
             else
             {

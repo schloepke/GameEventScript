@@ -36002,3 +36002,253 @@ schema:
       line: 3
       column: 9
 ```
+
+---
+
+## Test: a schema named with the reserved prefix
+
+Only GES's own schemas may begin a name with `Ges` and an uppercase letter.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-schema-name
+schemaApi:
+  sources:
+    - "schema :GesUnit as { on: :Boolean }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 1
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a tag set named with the reserved prefix
+
+The reservation covers every declared type name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-tag-set-name
+schemaApi:
+  sources:
+    - "tags :Kind as (#a)\ntags :GesKind as (#a, #b)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a named type with the reserved prefix
+
+A named type takes a type name too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-named-type
+schemaApi:
+  sources:
+    - "type :GesName as :Text max 8\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 1
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a message with the reserved prefix
+
+Messages are named without `:`, and the reservation covers them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-message-name
+schemaApi:
+  sources:
+    - "message GesPing(n: :Number integer between 0 and 9)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 1
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a message set with the reserved prefix
+
+A message set shares the namespace of messages.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-message-set-name
+schemaApi:
+  sources:
+    - "message Ping()\nmessages GesActions as (Ping)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a handle type with the reserved prefix
+
+Handle types have a namespace of their own, which the reservation covers too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-handle-name
+schemaApi:
+  sources:
+    - "schema :S as { id: :Number integer between 0 and 9 }\nhandle @GesUnit of :S with id :Number integer between 0 and 9\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a network with the reserved prefix
+
+Networks share the namespace of schemas and take the reservation too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-network-name
+schemaApi:
+  sources:
+    - "message Ping()\nnetwork :GesNet as {\n  server sends Ping reliable\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a reserved name in a later source
+
+The error names the source that declares it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-name-second-source
+schemaApi:
+  sources:
+    - "schema :A as { on: :Boolean }\n"
+    - "schema :B as { a: :A }\nschema :GesB as { a: :A }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema1.gess"
+```
+
+---
+
+## Test: names that only resemble the reserved prefix
+
+`Ges` followed by a lowercase letter or `_`, and `Ges` alone, stay free.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reserved-prefix-lookalikes
+schemaApi:
+  sources:
+    - "schema :Gesture as { on: :Boolean }\nschema :Ges_Port as { on: :Boolean }\nschema :Ges as { g: :Gesture, p: :Ges_Port }\n"
+  root: "Ges"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Ges\nfield g Gesture\nfield p Ges_Port\nschema Gesture\nfield on Boolean\nschema Ges_Port\nfield on Boolean\n"
+```

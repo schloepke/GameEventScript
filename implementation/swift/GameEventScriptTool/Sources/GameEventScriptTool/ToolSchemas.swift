@@ -3,7 +3,7 @@
 
 import Foundation
 import GameEventScriptGenerator
-@_spi(Tool) import GameEventScriptRuntime
+@_spi(Tool) @_spi(Generator) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 extension ToolHelp {
@@ -23,6 +23,7 @@ extension ToolHelp {
                               [--use-models <group>=<namespace>] [--extend-namespace <A>]
                               [--schemas <Name> | --use-schemas <A.Name>] [--import <Module> ...]
                               [-o <file> | -d <dir> [--split schema|file]] [--check]
+          ges schema builtin [<Name>]
 
         Commands:
           check      Read schemas and report the first error with its line and column.
@@ -32,6 +33,7 @@ extension ToolHelp {
           dump       List each field of binary data with its bit offset, width and value.
           layout     Print the language-neutral generation layout of the roots and every type they reach as JSON.
           generate   Generate C#, Swift or TypeScript code that writes and reads the records of the roots and every type they reach.
+          builtin    List the built-in schemas that documents name without --schema, or print the source of one, such as GesBuild.
 
         Options:
           --root <Name>             The schema, message or message set; layout and generate accept several and a network.
@@ -77,6 +79,26 @@ extension ToolHelp {
 }
 
 extension Tool {
+    // `schema builtin`: the names of the built-in schemas, or the source of the one that a name selects.
+    private func builtinSchema(_ arguments: [String]) throws -> Int {
+        guard arguments.count <= 2 else { throw ToolError.usage("builtin accepts at most one name.") }
+        guard arguments.count == 2 else {
+            for provider in ToolBuiltinSchemas.providers { io.line(provider.name) }
+            return 0
+        }
+        if arguments[1] == "--help" || arguments[1] == "-h" {
+            io.line(ToolHelp.schema)
+            return 0
+        }
+        guard !arguments[1].hasPrefix("-") else { throw ToolError.usage("Unknown schema builtin option '\(arguments[1])'.") }
+        guard let found = try ToolBuiltinSchemas.named(arguments[1]) else {
+            io.line("schema: error schema.unknownName: No built-in schema is named '\(arguments[1])'.", toError: true)
+            return 1
+        }
+        for source in try found.set.sources { io.write(source.text) }
+        return 0
+    }
+
     static let ignoredAccess = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type."
 
     func schema(_ arguments: [String]) throws -> Int {
@@ -85,6 +107,7 @@ extension Tool {
             return arguments.isEmpty ? 2 : 0
         }
         let command = arguments[0]
+        if command == "builtin" { return try builtinSchema(arguments) }
         guard ["check", "format", "hash", "canonical", "dump", "layout", "generate"].contains(command) else { throw ToolError.usage("Unknown schema command '\(command)'.") }
         var paths: [String] = []
         var root: String?
@@ -242,7 +265,7 @@ extension Tool {
                 if let output { try ToolFiles.write(Data(printed.utf8), to: try ToolFiles.fullPath(output)) } else { io.write(printed) }
                 return 0
             }
-            let set = try GesSchemaSet(sources: try paths.map { GesSchemaSource(name: $0, text: try ToolFiles.source($0)) })
+            let set = try ToolBuiltinSchemas.parse(try paths.map { GesSchemaSource(name: $0, text: try ToolFiles.source($0)) })
             switch command {
             case "check":
                 if !quiet { io.line(paths.count == 1 ? "Checked \(paths[0])." : "Checked \(paths.count) schemas.") }

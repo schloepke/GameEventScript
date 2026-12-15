@@ -415,7 +415,7 @@ internal static partial class GesCSharpModelEmitter
         {
             code.Line("private static GesSchemaSet? __set;");
             code.Blank();
-            code.Line("private static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(");
+            code.Line($"private static GesSchemaSet Set => __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
             code.Indent();
             for (var index = 0; index < layout.Sources.Count; index++)
             {

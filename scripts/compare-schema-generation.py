@@ -318,6 +318,15 @@ TYPESCRIPT_GOLDENS = (
     # Filled Lists that a model takes when a value leaves them out.
     (FILLS_FIXTURE.parent, [FILLS_FIXTURE.name], ["--model", "fills"], TYPESCRIPT_GENERATED / "FillsModel.ts"),
 )
+BUILD_SCHEMA = ROOT / "implementation/schemas/build/GesBuild.gess"
+# The models of GES's own schemas that the CLIs embed, split by file, which both CLIs must find current:
+# (directory, files, selection, language, namespace, output directory).
+BUILTIN_GOLDENS = (
+    (BUILD_SCHEMA.parent, [BUILD_SCHEMA.name], ["--model", "build", "--documents", "--schemas", "GesBuildSchemas"], "csharp", "GameEventScript.Tool.Build",
+     ROOT / "implementation/csharp/GameEventScript.Tool/src/Generated/Build"),
+    (BUILD_SCHEMA.parent, [BUILD_SCHEMA.name], ["--model", "build", "--documents", "--schemas", "GesBuildSchemas"], "swift", "Build",
+     ROOT / "implementation/swift/GameEventScriptTool/Sources/GameEventScriptTool/Generated/Build"),
+)
 # The layouts of the role fixture, which both CLIs must print identically.
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])
 # Handle ids and parts of named types, which both layouts name and the model layout lists: (files, selection).
@@ -332,6 +341,12 @@ def stale_goldens(csharp, swift):
         for name, command in (("C#", csharp), ("Swift", swift)):
             run = subprocess.run([*command, "schema", "generate", *files, *selection, "--language", language, "--namespace", space, "--access", "internal", "-o", str(path), "--check"],
                                  cwd=directory, capture_output=True, check=False, timeout=TIMEOUT_SECONDS)
+            if run.returncode != 0:
+                stale.append(f"{name} CLI: {path.relative_to(ROOT)} is not current: {run.stderr.decode('utf-8', 'replace').strip()}")
+    for directory, files, selection, language, space, path in BUILTIN_GOLDENS:
+        for name, command in (("C#", csharp), ("Swift", swift)):
+            run = subprocess.run([*command, "schema", "generate", *files, *selection, "--language", language, "--namespace", space, "--access", "internal", "-d", str(path),
+                                  "--split", "file", "--check"], cwd=directory, capture_output=True, check=False, timeout=TIMEOUT_SECONDS)
             if run.returncode != 0:
                 stale.append(f"{name} CLI: {path.relative_to(ROOT)} is not current: {run.stderr.decode('utf-8', 'replace').strip()}")
     for directory, files, selection, path in TYPESCRIPT_GOLDENS:
@@ -502,7 +517,7 @@ def main():
         + role_layouts(["dotnet", str(args.csharp)], [str(args.swift)]) + splits
     for line in differences:
         print(line)
-    print(f"{len(items)} schema inputs, {2 * len(items)} layouts and {3 * len(items)} generated sources, {len(ROLE_LAYOUTS) + len(FIXTURE_LAYOUTS)} role and fixture layouts, {2 * len(SPLIT_OUTPUTS)} split outputs, {len(SET_OUTPUTS)} schema set outputs, {len(WARNING_RUNS)} warning runs, {len(GOLDENS) + len(TYPESCRIPT_GOLDENS)} checked-in files: {len(differences)} port differences")
+    print(f"{len(items)} schema inputs, {2 * len(items)} layouts and {3 * len(items)} generated sources, {len(ROLE_LAYOUTS) + len(FIXTURE_LAYOUTS)} role and fixture layouts, {2 * len(SPLIT_OUTPUTS)} split outputs, {len(SET_OUTPUTS)} schema set outputs, {len(WARNING_RUNS)} warning runs, {len(GOLDENS) + len(TYPESCRIPT_GOLDENS)} checked-in files, {len(BUILTIN_GOLDENS)} built-in model directories: {len(differences)} port differences")
     return 1 if differences else 0
 
 

@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using GameEventScript.Api;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
-// `:show <file>` displays a GES source, GESA or GES document file and marks its errors below the text, without loading it.
+// `:show <file>` displays a GES source, GESA or GES document file and marks its errors below the text, without loading it;
+// a document whose header names a built-in schema is checked against it.
 internal static class RunShow
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -29,11 +31,28 @@ internal static class RunShow
             var (line, column) = Location(text, diagnostic.Start);
             marks.Add(new Mark(line, column, Math.Max(1, ScalarCount(text, diagnostic.Start, diagnostic.Length)), diagnostic.Code, diagnostic.Message));
         }
-        // A document read without error can still fail to construct an explicit form.
+        // A document read without error can still fail to construct an explicit form, or break the built-in schema that its
+        // header names (specs/Build.md#built-in-schemas).
         if (language == GesSyntaxLanguage.Gesd && marks.Count == 0)
         {
-            ToolDocuments.Read(text, out var error);
-            if (error is { } found) marks.Add(new Mark(found.Line, found.Column, FormLength(lines, found.Line, found.Column), found.Code, found.Message));
+            var schema = ToolDocumentSchemas.Header(text);
+            if (schema.Kind == GesDocumentSchemaSyntax.Type && ToolBuiltinSchemas.Find(schema.Name) is { } provider)
+            {
+                try
+                {
+                    provider.Set.CheckDocument(text);
+                }
+                catch (GesSchemaException exception)
+                {
+                    var (line, column) = (Math.Max(1, exception.Line), Math.Max(1, exception.Column));
+                    marks.Add(new Mark(line, column, FormLength(lines, line, column), exception.Code, exception.Message));
+                }
+            }
+            else
+            {
+                ToolDocuments.Read(text, out var error);
+                if (error is { } found) marks.Add(new Mark(found.Line, found.Column, FormLength(lines, found.Line, found.Column), found.Code, found.Message));
+            }
         }
 
         Console.Error.WriteLine();

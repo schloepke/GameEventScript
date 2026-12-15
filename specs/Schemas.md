@@ -324,6 +324,16 @@ otherwise `:Name` selects the schema or network, `Name()` the message or message
 `schema.syntax` and `schema.unknownName` respectively, each with a message that names the new spelling. *Since:
 Unreleased — message namespace.*
 
+#### Reserved names
+
+A schema, named type, tag set, network, message, message set or handle type whose name begins with `Ges` followed by an
+uppercase letter, such as `:GesBuild` or `@GesUnit`, is `schema.reservedName`: these names belong to GES's own schemas,
+such as the [build schema](Build.md#schema), and to the runtime types that generated code names. `Ges` alone and `Ges`
+followed by a lowercase letter, a digit or `_`, as in `:Gesture` or `:Ges_Port`, stay free; constants, parameters, lets
+and fields are not covered. GES's own schemas are read by the tools that ship them, which recognize their sources; no
+option of the API or the CLI lifts the rule (the [CLI reads](Build.md#built-in-schemas) a source as GES's own when its
+text is one that it embeds). The error stands at the declaration. *Since: Unreleased.*
+
 A union alternative may carry a label, as in `units: :List(:Text max 64 | bind: :Loadout_UnitBind)`. Generated code
 names the alternative after its label instead of its type (`.bind`, C# `Bind`); the label changes no bytes, values,
 paths, canonical form or hash, as alternatives are told apart by the kind of their value, a Quantity by its unit. An
@@ -1539,6 +1549,7 @@ the other declaration.*
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, or a schema, message or message set takes the name of a built-in type or `Record` |
 | `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
+| `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: Unreleased.* |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, or sibling `relative to` paths do |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
@@ -2828,8 +2839,10 @@ network hash), without a date or version. A generation request that cannot be ca
 `generate.*` code: `generate.nameCollision` when two generated names of one type are equal (in Swift a
 `:Flags` member `#rawValue` meets the mask of its `OptionSet`), when a type that a record nests for a field, such as
 `SlotsItem` or `ModeTag`, takes the name of a schema, message or tag set of the generation, which it would hide for every
-reference inside the record, when a type or a C# member takes a name of the form `Ges` and an uppercase letter, which
-belongs to the runtime types that generated code names without qualification, when a Swift type takes a name that
+reference inside the record, when a type or a C# member takes the name of a runtime type that generated code names
+without qualification, such as `GesValue`, `GesSchemaSet` or `IGesModel` (only GES's own schemas can declare such
+[reserved names](#reserved-names); the generators keep an explicit list of these runtime types, which a test in each port
+derives from the checked-in generated code), when a Swift type takes a name that
 generated Swift uses without qualification (`Any`, `AnyObject`, `Array`, `Bool`, `CaseIterable`, `Codable`, `Double`,
 `Equatable`, `Error`, `GameEventScriptRuntime`, `Hashable`, `Identifiable`, `Int`, `Int32`, `Int64`, `OptionSet`,
 `Protocol`, `Result`, `Self`, `Sendable`, `String`, `Swift`, `Type`, `UInt64`, `UInt8`, `UTF8`,

@@ -56,7 +56,7 @@ enum ToolFiles {
 
     static func handleTypes(_ arguments: [String], activePath: inout String) throws -> [GesHandleType]? {
         guard let sources = try schemaSources(arguments, activePath: &activePath) else { return nil }
-        return try GesSchemaSet(sources: sources).handleTypes
+        return try ToolBuiltinSchemas.parse(sources).handleTypes
     }
 
     // The UTF-8 sources of `--schema`, each named by its path as given or expanded; nil without the option.

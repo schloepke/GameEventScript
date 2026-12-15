@@ -16,9 +16,10 @@ enum ToolHelp {
           ges dump <program.gesb> [-o <output.gesa>] [--addresses]
           ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
-          ges document format <data.gesd> [--schema <file.gess> ... [--blocks]] [-o <output.gesd>] [--color]
+          ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
           ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
           ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
+          ges schema builtin [<Name>]
 
         Commands:
           compile     Compile UTF-8 source files together to .gesb. Use 'ges compile --help' for options.
@@ -366,7 +367,7 @@ enum ToolHelp {
         Usage:
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
           ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
-          ges document format <data.gesd> [--schema <file.gess> ... [--blocks]] [-o <output.gesd>] [--color]
+          ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
 
         Commands:
           check   Read GES documents and report the first error of each with its line and column.
@@ -375,7 +376,7 @@ enum ToolHelp {
         Options:
           --schema <file.gess> Check each document against the schema its header names, or
                                format it as that check reads it; repeatable.
-          --blocks             With --schema, format records of schemas with a block form
+          --blocks             With a schema, format records of schemas with a block form
                                as blocks where they read back as the same records.
           --program <file>     Read the internal stores of this Program: sources are compiled
                                together, .gesb files are read; repeatable.
@@ -400,6 +401,10 @@ enum ToolHelp {
         set, :Schema('file.gess') a file relative to the document that must be one of the
         given files. A schema that the set does not hold is schema.unknownName. Documents
         without a header are only read.
+
+        The CLI also knows GES's own schemas, such as :GesBuild of build files (list them
+        with 'ges schema builtin'). A document whose header names one is checked and
+        formatted against it without --schema; a schema of --schema of that name comes first.
 
         A document with a :Store(@Type, ...) header is a store file and needs --schema
         or --program. Check reads all given store files together as the roots of one read

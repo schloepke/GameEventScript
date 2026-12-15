@@ -46,7 +46,7 @@ extension GesSwiftEmitter {
         code.line("struct Mismatch: Error {}")
         code.blank()
         code.open("static let set = Result<GesSchemaSet, any Error> {")
-        code.open("try GesSchemaSet(sources: [")
+        code.open(GesSchemaPlanner.parseCall(layout.isBuiltin, swift: true))
         for source in layout.sources {
             code.open("GesSchemaSource(name: \(GesSchemaPlanner.literal(source.name, swift: true)), text: [")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: true) + ",") }

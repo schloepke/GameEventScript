@@ -22,6 +22,8 @@ struct GesSchemaLayout {
     var networks: [GesLayoutNetwork] = []
     // The sources the schemas come from, under their file names, which code that converts GES values embeds. Not part of the JSON.
     var sources: [GesSchemaSource]
+    // Whether the sources are GES's own schemas, whose embedded copies generated code parses as such.
+    var isBuiltin = false
 
     func handle(_ name: String) -> GesLayoutHandle {
         guard let handle = handles.first(where: { $0.name == name }) else { preconditionFailure("Handle '@\(name)' is not in the layout.") }
@@ -405,7 +407,9 @@ enum GesSchemaLayoutBuilder {
             let start = scalars.lastIndex { $0 == "/" || $0 == "\\" }.map { scalars.index(after: $0) } ?? scalars.startIndex
             return GesSchemaSource(name: String(scalars[start...]), text: source.text)
         }
-        return GesSchemaLayout(roots: rootTypes, rootNames: rootNames, parameters: layoutParameters, types: types, handles: layoutHandles, networks: layoutNetworks, sources: sources)
+        var layout = GesSchemaLayout(roots: rootTypes, rootNames: rootNames, parameters: layoutParameters, types: types, handles: layoutHandles, networks: layoutNetworks, sources: sources)
+        layout.isBuiltin = set.isBuiltin
+        return layout
     }
 
     // A network named plainly or `:Name`; a plain name that a message shares is ambiguous.

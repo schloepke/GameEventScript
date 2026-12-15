@@ -28,6 +28,7 @@ Usage:
                              [--use-models <group>=<namespace>] [--extend-namespace <A>]
                              [--schemas <Name> | --use-schemas <A.Name>] [--import <Module> ...]
                              [-o <file> | -d <dir> [--split schema|file]] [--check]
+  dotnet ges schema builtin [<Name>]
 
 Commands:
   check      Read schemas and report the first error with its line and column.
@@ -37,6 +38,7 @@ Commands:
   dump       List each field of binary data with its bit offset, width and value.
   layout     Print the language-neutral generation layout of the roots and every type they reach as JSON.
   generate   Generate C#, Swift or TypeScript code that writes and reads the records of the roots and every type they reach.
+  builtin    List the built-in schemas that documents name without --schema, or print the source of one, such as GesBuild.
 
 Options:
   --root <Name>             The schema, message or message set; layout and generate accept several and a network.
@@ -91,6 +93,7 @@ Options:
         }
 
         var command = arguments[0];
+        if (command == "builtin") return Builtin(arguments);
         if (command is not ("check" or "format" or "hash" or "canonical" or "dump" or "layout" or "generate")) return UsageError($"Unknown schema command '{command}'.");
         var paths = new List<string>();
         string? root = null;
@@ -251,7 +254,7 @@ Options:
 
             var sources = new GesSchemaSource[paths.Count];
             for (var index = 0; index < sources.Length; index++) sources[index] = new GesSchemaSource(paths[index], StrictUtf8.GetString(File.ReadAllBytes(paths[index])));
-            var set = GesSchemaSet.Parse(sources);
+            var set = ToolBuiltinSchemas.Parse(sources);
             switch (command)
             {
                 case "check":
@@ -438,6 +441,41 @@ Options:
     {
         Console.Error.WriteLine($"schema: error generate.usage: {message}");
         return 1;
+    }
+
+    // `schema builtin`: the names of the built-in schemas, or the source of the one that a name selects.
+    private static int Builtin(string[] arguments)
+    {
+        if (arguments.Length > 2) return UsageError("builtin accepts at most one name.");
+        if (arguments.Length == 1)
+        {
+            foreach (var provider in ToolBuiltinSchemas.Providers) Console.WriteLine(provider.Name);
+            return 0;
+        }
+
+        if (arguments[1] is "--help" or "-h")
+        {
+            Console.WriteLine(HelpText);
+            return 0;
+        }
+
+        if (arguments[1].StartsWith('-')) return UsageError($"Unknown schema builtin option '{arguments[1]}'.");
+        try
+        {
+            if (ToolBuiltinSchemas.Named(arguments[1]) is not { } found)
+            {
+                Console.Error.WriteLine($"schema: error schema.unknownName: No built-in schema is named '{arguments[1]}'.");
+                return 1;
+            }
+
+            foreach (var source in found.Set.Sources) Console.Write(source.Text);
+            return 0;
+        }
+        catch (GesSchemaException exception)
+        {
+            ToolSchemas.Report(exception);
+            return 1;
+        }
     }
 
     private static int UsageError(string message)

@@ -55,10 +55,18 @@ public sealed class GesSchemaSet
     // The named types of all sources, resolved once the set is read.
     private GesNamedUnions _namedTypes = new();
 
-    private GesSchemaSet(List<GesSchemaSource> sources) => _sources = sources;
+    private GesSchemaSet(List<GesSchemaSource> sources, bool builtin)
+    {
+        _sources = sources;
+        Builtin = builtin;
+    }
 
     // The sources as given, which generated code embeds to convert to and from GES values.
     internal IReadOnlyList<GesSchemaSource> Sources => _sources;
+
+    // Whether the sources are GES's own schemas, which alone may declare names that begin with `Ges` and an uppercase
+    // letter (specs/Schemas.md#reserved-names); generated code of such a set parses its embedded sources alike.
+    internal bool Builtin { get; }
 
     /// <summary>Reads and validates one or several sources. References resolve across all of them.</summary>
     /// <param name="sources">The sources.</param>
@@ -68,7 +76,17 @@ public sealed class GesSchemaSet
     public static GesSchemaSet Parse(params GesSchemaSource[] sources)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
-        var set = new GesSchemaSet(new List<GesSchemaSource>(sources));
+        var set = new GesSchemaSet(new List<GesSchemaSource>(sources), builtin: false);
+        set.Load();
+        return set;
+    }
+
+    // Reads and validates GES's own schema sources, such as the built-in schemas of the CLIs, whose names may begin with
+    // `Ges` and an uppercase letter. Generated code of such a set calls it, which only GES's own assemblies can.
+    internal static GesSchemaSet ParseBuiltin(params GesSchemaSource[] sources)
+    {
+        if (sources is null) throw new ArgumentNullException(nameof(sources));
+        var set = new GesSchemaSet(new List<GesSchemaSource>(sources), builtin: true);
         set.Load();
         return set;
     }
@@ -296,6 +314,7 @@ public sealed class GesSchemaSet
         var unions = new GesNamedUnions();
         foreach (var file in files)
         {
+            if (!Builtin) file.CheckReservedNames();
             file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file.SourceName);
         }
@@ -807,6 +826,22 @@ internal sealed partial class GesFileScope
 
     // A handle type of the set by name.
     internal GesResolvedHandle? HandleNamed(string name) => _handles.TryGetValue(name, out var handle) ? handle : null;
+
+    // Only GES's own schemas may declare a name that begins with `Ges` and an uppercase letter, so that no project schema
+    // takes the name of a built-in schema or of a runtime type that generated code uses.
+    internal void CheckReservedNames()
+    {
+        foreach (var declaration in _syntax.Declarations)
+        {
+            if (declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter || !IsReservedName(declaration.Name)) continue;
+            var written = declaration.Kind == GesSchemaDeclarationKind.Handle ? "@" + declaration.Name
+                : declaration.Kind is GesSchemaDeclarationKind.Message or GesSchemaDeclarationKind.Messages ? declaration.Name
+                : ":" + declaration.Name;
+            throw Error(Code.ReservedName, declaration.Offset, $"'{written}' begins with 'Ges' and an uppercase letter, which only GES's own schemas may use.");
+        }
+    }
+
+    internal static bool IsReservedName(string name) => name.Length > 3 && name.StartsWith("Ges", StringComparison.Ordinal) && name[3] is >= 'A' and <= 'Z';
 
     internal void DeclareNames(
         Dictionary<string, GesResolvedDeclaration> all,

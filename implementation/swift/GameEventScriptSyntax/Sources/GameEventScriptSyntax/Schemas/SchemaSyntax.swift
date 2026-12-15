@@ -646,6 +646,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public static let invalidAnchor = "schema.invalidAnchor"
     @_spi(Syntax) public static let invalidRoot = "schema.invalidRoot"
     @_spi(Syntax) public static let invalidBlock = "schema.invalidBlock"
+    @_spi(Syntax) public static let reservedName = "schema.reservedName"
 
     @_spi(Syntax) public let code: String
     /// The UTF-8 offset of the error.

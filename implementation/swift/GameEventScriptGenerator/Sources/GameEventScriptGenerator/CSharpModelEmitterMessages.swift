@@ -392,7 +392,7 @@ extension GesCSharpModelEmitter {
         if schemaSet == nil {
             code.line("private static GesSchemaSet? __set;")
             code.blank()
-            code.line("private static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(")
+            code.line("private static GesSchemaSet Set => __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
             code.indent()
             for (index, source) in layout.sources.enumerated() {
                 code.line("new GesSchemaSource(\(literal(source.name)), string.Join(\"\\n\", new[]")

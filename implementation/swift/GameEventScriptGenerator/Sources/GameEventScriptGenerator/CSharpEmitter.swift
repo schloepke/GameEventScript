@@ -145,7 +145,7 @@ enum GesCSharpEmitter {
         for network in layout.networks { try GesNetworkEndPlan.checkNested(network, context.topLevel, swift: false) }
         let shared = options.split != .none
         if let setName = schemaSet?.declared {
-            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeCSharp(&code, setName, access, layout.sources, layout.parameters, networks: !layout.networks.isEmpty) })
+            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeCSharp(&code, setName, access, layout.sources, builtin: layout.isBuiltin, layout.parameters, networks: !layout.networks.isEmpty) })
         } else if options.values && schemaSet == nil {
             document.units.append(GesCodeUnit(owner: "") { code in valuesHolder(&code, layout, holder, shared: shared) })
         }

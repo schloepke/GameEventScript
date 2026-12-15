@@ -266,7 +266,7 @@ extension GesSwiftModelEmitter {
         code.open("enum \(holder) {")
         if schemaSet == nil {
             code.open("static let set = Result<GesSchemaSet, any Error> {")
-            code.open("try GesSchemaSet(sources: [")
+            code.open(GesSchemaPlanner.parseCall(layout.isBuiltin, swift: true))
             for source in layout.sources {
                 code.open("GesSchemaSource(name: \(literal(source.name)), text: [")
                 for line in GesSchemaPlanner.lines(source.text) { code.line(literal(line) + ",") }

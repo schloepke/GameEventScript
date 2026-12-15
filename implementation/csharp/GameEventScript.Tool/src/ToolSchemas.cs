@@ -16,7 +16,7 @@ internal static class ToolSchemas
     internal const string Option = "--schema";
 
     internal static IReadOnlyList<GesHandleType>? Load(IReadOnlyList<string> arguments, ref string? activePath)
-        => Sources(arguments, ref activePath) is { } sources ? [.. GesSchemaSet.Parse(sources).HandleTypes] : null;
+        => Sources(arguments, ref activePath) is { } sources ? [.. ToolBuiltinSchemas.Parse(sources).HandleTypes] : null;
 
     // The strict UTF-8 sources of `--schema`, each named by its path as given or expanded; null without the option.
     internal static GesSchemaSource[]? Sources(IReadOnlyList<string> arguments, ref string? activePath)

@@ -33,6 +33,7 @@ Every contract area has exactly one owning document. Other documents link to tha
 | Product JSON | [Message format](../specs/MessageFormat.md) | Optional versioned message/value transport and external snapshots | Normative |
 | GES documents | [Documents](../specs/Documents.md) | `.gesd` data files: schema header, strict reading, error positions and printing | Normative |
 | GES schemas | [Schemas](../specs/Schemas.md) | `.gess` data formats, compact binary encoding and canonical hash | Normative |
+| GES build files | [Build](../specs/Build.md) | `:GesBuild` build documents and the built-in schemas of the CLIs | Normative |
 | GES network | [Network](../specs/Network.md) | `network` declarations, sessions, packets, frames, limits and transports | Normative |
 | Host runtime | [Host runtime](../specs/HostRuntime.md) | Host lifecycle, dispatch, execution, context, and outbound behavior | Normative |
 | Program model | [Program model](../specs/ProgramModel.md) | Immutable transport data, ownership, validation, and linking boundary | Normative |

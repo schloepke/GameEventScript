@@ -15,6 +15,8 @@ struct GesModelLayout {
     var protocols: [GesModelProtocol] = []
     /// The schema sources, with their file names only, which generated code that reads documents embeds.
     var sources: [GesSchemaSource] = []
+    /// Whether the sources are GES's own schemas, whose embedded copies generated code parses as such.
+    var isBuiltin = false
     // The handle types the types reach, ordered by name, each with the root of a type with a part.
     var handles: [GesModelHandle] = []
 
@@ -299,6 +301,7 @@ enum GesModelLayoutBuilder {
             let start = scalars.lastIndex { $0 == "/" || $0 == "\\" }.map { scalars.index(after: $0) } ?? scalars.startIndex
             return GesSchemaSource(name: String(scalars[start...]), text: source.text)
         }
+        layout.isBuiltin = set.isBuiltin
         var protocols: [String: GesSchema] = [:]
         for schema in reached.values { collectProtocols(schema, &protocols) }
         for name in protocols.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {

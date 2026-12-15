@@ -120,7 +120,7 @@ internal static partial class GesCSharpEmitter
         GesSchemaPlanner.CheckTopLevel(context.TopLevel, swift: false);
         foreach (var network in layout.Networks) GesNetworkEndPlan.CheckNested(network, context.TopLevel, swift: false);
         if (schemaSet?.Declared is { } setName)
-            document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteCSharp(code, setName, access, layout.Sources, layout.Parameters, layout.Networks.Count > 0)));
+            document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteCSharp(code, setName, access, layout.Sources, layout.Builtin, layout.Parameters, layout.Networks.Count > 0)));
         else if (options.Values && schemaSet is null) document.Units.Add(new GesCodeUnit("", code => ValuesHolder(code, layout, holder, options.Split != GesSchemaSplit.None)));
         // Visibility rules use the helper of computed fields as computed fields do.
         if (layout.Types.Exists(type => type.Computed.Length > 0) || rules.Count > 0)

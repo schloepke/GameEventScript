@@ -21,9 +21,10 @@ Usage:
   dotnet ges dump <program.gesb> [-o <output.gesa>] [--addresses]
   dotnet ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
   dotnet ges document check <data.gesd> [more.gesd ...] [-q]
-  dotnet ges document format <data.gesd> [--schema <file.gess> ... [--blocks]] [-o <output.gesd>] [--color]
+  dotnet ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
   dotnet ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
   dotnet ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
+  dotnet ges schema builtin [<Name>]
 
 Commands:
   compile     Compile UTF-8 source files together to .gesb. Use 'dotnet ges compile --help' for options.

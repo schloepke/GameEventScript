@@ -31,6 +31,9 @@ internal sealed class GesModelLayout
     // The schema sources, with their file names only, which generated code that reads documents embeds.
     internal List<GesSchemaSource> Sources { get; } = [];
 
+    // Whether the sources are GES's own schemas, whose embedded copies generated code parses as such.
+    internal bool Builtin { get; set; }
+
     // The schemas whose fields reached types take unchanged with `with`, directly or through each other, by name.
     internal List<GesModelProtocol> Protocols { get; } = [];
 
@@ -353,6 +356,7 @@ internal static class GesModelLayoutBuilder
         }
 
         foreach (var source in set.Sources) layout.Sources.Add(new GesSchemaSource(source.Name.Substring(source.Name.LastIndexOfAny(['/', '\\']) + 1), source.Text));
+        layout.Builtin = set.Builtin;
         var protocols = new SortedDictionary<string, GesSchema>(StringComparer.Ordinal);
         foreach (var schema in reached.Values) Protocols(schema, protocols);
         foreach (var schema in protocols.Values)

@@ -3,7 +3,7 @@
 
 import Foundation
 import GameEventScriptGenerator
-import GameEventScriptRuntime
+@_spi(Builtin) import GameEventScriptRuntime
 import XCTest
 
 /// Checks the generation rules that the corpus harness cannot reach: names, namespaces and the shape of types.
@@ -657,7 +657,9 @@ final class GenerateTests: XCTestCase {
             XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: [name], options: swift) }, "generate.nameCollision")
             _ = try GesSchemaGenerator.generate(set, roots: [name], parameters: GesSchemaParameters(), options: csharp)
         }
-        let runtime = try GesSchemaSet(parsing: "schema :GesValue as {\n  on: :Boolean\n}\n")
+        // Only GES's own schemas may declare such a name at all (schema.reservedName); the generator still keeps them off the
+        // runtime's names.
+        let runtime = try GesSchemaSet(builtinSources: [GesSchemaSource(name: "schema.gess", text: "schema :GesValue as {\n  on: :Boolean\n}\n")])
         for options in [csharp, swift] {
             XCTAssertEqual(code { try GesSchemaGenerator.generate(runtime, roots: ["GesValue"], parameters: GesSchemaParameters(), options: options) }, "generate.nameCollision")
             XCTAssertEqual(code { try GesSchemaGenerator.generateModels(runtime, roots: ["GesValue"], options: options) }, "generate.nameCollision")
@@ -665,6 +667,57 @@ final class GenerateTests: XCTestCase {
         let member = try GesSchemaSet(parsing: "schema :S as {\n  gesValue: :Boolean\n  gesture: :Boolean\n}\n")
         XCTAssertEqual(code { try GesSchemaGenerator.generate(member, roots: ["S"], parameters: GesSchemaParameters(), options: csharp) }, "generate.nameCollision")
         _ = try GesSchemaGenerator.generate(try GesSchemaSet(parsing: "schema :Gesture as {\n  gesture: :Boolean\n}\n"), roots: ["Gesture"], parameters: GesSchemaParameters(), options: csharp)
+    }
+
+    func testTheRuntimeNamesCoverTheCheckedInGeneratedCode() throws {
+        // Every runtime type that checked-in generated code names without qualification, in every language, is a name that
+        // no generated type may take, while GES's own schemas take every other name of the reserved prefix.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../")
+        let folders = [
+            "implementation/csharp/GameEventScript.Generator/tests/Generated", "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated",
+            "implementation/typescript/Generated", "implementation/csharp/GameEventScript.Tool/src/Generated", "implementation/swift/GameEventScriptTool/Sources/GameEventScriptTool/Generated",
+        ]
+        var texts: [String] = []
+        for folder in folders {
+            let enumerator = FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil)
+            while let url = enumerator?.nextObject() as? URL {
+                if ["cs", "swift", "ts"].contains(url.pathExtension) { texts.append(try String(contentsOf: url, encoding: .utf8)) }
+            }
+        }
+        // The types that generated code declares itself, such as those of the build schema, and the names it derives from
+        // them, such as their field lists, are no runtime names; a name after `:` is a schema type of an embedded source.
+        let declared = try NSRegularExpression(pattern: "\\b(?:class|struct|enum|interface|protocol|typealias|type)\\s+(I?Ges[A-Z][A-Za-z0-9_]*)")
+        let identifier = try NSRegularExpression(pattern: "(?<![A-Za-z0-9_.:])I?Ges[A-Z][A-Za-z0-9_]*")
+        var own: [String] = []
+        for text in texts {
+            for match in declared.matches(in: text, range: NSRange(text.startIndex..., in: text)) { own.append(String(text[Range(match.range(at: 1), in: text)!])) }
+        }
+        var names: Set<String> = []
+        for text in texts {
+            for match in identifier.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                let name = String(text[Range(match.range, in: text)!])
+                if !own.contains(where: { name.hasPrefix($0) }) { names.insert(name) }
+            }
+        }
+        XCTAssertTrue(names.contains("GesValue") && names.contains("IGesModel"))
+        var free: [String] = []
+        for name in names.sorted() {
+            let set = try GesSchemaSet(builtinSources: [GesSchemaSource(name: "schema.gess", text: "schema :\(name) as {\n  on: :Boolean\n}\n")])
+            for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
+                if code({ try GesSchemaGenerator.generate(set, roots: [name], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(language: language)) }) != "generate.nameCollision" {
+                    free.append("\(name) (\(language))")
+                }
+            }
+        }
+        XCTAssertEqual(free, [], "Add these names to the runtime names of the generator.")
+        // A name of the prefix that no generated code uses stays free for GES's own schemas.
+        let builtin = try GesSchemaSet(builtinSources: [GesSchemaSource(name: "schema.gess", text: "schema :GesBuild as {\n  on: :Boolean\n}\n")])
+        var documents = GesSchemaGenerateOptions(language: .swift)
+        documents.documents = true
+        XCTAssertTrue(try GesSchemaGenerator.generateModels(builtin, roots: ["GesBuild"], options: documents).contains("try GesSchemaSet(builtinSources: ["))
+        documents.language = .csharp
+        XCTAssertTrue(try GesSchemaGenerator.generateModels(builtin, roots: ["GesBuild"], options: documents).contains("GesSchemaSet.ParseBuiltin("))
+        XCTAssertThrowsError(try GesSchemaSet(parsing: "schema :GesBuild as {\n  on: :Boolean\n}\n")) { XCTAssertEqual(($0 as? GesSchemaError)?.code, "schema.reservedName") }
     }
 
     func testSwiftModelsReserveTheHashableMembers() throws {

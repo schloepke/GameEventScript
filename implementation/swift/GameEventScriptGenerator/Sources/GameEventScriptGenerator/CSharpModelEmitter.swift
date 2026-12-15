@@ -136,7 +136,7 @@ enum GesCSharpModelEmitter {
             if schemaSet == nil { document.units.append(GesCodeUnit(owner: "") { code in documentsHolder(&code, layout, "__GesModelDocuments" + suffix) }) }
         }
         if let setName = schemaSet?.declared {
-            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeCSharp(&code, setName, access, layout.sources, [], networks: false) })
+            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeCSharp(&code, setName, access, layout.sources, builtin: layout.isBuiltin, [], networks: false) })
         }
         let conversions = options.bindings || valued
         let geometry = GesModelPlanner.usesGeometry(layout)
@@ -218,7 +218,7 @@ enum GesCSharpModelEmitter {
         code.blank()
         code.line("internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);")
         code.blank()
-        code.line("internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(")
+        code.line("internal static GesSchemaSet Set => __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
         code.indent()
         for (index, source) in layout.sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")

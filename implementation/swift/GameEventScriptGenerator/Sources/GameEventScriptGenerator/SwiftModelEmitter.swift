@@ -22,7 +22,7 @@ enum GesSwiftModelEmitter {
         var prologue = Code()
         prologue.line("// swift-format-ignore-file")
         prologue.blank()
-        prologue.line("import GameEventScriptRuntime")
+        prologue.line(GesSchemaPlanner.runtimeImport(layout.isBuiltin))
         for module in options.imports { prologue.line("import " + module) }
         if GesComputedEmitter.usesMath(layout.types.map(\.derived)) { GesComputedLibrary.mathImport(&prologue) }
         prologue.blank()
@@ -108,7 +108,7 @@ enum GesSwiftModelEmitter {
             if schemaSet == nil { document.units.append(GesCodeUnit(owner: "") { code in documentsHolder(&code, layout, "__GesModelDocuments" + suffix) }) }
         }
         if let setName = schemaSet?.declared {
-            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeSwift(&code, setName, access, layout.sources, [], networks: false) })
+            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeSwift(&code, setName, access, layout.sources, builtin: layout.isBuiltin, [], networks: false) })
         }
         let handleMaps = GesModelPlanner.usesHandleMaps(layout)
         if options.bindings || valued { document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, handleMaps) }) }
@@ -159,7 +159,7 @@ enum GesSwiftModelEmitter {
         code.line("/// The schema sources of this file, against which documents are read and printed.")
         code.open("enum \(holder) {")
         code.open("static let set = Result<GesSchemaSet, any Error> {")
-        code.open("try GesSchemaSet(sources: [")
+        code.open(GesSchemaPlanner.parseCall(layout.isBuiltin, swift: true))
         for source in layout.sources {
             code.open("GesSchemaSource(name: \(GesSchemaPlanner.literal(source.name, swift: true)), text: [")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: true) + ",") }

@@ -26,7 +26,7 @@ internal static partial class GesSwiftModelEmitter
         var prologue = new GesSchemaPlanner.Code();
         prologue.Line("// swift-format-ignore-file");
         prologue.Blank();
-        prologue.Line("import GameEventScriptRuntime");
+        prologue.Line(GesSchemaPlanner.RuntimeImport(layout.Builtin));
         foreach (var module in options.Imports) prologue.Line("import " + module);
         if (GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived))) GesComputedLibrary.MathImport(prologue);
         prologue.Blank();
@@ -91,7 +91,7 @@ internal static partial class GesSwiftModelEmitter
         }
 
         if (schemaSet?.Declared is { } setName)
-            document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, [], networks: false)));
+            document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, layout.Builtin, [], networks: false)));
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         if (options.Bindings || valued) document.Units.Add(new GesCodeUnit("", code => Support(code, support, handleMaps)));
         if (layout.Types.Exists(type => type.Derived.Length > 0))
@@ -146,7 +146,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("/// The schema sources of this file, against which documents are read and printed.");
         code.Open($"enum {holder} {{");
         code.Open("static let set = Result<GesSchemaSet, any Error> {");
-        code.Open("try GesSchemaSet(sources: [");
+        code.Open(GesSchemaPlanner.ParseCall(layout.Builtin, true));
         foreach (var source in layout.Sources)
         {
             code.Open($"GesSchemaSource(name: {GesSchemaPlanner.Literal(source.Name, true)}, text: [");

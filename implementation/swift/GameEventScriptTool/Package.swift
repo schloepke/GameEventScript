@@ -24,7 +24,10 @@ let package = Package(
         ),
         .testTarget(
             name: "GameEventScriptToolTests",
-            dependencies: ["GameEventScriptTool", "TerminalSupport", .product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime"), .product(name: "GameEventScriptCompiler", package: "GameEventScriptCompiler")]
+            dependencies: [
+                "GameEventScriptTool", "TerminalSupport", .product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime"),
+                .product(name: "GameEventScriptCompiler", package: "GameEventScriptCompiler"), .product(name: "GameEventScriptGenerator", package: "GameEventScriptGenerator"),
+            ]
         ),
     ]
 )

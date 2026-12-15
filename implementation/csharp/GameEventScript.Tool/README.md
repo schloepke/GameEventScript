@@ -715,7 +715,7 @@ successful reading; input and output must differ. Schema references are kept,
 but schema files are not read without `--schema`. With `--schema`, `document format`
 checks a document with a header against its schema first, reporting its first error as
 `check` does, and writes the values its fields read by name bare again.
-`--blocks` (only with `--schema`) writes the records of schemas with a
+`--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a
 [block form](../../../specs/Schemas.md#block-forms) as blocks wherever reading the block back gives the same
 record, which converts a view written as nested Maps into blocks once; without it, blocks are written as records.
 Invalid arguments use `cli.usage` with exit code `2`.
@@ -733,6 +733,16 @@ describes, so, for example, a version or ref in an unpinned handle field fails w
 the given files. Errors with a position use `path(line,column): error code: message`;
 errors without one, such as `schema.unknownName` for a schema the set does not
 hold, use `path: error code: message`. Documents without a header are only read.
+
+> **Since: Unreleased** — built-in schemas
+
+The CLI knows GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`. A header that
+names one is checked against it without `--schema`, so `dotnet ges document check build.gesd` checks a build file;
+`document format --blocks` and the console's `:show` use them too. A schema of `--schema` with the same name comes
+first. `dotnet ges schema builtin` lists the built-in schemas and `dotnet ges schema builtin GesBuild` prints the source.
+Only GES's own schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the
+CLI reads a `.gess` file as GES's own when its text is a source it embeds. See
+[Built-in schemas](../../../specs/Build.md#built-in-schemas).
 
 > **Since: Unreleased** — store files, `document check --store` and `--program`
 

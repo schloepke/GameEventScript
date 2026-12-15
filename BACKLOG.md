@@ -204,6 +204,13 @@ here.
 
 ## Developer tooling
 
+- `ges build` and `ges launch` (approved design, [Build](specs/Build.md)): the build schema, its built-in registry and
+  `ges schema builtin` exist; next come validation, order, targets and the in-process steps with `--check` and
+  `--plan`, then `run`/`copy` with globs and variables, `ges launch`, incremental builds and `--watch`.
+  Later: schema library modules (NuGet/SwiftPM/npm packages with `.gess` files and generated code, Runtime-only
+  dependencies, plugging into the CLI registry as one more provider), a comment-keeping formatter and a `format` step,
+  named variants, `--jobs` and standard script imports in `scripts` steps.
+
 - `ges store export --computed`: write each Record's computed fields next to its stored ones, as decoding derives
   them, for readers without a GES runtime (layout-aware readers keep replacing keys of the same names, layout-free
   readers read them as written). Deferred: the C# and Swift Runtimes derive computed fields only while decoding bits

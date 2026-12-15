@@ -88,7 +88,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         return hash;
     }
 
-    internal static void WriteCSharp(GesSchemaPlanner.Code code, string name, string access, List<GesSchemaSource> sources, List<GesLayoutParameter> parameters, bool networks)
+    internal static void WriteCSharp(GesSchemaPlanner.Code code, string name, string access, List<GesSchemaSource> sources, bool builtin, List<GesLayoutParameter> parameters, bool networks)
     {
         code.Blank();
         code.Line("/// <summary>");
@@ -104,7 +104,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         code.Blank();
         code.Line("/// <summary>Gets the embedded schema sources, parsed on first access.</summary>");
         code.Line("/// <exception cref=\"GesSchemaException\">The runtime no longer parses the sources.</exception>");
-        code.Line("public static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(");
+        code.Line($"public static GesSchemaSet Set => __set ??= {GesSchemaPlanner.ParseCall(builtin, false)}");
         code.Indent();
         for (var index = 0; index < sources.Count; index++)
         {
@@ -158,7 +158,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         code.Close();
     }
 
-    internal static void WriteSwift(GesSchemaPlanner.Code code, string name, string access, List<GesSchemaSource> sources, List<GesLayoutParameter> parameters, bool networks)
+    internal static void WriteSwift(GesSchemaPlanner.Code code, string name, string access, List<GesSchemaSource> sources, bool builtin, List<GesLayoutParameter> parameters, bool networks)
     {
         code.Blank();
         code.Line("/// The schema set of the generated code: the embedded schema sources, parsed once, the parameter values of the generation");
@@ -174,7 +174,7 @@ internal sealed class GesSchemaSetReference(string? declared, string qualified)
         code.Line($"{access}static let hash: UInt64 = 0x{GesSchemaLayoutJson.Hex(Hash(sources, parameters))}");
         code.Blank();
         code.Open("private static let __set = Result<GesSchemaSet, any Error> {");
-        code.Open("try GesSchemaSet(sources: [");
+        code.Open(GesSchemaPlanner.ParseCall(builtin, true));
         foreach (var source in sources)
         {
             code.Open($"GesSchemaSource(name: {GesSchemaPlanner.Literal(source.Name, true)}, text: [");

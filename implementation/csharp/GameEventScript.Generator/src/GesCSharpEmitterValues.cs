@@ -64,7 +64,7 @@ internal static partial class GesCSharpEmitter
         code.Blank();
         code.Line("internal static GesBoundSchema Bind(string root, ulong bindingHash)");
         code.Open("{");
-        code.Line("var set = __set ??= GesSchemaSet.Parse(");
+        code.Line($"var set = __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
         code.Indent();
         for (var index = 0; index < layout.Sources.Count; index++)
         {

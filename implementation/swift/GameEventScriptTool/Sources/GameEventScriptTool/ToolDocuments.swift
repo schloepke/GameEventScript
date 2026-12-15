@@ -33,6 +33,18 @@ enum ToolDocuments {
         }
     }
 
+    // Checks a document whose header names a built-in schema against it (specs/Build.md#built-in-schemas): nil when the
+    // header names none, so the document is only read, else the first error or none.
+    static func checkBuiltin(_ text: String) throws -> Failure?? {
+        guard case .type(let name) = ToolDocumentSchemas.header(text), let provider = try ToolBuiltinSchemas.find(name) else { return nil }
+        do {
+            try provider.set.checkDocument(text)
+            return .some(nil)
+        } catch let error as GesSchemaError {
+            return Failure(line: max(1, error.line), column: max(1, error.column), code: error.code, message: error.message)
+        }
+    }
+
     private static func failure(_ error: GesDocumentError) -> Failure {
         let message = GesDocumentDiagnostic.explain(error.code, limitName: error.limitName, limitValue: error.limit ?? 0)
         return Failure(line: error.line, column: error.column, code: error.code, message: message)
@@ -107,7 +119,6 @@ extension Tool {
         guard !paths.isEmpty else { throw ToolError.usage("Specify a document file.") }
         guard storeTypes.isEmpty || !schemaArguments.isEmpty || !programArguments.isEmpty else { throw ToolError.usage("--store needs --schema or --program.") }
         guard check || paths.count == 1 else { throw ToolError.usage("Format accepts exactly one document file.") }
-        guard !blocks || !schemaArguments.isEmpty else { throw ToolError.usage("--blocks needs --schema.") }
         if let path = output {
             guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("The output path must not be empty.") }
             output = try ToolFiles.fullPath(path)
@@ -138,8 +149,10 @@ extension Tool {
                 documents.append(path)
                 // A document that names its schema may write bare names, which only the schema check reads
                 // (specs/Documents.md#type-directed-names); it reports reading errors as well.
-                if let schemas, let header = ToolDocumentSchemas.header(text) {
-                    if !schemas.check(path, text, header, io) { failed += 1 }
+                // A built-in schema needs no --schema (specs/Build.md#built-in-schemas).
+                let documentSchemas = try schemas ?? ToolDocumentSchemas.builtin()
+                if let header = ToolDocumentSchemas.header(text), try documentSchemas.checks(header) {
+                    if !documentSchemas.check(path, text, header, io) { failed += 1 }
                 } else if try readDocument(path, text) == nil {
                     failed += 1
                 }
@@ -152,11 +165,14 @@ extension Tool {
         }
         let input = try ToolFiles.source(paths[0])
         var text: String
-        // With --schema, a document with a schema header is formatted as its check reads it, bare names included.
-        if let schemas = try ToolDocumentSchemas.load(schemaArguments), let header = ToolDocumentSchemas.header(input) {
-            guard let formatted = schemas.format(paths[0], input, header, GesDocumentFormat(blocks: blocks), io) else { return 1 }
+        // With --schema or a built-in schema, a document with a schema header is formatted as its check reads it, bare
+        // names included.
+        let formatSchemas = try ToolDocumentSchemas.load(schemaArguments) ?? ToolDocumentSchemas.builtin()
+        if let header = ToolDocumentSchemas.header(input), try formatSchemas.checks(header) {
+            guard let formatted = formatSchemas.format(paths[0], input, header, GesDocumentFormat(blocks: blocks), io) else { return 1 }
             text = formatted
         } else {
+            guard !blocks || !schemaArguments.isEmpty else { throw ToolError.usage("--blocks needs --schema or a document whose header names a built-in schema.") }
             let (formatted, failure) = try ToolDocuments.formatText(input)
             guard let formatted else {
                 if let failure { io.line(ToolDocuments.format(paths[0], failure), toError: true) }
@@ -183,10 +199,14 @@ extension Tool {
 }
 
 // The schemas of `document check --schema`: the given sources read as one schema set, against which each document with
-// a header is checked. `:Schema(:Name)` names a schema of the set. `:Schema('file.gess')` names a file relative to the
-// document, which must be one of the given sources; the set then names that source by the header's text, as the runtime
-// matches a file header against source names, and every other source by its full path, so no two sources collide.
+// a header is checked. `:Schema(:Name)` names a schema of the set, or else a built-in schema (ToolBuiltinSchemas), which
+// documents also name without --schema. `:Schema('file.gess')` names a file relative to the document, which must be one
+// of the given sources; the set then names that source by the header's text, as the runtime matches a file header against
+// source names, and every other source by its full path, so no two sources collide.
 final class ToolDocumentSchemas {
+    // Without --schema: only the built-in schemas.
+    static func builtin() throws -> ToolDocumentSchemas { try ToolDocumentSchemas([]) }
+
     private struct FileKey: Hashable {
         let source: Int
         let name: String
@@ -194,13 +214,13 @@ final class ToolDocumentSchemas {
 
     private let sources: [GesSchemaSource]
     private let fullPaths: [String]
-    private let set: GesSchemaSet
+    private let set: GesSchemaSet?
     private var fileSets: [FileKey: GesSchemaSet] = [:]
 
     private init(_ sources: [GesSchemaSource]) throws {
         self.sources = sources
         fullPaths = try sources.map { ToolDocumentSchemas.comparable(try ToolFiles.fullPath($0.name)) }
-        set = try GesSchemaSet(sources: sources)
+        set = sources.isEmpty ? nil : try ToolBuiltinSchemas.parse(sources)
     }
 
     // The schema set of `--schema`, or nil without the option; a schema error throws as for compile.
@@ -211,15 +231,25 @@ final class ToolDocumentSchemas {
     }
 
     // The handle types of the set.
-    var handleTypes: [GesHandleType] { self.set.handleTypes }
+    var handleTypes: [GesHandleType] { self.set?.handleTypes ?? [] }
 
     // The handle type of the set with this name, or nil.
-    func handleType(_ name: String) -> GesHandleType? { set.handleTypes.first { $0.name.utf8.elementsEqual(name.utf8) } }
+    func handleType(_ name: String) -> GesHandleType? { set?.handleTypes.first { $0.name.utf8.elementsEqual(name.utf8) } }
 
     // The schema header of a document: the schema or file it names; nil for a document without one.
     static func header(_ text: String) -> GesDocumentSchemaSyntax? {
         let header = GesDocumentReader.read(text, references: true).schema
         return header == .none ? nil : header
+    }
+
+    // Whether a document with this header is checked against a schema: a file header with --schema, a type header with
+    // --schema or naming a built-in schema. Other documents are only read.
+    func checks(_ header: GesDocumentSchemaSyntax?) throws -> Bool {
+        switch header {
+        case .type(let name): return try set != nil || ToolBuiltinSchemas.find(name) != nil
+        case .file: return set != nil
+        default: return false
+        }
     }
 
     // Checks a document with a schema header against that schema and reports the first error, a reading error included; a
@@ -243,8 +273,11 @@ final class ToolDocumentSchemas {
             switch header {
             case .none:
                 return ""
-            case .type:
-                return try action(set)
+            case .type(let name):
+                // The set of --schema when it declares the schema, else a built-in schema, else the set's error.
+                if let set, ToolBuiltinSchemas.declares(set, name) { return try action(set) }
+                if let provider = try ToolBuiltinSchemas.find(name) { return try action(try provider.set) }
+                return try action(set!)
             case .file(let name):
                 guard let set = try fileSet(path, name) else {
                     io.line("\(path): error schema.unknownName: The schema file '\(name)' is none of the files given with --schema.", toError: true)
@@ -266,14 +299,14 @@ final class ToolDocumentSchemas {
     private func fileSet(_ path: String, _ name: String) throws -> GesSchemaSet? {
         let directory = URL(fileURLWithPath: try ToolFiles.fullPath(path)).deletingLastPathComponent()
         let fullPath = ToolDocumentSchemas.comparable(URL(fileURLWithPath: name, relativeTo: directory).standardizedFileURL.path)
-        guard let index = fullPaths.firstIndex(of: fullPath) else { return nil }
+        guard set != nil, let index = fullPaths.firstIndex(of: fullPath) else { return nil }
         let key = FileKey(source: index, name: name)
         if let set = fileSets[key] { return set }
         var renamed: [GesSchemaSource] = []
         for (other, source) in sources.enumerated() {
             renamed.append(GesSchemaSource(name: other == index ? name : try ToolFiles.fullPath(source.name), text: source.text))
         }
-        let set = try GesSchemaSet(sources: renamed)
+        let set = try ToolBuiltinSchemas.parse(renamed)
         fileSets[key] = set
         return set
     }

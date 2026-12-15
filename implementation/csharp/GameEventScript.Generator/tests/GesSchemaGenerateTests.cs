@@ -565,7 +565,9 @@ public sealed class GesSchemaGenerateTests
             GesSchemaGenerator.Generate(set, [name], new GesSchemaParameters(), csharp);
         }
 
-        var runtime = GesSchemaSet.Parse("schema :GesValue as {\n  on: :Boolean\n}\n");
+        // Only GES's own schemas may declare such a name at all (schema.reservedName); the generator still keeps them off the
+        // runtime's names.
+        var runtime = GesSchemaSet.ParseBuiltin(new GesSchemaSource("schema.gess", "schema :GesValue as {\n  on: :Boolean\n}\n"));
         foreach (var options in new[] { csharp, swift })
         {
             Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.Generate(runtime, ["GesValue"], new GesSchemaParameters(), options)));
@@ -575,6 +577,63 @@ public sealed class GesSchemaGenerateTests
         var member = GesSchemaSet.Parse("schema :S as {\n  gesValue: :Boolean\n  gesture: :Boolean\n}\n");
         Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.Generate(member, ["S"], new GesSchemaParameters(), csharp)));
         GesSchemaGenerator.Generate(GesSchemaSet.Parse("schema :Gesture as {\n  gesture: :Boolean\n}\n"), ["Gesture"], new GesSchemaParameters(), csharp);
+    }
+
+    [TestMethod]
+    public void TheRuntimeNamesCoverTheCheckedInGeneratedCode()
+    {
+        // Every runtime type that checked-in generated code names without qualification, in every language, is a name that
+        // no generated type may take, while GES's own schemas take every other name of the reserved prefix.
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        string[] folders =
+        [
+            Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Generator", "tests", "Generated"),
+            Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptConformance", "Tests", "GameEventScriptConformanceTests", "Generated"),
+            Path.Combine(TestRepositoryPaths.Root, "implementation", "typescript", "Generated"),
+            Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Tool", "src", "Generated"),
+            Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptTool", "Sources", "GameEventScriptTool", "Generated")
+        ];
+        // A name after `:` is a schema type of an embedded source.
+        var identifier = new System.Text.RegularExpressions.Regex(@"(?<![A-Za-z0-9_.:])I?Ges[A-Z][A-Za-z0-9_]*");
+        var declared = new System.Text.RegularExpressions.Regex(@"\b(?:class|struct|enum|interface|protocol|typealias|type)\s+(I?Ges[A-Z][A-Za-z0-9_]*)");
+        var texts = new List<string>();
+        foreach (var folder in folders)
+            foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                if (Path.GetExtension(path) is ".cs" or ".swift" or ".ts") texts.Add(File.ReadAllText(path));
+        // The types that generated code declares itself, such as those of the build schema, and the names it derives from
+        // them, such as their field lists, are no runtime names.
+        var own = new List<string>();
+        foreach (var text in texts)
+            foreach (System.Text.RegularExpressions.Match match in declared.Matches(text)) own.Add(match.Groups[1].Value);
+        foreach (var text in texts)
+            foreach (System.Text.RegularExpressions.Match match in identifier.Matches(text))
+                if (!own.Exists(name => match.Value.StartsWith(name, StringComparison.Ordinal))) names.Add(match.Value);
+
+        Assert.IsTrue(names.Contains("GesValue") && names.Contains("IGesModel"), string.Join(", ", names));
+        var free = new List<string>();
+        foreach (var name in names)
+        {
+            var set = GesSchemaSet.ParseBuiltin(new GesSchemaSource("schema.gess", $"schema :{name} as {{\n  on: :Boolean\n}}\n"));
+            foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+            {
+                try
+                {
+                    GesSchemaGenerator.Generate(set, [name], new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = language });
+                    free.Add($"{name} ({language})");
+                }
+                catch (GesGeneratorException exception) when (exception.Code == "generate.nameCollision")
+                {
+                }
+            }
+        }
+
+        Assert.IsEmpty(free, "Add these names to the runtime names of the generator: " + string.Join(", ", free));
+
+        // A name of the prefix that no generated code uses stays free for GES's own schemas.
+        var builtin = GesSchemaSet.ParseBuiltin(new GesSchemaSource("schema.gess", "schema :GesBuild as {\n  on: :Boolean\n}\n"));
+        StringAssert.Contains(GesSchemaGenerator.GenerateModels(builtin, ["GesBuild"], new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Documents = true }), "try GesSchemaSet(builtinSources: [");
+        StringAssert.Contains(GesSchemaGenerator.GenerateModels(builtin, ["GesBuild"], new GesSchemaGenerateOptions { Documents = true }), "GesSchemaSet.ParseBuiltin(");
+        Assert.AreEqual("schema.reservedName", Assert.ThrowsExactly<GesSchemaException>(() => GesSchemaSet.Parse("schema :GesBuild as {\n  on: :Boolean\n}\n")).Code);
     }
 
     [TestMethod]

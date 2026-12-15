@@ -81,7 +81,7 @@ struct GesSchemaSetReference {
         return hash
     }
 
-    static func writeCSharp(_ code: inout Code, _ name: String, _ access: String, _ sources: [GesSchemaSource], _ parameters: [GesLayoutParameter], networks: Bool) {
+    static func writeCSharp(_ code: inout Code, _ name: String, _ access: String, _ sources: [GesSchemaSource], builtin: Bool, _ parameters: [GesLayoutParameter], networks: Bool) {
         code.blank()
         code.line("/// <summary>")
         code.line("/// The schema set of the generated code: the embedded schema sources, parsed once, the parameter values of the generation")
@@ -96,7 +96,7 @@ struct GesSchemaSetReference {
         code.blank()
         code.line("/// <summary>Gets the embedded schema sources, parsed on first access.</summary>")
         code.line("/// <exception cref=\"GesSchemaException\">The runtime no longer parses the sources.</exception>")
-        code.line("public static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(")
+        code.line("public static GesSchemaSet Set => __set ??= " + GesSchemaPlanner.parseCall(builtin, swift: false))
         code.indent()
         for (index, source) in sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")
@@ -149,7 +149,7 @@ struct GesSchemaSetReference {
         code.close()
     }
 
-    static func writeSwift(_ code: inout Code, _ name: String, _ access: String, _ sources: [GesSchemaSource], _ parameters: [GesLayoutParameter], networks: Bool) {
+    static func writeSwift(_ code: inout Code, _ name: String, _ access: String, _ sources: [GesSchemaSource], builtin: Bool, _ parameters: [GesLayoutParameter], networks: Bool) {
         code.blank()
         code.line("/// The schema set of the generated code: the embedded schema sources, parsed once, the parameter values of the generation")
         code.line("/// and the binding of schemas" + (networks ? ", networks" : "") + " and documents against them, which other generations share.")
@@ -164,7 +164,7 @@ struct GesSchemaSetReference {
         code.line("\(access)static let hash: UInt64 = 0x\(GesSchemaLayoutJson.hex(hash(sources, parameters)))")
         code.blank()
         code.open("private static let __set = Result<GesSchemaSet, any Error> {")
-        code.open("try GesSchemaSet(sources: [")
+        code.open(GesSchemaPlanner.parseCall(builtin, swift: true))
         for source in sources {
             code.open("GesSchemaSource(name: \(GesSchemaPlanner.literal(source.name, swift: true)), text: [")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: true) + ",") }

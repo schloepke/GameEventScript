@@ -55,7 +55,7 @@ extension GesCSharpEmitter {
         code.blank()
         code.line("internal static GesBoundSchema Bind(string root, ulong bindingHash)")
         code.open("{")
-        code.line("var set = __set ??= GesSchemaSet.Parse(")
+        code.line("var set = __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
         code.indent()
         for (index, source) in layout.sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")

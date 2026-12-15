@@ -105,7 +105,7 @@ internal static partial class GesCSharpModelEmitter
         }
 
         if (schemaSet?.Declared is { } setName)
-            document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteCSharp(code, setName, access, layout.Sources, [], networks: false)));
+            document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteCSharp(code, setName, access, layout.Sources, layout.Builtin, [], networks: false)));
         var geometry = GesModelPlanner.UsesGeometry(layout);
         var data = GesModelPlanner.UsesData(layout);
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
@@ -190,7 +190,7 @@ internal static partial class GesCSharpModelEmitter
         code.Blank();
         code.Line("internal static GesSchemaDocument Read(string text, params string[] roots) => GesSchemaDocument.Read(Set, text, roots);");
         code.Blank();
-        code.Line("internal static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(");
+        code.Line($"internal static GesSchemaSet Set => __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
         code.Indent();
         for (var index = 0; index < layout.Sources.Count; index++)
         {

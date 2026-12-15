@@ -11,14 +11,24 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- `ges build` (specs/Build.md#running-a-build): both CLIs run a build file's own steps (`generate`, `layout`, `hash`,
+  `schemas`, `documents`, `scripts`, `compile`, `export`) in process, in dependency order (`after`, `useSchemas`,
+  `useModels` and outputs that another step reads), for the named targets and steps, the target `default` or every
+  step. `--check` writes nothing and fails on outdated files, `--plan` prints the equivalent `ges` commands,
+  `--keep-going` continues past failed steps and `--param [set.]name=literal` overrides set parameters. File lists take
+  `*`, `?` and `**` patterns; `compile` keeps each script's path below the pattern's fixed directory. The build
+  validation reports `build.duplicateName`, `build.invalidStep`, `build.invalidReference`, `build.cycle` and
+  `build.outputConflict` with line and column before any step runs; running reports `build.unknownTarget`,
+  `build.unknownParameter`, `build.parameterType`, `build.noMatch`, `build.unsupported` (`run` and `copy` steps, which
+  follow later) and `build.stepFailed`. Exit codes 0, 1 and 2. Both CLIs print the same text;
+  `scripts/test-cli-build.py` checks them against shared expectations.
 - Build files and built-in schemas (specs/Build.md): the schema `:GesBuild` with its `:GesBuild_…` types describes build
   files, documents with the header `:Schema(:GesBuild)` that list schema sets, steps (`generate`, `layout`, `hash`,
   `schemas`, `documents`, `scripts`, `compile`, `export`, `run`, `copy`), targets, launches and per-machine variables;
   a file-list entry that may match nothing is marked `[optional: 'path']`. Both CLIs embed the schema as generated
   models and resolve a header that names it without `--schema`: `document check`, `document format` (also `--blocks`)
   and the console's `:show` check build files, and a schema of `--schema` with the same name comes first. `ges schema
-  builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source. Executing build files
-  (`ges build`, `ges launch`) follows in later changes.
+  builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source.
 - Keyed Lists of a union of schemas (specs/Schemas.md#dependent-fields): `name in f` may name a List whose element is a
   union of schemas, written in place or through a named union, such as `steps: :List(:Generate | :Run)`, when every
   alternative has one `key` field of the same name and kind (all `:Text` or all open `:Tag`); a key of another name or

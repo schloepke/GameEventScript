@@ -1,0 +1,33 @@
+:Schema(:GesBuild)
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The build file of the small game project of scripts/test-cli-build.py.
+
+sets: [
+  set #world, files: ['schemas/World.gess'], parameters: [worldWidth: 500m]
+  set #all, files: ['schemas/Crew.gess'], with: [world]
+]
+
+defaults: [generate: [split: #file, messageSuffix: 'Message']]
+
+steps: [
+  schemas #check, set: all
+  generate #wire, set: world, wire: 'world', schemaSet: 'Schemas', language: #csharp, namespace: 'Game.Wire', values: true,
+    folder: 'out/Wire'
+  generate #view, set: world, model: 'view', useSchemas: wire, language: #csharp, namespace: 'Game.Model',
+    folder: 'out/Model'
+  generate #clientWire, set: world, roots: ['Pose'], language: #typescript, output: 'out/client/Pose.ts'
+  layout #types, set: world, model: 'view', output: 'out/types.json'
+  hash #pin, set: world, root: 'Pose', output: 'out/pose.hash'
+  documents #data, set: all, files: ['data/*.gesd', [optional: 'data/local.gesd']]
+  scripts #bots, files: ['scripts/**/*.ges']
+  compile #programs, files: ['scripts/**/*.ges'], folder: 'out/programs', debug: false
+  export #crew, set: all, files: ['data/crew.gesd'], output: 'out/crew.json'
+  run #bundle, program: 'npm', arguments: ['run', 'build'], systems: [#windows]
+]
+
+targets: [
+  target #default { wire, view, clientWire }
+  target #verify { check, data, bots }
+  target #dist, includes: [default, verify] { types, pin, programs, crew }
+]

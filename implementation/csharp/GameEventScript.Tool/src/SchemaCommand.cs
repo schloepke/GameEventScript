@@ -358,7 +358,7 @@ Options:
     }
 
     // Whether a root reaches a parameter; a network reaches the parameters of its route roots.
-    private static bool Reaches(GesSchemaSet set, string root, string name)
+    internal static bool Reaches(GesSchemaSet set, string root, string name)
     {
         var plain = root.StartsWith(':') ? root[1..] : root;
         foreach (var network in set.Networks)
@@ -375,7 +375,7 @@ Options:
     // Every declaration that can be a root, as a root: by its plain name, unless a message and a schema, set or network share
     // it. An abstract schema is no root, and neither is one whose dependent fields look up an anchor in an enclosing record;
     // the declarations that hold its anchors reach it.
-    private static List<string> AllRoots(GesSchemaSet set)
+    internal static List<string> AllRoots(GesSchemaSet set)
     {
         var messages = set.Schemas.Where(schema => schema.Kind == GesSchemaKind.Message).Select(schema => schema.Name).ToHashSet(StringComparer.Ordinal);
         var others = set.Schemas.Where(schema => schema.Kind != GesSchemaKind.Message).Select(schema => schema.Name).Concat(set.Networks.Select(network => network.Name)).ToHashSet(StringComparer.Ordinal);

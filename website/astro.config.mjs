@@ -48,6 +48,7 @@ export default defineConfig({
         { label: 'Schemas', slug: 'docs/learn/schemas' },
         { label: 'Handles', slug: 'docs/learn/handles' },
         { label: 'Stores', slug: 'docs/learn/stores' },
+        { label: 'Build files', slug: 'docs/learn/build' },
       ] },
       { label: 'Tools', items: [
         'docs/tools/downloads', 'docs/tools/csharp-cli', 'docs/tools/swift-cli',

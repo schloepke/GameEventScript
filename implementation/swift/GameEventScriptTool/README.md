@@ -85,6 +85,8 @@ ges document check saves/tides.gesd --program tides.ges
 ges document format data/drive.gesd --color
 ges document format views/main.gesd --schema ui-view.gess --blocks
 ges store export content/hulls.gesd content/units.gesd --schema units.gess -o stores.json
+ges build verify programs --keep-going
+ges build --plan dist --param worldWidth=2km
 ges schema check bot.gess
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data data.bin
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data delta.bin --baseline record.bin
@@ -140,6 +142,11 @@ checked against it without `--schema` (Since: Unreleased), so `ges document chec
 `ges schema builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source. Only GES's own
 schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the CLI reads a `.gess`
 file as GES's own when its text is a source it embeds. See [Built-in schemas](../../../specs/Build.md#built-in-schemas).
+
+`build` runs the CLI steps of a [build file](../../../specs/Build.md#running-a-build) in dependency order
+(Since: Unreleased), with `--check`, `--plan`, `--keep-going` and `--param`, and prints the same text as `dotnet ges build`
+apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/tool/debug/ges` checks it against the
+shared expectations. See the C# CLI README.
 
 `store export` reads store files as `document check` does and writes their entries as one
 [store export](../../../specs/Documents.md#store-exports) (`--format json`, the default), the same bytes as

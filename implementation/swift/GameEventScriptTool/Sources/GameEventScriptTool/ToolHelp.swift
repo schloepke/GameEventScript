@@ -20,6 +20,7 @@ enum ToolHelp {
           ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
           ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
           ges schema builtin [<Name>]
+          ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--param <name>=<literal> ...]
 
         Commands:
           compile     Compile UTF-8 source files together to .gesb. Use 'ges compile --help' for options.
@@ -30,10 +31,32 @@ enum ToolHelp {
           document    Check or format GES documents (.gesd). Use 'ges document --help' for options.
           store       Export the entries of GES store files as JSON. Use 'ges store --help' for options.
           schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'ges schema --help' for options.
+          build       Run the steps of a build file (build.gesd) in dependency order. Use 'ges build --help' for options.
 
         Options:
           -h, --help  Show this help.
           --version   Show the tool version.
+        """#
+    static let build = #"""
+        Usage:
+          ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--param [<set>.]<name>=<literal> ...]
+
+        Options:
+          --check             Write nothing: compare what each step would write with its files and run the
+                              checks; outdated files fail the build. Implies --keep-going.
+          --plan              Print the commands that the steps run, one 'ges' line each, without running them.
+          --keep-going        After a failed step, go on with the steps that do not depend on it.
+          --param <n>=<v>     Bind the parameter n of every selected set whose sources declare it to the literal v;
+                              <set>.<n>=<v> binds it in that set only. Repeatable.
+          -h, --help          Show this help.
+
+        The build file is the argument ending in .gesd, otherwise build.gesd in the current directory.
+        Its document check runs first, then the build validation; every error of either stops the
+        build before a step runs. Without a target or step, the target default is built, or every
+        step if there is none. A name is looked up as a target first, then as a step; the build
+        selects its steps and everything they depend on, and runs them in dependency order, ties in
+        file order. Paths in the file are relative to it; the CLI prints them relative to the current
+        directory. run and copy steps and variables are not supported yet (build.unsupported).
         """#
     static let bench = #"""
         Usage:

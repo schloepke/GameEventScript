@@ -785,7 +785,10 @@ in both CLIs (contract: the C# CLI README, In-process benchmark); `python3 scrip
 contract and equal checksums, and `python3 scripts/bench-compare.py` compares the Swift CLI with four .NET
 configurations (JIT, JIT without tiering, ReadyToRun, NativeAOT) in one table. The C# NuGet package remains `GameEventScript.Tool`; the installed command is
 `dotnet-ges`, resolved by `dotnet ges` when the tool directory is on `PATH`.
-`check` uses the complete compiler pipeline without writing a binary or executing
+`build` runs the CLI steps of a `build.gesd` (specs/Build.md#running-a-build) in process in
+dependency order, with `--check`, `--plan`, `--keep-going` and `--param`; both CLIs print identical text, checked by
+`python3 scripts/test-cli-build.py` (`--self-test`) against shared expectations and the fixture project under
+`implementation/schemas/build/fixtures/projects`. `check` uses the complete compiler pipeline without writing a binary or executing
 handlers. `document check` reads `.gesd` files and reports the first error of each
 as `path(line,column): error document.code: message`, with `--schema` also against
 the schema each header names; `document format` prints the

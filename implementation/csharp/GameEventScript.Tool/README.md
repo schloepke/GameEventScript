@@ -799,6 +799,42 @@ header is a usage error. Internal types of a Program never leave their host, so 
 is no `--program`. The TypeScript client reads the export with `GesStaticStore`
 ([implementation/typescript/README.md](../../typescript/README.md)).
 
+## Run a build file
+
+> **Since: Unreleased**
+
+```bash
+dotnet ges build
+dotnet ges build verify programs --keep-going
+dotnet ges build game/build.gesd --check
+dotnet ges build --plan dist --param worldWidth=2km
+```
+
+`build` reads a [build file](../../../specs/Build.md) (`build.gesd` in the current directory unless an argument ends
+in `.gesd`), checks it against the built-in schema `:GesBuild` and the build validation, selects the named targets and
+steps (the target `default` without names, else every step) with everything they depend on, and runs its steps in
+dependency order in this process through the commands they name: `schema generate`, `schema layout`, `schema hash`,
+`schema check`, `document check`, `check`, `compile` and `store export`. Paths in the file are relative to it and
+printed relative to the current directory. A step writes a file only when its content changes.
+
+```text
+Build build.gesd, target dist: 10 steps.
+schemas check: 2 schemas checked.
+generate wire: 2 files written to out/Wire.
+generate clientWire: out/client/Pose.ts unchanged.
+compile programs: 2 files written to out/programs.
+Built target dist: 10 steps done (0.2 s).
+```
+
+`--check` writes nothing, compares what each step would write with its files (`error cli.outdated: ...`) and implies
+`--keep-going`; `--plan` prints the equivalent `ges` command lines instead of running them; `--keep-going` continues
+with the steps that do not depend on a failed one; `--param [set.]name=literal` overrides a set parameter. Errors of
+the file are `build.*` codes at their line and column; a failed or outdated build ends with `error build.stepFailed`
+on stderr. Exit codes: `0` success, `1` document, validation or step errors, `2` usage errors, unknown targets and
+wrong `--param` values. `run` and `copy` steps are not supported yet (`build.unsupported`). Both CLIs print the same
+text; `scripts/test-cli-build.py` checks them against shared expectations. The codes, the output and the step
+commands are specified in [Running a build](../../../specs/Build.md#running-a-build).
+
 ## Check GES schemas and read binary data
 
 ```sh

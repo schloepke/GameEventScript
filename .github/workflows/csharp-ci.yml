@@ -115,6 +115,11 @@ jobs:
       - name: Verify the in-process benchmark contract
         run: python3 scripts/test-cli-bench.py --csharp artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
 
+      - name: Verify ges build against its shared expectations
+        run: |
+          python3 scripts/test-cli-build.py --self-test
+          python3 scripts/test-cli-build.py --csharp artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
+
       - name: Verify the C# guide examples
         run: python3 scripts/test-guide-examples.py --language csharp
 

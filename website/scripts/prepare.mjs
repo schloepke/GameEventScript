@@ -26,6 +26,7 @@ const documents = new Map([
   ['docs/guide/Network.md', 'docs/learn/network'],
   ['docs/guide/Handles.md', 'docs/learn/handles'],
   ['docs/guide/Stores.md', 'docs/learn/stores'],
+  ['docs/guide/Build.md', 'docs/learn/build'],
   ['docs/guide/api/CSharp.md', 'api/csharp'],
   ['docs/guide/api/Swift.md', 'api/swift'],
   ['docs/guide/distribution/Packages.md', 'docs/distribution/packages'],

@@ -341,7 +341,7 @@ extension Tool {
     }
 
     // Whether a root reaches a parameter; a network reaches the parameters of its route roots.
-    private static func reaches(_ set: GesSchemaSet, _ root: String, _ name: String) throws -> Bool {
+    static func reaches(_ set: GesSchemaSet, _ root: String, _ name: String) throws -> Bool {
         let plain = root.hasPrefix(":") ? String(root.dropFirst()) : root
         if let network = set.networks.first(where: { $0.name == plain }) {
             return network.routes.contains { route in route.root.parameters.contains { $0.name == name } }
@@ -352,7 +352,7 @@ extension Tool {
     // Every declaration that can be a root, as a root: by its plain name, unless a message and a schema, set or network share
     // it. An abstract schema is no root, and neither is one whose dependent fields look up an anchor in an enclosing record;
     // the declarations that hold its anchors reach it.
-    private static func allRoots(_ set: GesSchemaSet) -> [String] {
+    static func allRoots(_ set: GesSchemaSet) -> [String] {
         let messages = Set(set.schemas.filter { $0.kind == .message }.map(\.name))
         let others = Set(set.schemas.filter { $0.kind != .message }.map(\.name) + set.networks.map(\.name))
         return set.schemas.filter { !$0.isAbstract && !$0.needsEnclosingRecord }.map { schema in

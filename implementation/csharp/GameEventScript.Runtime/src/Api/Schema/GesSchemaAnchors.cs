@@ -194,8 +194,8 @@ internal static class GesSchemaAnchors
         {
             GesAnchorNeedKind.Path => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Type
                 || type.Kind == GesSchemaTypeKind.Handler && type.Anchor == GesSchemaAnchorKind.Handler),
-            GesAnchorNeedKind.Root => IsKeyedList(field, typed: true),
-            GesAnchorNeedKind.Name => IsKeyedList(field, typed: false),
+            GesAnchorNeedKind.Root => KeyedListProblem(field, typed: true) is null,
+            GesAnchorNeedKind.Name => KeyedListProblem(field, typed: false) is null,
             GesAnchorNeedKind.Argument or GesAnchorNeedKind.Covering => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Handler && type.Anchor == GesSchemaAnchorKind.Handler),
             GesAnchorNeedKind.Handler => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.HandlerSet),
             GesAnchorNeedKind.TypeAt => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Text
@@ -210,9 +210,9 @@ internal static class GesSchemaAnchors
         }
 
         if (need.Kind == GesAnchorNeedKind.Root)
-            throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is not a List of one schema with one :Text or :Tag key and one :Type field, whose entries start paths.");
+            throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is not a root list, whose entries start paths: {KeyedListProblem(field, typed: true)}.");
         if (need.Kind == GesAnchorNeedKind.Name)
-            throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is not a List of one schema with one :Text or :Tag key, whose entries declare names.");
+            throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is not a keyed List, whose entries declare names: {KeyedListProblem(field, typed: false)}.");
         var expected = need.Kind switch
         {
             GesAnchorNeedKind.Path => "a :Type or :Handler in field, whose type a path reads",
@@ -224,21 +224,48 @@ internal static class GesSchemaAnchors
         throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' is not {expected}.");
     }
 
-    // A List of one schema with one `:Text` or open `:Tag` key, and for roots one `:Type` field: each entry declares a name
-    // and, typed, its type.
-    private static bool IsKeyedList(GesResolvedField field, bool typed)
+    // Why a field is no keyed List, or null when it is one: a List of one schema, or of a union of schemas, whose
+    // alternatives each have one `:Text` or open `:Tag` key, all of the same name and kind, so an entry declares its name
+    // before it is known which alternative it is. A root list is a List of one schema that also has one `:Type` field.
+    private static string? KeyedListProblem(GesResolvedField field, bool typed)
     {
-        if (field.Alternatives is not [{ Kind: GesSchemaTypeKind.List, Element: [{ Reference: { } entry }] }]) return false;
-        var keys = 0;
-        var types = 0;
-        foreach (var candidate in entry.Fields)
+        const string NoList = "it is no List of one schema or of a union of schemas";
+        if (field.Alternatives is not [{ Kind: GesSchemaTypeKind.List, Element: { Length: > 0 } element }]) return NoList;
+        if (typed && element.Length != 1) return "a root list is a List of one schema";
+        GesResolvedField? first = null;
+        GesResolvedDeclaration? firstEntry = null;
+        foreach (var alternative in element)
         {
-            if (candidate.Alternatives is not [{ } only]) continue;
-            if (candidate.Marker == GesSchemaFieldMarker.Key && only.Kind is GesSchemaTypeKind.Text or GesSchemaTypeKind.Tag && only.Anchor == GesSchemaAnchorKind.None) keys++;
-            if (only.Kind == GesSchemaTypeKind.Type) types++;
+            if (alternative is not { Kind: GesSchemaTypeKind.Reference, Reference: { } entry }) return NoList;
+            var keys = 0;
+            var types = 0;
+            GesResolvedField? key = null;
+            foreach (var candidate in entry.Fields)
+            {
+                if (candidate.Alternatives is not [{ } only]) continue;
+                if (candidate.Marker == GesSchemaFieldMarker.Key && only.Kind is GesSchemaTypeKind.Text or GesSchemaTypeKind.Tag && only.Anchor == GesSchemaAnchorKind.None)
+                {
+                    keys++;
+                    key = candidate;
+                }
+
+                if (only.Kind == GesSchemaTypeKind.Type) types++;
+            }
+
+            if (keys != 1) return $":{entry.Name} needs exactly one :Text or open :Tag key";
+            if (typed && types != 1) return $":{entry.Name} needs exactly one :Type field";
+            if (first is null)
+            {
+                first = key;
+                firstEntry = entry;
+                continue;
+            }
+
+            if (key!.Name != first.Name) return $"the key '{key.Name}' of :{entry.Name} differs in name from the key '{first.Name}' of :{firstEntry!.Name}";
+            if (key.Alternatives[0].Kind != first.Alternatives[0].Kind) return $"the key '{key.Name}' of :{entry.Name} differs in kind from the key of :{firstEntry!.Name}";
         }
 
-        return keys == 1 && (!typed || types == 1);
+        return null;
     }
 
     private static GesResolvedType? PathOf(GesResolvedField field)

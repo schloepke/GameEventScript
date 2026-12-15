@@ -188,8 +188,8 @@ enum GesSchemaAnchors {
         let valid: Bool
         switch need.kind {
         case .path: valid = alternatives.allSatisfy { $0.kind == .type || $0.kind == .handler && $0.anchor == .handler }
-        case .root: valid = isKeyedList(field, typed: true)
-        case .name: valid = isKeyedList(field, typed: false)
+        case .root: valid = keyedListProblem(field, typed: true) == nil
+        case .name: valid = keyedListProblem(field, typed: false) == nil
         case .argument, .covering: valid = alternatives.allSatisfy { $0.kind == .handler && $0.anchor == .handler }
         case .handler: valid = alternatives.allSatisfy { $0.kind == .handlerSet }
         case .typeAt:
@@ -207,11 +207,15 @@ enum GesSchemaAnchors {
             throw need.scope.error(
                 Code.invalidRoot,
                 need.offset,
-                "'\(need.name)' is not a List of one schema with one :Text or :Tag key and one :Type field, whose entries start paths."
+                "'\(need.name)' is not a root list, whose entries start paths: \(keyedListProblem(field, typed: true) ?? "")."
             )
         }
         if need.kind == .name {
-            throw need.scope.error(Code.invalidRoot, need.offset, "'\(need.name)' is not a List of one schema with one :Text or :Tag key, whose entries declare names.")
+            throw need.scope.error(
+                Code.invalidRoot,
+                need.offset,
+                "'\(need.name)' is not a keyed List, whose entries declare names: \(keyedListProblem(field, typed: false) ?? "")."
+            )
         }
         let expected =
             switch need.kind {
@@ -224,20 +228,37 @@ enum GesSchemaAnchors {
         throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' is not \(expected).")
     }
 
-    /// A List of one schema with one `:Text` or open `:Tag` key, and for roots one `:Type` field: each entry declares a name
-    /// and, typed, its type.
-    private static func isKeyedList(_ field: GesResolvedField, typed: Bool) -> Bool {
-        guard field.alternatives.count == 1, field.alternatives[0].kind == .list, let element = field.alternatives[0].element, element.count == 1,
-            let entry = element[0].reference
-        else { return false }
-        var keys = 0
-        var types = 0
-        for candidate in entry.fields where candidate.alternatives.count == 1 {
-            let only = candidate.alternatives[0]
-            if candidate.marker == .key && (only.kind == .text || only.kind == .tag) && only.anchor == .none { keys += 1 }
-            if only.kind == .type { types += 1 }
+    /// Why a field is no keyed List, or nil when it is one: a List of one schema, or of a union of schemas, whose
+    /// alternatives each have one `:Text` or open `:Tag` key, all of the same name and kind, so an entry declares its name
+    /// before it is known which alternative it is. A root list is a List of one schema that also has one `:Type` field.
+    private static func keyedListProblem(_ field: GesResolvedField, typed: Bool) -> String? {
+        let noList = "it is no List of one schema or of a union of schemas"
+        guard field.alternatives.count == 1, field.alternatives[0].kind == .list, let element = field.alternatives[0].element, !element.isEmpty else { return noList }
+        if typed && element.count != 1 { return "a root list is a List of one schema" }
+        var first: (key: GesResolvedField, entry: GesResolvedDeclaration)?
+        for alternative in element {
+            guard alternative.kind == .reference, let entry = alternative.reference else { return noList }
+            var keys = 0
+            var types = 0
+            var key: GesResolvedField?
+            for candidate in entry.fields where candidate.alternatives.count == 1 {
+                let only = candidate.alternatives[0]
+                if candidate.marker == .key && (only.kind == .text || only.kind == .tag) && only.anchor == .none {
+                    keys += 1
+                    key = candidate
+                }
+                if only.kind == .type { types += 1 }
+            }
+            guard keys == 1, let key else { return ":\(entry.name) needs exactly one :Text or open :Tag key" }
+            if typed && types != 1 { return ":\(entry.name) needs exactly one :Type field" }
+            guard let known = first else {
+                first = (key, entry)
+                continue
+            }
+            if key.name != known.key.name { return "the key '\(key.name)' of :\(entry.name) differs in name from the key '\(known.key.name)' of :\(known.entry.name)" }
+            if key.alternatives[0].kind != known.key.alternatives[0].kind { return "the key '\(key.name)' of :\(entry.name) differs in kind from the key of :\(known.entry.name)" }
         }
-        return keys == 1 && (!typed || types == 1)
+        return nil
     }
 
     private static func pathOf(_ field: GesResolvedField) -> GesResolvedType? { field.alternatives.first { $0.anchor == .path } }

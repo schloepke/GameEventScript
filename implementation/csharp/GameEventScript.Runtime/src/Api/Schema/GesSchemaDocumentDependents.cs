@@ -20,13 +20,15 @@ internal sealed partial class GesSchemaDocumentCheck
 
     internal const string AmbiguousUnion = "document.ambiguousUnion";
 
-    // A record being checked, inside the records that enclose it: the values of its fields checked so far, and what each of its
-    // path, name and argument fields selects.
-    private sealed class Frame(GesResolvedDeclaration schema, Frame? outer)
+    // A record being checked at its exact path, inside the records that enclose it: the values of its fields checked so far,
+    // and what each of its path, name and argument fields selects.
+    private sealed class Frame(GesResolvedDeclaration schema, Frame? outer, string position)
     {
         internal GesResolvedDeclaration Schema { get; } = schema;
 
         internal Frame? Outer { get; } = outer;
+
+        internal string Position { get; } = position;
 
         internal Dictionary<string, GesDocumentNode> Values { get; } = new(StringComparer.Ordinal);
 
@@ -232,35 +234,62 @@ internal sealed partial class GesSchemaDocumentCheck
         _frame!.Selected[_frame.Current] = selection;
     }
 
-    // The entry a root list declares under a name, with its type; null when it declares none.
-    private (string Name, string Type, int Start)? Entry(GesDocumentNode list, GesResolvedField field, string name)
+    // The entry a root list declares under a name, with its type; null when it declares none. The frame holds the List.
+    private (string Name, string Type, int Start)? Entry(GesDocumentNode list, GesResolvedField field, Frame frame, string name)
     {
-        foreach (var entry in Entries(list, field))
+        foreach (var entry in Entries(list, field, frame))
             if (entry.Name == name) return entry;
         return null;
     }
 
-    // The entries of a root list, each a name, a type value and where its name stands.
-    private List<(string Name, string Type, int Start)> Entries(GesDocumentNode list, GesResolvedField field)
+    // The entries of a root list, each a name, a type value and where its name stands. Every alternative of a List of a union
+    // keys its entries by a field of the same name, so an entry declares its name whichever alternative it is; its type comes
+    // from the `:Type` field of that alternative.
+    private List<(string Name, string Type, int Start)> Entries(GesDocumentNode list, GesResolvedField field, Frame frame)
     {
         var entries = new List<(string, string, int)>();
-        var schema = field.Alternatives[0].Element![0].Reference!;
-        var key = Array.Find(schema.Fields, candidate => candidate.Marker == GesSchemaFieldMarker.Key)!.Name;
-        // A keyed List that declares only names has no `:Type` field.
-        var typedField = Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }]);
-        var typed = typedField?.Name ?? "";
-        foreach (var item in Resolved(list).Children)
+        var element = field.Alternatives[0].Element!;
+        var key = Array.Find(element[0].Reference!.Fields, candidate => candidate.Marker == GesSchemaFieldMarker.Key)!.Name;
+        var position = Join(frame.Position, field.Name);
+        var items = Resolved(list).Children;
+        for (var index = 0; index < items.Length; index++)
         {
-            if (GesSchemaDocument.Entries(EntryRecord(item, schema)) is not { } fields) continue;
+            var item = items[index];
+            var schema = EntrySchema(item, element, Element(position, index));
+            if (GesSchemaDocument.Entries(schema is null ? Given(item) : EntryRecord(item, schema)) is not { } fields) continue;
             var keyIndex = Array.IndexOf(fields.Labels, key);
-            var typeIndex = typed.Length > 0 ? Array.IndexOf(fields.Labels, typed) : -1;
             if (keyIndex < 0) continue;
+            // A keyed List that declares only names has no `:Type` field.
+            var typedField = schema is null ? null : Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }]);
+            var typeIndex = typedField is null ? -1 : Array.IndexOf(fields.Labels, typedField.Name);
             var name = Given(fields.Children[keyIndex]);
             var type = typeIndex < 0 ? null : Given(fields.Children[typeIndex]);
             entries.Add((name.Name, type is null ? "" : TypeText(type, typedField!.Alternatives[0]), name.Start));
         }
 
         return entries;
+    }
+
+    // The schema an entry of a keyed List is: the only one, else the alternative the check chose for the entry at its exact
+    // path; an entry not checked yet is the alternative its head word names when it is a block or lone word, else the first
+    // that declares each of its labels and whose required fields it gives. Null for none.
+    private GesResolvedDeclaration? EntrySchema(GesDocumentNode item, GesResolvedType[] element, string position)
+    {
+        if (element.Length == 1) return element[0].Reference;
+        if (_chosen.TryGetValue((position, element), out var chosen)) return chosen.Reference;
+        var given = Given(item);
+        if (given.Kind == GesDocumentNodeKind.Block || given.Kind == GesDocumentNodeKind.Name && given.NameForm == GesDocumentNameForm.Word)
+            return GesSchemaBlocks.Alternative(element, given.Name, out _)?.Reference;
+        if (GesSchemaDocument.Entries(given) is not { } fields) return null;
+        foreach (var alternative in element)
+        {
+            var schema = alternative.Reference!;
+            if (Array.TrueForAll(fields.Labels, label => Array.Exists(schema.Fields, candidate => candidate.Name == label))
+                && Array.TrueForAll(schema.Fields, candidate => !GesSchemaRules.Required(candidate) || Array.IndexOf(fields.Labels, candidate.Name) >= 0))
+                return schema;
+        }
+
+        return null;
     }
 
     // An entry as checked; one that a block or a lone word spells and that is not checked yet, because a value inside the List
@@ -287,20 +316,20 @@ internal sealed partial class GesSchemaDocumentCheck
         _ => ""
     };
 
-    // Each entry of a root list declares a name of its own.
+    // Each entry of a root list declares a name of its own, across all alternatives of a union.
     private void Names(GesResolvedField field, GesDocumentNode list)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in Entries(list, field))
+        foreach (var entry in Entries(list, field, _frame!))
             if (!seen.Add(entry.Name)) throw Fail(DuplicateName, entry.Start, detail: $"'{entry.Name}' is declared twice");
     }
 
     // `name in r`: a name an entry of the root list r declares.
     private Selection Declared(string anchor, GesDocumentNode value, string text)
     {
-        var (list, _, field) = Anchor(anchor, checking: true);
+        var (list, frame, field) = Anchor(anchor, checking: true);
         if (list is null) throw Missing(anchor, value);
-        if (Entry(list, field!, text) is not { } entry) throw Fail(UnknownName, value.Start, detail: $"'{anchor}' declares no '{text}'");
+        if (Entry(list, field!, frame!, text) is not { } entry) throw Fail(UnknownName, value.Start, detail: $"'{anchor}' declares no '{text}'");
         return Typed(entry.Type);
     }
 
@@ -376,8 +405,8 @@ internal sealed partial class GesSchemaDocumentCheck
         (string Type, string Root)? root = null;
         foreach (var name in type.Roots)
         {
-            var (list, _, field) = Anchor(name);
-            if (list is null || Entry(list, field!, segments[0]) is not { } entry) continue;
+            var (list, frame, field) = Anchor(name);
+            if (list is null || Entry(list, field!, frame!, segments[0]) is not { } entry) continue;
             if (root is not null) throw Fail(AmbiguousName, value.Start, detail: $"'{segments[0]}' is declared by '{root.Value.Root}' and '{name}'");
             root = (entry.Type, name);
         }

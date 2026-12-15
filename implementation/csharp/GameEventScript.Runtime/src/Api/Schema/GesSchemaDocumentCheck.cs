@@ -209,7 +209,7 @@ internal sealed partial class GesSchemaDocumentCheck
     private void CheckFields(GesDocumentNode map, GesResolvedDeclaration schema, int start, GesDocumentNode? block, GesResolvedDeclaration? enclosing)
     {
         var outer = _frame;
-        var frame = _frame = new Frame(schema, outer);
+        var frame = _frame = new Frame(schema, outer, _position);
         try
         {
             CheckEntries(map, schema, start, frame, block, enclosing);

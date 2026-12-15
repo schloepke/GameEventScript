@@ -225,7 +225,7 @@ struct GesSchemaDocumentCheck {
         attempts.levels[ObjectIdentifier(schema)] = level + 1
         defer { attempts.levels[ObjectIdentifier(schema)] = level == 0 ? nil : level }
         let outer = attempts.frame
-        let frame = Frame(schema, outer)
+        let frame = Frame(schema, outer, attempts.position)
         attempts.frame = frame
         defer { attempts.frame = outer }
         var seen: Set<String> = []

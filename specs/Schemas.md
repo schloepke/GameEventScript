@@ -1370,7 +1370,7 @@ schema :UI_Argument as {
 | `:HandlerSet` | a handler set, which a message set of the schema set names | — |
 | `:Handler in f` | a signature of the set that `f` holds | a `:HandlerSet` |
 | `:Text … path in f` | a path of fields in the type that `f` holds | a `:Type` or `:Handler in` field, or a union of them |
-| `:Text … name in f`, `:Tag … name in f` | a name that an entry of the keyed List `f` declares | a keyed List |
+| `:Text … name in f`, `:Tag … name in f` | a name that an entry of the keyed List `f` declares | a keyed List, also of a union of schemas |
 | `:Text … argument of f` | a label of the handler that `f` holds | a `:Handler in` field |
 | `type at f` | a value of the type that `f` selects | a `path in`, `name in` or `argument of` field |
 | `value of f` | a value of the type that `f` holds | a `:Type` field of the same record |
@@ -1428,8 +1428,22 @@ schema :UI_Argument as {
   `#showAll` where its entry declares it and bare, `showAll`, or as `#showAll` where a `:Tag … name in f` field names it.
   A `type at` field takes the type of the named entry's `:Type` field; an entry without one selects no type, which no
   value fits (`document.fieldType`).
+- A keyed List may also hold a union of schemas, written in place or through a named union, such as `steps:
+  :List(:Generate | :Run)`. Every alternative has one such `key` field, all of the same name and the same kind: all
+  `:Text` or all open `:Tag`; a key of another name or kind, an alternative without a key or an alternative that is no
+  schema is `schema.invalidRoot`. An entry thus declares its name whichever alternative it is, also an entry not
+  checked yet that a value inside the List names, such as a later block. Names are unique across all alternatives
+  (`document.duplicateName`), and a name no entry of any alternative declares is `document.unknownName`. `type at` a
+  name takes the `:Type` field of the entry's alternative: the one the check chose, and for an entry not checked yet
+  the one its head word names, or for a Map the first alternative that declares each of its labels and whose required
+  fields it gives; an alternative without a `:Type` field selects no type. The canonical form, hash, wire format and
+  generated code do not change. *Since: Unreleased — keyed Lists of a union.*
+- The nearest field of an anchor's name wins, so a field that shares the name of a keyed List hides that List from the
+  `name in` values in its record and below it. Name such fields apart: a target whose members name steps declares
+  `members`, never `steps`, or its members would look up its own field.
 - `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
-  in that entry's type. A root list is a keyed List whose schema also has one `:Type` field (the type). Roots are
+  in that entry's type. A root list is a keyed List of one schema, never of a union, whose schema also has one `:Type`
+  field (the type). Roots are
   looked up like anchors and hold everywhere below them except in the entries of their own root list. A path that is
   only the name selects the entry's type as a path to a field of that type does, so for `relative to` and `relative to
   enclosing` a root whose type value is a List of one schema, a List type or a named one such as `:WorkflowSteps`,
@@ -1534,7 +1548,7 @@ the other declaration.*
 | `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
 | `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, or a `covering` List has an element without an `argument of` field *Since: Unreleased.* |
-| `schema.invalidRoot` | a field that `name in` names is no List of one schema with one `:Text` or open `:Tag` key, or one that `with roots` names also has no `:Type` field *Since: Unreleased.* |
+| `schema.invalidRoot` | a field that `name in` names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: Unreleased.* |
 | `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word |
 | `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: Unreleased.* |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |

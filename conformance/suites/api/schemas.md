@@ -32427,6 +32427,172 @@ schema:
 
 ---
 
+## Test: names of a keyed List of a union of schemas
+
+A keyed List may hold a union of schemas, also through a named union, when every alternative has one `key` field of the same name and kind; the canonical form is that of any union List. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: name-in-union-keyed-list
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  root: "Build"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Build\nfield steps List(Gen | Run) max 16\nfield targets List(Target) max 4 optional\nschema Gen\nfield name Tag max 32 key\nfield word Tag(#generate)\nfield after List(Tag max 32 name in steps) max 4 optional\nschema Run\nfield name Tag max 32 key\nfield word Tag(#run)\nfield after List(Tag max 32 name in steps) max 4 optional\nfield command Text max 32 optional\nschema Target\nfield name Tag max 32 key\nfield members List(Tag max 32 name in steps) max 8\n"
+  hash: "9237cf5ded62e24c"
+```
+
+---
+
+## Test: a keyed union List whose keys differ in name
+
+Every alternative keys its entries by a field of the same name, so an entry declares its name before its alternative is known. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-union-key-name
+schemaApi:
+  sources:
+    - "schema :A as { name: :Tag max 8 key }\nschema :B as { id: :Tag max 8 key }\nschema :V as { items: :List(:A | :B) max 4, pick: :Tag max 8 name in items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 3
+    column: 70
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a keyed union List whose keys differ in kind
+
+The keys of all alternatives are of one kind: all `:Text` or all open `:Tag`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-union-key-kind
+schemaApi:
+  sources:
+    - "schema :A as { name: :Tag max 8 key }\nschema :B as { name: :Text max 8 key }\nschema :V as { items: :List(:A | :B) max 4, pick: :Tag max 8 name in items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 3
+    column: 70
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a keyed union List with an alternative without key
+
+Each alternative of a keyed union List has a `key` field. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-union-without-key
+schemaApi:
+  sources:
+    - "schema :A as { name: :Tag max 8 key }\nschema :B as { name: :Tag max 8 }\nschema :V as { items: :List(:A | :B) max 4, pick: :Tag max 8 name in items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 3
+    column: 70
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a keyed union List with an alternative that is no schema
+
+Every alternative of a keyed union List is a schema. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-union-not-schema
+schemaApi:
+  sources:
+    - "schema :A as { name: :Tag max 8 key }\nschema :V as { items: :List(:A | :Text max 8) max 4, pick: :Tag max 8 name in items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 2
+    column: 79
+    source: "schema0.gess"
+```
+
+---
+
+## Test: roots in a union List
+
+A root list stays a List of one schema, also when every alternative of a union would have a key and a `:Type` field. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-roots-union-list
+schemaApi:
+  sources:
+    - "schema :A as { name: :Text max 8 key, type: :Type }\nschema :B as { name: :Text max 8 key, type: :Type }\nschema :V as { source: :Type schema, items: :List(:A | :B) max 4, path: :Text max 32 path in source with roots items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 3
+    column: 112
+    source: "schema0.gess"
+```
+
+---
+
 ## Test: roots without types
 
 A path's roots need a `:Type` field, since a path continues in that type.
@@ -33982,6 +34148,232 @@ schema:
       code: "document.fieldType"
       line: 3
       column: 52
+```
+
+---
+
+## Test: names across the alternatives of a keyed union List
+
+Entries of every alternative declare names, written as blocks or as Maps; a value names an entry of any alternative, also a later block of another alternative, from inside the List or outside it. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  document: ":Schema(:Build)\nsteps: [\n  generate #model, after: [tests]\n  run #tests, command: 'make'\n  [name: #docs, word: #run, after: [model, docs]]\n]\ntargets: [[name: #all, members: [model, tests, docs]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an unknown name in a keyed union List
+
+A name that no entry of any alternative declares is `document.unknownName` at the value. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-unknown
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  document: ":Schema(:Build)\nsteps: [\n  generate #model\n  run #tests\n]\ntargets: [[name: #all, members: [model, test]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 6
+      column: 41
+```
+
+---
+
+## Test: an unknown name inside an entry of a keyed union List
+
+A value inside an entry checks against the names of the whole List as well. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-unknown-inside
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  document: ":Schema(:Build)\nsteps: [\n  generate #model, after: [tset]\n  run #tests\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 28
+```
+
+---
+
+## Test: a name declared by entries of two alternatives
+
+Names are unique across all alternatives: the second declaration is `document.duplicateName`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-duplicate
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  document: ":Schema(:Build)\nsteps: [\n  generate #model\n  run #model\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.duplicateName"
+      line: 4
+      column: 7
+```
+
+---
+
+## Test: a name declared twice in Map entries of two alternatives
+
+A Map entry declares its name in the key field all alternatives share. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-duplicate-map
+schemaApi:
+  sources:
+    - "type :Ref as :Text max 8 name in vars\nschema :Form as { vars: :List(:Typed | :Plain) max 8, pick: :Ref optional, value: type at pick optional }\nschema :Typed as { name: :Text max 8 key, type: :Type, link: :Ref optional, initial: type at link optional }\nschema :Plain as { name: :Text max 8 key, note: :Text max 8 optional }\n"
+  document: ":Schema(:Form)\nvars: [[name: \"x\", type: :Number], [name: \"x\", note: \"n\"]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.duplicateName"
+      line: 2
+      column: 43
+```
+
+---
+
+## Test: a type at a name of a keyed union List
+
+`type at` a name takes the `:Type` field of the alternative its entry is, also of a later entry. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-type-at
+schemaApi:
+  sources:
+    - "type :Ref as :Text max 8 name in vars\nschema :Form as { vars: :List(:Typed | :Plain) max 8, pick: :Ref optional, value: type at pick optional }\nschema :Typed as { name: :Text max 8 key, type: :Type, link: :Ref optional, initial: type at link optional }\nschema :Plain as { name: :Text max 8 key, note: :Text max 8 optional }\n"
+  document: ":Schema(:Form)\nvars: [[name: \"a\", type: :Number, link: \"b\", initial: \"t\"], [name: \"b\", type: :Text], [name: \"n\", note: \"plain\"]]\npick: \"a\"\nvalue: 3\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a type at a name of an alternative without a type
+
+An entry whose alternative has no `:Type` field selects no type, which no value fits. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-type-at-untyped
+schemaApi:
+  sources:
+    - "type :Ref as :Text max 8 name in vars\nschema :Form as { vars: :List(:Typed | :Plain) max 8, pick: :Ref optional, value: type at pick optional }\nschema :Typed as { name: :Text max 8 key, type: :Type, link: :Ref optional, initial: type at link optional }\nschema :Plain as { name: :Text max 8 key, note: :Text max 8 optional }\n"
+  document: ":Schema(:Form)\nvars: [[name: \"x\", type: :Number], [name: \"y\", note: \"n\"]]\npick: \"y\"\nvalue: 3\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 4
+      column: 8
+```
+
+---
+
+## Test: a type at a name of a later entry of a keyed union List that does not fit
+
+A later entry's type is read from the alternative whose fields it gives. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-type-at-mismatch
+schemaApi:
+  sources:
+    - "type :Ref as :Text max 8 name in vars\nschema :Form as { vars: :List(:Typed | :Plain) max 8, pick: :Ref optional, value: type at pick optional }\nschema :Typed as { name: :Text max 8 key, type: :Type, link: :Ref optional, initial: type at link optional }\nschema :Plain as { name: :Text max 8 key, note: :Text max 8 optional }\n"
+  document: ":Schema(:Form)\nvars: [[name: \"a\", type: :Number, link: \"b\", initial: 3], [name: \"b\", type: :Text]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 55
 ```
 
 ---

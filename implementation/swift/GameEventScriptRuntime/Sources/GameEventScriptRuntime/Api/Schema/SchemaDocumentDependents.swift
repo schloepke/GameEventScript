@@ -14,11 +14,12 @@ extension GesSchemaDocumentCheck {
     static let ambiguousName = "document.ambiguousName"
     static let ambiguousUnion = "document.ambiguousUnion"
 
-    // A record being checked, inside the records that enclose it: the values of its fields checked so far with where they
-    // start, and what each of its path, name and argument fields selects.
+    // A record being checked at its exact path, inside the records that enclose it: the values of its fields checked so far
+    // with where they start, and what each of its path, name and argument fields selects.
     final class Frame {
         let schema: GesResolvedDeclaration
         let outer: Frame?
+        let position: String
         var values: [String: (node: GesDocumentNode, start: Int)] = [:]
         var selected: [String: Selection] = [:]
         // The field being checked, its value and where that value starts.
@@ -26,9 +27,10 @@ extension GesSchemaDocumentCheck {
         var currentValue: GesDocumentNode?
         var currentStart = -1
 
-        init(_ schema: GesResolvedDeclaration, _ outer: Frame?) {
+        init(_ schema: GesResolvedDeclaration, _ outer: Frame?, _ position: String) {
             self.schema = schema
             self.outer = outer
+            self.position = position
         }
     }
 
@@ -234,30 +236,57 @@ extension GesSchemaDocumentCheck {
         frame.selected[frame.current] = selection
     }
 
-    // The entry a root list declares under a name; nil when it declares none.
-    private func rootEntry(_ list: (node: GesDocumentNode, start: Int), _ field: GesResolvedField, _ name: String) -> RootEntry? {
-        entries(list, field).first { $0.name == name }
+    // The entry a root list declares under a name; nil when it declares none. The frame holds the List.
+    private func rootEntry(_ list: (node: GesDocumentNode, start: Int), _ field: GesResolvedField, _ frame: Frame, _ name: String) -> RootEntry? {
+        entries(list, field, frame).first { $0.name == name }
     }
 
-    // The entries of a root list, each a name, a type value and where its name stands.
-    private func entries(_ list: (node: GesDocumentNode, start: Int), _ field: GesResolvedField) -> [RootEntry] {
+    // The entries of a root list, each a name, a type value and where its name stands. Every alternative of a List of a union
+    // keys its entries by a field of the same name, so an entry declares its name whichever alternative it is; its type comes
+    // from the `:Type` field of that alternative.
+    private func entries(_ list: (node: GesDocumentNode, start: Int), _ field: GesResolvedField, _ frame: Frame) -> [RootEntry] {
         var entries: [RootEntry] = []
-        let schema = field.alternatives[0].element![0].reference!
-        let key = schema.fields.first { $0.marker == .key }!.name
-        // A keyed List that declares only names has no `:Type` field.
-        let typedField = schema.fields.first { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }
-        let typed = typedField?.name ?? ""
+        let element = field.alternatives[0].element!
+        let key = element[0].reference!.fields.first { $0.marker == .key }!.name
+        let position = Self.join(frame.position, field.name)
         guard case .list(let items, let offsets) = Self.resolved(list.node, list.start) else { return entries }
         for (index, item) in items.enumerated() {
-            guard let fields = GesSchemaDocument.entries(entryRecord(item, offsets[index], schema)), case .map(let keys, let values, _, let valueOffsets, _) = fields,
+            let schema = entrySchema(item, offsets[index], element, Self.element(position, index))
+            let record = schema.map { entryRecord(item, offsets[index], $0) } ?? given(item, offsets[index])
+            guard let fields = GesSchemaDocument.entries(record), case .map(let keys, let values, _, let valueOffsets, _) = fields,
                 let keyIndex = keys.firstIndex(of: key)
             else { continue }
             let name = given(values[keyIndex], valueOffsets[keyIndex])
             var type = ""
-            if let typedField, let typeIndex = keys.firstIndex(of: typed) { type = typeText(given(values[typeIndex], valueOffsets[typeIndex]), typedField.alternatives[0]) }
+            // A keyed List that declares only names has no `:Type` field.
+            if let typedField = schema?.fields.first(where: { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }), let typeIndex = keys.firstIndex(of: typedField.name) {
+                type = typeText(given(values[typeIndex], valueOffsets[typeIndex]), typedField.alternatives[0])
+            }
             entries.append(RootEntry(name: Self.text(name), type: type, start: valueOffsets[keyIndex]))
         }
         return entries
+    }
+
+    // The schema an entry of a keyed List is: the only one, else the alternative the check chose for the entry at its exact
+    // path; an entry not checked yet is the alternative its head word names when it is a block or lone word, else the first
+    // that declares each of its labels and whose required fields it gives. Nil for none.
+    private func entrySchema(_ item: GesDocumentNode, _ start: Int, _ element: [GesResolvedType], _ position: String) -> GesResolvedDeclaration? {
+        if element.count == 1 { return element[0].reference }
+        if let chosen = attempts.chosen[Choice(position, element)] { return chosen.reference }
+        let given = given(item, start)
+        switch given {
+        case .block(let block): return GesSchemaBlocks.alternative(element, block.head).alternative?.reference
+        case .name(let form, let name, _, _, _) where form == .word: return GesSchemaBlocks.alternative(element, name).alternative?.reference
+        default: break
+        }
+        guard let fields = GesSchemaDocument.entries(given), case .map(let keys, _, _, _, _) = fields else { return nil }
+        for alternative in element {
+            let schema = alternative.reference!
+            if keys.allSatisfy({ key in schema.fields.contains { $0.name == key } }) && schema.fields.allSatisfy({ !GesSchemaRules.required($0) || keys.contains($0.name) }) {
+                return schema
+            }
+        }
+        return nil
     }
 
     // The type value of an entry's `:Type` field; one written bare in an entry not checked yet counts when the field takes it.
@@ -301,16 +330,16 @@ extension GesSchemaDocumentCheck {
     // Each entry of a root list declares a name of its own.
     func declaresNames(_ field: GesResolvedField, _ list: GesDocumentNode, _ start: Int) throws {
         var seen: Set<String> = []
-        for entry in entries((list, start), field) where !seen.insert(entry.name).inserted {
+        for entry in entries((list, start), field, attempts.frame!) where !seen.insert(entry.name).inserted {
             throw fail(Self.duplicateName, entry.start, detail: "'\(entry.name)' is declared twice")
         }
     }
 
     // `name in r`: a name an entry of the root list r declares.
     private func declared(_ anchor: String, _ start: Int, _ text: String) throws -> Selection {
-        let (list, _, field) = nearest(anchor, checking: true)
+        let (list, frame, field) = nearest(anchor, checking: true)
         guard let list else { throw missing(anchor, start) }
-        guard let entry = rootEntry(list, field!, text) else { throw fail(Self.unknownName, start, detail: "'\(anchor)' declares no '\(text)'") }
+        guard let entry = rootEntry(list, field!, frame!, text) else { throw fail(Self.unknownName, start, detail: "'\(anchor)' declares no '\(text)'") }
         return typed(entry.type)
     }
 
@@ -367,8 +396,8 @@ extension GesSchemaDocumentCheck {
         for segment in segments where !GesText.isLowerName(segment) { throw fail(Self.unknownName, start, detail: "'\(text)' is no path") }
         var root: (type: String, root: String)?
         for name in type.roots {
-            let (list, _, field) = nearest(name)
-            guard let list, let entry = rootEntry(list, field!, segments[0]) else { continue }
+            let (list, frame, field) = nearest(name)
+            guard let list, let entry = rootEntry(list, field!, frame!, segments[0]) else { continue }
             if let root { throw fail(Self.ambiguousName, start, detail: "'\(segments[0])' is declared by '\(root.root)' and '\(name)'") }
             root = (entry.type, name)
         }

@@ -11,6 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Keyed Lists of a union of schemas (specs/Schemas.md#dependent-fields): `name in f` may name a List whose element is a
+  union of schemas, written in place or through a named union, such as `steps: :List(:Generate | :Run)`, when every
+  alternative has one `key` field of the same name and kind (all `:Text` or all open `:Tag`); a key of another name or
+  kind, an alternative without a key or one that is no schema stays `schema.invalidRoot`, now with a detail that names
+  the reason. In documents an entry of any alternative declares its name, written as a block, a lone word or a Map,
+  also before it is checked, names are unique across alternatives (`document.duplicateName`), an unknown name is
+  `document.unknownName` at the value, and `type at` a name takes the `:Type` field of the entry's alternative. Root
+  lists (`with roots`) stay Lists of one schema. Canonical forms, hashes, wire format and generated code are unchanged.
 - Reconnecting and resuming network sessions (C#, Swift and TypeScript clients; C# and Swift servers;
   specs/Network.md#reconnecting, #resuming; guide: docs/guide/Network.md#10-reconnect-and-resume). **Reconnecting.** A
   client end created with a reconnect policy (C#, Swift and TypeScript `GesNetworkReconnect`) connects again when its

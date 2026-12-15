@@ -860,7 +860,11 @@ name=value` comes first, then the variable's environment variable, the gitignore
 `{architecture}`, `{exe}` and `{root}` are built in. Errors of the file are `build.*` codes at their line and column;
 a failed or outdated build ends with `error build.stepFailed` on stderr. Exit codes: `0` success, `1` document,
 validation or step errors, `2` usage errors, unknown targets, wrong `--param` values and `--set` of undeclared
-variables, `130` after Ctrl-C, which also kills the running program. Both CLIs print the same
+variables, `130` after Ctrl-C, which also kills the running program. `--watch` keeps running after the build: every
+250 ms it compares the steps' input files and the build file, and 200 ms after the last change it builds the changed
+steps and those that depend on them again (`watch: src/a.txt changed, rebuilding.`, `watch: waiting for changes.`); a
+failed build keeps watching, a changed build file is read again, and one with errors leaves the previous in use; only
+Ctrl-C ends it, with `130`. It does not go with `--check` or `--plan`. Both CLIs print the same
 text; `scripts/test-cli-build.py` checks them against shared expectations. The codes, the output and the step
 commands are specified in [Running a build](../../../specs/Build.md#running-a-build).
 
@@ -869,6 +873,7 @@ dotnet ges launch
 dotnet ges launch local --port 47100 --trace -- --fullscreen
 dotnet ges launch dev --no-build
 dotnet ges launch local --plan
+dotnet ges launch dev --watch
 ```
 
 `launch` builds a [launch's](../../../specs/Build.md#launches) target as `build` does, skipping the steps that are up
@@ -883,7 +888,11 @@ receives SIGINT, after 5 s SIGTERM and after another 5 s SIGKILL (a second Ctrl-
 processes share the console and their process trees are killed. Exit codes: the ended process's exit code (`1` if a
 signal ended it, with `error build.processEnded` for any failure), `1` for errors of the file, the build or a program
 that cannot start, `2` for usage errors and unknown launches (`build.unknownLaunch`), `130` after Ctrl-C and `143`
-after SIGTERM. `--plan` prints the build's plan and each process's command line; `--watch` is not available yet.
+after SIGTERM. `--plan` prints the build's plan and each process's command line. `--watch` (not with `--plan` or
+`--no-build`) keeps the launch running and builds again as `build --watch` does; a process restarts
+(`process server: restarting.`, stopped as above, then started again) when a step of its `restart` changed its output,
+a failed build restarts nothing, and a process that ends is reported while the others keep running; only Ctrl-C (`130`)
+or SIGTERM (`143`) end it ([Watching](../../../specs/Build.md#watching)).
 
 ## Check GES schemas and read binary data
 

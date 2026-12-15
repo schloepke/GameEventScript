@@ -25,8 +25,8 @@ Usage:
   dotnet ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
   dotnet ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
   dotnet ges schema builtin [<Name>]
-  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--param <name>=<literal> ...]
-  dotnet ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
+  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--param <name>=<literal> ...]
+  dotnet ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
 
 Commands:
   compile     Compile UTF-8 source files together to .gesb. Use 'dotnet ges compile --help' for options.

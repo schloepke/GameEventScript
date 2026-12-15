@@ -20,12 +20,14 @@ internal static class LaunchCommand
 
     private const string HelpText = """
 Usage:
-  dotnet ges launch [<name>] [<build.gesd>] [--no-build] [--force] [--plan] [--set <name>=<value> ...]
+  dotnet ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--force] [--plan] [--set <name>=<value> ...]
                     [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
 
 Options:
   --no-build          Start the processes without building the launch's target first.
   --force             Run every step of the build, also those that are up to date.
+  --watch             Keep running: build the steps whose inputs change again and restart the
+                      processes whose restart steps changed their output.
   --plan              Print the commands of the build and the processes' command lines without
                       running them.
   --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
@@ -46,15 +48,26 @@ argument that is only a parameter with an empty value is left out. The arguments
 to the process marked rest, otherwise to the first. When one process ends, or on Ctrl-C, all
 processes stop: they get SIGINT, after 5 s SIGTERM, after another 5 s SIGKILL; a second Ctrl-C
 kills them at once. The launch exits with the code of the process that ended (1 if a signal
-ended it), with 130 after Ctrl-C and 143 after SIGTERM.
+ended it), with 130 after Ctrl-C and 143 after SIGTERM. With --watch a process that ends is
+reported and the others keep running; a failed build restarts nothing, a changed build file is
+read again, and the launch runs until Ctrl-C or SIGTERM.
 """;
 
     // What a running launch waits for: a process that ended (its index), or a signal to the CLI.
-    private const int InterruptEvent = -2;
-    private const int TerminateEvent = -15;
+    private const int InterruptEvent = BuildWatch.InterruptEvent;
+    private const int TerminateEvent = BuildWatch.TerminateEvent;
 
     // A process ready to start, with its texts expanded.
-    private sealed record Prepared(BuildFile.Process Process, string Path, string Program, List<string> Arguments, string? Directory, List<string> Environment);
+    private sealed record Prepared(BuildFile.Process Process, string Path, string Program, List<string> Arguments, string? Directory, List<string> Environment)
+    {
+        // Whether another preparation runs the same command in the same way.
+        internal bool SameCommand(Prepared other) => Path == other.Path && Program == other.Program && Arguments.SequenceEqual(other.Arguments)
+            && Directory == other.Directory && Environment.SequenceEqual(other.Environment);
+    }
+
+    // A launch ready to build and start: its file, the context of its build, the processes that run here and the steps of its
+    // target (null without a build).
+    private sealed record Setup(BuildFile File, string Display, BuildFile.Launch Launch, BuildCommand.Context Context, List<Prepared> Prepared, List<int>? Selection, string Title);
 
     internal static int Run(string[] arguments)
     {
@@ -69,6 +82,7 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
         var noBuild = false;
         var force = false;
         var plan = false;
+        var watch = false;
         var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         var options = new List<string>();
         var rest = new List<string>();
@@ -92,7 +106,7 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
             if (argument == "--no-build") noBuild = true;
             else if (argument == "--force") force = true;
             else if (argument == "--plan") plan = true;
-            else if (argument == "--watch") return UsageError("--watch is not available yet; launch without it.");
+            else if (argument == "--watch") watch = true;
             else if (argument == "--set")
             {
                 if (index + 1 == arguments.Length) return UsageError("Specify name=value after --set.");
@@ -124,6 +138,8 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
             }
             else options.Add(argument);
         }
+        if (watch && plan) return UsageError("--watch keeps the launch running; it does not go with --plan.");
+        if (watch && noBuild) return UsageError("--watch builds the launch's target again; it does not go with --no-build.");
 
         var current = Directory.GetCurrentDirectory();
         // Without another build file and without build.gesd here, the one .gesd argument after an option is the build file.
@@ -157,9 +173,54 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
             Console.Error.WriteLine($"error build.unknownLaunch: {display} declares no launch '{name}'.");
             return 2;
         }
-        var values = Values(file, launch, options, out var usage, out var missing);
-        if (values is null) return UsageError(usage!);
+        var setup = Prepare(file, display, launch, options, rest, noBuild, force, current, out code);
+        if (setup is null) return code;
+        var context = setup.Context;
 
+        if (plan)
+        {
+            if (setup.Selection is not null) context.Plan(setup.Selection);
+            foreach (var process in launch.Processes)
+            {
+                if (setup.Prepared.Find(item => item.Process == process) is not { } item) Console.WriteLine(SkipLine(process));
+                else Console.WriteLine($"{process.Title}: {context.ShellLine(item.Environment, item.Program, item.Arguments, item.Directory)}");
+            }
+            return 0;
+        }
+        if (watch)
+        {
+            var buildFile = path ?? "build.gesd";
+            return Watch(setup, buildFile, () =>
+            {
+                var reloaded = BuildCommand.Open(buildFile, variables, current, out var shown, out _);
+                if (reloaded is null) return null;
+                if (reloaded.FindLaunch(name) is not { } next)
+                {
+                    Console.Error.WriteLine($"error build.unknownLaunch: {shown} declares no launch '{name}'.");
+                    return null;
+                }
+                return Prepare(reloaded, shown, next, options, rest, false, force, current, out _);
+            });
+        }
+        if (setup.Selection is not null && context.Build(setup.Selection, setup.Title) != 0) return 1;
+        var resolved = Resolve(setup);
+        if (resolved is null) return 1;
+        return Start(context, display, launch, resolved, file.Directory);
+    }
+
+    // Expands the texts of the launch's processes with its parameters from the command line and selects the steps of its
+    // target; null with the exit code after printing the errors.
+    private static Setup? Prepare(BuildFile file, string display, BuildFile.Launch launch, List<string> options, List<string> rest, bool noBuild, bool force,
+        string current, out int code)
+    {
+        var values = Values(file, launch, options, out var usage, out var missing);
+        if (values is null)
+        {
+            code = UsageError(usage!);
+            return null;
+        }
+
+        code = 1;
         var context = new BuildCommand.Context(file, display, file.Directory, current, false, false, force);
         var running = launch.Processes.FindAll(process => process.RunsHere);
         var restProcess = launch.Processes.Find(process => process.Model.Rest) ?? running.FirstOrDefault();
@@ -184,29 +245,25 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
             diagnostics.AddRange(BuildCommand.MissingVariables(file, selection, check: false));
         }
         BuildCommand.AddMissing(file, missing, diagnostics);
-        if (context.Report(diagnostics)) return 1;
+        if (context.Report(diagnostics)) return null;
         if (selection is not null)
         {
-            var bound = context.BindParameters(selection, []);
-            if (bound != 0) return bound;
+            code = context.BindParameters(selection, []);
+            if (code != 0) return null;
         }
+        code = 0;
+        return new Setup(file, display, launch, context, prepared, selection, title);
+    }
 
-        if (plan)
-        {
-            if (selection is not null) context.Plan(selection);
-            foreach (var process in launch.Processes)
-            {
-                if (prepared.Find(item => item.Process == process) is not { } item) Console.WriteLine(SkipLine(process));
-                else Console.WriteLine($"{process.Title}: {context.ShellLine(item.Environment, item.Program, item.Arguments, item.Directory)}");
-            }
-            return 0;
-        }
-        if (selection is not null && context.Build(selection, title) != 0) return 1;
-
+    // The prepared processes with their programs resolved, which happens after the build; null after printing the errors of
+    // a missing directory or program or an unsafe argument.
+    private static List<Prepared>? Resolve(Setup setup)
+    {
+        var file = setup.File;
+        var resolved = new List<Prepared>();
         var errors = new List<BuildFile.Diagnostic>();
-        for (var index = 0; index < prepared.Count; index++)
+        foreach (var item in setup.Prepared)
         {
-            var item = prepared[index];
             var process = item.Process;
             var working = item.Directory is null ? file.Directory : BuildGlob.Join(file.Directory, item.Directory);
             if (!Directory.Exists(working))
@@ -214,22 +271,20 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
                 errors.Add(new BuildFile.Diagnostic(process.Directory!.Value.Offset, "build.noMatch", $"{process.Title}: the directory '{item.Directory}' does not exist."));
                 continue;
             }
-            var resolved = BuildCommand.Context.ResolveProgram(item.Program, working, out var problem);
-            if (resolved is null)
+            var path = BuildCommand.Context.ResolveProgram(item.Program, working, out var problem);
+            if (path is null)
             {
                 errors.Add(new BuildFile.Diagnostic(process.Program.Offset, "build.programNotFound", $"{process.Title}: {problem}"));
                 continue;
             }
-            if (OperatingSystem.IsWindows() && Path.GetExtension(resolved).ToLowerInvariant() is ".cmd" or ".bat")
+            if (OperatingSystem.IsWindows() && System.IO.Path.GetExtension(path).ToLowerInvariant() is ".cmd" or ".bat")
                 foreach (var argument in item.Arguments)
                     if (argument.IndexOfAny(['"', '&', '|', '<', '>', '^', '%']) >= 0)
                         errors.Add(new BuildFile.Diagnostic(process.Program.Offset, "build.unsafeArgument",
                             $"{process.Title}: cmd.exe reads the characters \"&|<>^% of '{argument}', which a .cmd or .bat program cannot take safely."));
-            prepared[index] = item with { Path = resolved };
+            resolved.Add(item with { Path = path });
         }
-        if (context.Report(errors)) return 1;
-
-        return Start(context, display, launch, prepared, file.Directory);
+        return setup.Context.Report(errors) ? null : resolved;
     }
 
     // The values of the launch's parameters by name: a parameter's text from the command line as written, else its default; a
@@ -389,7 +444,8 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
 
     // Stops every process with everything it started: SIGINT, after the grace period SIGTERM, after another SIGKILL, at once on
     // a second Ctrl-C. Windows has no signals: a Ctrl-C of the console reached the processes already, otherwise they are killed.
-    private static void Stop(List<LaunchProcess> processes, BlockingCollection<int> events, bool console)
+    // The events that arrive meanwhile go to deferred when it is given, else they are dropped.
+    private static void Stop(List<LaunchProcess> processes, BlockingCollection<int> events, bool console, List<int>? deferred = null)
     {
         var start = DateTime.UtcNow;
         var stage = 0;
@@ -400,6 +456,7 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
             if (events.TryTake(out var signal, 50))
             {
                 if (signal == InterruptEvent) Escalate(LaunchProcess.Kill, 2);
+                deferred?.Add(signal);
                 continue;
             }
             var elapsed = DateTime.UtcNow - start;
@@ -413,6 +470,202 @@ ended it), with 130 after Ctrl-C and 143 after SIGTERM.
         {
             foreach (var process in processes) process.Send(signal);
             stage = Math.Max(stage, next);
+        }
+    }
+
+    // A process of a watched launch: what it runs, its current run and the event that run's end posts (-1 without a run).
+    private sealed class Slot(Prepared item)
+    {
+        internal Prepared Item { get; set; } = item;
+
+        internal LaunchProcess? Process { get; set; }
+
+        internal int Id { get; set; } = -1;
+
+        // Whether the run ended by itself and was reported.
+        internal bool Ended { get; set; }
+
+        internal string Name => Item.Process.Name;
+    }
+
+    // `ges launch --watch` (specs/Build.md#watching): builds and starts the processes, then builds the steps whose inputs
+    // change again and restarts the processes whose restart steps changed their output, or whose command a changed build file
+    // changed. A failed build restarts nothing; a process that ends is reported and the others keep running. SIGINT and
+    // SIGTERM stop every process and end the launch with 130 or 143.
+    private static int Watch(Setup setup, string buildFile, Func<Setup?> reload)
+    {
+        var events = new BlockingCollection<int>();
+        var current = setup;
+        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, signal =>
+        {
+            signal.Cancel = true;
+            Volatile.Read(ref current).Context.Cancel();
+            events.Add(InterruptEvent);
+        });
+        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal =>
+        {
+            signal.Cancel = true;
+            Volatile.Read(ref current).Context.Cancel();
+            events.Add(TerminateEvent);
+        });
+        var slots = new List<Slot>();
+        var runs = new List<LaunchProcess>();
+        // The steps that changed their output since the last successful build, which restarts the processes they concern.
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        var started = false;
+        // The steps of a failed build, which build again with the next change.
+        var retry = new HashSet<int>();
+        var watch = Begin(current);
+        Round(current.Selection);
+        while (!current.Context.Cancelled)
+        {
+            BuildCommand.Context.Write(Console.Out, BuildWatch.Waiting);
+            BuildWatch.Change? change;
+            while ((change = watch.Wait(events, out var @event)) is null)
+            {
+                if (@event is InterruptEvent or TerminateEvent) return Finish(@event);
+                if (slots.Find(slot => slot.Id == @event) is not { } slot) continue;
+                var ended = slot.Process!;
+                slot.Ended = true;
+                slot.Id = -1;
+                ended.WaitForOutput(DateTime.UtcNow + Drain);
+                BuildCommand.Context.Write(ended.ExitCode == 0 && ended.Signal == 0 ? Console.Out : Console.Error, $"process {ended.Name}: {Ending(ended)}.");
+            }
+            if (change.BuildFile)
+            {
+                BuildCommand.Context.Write(Console.Out, BuildWatch.Reloading(current.Display));
+                var next = reload();
+                if (next is null)
+                {
+                    BuildCommand.Context.Write(Console.Error, BuildWatch.Invalid(current.Display));
+                    continue;
+                }
+                Volatile.Write(ref current, next);
+                watch = Begin(next);
+                Round(next.Selection, reloaded: true);
+                continue;
+            }
+            BuildCommand.Context.Write(Console.Out, BuildWatch.Rebuilding(current.Context, change.Files));
+            Round(current.Selection is null ? null : BuildWatch.Affected(current.File, current.Selection, [.. change.Steps, .. retry]));
+        }
+        var signal = InterruptEvent;
+        while (events.TryTake(out var pending))
+            if (pending is InterruptEvent or TerminateEvent)
+            {
+                signal = pending;
+                break;
+            }
+        return Finish(signal);
+
+        BuildWatch Begin(Setup next)
+        {
+            next.Context.Watching = true;
+            next.Context.Changed = changed;
+            return BuildWatch.For(next.Context, next.File, buildFile, next.Selection ?? []);
+        }
+
+        // Builds the steps, then starts or restarts the processes that a successful build concerns.
+        void Round(List<int>? steps, bool reloaded = false)
+        {
+            if (steps is not null && (retry = BuildWatch.Run(current.Context, steps, current.Title)).Count > 0) return;
+            if (current.Context.Cancelled) return;
+            if (started && !reloaded && !slots.Exists(slot => Restarts(slot.Item))) return;
+            var resolved = Resolve(current);
+            if (resolved is null) return;
+            Apply(resolved);
+            changed.Clear();
+        }
+
+        bool Restarts(Prepared item) => item.Process.Model.Restart?.Exists(changed.Contains) == true;
+
+        // Starts every process the first time; later restarts those whose restart steps changed or whose command changed, stops
+        // those the build file no longer declares and starts those it newly declares.
+        void Apply(List<Prepared> resolved)
+        {
+            if (!started)
+            {
+                started = true;
+                BuildCommand.Context.Write(Console.Out, $"Launch {current.Display}, {current.Launch.Name}: {Processes(resolved.Count)}.");
+                foreach (var process in current.Launch.Processes)
+                {
+                    if (resolved.Find(item => item.Process == process) is not { } item)
+                    {
+                        BuildCommand.Context.Write(Console.Out, SkipLine(process));
+                        continue;
+                    }
+                    var slot = new Slot(item);
+                    slots.Add(slot);
+                    Run(slot);
+                }
+                return;
+            }
+            var next = new List<Slot>();
+            var restart = new List<Slot>();
+            foreach (var item in resolved)
+            {
+                var slot = slots.Find(candidate => candidate.Name == item.Process.Name);
+                if (slot is null)
+                {
+                    slot = new Slot(item);
+                    restart.Add(slot);
+                }
+                else if (!slot.Item.SameCommand(item) || Restarts(item) || slot.Process is null) restart.Add(slot);
+                slot.Item = item;
+                next.Add(slot);
+            }
+            var removed = slots.FindAll(slot => !next.Contains(slot));
+            foreach (var slot in restart)
+                if (slot.Process is not null) BuildCommand.Context.Write(Console.Out, $"process {slot.Name}: restarting.");
+            var stopping = restart.Concat(removed).Where(slot => slot.Process is not null).ToList();
+            var deferred = new List<int>();
+            if (stopping.Count > 0)
+            {
+                foreach (var slot in stopping) slot.Id = -1;
+                Stop(stopping.ConvertAll(slot => slot.Process!), events, console: false, deferred);
+            }
+            foreach (var slot in removed)
+                if (slot.Process is not null && !slot.Ended) BuildCommand.Context.Write(Console.Out, $"process {slot.Name}: stopped.");
+            slots = next;
+            foreach (var @event in deferred) events.Add(@event);
+            if (deferred.Exists(@event => @event is InterruptEvent or TerminateEvent)) return;
+            foreach (var slot in next)
+                if (restart.Contains(slot)) Run(slot);
+        }
+
+        // Starts a slot's process after its line; a program that does not start is reported and starts again with the next
+        // successful build.
+        void Run(Slot slot)
+        {
+            var item = slot.Item;
+            BuildCommand.Context.Write(Console.Out, $"{item.Process.Title}: {BuildCommand.Context.CommandLine(item.Program, item.Arguments)}");
+            var environment = item.Environment.ConvertAll(entry => (entry[..entry.IndexOf('=')], entry[(entry.IndexOf('=') + 1)..]));
+            var id = runs.Count;
+            var directory = current.File.Directory;
+            try
+            {
+                var process = LaunchProcess.Start(item.Process.Name, item.Path, item.Program, item.Arguments,
+                    item.Directory is null ? directory : BuildGlob.Join(directory, item.Directory), environment, _ => events.Add(id));
+                runs.Add(process);
+                slot.Process = process;
+                slot.Id = id;
+                slot.Ended = false;
+            }
+            catch (Win32Exception exception)
+            {
+                current.Context.Report([new BuildFile.Diagnostic(item.Process.Program.Offset, "build.programNotFound",
+                    $"{item.Process.Title}: '{item.Program}' does not start: {exception.Message}")]);
+                slot.Process = null;
+                slot.Id = -1;
+            }
+        }
+
+        // Stops every process and ends the launch.
+        int Finish(int signal)
+        {
+            Stop(slots.Where(slot => slot.Process is not null).Select(slot => slot.Process!).ToList(), events, console: signal == InterruptEvent);
+            foreach (var slot in slots)
+                if (slot.Process is not null && !slot.Ended) BuildCommand.Context.Write(Console.Out, $"process {slot.Name}: stopped.");
+            return signal == InterruptEvent ? 130 : 143;
         }
     }
 

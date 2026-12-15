@@ -11,6 +11,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- `--watch` (specs/Build.md#watching): `ges build --watch` and `ges launch --watch` keep running after the first build.
+  Both CLIs poll the selected steps' input files, the build file and `build.local.gesd` every 250 ms (size and
+  modification time, then SHA-256) and, 200 ms after the last change, build the steps that read a changed file and their
+  dependents again, skipping what is up to date (`watch: src/a.txt changed, rebuilding.`, `watch: waiting for changes.`).
+  Files the build writes are not watched. A failed build keeps watching and builds its steps again with the next change;
+  a changed build file is read again (`watch: build.gesd changed, reloading.`), and one with errors prints them and
+  `watch: build.gesd has errors; the previous version stays in use.`. A launch restarts a process
+  (`process server: restarting.`, then SIGINT, SIGTERM after 5 s, SIGKILL after another 5 s, and its start line again)
+  when a step of its `restart` changed its output; a failed build restarts nothing, a process that ends is reported while
+  the others keep running, and a reload restarts processes whose command changed, stops removed ones and starts new
+  ones. SIGINT ends a watch with 130 (a launch also with 143 on SIGTERM) after stopping a running program or every
+  process. `--watch` with `--check` or `--plan` (build) or with `--plan` or `--no-build` (launch) is a usage error.
 - Incremental builds (specs/Build.md#incremental-builds): `ges build`, and `ges launch` when it builds, skip a step whose
   key is unchanged since its last successful run and print `<kind> <name>: up to date.`; the summary counts them
   (`Built target dist: 2 steps done, 8 up to date (0.3 s).`). A key is a SHA-256 over the CLI and its version, the step's
@@ -38,8 +50,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   after another 5 s SIGKILL (a second Ctrl-C kills at once); the launch waits until everything the processes started
   has ended. Exit codes: the ended process's code (`1` for a signal, reported as `build.processEnded`), `1` for file,
   build and start errors, `2` for usage errors and `build.unknownLaunch`, `130` and `143` for SIGINT and SIGTERM.
-  Without a name it lists the launches; `--plan` prints the build's plan and the processes' command lines; `--watch` is
-  a usage error until it is available. The build validation now also rejects a launch parameter named like a variable
+  Without a name it lists the launches; `--plan` prints the build's plan and the processes' command lines; `--watch` keeps the
+  launch running (see `--watch` above). The build validation now also rejects a launch parameter named like a variable
   or `set`/`plan`, a flag without `value` or with `default`, a parameter with `value`, and more than one `rest` process.
 - `ges build` (specs/Build.md#running-a-build): both CLIs run a build file's own steps (`generate`, `layout`, `hash`,
   `schemas`, `documents`, `scripts`, `compile`, `export`) in process, in dependency order (`after`, `useSchemas`,

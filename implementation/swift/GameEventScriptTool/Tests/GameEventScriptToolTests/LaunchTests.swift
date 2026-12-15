@@ -40,13 +40,20 @@ final class LaunchTests: XCTestCase {
         let result = tool.run(["launch", "pair"])
         XCTAssertEqual(result.code, 4, result.error)
         XCTAssertTrue(result.output.hasPrefix("Build build.gesd, target play: 1 step.\nrun prepare: sh -c 'echo prepared'\nprepare | prepared\nrun prepare: done.\n"), result.output)
+        // The processes' lines interleave with the CLI's own in the order they arrive, so each is compared on its own.
+        let lines = result.output.split(separator: "\n", omittingEmptySubsequences: false)
         XCTAssertTrue(
-            result.output.hasSuffix(
+            lines.filter { !$0.hasPrefix("server | ") }.joined(separator: "\n").hasSuffix(
                 "Launch build.gesd, pair: 2 processes.\n"
                     + "process server: sh -c 'trap \"echo stopping; exit 0\" INT; echo listening; touch ready; while true; do sleep 0.05; done'\n"
                     + "process client: sh -c 'while [ ! -f ready ]; do sleep 0.02; done; echo done >&2; exit 4'\n"
-                    + "server | listening\nserver | stopping\nprocess server: stopped.\n"
+                    + "process server: stopped.\n"
             ),
+            result.output
+        )
+        XCTAssertTrue(
+            lines.filter { $0.hasPrefix("server | ") || $0.hasPrefix("process server: stopped") }.joined(separator: "\n")
+                .hasSuffix("server | listening\nserver | stopping\nprocess server: stopped."),
             result.output
         )
         XCTAssertEqual(
@@ -101,6 +108,45 @@ final class LaunchTests: XCTestCase {
         let file = tool.run(["launch", "play", "--plan", "--config", "../build.gesd"])
         XCTAssertEqual(file.code, 2)
         XCTAssertEqual(file.error, "error cli.usage: Specify a value after --config. Run 'ges launch --help' for usage.\n")
+    }
+
+    func testWatchRestartsTheProcessesOfChangedSteps() throws {
+        _ = try tool.file(
+            "build.gesd",
+            header
+                + "steps: [run #config, program: 'sh', arguments: ['-c', 'mkdir -p out && cp config.txt out/config.txt && ! grep -q bad out/config.txt'], inputs: ['config.txt'], outputs: ['out/config.txt']]\n"
+                + "targets: [target #all { config }]\nlaunches: [\n  launch #dev, build: all {\n"
+                + "    process #server, program: 'sh', arguments: ['-c', 'trap \"echo stopping; exit 0\" INT; echo $$ > server.pid; echo \"serving $(cat out/config.txt)\"; while true; do sleep 0.05; done'], restart: [config]\n"
+                + "    process #viewer, program: 'sh', arguments: ['-c', 'trap \"echo stopping; exit 0\" INT; echo $$ > viewer.pid; echo viewing; while true; do sleep 0.05; done']\n  }\n]\n"
+        )
+        _ = try tool.file("config.txt", "a\n")
+        for option in ["--plan", "--no-build"] {
+            let usage = tool.run(["launch", "dev", "--watch", option])
+            XCTAssertEqual(usage.code, 2)
+            XCTAssertTrue(usage.error.hasPrefix("error cli.usage: --watch "), usage.error)
+        }
+
+        let watch = WatchRun(["launch", "dev", "--watch"])
+        XCTAssertTrue(watch.wait(for: "server | serving a"), watch.output + watch.error)
+        XCTAssertTrue(watch.wait(for: "viewer | viewing"), watch.output + watch.error)
+        XCTAssertTrue(watch.wait(for: "watch: waiting for changes."), watch.output + watch.error)
+        _ = try tool.file("config.txt", "b\n")
+        XCTAssertTrue(watch.wait(for: "server | serving b"), watch.output + watch.error)
+        XCTAssertTrue(watch.wait(for: "watch: waiting for changes.", 2), watch.output + watch.error)
+        XCTAssertTrue(watch.output.contains("watch: config.txt changed, rebuilding.\n"), watch.output)
+        XCTAssertTrue(watch.output.contains("Built target all: 1 step done ("), watch.output)
+        XCTAssertEqual(watch.count("process server: restarting."), 1)
+        XCTAssertEqual(watch.count("viewer | viewing"), 1, "A process without a changed restart step keeps running.")
+        _ = try tool.file("config.txt", "bad\n")
+        XCTAssertTrue(watch.wait(for: "watch: waiting for changes.", 3), watch.output + watch.error)
+        XCTAssertTrue(watch.error.contains("run config: failed with exit code 1.\n"), watch.error)
+        XCTAssertEqual(watch.count("process server: restarting."), 1, "A failed build restarts nothing.")
+        XCTAssertEqual(watch.interrupt(), 130)
+        XCTAssertTrue(watch.output.contains("process server: stopped.\nprocess viewer: stopped.\n"), watch.output)
+        for name in ["server.pid", "viewer.pid"] {
+            let pid = try String(contentsOfFile: tool.directory.appendingPathComponent(name).path, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+            XCTAssertNotEqual(kill(Int32(pid)!, 0), 0, "\(name) still runs.")
+        }
     }
 
     func testParametersKeepNamesOfTheirOwn() throws {

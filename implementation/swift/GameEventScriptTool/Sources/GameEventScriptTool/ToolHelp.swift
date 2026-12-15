@@ -20,8 +20,8 @@ enum ToolHelp {
           ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
           ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
           ges schema builtin [<Name>]
-          ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--param <name>=<literal> ...]
-          ges launch [<name>] [<build.gesd>] [--no-build] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
+          ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--param <name>=<literal> ...]
+          ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
 
         Commands:
           compile     Compile UTF-8 source files together to .gesb. Use 'ges compile --help' for options.
@@ -41,7 +41,7 @@ enum ToolHelp {
         """#
     static let build = #"""
         Usage:
-          ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--force]
+          ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--force]
                     [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
 
         Options:
@@ -50,6 +50,8 @@ enum ToolHelp {
           --plan              Print the commands that the steps run, one 'ges' line each, without running them.
           --keep-going        After a failed step, go on with the steps that do not depend on it.
           --force             Run every selected step, also those that are up to date.
+          --watch             After the build, watch the steps' input files and the build file, and build
+                              the steps whose inputs change, with the steps that depend on them, again.
           --param <n>=<v>     Bind the parameter n of every selected set whose sources declare it to the literal v;
                               <set>.<n>=<v> binds it in that set only. Repeatable.
           --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
@@ -68,16 +70,20 @@ enum ToolHelp {
         without a value fails only the steps that run and use it. A step whose arguments, input files
         and outputs are unchanged since its last successful run prints 'up to date' instead of running;
         .ges-build/state.json beside the build file keeps its key, and a run step without inputs always
-        runs. Ctrl-C stops the running program and exits with 130.
+        runs. Ctrl-C stops the running program and exits with 130. With --watch the CLI checks the
+        inputs every 250 ms and rebuilds 200 ms after the last change; a failed build keeps watching,
+        and a changed build file is read again, an invalid one leaving the previous in use.
         """#
     static let launch = #"""
         Usage:
-          ges launch [<name>] [<build.gesd>] [--no-build] [--force] [--plan] [--set <name>=<value> ...]
+          ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--force] [--plan] [--set <name>=<value> ...]
                      [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
 
         Options:
           --no-build          Start the processes without building the launch's target first.
           --force             Run every step of the build, also those that are up to date.
+          --watch             Keep running: build the steps whose inputs change again and restart the
+                              processes whose restart steps changed their output.
           --plan              Print the commands of the build and the processes' command lines without
                               running them.
           --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
@@ -98,7 +104,9 @@ enum ToolHelp {
         to the process marked rest, otherwise to the first. When one process ends, or on Ctrl-C, all
         processes stop: they get SIGINT, after 5 s SIGTERM, after another 5 s SIGKILL; a second Ctrl-C
         kills them at once. The launch exits with the code of the process that ended (1 if a signal
-        ended it), with 130 after Ctrl-C and 143 after SIGTERM.
+        ended it), with 130 after Ctrl-C and 143 after SIGTERM. With --watch a process that ends is
+        reported and the others keep running; a failed build restarts nothing, a changed build file is
+        read again, and the launch runs until Ctrl-C or SIGTERM.
         """#
     static let bench = #"""
         Usage:

@@ -21,7 +21,7 @@ internal static class BuildCommand
 
     private const string HelpText = """
 Usage:
-  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--force]
+  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--force]
                    [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
 
 Options:
@@ -30,6 +30,8 @@ Options:
   --plan              Print the commands that the steps run, one 'ges' line each, without running them.
   --keep-going        After a failed step, go on with the steps that do not depend on it.
   --force             Run every selected step, also those that are up to date.
+  --watch             After the build, watch the steps' input files and the build file, and build
+                      the steps whose inputs change, with the steps that depend on them, again.
   --param <n>=<v>     Bind the parameter n of every selected set whose sources declare it to the literal v;
                       <set>.<n>=<v> binds it in that set only. Repeatable.
   --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
@@ -48,7 +50,9 @@ writes the files whose bytes or permissions differ. Texts name variables as {nam
 without a value fails only the steps that run and use it. A step whose arguments, input files
 and outputs are unchanged since its last successful run prints 'up to date' instead of running;
 .ges-build/state.json beside the build file keeps its key, and a run step without inputs always
-runs. Ctrl-C stops the running program and exits with 130.
+runs. Ctrl-C stops the running program and exits with 130. With --watch the CLI checks the
+inputs every 250 ms and rebuilds 200 ms after the last change; a failed build keeps watching,
+and a changed build file is read again, an invalid one leaving the previous in use.
 """;
 
     private enum Outcome
@@ -86,6 +90,7 @@ runs. Ctrl-C stops the running program and exits with 130.
         var plan = false;
         var keepGoing = false;
         var force = false;
+        var watch = false;
         var parameters = new List<string>();
         var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var index = 0; index < arguments.Length; index++)
@@ -100,6 +105,7 @@ runs. Ctrl-C stops the running program and exits with 130.
             else if (argument == "--plan") plan = true;
             else if (argument == "--keep-going") keepGoing = true;
             else if (argument == "--force") force = true;
+            else if (argument == "--watch") watch = true;
             else if (argument == "--param")
             {
                 if (index + 1 == arguments.Length) return UsageError("Specify name=literal after --param.");
@@ -125,23 +131,37 @@ runs. Ctrl-C stops the running program and exits with 130.
             else if (!names.Contains(argument)) names.Add(argument);
         }
         if (check && plan) return UsageError("--check runs the steps and --plan prints them; give one of them.");
+        if (watch && (check || plan)) return UsageError("--watch builds again when files change; it does not go with --check or --plan.");
 
         var current = Directory.GetCurrentDirectory();
-        var file = Open(path, variables, current, out var display, out var code);
-        if (file is null) return code;
-        var context = new Context(file, display, file.Directory, current, check, keepGoing || check, force);
+        var loaded = Load(path, names, parameters, variables, current, check, plan, keepGoing, force, out var code);
+        if (loaded is null) return code;
+        if (watch) return BuildWatch.Build(loaded, path ?? "build.gesd", () => Load(path, names, parameters, variables, current, false, false, keepGoing, force, out _));
+        return plan ? loaded.Context.Plan(loaded.Selection) : loaded.Context.Build(loaded.Selection, loaded.Title);
+    }
 
+    // A build file ready to run: its context, the selected steps in build order and the title of the header.
+    internal sealed record Loaded(BuildFile File, string Display, Context Context, List<int> Selection, string Title);
+
+    // Reads the build file, selects the named targets and steps and binds the parameters of their sets; null with the exit
+    // code after printing the errors.
+    private static Loaded? Load(string? path, List<string> names, List<string> parameters, Dictionary<string, string> variables, string current,
+        bool check, bool plan, bool keepGoing, bool force, out int code)
+    {
+        var file = Open(path, variables, current, out var display, out code);
+        if (file is null) return null;
+        var context = new Context(file, display, file.Directory, current, check, keepGoing || check, force);
         var selection = Select(file, names, out var title, out var unknown);
         if (unknown is not null)
         {
             Console.Error.WriteLine($"error build.unknownTarget: {display} declares no target or step '{unknown}'.");
-            return 2;
+            code = 2;
+            return null;
         }
-        if (context.Report(MissingVariables(file, selection, check && !plan))) return 1;
-        var parameterResult = context.BindParameters(selection, parameters);
-        if (parameterResult != 0) return parameterResult;
-
-        return plan ? context.Plan(selection) : context.Build(selection, title);
+        code = 1;
+        if (context.Report(MissingVariables(file, selection, check && !plan))) return null;
+        code = context.BindParameters(selection, parameters);
+        return code == 0 ? new Loaded(file, display, context, selection, title) : null;
     }
 
     // Reads and checks a build file as `ges build` and `ges launch` do (specs/Build.md#running-a-build): the document check,
@@ -326,6 +346,34 @@ runs. Ctrl-C stops the running program and exits with 130.
         private static readonly object ConsoleGate = new();
         private string? _temporary;
         private Process? _program;
+        private volatile bool _cancelled;
+
+        // Under --watch the watch handles the signals and cancels the build instead of the build exiting with 130.
+        internal bool Watching { get; set; }
+
+        // Whether Cancel stopped the build.
+        internal bool Cancelled => _cancelled;
+
+        // When set, each build adds the names of the steps that ran and changed their output files (specs/Build.md#watching).
+        internal HashSet<string>? Changed { get; set; }
+
+        // Stops the build from a signal handler of the watch: the running program ends with everything it started, and no
+        // further step runs.
+        internal void Cancel()
+        {
+            lock (_gate)
+            {
+                _cancelled = true;
+                try
+                {
+                    _program?.Kill(entireProcessTree: true);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
+                {
+                    // The program has ended already.
+                }
+            }
+        }
 
         // Ctrl-C: stops the running program with everything it started, removes the temporary folder and exits with 130.
         private void Interrupt(PosixSignalContext context)
@@ -617,11 +665,12 @@ runs. Ctrl-C stops the running program and exits with 130.
             var done = 0;
             var upToDate = 0;
             var stopped = false;
-            using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Interrupt);
+            using var interrupt = Watching ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, Interrupt);
             try
             {
                 foreach (var index in selection)
                 {
+                    if (_cancelled) break;
                     var step = file.Steps[index];
                     if (stopped || step.Dependencies.Exists(edge => outcomes.TryGetValue(edge.Step, out var outcome) && outcome == Outcome.Failed))
                     {
@@ -642,6 +691,7 @@ runs. Ctrl-C stops the running program and exits with 130.
                         upToDate++;
                         continue;
                     }
+                    var before = Changed is null ? null : OutputPrint(step);
                     var outcome = step.Model switch
                     {
                         GesBuild_Step.GesBuild_Run => RunProgram(step),
@@ -649,6 +699,7 @@ runs. Ctrl-C stops the running program and exits with 130.
                         _ => RunStep(step)
                     };
                     outcomes[index] = outcome;
+                    if (Changed is not null && outcome == Outcome.Done && WroteChanges(step, before)) Changed.Add(step.Name);
                     state?.Record(step.Name, outcome == Outcome.Done ? Key(step) : null);
                     if (outcome == Outcome.Done) done++;
                     else if (outcome == Outcome.Outdated) outdated.Add(step.Title);
@@ -663,6 +714,7 @@ runs. Ctrl-C stops the running program and exits with 130.
             {
                 lock (_gate) RemoveTemporary();
             }
+            if (_cancelled) return 130;
             var notRun = selection.Count - done - upToDate - skipped - failed.Count - outdated.Count;
             if (failed.Count == 0 && outdated.Count == 0)
             {
@@ -679,6 +731,94 @@ runs. Ctrl-C stops the running program and exits with 130.
         }
 
         internal static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+        // Whether a step that ran changed its output files: a run step without outputs always counts as changed, a step that
+        // writes nothing never.
+        private bool WroteChanges(BuildFile.Step step, string? before)
+        {
+            if (step.Model is GesBuild_Step.GesBuild_Run && step.OutputPatterns.Count == 0) return true;
+            var after = OutputPrint(step);
+            return before is null || after is null || before != after;
+        }
+
+        // A digest of the files a step writes: its output, every file below its folder and the entries of a run step's outputs;
+        // null when a file cannot be read.
+        private string? OutputPrint(BuildFile.Step step)
+        {
+            var paths = new SortedSet<string>(StringComparer.Ordinal);
+            if (step.OutputPath is { } output) paths.Add(output);
+            if (step.FolderPath is { } folder) paths.Add(folder);
+            foreach (var pattern in step.OutputPatterns)
+            {
+                if (!BuildGlob.HasWildcard(pattern)) paths.Add(pattern);
+                else
+                    foreach (var match in BuildGlob.Expand(directory, pattern)) paths.Add(match);
+            }
+            if (paths.Count == 0) return "";
+            var parts = new List<string>();
+            try
+            {
+                foreach (var path in paths) BuildState.AddFile(parts, "output", path, BuildGlob.Join(directory, path));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+            return BuildState.Digest(parts);
+        }
+
+        // The files each step that runs here reads, relative to the build file (specs/Build.md#watching): the sources of its set
+        // (and for a generate step of the steps whose schemas or models it uses), its files less exclude and a run step's
+        // inputs; without the files that a selected step writes and the state's folder. Entries that match nothing add nothing.
+        internal Dictionary<int, SortedSet<string>> WatchedInputs(List<int> selection)
+        {
+            var watched = new Dictionary<int, SortedSet<string>>();
+            foreach (var index in selection)
+            {
+                var step = file.Steps[index];
+                if (!step.RunsHere) continue;
+                var inputs = new SortedSet<string>(StringComparer.Ordinal);
+                try
+                {
+                    switch (step.Model)
+                    {
+                        case GesBuild_Step.GesBuild_Run:
+                            foreach (var match in Expand(step.Files, []).Files) inputs.Add(match.Path);
+                            break;
+                        case GesBuild_Step.GesBuild_Copy:
+                            foreach (var match in Expand(step.Files, step.Exclude).Files)
+                                if (!BuildGlob.IsWithin(match.Path, step.FolderPath!)) inputs.Add(match.Path);
+                            break;
+                        default:
+                            AddSources(step, inputs, []);
+                            if (step.Files.Count > 0)
+                                foreach (var match in Expand(step.Files, step.Exclude).Files) inputs.Add(match.Path);
+                            break;
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // A directory that cannot be read adds nothing; the build reports it.
+                }
+                inputs.RemoveWhere(path => IsWritten(path, selection) || path.Split('/').Contains(BuildState.FolderName));
+                watched[index] = inputs;
+            }
+            return watched;
+        }
+
+        // Whether a selected step that runs here writes the file.
+        private bool IsWritten(string path, List<int> selection)
+        {
+            foreach (var index in selection)
+            {
+                var step = file.Steps[index];
+                if (!step.RunsHere) continue;
+                if (step.OutputPath == path || (step.FolderPath is { } folder && folder != "." && BuildGlob.IsWithin(path, folder))) return true;
+                foreach (var pattern in step.OutputPatterns)
+                    if (BuildGlob.HasWildcard(pattern) ? BuildGlob.Matches(pattern, path) : pattern != "." && BuildGlob.IsWithin(path, pattern)) return true;
+            }
+            return false;
+        }
 
         // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with
         // the paths relative to the build file, and each of its input and output files with its content hash. Null, so that the
@@ -1136,6 +1276,7 @@ runs. Ctrl-C stops the running program and exits with 130.
                 _program = null;
                 code = process.ExitCode;
             }
+            if (_cancelled) return Outcome.Failed;
             if (code != 0)
             {
                 Console.Error.WriteLine($"{step.Title}: failed with exit code {code}.");

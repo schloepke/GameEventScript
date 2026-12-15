@@ -42,10 +42,15 @@ public sealed class GameEventScriptLaunchCommandTests
         var result = ToolProcess.Execute(_directory, "launch", "pair");
         Assert.AreEqual(4, result.ExitCode, result.StandardError);
         StringAssert.StartsWith(result.StandardOutput, "Build build.gesd, target play: 1 step.\nrun prepare: sh -c 'echo prepared'\nprepare | prepared\nrun prepare: done.\n");
-        StringAssert.EndsWith(result.StandardOutput, "Launch build.gesd, pair: 2 processes.\n"
+        // The processes' lines interleave with the CLI's own in the order they arrive, so each is compared on its own.
+        var lines = result.StandardOutput.Split('\n');
+        StringAssert.EndsWith(string.Join('\n', lines.Where(line => !line.StartsWith("server | ", StringComparison.Ordinal))),
+            "Launch build.gesd, pair: 2 processes.\n"
             + "process server: sh -c 'trap \"echo stopping; exit 0\" INT; echo listening; touch ready; while true; do sleep 0.05; done'\n"
             + "process client: sh -c 'while [ ! -f ready ]; do sleep 0.02; done; echo done >&2; exit 4'\n"
-            + "server | listening\nserver | stopping\nprocess server: stopped.\n");
+            + "process server: stopped.\n");
+        StringAssert.EndsWith(string.Join('\n', lines.Where(line => line.StartsWith("server | ", StringComparison.Ordinal) || line.StartsWith("process server: stopped", StringComparison.Ordinal))),
+            "server | listening\nserver | stopping\nprocess server: stopped.");
         Assert.AreEqual("client | done\nprocess client: ended with exit code 4.\n"
             + "build.gesd: error build.processEnded: Launch pair stopped: process client ended with exit code 4.\n", result.StandardError);
     }
@@ -130,6 +135,53 @@ public sealed class GameEventScriptLaunchCommandTests
         var file = ToolProcess.Execute(Path.Combine(_directory, "sub"), "launch", "play", "--plan", "--config", "../build.gesd");
         Assert.AreEqual(2, file.ExitCode);
         Assert.AreEqual("error cli.usage: Specify a value after --config. Run 'dotnet ges launch --help' for usage.\n", file.StandardError);
+    }
+
+    /// <summary>Verifies that --watch restarts only the process whose restart step changed its output, that a failed build
+    /// restarts nothing and keeps the processes running, and that SIGINT stops every process with exit code 130; and that it does
+    /// not go with --plan or --no-build.</summary>
+    [TestMethod]
+    public void WatchRestartsTheProcessesOfChangedSteps()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("build.gesd", Header + """
+            steps: [run #config, program: 'sh', arguments: ['-c', 'mkdir -p out && cp config.txt out/config.txt && ! grep -q bad out/config.txt'], inputs: ['config.txt'], outputs: ['out/config.txt']]
+            targets: [target #all { config }]
+            launches: [
+              launch #dev, build: all {
+                process #server, program: 'sh', arguments: ['-c', 'trap "echo stopping; exit 0" INT; echo $$ > server.pid; echo "serving $(cat out/config.txt)"; while true; do sleep 0.05; done'], restart: [config]
+                process #viewer, program: 'sh', arguments: ['-c', 'trap "echo stopping; exit 0" INT; echo $$ > viewer.pid; echo viewing; while true; do sleep 0.05; done']
+              }
+            ]
+            """);
+        Write("config.txt", "a\n");
+        foreach (var option in new[] { "--plan", "--no-build" })
+        {
+            var usage = ToolProcess.Execute(_directory, "launch", "dev", "--watch", option);
+            Assert.AreEqual(2, usage.ExitCode);
+            StringAssert.StartsWith(usage.StandardError, "error cli.usage: --watch ");
+        }
+
+        using var watch = new ToolWatch(_directory, "launch", "dev", "--watch");
+        watch.WaitFor("server | serving a");
+        watch.WaitFor("viewer | viewing");
+        watch.WaitFor("watch: waiting for changes.");
+        Write("config.txt", "b\n");
+        watch.WaitFor("server | serving b");
+        watch.WaitFor("watch: waiting for changes.", 2);
+        StringAssert.Contains(watch.Output, "watch: config.txt changed, rebuilding.\n");
+        StringAssert.Contains(watch.Output, "Built target all: 1 step done (");
+        Assert.AreEqual(1, watch.Count("process server: restarting."));
+        Assert.AreEqual(1, watch.Count("viewer | viewing"), "A process without a changed restart step keeps running.");
+        Write("config.txt", "bad\n");
+        watch.WaitFor("watch: waiting for changes.", 3);
+        // Standard error is read apart from standard output, so its lines are awaited on their own.
+        watch.WaitFor("run config: failed with exit code 1.");
+        Assert.AreEqual(1, watch.Count("process server: restarting."), "A failed build restarts nothing.");
+        Assert.AreEqual(130, watch.Interrupt());
+        StringAssert.Contains(watch.Output, "process server: stopped.\nprocess viewer: stopped.\n");
+        Assert.IsFalse(ToolWatch.Runs(Path.Combine(_directory, "server.pid")));
+        Assert.IsFalse(ToolWatch.Runs(Path.Combine(_directory, "viewer.pid")));
     }
 
     private void Write(string relative, string text)

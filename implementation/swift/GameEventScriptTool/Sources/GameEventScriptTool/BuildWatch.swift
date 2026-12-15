@@ -1,0 +1,224 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import TerminalSupport
+
+// The watch of `ges build --watch` and `ges launch --watch` (specs/Build.md#watching): polls the input files of the selected
+// steps and the build file every 250 ms, comparing size and modification time and, when they differ, the content hash, and
+// reports a change once 200 ms passed without another. Polling behaves alike on every system and needs no file-system events.
+final class BuildWatch {
+    static let interval: TimeInterval = 0.25
+    static let settle: TimeInterval = 0.2
+
+    // The key of the build file and build.local.gesd among the watched steps.
+    private static let buildFileKey = -1
+
+    // A settled change: the changed files relative to the build file, the steps that read one of them, and whether the build
+    // file or build.local.gesd changed.
+    struct Change {
+        var files: Swift.Set<String>
+        var steps: Swift.Set<Int>
+        var buildFile: Bool
+    }
+
+    private struct Entry {
+        let length: Int64
+        let time: Double
+        let hash: String?
+    }
+
+    private let directory: String
+    private let scan: () -> [Int: Swift.Set<String>]
+    private var files: [String: Entry] = [:]
+    private var inputs: [Int: Swift.Set<String>] = [:]
+    private var started = false
+    private var pending: Change?
+    private var last: TimeInterval = 0
+
+    // Starts watching: the files as they are now are the baseline.
+    private init(directory: String, scan: @escaping () -> [Int: Swift.Set<String>]) {
+        self.directory = directory
+        self.scan = scan
+        _ = poll()
+    }
+
+    // Watches the inputs of the selected steps and the build file with its build.local.gesd.
+    static func watching(_ context: BuildContext, _ file: BuildFile, _ buildFile: String, _ selection: [Int]) -> BuildWatch {
+        BuildWatch(directory: file.directory) {
+            var inputs = context.watchedInputs(selection)
+            inputs[buildFileKey] = [(buildFile as NSString).lastPathComponent, BuildLocal.fileName]
+            return inputs
+        }
+    }
+
+    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    // Waits until a change has settled, or until an event arrives first, which it returns without a change; a change seen
+    // meanwhile stays pending for the next wait.
+    func wait(_ events: LaunchEvents) -> (change: Change?, event: Int) {
+        while true {
+            let timeout = pending == nil ? Self.interval : max(0, Self.settle - (Self.now - last))
+            if let event = events.take(timeout: timeout) { return (nil, event) }
+            if let change = poll() {
+                if var merged = pending {
+                    merged.files.formUnion(change.files)
+                    merged.steps.formUnion(change.steps)
+                    merged.buildFile = merged.buildFile || change.buildFile
+                    pending = merged
+                } else {
+                    pending = change
+                }
+                last = Self.now
+                continue
+            }
+            if let settled = pending, Self.now - last >= Self.settle {
+                pending = nil
+                return (settled, 0)
+            }
+        }
+    }
+
+    // Compares the watched files with the last poll and makes them the baseline; the change, or nil when there is none.
+    private func poll() -> Change? {
+        let scanned = scan()
+        var current: [String: Entry] = [:]
+        var changed = Swift.Set<String>()
+        for paths in scanned.values {
+            for path in paths where current[path] == nil {
+                let old = files[path]
+                let entry = read(path, old)
+                current[path] = entry
+                if old == nil || old!.hash != entry.hash { changed.insert(path) }
+            }
+        }
+        for path in files.keys where current[path] == nil { changed.insert(path) }
+        let previous = inputs
+        let baseline = !started
+        started = true
+        files = current
+        inputs = scanned
+        if baseline || changed.isEmpty { return nil }
+        var steps = Swift.Set<Int>()
+        var buildFile = false
+        for (key, paths) in Array(scanned) + Array(previous) where !paths.isDisjoint(with: changed) {
+            if key == Self.buildFileKey { buildFile = true } else { steps.insert(key) }
+        }
+        return Change(files: changed, steps: steps, buildFile: buildFile)
+    }
+
+    // A file's size, modification time and content hash, the hash taken again only when size or time differ from before; a
+    // missing file has no hash.
+    private func read(_ path: String, _ old: Entry?) -> Entry {
+        let full = BuildGlob.join(directory, path)
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: full), attributes[.type] as? FileAttributeType != .typeDirectory else {
+            return Entry(length: -1, time: 0, hash: nil)
+        }
+        let length = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        let time = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        if let old, old.length == length, old.time == time { return old }
+        // A file that cannot be read counts as missing until it can.
+        guard let data = FileManager.default.contents(atPath: full) else { return Entry(length: -1, time: 0, hash: nil) }
+        return Entry(length: length, time: time, hash: BuildState.contentHash(Array(data)))
+    }
+
+    // The steps to build again: those a change concerns and those that depend on them, in build order.
+    static func affected(_ file: BuildFile, _ selection: [Int], _ steps: Swift.Set<Int>) -> [Int] {
+        var affected = steps
+        var grown = true
+        while grown {
+            grown = false
+            for index in selection where !affected.contains(index) && file.steps[index].dependencies.contains(where: { affected.contains($0.step) }) {
+                affected.insert(index)
+                grown = true
+            }
+        }
+        return selection.filter { affected.contains($0) }
+    }
+
+    // `watch: <file> changed, rebuilding.` with the first changed file as the CLI shows it and the number of the others.
+    static func rebuilding(_ context: BuildContext, _ files: Swift.Set<String>) -> String {
+        let first = context.show(BuildState.sorted(files)[0])
+        let others = files.count - 1
+        return "watch: \(first)\(others > 0 ? " and " + BuildContext.count(others, "more file") : "") changed, rebuilding."
+    }
+
+    static let waiting = "watch: waiting for changes."
+
+    static func reloading(_ display: String) -> String { "watch: \(display) changed, reloading." }
+
+    static func invalid(_ display: String) -> String { "watch: \(display) has errors; the previous version stays in use." }
+
+    // Builds the steps; those of a failed build, which build again with the next change, or none.
+    static func run(_ context: BuildContext, _ steps: [Int], _ title: String) -> Swift.Set<Int> {
+        steps.isEmpty || context.build(steps, title) == 0 ? [] : Swift.Set(steps)
+    }
+}
+
+// The context of the build that a signal cancels, which a reload replaces; the signal handlers run on another thread.
+final class BuildWatchTarget: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: BuildContext
+
+    init(_ context: BuildContext) { current = context }
+
+    var context: BuildContext {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return current
+        }
+        set {
+            lock.lock()
+            current = newValue
+            lock.unlock()
+        }
+    }
+
+    func cancel() { context.cancel() }
+}
+
+extension Tool {
+    // `ges build --watch`: builds, then builds the steps that a change concerns until SIGINT, which ends with 130 at once. A
+    // failed build keeps watching; a changed build file is read again, and while it has errors the previous one stays.
+    func watchBuild(_ loaded: LoadedBuild, _ buildFile: String, _ reload: () -> LoadedBuild?) -> Int {
+        let events = watchEvents ?? LaunchEvents()
+        var current = loaded
+        let target = BuildWatchTarget(current.context)
+        ges_build_ignore_interrupt()
+        let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+        interrupt.setEventHandler {
+            target.cancel()
+            events.post(LaunchEvents.interrupt)
+        }
+        interrupt.resume()
+        defer {
+            interrupt.cancel()
+            signal(SIGINT, SIG_DFL)
+        }
+        current.context.watching = true
+        var watch = BuildWatch.watching(current.context, current.file, buildFile, current.selection)
+        // The steps of a failed build, which build again with the next change.
+        var retry = BuildWatch.run(current.context, current.selection, current.title)
+        while !current.context.cancelled {
+            io.line(BuildWatch.waiting)
+            guard let change = watch.wait(events).change else { break }
+            if change.buildFile {
+                io.line(BuildWatch.reloading(current.display))
+                guard let next = reload() else {
+                    io.line(BuildWatch.invalid(current.display), toError: true)
+                    continue
+                }
+                next.context.watching = true
+                current = next
+                target.context = next.context
+                watch = BuildWatch.watching(next.context, next.file, buildFile, next.selection)
+                retry = BuildWatch.run(next.context, next.selection, next.title)
+                continue
+            }
+            io.line(BuildWatch.rebuilding(current.context, change.files))
+            retry = BuildWatch.run(current.context, BuildWatch.affected(current.file, current.selection, change.steps.union(retry)), current.title)
+        }
+        return 130
+    }
+}

@@ -18,6 +18,7 @@ extension Tool {
         var plan = false
         var keepGoing = false
         var force = false
+        var watch = false
         var parameters: [String] = []
         var variables: [String: String] = [:]
         var index = 0
@@ -35,6 +36,8 @@ extension Tool {
                 keepGoing = true
             } else if argument == "--force" {
                 force = true
+            } else if argument == "--watch" {
+                watch = true
             } else if argument == "--param" {
                 guard index + 1 < arguments.count else { throw ToolError.usage("Specify name=literal after --param.") }
                 index += 1
@@ -60,21 +63,53 @@ extension Tool {
             index += 1
         }
         if check && plan { throw ToolError.usage("--check runs the steps and --plan prints them; give one of them.") }
+        if watch && (check || plan) { throw ToolError.usage("--watch builds again when files change; it does not go with --check or --plan.") }
 
         let current = FileManager.default.currentDirectoryPath
-        let (opened, display, code) = try openBuildFile(path, variables, current)
-        guard let file = opened else { return code }
-        let context = BuildContext(file: file, display: display, directory: file.directory, current: current, check: check, keepGoing: keepGoing || check, force: force, io: io)
+        let (opened, code) = try loadBuild(path, names, parameters, variables, current, check: check, plan: plan, keepGoing: keepGoing, force: force)
+        guard let loaded = opened else { return code }
+        if watch {
+            return watchBuild(loaded, path ?? "build.gesd") { [self] in
+                (try? loadBuild(path, names, parameters, variables, current, check: false, plan: false, keepGoing: keepGoing, force: force))?.loaded
+            }
+        }
+        return plan ? loaded.context.plan(loaded.selection) : loaded.context.build(loaded.selection, loaded.title)
+    }
 
+    // A build file ready to run: its context, the selected steps in build order and the title of the header.
+    struct LoadedBuild {
+        let file: BuildFile
+        let display: String
+        let context: BuildContext
+        let selection: [Int]
+        let title: String
+    }
+
+    // Reads the build file, selects the named targets and steps and binds the parameters of their sets; nil with the exit code
+    // after printing the errors.
+    private func loadBuild(
+        _ path: String?,
+        _ names: [String],
+        _ parameters: [String],
+        _ variables: [String: String],
+        _ current: String,
+        check: Bool,
+        plan: Bool,
+        keepGoing: Bool,
+        force: Bool
+    ) throws -> (loaded: LoadedBuild?, code: Int) {
+        let (opened, display, code) = try openBuildFile(path, variables, current)
+        guard let file = opened else { return (nil, code) }
+        let context = BuildContext(file: file, display: display, directory: file.directory, current: current, check: check, keepGoing: keepGoing || check, force: force, io: io)
         let (selection, title, unknown) = Self.select(file, names)
         if let unknown {
             io.line("error build.unknownTarget: \(display) declares no target or step '\(unknown)'.", toError: true)
-            return 2
+            return (nil, 2)
         }
-        if context.report(Self.missingVariables(file, selection, check && !plan)) { return 1 }
-        let parameterResult = context.bindParameters(selection, parameters)
-        if parameterResult != 0 { return parameterResult }
-        return plan ? context.plan(selection) : context.build(selection, title)
+        if context.report(Self.missingVariables(file, selection, check && !plan)) { return (nil, 1) }
+        let bound = context.bindParameters(selection, parameters)
+        if bound != 0 { return (nil, bound) }
+        return (LoadedBuild(file: file, display: display, context: context, selection: selection, title: title), 0)
     }
 
     // Reads and checks a build file as `ges build` and `ges launch` do (specs/Build.md#running-a-build): the document check,
@@ -248,6 +283,27 @@ final class BuildContext {
     private let gate = NSLock()
     private var temporary: String?
     private var program: Int32 = 0
+    private var isCancelled = false
+    // Under --watch the watch handles the signals and cancels the build instead of the build exiting with 130.
+    var watching = false
+    // When set, each build adds the names of the steps that ran and changed their output files (specs/Build.md#watching).
+    var changed: Swift.Set<String>?
+
+    // Whether cancel stopped the build.
+    var cancelled: Bool {
+        gate.lock()
+        defer { gate.unlock() }
+        return isCancelled
+    }
+
+    // Stops the build from a signal handler of the watch: the running program ends with everything it started, and no further
+    // step runs.
+    func cancel() {
+        gate.lock()
+        isCancelled = true
+        ges_build_kill(program)
+        gate.unlock()
+    }
 
     init(file: BuildFile, display: String, directory: String, current: String, check: Bool, keepGoing: Bool, force: Bool = false, io: ToolIO) {
         self.file = file
@@ -525,18 +581,25 @@ final class BuildContext {
         var done = 0
         var upToDate = 0
         var stopped = false
-        ges_build_ignore_interrupt()
-        let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
-        interrupt.setEventHandler { [self] in self.interrupt() }
-        interrupt.resume()
+        var interrupt: (any DispatchSourceSignal)?
+        if !watching {
+            ges_build_ignore_interrupt()
+            let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+            source.setEventHandler { [self] in self.interrupt() }
+            source.resume()
+            interrupt = source
+        }
         defer {
-            interrupt.cancel()
-            signal(SIGINT, SIG_DFL)
+            if let interrupt {
+                interrupt.cancel()
+                signal(SIGINT, SIG_DFL)
+            }
             gate.lock()
             removeTemporary()
             gate.unlock()
         }
         for index in selection {
+            if cancelled { break }
             let step = file.steps[index]
             if stopped || step.dependencies.contains(where: { outcomes[$0.step] == .failed }) {
                 outcomes[index] = .failed
@@ -556,6 +619,7 @@ final class BuildContext {
                 upToDate += 1
                 continue
             }
+            let before = changed == nil ? nil : outputPrint(step)
             let outcome: Outcome
             switch step.model {
             case .gesBuild_Run: outcome = runProgram(step)
@@ -563,6 +627,7 @@ final class BuildContext {
             default: outcome = runStep(step)
             }
             outcomes[index] = outcome
+            if changed != nil && outcome == .done && wroteChanges(step, before) { changed!.insert(step.name) }
             state?.record(step.name, outcome == .done ? key(step) : nil)
             switch outcome {
             case .done: done += 1
@@ -572,6 +637,7 @@ final class BuildContext {
                 if !keepGoing { stopped = true }
             }
         }
+        if cancelled { return 130 }
         let notRun = selection.count - done - upToDate - skipped - failed.count - outdated.count
         if failed.isEmpty && outdated.isEmpty {
             let seconds = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), ProcessInfo.processInfo.systemUptime - started)
@@ -587,6 +653,75 @@ final class BuildContext {
     }
 
     static func count(_ count: Int, _ noun: String) -> String { count == 1 ? "1 \(noun)" : "\(count) \(noun)s" }
+
+    // Whether a step that ran changed its output files: a run step without outputs always counts as changed, a step that
+    // writes nothing never.
+    private func wroteChanges(_ step: BuildFile.Step, _ before: String?) -> Bool {
+        if case .gesBuild_Run = step.model, step.outputPatterns.isEmpty { return true }
+        guard let before, let after = outputPrint(step) else { return true }
+        return before != after
+    }
+
+    // A digest of the files a step writes: its output, every file below its folder and the entries of a run step's outputs; nil
+    // when a file cannot be read.
+    private func outputPrint(_ step: BuildFile.Step) -> String? {
+        var paths = Swift.Set<String>()
+        if let output = step.outputPath { paths.insert(output) }
+        if let folder = step.folderPath { paths.insert(folder) }
+        for pattern in step.outputPatterns {
+            if !BuildGlob.hasWildcard(pattern) {
+                paths.insert(pattern)
+            } else {
+                for match in BuildGlob.expand(directory, pattern) { paths.insert(match) }
+            }
+        }
+        if paths.isEmpty { return "" }
+        var parts: [String] = []
+        for path in BuildState.sorted(paths) {
+            guard BuildState.addFile(&parts, "output", path, BuildGlob.join(directory, path)) else { return nil }
+        }
+        return BuildState.digest(parts)
+    }
+
+    // The files each step that runs here reads, relative to the build file (specs/Build.md#watching): the sources of its set
+    // (and for a generate step of the steps whose schemas or models it uses), its files less exclude and a run step's inputs;
+    // without the files that a selected step writes and the state's folder. Entries that match nothing add nothing.
+    func watchedInputs(_ selection: [Int]) -> [Int: Swift.Set<String>] {
+        var watched: [Int: Swift.Set<String>] = [:]
+        for index in selection {
+            let step = file.steps[index]
+            if !step.runsHere { continue }
+            var inputs = Swift.Set<String>()
+            switch step.model {
+            case .gesBuild_Run:
+                for match in expand(step.files, []).files { inputs.insert(match.path) }
+            case .gesBuild_Copy:
+                for match in expand(step.files, step.exclude).files where !BuildGlob.isWithin(match.path, step.folderPath!) { inputs.insert(match.path) }
+            default:
+                var visited: [String] = []
+                addSources(step, &inputs, &visited)
+                if !step.files.isEmpty {
+                    for match in expand(step.files, step.exclude).files { inputs.insert(match.path) }
+                }
+            }
+            watched[index] = inputs.filter { !isWritten($0, selection) && !$0.split(separator: "/").contains { $0 == BuildState.folderName } }
+        }
+        return watched
+    }
+
+    // Whether a selected step that runs here writes the file.
+    private func isWritten(_ path: String, _ selection: [Int]) -> Bool {
+        for index in selection {
+            let step = file.steps[index]
+            if !step.runsHere { continue }
+            if let output = step.outputPath, BuildGlob.same(output, path) { return true }
+            if let folder = step.folderPath, folder != ".", BuildGlob.isWithin(path, folder) { return true }
+            for pattern in step.outputPatterns where BuildGlob.hasWildcard(pattern) ? BuildGlob.matches(pattern, path) : pattern != "." && BuildGlob.isWithin(path, pattern) {
+                return true
+            }
+        }
+        return false
+    }
 
     // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with the
     // paths relative to the build file, and each of its input and output files with its content hash. Nil, so that the step
@@ -999,6 +1134,7 @@ final class BuildContext {
         gate.lock()
         program = 0
         gate.unlock()
+        if cancelled { return .failed }
         if code != 0 {
             io.line("\(step.title): failed with exit code \(code).", toError: true)
             return .failed

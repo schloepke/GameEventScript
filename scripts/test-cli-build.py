@@ -8,7 +8,10 @@ Each case copies a project into a disposable workspace below artifacts/cli/build
 stderr and exit code with the expected text: durations read `(T)` and `dotnet ges` reads `ges`, nothing else is normalized;
 expectations write this system and architecture as `<system>` and `<architecture>`. Run steps and launched processes start
 `python3` from PATH; the cases' launched processes order their output through files, and the interrupt checks also that no
-process the CLI started is left.
+process the CLI started is left. The lines of different processes may interleave (specs/Build.md#starting), so the output of
+a launch is compared as the CLI's own lines in order and each process's lines in order; a process's lines must also precede
+the line that reports its end. Watch sessions start a command with --watch, change files whenever the CLI printed the lines
+they wait for, then send SIGINT and require exit code 130 and no process left that wrote a `.pid` file.
 With both CLIs, the files each case leaves must also be equal, except the compiled Programs, whose BuildMetadata names the
 producing CLI, and the build states, whose keys name it. `--self-test` qualifies the comparison with negative controls and runs no CLI. POSIX only (the interrupt
 uses SIGINT).
@@ -24,6 +27,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -265,6 +269,72 @@ launches: [
 ]
 """
 
+# Watching a build: a change rebuilds the steps that read the file and those that depend on them; a failed build keeps
+# watching and builds its steps again with the next change; a build file with errors keeps the previous one; a changed build
+# file builds every selected step, skipping those that are up to date.
+WATCH = HEADER + """:Schema(:GesBuild)
+steps: [
+  run #bundle, program: 'python3', arguments: ['bundle.py'], inputs: ['src/*.txt', 'bundle.py'], outputs: ['out/bundle.txt']
+  copy #dist, files: ['out/bundle.txt'], base: 'out', folder: 'dist'
+  run #notes, program: 'python3', arguments: ['-c', 'print(open("notes.txt").read().strip())'], inputs: ['notes.txt']
+]
+"""
+WATCH_BUNDLE = """import glob, os, sys
+parts = [open(path, encoding="utf-8").read().strip() for path in sorted(glob.glob("src/*.txt"))]
+if "fail" in parts:
+    print("cannot bundle", file=sys.stderr)
+    sys.exit(1)
+os.makedirs("out", exist_ok=True)
+open("out/bundle.txt", "w", encoding="utf-8").write(" ".join(parts) + "\\n")
+print("bundled", len(parts))
+"""
+WATCH_FILES = {"build.gesd": WATCH, "bundle.py": WATCH_BUNDLE, "src/a.txt": "alpha\n", "notes.txt": "first\n"}
+BROKEN_BUILD = HEADER + ":Schema(:GesBuild)\nsteps: [x]\n"
+BROKEN_ERROR = ("build.gesd(4,9): error document.unknownName: The document breaks its schema (document.unknownName) at line 4, column 9: "
+                ":GesBuild_Generate has no block 'x'.\n")
+
+# Watching a launch: a process restarts when a step of its `restart` changed its output, or when a changed build file changes
+# its command; a process that ends keeps the others running and starts again with its restart step; a failed build restarts
+# nothing; SIGINT stops the processes that run.
+LAUNCH_WATCH = HEADER + """:Schema(:GesBuild)
+steps: [
+  run #config, program: 'python3', arguments: ['config.py'], inputs: ['config.txt'], outputs: ['out/config.txt']
+  copy #assets, files: ['assets.txt'], folder: 'out/assets'
+]
+targets: [target #all { config, assets }]
+launches: [
+  launch #dev, build: all {
+    process #server, program: 'python3', arguments: ['server.py'], restart: [config]
+    process #viewer, program: 'python3', arguments: ['viewer.py', 'v1']
+    process #once, program: 'python3', arguments: ['once.py'], restart: [assets]
+  }
+]
+"""
+WATCH_CONFIG = """import os, sys
+text = open("config.txt", encoding="utf-8").read().strip()
+if text == "bad":
+    print("bad config", file=sys.stderr)
+    sys.exit(1)
+os.makedirs("out", exist_ok=True)
+open("out/config.txt", "w", encoding="utf-8").write(text + "\\n")
+"""
+WATCH_SERVER = """import os, signal, sys, time
+def stop(*_):
+    print("{name} stopping", flush=True)
+    sys.exit(0)
+signal.signal(signal.SIGINT, stop)
+open("{name}.pid", "w").write(str(os.getpid()))
+print("{name} " + {text}, flush=True)
+while True:
+    time.sleep(0.05)
+"""
+LAUNCH_WATCH_FILES = {
+    "build.gesd": LAUNCH_WATCH, "config.py": WATCH_CONFIG, "config.txt": "a\n", "assets.txt": "x\n",
+    "server.py": WATCH_SERVER.replace("{name}", "server").replace("{text}", 'open("out/config.txt").read().strip()'),
+    "viewer.py": WATCH_SERVER.replace("{name}", "viewer").replace("{text}", "sys.argv[1]"),
+    "once.py": 'print("once " + open("out/assets/assets.txt").read().strip())\n',
+}
+
 GAME_PLAN = """ges schema check schemas/World.gess schemas/Crew.gess -q
 ges schema generate schemas/World.gess --wire world --param worldWidth=500m --language csharp --namespace Game.Wire --values --message-suffix Message --schemas Schemas -d out/Wire --split file
 ges schema generate schemas/World.gess --model view --language csharp --namespace Game.Model --message-suffix Message --use-schemas Game.Wire.Schemas -d out/Model --split file
@@ -319,8 +389,11 @@ ges document check prototype/server/workflows.gesd --schema prototype/schemas/Ac
 # Each case: a name, the project (a fixture directory or files; `.sh` files become executable), the directory the commands
 # run in, and its commands: (arguments, exit code, stdout, stderr), or ("write", path, text) / ("remove", path) to change
 # the project in between, ("environment", {name: value or None}) for the commands that follow, ("executable", path) to
-# require a file's executable permission, or ("interrupt", arguments, line, exit code, stdout, stderr) to send SIGINT once
-# stdout printed the line. Arguments that begin with "launch" run `ges launch`, all others `ges build`.
+# require a file's executable permission, ("interrupt", arguments, line, exit code, stdout, stderr) to send SIGINT once
+# stdout printed the line, or ("watch", arguments, actions, stdout, stderr) to run a command until SIGINT, which must end it
+# with 130, while its actions ("wait", line[, count]) wait until stdout or stderr printed the line count times (default 1)
+# and ("write", path, text) changes the project. Arguments that begin with "launch" run `ges launch`, all others
+# `ges build`.
 CASES = [
     ("game", GAME, ".", [
         (["--plan", "dist"], 0, GAME_PLAN, ""),
@@ -777,7 +850,10 @@ build.gesd: error build.stepFailed: Build failed: 1 step failed (run broken).
         (["launch", "pair", "--mode", "a", "stray"], 2, "",
          "error cli.usage: Unexpected argument 'stray'; arguments for the processes follow --. Run 'ges launch --help' for usage.\n"),
         (["launch", "--mode", "a"], 2, "", "error cli.usage: Give the launch's name before its option '--mode'. Run 'ges launch --help' for usage.\n"),
-        (["launch", "pair", "--watch"], 2, "", "error cli.usage: --watch is not available yet; launch without it. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--watch", "--plan", "--mode", "m"], 2, "",
+         "error cli.usage: --watch keeps the launch running; it does not go with --plan. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--watch", "--no-build", "--mode", "m"], 2, "",
+         "error cli.usage: --watch builds the launch's target again; it does not go with --no-build. Run 'ges launch --help' for usage.\n"),
         # A .gesd argument after a parameter is its value when build.gesd here or another argument gives the build file; after
         # a flag it is the build file.
         (["launch", "pair", "--plan", "--no-build", "--mode", "config.gesd"], 0, """process server: python3 server.py 4000 hello
@@ -834,6 +910,156 @@ build.gesd(9,13): error build.duplicateName: The launch a declares the process '
 build.gesd(9,39): error build.invalidStep: The launch a gives the rest of the command line to one and one; mark one process.
 """),
     ]),
+    ("watch", WATCH_FILES, ".", [
+        (["--watch", "--check"], 2, "", "error cli.usage: --watch builds again when files change; it does not go with --check or --plan. "
+         "Run 'ges build --help' for usage.\n"),
+        (["--plan", "--watch"], 2, "", "error cli.usage: --watch builds again when files change; it does not go with --check or --plan. "
+         "Run 'ges build --help' for usage.\n"),
+        ("watch", ["--watch"], [
+            ("wait", "watch: waiting for changes.", 1),
+            ("write", "src/b.txt", "beta\n"),
+            ("wait", "watch: waiting for changes.", 2),
+            ("write", "notes.txt", "second\n"),
+            ("write", "src/a.txt", "fail\n"),
+            ("wait", "watch: waiting for changes.", 3),
+            ("write", "src/a.txt", "alpha2\n"),
+            ("wait", "watch: waiting for changes.", 4),
+            ("write", "build.gesd", BROKEN_BUILD),
+            ("wait", "watch: waiting for changes.", 5),
+            ("write", "build.gesd", WATCH.replace(".strip())'", ".strip().upper())'")),
+            ("wait", "watch: waiting for changes.", 6),
+        ], """Build build.gesd, all steps: 3 steps.
+run bundle: python3 bundle.py
+bundle | bundled 1
+run bundle: done.
+copy dist: 1 file copied to dist.
+run notes: python3 -c 'print(open("notes.txt").read().strip())'
+notes | first
+run notes: done.
+Built all steps: 3 steps done (T).
+watch: waiting for changes.
+watch: src/b.txt changed, rebuilding.
+Build build.gesd, all steps: 2 steps.
+run bundle: python3 bundle.py
+bundle | bundled 2
+run bundle: done.
+copy dist: 1 file copied to dist.
+Built all steps: 2 steps done (T).
+watch: waiting for changes.
+watch: notes.txt and 1 more file changed, rebuilding.
+Build build.gesd, all steps: 3 steps.
+run bundle: python3 bundle.py
+watch: waiting for changes.
+watch: src/a.txt changed, rebuilding.
+Build build.gesd, all steps: 3 steps.
+run bundle: python3 bundle.py
+bundle | bundled 2
+run bundle: done.
+copy dist: 1 file copied to dist.
+run notes: python3 -c 'print(open("notes.txt").read().strip())'
+notes | second
+run notes: done.
+Built all steps: 3 steps done (T).
+watch: waiting for changes.
+watch: build.gesd changed, reloading.
+watch: waiting for changes.
+watch: build.gesd changed, reloading.
+Build build.gesd, all steps: 3 steps.
+run bundle: up to date.
+copy dist: up to date.
+run notes: python3 -c 'print(open("notes.txt").read().strip().upper())'
+notes | SECOND
+run notes: done.
+Built all steps: 1 step done, 2 up to date (T).
+watch: waiting for changes.
+""", """bundle | cannot bundle
+run bundle: failed with exit code 1.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (run bundle), 2 steps not run.
+""" + BROKEN_ERROR + """watch: build.gesd has errors; the previous version stays in use.
+"""),
+    ]),
+    ("launch-watch", LAUNCH_WATCH_FILES, ".", [
+        ("watch", ["launch", "dev", "--watch"], [
+            ("wait", "server | server a"),
+            ("wait", "viewer | viewer v1"),
+            ("wait", "process once: ended with exit code 0."),
+            ("write", "config.txt", "b\n"),
+            ("wait", "server | server b"),
+            ("write", "assets.txt", "y\n"),
+            ("wait", "process once: ended with exit code 0.", 2),
+            ("write", "config.txt", "bad\n"),
+            ("wait", "watch: waiting for changes.", 4),
+            ("write", "config.txt", "c\n"),
+            ("write", "build.gesd", LAUNCH_WATCH.replace("'v1'", "'v2'")),
+            ("wait", "server | server c"),
+            ("wait", "viewer | viewer v2"),
+            ("wait", "watch: waiting for changes.", 5),
+            ("write", "build.gesd", BROKEN_BUILD),
+            ("wait", "watch: waiting for changes.", 6),
+        ], """Build build.gesd, target all: 2 steps.
+run config: python3 config.py
+run config: done.
+copy assets: 1 file copied to out/assets.
+Built target all: 2 steps done (T).
+Launch build.gesd, dev: 3 processes.
+process server: python3 server.py
+process viewer: python3 viewer.py v1
+process once: python3 once.py
+watch: waiting for changes.
+process once: ended with exit code 0.
+watch: config.txt changed, rebuilding.
+Build build.gesd, target all: 1 step.
+run config: python3 config.py
+run config: done.
+Built target all: 1 step done (T).
+process server: restarting.
+process server: python3 server.py
+watch: waiting for changes.
+watch: assets.txt changed, rebuilding.
+Build build.gesd, target all: 1 step.
+copy assets: 1 file copied to out/assets.
+Built target all: 1 step done (T).
+process once: restarting.
+process once: python3 once.py
+watch: waiting for changes.
+process once: ended with exit code 0.
+watch: config.txt changed, rebuilding.
+Build build.gesd, target all: 1 step.
+run config: python3 config.py
+watch: waiting for changes.
+watch: build.gesd changed, reloading.
+Build build.gesd, target all: 2 steps.
+run config: python3 config.py
+run config: done.
+copy assets: up to date.
+Built target all: 1 step done, 1 up to date (T).
+process server: restarting.
+process viewer: restarting.
+process server: python3 server.py
+process viewer: python3 viewer.py v2
+watch: waiting for changes.
+watch: build.gesd changed, reloading.
+watch: waiting for changes.
+process server: stopped.
+process viewer: stopped.
+once | once x
+once | once y
+server | server a
+server | server stopping
+server | server b
+server | server stopping
+server | server c
+server | server stopping
+viewer | viewer v1
+viewer | viewer stopping
+viewer | viewer v2
+viewer | viewer stopping
+""", """config | bad config
+run config: failed with exit code 1.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (run config).
+""" + BROKEN_ERROR + """watch: build.gesd has errors; the previous version stays in use.
+"""),
+    ]),
     ("document", {"build.gesd": HEADER + ":Schema(:GesBuild)\nsteps: [x]\n"}, ".", [
         ([], 1, "", "build.gesd(4,9): error document.unknownName: The document breaks its schema (document.unknownName) at line 4, column 9: "
          ":GesBuild_Generate has no block 'x'.\n"),
@@ -851,6 +1077,60 @@ def local(text):
 def normalize(text):
     """Durations read (T) and the C# command name reads like the Swift one; nothing else changes."""
     return DURATION.sub("(T)", text).replace("dotnet ges", "ges")
+
+
+PROCESS_LINE = re.compile(r"([A-Za-z0-9_]+) \| ")
+PROCESS_STATE = re.compile(r"process ([A-Za-z0-9_]+): (.*)")
+
+
+def chains(text):
+    """Launch output as the contract orders it: the CLI's own lines in order, then the lines of each process (or run step)
+    in order, by name. Lines of different processes may interleave, and with the CLI's lines."""
+    if text is None:
+        return None
+    own, processes = [], {}
+    for line in text.splitlines(keepends=True):
+        match = PROCESS_LINE.match(line)
+        if match:
+            processes.setdefault(match.group(1), []).append(line)
+        else:
+            own.append(line)
+    return "".join(own) + "".join("".join(processes[name]) for name in sorted(processes))
+
+
+def order_problems(text):
+    """A line of a process printed after its end on the same stream, which the contract forbids; the end is
+    `process <name>: ended ...` or `stopped.` until the next start line of that process."""
+    ended = set()
+    for line in text.splitlines():
+        match = PROCESS_LINE.match(line)
+        if match and match.group(1) in ended:
+            return f"Printed after the end of its process: {line}\n"
+        state = PROCESS_STATE.fullmatch(line)
+        if state:
+            if state.group(2).startswith("ended ") or state.group(2) == "stopped.":
+                ended.add(state.group(1))
+            elif state.group(2) != "restarting.":
+                ended.discard(state.group(1))
+    return ""
+
+
+def observe(arguments, code, stdout, stderr):
+    """An observation as it is compared: normalized, and for a launch or watch the lines in their chains, with a report of
+    lines out of order in stderr."""
+    stdout, stderr = normalize(stdout), normalize(stderr)
+    if arguments[:1] == ["launch"] or "--watch" in arguments:
+        stderr = chains(stderr) + order_problems(stdout) + order_problems(stderr)
+        stdout = chains(stdout)
+    return code, stdout, stderr
+
+
+def expectation(arguments, code, stdout, stderr):
+    """An expectation as it is compared, in the same form as observe gives."""
+    stdout, stderr = local(stdout), local(stderr)
+    if arguments[:1] == ["launch"] or "--watch" in arguments:
+        return code, chains(stdout), chains(stderr)
+    return code, stdout, stderr
 
 
 def compare(case, index, arguments, expected, actual):
@@ -913,10 +1193,12 @@ def run_case(command, case, workspace):
             observations.append((step, (0 if executable else 1, "", "")))
         elif step[0] == "interrupt":
             observations.append((step, interrupt(command, step, (root / where).resolve(), environment, workspace)))
+        elif step[0] == "watch":
+            observations.append((step, watch(command, step, (root / where).resolve(), environment)))
         else:
             result = subprocess.run([*command, *arguments(step[0])], cwd=(root / where).resolve(), capture_output=True, text=True,
                                     encoding="utf-8", timeout=300, env=environment)
-            observations.append((step, (result.returncode, normalize(result.stdout), normalize(result.stderr))))
+            observations.append((step, observe(step[0], result.returncode, result.stdout, result.stderr)))
     return observations, tree(root)
 
 
@@ -949,7 +1231,64 @@ def interrupt(command, step, directory, environment, workspace):
         pid.unlink()
     if any(path.name.startswith("ges-build-") for path in temporary.iterdir()):
         error += "A temporary folder is left.\n"
-    return process.returncode, normalize(printed + rest), normalize(error)
+    return observe(arguments, process.returncode, printed + rest, error)
+
+
+def watch(command, step, directory, environment):
+    """Runs a command with --watch through its actions, then sends SIGINT; stderr also reports a wait that timed out and a
+    process with a `.pid` file that still runs."""
+    _, words, actions, *_ = step
+    process = subprocess.Popen([*command, *arguments(words)], cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, encoding="utf-8", env=environment)
+    streams = {"stdout": [], "stderr": []}
+    condition = threading.Condition()
+
+    def read(name, stream):
+        for line in stream:
+            with condition:
+                streams[name].append(line)
+                condition.notify_all()
+        with condition:
+            streams[name].append(None)
+            condition.notify_all()
+
+    readers = [threading.Thread(target=read, args=(name, getattr(process, name)), daemon=True) for name in streams]
+    for reader in readers:
+        reader.start()
+    problems = ""
+    for action in actions:
+        if action[0] == "write":
+            (directory / action[1]).parent.mkdir(parents=True, exist_ok=True)
+            (directory / action[1]).write_text(action[2], encoding="utf-8")
+            continue
+        line, count = action[1] + "\n", action[2] if len(action) > 2 else 1
+        with condition:
+            seen = condition.wait_for(lambda: sum(stream.count(line) for stream in streams.values()) >= count
+                                      or None in streams["stdout"], timeout=60)
+            if not seen or sum(stream.count(line) for stream in streams.values()) < count:
+                problems += f"Waited in vain for {count} x {action[1]}.\n"
+                break
+    process.send_signal(signal.SIGINT)
+    try:
+        process.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        problems += "The watch did not end after SIGINT.\n"
+    for reader in readers:
+        reader.join(timeout=10)
+    for pid in directory.glob("*.pid"):
+        try:
+            os.kill(int(pid.read_text()), 0)
+            problems += f"{pid.stem} still runs.\n"
+            os.kill(int(pid.read_text()), signal.SIGKILL)
+        except (ProcessLookupError, ValueError):
+            pass
+        pid.unlink()
+    output = "".join(line for line in streams["stdout"] if line is not None)
+    error = "".join(line for line in streams["stderr"] if line is not None)
+    code, output, error = observe(words, process.returncode, output, error)
+    return code, output, error + problems
 
 
 def check(commands, workspace):
@@ -963,9 +1302,11 @@ def check(commands, workspace):
                 if step[0] == "executable":
                     expected = (0, "", "")
                 elif step[0] == "interrupt":
-                    expected = (step[3], local(step[4]), local(step[5]))
+                    expected = expectation(step[1], step[3], step[4], step[5])
+                elif step[0] == "watch":
+                    expected = expectation(step[1], 130, step[3], step[4])
                 else:
-                    expected = (step[1], local(step[2]), local(step[3]))
+                    expected = expectation(step[0], step[1], step[2], step[3])
                 problems += compare(f"{cli} {case[0]}", index, step[0] if isinstance(step[0], list) else [step[0]], expected, actual)
     if len(commands) == 2:
         for name, by_cli in results.items():
@@ -989,6 +1330,19 @@ def self_test():
     assert not compare("control", 0, [], (2, None, None), (2, "anything", "anything"))
     assert normalize("Run 'dotnet ges build --help'") == "Run 'ges build --help'"
     assert normalize("(1.0 s) (1.0s) (1 s)") == "(T) (1.0s) (1 s)"
+    # Launch output compares per chain: lines of different processes may interleave, but neither the CLI's own lines nor the
+    # lines of one process may change their order, and no process prints after its end.
+    assert chains("a | 1\nprocess a: x\nb | 2\n") == chains("b | 2\nprocess a: x\na | 1\n")
+    assert chains("a | 1\na | 2\n") != chains("a | 2\na | 1\n")
+    assert chains("Launch.\nprocess a: x\n") != chains("process a: x\nLaunch.\n")
+    assert chains("a | 1\n") != chains("b | 1\n")
+    assert order_problems("a | 1\nprocess a: stopped.\nb | 2\n") == ""
+    assert order_problems("process a: stopped.\na | 1\n")
+    assert order_problems("process a: ended with exit code 0.\na | 1\n")
+    assert order_problems("process a: ended with exit code 0.\nprocess a: restarting.\nprocess a: python3 a.py\na | 1\n") == ""
+    assert observe(["launch", "x"], 0, "a | 1\nprocess a: stopped.\n", "")[1] == "process a: stopped.\na | 1\n"
+    assert observe(["launch", "x"], 0, "process a: stopped.\na | 1\n", "")[2], "A line after the end of its process is reported."
+    assert observe(["x"], 0, "a | 1\nDone.\n", "") == (0, "a | 1\nDone.\n", ""), "Builds keep their order."
     # A case with an expectation it does not meet fails through the same comparison as the real runs.
     fake = Path(sys.executable)
     script = "import sys; print('Build build.gesd, all steps: 0 steps.'); sys.exit(0)"

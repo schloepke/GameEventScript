@@ -7,6 +7,8 @@ import GameEventScriptRuntime
 
 final class Tool {
     let io: ToolIO
+    // The events of `build --watch` and `launch --watch`, which tests give to stop the watch; nil makes a queue of its own.
+    var watchEvents: LaunchEvents?
 
     init(io: ToolIO) { self.io = io }
 

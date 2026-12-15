@@ -795,7 +795,11 @@ ignore the state; processes, signals and file I/O stay in the CLIs. Both CLIs pr
 `python3 scripts/test-cli-build.py` (`--self-test`) against shared expectations and the fixture project under
 `implementation/schemas/build/fixtures/projects`. `launch` builds a launch's target, then runs its processes together
 in process groups of their own (C# `LaunchProcess` over libc `posix_spawn`, Swift `BuildProcess.c`) and stops them all
-when one ends or on SIGINT/SIGTERM (SIGINT, SIGTERM after 5 s, SIGKILL after another 5 s); the same script checks it. `check` uses the complete compiler pipeline without writing a binary or executing
+when one ends or on SIGINT/SIGTERM (SIGINT, SIGTERM after 5 s, SIGKILL after another 5 s); the same script checks it. `--watch`
+(specs/Build.md#watching) polls the selected steps' inputs and the build file every 250 ms (C# `BuildWatch.cs`, Swift
+`BuildWatch.swift`; no file-system events), rebuilds the affected steps 200 ms after the last change, reloads a changed
+build file (keeping the previous one while it has errors) and, for a launch, restarts the processes whose `restart`
+steps changed their output; the same script checks it with timed file edits. `check` uses the complete compiler pipeline without writing a binary or executing
 handlers. `document check` reads `.gesd` files and reports the first error of each
 as `path(line,column): error document.code: message`, with `--schema` also against
 the schema each header names (`--param name=literal` binds its parameters, checked like `build --param`); a document

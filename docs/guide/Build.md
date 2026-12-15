@@ -72,6 +72,8 @@ Three options help around the build:
   compares every step, whatever the last build recorded.
 - `ges build --param worldWidth=2km` overrides a set parameter for this run. A `documents` step checks its documents
   with the parameters of its set, as `ges document check --param worldWidth=2km` does.
+- `ges build --watch` stays running after the build and builds again whenever you save a file a step reads, see
+  [Rebuild while you work](#rebuild-while-you-work).
 
 After a failed step the build stops, unless you pass `--keep-going`; steps that need the failed one never run. Every
 problem in the build file itself, such as a step that writes where another writes or a cycle of `after`, is reported
@@ -209,6 +211,44 @@ The launch runs until you press Ctrl-C or one of its programs ends, for example 
 stops the others too, first with Ctrl-C's signal, after 5 seconds more firmly. So a server never keeps running behind a
 closed client, and everything a program started stops with it. A program that ends with an error makes the launch end
 with its exit code.
+
+## Rebuild while you work
+
+`--watch` keeps `ges build` or `ges launch` running and builds again when you change a file:
+
+```text
+$ ges build --watch
+Build build.gesd, target default: 2 steps.
+...
+Built target default: 2 steps done (0.3 s).
+watch: waiting for changes.
+watch: Schemas/World.gess changed, rebuilding.
+Build build.gesd, target default: 2 steps.
+generate wire: 1 file written to Server/Generated.
+generate clientWire: 1 file written to Client/Generated.
+Built target default: 2 steps done (0.2 s).
+watch: waiting for changes.
+```
+
+The CLI looks at the files the steps read four times a second and builds once nothing has changed for a moment, only the
+steps that read a changed file and the steps that depend on them. A failed build prints its errors and keeps watching,
+so you fix the file and save again. Saving the build file itself reads it again; if it has an error, the CLI says so and
+keeps using the previous version. Press Ctrl-C to stop.
+
+With a launch, `--watch` also restarts programs. List in `restart` the steps whose output a program reads when it
+starts:
+
+```gesd
+launch #local, build: play {
+  process #server, program: 'swift', arguments: ['run', 'Server'], restart: [serverWire]
+  process #client, program: 'node', arguments: ['build.mjs', '--serve'], directory: 'client'
+}
+```
+
+`ges launch local --watch` restarts the server when `serverWire` writes changed code, and leaves the client running,
+whose development server reloads by itself. A failed build restarts nothing, so the running server stays up while you
+fix the error. A program that ends, such as a closed client, is reported and the others keep running; Ctrl-C stops them
+all.
 
 ## A development server beside the server
 

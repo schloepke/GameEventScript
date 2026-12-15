@@ -337,6 +337,55 @@ public sealed class GameEventScriptBuildCommandTests
         CollectionAssert.AreEqual(steps, ran, result.StandardOutput);
     }
 
+    /// <summary>Verifies that --watch builds the steps a change concerns and those that depend on them again, keeps watching
+    /// after a failed build, keeps the previous build file while a changed one has errors, reads a valid one again, and ends
+    /// with 130 on SIGINT; and that it does not go with --check or --plan.</summary>
+    [TestMethod]
+    public void WatchBuildsTheChangedStepsAgain()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var build = Header + """
+            steps: [
+              run #join, program: 'sh', arguments: ['-c', 'mkdir -p out && cat src/*.txt > out/all.txt && ! grep -q fail out/all.txt && echo joined'], inputs: ['src/*.txt'], outputs: ['out/all.txt']
+              run #count, program: 'sh', arguments: ['-c', 'wc -l < out/all.txt | tr -d " "'], inputs: ['out/all.txt']
+              run #other, program: 'sh', arguments: ['-c', 'echo other'], inputs: ['other.txt']
+            ]
+            """;
+        Write("build.gesd", build);
+        Write("src/a.txt", "a\n");
+        Write("other.txt", "o\n");
+        foreach (var option in new[] { "--check", "--plan" })
+        {
+            var usage = ToolProcess.Execute(_directory, "build", "--watch", option);
+            Assert.AreEqual(2, usage.ExitCode);
+            Assert.AreEqual("error cli.usage: --watch builds again when files change; it does not go with --check or --plan. Run 'dotnet ges build --help' for usage.\n", usage.StandardError);
+        }
+
+        using var watch = new ToolWatch(_directory, "build", "--watch");
+        watch.WaitFor("watch: waiting for changes.");
+        Write("src/b.txt", "b\n");
+        watch.WaitFor("watch: waiting for changes.", 2);
+        StringAssert.Contains(watch.Output, "watch: waiting for changes.\nwatch: src/b.txt changed, rebuilding.\nBuild build.gesd, all steps: 2 steps.\n"
+            + "run join: sh -c 'mkdir -p out && cat src/*.txt > out/all.txt && ! grep -q fail out/all.txt && echo joined'\njoin | joined\nrun join: done.\n"
+            + "run count: sh -c 'wc -l < out/all.txt | tr -d \" \"'\ncount | 2\nrun count: done.\nBuilt all steps: 2 steps done (");
+        Assert.AreEqual(1, watch.Count("other | other"), "A step whose inputs did not change does not run again.");
+        Write("src/a.txt", "fail\n");
+        watch.WaitFor("watch: waiting for changes.", 3);
+        // Standard error is read apart from standard output, so its lines are awaited on their own.
+        watch.WaitFor("build.gesd: error build.stepFailed: Build failed: 1 step failed (run join), 1 step not run.");
+        StringAssert.Contains(watch.Error, "run join: failed with exit code 1.\nbuild.gesd: error build.stepFailed: Build failed: 1 step failed (run join), 1 step not run.\n");
+        Write("build.gesd", Header + "steps: [x]\n");
+        watch.WaitFor("watch: waiting for changes.", 4);
+        watch.WaitFor("watch: build.gesd has errors; the previous version stays in use.");
+        StringAssert.EndsWith(watch.Error, "watch: build.gesd has errors; the previous version stays in use.\n");
+        Write("src/a.txt", "a\n");
+        Write("build.gesd", build.Replace("echo other", "echo again", StringComparison.Ordinal));
+        watch.WaitFor("watch: waiting for changes.", 5);
+        StringAssert.Contains(watch.Output, "watch: build.gesd changed, reloading.\nBuild build.gesd, all steps: 3 steps.\n");
+        Assert.AreEqual(1, watch.Count("other | again"));
+        Assert.AreEqual(130, watch.Interrupt());
+    }
+
     private void Write(string relative, string text)
     {
         var path = Path.Combine(_directory, relative);

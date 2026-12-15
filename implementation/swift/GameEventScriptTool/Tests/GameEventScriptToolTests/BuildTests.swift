@@ -281,6 +281,48 @@ final class BuildTests: XCTestCase {
         XCTAssertTrue(again.output.contains("layout types: out/types.json unchanged."), again.output)
     }
 
+    func testWatchBuildsTheChangedStepsAgain() throws {
+        let build =
+            header + "steps: [\n"
+            + "  run #join, program: 'sh', arguments: ['-c', 'mkdir -p out && cat src/*.txt > out/all.txt && ! grep -q fail out/all.txt && echo joined'], inputs: ['src/*.txt'], outputs: ['out/all.txt']\n"
+            + "  run #count, program: 'sh', arguments: ['-c', 'wc -l < out/all.txt | tr -d \" \"'], inputs: ['out/all.txt']\n"
+            + "  run #other, program: 'sh', arguments: ['-c', 'echo other'], inputs: ['other.txt']\n]\n"
+        _ = try tool.file("build.gesd", build)
+        _ = try tool.file("src/a.txt", "a\n")
+        _ = try tool.file("other.txt", "o\n")
+        for option in ["--check", "--plan"] {
+            let usage = tool.run(["build", "--watch", option])
+            XCTAssertEqual(usage.code, 2)
+            XCTAssertEqual(usage.error, "error cli.usage: --watch builds again when files change; it does not go with --check or --plan. Run 'ges build --help' for usage.\n")
+        }
+
+        let watch = WatchRun(["build", "--watch"])
+        XCTAssertTrue(watch.wait(for: "watch: waiting for changes."), watch.output + watch.error)
+        _ = try tool.file("src/b.txt", "b\n")
+        XCTAssertTrue(watch.wait(for: "watch: waiting for changes.", 2), watch.output + watch.error)
+        XCTAssertTrue(
+            watch.output.contains(
+                "watch: waiting for changes.\nwatch: src/b.txt changed, rebuilding.\nBuild build.gesd, all steps: 2 steps.\n"
+                    + "run join: sh -c 'mkdir -p out && cat src/*.txt > out/all.txt && ! grep -q fail out/all.txt && echo joined'\njoin | joined\nrun join: done.\n"
+                    + "run count: sh -c 'wc -l < out/all.txt | tr -d \" \"'\ncount | 2\nrun count: done.\nBuilt all steps: 2 steps done ("
+            ),
+            watch.output
+        )
+        XCTAssertEqual(watch.count("other | other"), 1, "A step whose inputs did not change does not run again.")
+        _ = try tool.file("src/a.txt", "fail\n")
+        XCTAssertTrue(watch.wait(for: "watch: waiting for changes.", 3), watch.output + watch.error)
+        XCTAssertTrue(watch.error.contains("run join: failed with exit code 1.\nbuild.gesd: error build.stepFailed: Build failed: 1 step failed (run join), 1 step not run.\n"), watch.error)
+        _ = try tool.file("build.gesd", header + "steps: [x]\n")
+        XCTAssertTrue(watch.wait(for: "watch: waiting for changes.", 4), watch.output + watch.error)
+        XCTAssertTrue(watch.error.contains("watch: build.gesd has errors; the previous version stays in use.\n"), watch.error)
+        _ = try tool.file("src/a.txt", "a\n")
+        _ = try tool.file("build.gesd", build.replacingOccurrences(of: "echo other", with: "echo again"))
+        XCTAssertTrue(watch.wait(for: "watch: waiting for changes.", 5), watch.output + watch.error)
+        XCTAssertTrue(watch.output.contains("watch: build.gesd changed, reloading.\nBuild build.gesd, all steps: 3 steps.\n"), watch.output)
+        XCTAssertEqual(watch.count("other | again"), 1)
+        XCTAssertEqual(watch.interrupt(), 130)
+    }
+
     // Changes the project, builds it and checks which steps ran; every other step is up to date.
     private func assertRuns(_ steps: [String], _ options: [String] = [], file: StaticString = #filePath, line: UInt = #line, _ change: () throws -> Void) throws {
         try change()
@@ -291,4 +333,77 @@ final class BuildTests: XCTestCase {
         }.map { line in String(line[line.index(after: line.firstIndex(of: " ")!)..<line.firstIndex(of: ":")!]) }
         XCTAssertEqual(ran, steps, result.output, file: file, line: line)
     }
+}
+
+/// A `ges build --watch` or `ges launch --watch` running in this process on a thread of its own, with its output collected; the
+/// tests stop it through its event queue instead of SIGINT to the test process.
+final class WatchRun: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stdout = ""
+    private var stderr = ""
+    private var code: Int?
+    private let events = LaunchEvents()
+
+    init(_ arguments: [String]) {
+        let io = ToolIO(
+            output: { [self] text in locked { stdout += text } },
+            error: { [self] text in locked { stderr += text } },
+            input: { nil },
+            inputTerminal: false,
+            outputTerminal: false,
+            errorTerminal: false
+        )
+        let tool = Tool(io: io)
+        tool.watchEvents = events
+        let body = WatchBody { [self] in
+            let result = tool.run(arguments)
+            locked { code = result }
+        }
+        Thread { body.run() }.start()
+    }
+
+    private func locked<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
+    var output: String { locked { stdout } }
+    var error: String { locked { stderr } }
+
+    /// How often stdout and stderr together printed the line.
+    func count(_ line: String) -> Int {
+        locked { (stdout + stderr).split(separator: "\n", omittingEmptySubsequences: false).filter { $0 == line }.count }
+    }
+
+    /// Waits until stdout and stderr together printed the line count times; false after 60 s or when the command ended.
+    func wait(for line: String, _ times: Int = 1) -> Bool {
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            if count(line) >= times { return true }
+            if locked({ code }) != nil { return false }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        return false
+    }
+
+    /// Posts the interrupt that SIGINT posts and waits for the exit code.
+    func interrupt() -> Int? {
+        events.post(LaunchEvents.interrupt)
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            if let code = locked({ code }) { return code }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        return nil
+    }
+}
+
+/// A body for the watch's thread.
+private final class WatchBody: @unchecked Sendable {
+    private let body: () -> Void
+
+    init(_ body: @escaping () -> Void) { self.body = body }
+
+    func run() { body() }
 }

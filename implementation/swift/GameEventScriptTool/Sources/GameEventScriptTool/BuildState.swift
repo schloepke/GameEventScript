@@ -103,6 +103,9 @@ final class BuildState {
         return hex(GesCompilerSupport.sha256(text))
     }
 
+    // The SHA-256 of a file's bytes in hexadecimal.
+    static func contentHash(_ bytes: [UInt8]) -> String { hex(GesCompilerSupport.sha256(bytes)) }
+
     private static func hex(_ bytes: [UInt8]) -> String {
         let digits = Array("0123456789abcdef".utf8)
         var text: [UInt8] = []

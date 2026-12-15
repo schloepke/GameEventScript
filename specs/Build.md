@@ -71,7 +71,7 @@ unless it gives its own; targets have no defaults, so a step's output never depe
 block body and `includes` other targets. A `launch` names the target it `build`s first, its `parameters` (a
 `parameter` with an optional `default`, or a `flag` with the `value` it inserts) and the `process` blocks it starts, each
 with `program`, `arguments`, `directory`, `environment`, `systems`, whether it takes the `rest` of the command line and
-the steps whose changes `restart` it; `ges launch` checks `restart` but does not use it yet.
+the steps whose changed output `restart`s it under `ges launch --watch` ([Watching](#watching)).
 
 `variables` declare per-machine values: `variable #godot, environment: 'GODOT', macos: '/Applications/Godot.app'`.
 `:GesBuild_Local`, a Map of variable values, is the schema of an optional local file beside a build file
@@ -142,7 +142,7 @@ file do; a name that the build file declares no variable for is `build.unknownVa
 > **Since: Unreleased**
 
 ```text
-ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--force]
+ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--force]
           [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
 ```
 
@@ -349,14 +349,14 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | 0 | every selected step is done or skipped, or the plan was printed |
 | 1 | a document or validation error, a failed or outdated step, a missing build file |
 | 2 | a usage error (`cli.usage`), an unknown target or step, a wrong `--param`, a `--set` of no declared variable |
-| 130 | interrupted by SIGINT (Ctrl+C), which ends the CLI and the running program at once |
+| 130 | interrupted by SIGINT (Ctrl+C), which ends the CLI and the running program at once; the only end of `--watch` |
 
 ## Launches
 
 > **Since: Unreleased**
 
 ```text
-ges launch [<name>] [<build.gesd>] [--no-build] [--force] [--plan] [--set <name>=<value> ...]
+ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--force] [--plan] [--set <name>=<value> ...]
            [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
 ```
 
@@ -375,7 +375,7 @@ A name that is no launch is `build.unknownLaunch` with exit code 2.
 ### Command line
 
 The build file is the argument that ends in `.gesd`, otherwise `build.gesd` in the current directory. `--no-build`,
-`--force`, `--plan`, `--set` and `--help` may stand anywhere before `--`; the first other argument is the launch's
+`--watch`, `--force`, `--plan`, `--set` and `--help` may stand anywhere before `--`; the first other argument is the launch's
 name, and the launch's parameters follow it: `--name value` or `--name=value` for a parameter, `--name` for a flag. An argument that
 ends in `.gesd` and directly follows an option `--name` without `=` is the value of `name` when `name` is a parameter,
 not a flag, of the selected launch and the build file is otherwise determined: by another `.gesd` argument that follows
@@ -384,7 +384,8 @@ one (then exactly one such argument may stand), and after a flag or a name that 
 `--name` before it then standing alone. Two build files are a usage error (`Specify one build file.`). `--name=value`
 always gives a parameter its value. Every argument after `--` is passed on as written. A usage error (`cli.usage`, exit code 2) is an option before the name,
 an argument that is no option, an unknown parameter, a parameter given twice, a flag with a value, a parameter without its
-value and a parameter without `default` that is not given. `--watch` is a usage error: it is not available yet.
+value, a parameter without `default` that is not given, and `--watch` with `--plan` or `--no-build`
+([Watching](#watching)).
 
 ### Parameters
 
@@ -408,7 +409,8 @@ launch #server, build: contract, parameters: [[name: #port, default: '47000'], [
 
 1. Unless `--no-build` is given, the launch first builds its `build` target as `ges build <target>` does, with its
    output, skipping the steps that are up to date ([Incremental builds](#incremental-builds)) unless `--force` is
-   given; a failed build ends the launch with exit code 1 before any process starts. A variable without a value that a
+   given; a failed build ends the launch with exit code 1 before any process starts (under `--watch` it keeps
+   watching, [Restarting processes](#restarting-processes)). A variable without a value that a
    selected step or a process that runs here uses is `build.missingVariable`.
 2. The processes whose `systems` include this system are checked as `run` steps are: a missing `directory`
    (`build.noMatch`), a program that is not found (`build.programNotFound`), unsafe arguments on Windows
@@ -420,7 +422,10 @@ launch #server, build: contract, parameters: [[name: #port, default: '47000'], [
 4. Each process runs as a `run` step does: without a shell, in its `directory` (by default the build file's), with its
    `environment` entries over the CLI's environment and standard input from the null device. The arguments after `--`
    follow the arguments of the process marked `rest`, otherwise those of the first process that runs here. Each line of
-   its output is printed with `<name> | ` before it, on the stream it was written to, as for `run` steps.
+   its output is printed with `<name> | ` before it, on the stream it was written to, as for `run` steps. The processes
+   run concurrently, so the lines of different processes interleave with each other and with the CLI's own lines in
+   whatever order they arrive, even when one process waits for another; only the lines of one process keep their order
+   on each stream, and they come before the line that reports its end.
 
 On macOS and Linux each process runs in a process group of its own, so that the terminal's Ctrl-C reaches only the CLI,
 which forwards it, and a signal reaches everything the process started. On Windows the processes share the CLI's
@@ -431,7 +436,8 @@ the line a shell would run, as a `run` step prints in a plan, and the `skip` lin
 
 ### Stopping
 
-A launch runs until one of its processes ends, or until the CLI receives Ctrl-C (SIGINT) or SIGTERM. Then it stops every
+A launch runs until one of its processes ends, or until the CLI receives Ctrl-C (SIGINT) or SIGTERM; under `--watch`
+only the signals end it ([Restarting processes](#restarting-processes)). Then it stops every
 process together: each process group receives SIGINT, the groups that still run SIGTERM after 5 s and SIGKILL after
 another 5 s; a second Ctrl-C sends SIGKILL at once. The group of a process that ended receives them too, since it may
 hold what that process started. The launch waits until every process and the other members of its group have ended (after
@@ -467,6 +473,94 @@ process server: stopped.
 | 2 | a usage error (`cli.usage`), an unknown launch, a `--set` of no declared variable |
 | 130 | stopped by SIGINT (Ctrl+C) |
 | 143 | stopped by SIGTERM |
+
+## Watching
+
+> **Since: Unreleased**
+
+`ges build --watch` and `ges launch --watch` keep running after the first build and build again when files change, until
+SIGINT (or, for a launch, SIGTERM). `ges build --watch` does not go with `--check` or `--plan`, `ges launch --watch` not
+with `--plan` or `--no-build`; each is a usage error (`cli.usage`, exit code 2).
+
+### Watched files
+
+The watch covers the input files of the selected steps that run here (for a launch, the steps of its `build` target):
+the sources of a step's set and of the sets it builds on, for a `generate` step also those of its `useSchemas` and
+`useModels` steps; the files of `files` less `exclude`; a `run` step's `inputs`; a `copy` step's files. Each entry is
+expanded again at every poll, so a new file that an entry matches and a removed one count as changes. Files that a
+selected step writes are not watched: an `output`, anything inside a `folder`, an entry of a `run` step's `outputs` (a
+file it names, or the files below it, or the files a pattern with wildcards matches), and nothing in `.ges-build`. So a
+build's own outputs never start another build, and a step that reads another step's outputs builds again as that step's
+dependent. A `run` step without `inputs` has nothing to watch. The build file and `build.local.gesd` beside it are
+watched too.
+
+Both CLIs poll: every 250 ms they compare each watched file's size and modification time with the previous poll and,
+when either differs, its SHA-256, so that a file written with the same content is no change. A changed hash, a new file
+and a removed file are changes; a file that cannot be read counts as missing. A change settles once 200 ms pass without
+another; the changes until then form one round. Changes made while a round builds or restarts are found by the next poll
+and form the next round. Polling needs no file-system events and behaves alike on every system.
+
+### Rounds
+
+A settled change prints the first changed file in ordinal order, as the CLI shows paths, and the number of the others:
+
+```text
+watch: notes.txt and 1 more file changed, rebuilding.
+```
+
+The round builds the steps that read a changed file, the steps that depend on them, and, after a failed round, the steps
+of that round again, in build order, with the usual header, step lines and summary; the header keeps the title of the
+selection and counts these steps (`Build build.gesd, target default: 2 steps.`). Steps that are up to date print so
+([Incremental builds](#incremental-builds)). A failed build prints its errors and keeps watching. After the first build
+and after each round, a launch after starting or restarting its processes, the CLI prints `watch: waiting for changes.`
+on standard output.
+
+A change of the build file or of `build.local.gesd` prints `watch: build.gesd changed, reloading.` and reads the file
+again with the same command line, through stages 1 to 3 and the parameters of [Running a build](#running-a-build) or, for
+a launch, [Parameters](#parameters); then the whole selection builds, skipping what is up to date. A file with errors
+prints them as at the start, then on standard error
+
+```text
+watch: build.gesd has errors; the previous version stays in use.
+```
+
+and the previous file, selection and processes stay until the next change.
+
+`ges build --watch` ends only through SIGINT, at once and with exit code 130 as an interrupted build does: a running
+program is killed with everything it started.
+
+### Restarting processes
+
+`ges launch --watch` builds its target and starts its processes as [Starting](#starting) describes; when that first build
+fails or a program is missing, it keeps watching and starts the processes after the next successful build. After each
+later successful build a process restarts when one of its `restart` steps changed its output in that build, or in a
+failed build since the process last started. A step changed its output when it ran, was not up to date, and the files it
+writes differ afterwards: its `output`, the files in its `folder`, the entries of a `run` step's `outputs`; a `run` step
+without `outputs` that ran counts as changed, while `schemas`, `documents` and `scripts` steps write nothing and restart
+no process. After a reload a process also restarts when its program, arguments, directory or environment changed; a
+process the file no longer declares stops and prints `process <name>: stopped.`, and a new one starts. A failed build
+restarts nothing, and the processes keep running.
+
+Each process to restart prints `process <name>: restarting.`; they stop together as in [Stopping](#stopping) (SIGINT,
+SIGTERM after 5 s, SIGKILL after another 5 s), and then start again in file order, each after its
+`process <name>: <program and arguments>` line. Under `--watch` a process that ends by itself prints
+`process <name>: ended with exit code N.` (or `ended by signal S.`) as usual, but the others keep running and no
+`build.processEnded` follows; it starts again when a step of its `restart` changes its output. SIGINT and SIGTERM stop
+every process as [Stopping](#stopping) describes, printing `process <name>: stopped.` for each that still ran, and end
+the launch with 130 or 143; a build that runs then is cancelled first, its program killed with everything it started.
+
+```text
+watch: waiting for changes.
+watch: Contract/Schemas/Unit.gess changed, rebuilding.
+Build build.gesd, target local: 2 steps.
+generate serverWire: 1 file written to Server/Generated/Wire.
+export views: Views/export/ui.json written.
+Built target local: 2 steps done (0.4 s).
+process server: restarting.
+server | Stopping
+process server: swift run DoctrineServer
+watch: waiting for changes.
+```
 
 ## Built-in schemas
 

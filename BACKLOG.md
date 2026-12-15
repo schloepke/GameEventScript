@@ -205,7 +205,7 @@ here.
 ## Developer tooling
 
 - `ges build` and `ges launch` (approved design, [Build](specs/Build.md)): the build file, its validation, the steps,
-  launches and incremental builds exist; next comes `--watch` with `restart` handling.
+  launches, incremental builds and `--watch` with `restart` handling exist.
   Later: schema library modules (NuGet/SwiftPM/npm packages with `.gess` files and generated code, Runtime-only
   dependencies, plugging into the CLI registry as one more provider), a comment-keeping formatter and a `format` step,
   named variants, `--jobs` and standard script imports in `scripts` steps.

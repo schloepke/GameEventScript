@@ -88,6 +88,7 @@ ges store export content/hulls.gesd content/units.gesd --schema units.gess -o st
 ges build verify programs --keep-going
 ges build --plan dist --param worldWidth=2km
 ges launch local --port 47100 -- --fullscreen
+ges launch dev --watch
 ges schema check bot.gess
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data data.bin
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data delta.bin --baseline record.bin

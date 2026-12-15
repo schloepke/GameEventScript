@@ -24,7 +24,7 @@ internal static class ToolProcess
     internal static DotNetProcessResult ExecuteWithInputAndEditor(string directory, string input, string editor, params string[] arguments)
         => DotNetProcess.ExecuteConfigured(AssemblyPath(), directory, input, new Dictionary<string, string?> { ["NO_COLOR"] = null, ["GES_EDITOR"] = editor }, arguments);
 
-    private static string AssemblyPath()
+    internal static string AssemblyPath()
     {
         var configuration = typeof(ToolProcess).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
         return Path.Combine(TestRepositoryPaths.Root, "artifacts", "csharp", "tool", "bin", configuration, "net8.0", "GameEventScript.Tool.dll");

@@ -1103,7 +1103,7 @@ wire schema :SessionToken as {
 network :Account as {
   party viewer: @Profile
   server sends :SessionToken reliable
-  server owns @Profile visible where card.isPublic or self = party.viewer accepting changes from client
+  server owns @Profile accepting changes from client visible where card.isPublic or self = party.viewer
 }
 ```
 

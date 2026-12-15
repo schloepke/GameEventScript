@@ -11,37 +11,43 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
-- Servers resume sessions (C# and Swift servers; C#, Swift and TypeScript clients): a server with the new
-  option `ResumeWindowMicroseconds`/`resumeWindowMicroseconds` (0 to one hour, default 0 for none) gives its client a
-  resume key in `welcome` and keeps the session of a client whose transport ended or timed out; the server end reports
-  the new event `ClientSuspended`/`clientSuspended`, keeps at most `maxSuspended` (default 256) suspended clients and
-  ends one with the new code `network.notResumed` when its window passes. A reconnecting client end whose policy
-  resumes presents the key and its received counts in `hello`; the server end names the previous client in the
-  `connecting` event (`Previous`/`previous`) and the host resumes it with `Resume(client, previous)` /
-  `resume(client:previous:)` after checking the token. Both sides then send again exactly what the other side lacks,
-  every reliable message and transfer arrives once, the client keeps its caches, subscriptions and open change
-  requests and reports `reconnected` with resumed set; the server end reports `ClientResumed`/`clientResumed` once the
-  client's first packet commits it. Keys are compared in constant time, rotated per resumption, sealed on encrypted
-  sessions and never resume over a weaker session. Without a window or a resumption every reconnect starts a new
-  session as before. Wire: hello security bytes `3` and `4` carry the resume block, `welcome` gains a resume field only
-  on servers with a window. The TypeScript client presents the key in the plain block (security `3`), keeps cancel
-  frames until acknowledged and resumes like the C# client; its `GesNetworkReconnect` `resume` is no longer reserved.
-  Conformance: `network.resume` (capability `network-resume`; the TypeScript client replays C# server-end recordings
-  of the cases without datagrams or GES encryption, so its adapter now also advertises `network-server-end`).
-  specs/Network.md#resuming.
-- Client ends reconnect (C# `GesNetworkReconnect`, Swift `GesNetworkReconnect`, TypeScript `GesNetworkReconnect`): a
-  client end created with a reconnect policy connects again when its established session loses the transport, times out
-  or the server closes it with the new code `network.restarting` (C# `GesNetworkServerEnd.Close(detail, reconnect: true)`,
-  Swift `close(_:reconnect:)`); every other close stays final. The policy holds the first delay, a growth factor in
-  percent, the largest delay, an attempt limit (0 for none) and a jitter of 0 to 20 % in whole microseconds; a test key
-  seed draws the jitter deterministically. The connection suspends meanwhile (state `suspended`): sends, publishes,
-  ticks, store and change requests queue within the usual limits, and the end reports `reconnecting` with attempt, delay
-  and the drop, then `reconnected` with the security, or the final `disconnected` after its last attempt; `close` stops
-  it, and `SetToken`/`setToken` sets the token of the next attempt. Every attempt is a new session for now: it drops
-  what the previous one queued, answers every open change request `#unreachable`, empties each cache with the new
-  removal reason `reset` and subscribes the store subscriptions again. The socket connectors open a new transport per
-  attempt; the in-process pair and the simulated network gain `DropTransport`/`dropTransport()` to test it.
-  Conformance: `network.reconnect` (C#, Swift, the TypeScript client replaying C# recordings). specs/Network.md#reconnecting.
+- Reconnecting and resuming network sessions (C#, Swift and TypeScript clients; C# and Swift servers;
+  specs/Network.md#reconnecting, #resuming; guide: docs/guide/Network.md#10-reconnect-and-resume). **Reconnecting.** A
+  client end created with a reconnect policy (C#, Swift and TypeScript `GesNetworkReconnect`) connects again when its
+  established session loses the transport (`network.transportClosed`), times out (`network.timeout`) or the server
+  closes it with the new code `network.restarting` (C# `GesNetworkServerEnd.Close(detail, reconnect: true)`, Swift
+  `close(_:reconnect:)`); a kick, a refusal, every other error and a session that never reached `connected` stay final,
+  and without a policy every drop is final. The policy holds whole microseconds: first delay (500 ms), growth factor in
+  percent (200 %), largest delay (30 s), attempt limit (0 for none) and jitter (0 to 20 %, 20 % by default, drawn from
+  the system random generator or deterministically from the options' insecure test key seed), and whether to resume
+  (true). The connection is `suspended` meanwhile (new state) and every class of send, publish, tick, transfer, store
+  and change request and subscription queues within the usual limits; the end reports the new events `reconnecting`
+  (attempt, delay, the drop) and `reconnected` (security, `resumed`), or the ordinary final `disconnected` after its
+  last attempt; `close` stops it. The token of the next attempt is set with `SetToken`/`setToken`, typically from the
+  `reconnecting` event, not through a callback. The socket connectors open a new transport per attempt; the in-process
+  pair and the simulated network gain `DropTransport`/`dropTransport()` for tests. **New sessions.** An attempt the
+  server does not resume starts a new session: what the previous one queued, sent or partly received is dropped, every
+  open change request is answered `#unreachable`, each cache is emptied with one `storeUpdated` whose `removed` list
+  names every entry with the new removal reason `reset`, and the store subscriptions are sent again, so views show their
+  loading state until the data returns. **Resuming.** A server with the new option
+  `ResumeWindowMicroseconds`/`resumeWindowMicroseconds` (0 to one hour, 0 by default for none) gives its client a
+  16-byte resume key in `welcome` and keeps the session of a client whose transport ended or timed out: the server end
+  reports the new event `ClientSuspended`/`clientSuspended`, sends, pushes and answers queue for it, and it ends with
+  the new code `network.notResumed` when the window passes or when more than `maxSuspended` (new server end argument,
+  256 by default) clients wait. A reconnecting client end presents the key and its received counts in `hello`; the
+  server end names the previous client in the `connecting` event (`Previous`/`previous`, -1 for none), and the host
+  decides by its own token check: it resumes with the explicit call `Resume(client, previous)` /
+  `resume(client:previous:)` rather than an accept option, accepts a new session by doing nothing, or refuses. Both sides then send again exactly
+  what the other lacks, so every reliable message and transfer arrives once (a transfer restarts at offset 0); the
+  client keeps its caches, subscriptions and open change requests and reports `reconnected` with resumed set, and the
+  server end reports `ClientResumed`/`clientResumed` once the client's first packet commits the resumption. Keys are
+  compared in constant time, rotated per resumption, sealed on encrypted sessions and never resume over a weaker
+  session; the TypeScript client presents its key in the plain block. A send queue that overflows while suspended ends
+  the client with `network.queueFull`, and it returns as a new session. A reloaded browser page or a restarted process
+  never resumes: it connects as a new session with the token the embedding kept. **Wire.** Hello security bytes `3` and
+  `4` carry the resume block; `welcome` gains a resume field only on servers with a window, so existing golden bytes are
+  unchanged. Conformance: `network.reconnect` and `network.resume` (capability `network-resume`; the TypeScript client
+  replays C# recordings, and its adapter also advertises `network-server-end`).
 - Quantity unit `ch` (UnitId 49, portable name `character`, C# `GesQuantityUnit.UnitCharacter`, Swift `.character`,
   TypeScript `GesQuantityUnit.character`): the CSS character unit, a multiple of the advance width of the digit zero in
   the current font, for user-interface lengths beside `dp` and `em`. Like them it is a base unit of its own with no

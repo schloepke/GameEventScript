@@ -41,7 +41,9 @@ Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)
   ([reconnecting](../../specs/Network.md#reconnecting)). An attempt of a policy with `resume` (the default) presents the
   resume key of a server with a resume window and the received counts in its hello; when the server's host resumes,
   `reconnected` has `resumed: true`, both sides send again what the other lacks, and caches, subscriptions and open
-  change requests stay; otherwise the attempt is a new session ([resuming](../../specs/Network.md#resuming)). The client
+  change requests stay; otherwise the attempt is a new session ([resuming](../../specs/Network.md#resuming)). A
+  reloaded page has lost its end and connects as a new session with the token the page kept
+  ([recipe](../../docs/guide/Network.md#10-reconnect-and-resume)). The client
   has no test key seed, so the jitter comes from `crypto.getRandomValues`.
 - Times are microseconds as `number` (safe integers up to 2^53 µs, about 285 years) from a `GesClock`;
   `GesSystemClock` reads `performance.now()`, `GesVirtualClock` moves only when advanced. A deadline of

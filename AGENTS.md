@@ -735,7 +735,7 @@ model and V1 value/message JSON, bit reader/writer, wire rules, schema deltas an
 codec (`GesSchemaValues.decode` of records, messages and message sets, deriving computed fields from the layout's
 expressions in `computed.ts`; the encoder `GesSchemaEncoder`
 in the entry point `@gameeventscript/runtime/encode`, byte-identical to C#, beside `GesChangeBase.of`) (`@gameeventscript/runtime`), and the client end of a network session over the message
-transport/WebSocket with security none, client stores (`GesNetworkCache`) and the
+transport/WebSocket with security none, reconnecting and resuming, client stores (`GesNetworkCache`) and the
 read-only `GesStaticStore` over `ges store export` output (`@gameeventscript/network`).
 ESM, strict, ES2022, no runtime dependencies; dev dependencies are pinned in the lockfile.
 Int64 is `bigint`, binary64 `number`. Deflate is a port of the C# codec for byte identity.
@@ -748,7 +748,7 @@ Network conformance replays server recordings from the C# fixture exporter
 `bash scripts/test-typescript.sh` builds, tests, runs the corpus, stages the npm packages
 (`scripts/stage-typescript-packages.py`, never publishes; manifests stay `private`) and gates
 bundle sizes min+gzip (runtime ≤ 30 KiB, runtime + network client ≤ 56 KiB, runtime + network client + encoder ≤ 62 KiB;
-runtime + encoder is printed; the client gates grew by 2 KiB for reconnecting, which the client end drives). TypeScript CI runs it
+runtime + encoder is printed; the client gates grew by 2 KiB for reconnecting and resuming, which the client end drives). TypeScript CI runs it
 on Node 20 and 22. Public API: `specs/PublicApi.md#typescript`.
 
 ## CLI

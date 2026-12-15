@@ -480,38 +480,10 @@ let end = try GesNetworkClientEnd(network: Net.Game.bound, connector: connector,
     clock: GesSystemClock(), reconnect: reconnect)
 ```
 
-The end reports `reconnecting` with the attempt and its delay, which may set a fresh token with
-`SetToken` (Swift `setToken`), then `reconnected`. Each attempt starts a new session: sends made
-meanwhile are dropped, every open change request is answered `#unreachable`, each cache is emptied
-with the removal reason `reset` and the store subscriptions are sent again, so a client refreshes its
-view from `reconnected` on. A server that restarts closes its clients with `Close(detail, reconnect: true)`
-(Swift `close(_:reconnect:)`), so they come back; any other close stays final.
-
-**Resuming.** *(Since: Unreleased)* A server whose options set a resume window keeps a dropped
-client's session for that long, and a reconnecting client end continues it instead of starting anew:
-nothing it queued is lost, every message arrives once and its caches stay. The server end reports
-`clientSuspended`, then a `connecting` event for the new transport that names the previous client;
-check the token as always and resume:
-
-```csharp
-serverOptions.ResumeWindowMicroseconds = 30_000_000;
-// In the server end's handler:
-if (e.Kind == GesNetworkEndEventKind.Connecting && e.Previous >= 0 && TokenIsValid(e.Payload))
-    server.Resume(e.Client, e.Previous);
-```
-
-```swift
-serverOptions.resumeWindowMicroseconds = 30_000_000
-// In the server end's handler:
-if event.kind == .connecting && event.previous >= 0 && tokenIsValid(event.payload) {
-    try server.resume(client: event.client, previous: event.previous)
-}
-```
-
-The end then reports `clientResumed` for the previous client id, and the client end `reconnected`
-with resumed set. A client that does not come back within the window ends with
-`network.notResumed`. The resume key in `welcome` proves only that the client read that `welcome`,
-so resume over encrypted sessions or TLS.
+The end reports `reconnecting` with the attempt and its delay, then `reconnected`. A server that
+restarts closes its clients with `Close(detail, reconnect: true)` (Swift `close(_:reconnect:)`), so
+they come back; any other close stays final. Whether the client continues its session or starts a new
+one, and how a server decides that, is the subject of [Reconnect and resume](#10-reconnect-and-resume).
 
 ## 7. Protect the connection
 
@@ -1060,10 +1032,293 @@ hides an entry answers `notVisible`, which tells the client that the entry exist
 [Party values](../../specs/Network.md#party-values) and [visibility rules](../../specs/Network.md#visibility-rules) define
 the rules; [generated party values](../../specs/Schemas.md#generated-party-values) the generated members.
 
+## 10. Reconnect and resume
+
+> **Since: Unreleased**
+
+Browsers drop WebSockets when a laptop sleeps or the network changes, and phones lose a game for a
+few seconds in a tunnel. A client end with a [reconnect policy](#6-connect-two-machines-over-tcp)
+connects again after such a drop. What follows depends on the server: it starts a *new session*, or it
+*resumes* the old one as if the drop never happened.
+
+**What a client sees.** Only a lost transport (`network.transportClosed`), a timeout
+(`network.timeout`) and a server that closes with `network.restarting` reconnect. A kick
+(`network.closed`), a refusal, an error or a session that never reached `connected` stays final, and
+so does the last attempt of a limited policy: the end then reports the ordinary `disconnected`. While
+it waits, the end reports `reconnecting` with the attempt, its delay and the drop's code; the
+connection's state is `suspended`, and everything sent meanwhile, of every class, queues within the
+usual limits. The next attempt carries the token set last with `SetToken` (Swift `setToken`,
+TypeScript `setToken`), so the `reconnecting` event is the place to set a fresh one. Then the end
+reports `reconnected`, whose `Resumed` (Swift and TypeScript `resumed`) tells the two cases apart:
+
+| | New session (`resumed` false) | Resumed session (`resumed` true) |
+| --- | --- | --- |
+| sends made while reconnecting | dropped; only what is sent after `reconnected` arrives | delivered once, in order |
+| messages under way at the drop | may or may not have arrived | every reliable message and transfer arrives exactly once |
+| caches | emptied: one `storeUpdated` per cache with every entry in `removed`, reason `reset` | kept, no event |
+| store subscriptions | sent again; the server answers them as for a new client | kept |
+| open change requests | answered `#unreachable` at once | kept; their answers arrive |
+| on the server | `connecting` and `clientConnected` under a new client id | `connecting`, then `clientResumed` under the previous client id |
+
+**After a new session, show "loading".** The `reset` removals empty every view that reads a cache, and
+the data returns only as the server answers the subscriptions sent again, so a view briefly shows its
+loading state, not "deleted": treat `reset` like a cache that has not loaded yet. A resumed session
+reports no removals, and its views stay as they were. Every change request that was waiting is
+answered `#unreachable`, because the new session cannot tell whether the old one delivered it. A client
+may repeat it with the same idempotency key: the owner recognizes the repeat when its host gives the
+account the same author party in `Own` for every session
+([idempotency keys](../../specs/HostRuntime.md#idempotency-keys)).
+
+**What a server decides.** A server resumes only when its options set a resume window, 0 by default,
+at most one hour. Within the window it keeps the session of a client whose transport ended or timed
+out: the end reports `clientSuspended`, and the client keeps its id, its party values, the stores registered
+with `Own` on its connection, its subscriptions and everything queued for it. Its `welcome` gave the client a resume key, which
+the reconnecting client presents in its `hello`. The end then reports `connecting` for the new
+transport as for any client, and `Previous` (Swift `previous`) names the suspended or still connected
+client that holds this key, or is -1. GES does not decide which session a token may continue; the host
+does, in `connecting`:
+
+- `Resume(client, previous)` (Swift `resume(client:previous:)`) continues the previous client's
+  session; the connecting client id disappears without an event, and the end reports
+  `clientResumed` for the previous id once the client's first packet arrives;
+- doing nothing accepts the client as a new session, and `Refuse` refuses it; either way a presented
+  key that was not resumed ends the previous client with `network.notResumed`.
+
+A suspended client that does not return within the window ends with `network.notResumed`, and so does
+the one suspended longest when more than `maxSuspended` (256 by default, an argument of the server
+end) wait. Both end with `clientDisconnected`, the place to release what the host keeps per client.
+
+### A browser user interface against an account server
+
+The account server issues a session token at login, for example over HTTPS, and the page keeps it in
+`sessionStorage`. The session declares a message that carries the next token, beside the stores of
+[party values](#party-values-and-visibility-rules):
+
+```gess
+wire schema :SessionToken as {
+  token: :Text max 64
+}
+
+network :Account as {
+  party viewer: @Profile
+  server sends :SessionToken reliable
+  server owns @Profile visible where card.isPublic or self = party.viewer accepting changes from client
+}
+```
+
+The server resumes for five minutes. In `connecting` it looks the token up in its own session table; a
+known token whose account owns the previous client resumes it, any other known token starts a new
+session, whose party values the host sets right there. After every connection or resumption it rotates
+the token, and at logout it revokes the token and closes the client. The generated typed ends do not
+report the reconnecting and resuming events, so this server polls the end itself and uses the typed
+end only to encode what it sends; messages arrive as `Message` events, which the generated records
+read:
+
+```csharp
+var options = GesNetworkOptions.Message(GesNetworkServerSecurity.None); // wss: a TLS proxy protects the transport
+options.ResumeWindowMicroseconds = 300_000_000;                        // five minutes
+var listener = GesNetworkSocketListener.ListenWebSocket(new IPEndPoint(IPAddress.Any, 7777), "/account",
+    Account.Bound, options, ["https://app.example.com"]);
+using var end = new GesNetworkServerEnd(Account.Bound, listener, new GesSystemClock());
+var handler = new Sessions(end, new Account.Server(end), sessions); // sessions: your table of logins
+while (true)
+{
+    await end.WaitAsync();
+    end.Poll(ref handler);
+}
+
+struct Sessions(GesNetworkServerEnd end, Account.Server account, SessionTable sessions) : IGesNetworkEndHandler
+{
+    public void Handle(GesNetworkEndEvent e)
+    {
+        switch (e.Kind)
+        {
+            case GesNetworkEndEventKind.Connecting:
+                var login = sessions.Find(e.Payload);         // null for an unknown or revoked token
+                if (login is null)
+                {
+                    end.Refuse(e.Client, "login");
+                    break;
+                }
+
+                if (e.Previous >= 0 && e.Previous == login.Client)
+                {
+                    end.Resume(e.Client, e.Previous);         // same account, same session
+                    break;
+                }
+
+                if (login.Client >= 0) end.Close(login.Client, "replaced"); // a reload or a second tab
+                login.Client = e.Client;
+                account.SetParty(e.Client, new Account.Party(viewer: new ProfileHandle(login.Name)));
+                break;
+            case GesNetworkEndEventKind.ClientConnected:
+                end.Connection(e.Client).Own(profile, profiles, sessions.Author(e.Client)); // a resumed client keeps it
+                account.Send(new SessionToken { Token = sessions.Rotate(e.Client) }, e.Client);
+                break;
+            case GesNetworkEndEventKind.ClientResumed:
+                account.Send(new SessionToken { Token = sessions.Rotate(e.Client) }, e.Client);
+                break;
+            case GesNetworkEndEventKind.ClientDisconnected:
+                sessions.Release(e.Client);                   // the token stays valid until logout
+                break;
+        }
+    }
+}
+
+```
+
+```swift
+var options = GesNetworkOptions.message(server: .unencrypted) // wss: a TLS proxy protects the transport
+options.resumeWindowMicroseconds = 300_000_000                  // five minutes
+let listener = try await GesNetworkSocketListener.listenWebSocket(host: "0.0.0.0", port: 7777, path: "/account",
+    network: Net.Account.bound, options: options, allowedOrigins: ["https://app.example.com"])
+let end = try GesNetworkServerEnd(network: Net.Account.bound, acceptor: listener, clock: GesSystemClock())
+let account = try Net.Account.Server(end)
+while true {
+    try await end.wait()
+    try end.poll { event in
+        switch event.kind {
+        case .connecting:
+            guard let login = sessions.find(Array(event.payload)) else { // nil for an unknown or revoked token
+                try end.refuse(client: event.client, detail: "login")
+                return
+            }
+            if event.previous >= 0 && event.previous == login.client {
+                try end.resume(client: event.client, previous: event.previous) // same account, same session
+                return
+            }
+            if login.client >= 0 { try end.close(client: login.client, detail: "replaced") } // a reload or a second tab
+            login.client = event.client
+            try account.setParty(Net.Account.Party(viewer: try Net.ProfileHandle(id: login.name)), client: event.client)
+        case .clientConnected, .clientResumed:
+            if event.kind == .clientConnected {
+                try end.connection(client: event.client).own(profile, resolver: profiles, party: sessions.author(event.client))
+            }
+            var next = Net.SessionToken()
+            next.token = sessions.rotate(event.client)
+            _ = try account.send(next, client: event.client)
+        case .clientDisconnected:
+            sessions.release(event.client) // the token stays valid until logout
+        default:
+            break
+        }
+    }
+}
+```
+
+`Previous` only says which session the presented key belongs to. The check `e.Previous == login.Client`
+is what ties it to the account: without it, any valid token with someone else's key would take over
+that session. A rotated token may not reach the client when the connection drops right after the
+rotation and the next session is new, so keep the previous token valid until a connection presents the
+new one. The author party passed to `Own` (`profile` and `profiles` as in [section 9](#9-share-stores-over-a-session))
+belongs to the account, not to the connection, so that a repeated change request is recognized across
+sessions. At logout, revoke the token and close the client with `Close(client, "logout")` (Swift
+`close(client:detail:)`): a closed client does not reconnect, and closing forgets its party values.
+
+The TypeScript client keeps the token current and sets it before every attempt; its typed end does not
+report the reconnecting events either, so it polls the end and reads the token message itself:
+
+```ts
+import { GesSystemClock } from "@gameeventscript/runtime";
+import { GesNetworkClientEnd, GesNetworkOptions, GesNetworkReconnect, GesNetworkWebSocketConnector } from "@gameeventscript/network";
+import { Account, SessionToken } from "./account.js"; // ges schema generate account.gess --language typescript
+
+const token = () => new TextEncoder().encode(sessionStorage.getItem("token") ?? "");
+const end = new GesNetworkClientEnd(Account.bound, new GesNetworkWebSocketConnector("wss://app.example.com/account"),
+    GesNetworkOptions.message(), token(), new GesSystemClock(), new GesNetworkReconnect({ maxDelayMicroseconds: 10_000_000 }));
+const profiles = end.connection.store("Profile");
+profiles.listen((event) => {
+    if (event.kind === "updated" && event.removed.some((removal) => removal.reason === "reset")) view.showLoading();
+});
+
+// poll from requestAnimationFrame, or from a timer at end.nextDeadline
+end.poll((event) => {
+    switch (event.kind) {
+        case "message":
+            if (event.route === Account.serverSendsSessionToken) {
+                const next = new SessionToken();
+                next.read(event.payload);
+                sessionStorage.setItem("token", next.token);
+            }
+            break;
+        case "reconnecting":
+            view.showOffline(event.attempt);
+            end.setToken(token()); // the newest token the server sent
+            break;
+        case "reconnected":
+            view.showOnline(event.resumed); // false: views show "loading" until the subscriptions answer
+            break;
+        case "disconnected":
+            view.showLogin(event.code); // logout, a refused token, or the last attempt failed
+            break;
+    }
+});
+```
+
+**Reloading the page.** A reload loses the client end with its caches, queued messages, counters and
+resume key, so a reloaded page never resumes. It connects as a new session with the token it kept in
+`sessionStorage`; the server finds the account's previous, now suspended client in `connecting` and
+closes it, as above, or that client ends with `network.notResumed` when the window passes. Plan the user
+interface accordingly: a network drop keeps the page, its views and its pending changes; a reload is a
+new session, logged in again by the kept token.
+
+### A game with short drops
+
+A game server keeps a player's place for a few seconds:
+
+```csharp
+var options = GesNetworkOptions.Datagram(GesNetworkServerSecurity.Key(serverKey));
+options.ResumeWindowMicroseconds = 20_000_000;            // 20 seconds
+using var end = new GesNetworkServerEnd(Game.Bound, listener, new GesSystemClock(), maxSuspended: 64);
+```
+
+```swift
+var options = GesNetworkOptions.datagram(server: .key(serverKey))
+options.resumeWindowMicroseconds = 20_000_000             // 20 seconds
+let end = try GesNetworkServerEnd(network: Net.Game.bound, acceptor: listener, clock: GesSystemClock(), maxSuspended: 64)
+```
+
+`connecting` resumes when the player's ticket names the previous client, as above. `clientSuspended`
+is the moment to freeze the player's avatar and tell the others "reconnecting"; `clientResumed`
+unfreezes it, and the client receives the newest state of every `latest` topic again in full, then
+continues. `clientDisconnected` with `network.notResumed` removes the player from the match.
+On the client, `reconnecting` shows a short "connection lost" overlay; `reconnected` with resumed false
+means the match continued without it, so the client joins again as after a fresh start.
+
+`maxSuspended` bounds what dropped clients cost: each keeps its queues and store memory for at most the
+window. Choose it near the number of players a server holds, so that a mass drop, such as a router
+restart, keeps everyone's place.
+
+### While a client is suspended
+
+Nothing leaves for a suspended client, so everything for it waits in its send queue. Sends and
+publishes count toward the queue's bytes (`MaxSendQueueBytes`, 1 MiB by default): one that does not fit
+reports `queueFull` as for a slow client, and that client misses it. Store pushes and change answers
+are not limited by bytes but by the 65536 messages a queue holds; when the queue is full, the next one
+ends the client with `network.queueFull`, and the server end reports `clientDisconnected` with that
+code. When the client comes back, its key names no session any more, so
+`connecting` has no previous client and the host accepts it as a new session: the client reports
+`reconnected` with resumed false, empties its caches with `reset` and answers its open change requests
+`#unreachable`. With a window of minutes and busy stores that is a realistic outcome, not an error;
+the client handles it like any new session. Raise `MaxSendQueueBytes` for sends that must survive a long
+window, or keep the window short.
+
+### Security
+
+GES authenticates no party. The resume key proves only that whoever presents it read the `welcome` of
+the session it names; the host's check of its own token in `connecting` decides who the client is, as
+for every connection, and its comparison with the account of `Previous` decides whether that client may
+continue the session. On an unencrypted session anyone who reads the transport sees the token and the
+key and can take the session over, so resume only over encrypted sessions or over TLS: a browser client
+uses `wss`, and a native client [encrypts](#7-protect-the-connection) with a pinned server key. Keys are
+rotated with every resumption, compared in constant time and never resume an encrypted session over a
+weaker one. [Resuming](../../specs/Network.md#resuming) defines the exact rules.
+
 ## Next steps
 
 - [GES network](../../specs/Network.md) defines the handshake, the limits, the wire format and
-  every code; [stores](../../specs/Network.md#stores) defines how a session carries them.
+  every code; [stores](../../specs/Network.md#stores) defines how a session carries them, and
+  [reconnecting](../../specs/Network.md#reconnecting) and [resuming](../../specs/Network.md#resuming) what survives a drop.
 - [Describe data with schemas](Schemas.md) explains the records a route carries.
 - [Refer to host objects with handles](Handles.md) and [Keep and change state with stores](Stores.md) explain the
   handles and stores a network shares.

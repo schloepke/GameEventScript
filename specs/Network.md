@@ -2071,12 +2071,18 @@ not restart it. The server end keeps at most a bound of suspended clients, 256 b
 0 or more when the host creates the end; beyond it the client suspended longest ends with
 `network.notResumed`. While suspended, the client stays in the end: sends, publishes, pushes
 of its subscriptions and change answers queue within the usual limits, and the end's next
-deadline includes the window's end.
+deadline includes the window's end. What exceeds them acts as on a connected client: a send
+reports `queueFull`, and a push or answer beyond the [message limit](#limits) ends the client with
+`network.queueFull`, so that its next `hello` names no previous client and starts a new session.
 
 **Client.** A client end reports `reconnected` with resumed set after a resuming `welcome`. A
 `welcome` with the field `1` or none starts a [new session](#reconnecting). A client whose
 policy does not resume sends no block and always starts a new session. A client without GES
 encryption, such as the TypeScript client, presents the key only in the plain block of security `3`.
+A resumption needs the same client end, which holds the key, the counts and what it retained: a client
+whose end is gone, such as a reloaded browser page or a restarted process, connects as a new session,
+and its previous client ends when the window passes or the host closes it. A restarted server holds no
+suspended clients.
 
 ### Waiting
 

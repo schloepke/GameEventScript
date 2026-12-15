@@ -13,24 +13,31 @@ internal static class BuildGlob
     // which compile keeps its path.
     internal readonly record struct Match(string Path, string Base);
 
-    // The segments of a relative path without empty and `.` segments; `..` removes a preceding segment and stays at the start.
+    // The segments of a path without empty and `.` segments; `..` removes a preceding segment and stays at the start. An
+    // absolute path, which a variable such as {root} gives, starts with the empty segment of its root `/`, which `..` keeps.
     internal static List<string> Segments(string path)
     {
         var segments = new List<string>();
+        if (path.StartsWith('/')) segments.Add("");
         foreach (var segment in path.Split('/'))
         {
             if (segment.Length == 0 || segment == ".") continue;
-            if (segment == ".." && segments.Count > 0 && segments[^1] != "..") segments.RemoveAt(segments.Count - 1);
-            else segments.Add(segment);
+            if (segment == ".." && segments.Count > 0 && segments[^1] is not (".." or "")) segments.RemoveAt(segments.Count - 1);
+            else if (segment != ".." || segments is not [""]) segments.Add(segment);
         }
         return segments;
     }
 
-    // A path in its normal form: its segments joined by `/`, `.` for none.
+    // A path in its normal form: its segments joined by `/`, `.` for none and `/` for the root.
     internal static string Normalize(string path)
     {
         var segments = Segments(path);
-        return segments.Count == 0 ? "." : string.Join('/', segments);
+        return segments switch
+        {
+            [] => ".",
+            [""] => "/",
+            _ => string.Join('/', segments)
+        };
     }
 
     internal static bool HasWildcard(string text) => text.IndexOfAny(['*', '?']) >= 0;
@@ -41,7 +48,7 @@ internal static class BuildGlob
         var segments = Segments(pattern);
         var count = segments.FindIndex(HasWildcard);
         if (count < 0) count = segments.Count - 1;
-        return count <= 0 ? "." : string.Join('/', segments.GetRange(0, count));
+        return count <= 0 ? "." : count == 1 && segments[0].Length == 0 ? "/" : string.Join('/', segments.GetRange(0, count));
     }
 
     // Whether a normalized path matches a pattern.
@@ -113,7 +120,7 @@ internal static class BuildGlob
             if (File.Exists(Join(root, string.Join('/', segments)))) found.Add(string.Join('/', segments));
             return found;
         }
-        var prefix = string.Join('/', segments.GetRange(0, first));
+        var prefix = first == 1 && segments[0].Length == 0 ? "/" : string.Join('/', segments.GetRange(0, first));
         var rest = segments.GetRange(first, segments.Count - first);
         var directory = prefix.Length == 0 ? root : Join(root, prefix);
         if (!Directory.Exists(directory) || IsLink(directory)) return found;
@@ -136,7 +143,7 @@ internal static class BuildGlob
             else if (MatchSegments(pattern, 0, relative, 0, prefix: false))
             {
                 var path = string.Join('/', relative);
-                found.Add(prefix.Length == 0 ? path : prefix + "/" + path);
+                found.Add(prefix.Length == 0 ? path : prefix.EndsWith('/') ? prefix + path : prefix + "/" + path);
             }
             relative.RemoveAt(relative.Count - 1);
         }

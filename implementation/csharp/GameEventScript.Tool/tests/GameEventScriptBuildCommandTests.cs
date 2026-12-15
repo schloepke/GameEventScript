@@ -141,6 +141,90 @@ public sealed class GameEventScriptBuildCommandTests
         Assert.IsFalse(Directory.Exists(Path.Combine(_directory, "out")));
     }
 
+    /// <summary>Verifies that absolute paths, which variables such as {root} give, keep their root.</summary>
+    [TestMethod]
+    public void AbsolutePathsKeepTheirRoot()
+    {
+        Assert.AreEqual("/b", BuildGlob.Normalize("/a/../b"));
+        Assert.AreEqual("/", BuildGlob.Normalize("/.."));
+        Assert.AreEqual("/x", BuildGlob.LiteralBase("/x/*.ges"));
+        Assert.IsTrue(BuildGlob.Matches("/x/**/*.ges", "/x/y/a.ges"));
+    }
+
+    /// <summary>Verifies that variables, built-in and declared, replace their names in paths and texts, that braces escape, and
+    /// that an unknown name stops the build before any step.</summary>
+    [TestMethod]
+    public void VariablesReplaceTheirNames()
+    {
+        Write("a.txt", "a\n");
+        Write("build.gesd", Header + """
+            variables: [variable #tool, default: 'sh']
+            steps: [
+              copy #c, files: ['a.txt'], folder: '{root}/out/{system}-{architecture}'
+              run #r, program: '{tool}', arguments: ['{{tool}}', '{exe}x']
+            ]
+            """);
+        var system = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
+        var folder = $"out/{system}-{BuildFile.Architecture}";
+        var plan = ToolProcess.Execute(_directory, "build", "--plan");
+        Assert.AreEqual(0, plan.ExitCode, plan.StandardError);
+        Assert.AreEqual($"copy c: a.txt into {folder}.\nsh '{{tool}}' {(OperatingSystem.IsWindows() ? ".exex" : "x")}\n", plan.StandardOutput.ReplaceLineEndings("\n"));
+        var copy = ToolProcess.Execute(_directory, "build", "c");
+        Assert.AreEqual(0, copy.ExitCode, copy.StandardError);
+        StringAssert.Contains(copy.StandardOutput, $"copy c: 1 file copied to {folder}.");
+        Assert.IsTrue(File.Exists(Path.Combine(_directory, folder, "a.txt")));
+
+        Write("build.gesd", Header + "steps: [copy #c, files: ['a.txt'], folder: 'out/{target}']\n");
+        var unknown = ToolProcess.Execute(_directory, "build", "--plan");
+        Assert.AreEqual(1, unknown.ExitCode);
+        Assert.AreEqual("build.gesd(2,44): error build.unknownVariable: 'target' names no variable; declare it under variables.\n", unknown.StandardError.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>Verifies that copy steps share a folder, that clean removes only what none of them copies, and that copies keep
+    /// the executable permission.</summary>
+    [TestMethod]
+    public void CopiesShareFoldersAndKeepPermissions()
+    {
+        Write("bin/tool", "#!/bin/sh\n");
+        Write("data/a.txt", "a\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Path.Combine(_directory, "bin", "tool"), (UnixFileMode)0b111_101_101);
+        Write("build.gesd", Header + """
+            steps: [
+              copy #binary, files: ['bin/tool'], folder: 'dist', clean: true
+              copy #data, files: ['data/**'], base: '.', folder: 'dist', after: [binary]
+            ]
+            """);
+        Write("dist/stale.txt", "old\n");
+        var result = ToolProcess.Execute(_directory, "build");
+        Assert.AreEqual(0, result.ExitCode, result.StandardError);
+        StringAssert.Contains(result.StandardOutput, "copy binary: 1 file copied to dist, 1 removed.\ncopy data: 1 file copied to dist.");
+        Assert.IsFalse(File.Exists(Path.Combine(_directory, "dist", "stale.txt")));
+        if (!OperatingSystem.IsWindows())
+            Assert.AreEqual((UnixFileMode)0b111_101_101, File.GetUnixFileMode(Path.Combine(_directory, "dist", "tool")));
+        var again = ToolProcess.Execute(_directory, "build", "--check");
+        Assert.AreEqual(0, again.ExitCode, again.StandardError);
+        StringAssert.Contains(again.StandardOutput, "copy binary: dist unchanged (1 file).\ncopy data: dist unchanged (1 file).");
+    }
+
+    /// <summary>Verifies that a run step's output lines carry the step's name on their own stream, also after the program
+    /// closed its other stream, and that a failing program fails the step.</summary>
+    [TestMethod]
+    public void RunStepsPrefixTheirOutput()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("build.gesd", Header + """
+            steps: [
+              run #say, program: 'sh', arguments: ['-c', 'echo out; echo err >&2; printf last']
+              run #late, program: 'sh', arguments: ['-c', 'exec >&-; sleep 0.2; echo late >&2'], after: [say]
+              run #stop, program: '/bin/sh', arguments: ['-c', 'exit 4'], after: [late]
+            ]
+            """);
+        var result = ToolProcess.Execute(_directory, "build");
+        Assert.AreEqual(1, result.ExitCode);
+        Assert.AreEqual("Build build.gesd, all steps: 3 steps.\nrun say: sh -c 'echo out; echo err >&2; printf last'\nsay | out\nsay | last\nrun say: done.\nrun late: sh -c 'exec >&-; sleep 0.2; echo late >&2'\nrun late: done.\nrun stop: /bin/sh -c 'exit 4'\n", result.StandardOutput);
+        Assert.AreEqual("say | err\nlate | late\nrun stop: failed with exit code 4.\nbuild.gesd: error build.stepFailed: Build failed: 1 step failed (run stop).\n", result.StandardError);
+    }
+
     private void Write(string relative, string text)
     {
         var path = Path.Combine(_directory, relative);

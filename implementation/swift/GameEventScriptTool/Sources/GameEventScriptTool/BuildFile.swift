@@ -5,9 +5,9 @@ import Foundation
 @_spi(Syntax) import GameEventScriptSyntax
 
 // A checked build file (specs/Build.md): the typed model that the generated GesBuild code reads, the document's node
-// tree that gives every value its position, and the steps, sets and targets with their references. Validation reports what
-// the schema cannot state: names shared by steps and targets, the fields each step kind needs, references, cycles and
-// overlapping outputs.
+// tree that gives every value its position, and the steps, sets and targets with their references, their texts and paths
+// with the variables they name replaced. Validation reports what the schema cannot state: names shared by steps and
+// targets, unknown variables, the fields each step kind needs, references, cycles, overlapping outputs and unsafe cleans.
 final class BuildFile {
     struct Diagnostic {
         let offset: Int
@@ -22,11 +22,32 @@ final class BuildFile {
         let offset: Int
     }
 
-    // A file or folder a step writes, normalized, with its position.
+    // A file or folder a step writes, normalized, with its position. A run step only declares what its program writes: a
+    // pattern counts as the folder before its first wildcard, and the declaration orders the build without owning the path.
     struct Output {
         let path: String
         let folder: Bool
         let offset: Int
+        var declared = false
+    }
+
+    // A variable that names no value on this system, at the text that names it.
+    struct Missing: Equatable {
+        let name: String
+        let offset: Int
+    }
+
+    // A text of a run step with its position.
+    struct Text {
+        let value: String
+        let offset: Int
+    }
+
+    // Where variables take their values besides the build file: --set, the environment and build.local.gesd.
+    struct VariableSources {
+        let set: [String: String]
+        let local: [String: String]
+        let environment: (String) -> String?
     }
 
     // A dependency on another step, at the reference or input that states it.
@@ -61,6 +82,18 @@ final class BuildFile {
         var filesOffset = 0
         var outputs: [Output] = []
         var dependencies: [Edge] = []
+        // The variables without a value that the step's texts name.
+        var missing: [Missing] = []
+        // The file a step writes and the folder it writes into, normalized, with variables replaced.
+        var outputPath: String?
+        var folderPath: String?
+        // A run step: the program, its arguments, working directory (normalized, nil for the build file's) and environment.
+        var program = Text(value: "", offset: 0)
+        var arguments: [Text] = []
+        var workingDirectory: String?
+        var environment: [Text] = []
+        // A copy step: the directory below which each file keeps its path (normalized), or nil for its pattern's.
+        var base: String?
 
         init(index: Int, kind: String, name: String, offset: Int, model: Build.GesBuild_Step, node: Located, common: any Build.GesBuild_StepCommon) {
             self.index = index
@@ -77,9 +110,6 @@ final class BuildFile {
 
         // Whether the step runs on this system.
         var runsHere: Bool { systems.map { $0.contains(BuildFile.system) } ?? true }
-
-        // Whether the CLI runs the step in process; run and copy steps follow later.
-        var isCliStep: Bool { kind != "run" && kind != "copy" }
     }
 
     final class Set {
@@ -89,6 +119,8 @@ final class BuildFile {
         var with: [(name: String, offset: Int)] = []
         // The entries of `parameters`: the name, the literal as written (nil when the value is no number) and its position.
         var parameters: [(name: String, literal: String?, kind: String, offset: Int)] = []
+        // The variables without a value that the patterns of its files name.
+        var missing: [Missing] = []
 
         init(name: String, offset: Int) {
             self.name = name
@@ -119,27 +151,132 @@ final class BuildFile {
         #endif
     }
 
+    // The architecture of this process in the spelling of .NET runtime identifiers: arm64 or x64.
+    static var architecture: String {
+        #if arch(arm64)
+            return "arm64"
+        #elseif arch(x86_64)
+            return "x64"
+        #elseif arch(arm)
+            return "arm"
+        #else
+            return "x86"
+        #endif
+    }
+
+    // The names of the built-in variables, which no declaration may take.
+    static let builtinVariables = ["system", "architecture", "exe", "root"]
+
     let bytes: [UInt8]
     let model: Build.GesBuild
     let root: Located
+    // The absolute directory of the build file.
+    let directory: String
     var steps: [Step] = []
     var sets: [Set] = []
     var targets: [Target] = []
     var diagnostics: [Diagnostic] = []
+    // The value of each variable: the built-in ones and the declared ones that have a value here.
+    private var values: [String: String] = [:]
 
-    private init(text: String, model: Build.GesBuild, root: GesDocumentNode?) {
+    private init(text: String, model: Build.GesBuild, root: GesDocumentNode?, directory: String) {
         bytes = Array(text.utf8)
         self.model = model
         self.root = Located(node: root, offset: 0)
+        self.directory = directory
     }
 
-    // Reads a checked build file; the document check has passed, so reading the model and the tree succeeds.
-    static func read(_ text: String) throws -> BuildFile {
+    // Reads a checked build file in its directory; the document check has passed, so reading the model and the tree succeeds.
+    static func read(_ text: String, directory: String, sources: VariableSources) throws -> BuildFile {
         let model = try Build.GesBuild(document: text)
-        let file = BuildFile(text: text, model: model, root: GesDocumentReader.read(text, names: true).root)
+        let file = BuildFile(text: text, model: model, root: GesDocumentReader.read(text, names: true).root, directory: directory)
+        file.bind(sources)
         file.collect()
         file.validate()
         return file
+    }
+
+    func findVariable(_ name: String) -> Build.GesBuild_Variable? { model.variables?.first { BuildGlob.same($0.name, name) } }
+
+    // The value of each variable, the first found: --set, the environment variable it names (a blank one counts as unset),
+    // build.local.gesd, its value for this system, its default. Built-in ones cannot be set.
+    private func bind(_ sources: VariableSources) {
+        values["system"] = Self.system
+        values["architecture"] = Self.architecture
+        values["exe"] = Self.system == "windows" ? ".exe" : ""
+        values["root"] = directory
+        for variable in model.variables ?? [] where !Self.builtinVariables.contains(variable.name) {
+            let forSystem =
+                switch Self.system {
+                case "macos": variable.macos
+                case "windows": variable.windows
+                default: variable.linux
+                }
+            var value = sources.set[variable.name]
+            if value == nil, let environment = variable.environment, let fromEnvironment = sources.environment(environment),
+                !fromEnvironment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                value = fromEnvironment
+            }
+            if let found = value ?? sources.local[variable.name] ?? forSystem ?? variable.default { values[variable.name] = found }
+        }
+    }
+
+    // A text with each `{name}` replaced by the variable's value and `{{` and `}}` by one brace. An unknown name is
+    // build.unknownVariable at the text; a known one without a value stays as written and is added to missing. Launch texts
+    // also know the launch's parameters, which `ges launch` replaces.
+    private func expand(_ text: String, _ offset: Int, _ missing: inout [Missing], _ parameters: [String]? = nil) -> String {
+        let units = Array(text.utf16)
+        guard units.contains(where: { $0 == 0x7B || $0 == 0x7D }) else { return text }
+        var result: [UInt16] = []
+        var index = 0
+        while index < units.count {
+            let unit = units[index]
+            if (unit == 0x7B || unit == 0x7D) && index + 1 < units.count && units[index + 1] == unit {
+                result.append(unit)
+                index += 2
+                continue
+            }
+            let close = unit == 0x7B ? units[(index + 1)...].firstIndex(of: 0x7D) : nil
+            guard let close, Self.isVariableName(units[(index + 1)..<close]) else {
+                result.append(unit)
+                index += 1
+                continue
+            }
+            let name = String(decoding: units[(index + 1)..<close], as: UTF16.self)
+            if let value = values[name] {
+                result.append(contentsOf: value.utf16)
+            } else {
+                result.append(contentsOf: units[index...close])
+                if !(parameters?.contains(name) ?? false) {
+                    if findVariable(name) == nil {
+                        error(offset, "build.unknownVariable", "'\(name)' names no variable; declare it under variables.")
+                    } else if !missing.contains(Missing(name: name, offset: offset)) {
+                        missing.append(Missing(name: name, offset: offset))
+                    }
+                }
+            }
+            index = close + 1
+        }
+        return String(decoding: result, as: UTF16.self)
+    }
+
+    // Whether a text between braces is a variable name: letters, digits, `_` and `-`.
+    private static func isVariableName(_ name: ArraySlice<UInt16>) -> Bool {
+        !name.isEmpty
+            && name.allSatisfy { unit in
+                (0x30...0x39).contains(unit) || (0x41...0x5A).contains(unit) || (0x61...0x7A).contains(unit) || unit == 0x5F || unit == 0x2D
+            }
+    }
+
+    // The texts of a list with their positions and variables replaced.
+    private func texts(_ values: [String]?, _ list: Located, _ owner: Located, _ missing: inout [Missing], _ parameters: [String]? = nil) -> [Text] {
+        var texts: [Text] = []
+        for (index, value) in (values ?? []).enumerated() {
+            let offset = Self.start(Self.item(list, index), owner)
+            texts.append(Text(value: expand(value, offset, &missing, parameters), offset: offset))
+        }
+        return texts
     }
 
     // The 1-based line and column of an offset of the text.
@@ -156,7 +293,7 @@ final class BuildFile {
         for (index, model) in (self.model.sets ?? []).enumerated() {
             let node = Self.item(setList, index)
             let set = Set(name: model.name, offset: Self.start(Self.field(node, "name"), node))
-            Self.addInputs(&set.files, model.files, Self.field(node, "files"), node)
+            set.files = inputs(model.files, Self.field(node, "files"), node, &set.missing)
             let with = Self.field(node, "with")
             for (item, name) in (model.with ?? []).enumerated() { set.with.append((name, Self.start(Self.item(with, item), node))) }
             if case .map(let keys, let values, _, let offsets, _) = Self.field(node, "parameters").node {
@@ -202,12 +339,16 @@ final class BuildFile {
             func filesOf(_ files: any Build.GesBuild_Files) {
                 let list = Self.field(node, "files")
                 step.filesOffset = Self.start(list, node)
-                Self.addInputs(&step.files, files.files, list, node)
-                step.exclude.append(contentsOf: files.exclude ?? [])
+                step.files = inputs(files.files, list, node, &step.missing)
+                step.exclude = texts(files.exclude, Self.field(node, "exclude"), node, &step.missing).map(\.value)
             }
 
             func output(_ path: String?, _ field: String, folder: Bool = false) {
-                if let path { step.outputs.append(Output(path: BuildGlob.normalize(path), folder: folder, offset: Self.start(Self.field(node, field), node))) }
+                guard let path else { return }
+                let offset = Self.start(Self.field(node, field), node)
+                let normalized = BuildGlob.normalize(expand(path, offset, &step.missing))
+                if folder { step.folderPath = normalized } else { step.outputPath = normalized }
+                step.outputs.append(Output(path: normalized, folder: folder, offset: offset))
             }
 
             switch model {
@@ -238,8 +379,28 @@ final class BuildFile {
                 setOf(value.set)
                 filesOf(value)
                 output(value.output, "output")
-            case .gesBuild_Run, .gesBuild_Copy:
-                break
+            case .gesBuild_Run(let value):
+                let programOffset = Self.start(Self.field(node, "program"), node)
+                step.program = Text(value: expand(value.program, programOffset, &step.missing), offset: programOffset)
+                step.arguments = texts(value.arguments, Self.field(node, "arguments"), node, &step.missing)
+                step.environment = texts(value.environment, Self.field(node, "environment"), node, &step.missing)
+                if let directory = value.directory {
+                    step.workingDirectory = BuildGlob.normalize(expand(directory, Self.start(Self.field(node, "directory"), node), &step.missing))
+                }
+                step.filesOffset = Self.start(Self.field(node, "inputs"), node)
+                step.files = inputs(value.inputs, Self.field(node, "inputs"), node, &step.missing)
+                for output in texts(value.outputs, Self.field(node, "outputs"), node, &step.missing) {
+                    let path = BuildGlob.normalize(output.value)
+                    step.outputs.append(
+                        BuildGlob.hasWildcard(path)
+                            ? Output(path: BuildGlob.literalBase(path), folder: true, offset: output.offset, declared: true)
+                            : Output(path: path, folder: false, offset: output.offset, declared: true)
+                    )
+                }
+            case .gesBuild_Copy(let value):
+                filesOf(value)
+                if let base = value.base { step.base = BuildGlob.normalize(expand(base, Self.start(Self.field(node, "base"), node), &step.missing)) }
+                output(value.folder, "folder", folder: true)
             }
             steps.append(step)
         }
@@ -256,14 +417,16 @@ final class BuildFile {
         }
     }
 
-    private static func addInputs(_ inputs: inout [Input], _ models: [Build.GesBuild_Input]?, _ list: Located, _ owner: Located) {
+    private func inputs(_ models: [Build.GesBuild_Input]?, _ list: Located, _ owner: Located, _ missing: inout [Missing]) -> [Input] {
+        var inputs: [Input] = []
         for (index, model) in (models ?? []).enumerated() {
-            let offset = start(item(list, index), owner)
+            let offset = Self.start(Self.item(list, index), owner)
             switch model {
-            case .text(let pattern): inputs.append(Input(pattern: pattern, optional: false, offset: offset))
-            case .gesBuild_Optional(let optional): inputs.append(Input(pattern: optional.optional, optional: true, offset: offset))
+            case .text(let pattern): inputs.append(Input(pattern: expand(pattern, offset, &missing), optional: false, offset: offset))
+            case .gesBuild_Optional(let optional): inputs.append(Input(pattern: expand(optional.optional, offset, &missing), optional: true, offset: offset))
             }
         }
+        return inputs
     }
 
     // The literal of a number as written: from its start to the next separator, space or comment.
@@ -325,7 +488,7 @@ final class BuildFile {
             }
         }
         let variables = Self.field(root, "variables")
-        for (index, variable) in (model.variables ?? []).enumerated() where ["system", "architecture", "exe", "root"].contains(variable.name) {
+        for (index, variable) in (model.variables ?? []).enumerated() where Self.builtinVariables.contains(variable.name) {
             error(Self.start(Self.field(Self.item(variables, index), "name"), Self.item(variables, index)), "build.duplicateName", "'\(variable.name)' is a built-in variable.")
         }
         validateLaunches()
@@ -354,14 +517,28 @@ final class BuildFile {
                     seen.append(parameter.name)
                 }
             }
+            var ignored: [Missing] = []
+            for (item, parameter) in (launch.parameters ?? []).enumerated() {
+                let entry = Self.item(parameters, item)
+                for (field, value) in [("default", parameter.default), ("value", parameter.value)] {
+                    if let value { _ = expand(value, Self.start(Self.field(entry, field), entry), &ignored, seen) }
+                }
+            }
+            let names = seen
             let processes = Self.field(node, "processes")
             seen.removeAll()
             for (item, process) in launch.processes.enumerated() {
+                let entry = Self.item(processes, item)
                 if seen.contains(where: { BuildGlob.same($0, process.name) }) {
-                    let entry = Self.item(processes, item)
                     error(Self.start(Self.field(entry, "name"), entry), "build.duplicateName", "The launch \(launch.name) declares the process '\(process.name)' twice.")
                 } else {
                     seen.append(process.name)
+                }
+                _ = expand(process.program, Self.start(Self.field(entry, "program"), entry), &ignored, names)
+                if let directory = process.directory { _ = expand(directory, Self.start(Self.field(entry, "directory"), entry), &ignored, names) }
+                _ = texts(process.arguments, Self.field(entry, "arguments"), entry, &ignored, names)
+                for text in texts(process.environment, Self.field(entry, "environment"), entry, &ignored, names) {
+                    environmentEntry(text, "The process \(process.name) of the launch \(launch.name)")
                 }
             }
         }
@@ -376,6 +553,16 @@ final class BuildFile {
             validateGenerate(step, generate)
         case .gesBuild_Layout(let layout):
             selection(step, layout)
+        case .gesBuild_Run:
+            for entry in step.environment { environmentEntry(entry, step.title) }
+        case .gesBuild_Copy(let copy) where copy.clean:
+            let inside = BuildGlob.relative(directory, BuildGlob.join(directory, step.folderPath!))
+            let offset = Self.start(Self.field(node, "folder"), node)
+            if inside == "." {
+                error(offset, "build.unsafeClean", "\(step.title) cleans the build file's directory itself; clean only a folder inside it.")
+            } else if inside == ".." || inside.hasPrefix("../") || inside.hasPrefix("/") {
+                error(offset, "build.unsafeClean", "\(step.title) cleans '\(step.folderPath!)', which is not inside the build file's directory.")
+            }
         case .gesBuild_Compile(let compile):
             if compile.together && compile.output == nil {
                 error(step.offset, "build.invalidStep", "\(step.title) compiles one Program with together; give output.")
@@ -444,6 +631,14 @@ final class BuildFile {
         }
     }
 
+    // An environment entry is written NAME=value.
+    private func environmentEntry(_ entry: Text, _ owner: String) {
+        let separator = entry.value.firstIndex(of: "=")
+        if separator == nil || separator == entry.value.startIndex {
+            error(entry.offset, "build.invalidStep", "\(owner): the environment entry '\(entry.value)' is written NAME=value.")
+        }
+    }
+
     static func language(_ language: Build.GesBuild_Language) -> String {
         switch language {
         case .csharp: "csharp"
@@ -506,6 +701,20 @@ final class BuildFile {
 
         visit(name)
         return inputs
+    }
+
+    // The set and the sets it builds on, those first.
+    func setChain(_ name: String) -> [Set] {
+        var chain: [Set] = []
+
+        func visit(_ current: String) {
+            guard let set = findSet(current), !chain.contains(where: { $0 === set }) else { return }
+            for (with, _) in set.with { visit(with) }
+            chain.append(set)
+        }
+
+        visit(name)
+        return chain
     }
 
     // Reports each reference that closes a cycle of step dependencies: the back edges of a depth-first search in file order.
@@ -578,7 +787,8 @@ final class BuildFile {
         for target in targets { visit(target) }
     }
 
-    // Two CLI steps may not write the same file, and no step may write into a folder that another step owns.
+    // Two steps may not write the same file, and no step may write into a folder that another step owns; copy steps may share
+    // folders with each other, and what a run step declares is not checked.
     private func findOutputConflicts() {
         for later in steps.indices {
             for output in steps[later].outputs {
@@ -588,8 +798,9 @@ final class BuildFile {
     }
 
     private func outputConflict(_ later: Int, _ output: Output) -> String? {
+        if output.declared { return nil }
         for earlier in 0..<later {
-            for other in steps[earlier].outputs {
+            for other in steps[earlier].outputs where !other.declared && !(steps[earlier].kind == "copy" && steps[later].kind == "copy") {
                 if BuildGlob.same(output.path, other.path) { return "\(steps[later].title) writes '\(output.path)', which \(steps[earlier].title) writes too." }
                 if other.folder && BuildGlob.isWithin(output.path, other.path) { return "\(steps[later].title) writes '\(output.path)' into the folder of \(steps[earlier].title)." }
                 if output.folder && BuildGlob.isWithin(other.path, output.path) {

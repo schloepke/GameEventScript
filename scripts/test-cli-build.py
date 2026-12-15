@@ -4,17 +4,22 @@
 """Check `ges build` of the CLIs against the shared expectations of specs/Build.md.
 
 Each case copies a project into a disposable workspace below artifacts/cli/build-tests, runs a sequence of `build`
-commands (with file edits between them) and compares every command's stdout, stderr and exit code with the expected
-text: durations read `(T)` and `dotnet ges` reads `ges`, nothing else is normalized. With both CLIs, the files each
-case leaves must also be equal, except the compiled Programs, whose BuildMetadata names the producing CLI.
-`--self-test` qualifies the comparison with negative controls and runs no CLI.
+commands (with file edits, environment changes and an interrupt between them) and compares every command's stdout, stderr
+and exit code with the expected text: durations read `(T)` and `dotnet ges` reads `ges`, nothing else is normalized;
+expectations write this system and architecture as `<system>` and `<architecture>`. Run steps start `python3` from PATH.
+With both CLIs, the files each case leaves must also be equal, except the compiled Programs, whose BuildMetadata names the
+producing CLI. `--self-test` qualifies the comparison with negative controls and runs no CLI. POSIX only (the interrupt
+uses SIGINT).
 
 Usage: test-cli-build.py [--swift <ges>] [--csharp <dotnet-ges.dll>] [--self-test]
 """
 import argparse
+import os
 from pathlib import Path
+import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -23,6 +28,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from verification_workspace import verification_workspace  # noqa: E402
 
 GAME = ROOT / "implementation/schemas/build/fixtures/projects/game"
+SYSTEM = "macos" if sys.platform == "darwin" else "linux"
+ARCHITECTURE = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}.get(platform.machine().lower(), platform.machine().lower())
 FIXTURES = ROOT / "implementation/schemas/build/fixtures"
 HEADER = "// Copyright 2026 Stephan Schlöpke\n// SPDX-License-Identifier: Apache-2.0\n"
 
@@ -84,10 +91,57 @@ on Main(args) {
 }
 """
 
-UNSUPPORTED = HEADER + """:Schema(:GesBuild)
+# Run steps (output lines on their streams, `\r\n` and a last line without `\n`, directory and environment, exit codes, a
+# program not on PATH, checks under --check, systems) and a copy step with exclude and clean into a folder named by a
+# variable.
+RUN = HEADER + """:Schema(:GesBuild)
+variables: [variable #greeting, environment: 'GES_BUILD_TEST_GREETING', default: 'hello']
 steps: [
-  scripts #bots, files: ['bot.ges']
-  run #bundle, program: 'npm', arguments: ['run', 'build'], after: [bots]
+  run #lines, program: 'python3', arguments: ['-c',
+    'import sys; [print(a) for a in sys.argv[1:]]; print("one" + chr(13)); sys.stdout.write("two"); sys.stderr.write("warn" + chr(10))',
+    '{greeting}', '{{greeting}}']
+  run #where, program: 'python3', arguments: ['-c', 'import os; print(os.path.basename(os.getcwd()), os.environ["GES_BUILD_TEST_VALUE"])'],
+    directory: 'tools', environment: ['GES_BUILD_TEST_VALUE={greeting} there']
+  run #fail, program: 'python3', arguments: ['-c', 'import sys; sys.exit(3)']
+  run #missing, program: 'no-such-program-for-ges-build'
+  run #checked, program: 'python3', arguments: ['-c', 'print("checked")'], checks: true
+  copy #dist, files: ['content/**', 'bin/tool.sh'], exclude: ['**/*.tmp'], folder: 'out/{system}', clean: true, after: [lines]
+  run #windows, program: 'cmd.exe', systems: [#windows]
+]
+targets: [target #default { lines, where, dist }]
+"""
+
+RUN_FILES = {"build.gesd": RUN, "tools/readme.txt": "tools\n", "content/a.txt": "a\n", "content/sub/b.txt": "b\n",
+             "content/skip.tmp": "skip\n", "bin/tool.sh": "#!/bin/sh\necho tool\n"}
+
+LINES_COMMAND = """python3 -c 'import sys; [print(a) for a in sys.argv[1:]]; print("one" + chr(13)); sys.stdout.write("two"); \
+sys.stderr.write("warn" + chr(10))' hello '{greeting}'"""
+WHERE_COMMAND = "python3 -c 'import os; print(os.path.basename(os.getcwd()), os.environ[\"GES_BUILD_TEST_VALUE\"])'"
+
+# Variables: validation (a built-in name, an unknown name), a missing value, and the precedence --set, environment,
+# build.local.gesd, default; build.local.gesd errors.
+VARIABLES_INVALID = HEADER + """:Schema(:GesBuild)
+variables: [variable #tool, environment: 'GES_BUILD_TEST_TOOL', default: '{other}', variable #system]
+steps: [run #show, program: '{tool}', arguments: ['{unknown}', '{{unknown}}', '{tool']]
+"""
+
+VARIABLES = HEADER + """:Schema(:GesBuild)
+variables: [
+  variable #tool, environment: 'GES_BUILD_TEST_TOOL'
+  variable #mode, default: 'debug'
+]
+steps: [run #show, program: 'python3', arguments: ['-c', 'import sys; print(" ".join(sys.argv[1:]))', '{tool}', '{mode}', '[{exe}]']]
+"""
+
+SHOW_COMMAND = "python3 -c 'import sys; print(\" \".join(sys.argv[1:]))'"
+
+# Ctrl-C while a run step's program runs: the CLI ends it, removes the temporary folder of the compile step before it and
+# exits with 130 without a message.
+INTERRUPT = HEADER + """:Schema(:GesBuild)
+steps: [
+  compile #programs, files: ['bot.ges'], folder: 'out'
+  run #slow, program: 'python3', after: [programs],
+    arguments: ['-c', 'import os, time; open("pid", "w").write(str(os.getpid())); print("ready", flush=True); time.sleep(60)']
 ]
 """
 
@@ -121,6 +175,18 @@ ges check 'doctrine/Bots/**/*.ges' --schema 'doctrine/Contract/Schemas/*.gess' -
 ges check 'doctrine/Games/**/*.ges' --schema 'doctrine/Contract/Schemas/*.gess' --schema 'doctrine/Contract/Schemas/Core/*.gess' --schema 'doctrine/Contract/Schemas/Modules/*.gess' -q
 """
 
+# The server distribution: the generations, the release build and two copies into one folder named by the built-in variables.
+DOCTRINE_SERVER_PLAN = """ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --root Game --param worldHeight=2000m --param worldWidth=2000m --language swift --namespace Wire --values --message-suffix Message --models Model --schemas Schemas -d doctrine/Server/Simulation/Generated/Wire --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model view --language swift --namespace Model --values --message-suffix Message --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/Model --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model data --language swift --namespace Documents --message-suffix Message --stores --use-models view=Model --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/Documents --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model commands --language swift --namespace Commands --values --message-suffix Message --use-models view=Model --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/Commands --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model events --language swift --namespace Events --values --message-suffix Message --use-models view=Model --use-models data=Documents --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/Events --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model user --language swift --namespace User --message-suffix Message --documents --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/User --split file
+(cd doctrine && swift build --product DoctrineServer --configuration release)
+copy serverBinary: doctrine/.build/release/DoctrineServer into doctrine/Distribution/DoctrineServer-<system>-<architecture>, cleaning it.
+copy serverContent: 'doctrine/Content/**' 'doctrine/Games/**' 'doctrine/Bots/**' except 'doctrine/**/*.swift' 'doctrine/**/.DS_Store' below doctrine into doctrine/Distribution/DoctrineServer-<system>-<architecture>.
+"""
+
 PROTOTYPE_PLAN = """ges schema generate prototype/schemas/Account.gess prototype/schemas/Workflow.gess prototype/schemas/Server.gess --root Account --language swift --namespace Wire --values --models Model --schemas Schemas -o prototype/server/Sources/AccountServer/Generated/Wire.swift
 ges schema generate prototype/schemas/Account.gess prototype/schemas/Workflow.gess prototype/schemas/Server.gess --model view --language swift --namespace Model --values --stores --use-schemas Wire.Schemas -o prototype/server/Sources/AccountServer/Generated/ViewModel.swift
 ges schema generate prototype/schemas/Account.gess prototype/schemas/Workflow.gess prototype/schemas/Server.gess --model server --language swift --namespace ServerModel --values --stores --use-models view=Model --use-schemas Wire.Schemas -o prototype/server/Sources/AccountServer/Generated/ServerModel.swift
@@ -130,8 +196,11 @@ ges store export 'prototype/ui/views/*.gesd' prototype/ui/themes.gesd prototype/
 ges document check prototype/server/workflows.gesd --schema prototype/schemas/Account.gess --schema prototype/schemas/Workflow.gess --schema prototype/schemas/Server.gess -q
 """
 
-# Each case: a name, the project (a fixture directory or files), the directory the commands run in, and its commands:
-# (arguments, exit code, stdout, stderr), or ("write", path, text) / ("remove", path) to change the project in between.
+# Each case: a name, the project (a fixture directory or files; `.sh` files become executable), the directory the commands
+# run in, and its commands: (arguments, exit code, stdout, stderr), or ("write", path, text) / ("remove", path) to change
+# the project in between, ("environment", {name: value or None}) for the commands that follow, ("executable", path) to
+# require a file's executable permission, or ("interrupt", arguments, line, exit code, stdout, stderr) to send SIGINT once
+# stdout printed the line.
 CASES = [
     ("game", GAME, ".", [
         (["--plan", "dist"], 0, GAME_PLAN, ""),
@@ -274,16 +343,116 @@ build.gesd: error build.stepFailed: Build failed: 3 steps failed (hash pin, scri
 """),
         (["--plan", "missing", "bots"], 0, "ges check bots/bot.ges -q\nges check 'missing/*.ges' -q\n", ""),
     ]),
-    ("unsupported", {"build.gesd": UNSUPPORTED, "bot.ges": BOT}, ".", [
-        ([], 1, "", "build.gesd(6,3): error build.unsupported: run bundle: run steps are not supported yet; this version runs the CLI's own steps only.\n"),
-        (["bots"], 0, """Build build.gesd, step bots: 1 step.
-scripts bots: 1 program checked.
-Built step bots: 1 step done (T).
+    ("run", RUN_FILES, ".", [
+        ([], 0, f"""Build build.gesd, target default: 3 steps.
+run lines: {LINES_COMMAND}
+lines | hello
+lines | {{greeting}}
+lines | one
+lines | two
+run lines: done.
+run where: {WHERE_COMMAND}
+where | tools hello there
+run where: done.
+copy dist: 3 files copied to out/<system>.
+Built target default: 3 steps done (T).
+""", "lines | warn\n"),
+        ("executable", "out/<system>/tool.sh"),
+        (["--check"], 0, """Check build.gesd, target default: 3 steps.
+skip run lines: not run with --check.
+skip run where: not run with --check.
+copy dist: out/<system> unchanged (3 files).
+Checked target default: 1 step done, 2 skipped (T).
+""", ""),
+        ("write", "out/<system>/stale.txt", "stale\n"),
+        ("write", "content/a.txt", "changed\n"),
+        (["dist", "--check"], 1, "Check build.gesd, step dist: 2 steps.\nskip run lines: not run with --check.\n", """copy dist: outdated (2 files).
+error cli.outdated: out/<system>/a.txt differs from content/a.txt.
+error cli.outdated: out/<system>/stale.txt is not copied.
+build.gesd: error build.stepFailed: Check failed: 1 step outdated (copy dist).
+"""),
+        ("environment", {"GES_BUILD_TEST_GREETING": "hi"}),
+        (["dist", "where"], 0, f"""Build build.gesd, step dist, step where: 3 steps.
+run lines: {LINES_COMMAND.replace("hello", "hi")}
+lines | hi
+lines | {{greeting}}
+lines | one
+lines | two
+run lines: done.
+run where: {WHERE_COMMAND}
+where | tools hi there
+run where: done.
+copy dist: 1 file copied to out/<system>, 1 removed.
+Built step dist, step where: 3 steps done (T).
+""", "lines | warn\n"),
+        ("environment", {"GES_BUILD_TEST_GREETING": None}),
+        (["fail", "missing", "checked", "--keep-going"], 1, """Build build.gesd, step fail, step missing, step checked: 3 steps.
+run fail: python3 -c 'import sys; sys.exit(3)'
+run checked: python3 -c 'print("checked")'
+checked | checked
+run checked: done.
+""", """run fail: failed with exit code 3.
+build.gesd(12,26): error build.programNotFound: run missing: 'no-such-program-for-ges-build' is no program on PATH.
+run missing: failed.
+build.gesd: error build.stepFailed: Build failed: 2 steps failed (run fail, run missing).
+"""),
+        (["checked", "where", "--check"], 0, """Check build.gesd, step checked, step where: 2 steps.
+skip run where: not run with --check.
+run checked: python3 -c 'print("checked")'
+checked | checked
+run checked: done.
+Checked step checked, step where: 1 step done, 1 skipped (T).
+""", ""),
+        (["--plan", "where", "dist", "windows", "--set", "greeting=yo"], 0, f"""{LINES_COMMAND.replace("hello", "yo")}
+(cd tools && GES_BUILD_TEST_VALUE='yo there' {WHERE_COMMAND})
+copy dist: 'content/**' bin/tool.sh except '**/*.tmp' into out/<system>, cleaning it.
+skip run windows: only on windows.
+""", ""),
+    ]),
+    ("variables", {"build.gesd": VARIABLES_INVALID}, ".", [
+        ([], 1, "", """build.gesd(4,94): error build.duplicateName: 'system' is a built-in variable.
+build.gesd(5,51): error build.unknownVariable: 'unknown' names no variable; declare it under variables.
+"""),
+        ("write", "build.gesd", VARIABLES),
+        (["--plan"], 1, "", "build.gesd(8,103): error build.missingVariable: 'tool' has no value on <system>; set GES_BUILD_TEST_TOOL, "
+         "add it to build.local.gesd or pass --set tool=….\n"),
+        (["--set", "tool=cli"], 0, f"""Build build.gesd, all steps: 1 step.
+run show: {SHOW_COMMAND} cli debug '[]'
+show | cli debug []
+run show: done.
+Built all steps: 1 step done (T).
+""", ""),
+        ("write", "build.local.gesd", HEADER + ":Schema(:GesBuild_Local)\nvariables: [tool: 'local', mode: 'release']\n"),
+        (["--plan"], 0, f"{SHOW_COMMAND} local release '[]'\n", ""),
+        ("environment", {"GES_BUILD_TEST_TOOL": "environment"}),
+        (["--plan"], 0, f"{SHOW_COMMAND} environment release '[]'\n", ""),
+        (["--plan", "--set", "tool=set", "--set", "mode=fast"], 0, f"{SHOW_COMMAND} set fast '[]'\n", ""),
+        ("environment", {"GES_BUILD_TEST_TOOL": " "}),
+        (["--plan"], 0, f"{SHOW_COMMAND} local release '[]'\n", ""),
+        ("environment", {"GES_BUILD_TEST_TOOL": None}),
+        ("write", "build.local.gesd", HEADER + ":Schema(:GesBuild_Local)\nvariables: [tool: 3, other: 'x', system: 'y']\n"),
+        (["--plan"], 1, "", """build.local.gesd(4,19): error build.variableType: The variable 'tool' takes a Text; write its value in quotes.
+build.local.gesd(4,22): error build.unknownVariable: The build file declares no variable 'other'.
+build.local.gesd(4,34): error build.unknownVariable: The build file declares no variable 'system'.
+"""),
+        ("write", "build.local.gesd", HEADER + ":Schema(:GesBuild)\nsteps: []\n"),
+        (["--plan"], 1, "", None),
+        ("remove", "build.local.gesd"),
+        (["--plan", "--set", "nope=1"], 2, "", "error build.unknownVariable: build.gesd declares no variable 'nope'.\n"),
+        (["--plan", "--set", "system=1"], 2, "", "error build.unknownVariable: build.gesd declares no variable 'system'.\n"),
+        (["--set", "tool"], 2, "", "error cli.usage: A variable is written name=value. Run 'ges build --help' for usage.\n"),
+    ]),
+    ("interrupt", {"build.gesd": INTERRUPT, "bot.ges": BOT}, ".", [
+        ("interrupt", ["slow"], "slow | ready\n", 130, """Build build.gesd, step slow: 2 steps.
+compile programs: 1 file written to out.
+run slow: python3 -c 'import os, time; open("pid", "w").write(str(os.getpid())); print("ready", flush=True); time.sleep(60)'
+slow | ready
 """, ""),
     ]),
     ("doctrine", {"doctrine/build.gesd": (FIXTURES / "doctrine-build.gesd").read_text(encoding="utf-8"),
                   "prototype/build.gesd": (FIXTURES / "prototype-build.gesd").read_text(encoding="utf-8")}, ".", [
         (["doctrine/build.gesd", "--plan", "contract", "check"], 0, DOCTRINE_PLAN, ""),
+        (["doctrine/build.gesd", "--plan", "serverContent"], 0, DOCTRINE_SERVER_PLAN, ""),
         (["prototype/build.gesd", "--plan", "client", "server", "serverData"], 0, PROTOTYPE_PLAN, ""),
     ]),
     ("document", {"build.gesd": HEADER + ":Schema(:GesBuild)\nsteps: [x]\n"}, ".", [
@@ -293,6 +462,11 @@ Built step bots: 1 step done (T).
 ]
 
 DURATION = re.compile(r"\(\d+\.\d s\)")
+
+
+def local(text):
+    """An expectation with this system and architecture for `<system>` and `<architecture>`."""
+    return None if text is None else text.replace("<system>", SYSTEM).replace("<architecture>", ARCHITECTURE)
 
 
 def normalize(text):
@@ -330,18 +504,66 @@ def run_case(command, case, workspace):
         for relative, text in project.items():
             (root / relative).parent.mkdir(parents=True, exist_ok=True)
             (root / relative).write_text(text, encoding="utf-8")
+            if relative.endswith(".sh"):
+                (root / relative).chmod(0o755)
+    environment = dict(os.environ)
+    for variable in ("GES_BUILD_TEST_GREETING", "GES_BUILD_TEST_TOOL"):
+        environment.pop(variable, None)
     observations = []
     for step in steps:
         if step[0] == "write":
-            (root / step[1]).parent.mkdir(parents=True, exist_ok=True)
-            (root / step[1]).write_text(step[2], encoding="utf-8")
+            (root / local(step[1])).parent.mkdir(parents=True, exist_ok=True)
+            (root / local(step[1])).write_text(step[2], encoding="utf-8")
         elif step[0] == "remove":
-            (root / step[1]).unlink()
+            (root / local(step[1])).unlink()
+        elif step[0] == "environment":
+            for variable, value in step[1].items():
+                if value is None:
+                    environment.pop(variable, None)
+                else:
+                    environment[variable] = value
+        elif step[0] == "executable":
+            executable = os.access(root / local(step[1]), os.X_OK)
+            observations.append((step, (0 if executable else 1, "", "")))
+        elif step[0] == "interrupt":
+            observations.append((step, interrupt(command, step, (root / where).resolve(), environment, workspace)))
         else:
             result = subprocess.run([*command, "build", *step[0]], cwd=(root / where).resolve(), capture_output=True, text=True,
-                                    encoding="utf-8", timeout=300)
+                                    encoding="utf-8", timeout=300, env=environment)
             observations.append((step, (result.returncode, normalize(result.stdout), normalize(result.stderr))))
     return observations, tree(root)
+
+
+def interrupt(command, step, directory, environment, workspace):
+    """Sends SIGINT once stdout printed the line; stderr also reports a program that still runs or a temporary folder left."""
+    _, arguments, line, *_ = step
+    temporary = workspace / ("tmp-" + directory.parent.name)
+    temporary.mkdir(parents=True, exist_ok=True)
+    process = subprocess.Popen([*command, "build", *arguments], cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, encoding="utf-8", env={**environment, "TMPDIR": str(temporary) + "/"})
+    printed = ""
+    for text in process.stdout:
+        printed += text
+        if text == line:
+            break
+    process.send_signal(signal.SIGINT)
+    try:
+        rest, error = process.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        rest, error = process.communicate()
+    pid = directory / "pid"
+    if pid.exists():
+        try:
+            os.kill(int(pid.read_text()), 0)
+            error += "The program still runs.\n"
+            os.kill(int(pid.read_text()), signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        pid.unlink()
+    if any(path.name.startswith("ges-build-") for path in temporary.iterdir()):
+        error += "A temporary folder is left.\n"
+    return process.returncode, normalize(printed + rest), normalize(error)
 
 
 def check(commands, workspace):
@@ -352,12 +574,18 @@ def check(commands, workspace):
             observations, files = run_case(command, case, workspace / cli)
             results.setdefault(case[0], {})[cli] = (observations, files)
             for index, (step, actual) in enumerate(observations):
-                problems += compare(f"{cli} {case[0]}", index, step[0], step[1:], actual)
+                if step[0] == "executable":
+                    expected = (0, "", "")
+                elif step[0] == "interrupt":
+                    expected = (step[3], local(step[4]), local(step[5]))
+                else:
+                    expected = (step[1], local(step[2]), local(step[3]))
+                problems += compare(f"{cli} {case[0]}", index, step[0] if isinstance(step[0], list) else [step[0]], expected, actual)
     if len(commands) == 2:
         for name, by_cli in results.items():
             (swift_observations, swift_files), (csharp_observations, csharp_files) = by_cli["swift"], by_cli["csharp"]
             for index, ((step, swift), (_, csharp)) in enumerate(zip(swift_observations, csharp_observations)):
-                problems += compare(f"swift/csharp {name}", index, step[0], csharp, swift)
+                problems += compare(f"swift/csharp {name}", index, step[0] if isinstance(step[0], list) else [step[0]], csharp, swift)
             if swift_files != csharp_files:
                 differing = sorted(path for path in set(swift_files) | set(csharp_files) if swift_files.get(path, 0) != csharp_files.get(path, 0))
                 problems.append(f"swift/csharp {name}: the projects differ after the build: {', '.join(differing)}")

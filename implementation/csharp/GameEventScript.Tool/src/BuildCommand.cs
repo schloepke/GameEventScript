@@ -1,7 +1,9 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Generator;
@@ -11,15 +13,16 @@ using GameEventScript.Tool.Build;
 namespace GameEventScript.Tool;
 
 // `build`: reads and checks a build file (specs/Build.md#running-a-build), selects its targets or steps with everything
-// they depend on, orders them, and runs each CLI step in process through the command it names; `--plan` prints those
-// commands instead, `--check` compares what the steps would write with the files.
+// they depend on, orders them, and runs each CLI step in process through the command it names, each run step's program
+// and each copy; `--plan` prints those commands instead, `--check` compares what the steps would write with the files.
 internal static class BuildCommand
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private const string HelpText = """
 Usage:
-  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--param [<set>.]<name>=<literal> ...]
+  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going]
+                   [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
 
 Options:
   --check             Write nothing: compare what each step would write with its files and run the
@@ -28,6 +31,8 @@ Options:
   --keep-going        After a failed step, go on with the steps that do not depend on it.
   --param <n>=<v>     Bind the parameter n of every selected set whose sources declare it to the literal v;
                       <set>.<n>=<v> binds it in that set only. Repeatable.
+  --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
+                      and its defaults. Repeatable.
   -h, --help          Show this help.
 
 The build file is the argument ending in .gesd, otherwise build.gesd in the current directory.
@@ -36,7 +41,11 @@ build before a step runs. Without a target or step, the target default is built,
 step if there is none. A name is looked up as a target first, then as a step; the build
 selects its steps and everything they depend on, and runs them in dependency order, ties in
 file order. Paths in the file are relative to it; the CLI prints them relative to the current
-directory. run and copy steps and variables are not supported yet (build.unsupported).
+directory. A run step starts its program without a shell and prefixes each line of its output
+with the step's name; under --check it is skipped unless it says checks: true. A copy step
+writes the files whose bytes or permissions differ. Texts name variables as {name}; a variable
+without a value fails only the steps that run and use it. Ctrl-C stops the running program and
+exits with 130.
 """;
 
     private enum Outcome
@@ -74,6 +83,7 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
         var plan = false;
         var keepGoing = false;
         var parameters = new List<string>();
+        var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var index = 0; index < arguments.Length; index++)
         {
             var argument = arguments[index];
@@ -91,6 +101,14 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                 var parameter = arguments[++index];
                 if (parameter.IndexOf('=') <= 0) return UsageError("A parameter is written [set.]name=literal.");
                 parameters.Add(parameter);
+            }
+            else if (argument == "--set")
+            {
+                if (index + 1 == arguments.Length) return UsageError("Specify name=value after --set.");
+                var variable = arguments[++index];
+                var separator = variable.IndexOf('=');
+                if (separator <= 0) return UsageError("A variable is written name=value.");
+                variables[variable[..separator]] = variable[(separator + 1)..];
             }
             else if (argument.StartsWith('-')) return UsageError($"Unknown build option '{argument}'.");
             else if (argument.EndsWith(".gesd", StringComparison.Ordinal))
@@ -128,9 +146,19 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
         }
 
         if (!CheckDocument(display, text)) return 1;
-        var file = BuildFile.Read(text);
-        var context = new Context(file, display, Path.GetDirectoryName(fullPath)!, current, check, keepGoing || check);
-        if (context.Report(file.Diagnostics)) return 1;
+        var directory = Path.GetDirectoryName(fullPath)!;
+        var local = BuildLocal.Read(directory, current);
+        if (local is null) return 1;
+        var file = BuildFile.Read(text, directory, new BuildFile.VariableSources(variables, local.Values, Environment.GetEnvironmentVariable));
+        var context = new Context(file, display, directory, current, check, keepGoing || check);
+        var invalid = context.Report(file.Diagnostics);
+        if (local.Report(file) || invalid) return 1;
+        foreach (var name in variables.Keys)
+            if (file.FindVariable(name) is null || BuildFile.BuiltinVariables.Contains(name))
+            {
+                Console.Error.WriteLine($"error build.unknownVariable: {display} declares no variable '{name}'.");
+                return 2;
+            }
 
         var selection = Select(file, names, out var title, out var unknown);
         if (unknown is not null)
@@ -138,18 +166,33 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
             Console.Error.WriteLine($"error build.unknownTarget: {display} declares no target or step '{unknown}'.");
             return 2;
         }
-        var diagnostics = new List<BuildFile.Diagnostic>();
-        foreach (var index in selection)
-        {
-            var step = file.Steps[index];
-            if (step.RunsHere && !step.IsCliStep)
-                diagnostics.Add(new BuildFile.Diagnostic(step.Offset, "build.unsupported", $"{step.Title}: {step.Kind} steps are not supported yet; this version runs the CLI's own steps only."));
-        }
-        if (context.Report(diagnostics)) return 1;
+        if (context.Report(MissingVariables(file, selection, check && !plan))) return 1;
         var parameterResult = context.BindParameters(selection, parameters);
         if (parameterResult != 0) return parameterResult;
 
         return plan ? context.Plan(selection) : context.Build(selection, title);
+    }
+
+    // The variables without a value that the steps to run use (specs/Build.md#variables): a step skipped on this system or, under
+    // --check, a run step without checks runs nothing.
+    private static List<BuildFile.Diagnostic> MissingVariables(BuildFile file, List<int> selection, bool check)
+    {
+        var diagnostics = new List<BuildFile.Diagnostic>();
+        foreach (var index in selection)
+        {
+            var step = file.Steps[index];
+            if (!step.RunsHere || (check && step.Model is GesBuild_Step.GesBuild_Run { Value.Checks: false })) continue;
+            var missing = new List<BuildFile.Missing>(step.Missing);
+            if (step.Set is not null)
+                foreach (var set in file.SetChain(step.Set)) missing.AddRange(set.Missing);
+            foreach (var (name, offset) in missing)
+            {
+                if (diagnostics.Exists(diagnostic => diagnostic.Offset == offset)) continue;
+                var environment = file.FindVariable(name)?.Environment is { } variable ? $"set {variable}, " : "";
+                diagnostics.Add(new BuildFile.Diagnostic(offset, "build.missingVariable", $"'{name}' has no value on {BuildFile.System}; {environment}add it to build.local.gesd or pass --set {name}=…."));
+            }
+        }
+        return diagnostics;
     }
 
     // Checks the build file against the built-in schema and reports the first error as `document check` does.
@@ -247,7 +290,44 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
         // The values of each set's parameters by name, as literals: the set's own over those of the sets it builds on, under
         // the values of --param.
         private readonly Dictionary<string, SortedDictionary<string, string>> _parameters = new(StringComparer.Ordinal);
+
+        // Guards the running program and the temporary folder against the interrupt handler, and keeps output lines whole.
+        private readonly object _gate = new();
+        private readonly object _console = new();
         private string? _temporary;
+        private Process? _program;
+
+        // Ctrl-C: stops the running program with everything it started, removes the temporary folder and exits with 130.
+        private void Interrupt(PosixSignalContext context)
+        {
+            context.Cancel = true;
+            lock (_gate)
+            {
+                try
+                {
+                    _program?.Kill(entireProcessTree: true);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
+                {
+                    // The program has ended already.
+                }
+                RemoveTemporary();
+                Console.Out.Flush();
+                Environment.Exit(130);
+            }
+        }
+
+        private void RemoveTemporary()
+        {
+            try
+            {
+                if (_temporary is not null && Directory.Exists(_temporary)) Directory.Delete(_temporary, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // A folder that cannot be removed stays in the temporary directory.
+            }
+        }
 
         // Prints diagnostics in file order as `path(line,column): error code: message`; whether there were any.
         internal bool Report(List<BuildFile.Diagnostic> diagnostics)
@@ -284,7 +364,7 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
             {
                 declared[name] = Declarations(name);
                 var values = new SortedDictionary<string, string>(StringComparer.Ordinal);
-                foreach (var set in Chain(name))
+                foreach (var set in file.SetChain(name))
                     foreach (var (parameter, literal, kind, offset) in set.Parameters)
                     {
                         if (declared[name] is { } declarations)
@@ -348,21 +428,6 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                 }
             }
             return 0;
-        }
-
-        // The set and the sets it builds on, those first.
-        private List<BuildFile.Set> Chain(string name)
-        {
-            var chain = new List<BuildFile.Set>();
-            Visit(name);
-            return chain;
-
-            void Visit(string current)
-            {
-                if (file.FindSet(current) is not { } set || chain.Contains(set)) return;
-                foreach (var (with, _) in set.With) Visit(with);
-                chain.Add(set);
-            }
         }
 
         // The parameters that the sources of a set declare, with their kind and source; null when a source is missing or
@@ -437,6 +502,16 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                     Console.WriteLine(SkipLine(step));
                     continue;
                 }
+                if (step.Model is GesBuild_Step.GesBuild_Run)
+                {
+                    Console.WriteLine(PlanRun(step));
+                    continue;
+                }
+                if (step.Model is GesBuild_Step.GesBuild_Copy { Value: var copy })
+                {
+                    Console.WriteLine(PlanCopy(step, copy));
+                    continue;
+                }
                 var invocations = Invocations(step, plan: true, out _, out _, out _);
                 foreach (var invocation in invocations)
                 {
@@ -449,6 +524,38 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
         }
 
         private static string SkipLine(BuildFile.Step step) => $"skip {step.Title}: only on {BuildFile.Join(step.Systems!)}.";
+
+        // A run step as a shell runs it: its environment entries before the program, in a subshell that changes into its
+        // directory when that is not the current one.
+        private string PlanRun(BuildFile.Step step)
+        {
+            var words = new List<string>();
+            foreach (var entry in step.Environment)
+            {
+                var separator = entry.Value.IndexOf('=');
+                words.Add(entry.Value[..separator] + "=" + Quote(entry.Value[(separator + 1)..]));
+            }
+            words.Add(CommandLine(step));
+            var line = string.Join(' ', words);
+            var shown = Show(step.WorkingDirectory ?? ".");
+            return shown == "." ? line : $"(cd {Quote(shown)} && {line})";
+        }
+
+        // The program and its arguments as a POSIX shell reads them.
+        private static string CommandLine(BuildFile.Step step)
+            => string.Join(' ', step.Arguments.Select(argument => Quote(argument.Value)).Prepend(Quote(step.Program.Value)));
+
+        // A copy step: its files, less the excluded ones, below their base into its folder, which it cleans.
+        private string PlanCopy(BuildFile.Step step, GesBuild_Copy copy)
+        {
+            var line = new StringBuilder($"{step.Title}: ");
+            line.Append(string.Join(' ', step.Files.Select(input => Quote(Show(BuildGlob.Normalize(input.Pattern))))));
+            if (step.Exclude.Count > 0) line.Append(" except ").Append(string.Join(' ', step.Exclude.Select(pattern => Quote(Show(BuildGlob.Normalize(pattern))))));
+            if (step.Base is not null) line.Append(" below ").Append(Quote(Show(step.Base)));
+            line.Append(" into ").Append(Quote(Show(step.FolderPath!)));
+            if (copy.Clean) line.Append(", cleaning it");
+            return line.Append('.').ToString();
+        }
 
         // An argument as a POSIX shell reads it: bare when it holds only safe characters, else in single quotes.
         private static string Quote(string argument)
@@ -469,6 +576,7 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
             var skipped = 0;
             var done = 0;
             var stopped = false;
+            using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Interrupt);
             try
             {
                 foreach (var index in selection)
@@ -479,14 +587,19 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                         outcomes[index] = Outcome.Failed;
                         continue;
                     }
-                    if (!step.RunsHere)
+                    if (!step.RunsHere || (check && step.Model is GesBuild_Step.GesBuild_Run { Value.Checks: false }))
                     {
-                        Console.WriteLine(SkipLine(step));
+                        Console.WriteLine(step.RunsHere ? $"skip {step.Title}: not run with --check." : SkipLine(step));
                         outcomes[index] = Outcome.Done;
                         skipped++;
                         continue;
                     }
-                    var outcome = RunStep(step);
+                    var outcome = step.Model switch
+                    {
+                        GesBuild_Step.GesBuild_Run => RunProgram(step),
+                        GesBuild_Step.GesBuild_Copy { Value: var copy } => Copy(step, copy),
+                        _ => RunStep(step)
+                    };
                     outcomes[index] = outcome;
                     if (outcome == Outcome.Done) done++;
                     else if (outcome == Outcome.Outdated) outdated.Add(step.Title);
@@ -499,7 +612,7 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
             }
             finally
             {
-                if (_temporary is not null && Directory.Exists(_temporary)) Directory.Delete(_temporary, recursive: true);
+                lock (_gate) RemoveTemporary();
             }
             var notRun = selection.Count - done - skipped - failed.Count - outdated.Count;
             if (failed.Count == 0 && outdated.Count == 0)
@@ -555,7 +668,7 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                     arguments.AddRange(setFiles);
                     AddSelection(arguments, layout);
                     AddParameters(arguments, step, setFiles, layout.Model is not null ? null : layout, null);
-                    invocations.Add(new Invocation(arguments, BuildGlob.Normalize(layout.Output), printed: true));
+                    invocations.Add(new Invocation(arguments, step.OutputPath, printed: true));
                     break;
                 }
                 case GesBuild_Step.GesBuild_Hash { Value: var hash }:
@@ -564,7 +677,7 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                     arguments.AddRange(setFiles);
                     arguments.AddRange(["--root", hash.Root]);
                     AddParameters(arguments, step, setFiles, null, hash.Root);
-                    invocations.Add(new Invocation(arguments, BuildGlob.Normalize(hash.Output), printed: true, redirect: true));
+                    invocations.Add(new Invocation(arguments, step.OutputPath, printed: true, redirect: true));
                     break;
                 }
                 case GesBuild_Step.GesBuild_Schemas:
@@ -582,18 +695,18 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                     var options = new List<string>(schemas);
                     if (!compile.Debug) options.Add("--no-debug");
                     options.Add("-q");
-                    if (compile.Together) invocations.Add(new Invocation(["compile", .. files, .. options], BuildGlob.Normalize(compile.Output!)));
+                    if (compile.Together) invocations.Add(new Invocation(["compile", .. files, .. options], step.OutputPath));
                     else
                         foreach (var input in inputs)
                         {
                             var below = input.Base == "." ? input.Path : input.Path[(input.Base.Length + 1)..];
                             var stem = below.LastIndexOf('.') > below.LastIndexOf('/') ? below[..below.LastIndexOf('.')] : below;
-                            invocations.Add(new Invocation(["compile", Show(input.Path), .. options], BuildGlob.Normalize(compile.Folder! + "/" + stem + ".gesb")));
+                            invocations.Add(new Invocation(["compile", Show(input.Path), .. options], BuildGlob.Normalize(step.FolderPath! + "/" + stem + ".gesb")));
                         }
                     break;
                 }
                 case GesBuild_Step.GesBuild_Export { Value: var export }:
-                    invocations.Add(new Invocation(["store", "export", .. files, .. schemas, .. Stores(export.Stores)], BuildGlob.Normalize(export.Output)));
+                    invocations.Add(new Invocation(["store", "export", .. files, .. schemas, .. Stores(export.Stores)], step.OutputPath));
                     break;
             }
             return invocations;
@@ -679,8 +792,8 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
             if (generate.UseSchemas is { } useSchemas && file.FindStep(useSchemas)?.Model is GesBuild_Step.GesBuild_Generate { Value: var owner })
                 arguments.AddRange(["--use-schemas", string.IsNullOrEmpty(owner.Namespace) ? owner.SchemaSet! : owner.Namespace + "." + owner.SchemaSet]);
             foreach (var module in generate.Imports ?? []) arguments.AddRange(["--import", module]);
-            if (generate.Output is { } output) return new Invocation(arguments, BuildGlob.Normalize(output), printed: true);
-            arguments.AddRange(["-d", Show(BuildGlob.Normalize(generate.Folder!))]);
+            if (step.OutputPath is { } output) return new Invocation(arguments, output, printed: true);
+            arguments.AddRange(["-d", Show(step.FolderPath!)]);
             if ((generate.Split ?? defaults?.Split) == GesBuild_Split.File) arguments.AddRange(["--split", "file"]);
             if (check) arguments.Add("--check");
             return new Invocation(arguments);
@@ -705,9 +818,9 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
             var failed = false;
             Dictionary<string, byte[]>? before = null;
             string? folder = null;
-            if (step.Model is GesBuild_Step.GesBuild_Generate { Value.Folder: { } generated })
+            if (step.Model is GesBuild_Step.GesBuild_Generate && step.FolderPath is { } generated)
             {
-                folder = BuildGlob.Join(directory, BuildGlob.Normalize(generated));
+                folder = BuildGlob.Join(directory, generated);
                 before = Snapshot(folder);
             }
             var outputs = new HashSet<string>(StringComparer.Ordinal);
@@ -723,7 +836,7 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                 string? temporary = null;
                 if (invocation.Output is not null && !invocation.Printed)
                 {
-                    _temporary ??= Path.Combine(Path.GetTempPath(), "ges-build-" + Guid.NewGuid().ToString("N"));
+                    lock (_gate) _temporary ??= Path.Combine(Path.GetTempPath(), "ges-build-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(_temporary);
                     temporary = Path.Combine(_temporary, "output");
                     arguments = [.. arguments, "-o", temporary];
@@ -773,7 +886,7 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                 var after = check ? before! : Snapshot(folder);
                 written = after.Count(entry => !before!.TryGetValue(entry.Key, out var old) || !old.AsSpan().SequenceEqual(entry.Value));
                 removed = before!.Keys.Count(name => !after.ContainsKey(name));
-                var shown = Show(BuildGlob.Normalize(((GesBuild_Step.GesBuild_Generate)step.Model).Value.Folder!));
+                var shown = Show(step.FolderPath!);
                 report = written == 0 && removed == 0 ? $"{shown} unchanged ({Count(after.Count, "file")})"
                     : $"{Count(written, "file")} written to {shown}{(removed > 0 ? $", {removed} removed" : "")}";
             }
@@ -783,13 +896,299 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
                 GesBuild_Step.GesBuild_Documents => $"{Count(fileCount, "document")} checked",
                 GesBuild_Step.GesBuild_Scripts { Value.Together: true } => $"{Count(fileCount, "file")} checked as one program",
                 GesBuild_Step.GesBuild_Scripts => $"{Count(invocations.Count, "program")} checked",
-                GesBuild_Step.GesBuild_Compile { Value: { Together: false, Folder: { } target } } => written == 0
-                    ? $"{Show(BuildGlob.Normalize(target))} unchanged ({Count(invocations.Count, "file")})"
-                    : $"{Count(written, "file")} written to {Show(BuildGlob.Normalize(target))}",
+                GesBuild_Step.GesBuild_Compile { Value.Together: false } => written == 0
+                    ? $"{Show(step.FolderPath!)} unchanged ({Count(invocations.Count, "file")})"
+                    : $"{Count(written, "file")} written to {Show(step.FolderPath!)}",
                 _ => $"{Show(invocations[0].Output!)} {(written == 0 ? "unchanged" : "written")}"
             };
             Console.WriteLine($"{step.Title}: {report}.");
             return Outcome.Done;
+        }
+
+        // Prints diagnostics of a step and its failed line.
+        private Outcome Fail(BuildFile.Step step, List<BuildFile.Diagnostic> errors)
+        {
+            foreach (var error in errors) Console.Error.WriteLine(Format(error));
+            Console.Error.WriteLine($"{step.Title}: failed.");
+            return Outcome.Failed;
+        }
+
+        // Runs a run step's program (specs/Build.md#run-steps): without a shell, in its directory with its environment entries
+        // over the inherited ones and standard input from the null device, each line of its output prefixed with the step's name
+        // on the stream it was written to. A non-zero exit code fails the step.
+        private Outcome RunProgram(BuildFile.Step step)
+        {
+            var (_, errors) = Expand(step.Files, []);
+            if (errors.Count > 0) return Fail(step, errors);
+            var working = step.WorkingDirectory is null ? directory : BuildGlob.Join(directory, step.WorkingDirectory);
+            var node = step.Node;
+            if (!Directory.Exists(working))
+                return Fail(step, [new BuildFile.Diagnostic(BuildFile.Start(BuildFile.Field(node, "directory"), node), "build.noMatch", $"{step.Title}: the directory '{step.WorkingDirectory}' does not exist.")]);
+            var program = ResolveProgram(step.Program.Value, working, out var problem);
+            if (program is null) return Fail(step, [new BuildFile.Diagnostic(step.Program.Offset, "build.programNotFound", $"{step.Title}: {problem}")]);
+            if (OperatingSystem.IsWindows() && Path.GetExtension(program).ToLowerInvariant() is ".cmd" or ".bat")
+            {
+                // cmd.exe reads these characters in the arguments of batch files whatever their quoting (BatBadBut).
+                var unsafeArguments = step.Arguments.FindAll(argument => argument.Value.IndexOfAny(['"', '&', '|', '<', '>', '^', '%']) >= 0);
+                if (unsafeArguments.Count > 0)
+                    return Fail(step, unsafeArguments.ConvertAll(argument => new BuildFile.Diagnostic(argument.Offset, "build.unsafeArgument",
+                        $"{step.Title}: cmd.exe reads the characters \"&|<>^% of '{argument.Value}', which a .cmd or .bat program cannot take safely.")));
+            }
+
+            var info = new ProcessStartInfo(program)
+            {
+                WorkingDirectory = working,
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            foreach (var argument in step.Arguments) info.ArgumentList.Add(argument.Value);
+            foreach (var entry in step.Environment)
+            {
+                var separator = entry.Value.IndexOf('=');
+                info.Environment[entry.Value[..separator]] = entry.Value[(separator + 1)..];
+            }
+            Console.WriteLine($"{step.Title}: {CommandLine(step)}");
+            using var process = new Process { StartInfo = info };
+            try
+            {
+                lock (_gate)
+                {
+                    process.Start();
+                    _program = process;
+                }
+            }
+            catch (Win32Exception exception)
+            {
+                return Fail(step, [new BuildFile.Diagnostic(step.Program.Offset, "build.programNotFound", $"{step.Title}: '{step.Program.Value}' does not start: {exception.Message}")]);
+            }
+            process.StandardInput.Close();
+            var prefix = step.Name + " | ";
+            var output = new Thread(() => Pump(process.StandardOutput.BaseStream, Console.Out, prefix));
+            var error = new Thread(() => Pump(process.StandardError.BaseStream, Console.Error, prefix));
+            output.Start();
+            error.Start();
+            output.Join();
+            error.Join();
+            process.WaitForExit();
+            int code;
+            lock (_gate)
+            {
+                _program = null;
+                code = process.ExitCode;
+            }
+            if (code != 0)
+            {
+                Console.Error.WriteLine($"{step.Title}: failed with exit code {code}.");
+                return Outcome.Failed;
+            }
+            Console.WriteLine($"{step.Title}: done.");
+            return Outcome.Done;
+        }
+
+        // Writes the lines of a program's stream with a prefix: split at `\n`, one `\r` before it removed, decoded as UTF-8 with
+        // replacement characters; a last line without `\n` too.
+        private void Pump(Stream stream, TextWriter writer, string prefix)
+        {
+            var buffer = new byte[8192];
+            var line = new List<byte>();
+            int count;
+            while ((count = stream.Read(buffer, 0, buffer.Length)) > 0)
+                for (var index = 0; index < count; index++)
+                {
+                    if (buffer[index] != (byte)'\n')
+                    {
+                        line.Add(buffer[index]);
+                        continue;
+                    }
+                    WriteLine(writer, prefix, line);
+                    line.Clear();
+                }
+            if (line.Count > 0) WriteLine(writer, prefix, line);
+        }
+
+        private void WriteLine(TextWriter writer, string prefix, List<byte> line)
+        {
+            if (line.Count > 0 && line[^1] == (byte)'\r') line.RemoveAt(line.Count - 1);
+            var text = prefix + Encoding.UTF8.GetString(line.ToArray()) + "\n";
+            lock (_console)
+            {
+                writer.Write(text);
+                writer.Flush();
+            }
+        }
+
+        // The file a program runs from: a name with a directory separator relative to the working directory, a bare name the
+        // first match in PATH (with the extensions of PATHEXT on Windows); null with the reason when there is none.
+        private static string? ResolveProgram(string program, string working, out string? problem)
+        {
+            problem = null;
+            var windows = OperatingSystem.IsWindows();
+            var extensions = windows ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").Split(';', StringSplitOptions.RemoveEmptyEntries) : [];
+            var named = windows && extensions.Any(extension => program.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+            IEnumerable<string> Candidates(string path) => !windows || named ? [path] : extensions.Select(extension => path + extension);
+            if (program.Contains('/') || (windows && program.Contains('\\')))
+            {
+                var path = Path.GetFullPath(Path.Combine(working, program));
+                foreach (var candidate in Candidates(path))
+                    if (IsProgram(candidate)) return candidate;
+                problem = File.Exists(path) ? $"'{program}' is not executable." : $"'{program}' does not exist.";
+                return null;
+            }
+            foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+                foreach (var candidate in Candidates(Path.Combine(entry, program)))
+                    if (IsProgram(candidate)) return Path.GetFullPath(candidate);
+            problem = $"'{program}' is no program on PATH.";
+            return null;
+        }
+
+        private static bool IsProgram(string path)
+        {
+            if (!File.Exists(path)) return false;
+            if (OperatingSystem.IsWindows()) return true;
+            return (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
+        }
+
+        // The files a copy step copies and where: each match of its files, less the excluded ones and those inside its folder,
+        // below its base or its pattern's literal directory. Errors when an entry matches nothing, a file lies outside the base
+        // or two files land on one path.
+        private (List<(string Source, string Target)> Files, List<BuildFile.Diagnostic> Errors) CopyFiles(BuildFile.Step step)
+        {
+            var (matches, errors) = Expand(step.Files, step.Exclude);
+            var files = new List<(string Source, string Target)>();
+            var folder = step.FolderPath!;
+            matches.RemoveAll(match => BuildGlob.IsWithin(match.Path, folder));
+            if (errors.Count == 0 && matches.Count == 0)
+                errors.Add(new BuildFile.Diagnostic(step.FilesOffset, "build.noMatch", $"The files of {step.Title} match no file that exclude leaves."));
+            foreach (var match in matches)
+            {
+                var below = step.Base ?? match.Base;
+                if (!BuildGlob.IsWithin(match.Path, below) || match.Path == below)
+                {
+                    errors.Add(new BuildFile.Diagnostic(BuildFile.Start(BuildFile.Field(step.Node, "base"), step.Node), "build.invalidStep", $"{step.Title}: '{match.Path}' is not inside its base '{below}'."));
+                    continue;
+                }
+                var target = BuildGlob.Normalize(folder + "/" + (below == "." ? match.Path : match.Path[(below.Length + 1)..]));
+                if (files.Exists(file => file.Target == target))
+                {
+                    errors.Add(new BuildFile.Diagnostic(step.FilesOffset, "build.outputConflict", $"{step.Title} copies two files to '{target}'."));
+                    continue;
+                }
+                files.Add((match.Path, target));
+            }
+            return (files, errors);
+        }
+
+        // Copies the files whose bytes or permissions differ, and with clean removes what no copy step into the folder copies;
+        // under --check compares instead.
+        private Outcome Copy(BuildFile.Step step, GesBuild_Copy copy)
+        {
+            var (files, errors) = CopyFiles(step);
+            if (errors.Count > 0) return Fail(step, errors);
+            var folder = step.FolderPath!;
+            var outdated = new List<string>();
+            var copied = 0;
+            var removed = 0;
+            try
+            {
+                foreach (var (source, target) in files)
+                {
+                    var sourcePath = BuildGlob.Join(directory, source);
+                    var targetPath = BuildGlob.Join(directory, target);
+                    var bytes = File.ReadAllBytes(sourcePath);
+                    var exists = File.Exists(targetPath);
+                    var same = exists && File.ReadAllBytes(targetPath).AsSpan().SequenceEqual(bytes) && SameMode(sourcePath, targetPath);
+                    if (same) continue;
+                    if (check)
+                    {
+                        outdated.Add($"error cli.outdated: {Show(target)} {(exists ? $"differs from {Show(source)}" : "does not exist")}.");
+                        continue;
+                    }
+                    ToolFileOutput.Write(targetPath, bytes);
+                    if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(targetPath, File.GetUnixFileMode(sourcePath));
+                    copied++;
+                }
+                if (copy.Clean)
+                {
+                    var kept = new HashSet<string>(files.Select(file => file.Target), StringComparer.Ordinal);
+                    foreach (var other in file.Steps)
+                        if (other != step && other.RunsHere && other.Kind == "copy" && other.FolderPath == folder)
+                            foreach (var (_, target) in CopyFiles(other).Files) kept.Add(target);
+                    var root = BuildGlob.Join(directory, folder);
+                    foreach (var path in Surplus(root, folder, kept))
+                    {
+                        if (check) outdated.Add($"error cli.outdated: {Show(path)} is not copied.");
+                        else
+                        {
+                            RemoveEntry(BuildGlob.Join(directory, path));
+                            removed++;
+                        }
+                    }
+                    if (!check && Directory.Exists(root)) RemoveEmptyDirectories(root);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"error cli.io: {exception.Message}");
+                Console.Error.WriteLine($"{step.Title}: failed.");
+                return Outcome.Failed;
+            }
+            if (outdated.Count > 0)
+            {
+                Console.Error.WriteLine($"{step.Title}: outdated ({Count(outdated.Count, "file")}).");
+                foreach (var line in outdated) Console.Error.WriteLine(line);
+                return Outcome.Outdated;
+            }
+            var shown = Show(folder);
+            Console.WriteLine(copied == 0 && removed == 0
+                ? $"{step.Title}: {shown} unchanged ({Count(files.Count, "file")})."
+                : $"{step.Title}: {Count(copied, "file")} copied to {shown}{(removed > 0 ? $", {removed} removed" : "")}.");
+            return Outcome.Done;
+        }
+
+        // Whether two files have the same permissions; Windows keeps none.
+        private static bool SameMode(string source, string target)
+            => OperatingSystem.IsWindows() || File.GetUnixFileMode(source) == File.GetUnixFileMode(target);
+
+        // The files and symbolic links below a folder that are not kept, as paths relative to the build file in ordinal order;
+        // links are never followed.
+        private static List<string> Surplus(string root, string folder, HashSet<string> kept)
+        {
+            var surplus = new List<string>();
+            if (!Directory.Exists(root) || new FileInfo(root).LinkTarget is not null) return surplus;
+            Walk(root, folder);
+            surplus.Sort(StringComparer.Ordinal);
+            return surplus;
+
+            void Walk(string path, string relative)
+            {
+                foreach (var entry in Directory.EnumerateFileSystemEntries(path))
+                {
+                    var name = relative + "/" + Path.GetFileName(entry);
+                    if (new FileInfo(entry).LinkTarget is null && Directory.Exists(entry)) Walk(entry, name);
+                    else if (!kept.Contains(name)) surplus.Add(name);
+                }
+            }
+        }
+
+        // Removes a file or a symbolic link, never what a link points to.
+        private static void RemoveEntry(string path)
+        {
+            if (new FileInfo(path).LinkTarget is not null && Directory.Exists(path)) Directory.Delete(path);
+            else File.Delete(path);
+        }
+
+        // Removes the directories below a folder that hold nothing, deepest first; the folder itself stays.
+        private static void RemoveEmptyDirectories(string folder)
+        {
+            foreach (var entry in Directory.EnumerateDirectories(folder))
+            {
+                if (new FileInfo(entry).LinkTarget is not null) continue;
+                RemoveEmptyDirectories(entry);
+                if (!Directory.EnumerateFileSystemEntries(entry).Any()) Directory.Delete(entry);
+            }
         }
 
         // The generated files of a folder with their contents, as its manifest .ges-generated.json lists them.

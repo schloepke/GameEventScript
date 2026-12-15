@@ -808,14 +808,19 @@ dotnet ges build
 dotnet ges build verify programs --keep-going
 dotnet ges build game/build.gesd --check
 dotnet ges build --plan dist --param worldWidth=2km
+dotnet ges build dist --set godot=/opt/godot/Godot_mono
 ```
 
 `build` reads a [build file](../../../specs/Build.md) (`build.gesd` in the current directory unless an argument ends
 in `.gesd`), checks it against the built-in schema `:GesBuild` and the build validation, selects the named targets and
 steps (the target `default` without names, else every step) with everything they depend on, and runs its steps in
 dependency order in this process through the commands they name: `schema generate`, `schema layout`, `schema hash`,
-`schema check`, `document check`, `check`, `compile` and `store export`. Paths in the file are relative to it and
-printed relative to the current directory. A step writes a file only when its content changes.
+`schema check`, `document check`, `check`, `compile` and `store export`. A `run` step starts its program without a
+shell, in its `directory` with its `environment` entries, and prints each output line as `<step> | <line>` on the
+stream the program wrote it to; another exit code than 0 fails it. A `copy` step copies files into a folder, keeping
+their permissions and writing only what changed, and with `clean` removes what no copy into that folder copies. Paths
+in the file are relative to it and printed relative to the current directory. A step writes a file only when its
+content changes.
 
 ```text
 Build build.gesd, target dist: 10 steps.
@@ -828,10 +833,14 @@ Built target dist: 10 steps done (0.2 s).
 
 `--check` writes nothing, compares what each step would write with its files (`error cli.outdated: ...`) and implies
 `--keep-going`; `--plan` prints the equivalent `ges` command lines instead of running them; `--keep-going` continues
-with the steps that do not depend on a failed one; `--param [set.]name=literal` overrides a set parameter. Errors of
-the file are `build.*` codes at their line and column; a failed or outdated build ends with `error build.stepFailed`
-on stderr. Exit codes: `0` success, `1` document, validation or step errors, `2` usage errors, unknown targets and
-wrong `--param` values. `run` and `copy` steps are not supported yet (`build.unsupported`). Both CLIs print the same
+with the steps that do not depend on a failed one; `--param [set.]name=literal` overrides a set parameter. `run` steps
+do not run under `--check` unless they say `checks: true`. Texts and paths name variables as `{name}`: `--set
+name=value` comes first, then the variable's environment variable, the gitignored `build.local.gesd`
+(`:Schema(:GesBuild_Local)`) beside the build file, its value for this system and its default; `{system}`,
+`{architecture}`, `{exe}` and `{root}` are built in. Errors of the file are `build.*` codes at their line and column;
+a failed or outdated build ends with `error build.stepFailed` on stderr. Exit codes: `0` success, `1` document,
+validation or step errors, `2` usage errors, unknown targets, wrong `--param` values and `--set` of undeclared
+variables, `130` after Ctrl-C, which also kills the running program. Both CLIs print the same
 text; `scripts/test-cli-build.py` checks them against shared expectations. The codes, the output and the step
 commands are specified in [Running a build](../../../specs/Build.md#running-a-build).
 

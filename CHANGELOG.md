@@ -19,9 +19,22 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `*`, `?` and `**` patterns; `compile` keeps each script's path below the pattern's fixed directory. The build
   validation reports `build.duplicateName`, `build.invalidStep`, `build.invalidReference`, `build.cycle` and
   `build.outputConflict` with line and column before any step runs; running reports `build.unknownTarget`,
-  `build.unknownParameter`, `build.parameterType`, `build.noMatch`, `build.unsupported` (`run` and `copy` steps, which
-  follow later) and `build.stepFailed`. Exit codes 0, 1 and 2. Both CLIs print the same text;
-  `scripts/test-cli-build.py` checks them against shared expectations.
+  `build.unknownParameter`, `build.parameterType`, `build.noMatch` and `build.stepFailed`. Exit codes 0, 1, 2 and 130.
+  Both CLIs print the same text; `scripts/test-cli-build.py` checks them against shared expectations.
+- `ges build` runs `run` and `copy` steps and replaces variables (specs/Build.md#run-steps, #variables): a `run` step
+  starts its program without a shell (a bare name from `PATH`, on Windows with `PATHEXT`), in `directory` with its
+  `environment` entries and standard input from the null device, prints `run <name>: <command>`, each output line as
+  `<name> | <line>` on the stream the program wrote it to, and `run <name>: done.` or `failed with exit code N.`; under
+  `--check` it is skipped unless it says `checks: true`. A `copy` step copies `files` less `exclude` into `folder`
+  below `base` or the pattern's fixed directory, writes only files whose bytes or permissions changed, keeps the
+  executable permission, and with `clean` removes what no copy step into that folder copies; copy steps may share a
+  folder. `{name}` in texts and paths takes `--set name=value`, the declared environment variable, the gitignored
+  `build.local.gesd` (`:Schema(:GesBuild_Local)`), the value for this system or the default; `{system}`,
+  `{architecture}`, `{exe}` and `{root}` are built in, `{{` and `}}` escape braces. New codes `build.unknownVariable`,
+  `build.missingVariable` (only for steps that run), `build.variableType`, `build.programNotFound`,
+  `build.unsafeArgument` (Windows `.cmd`/`.bat` arguments with `"&|<>^%`) and `build.unsafeClean`; `build.unsupported`
+  is gone. Ctrl-C kills the running program with everything it started, removes the build's temporary folder and exits
+  with 130. `--plan` prints run steps as shell lines and copy steps as `copy <name>: … into <folder>`.
 - Build files and built-in schemas (specs/Build.md): the schema `:GesBuild` with its `:GesBuild_…` types describes build
   files, documents with the header `:Schema(:GesBuild)` that list schema sets, steps (`generate`, `layout`, `hash`,
   `schemas`, `documents`, `scripts`, `compile`, `export`, `run`, `copy`), targets, launches and per-machine variables;

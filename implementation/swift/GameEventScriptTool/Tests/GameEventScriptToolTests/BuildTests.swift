@@ -25,7 +25,7 @@ final class BuildTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        FileManager.default.changeCurrentDirectoryPath(previous)
+        _ = FileManager.default.changeCurrentDirectoryPath(previous)
         try tool.tearDownWithError()
     }
 
@@ -126,5 +126,72 @@ final class BuildTests: XCTestCase {
             result.error
         )
         XCTAssertFalse(FileManager.default.fileExists(atPath: tool.directory.appendingPathComponent("out").path))
+    }
+
+    func testAbsolutePathsKeepTheirRoot() {
+        XCTAssertEqual(BuildGlob.normalize("/a/../b"), "/b")
+        XCTAssertEqual(BuildGlob.normalize("/.."), "/")
+        XCTAssertEqual(BuildGlob.literalBase("/x/*.ges"), "/x")
+        XCTAssertTrue(BuildGlob.matches("/x/**/*.ges", "/x/y/a.ges"))
+    }
+
+    func testVariablesReplaceTheirNames() throws {
+        _ = try tool.file("a.txt", "a\n")
+        _ = try tool.file(
+            "build.gesd",
+            header + "variables: [variable #tool, default: 'sh']\nsteps: [\n  copy #c, files: ['a.txt'], folder: '{root}/out/{system}-{architecture}'\n"
+                + "  run #r, program: '{tool}', arguments: ['{{tool}}', '{exe}x']\n]\n"
+        )
+        let folder = "out/\(BuildFile.system)-\(BuildFile.architecture)"
+        let plan = tool.run(["build", "--plan"])
+        XCTAssertEqual(plan.code, 0, plan.error)
+        XCTAssertEqual(plan.output, "copy c: a.txt into \(folder).\nsh '{tool}' x\n")
+        let copy = tool.run(["build", "c"])
+        XCTAssertEqual(copy.code, 0, copy.error)
+        XCTAssertTrue(copy.output.contains("copy c: 1 file copied to \(folder)."), copy.output)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tool.directory.appendingPathComponent(folder + "/a.txt").path))
+
+        _ = try tool.file("build.gesd", header + "steps: [copy #c, files: ['a.txt'], folder: 'out/{target}']\n")
+        let unknown = tool.run(["build", "--plan"])
+        XCTAssertEqual(unknown.code, 1)
+        XCTAssertEqual(unknown.error, "build.gesd(2,44): error build.unknownVariable: 'target' names no variable; declare it under variables.\n")
+    }
+
+    func testCopiesShareFoldersAndKeepPermissions() throws {
+        let binary = try tool.file("bin/tool", "#!/bin/sh\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary)
+        _ = try tool.file("data/a.txt", "a\n")
+        _ = try tool.file(
+            "build.gesd",
+            header + "steps: [\n  copy #binary, files: ['bin/tool'], folder: 'dist', clean: true\n"
+                + "  copy #data, files: ['data/**'], base: '.', folder: 'dist', after: [binary]\n]\n"
+        )
+        _ = try tool.file("dist/stale.txt", "old\n")
+        let result = tool.run(["build"])
+        XCTAssertEqual(result.code, 0, result.error)
+        XCTAssertTrue(result.output.contains("copy binary: 1 file copied to dist, 1 removed.\ncopy data: 1 file copied to dist."), result.output)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tool.directory.appendingPathComponent("dist/stale.txt").path))
+        let mode = try FileManager.default.attributesOfItem(atPath: tool.directory.appendingPathComponent("dist/tool").path)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(mode?.intValue, 0o755)
+        let again = tool.run(["build", "--check"])
+        XCTAssertEqual(again.code, 0, again.error)
+        XCTAssertTrue(again.output.contains("copy binary: dist unchanged (1 file).\ncopy data: dist unchanged (1 file)."), again.output)
+    }
+
+    func testRunStepsPrefixTheirOutput() throws {
+        _ = try tool.file(
+            "build.gesd",
+            header + "steps: [\n  run #say, program: 'sh', arguments: ['-c', 'echo out; echo err >&2; printf last']\n"
+                + "  run #late, program: 'sh', arguments: ['-c', 'exec >&-; sleep 0.2; echo late >&2'], after: [say]\n"
+                + "  run #stop, program: '/bin/sh', arguments: ['-c', 'exit 4'], after: [late]\n]\n"
+        )
+        let result = tool.run(["build"])
+        XCTAssertEqual(result.code, 1)
+        XCTAssertEqual(
+            result.output,
+            "Build build.gesd, all steps: 3 steps.\nrun say: sh -c 'echo out; echo err >&2; printf last'\nsay | out\nsay | last\nrun say: done.\n"
+                + "run late: sh -c 'exec >&-; sleep 0.2; echo late >&2'\nrun late: done.\nrun stop: /bin/sh -c 'exit 4'\n"
+        )
+        XCTAssertEqual(result.error, "say | err\nlate | late\nrun stop: failed with exit code 4.\nbuild.gesd: error build.stepFailed: Build failed: 1 step failed (run stop).\n")
     }
 }

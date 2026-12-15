@@ -39,7 +39,8 @@ enum ToolHelp {
         """#
     static let build = #"""
         Usage:
-          ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going] [--param [<set>.]<name>=<literal> ...]
+          ges build [<build.gesd>] [<target|step> ...] [--check | --plan] [--keep-going]
+                    [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
 
         Options:
           --check             Write nothing: compare what each step would write with its files and run the
@@ -48,6 +49,8 @@ enum ToolHelp {
           --keep-going        After a failed step, go on with the steps that do not depend on it.
           --param <n>=<v>     Bind the parameter n of every selected set whose sources declare it to the literal v;
                               <set>.<n>=<v> binds it in that set only. Repeatable.
+          --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
+                              and its defaults. Repeatable.
           -h, --help          Show this help.
 
         The build file is the argument ending in .gesd, otherwise build.gesd in the current directory.
@@ -56,7 +59,11 @@ enum ToolHelp {
         step if there is none. A name is looked up as a target first, then as a step; the build
         selects its steps and everything they depend on, and runs them in dependency order, ties in
         file order. Paths in the file are relative to it; the CLI prints them relative to the current
-        directory. run and copy steps and variables are not supported yet (build.unsupported).
+        directory. A run step starts its program without a shell and prefixes each line of its output
+        with the step's name; under --check it is skipped unless it says checks: true. A copy step
+        writes the files whose bytes or permissions differ. Texts name variables as {name}; a variable
+        without a value fails only the steps that run and use it. Ctrl-C stops the running program and
+        exits with 130.
         """#
     static let bench = #"""
         Usage:

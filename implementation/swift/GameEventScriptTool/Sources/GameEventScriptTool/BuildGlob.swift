@@ -15,25 +15,26 @@ enum BuildGlob {
         let base: String
     }
 
-    // The segments of a relative path without empty and `.` segments; `..` removes a preceding segment and stays at the start.
+    // The segments of a path without empty and `.` segments; `..` removes a preceding segment and stays at the start. An
+    // absolute path, which a variable such as {root} gives, starts with the empty segment of its root `/`, which `..` keeps.
     static func segments(_ path: String) -> [String] {
-        var segments: [String] = []
+        var segments: [String] = path.hasPrefix("/") ? [""] : []
         for part in path.split(separator: "/", omittingEmptySubsequences: false) {
             let segment = String(part)
             if segment.isEmpty || segment == "." { continue }
-            if segment == "..", let last = segments.last, last != ".." {
+            if segment == "..", let last = segments.last, last != "..", !last.isEmpty {
                 segments.removeLast()
-            } else {
+            } else if segment != ".." || segments != [""] {
                 segments.append(segment)
             }
         }
         return segments
     }
 
-    // A path in its normal form: its segments joined by `/`, `.` for none.
+    // A path in its normal form: its segments joined by `/`, `.` for none and `/` for the root.
     static func normalize(_ path: String) -> String {
         let parts = segments(path)
-        return parts.isEmpty ? "." : parts.joined(separator: "/")
+        return parts.isEmpty ? "." : parts == [""] ? "/" : parts.joined(separator: "/")
     }
 
     static func hasWildcard(_ text: String) -> Bool { text.unicodeScalars.contains { $0 == "*" || $0 == "?" } }
@@ -42,7 +43,7 @@ enum BuildGlob {
     static func literalBase(_ pattern: String) -> String {
         let parts = segments(pattern)
         let count = parts.firstIndex(where: hasWildcard) ?? (parts.count - 1)
-        return count <= 0 ? "." : parts[..<count].joined(separator: "/")
+        return count <= 0 ? "." : count == 1 && parts[0].isEmpty ? "/" : parts[..<count].joined(separator: "/")
     }
 
     // Whether a normalized path matches a pattern.
@@ -105,7 +106,7 @@ enum BuildGlob {
             if FileManager.default.fileExists(atPath: join(root, relative), isDirectory: &isDirectory) && !isDirectory.boolValue { found.append(relative) }
             return found
         }
-        let prefix = parts[..<first].joined(separator: "/")
+        let prefix = first == 1 && parts[0].isEmpty ? "/" : parts[..<first].joined(separator: "/")
         let rest = Array(parts[first...])
         let directory = prefix.isEmpty ? root : join(root, prefix)
         var isDirectory: ObjCBool = false
@@ -126,18 +127,18 @@ enum BuildGlob {
                 if relative.count < depth && matchSegments(pattern, 0, relative, 0, prefix: true) { walk(entry, prefix, pattern, &relative, &found, depth) }
             } else if matchSegments(pattern, 0, relative, 0, prefix: false) {
                 let path = relative.joined(separator: "/")
-                found.append(prefix.isEmpty ? path : prefix + "/" + path)
+                found.append(prefix.isEmpty ? path : prefix.hasSuffix("/") ? prefix + path : prefix + "/" + path)
             }
             relative.removeLast()
         }
     }
 
-    private static func isLink(_ path: String) -> Bool {
+    static func isLink(_ path: String) -> Bool {
         (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeSymbolicLink
     }
 
     // An absolute path joined from a root and a normalized relative path.
-    static func join(_ root: String, _ relative: String) -> String { relative == "." ? root : absolute(root + "/" + relative) }
+    static func join(_ root: String, _ relative: String) -> String { relative == "." ? root : absolute(relative.hasPrefix("/") ? relative : root + "/" + relative) }
 
     // An absolute path in normal form: relative paths are taken against the current directory, `.` and `..` resolved
     // lexically.

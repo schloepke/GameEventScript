@@ -5,10 +5,11 @@ import Foundation
 import GameEventScriptGenerator
 @_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
+import TerminalSupport
 
 // `build`: reads and checks a build file (specs/Build.md#running-a-build), selects its targets or steps with everything
-// they depend on, orders them, and runs each CLI step in process through the command it names; `--plan` prints those
-// commands instead, `--check` compares what the steps would write with the files.
+// they depend on, orders them, and runs each CLI step in process through the command it names, each run step's program
+// and each copy; `--plan` prints those commands instead, `--check` compares what the steps would write with the files.
 extension Tool {
     func build(_ arguments: [String]) throws -> Int {
         var path: String?
@@ -17,6 +18,7 @@ extension Tool {
         var plan = false
         var keepGoing = false
         var parameters: [String] = []
+        var variables: [String: String] = [:]
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -36,6 +38,12 @@ extension Tool {
                 let parameter = arguments[index]
                 guard let separator = parameter.firstIndex(of: "="), separator != parameter.startIndex else { throw ToolError.usage("A parameter is written [set.]name=literal.") }
                 parameters.append(parameter)
+            } else if argument == "--set" {
+                guard index + 1 < arguments.count else { throw ToolError.usage("Specify name=value after --set.") }
+                index += 1
+                let variable = arguments[index]
+                guard let separator = variable.firstIndex(of: "="), separator != variable.startIndex else { throw ToolError.usage("A variable is written name=value.") }
+                variables[String(variable[..<separator])] = String(variable[variable.index(after: separator)...])
             } else if argument.hasPrefix("-") {
                 throw ToolError.usage("Unknown build option '\(argument)'.")
             } else if argument.hasSuffix(".gesd") {
@@ -65,28 +73,52 @@ extension Tool {
         }
 
         guard try checkBuildDocument(display, text) else { return 1 }
-        let file = try BuildFile.read(text)
-        let context = BuildContext(file: file, display: display, directory: (fullPath as NSString).deletingLastPathComponent, current: current, check: check, keepGoing: keepGoing || check, io: io)
-        if context.report(file.diagnostics) { return 1 }
+        let directory = (fullPath as NSString).deletingLastPathComponent
+        guard let local = try BuildLocal.read(directory, current, io) else { return 1 }
+        let sources = BuildFile.VariableSources(set: variables, local: local.values, environment: { ProcessInfo.processInfo.environment[$0] })
+        let file = try BuildFile.read(text, directory: directory, sources: sources)
+        let context = BuildContext(file: file, display: display, directory: directory, current: current, check: check, keepGoing: keepGoing || check, io: io)
+        let invalid = context.report(file.diagnostics)
+        if local.report(file, io) || invalid { return 1 }
+        for name in variables.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) })
+        where file.findVariable(name) == nil || BuildFile.builtinVariables.contains(name) {
+            io.line("error build.unknownVariable: \(display) declares no variable '\(name)'.", toError: true)
+            return 2
+        }
 
         let (selection, title, unknown) = Self.select(file, names)
         if let unknown {
             io.line("error build.unknownTarget: \(display) declares no target or step '\(unknown)'.", toError: true)
             return 2
         }
-        var diagnostics: [BuildFile.Diagnostic] = []
-        for index in selection {
-            let step = file.steps[index]
-            if step.runsHere && !step.isCliStep {
-                diagnostics.append(
-                    BuildFile.Diagnostic(offset: step.offset, code: "build.unsupported", message: "\(step.title): \(step.kind) steps are not supported yet; this version runs the CLI's own steps only.")
-                )
-            }
-        }
-        if context.report(diagnostics) { return 1 }
+        if context.report(Self.missingVariables(file, selection, check && !plan)) { return 1 }
         let parameterResult = context.bindParameters(selection, parameters)
         if parameterResult != 0 { return parameterResult }
         return plan ? context.plan(selection) : context.build(selection, title)
+    }
+
+    // The variables without a value that the steps to run use (specs/Build.md#variables): a step skipped on this system or, under
+    // --check, a run step without checks runs nothing.
+    private static func missingVariables(_ file: BuildFile, _ selection: [Int], _ check: Bool) -> [BuildFile.Diagnostic] {
+        var diagnostics: [BuildFile.Diagnostic] = []
+        for index in selection {
+            let step = file.steps[index]
+            if !step.runsHere { continue }
+            if check, case .gesBuild_Run(let run) = step.model, !run.checks { continue }
+            var missing = step.missing
+            if let set = step.set { for chained in file.setChain(set) { missing += chained.missing } }
+            for item in missing where !diagnostics.contains(where: { $0.offset == item.offset }) {
+                let environment = file.findVariable(item.name)?.environment.map { "set \($0), " } ?? ""
+                diagnostics.append(
+                    BuildFile.Diagnostic(
+                        offset: item.offset,
+                        code: "build.missingVariable",
+                        message: "'\(item.name)' has no value on \(BuildFile.system); \(environment)add it to build.local.gesd or pass --set \(item.name)=…."
+                    )
+                )
+            }
+        }
+        return diagnostics
     }
 
     // Checks the build file against the built-in schema and reports the first error as `document check` does.
@@ -191,7 +223,10 @@ final class BuildContext {
     // The values of each set's parameters by name, as literals: the set's own over those of the sets it builds on, under the
     // values of --param.
     private var parameters: [String: [String: String]] = [:]
+    // Guards the running program and the temporary folder against the interrupt handler.
+    private let gate = NSLock()
     private var temporary: String?
+    private var program: Int32 = 0
 
     init(file: BuildFile, display: String, directory: String, current: String, check: Bool, keepGoing: Bool, io: ToolIO) {
         self.file = file
@@ -384,6 +419,16 @@ final class BuildContext {
                 io.line(Self.skipLine(step))
                 continue
             }
+            switch step.model {
+            case .gesBuild_Run:
+                io.line(planRun(step))
+                continue
+            case .gesBuild_Copy(let copy):
+                io.line(planCopy(step, copy))
+                continue
+            default:
+                break
+            }
             var errors: [BuildFile.Diagnostic] = []
             var fileCount = 0
             var schemaCount = 0
@@ -397,6 +442,33 @@ final class BuildContext {
     }
 
     private static func skipLine(_ step: BuildFile.Step) -> String { "skip \(step.title): only on \(BuildFile.join(step.systems!))." }
+
+    // A run step as a shell runs it: its environment entries before the program, in a subshell that changes into its directory
+    // when that is not the current one.
+    private func planRun(_ step: BuildFile.Step) -> String {
+        var words: [String] = []
+        for entry in step.environment {
+            let separator = entry.value.firstIndex(of: "=")!
+            words.append(String(entry.value[..<separator]) + "=" + Self.quote(String(entry.value[entry.value.index(after: separator)...])))
+        }
+        words.append(Self.commandLine(step))
+        let line = words.joined(separator: " ")
+        let shown = show(step.workingDirectory ?? ".")
+        return shown == "." ? line : "(cd \(Self.quote(shown)) && \(line))"
+    }
+
+    // The program and its arguments as a POSIX shell reads them.
+    private static func commandLine(_ step: BuildFile.Step) -> String { ([step.program.value] + step.arguments.map(\.value)).map(quote).joined(separator: " ") }
+
+    // A copy step: its files, less the excluded ones, below their base into its folder, which it cleans.
+    private func planCopy(_ step: BuildFile.Step, _ copy: Build.GesBuild_Copy) -> String {
+        var line = "\(step.title): " + step.files.map { Self.quote(show(BuildGlob.normalize($0.pattern))) }.joined(separator: " ")
+        if !step.exclude.isEmpty { line += " except " + step.exclude.map { Self.quote(show(BuildGlob.normalize($0))) }.joined(separator: " ") }
+        if let base = step.base { line += " below " + Self.quote(show(base)) }
+        line += " into " + Self.quote(show(step.folderPath!))
+        if copy.clean { line += ", cleaning it" }
+        return line + "."
+    }
 
     // An argument as a POSIX shell reads it: bare when it holds only safe characters, else in single quotes.
     private static func quote(_ argument: String) -> String {
@@ -418,8 +490,16 @@ final class BuildContext {
         var skipped = 0
         var done = 0
         var stopped = false
+        ges_build_ignore_interrupt()
+        let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+        interrupt.setEventHandler { [self] in self.interrupt() }
+        interrupt.resume()
         defer {
-            if let temporary { try? FileManager.default.removeItem(atPath: temporary) }
+            interrupt.cancel()
+            signal(SIGINT, SIG_DFL)
+            gate.lock()
+            removeTemporary()
+            gate.unlock()
         }
         for index in selection {
             let step = file.steps[index]
@@ -427,13 +507,20 @@ final class BuildContext {
                 outcomes[index] = .failed
                 continue
             }
-            if !step.runsHere {
-                io.line(Self.skipLine(step))
+            var skip = !step.runsHere
+            if check, case .gesBuild_Run(let run) = step.model, !run.checks { skip = true }
+            if skip {
+                io.line(step.runsHere ? "skip \(step.title): not run with --check." : Self.skipLine(step))
                 outcomes[index] = .done
                 skipped += 1
                 continue
             }
-            let outcome = runStep(step)
+            let outcome: Outcome
+            switch step.model {
+            case .gesBuild_Run: outcome = runProgram(step)
+            case .gesBuild_Copy(let copy): outcome = self.copy(step, copy)
+            default: outcome = runStep(step)
+            }
             outcomes[index] = outcome
             switch outcome {
             case .done: done += 1
@@ -489,11 +576,11 @@ final class BuildContext {
             var arguments = ["schema", "layout"] + setFiles
             Self.addSelection(&arguments, layout)
             addParameters(&arguments, step, setFiles, layout.model != nil ? nil : layout, nil)
-            invocations.append(Invocation(arguments: arguments, output: BuildGlob.normalize(layout.output), printed: true))
+            invocations.append(Invocation(arguments: arguments, output: step.outputPath, printed: true))
         case .gesBuild_Hash(let hash):
             var arguments = ["schema", "hash"] + setFiles + ["--root", hash.root]
             addParameters(&arguments, step, setFiles, nil, hash.root)
-            invocations.append(Invocation(arguments: arguments, output: BuildGlob.normalize(hash.output), printed: true, redirect: true))
+            invocations.append(Invocation(arguments: arguments, output: step.outputPath, printed: true, redirect: true))
         case .gesBuild_Schemas:
             invocations.append(Invocation(arguments: ["schema", "check"] + setFiles + ["-q"]))
         case .gesBuild_Documents(let documents):
@@ -507,17 +594,17 @@ final class BuildContext {
         case .gesBuild_Compile(let compile):
             let options = schemas + (compile.debug ? [] : ["--no-debug"]) + ["-q"]
             if compile.together {
-                invocations.append(Invocation(arguments: ["compile"] + files + options, output: BuildGlob.normalize(compile.output!)))
+                invocations.append(Invocation(arguments: ["compile"] + files + options, output: step.outputPath))
             } else {
                 for input in inputs {
                     let below = input.base == "." ? input.path : String(decoding: input.path.utf8.dropFirst(input.base.utf8.count + 1), as: UTF8.self)
                     var stem = below
                     if let dot = below.lastIndex(of: "."), below[dot...].firstIndex(of: "/") == nil { stem = String(below[..<dot]) }
-                    invocations.append(Invocation(arguments: ["compile", show(input.path)] + options, output: BuildGlob.normalize(compile.folder! + "/" + stem + ".gesb")))
+                    invocations.append(Invocation(arguments: ["compile", show(input.path)] + options, output: BuildGlob.normalize(step.folderPath! + "/" + stem + ".gesb")))
                 }
             }
         case .gesBuild_Export(let export):
-            invocations.append(Invocation(arguments: ["store", "export"] + files + schemas + Self.stores(export.stores), output: BuildGlob.normalize(export.output)))
+            invocations.append(Invocation(arguments: ["store", "export"] + files + schemas + Self.stores(export.stores), output: step.outputPath))
         case .gesBuild_Run, .gesBuild_Copy:
             break
         }
@@ -589,8 +676,8 @@ final class BuildContext {
             arguments += ["--use-schemas", space.isEmpty ? owner.schemaSet ?? "" : space + "." + (owner.schemaSet ?? "")]
         }
         for module in generate.imports ?? [] { arguments += ["--import", module] }
-        if let output = generate.output { return Invocation(arguments: arguments, output: BuildGlob.normalize(output), printed: true) }
-        arguments += ["-d", show(BuildGlob.normalize(generate.folder!))]
+        if let output = step.outputPath { return Invocation(arguments: arguments, output: output, printed: true) }
+        arguments += ["-d", show(step.folderPath!)]
         if (generate.split ?? defaults?.split) == .file { arguments += ["--split", "file"] }
         if check { arguments.append("--check") }
         return Invocation(arguments: arguments)
@@ -616,9 +703,9 @@ final class BuildContext {
         var before: [String: [UInt8]]?
         var folder: String?
         var shownFolder = ""
-        if case .gesBuild_Generate(let generate) = step.model, let generated = generate.folder {
-            folder = BuildGlob.join(directory, BuildGlob.normalize(generated))
-            shownFolder = show(BuildGlob.normalize(generated))
+        if case .gesBuild_Generate = step.model, let generated = step.folderPath {
+            folder = BuildGlob.join(directory, generated)
+            shownFolder = show(generated)
             before = Self.snapshot(folder!)
         }
         var outputs: [String] = []
@@ -634,9 +721,12 @@ final class BuildContext {
             var arguments = invocation.arguments
             var temporaryPath: String?
             if invocation.output != nil && !invocation.printed {
+                gate.lock()
                 if temporary == nil { temporary = (NSTemporaryDirectory() as NSString).appendingPathComponent("ges-build-" + UUID().uuidString) }
-                try? FileManager.default.createDirectory(atPath: temporary!, withIntermediateDirectories: true)
-                temporaryPath = (temporary! as NSString).appendingPathComponent("output")
+                let folder = temporary!
+                gate.unlock()
+                try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+                temporaryPath = (folder as NSString).appendingPathComponent("output")
                 arguments += ["-o", temporaryPath!]
             }
             let (code, output, error) = invoke(arguments)
@@ -705,13 +795,266 @@ final class BuildContext {
             case .gesBuild_Scripts(let scripts) where scripts.together: report = "\(Self.count(fileCount, "file")) checked as one program"
             case .gesBuild_Scripts: report = "\(Self.count(invocations.count, "program")) checked"
             case .gesBuild_Compile(let compile) where !compile.together:
-                let shown = show(BuildGlob.normalize(compile.folder!))
+                let shown = show(step.folderPath!)
                 report = written == 0 ? "\(shown) unchanged (\(Self.count(invocations.count, "file")))" : "\(Self.count(written, "file")) written to \(shown)"
             default: report = "\(show(invocations[0].output!)) \(written == 0 ? "unchanged" : "written")"
             }
         }
         io.line("\(step.title): \(report).")
         return .done
+    }
+
+    // Ctrl-C: stops the running program with everything it started, removes the temporary folder and exits with 130.
+    private func interrupt() {
+        gate.lock()
+        ges_build_kill(program)
+        removeTemporary()
+        fflush(nil)
+        _exit(130)
+    }
+
+    private func removeTemporary() {
+        if let temporary { try? FileManager.default.removeItem(atPath: temporary) }
+    }
+
+    // Prints diagnostics of a step and its failed line.
+    private func fail(_ step: BuildFile.Step, _ errors: [BuildFile.Diagnostic]) -> Outcome {
+        for error in errors { io.line(format(error), toError: true) }
+        io.line("\(step.title): failed.", toError: true)
+        return .failed
+    }
+
+    // Runs a run step's program (specs/Build.md#run-steps): without a shell, in its directory with its environment entries over
+    // the inherited ones and standard input from the null device, each line of its output prefixed with the step's name on the
+    // stream it was written to. A non-zero exit code fails the step.
+    private func runProgram(_ step: BuildFile.Step) -> Outcome {
+        let (_, errors) = expand(step.files, [])
+        if !errors.isEmpty { return fail(step, errors) }
+        let working = step.workingDirectory.map { BuildGlob.join(directory, $0) } ?? directory
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: working, isDirectory: &isDirectory), isDirectory.boolValue else {
+            let offset = BuildFile.start(BuildFile.field(step.node, "directory"), step.node)
+            return fail(step, [BuildFile.Diagnostic(offset: offset, code: "build.noMatch", message: "\(step.title): the directory '\(step.workingDirectory ?? ".")' does not exist.")])
+        }
+        let (resolved, problem) = Self.resolveProgram(step.program.value, working)
+        guard let resolved else {
+            return fail(step, [BuildFile.Diagnostic(offset: step.program.offset, code: "build.programNotFound", message: "\(step.title): \(problem!)")])
+        }
+        var environment = ProcessInfo.processInfo.environment
+        for entry in step.environment {
+            let separator = entry.value.firstIndex(of: "=")!
+            environment[String(entry.value[..<separator])] = String(entry.value[entry.value.index(after: separator)...])
+        }
+        io.line("\(step.title): \(Self.commandLine(step))")
+        let argv = ([step.program.value] + step.arguments.map(\.value)).map { strdup($0) } + [nil]
+        let envp = environment.map { strdup($0.key + "=" + $0.value) } + [nil]
+        defer {
+            for pointer in argv { free(pointer) }
+            for pointer in envp { free(pointer) }
+        }
+        var pid: Int32 = 0
+        var output: Int32 = -1
+        var error: Int32 = -1
+        gate.lock()
+        let failure = ges_build_spawn(resolved, argv, envp, working, &pid, &output, &error)
+        if failure == 0 { program = pid }
+        gate.unlock()
+        if failure != 0 {
+            let reason = String(cString: strerror(failure))
+            return fail(step, [BuildFile.Diagnostic(offset: step.program.offset, code: "build.programNotFound", message: "\(step.title): '\(step.program.value)' does not start: \(reason)")])
+        }
+        pump(output, error, step.name + " | ")
+        var code: Int32 = 0
+        _ = ges_build_wait(pid, &code)
+        gate.lock()
+        program = 0
+        gate.unlock()
+        if code != 0 {
+            io.line("\(step.title): failed with exit code \(code).", toError: true)
+            return .failed
+        }
+        io.line("\(step.title): done.")
+        return .done
+    }
+
+    // Writes the lines of a program's standard output and error with a prefix until both end: split at `\n`, one `\r` before
+    // it removed, decoded as UTF-8 with replacement characters; a last line without `\n` too.
+    private func pump(_ output: Int32, _ error: Int32, _ prefix: String) {
+        var descriptors = [output, error]
+        var lines: [[UInt8]] = [[], []]
+        var buffer = [UInt8](repeating: 0, count: 8192)
+
+        func emit(_ index: Int) {
+            var line = lines[index]
+            if line.last == 13 { line.removeLast() }
+            io.line(prefix + String(decoding: line, as: UTF8.self), toError: index == 1)
+            lines[index].removeAll(keepingCapacity: true)
+        }
+
+        while descriptors[0] >= 0 || descriptors[1] >= 0 {
+            var readyOutput: Int32 = 0
+            var readyError: Int32 = 0
+            if ges_build_poll(descriptors[0], descriptors[1], &readyOutput, &readyError) != 0 { break }
+            let ready = [readyOutput, readyError]
+            for index in 0..<2 where ready[index] != 0 {
+                let count = buffer.withUnsafeMutableBytes { ges_build_read(descriptors[index], $0.baseAddress, UInt($0.count)) }
+                if count <= 0 {
+                    if !lines[index].isEmpty { emit(index) }
+                    close(descriptors[index])
+                    descriptors[index] = -1
+                    continue
+                }
+                for byte in buffer[0..<count] {
+                    if byte == 10 { emit(index) } else { lines[index].append(byte) }
+                }
+            }
+        }
+    }
+
+    // The file a program runs from: a name with a `/` relative to the working directory, a bare name the first match in PATH;
+    // nil with the reason when there is none.
+    private static func resolveProgram(_ program: String, _ working: String) -> (path: String?, problem: String?) {
+        if program.contains("/") {
+            let path = BuildGlob.join(working, BuildGlob.normalize(program))
+            if isProgram(path) { return (path, nil) }
+            return (nil, FileManager.default.fileExists(atPath: path) ? "'\(program)' is not executable." : "'\(program)' does not exist.")
+        }
+        for entry in (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":") {
+            let candidate = BuildGlob.absolute(String(entry) + "/" + program)
+            if isProgram(candidate) { return (candidate, nil) }
+        }
+        return (nil, "'\(program)' is no program on PATH.")
+    }
+
+    private static func isProgram(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue && access(path, X_OK) == 0
+    }
+
+    // The files a copy step copies and where: each match of its files, less the excluded ones and those inside its folder, below
+    // its base or its pattern's literal directory. Errors when an entry matches nothing, a file lies outside the base or two
+    // files land on one path.
+    private func copyFiles(_ step: BuildFile.Step) -> (files: [(source: String, target: String)], errors: [BuildFile.Diagnostic]) {
+        var (matches, errors) = expand(step.files, step.exclude)
+        var files: [(source: String, target: String)] = []
+        let folder = step.folderPath!
+        matches.removeAll { BuildGlob.isWithin($0.path, folder) }
+        if errors.isEmpty && matches.isEmpty {
+            errors.append(BuildFile.Diagnostic(offset: step.filesOffset, code: "build.noMatch", message: "The files of \(step.title) match no file that exclude leaves."))
+        }
+        for match in matches {
+            let below = step.base ?? match.base
+            guard BuildGlob.isWithin(match.path, below), !BuildGlob.same(match.path, below) else {
+                let offset = BuildFile.start(BuildFile.field(step.node, "base"), step.node)
+                errors.append(BuildFile.Diagnostic(offset: offset, code: "build.invalidStep", message: "\(step.title): '\(match.path)' is not inside its base '\(below)'."))
+                continue
+            }
+            let relative = below == "." ? match.path : String(decoding: match.path.utf8.dropFirst(below.utf8.count + 1), as: UTF8.self)
+            let target = BuildGlob.normalize(folder + "/" + relative)
+            if files.contains(where: { BuildGlob.same($0.target, target) }) {
+                errors.append(BuildFile.Diagnostic(offset: step.filesOffset, code: "build.outputConflict", message: "\(step.title) copies two files to '\(target)'."))
+                continue
+            }
+            files.append((match.path, target))
+        }
+        return (files, errors)
+    }
+
+    // Copies the files whose bytes or permissions differ, and with clean removes what no copy step into the folder copies; under
+    // --check compares instead.
+    private func copy(_ step: BuildFile.Step, _ copy: Build.GesBuild_Copy) -> Outcome {
+        let (files, errors) = copyFiles(step)
+        if !errors.isEmpty { return fail(step, errors) }
+        let folder = step.folderPath!
+        var outdated: [String] = []
+        var copied = 0
+        var removed = 0
+        do {
+            for (source, target) in files {
+                let sourcePath = BuildGlob.join(directory, source)
+                let targetPath = BuildGlob.join(directory, target)
+                let bytes = try Data(contentsOf: URL(fileURLWithPath: sourcePath))
+                let existing = FileManager.default.contents(atPath: targetPath)
+                if let existing, existing == bytes, Self.mode(sourcePath) == Self.mode(targetPath) { continue }
+                if check {
+                    outdated.append("error cli.outdated: \(show(target)) \(existing != nil ? "differs from \(show(source))" : "does not exist").")
+                    continue
+                }
+                try ToolFiles.write(bytes, to: targetPath)
+                if let mode = Self.mode(sourcePath) { try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: targetPath) }
+                copied += 1
+            }
+            if copy.clean {
+                var kept = Swift.Set(files.map(\.target))
+                for other in file.steps where other !== step && other.runsHere && other.kind == "copy" && other.folderPath.map({ BuildGlob.same($0, folder) }) == true {
+                    for (_, target) in copyFiles(other).files { kept.insert(target) }
+                }
+                let root = BuildGlob.join(directory, folder)
+                for path in Self.surplus(root, folder, kept) {
+                    if check {
+                        outdated.append("error cli.outdated: \(show(path)) is not copied.")
+                    } else {
+                        try FileManager.default.removeItem(atPath: BuildGlob.join(directory, path))
+                        removed += 1
+                    }
+                }
+                if !check { Self.removeEmptyDirectories(root) }
+            }
+        } catch {
+            io.line("error cli.io: \(error.localizedDescription)", toError: true)
+            io.line("\(step.title): failed.", toError: true)
+            return .failed
+        }
+        if !outdated.isEmpty {
+            io.line("\(step.title): outdated (\(Self.count(outdated.count, "file"))).", toError: true)
+            for line in outdated { io.line(line, toError: true) }
+            return .outdated
+        }
+        let shown = show(folder)
+        io.line(
+            copied == 0 && removed == 0
+                ? "\(step.title): \(shown) unchanged (\(Self.count(files.count, "file")))."
+                : "\(step.title): \(Self.count(copied, "file")) copied to \(shown)\(removed > 0 ? ", \(removed) removed" : "")."
+        )
+        return .done
+    }
+
+    // The permissions of a file.
+    private static func mode(_ path: String) -> Int? { (try? FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber)?.intValue }
+
+    // The files and symbolic links below a folder that are not kept, as paths relative to the build file in ordinal order; links
+    // are never followed.
+    private static func surplus(_ root: String, _ folder: String, _ kept: Swift.Set<String>) -> [String] {
+        var surplus: [String] = []
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: root, isDirectory: &isDirectory), isDirectory.boolValue, !BuildGlob.isLink(root) else { return surplus }
+
+        func walk(_ path: String, _ relative: String) {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] {
+                let entry = (path as NSString).appendingPathComponent(name)
+                let child = relative + "/" + name
+                var isDirectory: ObjCBool = false
+                if !BuildGlob.isLink(entry) && FileManager.default.fileExists(atPath: entry, isDirectory: &isDirectory) && isDirectory.boolValue {
+                    walk(entry, child)
+                } else if !kept.contains(child) {
+                    surplus.append(child)
+                }
+            }
+        }
+
+        walk(root, folder)
+        return surplus.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+    }
+
+    // Removes the directories below a folder that hold nothing, deepest first; the folder itself stays.
+    private static func removeEmptyDirectories(_ folder: String) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
+            let entry = (folder as NSString).appendingPathComponent(name)
+            var isDirectory: ObjCBool = false
+            guard !BuildGlob.isLink(entry), FileManager.default.fileExists(atPath: entry, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+            removeEmptyDirectories(entry)
+            if ((try? FileManager.default.contentsOfDirectory(atPath: entry)) ?? ["?"]).isEmpty { try? FileManager.default.removeItem(atPath: entry) }
+        }
     }
 
     // The generated files of a folder with their contents, as its manifest .ges-generated.json lists them.

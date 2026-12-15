@@ -13,4 +13,17 @@ int ges_terminal_columns(void);
 /* Synchronously run an editor in the inherited foreground process group.
  * Returns a POSIX error number, or zero with an exit/signal status. */
 int ges_terminal_run_editor(char *const argv[], int *exit_code);
+/* `ges build` run steps: spawn path in its own process group with stdin from /dev/null and stdout/stderr into
+ * pipes, returning a POSIX error number or zero with the pid and the read ends. */
+int ges_build_spawn(const char *path, char *const argv[], char *const envp[], const char *directory, int *pid, int *output, int *error_output);
+/* Waits until one of the read ends (a negative one is skipped) can be read or is closed. */
+int ges_build_poll(int output, int error_output, int *ready_output, int *ready_error);
+/* Reads up to size bytes: their count, 0 at the end, -1 on an error. */
+long ges_build_read(int fd, void *buffer, unsigned long size);
+/* The exit code, or 128 plus the signal that ended the program. */
+int ges_build_wait(int pid, int *exit_code);
+/* Kills the process group of a spawned program. */
+void ges_build_kill(int pid);
+/* Ignores SIGINT, which `ges build` then receives through a dispatch source. */
+void ges_build_ignore_interrupt(void);
 #endif

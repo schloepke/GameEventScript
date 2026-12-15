@@ -1,0 +1,117 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The programs of `ges build` run steps (specs/Build.md#run-steps): spawned without a shell in a process group of their own,
+// with standard input from /dev/null and standard output and error into pipes that the CLI reads line by line. This file
+// keeps its own feature macros: posix_spawn_file_actions_addchdir_np is a BSD/GNU extension that _XOPEN_SOURCE hides.
+#if defined(__linux__)
+#define _GNU_SOURCE
+#endif
+#include "TerminalSupport.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static int close_on_exec(int fd) {
+    int flags = fcntl(fd, F_GETFD);
+    return flags < 0 || fcntl(fd, F_SETFD, flags | FD_CLOEXEC) < 0 ? errno : 0;
+}
+
+static void close_pair(int pair[2]) {
+    if (pair[0] >= 0) close(pair[0]);
+    if (pair[1] >= 0) close(pair[1]);
+}
+
+int ges_build_spawn(const char *path, char *const argv[], char *const envp[], const char *directory, int *pid, int *output, int *error_output) {
+    int out[2] = { -1, -1 }, err[2] = { -1, -1 };
+    if (pipe(out) < 0) return errno;
+    if (pipe(err) < 0) {
+        int failure = errno;
+        close_pair(out);
+        return failure;
+    }
+    int failure = 0;
+    for (int i = 0; i < 2 && !failure; i++) {
+        failure = close_on_exec(out[i]);
+        if (!failure) failure = close_on_exec(err[i]);
+    }
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attributes;
+    int have_actions = 0, have_attributes = 0;
+    if (!failure) failure = posix_spawn_file_actions_init(&actions);
+    if (!failure) have_actions = 1;
+    if (!failure) failure = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    if (!failure) failure = posix_spawn_file_actions_adddup2(&actions, out[1], STDOUT_FILENO);
+    if (!failure) failure = posix_spawn_file_actions_adddup2(&actions, err[1], STDERR_FILENO);
+    if (!failure && directory) failure = posix_spawn_file_actions_addchdir_np(&actions, directory);
+    if (!failure) failure = posix_spawnattr_init(&attributes);
+    if (!failure) have_attributes = 1;
+    // Its own process group, so that an interrupt stops the program with all it started; the CLI ignores SIGINT and SIGPIPE,
+    // the program starts with their defaults and no blocked signal.
+    sigset_t defaults, empty;
+    sigemptyset(&defaults);
+    sigaddset(&defaults, SIGINT);
+    sigaddset(&defaults, SIGQUIT);
+    sigaddset(&defaults, SIGPIPE);
+    sigaddset(&defaults, SIGTERM);
+    sigemptyset(&empty);
+    if (!failure) failure = posix_spawnattr_setpgroup(&attributes, 0);
+    if (!failure) failure = posix_spawnattr_setsigdefault(&attributes, &defaults);
+    if (!failure) failure = posix_spawnattr_setsigmask(&attributes, &empty);
+    if (!failure) failure = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
+    pid_t child = 0;
+    if (!failure) failure = posix_spawn(&child, path, &actions, &attributes, argv, envp);
+    if (have_actions) posix_spawn_file_actions_destroy(&actions);
+    if (have_attributes) posix_spawnattr_destroy(&attributes);
+    close(out[1]);
+    close(err[1]);
+    if (failure) {
+        close(out[0]);
+        close(err[0]);
+        return failure;
+    }
+    *pid = child;
+    *output = out[0];
+    *error_output = err[0];
+    return 0;
+}
+
+int ges_build_poll(int output, int error_output, int *ready_output, int *ready_error) {
+    struct pollfd descriptors[2] = { { output, POLLIN, 0 }, { error_output, POLLIN, 0 } };
+    int count = (output >= 0) + (error_output >= 0);
+    // Only the open read ends are polled; poll writes revents into the descriptors it was given.
+    struct pollfd *first = output >= 0 ? &descriptors[0] : &descriptors[1];
+    int result;
+    do { result = poll(first, (nfds_t)count, -1); } while (result < 0 && errno == EINTR);
+    if (result < 0) return errno;
+    *ready_output = output >= 0 && (descriptors[0].revents & (POLLIN | POLLHUP | POLLERR)) != 0;
+    *ready_error = error_output >= 0 && (descriptors[1].revents & (POLLIN | POLLHUP | POLLERR)) != 0;
+    return 0;
+}
+
+long ges_build_read(int fd, void *buffer, unsigned long size) {
+    ssize_t count;
+    do { count = read(fd, buffer, size); } while (count < 0 && errno == EINTR);
+    return (long)count;
+}
+
+int ges_build_wait(int pid, int *exit_code) {
+    int status;
+    pid_t result;
+    do { result = waitpid((pid_t)pid, &status, 0); } while (result < 0 && errno == EINTR);
+    if (result < 0) return errno;
+    *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    return 0;
+}
+
+void ges_build_kill(int pid) {
+    if (pid > 0) killpg((pid_t)pid, SIGKILL);
+}
+
+void ges_build_ignore_interrupt(void) {
+    signal(SIGINT, SIG_IGN);
+}

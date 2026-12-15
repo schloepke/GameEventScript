@@ -1,15 +1,17 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Runtime.InteropServices;
+using System.Text;
 using GameEventScript.Syntax;
 using GameEventScript.Tool.Build;
 
 namespace GameEventScript.Tool;
 
 // A checked build file (specs/Build.md): the typed model that the generated GesBuild code reads, the document's node
-// tree that gives every value its position, and the steps, sets and targets with their references. Validate reports what
-// the schema cannot state: names shared by steps and targets, the fields each step kind needs, references, cycles and
-// overlapping outputs.
+// tree that gives every value its position, and the steps, sets and targets with their references, their texts and paths
+// with the variables they name replaced. Validate reports what the schema cannot state: names shared by steps and
+// targets, unknown variables, the fields each step kind needs, references, cycles, overlapping outputs and unsafe cleans.
 internal sealed class BuildFile
 {
     internal readonly record struct Diagnostic(int Offset, string Code, string Message);
@@ -17,8 +19,25 @@ internal sealed class BuildFile
     // A file-list entry: a pattern, whether it may match nothing, and its position.
     internal readonly record struct Input(string Pattern, bool Optional, int Offset);
 
-    // A file or folder a step writes, normalized, with its position.
-    internal readonly record struct Output(string Path, bool Folder, int Offset);
+    // A file or folder a step writes, normalized, with its position. A run step only declares what its program writes: a
+    // pattern counts as the folder before its first wildcard, and the declaration orders the build without owning the path.
+    internal readonly record struct Output(string Path, bool Folder, int Offset, bool Declared = false);
+
+    // A variable that names no value on this system, at the text that names it.
+    internal readonly record struct Missing(string Name, int Offset);
+
+    // A text of a run step with its position.
+    internal readonly record struct Text(string Value, int Offset);
+
+    // Where variables take their values besides the build file: --set, the environment and build.local.gesd.
+    internal sealed class VariableSources(IReadOnlyDictionary<string, string> set, IReadOnlyDictionary<string, string> local, Func<string, string?> environment)
+    {
+        internal IReadOnlyDictionary<string, string> Set { get; } = set;
+
+        internal IReadOnlyDictionary<string, string> Local { get; } = local;
+
+        internal Func<string, string?> Environment { get; } = environment;
+    }
 
     // A dependency on another step, at the reference or input that states it.
     internal readonly record struct Edge(int Step, int Offset);
@@ -57,14 +76,31 @@ internal sealed class BuildFile
 
         internal List<Edge> Dependencies { get; } = [];
 
+        // The variables without a value that the step's texts name.
+        internal List<Missing> Missing { get; } = [];
+
+        // The file a step writes and the folder it writes into, normalized, with variables replaced.
+        internal string? OutputPath { get; set; }
+
+        internal string? FolderPath { get; set; }
+
+        // A run step: the program, its arguments, working directory (normalized, null for the build file's) and environment.
+        internal Text Program { get; set; }
+
+        internal List<Text> Arguments { get; } = [];
+
+        internal string? WorkingDirectory { get; set; }
+
+        internal List<Text> Environment { get; } = [];
+
+        // A copy step: the directory below which each file keeps its path (normalized), or null for its pattern's.
+        internal string? Base { get; set; }
+
         // `kind name`, as step lines name a step.
         internal string Title => Kind + " " + Name;
 
         // Whether the step runs on this system.
         internal bool RunsHere => Systems is null || Systems.Contains(BuildFile.System);
-
-        // Whether the CLI runs the step in process; run and copy steps follow later.
-        internal bool IsCliStep => Kind is not ("run" or "copy");
     }
 
     internal sealed class Set(string name, int offset)
@@ -79,6 +115,9 @@ internal sealed class BuildFile
 
         // The entries of `parameters`: the name, the literal as written (null when the value is no number) and its position.
         internal List<(string Name, string? Literal, string Kind, int Offset)> Parameters { get; } = [];
+
+        // The variables without a value that the patterns of its files name.
+        internal List<Missing> Missing { get; } = [];
     }
 
     internal sealed class Target(string name, int offset)
@@ -95,14 +134,33 @@ internal sealed class BuildFile
     // The system this CLI runs on, as `systems` names it.
     internal static string System => OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
 
-    private BuildFile(string text, GesBuild model, GesDocumentNode root)
+    // The architecture of this process in the spelling of .NET runtime identifiers: arm64 or x64.
+    internal static string Architecture => RuntimeInformation.ProcessArchitecture switch
     {
-        Text = text;
+        global::System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
+        global::System.Runtime.InteropServices.Architecture.X64 => "x64",
+        var other => other.ToString().ToLowerInvariant()
+    };
+
+    // The names of the built-in variables, which no declaration may take.
+    internal static readonly string[] BuiltinVariables = ["system", "architecture", "exe", "root"];
+
+    // The value of each variable: the built-in ones and the declared ones that have a value here.
+    private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
+
+    private BuildFile(string source, GesBuild model, GesDocumentNode root, string directory)
+    {
+        Source = source;
         Model = model;
         Root = root;
+        Directory = directory;
     }
 
-    internal string Text { get; }
+    // The text of the build file.
+    internal string Source { get; }
+
+    // The absolute directory of the build file.
+    internal string Directory { get; }
 
     internal GesBuild Model { get; }
 
@@ -116,19 +174,88 @@ internal sealed class BuildFile
 
     internal List<Diagnostic> Diagnostics { get; } = [];
 
-    // Reads a checked build file; the document check has passed, so reading the model and the tree succeeds.
-    internal static BuildFile Read(string text)
+    // Reads a checked build file in its directory; the document check has passed, so reading the model and the tree succeeds.
+    internal static BuildFile Read(string text, string directory, VariableSources sources)
     {
         var model = GesBuild.FromDocument(text);
         var root = GesDocumentReader.Read(text, names: true).Root!;
-        var file = new BuildFile(text, model, root);
+        var file = new BuildFile(text, model, root, directory);
+        file.Bind(sources);
         file.Collect();
         file.Validate();
         return file;
     }
 
     // The 1-based line and column of an offset of the text.
-    internal (int Line, int Column) Location(int offset) => GesDocumentSyntax.Location(Text, offset);
+    internal (int Line, int Column) Location(int offset) => GesDocumentSyntax.Location(Source, offset);
+
+    internal GesBuild_Variable? FindVariable(string name) => Model.Variables?.Find(variable => variable.Name == name);
+
+    // The value of each variable, the first found: --set, the environment variable it names (a blank one counts as unset),
+    // build.local.gesd, its value for this system, its default. Built-in ones cannot be set.
+    private void Bind(VariableSources sources)
+    {
+        _values["system"] = System;
+        _values["architecture"] = Architecture;
+        _values["exe"] = OperatingSystem.IsWindows() ? ".exe" : "";
+        _values["root"] = Directory.Replace('\\', '/');
+        foreach (var variable in Model.Variables ?? [])
+        {
+            if (BuiltinVariables.Contains(variable.Name)) continue;
+            var value = sources.Set.TryGetValue(variable.Name, out var set) ? set
+                : variable.Environment is { } environment && sources.Environment(environment) is { } fromEnvironment && !string.IsNullOrWhiteSpace(fromEnvironment) ? fromEnvironment
+                : sources.Local.TryGetValue(variable.Name, out var local) ? local
+                : System switch { "macos" => variable.Macos, "windows" => variable.Windows, _ => variable.Linux } ?? variable.Default;
+            if (value is not null) _values[variable.Name] = value;
+        }
+    }
+
+    // A text with each `{name}` replaced by the variable's value and `{{` and `}}` by one brace. An unknown name is
+    // build.unknownVariable at the text; a known one without a value stays as written and is added to missing. Launch
+    // texts also know the launch's parameters, which `ges launch` replaces.
+    private string Expand(string text, int offset, List<Missing>? missing, ICollection<string>? parameters = null)
+    {
+        if (text.IndexOfAny(['{', '}']) < 0) return text;
+        var builder = new StringBuilder(text.Length);
+        for (var index = 0; index < text.Length; index++)
+        {
+            var c = text[index];
+            if ((c == '{' || c == '}') && index + 1 < text.Length && text[index + 1] == c)
+            {
+                builder.Append(c);
+                index++;
+                continue;
+            }
+            var close = c == '{' ? text.IndexOf('}', index + 1) : -1;
+            if (close < 0 || !IsVariableName(text.AsSpan(index + 1, close - index - 1)))
+            {
+                builder.Append(c);
+                continue;
+            }
+            var name = text[(index + 1)..close];
+            if (_values.TryGetValue(name, out var value)) builder.Append(value);
+            else
+            {
+                builder.Append(text, index, close - index + 1);
+                if (parameters?.Contains(name) != true)
+                {
+                    if (FindVariable(name) is null) Error(offset, "build.unknownVariable", $"'{name}' names no variable; declare it under variables.");
+                    else if (missing is not null && !missing.Contains(new Missing(name, offset))) missing.Add(new Missing(name, offset));
+                }
+            }
+            index = close;
+        }
+        return builder.ToString();
+    }
+
+    // Whether a text between braces is a variable name: letters, digits, `_` and `-`.
+    private static bool IsVariableName(ReadOnlySpan<char> name)
+    {
+        if (name.IsEmpty) return false;
+        foreach (var c in name)
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')) return false;
+        return true;
+    }
 
     internal Step? FindStep(string name) => Steps.Find(step => step.Name == name);
 
@@ -144,7 +271,7 @@ internal sealed class BuildFile
             var model = Model.Sets![index];
             var node = Item(setList, index);
             var set = new Set(model.Name, Start(Field(node, "name"), node));
-            AddInputs(set.Files, model.Files, Field(node, "files"), node);
+            AddInputs(set.Files, model.Files, Field(node, "files"), node, set.Missing);
             var with = Field(node, "with");
             for (var item = 0; item < (model.With?.Count ?? 0); item++) set.With.Add((model.With![item], Start(Item(with, item), node)));
             if (Field(node, "parameters") is { Kind: GesDocumentNodeKind.Map } parameters)
@@ -182,16 +309,16 @@ internal sealed class BuildFile
             {
                 case GesBuild_Step.GesBuild_Generate { Value: var value }:
                     SetOf(step, value.Set);
-                    if (value.Output is not null) step.Outputs.Add(new Output(BuildGlob.Normalize(value.Output), false, Start(Field(node, "output"), node)));
-                    if (value.Folder is not null) step.Outputs.Add(new Output(BuildGlob.Normalize(value.Folder), true, Start(Field(node, "folder"), node)));
+                    OutputOf(step, value.Output);
+                    FolderOf(step, value.Folder);
                     break;
                 case GesBuild_Step.GesBuild_Layout { Value: var value }:
                     SetOf(step, value.Set);
-                    step.Outputs.Add(new Output(BuildGlob.Normalize(value.Output), false, Start(Field(node, "output"), node)));
+                    OutputOf(step, value.Output);
                     break;
                 case GesBuild_Step.GesBuild_Hash { Value: var value }:
                     SetOf(step, value.Set);
-                    step.Outputs.Add(new Output(BuildGlob.Normalize(value.Output), false, Start(Field(node, "output"), node)));
+                    OutputOf(step, value.Output);
                     break;
                 case GesBuild_Step.GesBuild_Schemas { Value: var value }:
                     SetOf(step, value.Set);
@@ -207,13 +334,36 @@ internal sealed class BuildFile
                 case GesBuild_Step.GesBuild_Compile { Value: var value }:
                     SetOf(step, value.Set);
                     FilesOf(step, value);
-                    if (value.Output is not null) step.Outputs.Add(new Output(BuildGlob.Normalize(value.Output), false, Start(Field(node, "output"), node)));
-                    if (value.Folder is not null) step.Outputs.Add(new Output(BuildGlob.Normalize(value.Folder), true, Start(Field(node, "folder"), node)));
+                    OutputOf(step, value.Output);
+                    FolderOf(step, value.Folder);
                     break;
                 case GesBuild_Step.GesBuild_Export { Value: var value }:
                     SetOf(step, value.Set);
                     FilesOf(step, value);
-                    step.Outputs.Add(new Output(BuildGlob.Normalize(value.Output), false, Start(Field(node, "output"), node)));
+                    OutputOf(step, value.Output);
+                    break;
+                case GesBuild_Step.GesBuild_Run { Value: var value }:
+                {
+                    step.Program = new Text(Expand(value.Program, Start(Field(node, "program"), node), step.Missing), Start(Field(node, "program"), node));
+                    step.Arguments.AddRange(Texts(value.Arguments, Field(node, "arguments"), node, step.Missing));
+                    step.Environment.AddRange(Texts(value.Environment, Field(node, "environment"), node, step.Missing));
+                    if (value.Directory is not null)
+                        step.WorkingDirectory = BuildGlob.Normalize(Expand(value.Directory, Start(Field(node, "directory"), node), step.Missing));
+                    step.FilesOffset = Start(Field(node, "inputs"), node);
+                    AddInputs(step.Files, value.Inputs, Field(node, "inputs"), node, step.Missing);
+                    foreach (var output in Texts(value.Outputs, Field(node, "outputs"), node, step.Missing))
+                    {
+                        var path = BuildGlob.Normalize(output.Value);
+                        step.Outputs.Add(BuildGlob.HasWildcard(path)
+                            ? new Output(BuildGlob.LiteralBase(path), true, output.Offset, Declared: true)
+                            : new Output(path, false, output.Offset, Declared: true));
+                    }
+                    break;
+                }
+                case GesBuild_Step.GesBuild_Copy { Value: var value }:
+                    FilesOf(step, value);
+                    if (value.Base is not null) step.Base = BuildGlob.Normalize(Expand(value.Base, Start(Field(node, "base"), node), step.Missing));
+                    FolderOf(step, value.Folder);
                     break;
             }
             Steps.Add(step);
@@ -242,20 +392,48 @@ internal sealed class BuildFile
         {
             var node = Field(step.Node, "files");
             step.FilesOffset = Start(node, step.Node);
-            AddInputs(step.Files, files.Files, node, step.Node);
-            if (files.Exclude is not null) step.Exclude.AddRange(files.Exclude);
+            AddInputs(step.Files, files.Files, node, step.Node, step.Missing);
+            foreach (var exclude in Texts(files.Exclude, Field(step.Node, "exclude"), step.Node, step.Missing)) step.Exclude.Add(exclude.Value);
+        }
+
+        void OutputOf(Step step, string? output)
+        {
+            if (output is null) return;
+            var offset = Start(Field(step.Node, "output"), step.Node);
+            step.OutputPath = BuildGlob.Normalize(Expand(output, offset, step.Missing));
+            step.Outputs.Add(new Output(step.OutputPath, false, offset));
+        }
+
+        void FolderOf(Step step, string? folder)
+        {
+            if (folder is null) return;
+            var offset = Start(Field(step.Node, "folder"), step.Node);
+            step.FolderPath = BuildGlob.Normalize(Expand(folder, offset, step.Missing));
+            step.Outputs.Add(new Output(step.FolderPath, true, offset));
         }
     }
 
-    private static void AddInputs(List<Input> inputs, List<GesBuild_Input>? models, GesDocumentNode? list, GesDocumentNode? owner)
+    // The texts of a list with their positions and variables replaced.
+    private List<Text> Texts(List<string>? values, GesDocumentNode? list, GesDocumentNode? owner, List<Missing>? missing, ICollection<string>? parameters = null)
+    {
+        var texts = new List<Text>();
+        for (var index = 0; index < (values?.Count ?? 0); index++)
+        {
+            var offset = Start(Item(list, index), owner);
+            texts.Add(new Text(Expand(values![index], offset, missing, parameters), offset));
+        }
+        return texts;
+    }
+
+    private void AddInputs(List<Input> inputs, List<GesBuild_Input>? models, GesDocumentNode? list, GesDocumentNode? owner, List<Missing> missing)
     {
         for (var index = 0; index < (models?.Count ?? 0); index++)
         {
             var offset = Start(Item(list, index), owner);
             inputs.Add(models![index] switch
             {
-                GesBuild_Input.Text text => new Input(text.Value, false, offset),
-                GesBuild_Input.GesBuild_Optional optional => new Input(optional.Value.Optional, true, offset),
+                GesBuild_Input.Text text => new Input(Expand(text.Value, offset, missing), false, offset),
+                GesBuild_Input.GesBuild_Optional optional => new Input(Expand(optional.Value.Optional, offset, missing), true, offset),
                 _ => throw new InvalidOperationException("Unknown input.")
             });
         }
@@ -265,8 +443,8 @@ internal sealed class BuildFile
     private string LiteralText(int start)
     {
         var end = start;
-        while (end < Text.Length && Text[end] is not (',' or ']' or '}' or ')' or ' ' or '\t' or '\r' or '\n') && !(Text[end] == '/' && end + 1 < Text.Length && Text[end + 1] == '/')) end++;
-        return Text[start..end];
+        while (end < Source.Length && Source[end] is not (',' or ']' or '}' or ')' or ' ' or '\t' or '\r' or '\n') && !(Source[end] == '/' && end + 1 < Source.Length && Source[end + 1] == '/')) end++;
+        return Source[start..end];
     }
 
     // What a parameter value is when it is no number, for build.parameterType.
@@ -311,7 +489,7 @@ internal sealed class BuildFile
         for (var index = 0; index < (Model.Variables?.Count ?? 0); index++)
         {
             var name = Model.Variables![index].Name;
-            if (name is "system" or "architecture" or "exe" or "root")
+            if (BuiltinVariables.Contains(name))
                 Error(Start(Field(Item(variables, index), "name"), Item(variables, index)), "build.duplicateName", $"'{name}' is a built-in variable.");
         }
         ValidateLaunches();
@@ -339,13 +517,25 @@ internal sealed class BuildFile
                 if (name is "no-build" or "watch" or "help") Error(offset, "build.duplicateName", $"'{name}' is an option of ges launch.");
                 else if (!seen.Add(name)) Error(offset, "build.duplicateName", $"The launch {launch.Name} declares the parameter '{name}' twice.");
             }
+            for (var item = 0; item < (launch.Parameters?.Count ?? 0); item++)
+            {
+                var parameter = Item(parameters, item);
+                foreach (var (field, value) in new[] { ("default", launch.Parameters![item].Default), ("value", launch.Parameters[item].Value) })
+                    if (value is not null) Expand(value, Start(Field(parameter, field), parameter), null, seen);
+            }
+            var names = new HashSet<string>(seen, StringComparer.Ordinal);
             var processes = Field(node, "processes");
             seen.Clear();
             for (var item = 0; item < launch.Processes.Count; item++)
             {
-                var name = launch.Processes[item].Name;
-                if (!seen.Add(name))
-                    Error(Start(Field(Item(processes, item), "name"), Item(processes, item)), "build.duplicateName", $"The launch {launch.Name} declares the process '{name}' twice.");
+                var process = launch.Processes[item];
+                var processNode = Item(processes, item);
+                if (!seen.Add(process.Name))
+                    Error(Start(Field(processNode, "name"), processNode), "build.duplicateName", $"The launch {launch.Name} declares the process '{process.Name}' twice.");
+                Expand(process.Program, Start(Field(processNode, "program"), processNode), null, names);
+                if (process.Directory is not null) Expand(process.Directory, Start(Field(processNode, "directory"), processNode), null, names);
+                Texts(process.Arguments, Field(processNode, "arguments"), processNode, null, names);
+                foreach (var entry in Texts(process.Environment, Field(processNode, "environment"), processNode, null, names)) EnvironmentEntry(entry, $"The process {process.Name} of the launch {launch.Name}");
             }
         }
     }
@@ -363,6 +553,18 @@ internal sealed class BuildFile
             case GesBuild_Step.GesBuild_Layout { Value: var layout }:
                 Selection(step, layout);
                 break;
+            case GesBuild_Step.GesBuild_Run:
+                foreach (var entry in step.Environment) EnvironmentEntry(entry, step.Title);
+                break;
+            case GesBuild_Step.GesBuild_Copy { Value.Clean: true }:
+            {
+                var inside = BuildGlob.Relative(Directory, BuildGlob.Join(Directory, step.FolderPath!));
+                var offset = Start(Field(node, "folder"), node);
+                if (inside == ".") Error(offset, "build.unsafeClean", $"{step.Title} cleans the build file's directory itself; clean only a folder inside it.");
+                else if (inside == ".." || inside.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(inside))
+                    Error(offset, "build.unsafeClean", $"{step.Title} cleans '{step.FolderPath}', which is not inside the build file's directory.");
+                break;
+            }
             case GesBuild_Step.GesBuild_Compile { Value: var compile }:
                 if (compile.Together && compile.Output is null) Error(step.Offset, "build.invalidStep", $"{step.Title} compiles one Program with together; give output.");
                 else if (compile.Together && compile.Folder is not null) Error(Start(Field(node, "folder"), node), "build.invalidStep", $"{step.Title} compiles one Program with together into output, not into a folder.");
@@ -408,6 +610,12 @@ internal sealed class BuildFile
             else if (models.Language != generate.Language) Error(offset, "build.invalidReference", $"useModels names {other.Title}, which generates {Language(models.Language)}, not {Language(generate.Language)}.");
             Depend(step, other.Name, offset);
         }
+    }
+
+    // An environment entry is written NAME=value.
+    private void EnvironmentEntry(Text entry, string owner)
+    {
+        if (entry.Value.IndexOf('=') <= 0) Error(entry.Offset, "build.invalidStep", $"{owner}: the environment entry '{entry.Value}' is written NAME=value.");
     }
 
     internal static string Language(GesBuild_Language language) => language switch
@@ -474,6 +682,21 @@ internal sealed class BuildFile
             foreach (var (with, _) in set.With) Visit(with, visiting);
             foreach (var input in set.Files)
                 if (!inputs.Exists(other => other.Pattern == input.Pattern)) inputs.Add(input);
+        }
+    }
+
+    // The set and the sets it builds on, those first.
+    internal List<Set> SetChain(string name)
+    {
+        var chain = new List<Set>();
+        Visit(name);
+        return chain;
+
+        void Visit(string current)
+        {
+            if (FindSet(current) is not { } set || chain.Contains(set)) return;
+            foreach (var (with, _) in set.With) Visit(with);
+            chain.Add(set);
         }
     }
 
@@ -553,7 +776,8 @@ internal sealed class BuildFile
         }
     }
 
-    // Two CLI steps may not write the same file, and no step may write into a folder that another step owns.
+    // Two steps may not write the same file, and no step may write into a folder that another step owns; copy steps may share
+    // folders with each other, and what a run step declares is not checked.
     private void FindOutputConflicts()
     {
         for (var later = 0; later < Steps.Count; later++)
@@ -563,9 +787,11 @@ internal sealed class BuildFile
 
     private string? OutputConflict(int later, Output output)
     {
+        if (output.Declared) return null;
         for (var earlier = 0; earlier < later; earlier++)
             foreach (var other in Steps[earlier].Outputs)
             {
+                if (other.Declared || (Steps[earlier].Kind == "copy" && Steps[later].Kind == "copy")) continue;
                 if (output.Path == other.Path) return $"{Steps[later].Title} writes '{output.Path}', which {Steps[earlier].Title} writes too.";
                 if (other.Folder && BuildGlob.IsWithin(output.Path, other.Path)) return $"{Steps[later].Title} writes '{output.Path}' into the folder of {Steps[earlier].Title}.";
                 if (output.Folder && BuildGlob.IsWithin(other.Path, output.Path)) return $"The folder '{output.Path}' of {Steps[later].Title} holds '{other.Path}', which {Steps[earlier].Title} writes.";

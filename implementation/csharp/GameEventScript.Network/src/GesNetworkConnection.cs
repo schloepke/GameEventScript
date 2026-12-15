@@ -236,6 +236,7 @@ public sealed partial class GesNetworkConnection
             _minimumSecurity = _key is null ? GesNetworkSecurity.None : GesNetworkSecurity.Encrypted;
         }
 
+        _resumeWindow = client ? 0 : options.ResumeWindowMicroseconds;
         _testKeys = options.InsecureTestKeySeed.HasValue;
         _testKeySeed = options.InsecureTestKeySeed.GetValueOrDefault();
         _now = _lastReceive = _lastSend = now;
@@ -277,11 +278,20 @@ public sealed partial class GesNetworkConnection
     /// <summary>Gets the largest packet this side receives and sends in bytes.</summary>
     public int MaxPacketBytes => _maxPacket;
 
-    /// <summary>Gets the connection state.</summary>
-    public GesNetworkState State { get; private set; }
+    private GesNetworkState _state;
+
+    /// <summary>
+    /// Gets the connection state. A server connection whose client resumed an earlier session reports the state of that
+    /// session, which its transport now carries (specs/Network.md#resuming).
+    /// </summary>
+    public GesNetworkState State
+    {
+        get => _forward is null ? _state : Target?._state ?? GesNetworkState.Closed;
+        private set => _state = value;
+    }
 
     /// <summary>Gets the latest time passed to the connection in microseconds.</summary>
-    public long Now => _now;
+    public long Now => Target?._now ?? _now;
 
     /// <summary>Gets the smoothed round-trip time in microseconds, or -1 before the first sample.</summary>
     public long RoundTripMicroseconds { get; private set; } = -1;
@@ -307,7 +317,7 @@ public sealed partial class GesNetworkConnection
     /// <see cref="Advance"/> refilled the bucket, which <see cref="NextDeadline"/> includes. Always true on a datagram
     /// transport.
     /// </summary>
-    public bool CanReceive => _datagram || State == GesNetworkState.Closed || _frameUnits >= MicrosecondsPerSecond;
+    public bool CanReceive => _forward is not null ? Target?.CanReceive ?? true : _datagram || State == GesNetworkState.Closed || _frameUnits >= MicrosecondsPerSecond;
 
     // The time at which the frame bucket of a stream or message connection holds a frame again.
     internal long FrameRefill => _frameUnits >= MicrosecondsPerSecond ? _now : _now + (MicrosecondsPerSecond - _frameUnits + _framesPerSecond - 1) / _framesPerSecond;
@@ -337,6 +347,7 @@ public sealed partial class GesNetworkConnection
     {
         get
         {
+            if (_forward is not null) return Target?.NextDeadline ?? long.MaxValue;
             if (State == GesNetworkState.Closed || _detached) return long.MaxValue;
             var deadline = _timeout != 0 ? _lastReceive + _timeout : long.MaxValue;
             if (State == GesNetworkState.Connected && _keepalive != 0) deadline = Math.Min(deadline, _lastSend + _keepalive);
@@ -360,6 +371,13 @@ public sealed partial class GesNetworkConnection
     public void Advance(long now)
     {
         if (now < _now) throw new ArgumentOutOfRangeException(nameof(now), "Time does not go back.");
+        if (_forward is not null)
+        {
+            _now = now;
+            Target?.Advance(Math.Max(now, Target._now));
+            return;
+        }
+
         var elapsed = now - _now;
         _now = now;
         _frameUnits = Refill(_frameUnits, _framesPerSecond * MicrosecondsPerSecond, elapsed, _framesPerSecond);
@@ -496,6 +514,7 @@ public sealed partial class GesNetworkConnection
         State = GesNetworkState.Connected;
         _security = _encrypted ? GesNetworkSecurity.Encrypted : GesNetworkSecurity.None;
         _welcomePending = true;
+        IssueResumeKey();
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
         StartStaticSubscriptions();
     }
@@ -533,6 +552,12 @@ public sealed partial class GesNetworkConnection
     /// <summary>Reports the end of the transport: the connection closes with <c>network.transportClosed</c> unless it has closed already, and sends nothing more.</summary>
     public void TransportClosed()
     {
+        if (_forward is not null)
+        {
+            Target?.TransportClosed();
+            return;
+        }
+
         if (_detached) return;
         _closePending = false;
         if (State != GesNetworkState.Closed) CloseLocal(GesNetworkCodes.TransportClosed, string.Empty, false);

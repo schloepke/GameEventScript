@@ -11,6 +11,20 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Servers resume sessions (C# and Swift; the TypeScript client starts a new session for now): a server with the new
+  option `ResumeWindowMicroseconds`/`resumeWindowMicroseconds` (0 to one hour, default 0 for none) gives its client a
+  resume key in `welcome` and keeps the session of a client whose transport ended or timed out; the server end reports
+  the new event `ClientSuspended`/`clientSuspended`, keeps at most `maxSuspended` (default 256) suspended clients and
+  ends one with the new code `network.notResumed` when its window passes. A reconnecting client end whose policy
+  resumes presents the key and its received counts in `hello`; the server end names the previous client in the
+  `connecting` event (`Previous`/`previous`) and the host resumes it with `Resume(client, previous)` /
+  `resume(client:previous:)` after checking the token. Both sides then send again exactly what the other side lacks,
+  every reliable message and transfer arrives once, the client keeps its caches, subscriptions and open change
+  requests and reports `reconnected` with resumed set; the server end reports `ClientResumed`/`clientResumed` once the
+  client's first packet commits it. Keys are compared in constant time, rotated per resumption, sealed on encrypted
+  sessions and never resume over a weaker session. Without a window or a resumption every reconnect starts a new
+  session as before. Wire: hello security bytes `3` and `4` carry the resume block, `welcome` gains a resume field only
+  on servers with a window. Conformance: `network.resume` (capability `network-resume`). specs/Network.md#resuming.
 - Client ends reconnect (C# `GesNetworkReconnect`, Swift `GesNetworkReconnect`, TypeScript `GesNetworkReconnect`): a
   client end created with a reconnect policy connects again when its established session loses the transport, times out
   or the server closes it with the new code `network.restarting` (C# `GesNetworkServerEnd.Close(detail, reconnect: true)`,
@@ -865,7 +879,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `queuedSendBytes`, TypeScript `queuedSendBytes`) now reports them until acknowledged and a send right after a large
   one may report `queueFull` for about one round trip plus the acknowledgement delay; a written transfer can no longer
   be cancelled. Packets and their order are unchanged. Each connection also counts the reliable messages and transfers it
-  has completely received per direction (64-bit) (specs/Network.md#retention).
+  has completely received per direction (64-bit) (specs/Network.md#retention). A cancel frame on a stream or message
+  transport is likewise kept until acknowledged, so that a resumed session sends it again.
 - A resolver's `SetState` or `SetDocument` (Swift `setState(_:version:)`, `setDocument(_:version:)`) with a version
   other than Nothing for a handle type without `versioned by` is rejected at the call as an invalid argument (C#
   `ArgumentException`, Swift `GesApiError.invalidArgument`) whose message names the type, such as `@Profile has no

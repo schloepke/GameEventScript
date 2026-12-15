@@ -164,6 +164,17 @@ final class GesNetworkTopic {
         held = 0
     }
 
+    // A resumed session (specs/Network.md#resuming): the peer holds every state but the newest unsent ones, which are sent
+    // again and confirmed anew; the packets of the previous transport no longer count.
+    func resume(unsent: Int) {
+        for index in 0..<count {
+            let slot = (first + index) % Self.maximumStates
+            packets[slot] = -1
+            confirmed[slot] = count - index > unsent
+        }
+        completed = added - Int64(min(unsent, Int(added)))
+    }
+
     // Empties the ring and restarts the numbering, as for a new session.
     func reset() {
         clear()

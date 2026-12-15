@@ -26,8 +26,10 @@ public final class GesNetworkConnection {
     public let transport: GesNetworkTransport
     /// The largest packet this side sends or receives.
     public let maxPacketBytes: Int
-    /// The state of the connection.
-    public internal(set) var state: GesNetworkState
+    /// The state of the connection. A server connection whose client resumed an earlier session reports the state of that
+    /// session, which its transport now carries (specs/Network.md#resuming).
+    public var state: GesNetworkState { forward == nil ? ownState : resumeTarget?.ownState ?? .closed }
+    var ownState: GesNetworkState
     /// The current time in microseconds.
     public internal(set) var now: Int64
     /// The smoothed round-trip time in microseconds; -1 before the first sample.
@@ -123,6 +125,39 @@ public final class GesNetworkConnection {
     var dropCode = ""
     var dropDetail = ""
     var dropByPeer = false
+
+    // Resuming (specs/Network.md#resuming). A server's resume window in microseconds; 0 for none and on a client.
+    let resumeWindow: Int64
+    // Client: the key of the last welcome, presented by the next resume hello. Server: the valid key of the session, and the
+    // key of a resuming welcome until the client's first data packet commits the resumption; both stay valid until then.
+    var resumeKey: [UInt8]?
+    var pendingKey: [UInt8]?
+    var resumePending = false
+    // Server: the resume field of the welcome: none, a new session or a resumed one, with its key and received counts.
+    var welcomeResume: UInt8 = 0
+    var welcomeKey: [UInt8] = []
+    var welcomeReliable: Int64 = 0
+    var welcomeTransfer: Int64 = 0
+    // Client: whether the last hello presented a key; a welcome that resumes answers only such a hello.
+    var helloResumes = false
+    // The queue serials of the first reliable message and transfer of the session: the counts of the peer start there.
+    var reliableBase: Int64 = 0
+    var transferBase: Int64 = 0
+    // Server: the connection the transport of this connection now carries after a resumption (this one then forwards every
+    // call of its link), and the connection whose transport this one uses; nil for its own.
+    var forward: GesNetworkConnection?
+    weak var carrier: GesNetworkConnection?
+    var keyDraws: UInt64 = 0
+    // Client: whether a reconnect attempt presents the resume key; set by the client end from its policy.
+    var resumeAttempts = false
+    // Client: whether the last welcome resumed the session.
+    var lastResumed = false
+    // Server: the draws of the test resume keys, shared by the connections of a server end so that no two keys repeat.
+    var keySource: GesNetworkResumeKeys?
+    // Server: the key and counts a resume hello presented; nil without one.
+    var presentedKey: [UInt8]?
+    var presentedReliable: Int64 = 0
+    var presentedTransfer: Int64 = 0
     // Receiver: the change requests sent and not yet answered, by the store index of their first operation, in send order.
     // A new session after a reconnect answers them #unreachable.
     var openChanges: [(store: Int, transaction: Int64)] = []
@@ -342,6 +377,7 @@ public final class GesNetworkConnection {
             minimumSecurity = key == nil ? .none : .encrypted
             pinned = false
         }
+        resumeWindow = client ? 0 : options.resumeWindowMicroseconds
         testKeys = options.insecureTestKeySeed != nil
         testKeySeed = options.insecureTestKeySeed ?? 0
 
@@ -458,7 +494,7 @@ public final class GesNetworkConnection {
         lastReceive = now
         lastSend = now
         frameUnits = framesPerSecond * Self.microsecondsPerSecond
-        state = client ? .hello : .awaitHello
+        ownState = client ? .hello : .awaitHello
         budgetUnits = budgetCapacity
     }
 
@@ -507,7 +543,10 @@ public final class GesNetworkConnection {
     /// Whether `receive(_:now:)` takes further bytes. On a stream or message transport it is false while the frame
     /// bucket holds less than one frame, after the frames received drew it down; leave the bytes unread until
     /// `advance(_:)` refilled the bucket, which `nextDeadline` includes. Always true on a datagram transport.
-    public var canReceive: Bool { datagram || state == .closed || frameUnits >= Self.microsecondsPerSecond }
+    public var canReceive: Bool {
+        if forward != nil { return resumeTarget?.canReceive ?? true }
+        return datagram || state == .closed || frameUnits >= Self.microsecondsPerSecond
+    }
 
     // The time at which the frame bucket of a stream or message connection holds a frame again.
     var frameRefill: Int64 {
@@ -532,6 +571,7 @@ public final class GesNetworkConnection {
     /// transport also the repetition of the hello, loss
     /// detection or probe timeout; `Int64.max` once closed.
     public var nextDeadline: Int64 {
+        if forward != nil { return resumeTarget?.nextDeadline ?? .max }
         if state == .closed || detached { return .max }
         var deadline = timeout != 0 ? lastReceive + timeout : Int64.max
         if state == .connected && keepalive != 0 { deadline = min(deadline, lastSend + keepalive) }
@@ -555,6 +595,11 @@ public final class GesNetworkConnection {
     /// - Throws: `GesApiError.invalidArgument` when the time goes back.
     public func advance(_ now: Int64) throws {
         if now < self.now { throw GesApiError.invalidArgument("Time does not go back.") }
+        if forward != nil {
+            self.now = now
+            if let target = resumeTarget { try target.advance(max(now, target.now)) }
+            return
+        }
         let elapsed = now - self.now
         self.now = now
         frameUnits = Self.refill(frameUnits, framesPerSecond * Self.microsecondsPerSecond, elapsed, framesPerSecond)
@@ -696,9 +741,10 @@ public final class GesNetworkConnection {
     /// - Throws: `GesApiError.invalidOperation` unless the state is `awaitAccept`.
     public func accept() throws {
         if state != .awaitAccept { throw GesApiError.invalidOperation("Only a connecting client can be accepted.") }
-        state = .connected
+        ownState = .connected
         security = encrypted ? .encrypted : .none
         welcomePending = true
+        issueResumeKey()
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
         startStaticSubscriptions()
     }
@@ -731,6 +777,10 @@ public final class GesNetworkConnection {
 
     /// Reports that the transport ended; closes with `network.transportClosed` without sending anything.
     public func transportClosed() {
+        if forward != nil {
+            resumeTarget?.transportClosed()
+            return
+        }
         if detached { return }
         closePending = false
         if state != .closed { closeLocal(GesNetworkCodes.transportClosed, "", false) }
@@ -852,7 +902,7 @@ public final class GesNetworkConnection {
         }
         // A connection without a transport closes without a packet.
         let wasDetached = detached
-        state = .closed
+        ownState = .closed
         detached = false
         dropSending()
         forgetParty()

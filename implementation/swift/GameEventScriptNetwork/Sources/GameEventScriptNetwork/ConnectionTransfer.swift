@@ -70,7 +70,7 @@ extension GesNetworkConnection {
     // Whether a transfer of this length on the bulk route exceeds a limit of this connected connection; a server end asks
     // every client before it sends to any of them.
     func rejectsTransfer(_ route: Int, _ length: Int) -> Bool {
-        state == .connected && Int64(length) > min(transferLimit(route), peerTransferLimit)
+        live && Int64(length) > min(transferLimit(route), peerTransferLimit)
     }
 
     // Queues a transfer: the header and the data, compressed when that is shorter and both sides allow it.
@@ -175,7 +175,8 @@ extension GesNetworkConnection {
         return position
     }
 
-    // Writes the pending cancel frames of a stream or message transport; they need no confirmation.
+    // Writes the pending cancel frames of a stream or message transport; each is kept until the peer acknowledges its
+    // packet, so that a resumed session sends it again (specs/Network.md#resuming).
     func writeCancels(_ packet: UnsafeMutableRawBufferPointer, _ position: Int, _ limit: Int) -> Int {
         var position = position
         while cancels.pendingCount > 0 {
@@ -184,8 +185,7 @@ extension GesNetworkConnection {
             let code = cancels.code(serial)
             if limit - position < Self.cancelFrameSize(route, code) { break }
             position = Self.writeCancelFrame(packet, position, route, cancels.id(serial), code)
-            cancels.markSent(serial)
-            cancels.confirm(serial)
+            cancels.markSent(serial, packet: sentCount)
         }
         return position
     }
@@ -333,6 +333,8 @@ final class GesNetworkCancels {
     private var ids = [UInt16](repeating: 0, count: 8)
     private var codes = [String](repeating: "", count: 8)
     private var states = [UInt8](repeating: 0, count: 8)
+    // On a stream or message transport: the packet that carried a sent frame.
+    private var packets = [Int64](repeating: 0, count: 8)
     private var first = 0
     private var firstSerial: Int64 = 0
     private var pendingSerial: Int64 = 0
@@ -368,9 +370,31 @@ final class GesNetworkCancels {
         pendingCount += 1
     }
 
-    func markSent(_ serial: Int64) {
+    func markSent(_ serial: Int64, packet: Int64 = -1) {
         states[slot(serial)] = Self.sent
+        packets[slot(serial)] = packet
         pendingCount -= 1
+    }
+
+    // On a stream or message transport: confirms the sent frames whose packet the peer acknowledged with the packet at the
+    // index.
+    func confirmWritten(_ acknowledged: Int64) {
+        var serial = firstSerial
+        while serial < firstSerial + Int64(count) {
+            let slot = slot(serial)
+            if states[slot] == Self.pending || (states[slot] == Self.sent && packets[slot] > acknowledged) { return }
+            if states[slot] == Self.sent { confirm(serial) }
+            serial += 1
+        }
+    }
+
+    // A resumed session sends every frame not yet confirmed again (specs/Network.md#resuming).
+    func loseAll() {
+        var serial = firstSerial
+        while serial < firstSerial + Int64(count) {
+            lose(serial)
+            serial += 1
+        }
     }
 
     // Confirms a sent frame and removes the confirmed frames at the head.
@@ -410,17 +434,20 @@ final class GesNetworkCancels {
         var grownIds = [UInt16](repeating: 0, count: size)
         var grownCodes = [String](repeating: "", count: size)
         var grownStates = [UInt8](repeating: 0, count: size)
+        var grownPackets = [Int64](repeating: 0, count: size)
         for index in 0..<count {
             let slot = (first + index) & (routes.count - 1)
             grownRoutes[index] = routes[slot]
             grownIds[index] = ids[slot]
             grownCodes[index] = codes[slot]
             grownStates[index] = states[slot]
+            grownPackets[index] = packets[slot]
         }
         routes = grownRoutes
         ids = grownIds
         codes = grownCodes
         states = grownStates
+        packets = grownPackets
         first = 0
     }
 

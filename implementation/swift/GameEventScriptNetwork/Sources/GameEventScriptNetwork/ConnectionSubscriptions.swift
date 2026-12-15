@@ -47,14 +47,14 @@ extension GesNetworkConnection {
 
     // Owner: once own names the resolver, serves the static subscription and then the waiting ones in arrival order.
     func serveWaitingSubscriptions(_ index: Int, _ link: GesNetworkStoreLink) {
-        if state != .connected { return }
+        if !live { return }
         if link.staticPending { serveStaticSubscription(index, link) }
         if link.pending.isEmpty { return }
         let waiting = link.pending
         link.pending.removeAll()
         pendingSubscriberCount -= waiting.count
         for (number, target) in waiting {
-            if state != .connected || !serving(link, { try subscribe(index, link, number, target) }) { return }
+            if !live || !serving(link, { try subscribe(index, link, number, target) }) { return }
         }
     }
 

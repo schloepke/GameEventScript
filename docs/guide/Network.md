@@ -487,6 +487,32 @@ with the removal reason `reset` and the store subscriptions are sent again, so a
 view from `reconnected` on. A server that restarts closes its clients with `Close(detail, reconnect: true)`
 (Swift `close(_:reconnect:)`), so they come back; any other close stays final.
 
+**Resuming.** *(Since: Unreleased)* A server whose options set a resume window keeps a dropped
+client's session for that long, and a reconnecting client end continues it instead of starting anew:
+nothing it queued is lost, every message arrives once and its caches stay. The server end reports
+`clientSuspended`, then a `connecting` event for the new transport that names the previous client;
+check the token as always and resume:
+
+```csharp
+serverOptions.ResumeWindowMicroseconds = 30_000_000;
+// In the server end's handler:
+if (e.Kind == GesNetworkEndEventKind.Connecting && e.Previous >= 0 && TokenIsValid(e.Payload))
+    server.Resume(e.Client, e.Previous);
+```
+
+```swift
+serverOptions.resumeWindowMicroseconds = 30_000_000
+// In the server end's handler:
+if event.kind == .connecting && event.previous >= 0 && tokenIsValid(event.payload) {
+    try server.resume(client: event.client, previous: event.previous)
+}
+```
+
+The end then reports `clientResumed` for the previous client id, and the client end `reconnected`
+with resumed set. A client that does not come back within the window ends with
+`network.notResumed`. The resume key in `welcome` proves only that the client read that `welcome`,
+so resume over encrypted sessions or TLS.
+
 ## 7. Protect the connection
 
 A server with a key of its own encrypts its sessions with X25519, ChaCha20-Poly1305 and

@@ -69,6 +69,13 @@ public static class GesNetworkCodes
     /// (specs/Network.md#reconnecting).
     /// </summary>
     public const string Restarting = "network.restarting";
+
+    /// <summary>
+    /// A suspended client of a server ended without being resumed: its resume window passed, a hello that presented its key
+    /// started a new session or was refused, or the server end held more suspended clients than it keeps
+    /// (specs/Network.md#resuming).
+    /// </summary>
+    public const string NotResumed = "network.notResumed";
 }
 
 /// <summary>The result of sending a payload on a route.</summary>
@@ -115,9 +122,10 @@ public enum GesNetworkState
     Closed,
 
     /// <summary>
-    /// A client of a client end with a reconnect policy lost the transport of its session and connects again
-    /// (specs/Network.md#reconnecting). It counts as connected: sends, publishes and store requests wait within the
-    /// connected limits, and the next session drops them when it is new.
+    /// The session lost its transport and waits for the next one (specs/Network.md#reconnecting): a client of a client end
+    /// with a reconnect policy that connects again, or a server with a resume window whose client may resume
+    /// (specs/Network.md#resuming). It counts as connected: sends, publishes and store requests wait within the connected
+    /// limits; a resumed session delivers them, a new one drops them.
     /// </summary>
     Suspended
 }
@@ -617,7 +625,14 @@ public sealed class GesNetworkOptions
     public GesNetworkServerSecurity? ServerSecurity { get; set; }
 
     /// <summary>
-    /// Gets or sets a seed that derives the connection's ephemeral keys instead of the system's random generator.
+    /// Gets or sets how long a server keeps the session of a client whose transport ended, so that the client may resume it,
+    /// in microseconds, 0 to 3600000000 (specs/Network.md#resuming). With a window the server's <c>welcome</c> gives the
+    /// client a resume key. 0, the default, closes such a session at once; a client ignores the option.
+    /// </summary>
+    public long ResumeWindowMicroseconds { get; set; }
+
+    /// <summary>
+    /// Gets or sets a seed that derives the connection's ephemeral keys and a server's resume keys instead of the system's random generator.
     /// INSECURE: anyone who knows the seed reads the session. For tests and golden bytes only: the socket transports
     /// refuse such options and connections. The default is none.
     /// </summary>
@@ -653,6 +668,7 @@ public sealed class GesNetworkOptions
         if (TimeoutMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(TimeoutMicroseconds));
         if (KeepaliveMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(KeepaliveMicroseconds));
         if (AckDelayMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(AckDelayMicroseconds));
+        if (ResumeWindowMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(ResumeWindowMicroseconds));
         if (SendBudgetBytesPerSecond is < 0 or > MaximumBytes) throw new ArgumentOutOfRangeException(nameof(SendBudgetBytesPerSecond));
         if (MaxBaselineBytes is < 0 or > GesNetworkWire.MaximumBaselineBytes) throw new ArgumentOutOfRangeException(nameof(MaxBaselineBytes));
         if (MaxTransferBytes is < 0 or > GesNetworkWire.MaximumTransferBytes) throw new ArgumentOutOfRangeException(nameof(MaxTransferBytes));

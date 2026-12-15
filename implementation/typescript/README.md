@@ -224,7 +224,7 @@ runtime and network client together (without the static store, which such a clie
 the static store, of runtime with the encoder and of runtime, network client and encoder, failing above the size
 budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `schema-values`, `schema-computed` and
 `change-bases`; cases that require the optional capabilities `literal-parsing`,
-`external-values`, `network-datagram`, `network-encryption`, `network-client-stores` or `network-server-end`, and the
+`external-values`, `network-datagram`, `network-encryption`, `network-client-stores`, `network-server-end` or `network-resume`, and the
 `schemaApi` cases outside the codec and the change bases (missing `schema-api`), are reported as skipped, with their count per capability,
 and every other case must pass.
 

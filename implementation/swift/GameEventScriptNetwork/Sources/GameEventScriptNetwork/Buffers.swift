@@ -307,6 +307,31 @@ final class GesNetworkSendQueue {
         return true
     }
 
+    // The serial of the first message held.
+    var firstHeldSerial: Int64 { firstSerial }
+
+    // The serial after the last message the peer can have received completely: on a stream or message transport the
+    // first one not completely written, on a datagram transport the first one whose fragments were not all sent once.
+    func sentSerial(datagram: Bool) -> Int64 { firstSerial + Int64(datagram ? cursor : written) }
+
+    // A resumed session sends again from the message with the serial: the earlier ones, which the peer received, leave, and
+    // every later one is sent anew from offset 0, unwritten and unacknowledged (specs/Network.md#resuming).
+    func rewind(_ serial: Int64) {
+        while count > 0 && firstSerial < serial { removeHead() }
+        written = 0
+        started = false
+        offset = 0
+        cursor = 0
+        cursorStarted = false
+        cursorOffset = 0
+        lost.clear()
+        for index in 0..<count {
+            let slot = slot(index)
+            acknowledged[slot] = 0
+            done[slot] = cancelled[slot]
+        }
+    }
+
     // Drops every message; the serials continue, so a barrier below them stays open.
     func clear() {
         firstSerial += Int64(count)
@@ -417,6 +442,10 @@ final class GesNetworkLatestSlot {
     var barrier: Int64 = 0
     var waitingBarrier: Int64 = 0
 
+    // On a stream or message transport: whether the current buffer still holds the last completely written message, which a
+    // resumed session sends again.
+    private var resendable = false
+
     // Calls the body with the current message's bytes.
     func withCurrent<Result>(_ body: (UnsafeRawBufferPointer) -> Result) -> Result {
         let length = currentLength
@@ -434,6 +463,7 @@ final class GesNetworkLatestSlot {
             return
         }
         Self.copy(payload, into: &current)
+        resendable = false
         currentMember = member || (hasCurrent && !started && currentMember)
         self.barrier = barrier
         currentLength = payload.count
@@ -466,6 +496,7 @@ final class GesNetworkLatestSlot {
             return
         }
         hasCurrent = false
+        resendable = true
     }
 
     // Queues a lost fragment for resending while its message is still current and no newer one waits.
@@ -481,7 +512,32 @@ final class GesNetworkLatestSlot {
         currentMember = false
         waitingMember = false
         hasSent = false
+        resendable = false
         offset = 0
+        lost.clear()
+    }
+
+    // A resumed session (specs/Network.md#resuming): the newest state, sent or not, is sent again in full under a restarted
+    // numbering, since the drop may have lost it; no state is a tick member any longer.
+    func resume() {
+        if hasWaiting {
+            swap(&current, &waiting)
+            currentLength = waitingLength
+            barrier = waitingBarrier
+            hasWaiting = false
+            hasCurrent = true
+        } else if resendable {
+            hasCurrent = true
+        }
+        started = false
+        sent = false
+        hasSent = false
+        currentMember = false
+        waitingMember = false
+        resendable = false
+        offset = 0
+        nextId = 0
+        id = 0
         lost.clear()
     }
 
@@ -499,6 +555,7 @@ final class GesNetworkLatestSlot {
         waitingMember = false
         if started { return member }
         member = member || (hasCurrent && currentMember)
+        if hasCurrent { resendable = false }
         hasCurrent = false
         currentMember = false
         return member

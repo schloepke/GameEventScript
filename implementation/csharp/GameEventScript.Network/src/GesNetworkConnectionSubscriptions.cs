@@ -64,14 +64,14 @@ public sealed partial class GesNetworkConnection
     // Owner: once Own names the resolver, serves the static subscription and then the waiting ones in arrival order.
     private void ServeWaitingSubscriptions(int index, Link link)
     {
-        if (State != GesNetworkState.Connected) return;
+        if (!Live) return;
         if (link.StaticPending) ServeStaticSubscription(index, link);
         if (link.Pending.Count == 0) return;
         var waiting = link.Pending.ToArray();
         link.Pending.Clear();
         _pendingSubscriberCount -= waiting.Length;
         foreach (var (number, target) in waiting)
-            if (State != GesNetworkState.Connected || !Serving(link, () => Subscribe(index, link, number, target))) return;
+            if (!Live || !Serving(link, () => Subscribe(index, link, number, target))) return;
     }
 
     // Receiver: whether the static subscription of a store keeps it current: declared before the handshake, afterwards while

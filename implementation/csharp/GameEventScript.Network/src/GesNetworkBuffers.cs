@@ -297,6 +297,33 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         return relative >= 0 && relative < _count;
     }
 
+    // The serial of the first message held.
+    internal long FirstSerial => _firstSerial;
+
+    // The serial after the last message the peer can have received completely: on a stream or message transport the
+    // first one not completely written, on a datagram transport the first one whose fragments were not all sent once.
+    internal long SentSerial(bool datagram) => _firstSerial + (datagram ? Cursor : Written);
+
+    // A resumed session sends again from the message with the serial: the earlier ones, which the peer received, leave, and
+    // every later one is sent anew from offset 0, unwritten and unacknowledged (specs/Network.md#resuming).
+    internal void Rewind(long serial)
+    {
+        while (_count > 0 && _firstSerial < serial) RemoveHead();
+        Written = 0;
+        Started = false;
+        Offset = 0;
+        Cursor = 0;
+        CursorStarted = false;
+        CursorOffset = 0;
+        Lost.Clear();
+        for (var index = 0; index < _count; index++)
+        {
+            var slot = Slot(index);
+            _acknowledged[slot] = 0;
+            _done[slot] = _cancelled[slot];
+        }
+    }
+
     // Drops every message; the serials continue, so a barrier below them stays open.
     internal void Clear()
     {
@@ -409,6 +436,10 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
     internal long Barrier;
     internal long WaitingBarrier;
 
+    // On a stream or message transport: whether the current buffer still holds the last completely written message, which a
+    // resumed session sends again.
+    private bool _resendable;
+
     internal void Set(ReadOnlySpan<byte> payload, bool member = false, long barrier = 0)
     {
         if (HasCurrent && Started && !Sent)
@@ -425,6 +456,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
 
         if (_current.Length < payload.Length) _current = new byte[Math.Max(payload.Length, _current.Length * 2)];
         payload.CopyTo(_current);
+        _resendable = false;
         CurrentMember = member || (HasCurrent && !Started && CurrentMember);
         Barrier = barrier;
         CurrentLength = payload.Length;
@@ -460,6 +492,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
         }
 
         HasCurrent = false;
+        _resendable = true;
     }
 
     // Queues a lost fragment for resending while its message is still current and no newer one waits.
@@ -470,8 +503,31 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
 
     internal void Clear()
     {
-        HasCurrent = HasWaiting = Started = Sent = CurrentMember = WaitingMember = HasSent = false;
+        HasCurrent = HasWaiting = Started = Sent = CurrentMember = WaitingMember = HasSent = _resendable = false;
         Offset = 0;
+        Lost.Clear();
+    }
+
+    // A resumed session (specs/Network.md#resuming): the newest state, sent or not, is sent again in full under a restarted
+    // numbering, since the drop may have lost it; no state is a tick member any longer.
+    internal void Resume()
+    {
+        if (HasWaiting)
+        {
+            (_current, _waiting) = (_waiting, _current);
+            CurrentLength = WaitingLength;
+            Barrier = WaitingBarrier;
+            HasWaiting = false;
+            HasCurrent = true;
+        }
+        else if (_resendable)
+        {
+            HasCurrent = true;
+        }
+
+        Started = Sent = HasSent = CurrentMember = WaitingMember = _resendable = false;
+        Offset = 0;
+        NextId = Id = 0;
         Lost.Clear();
     }
 
@@ -489,6 +545,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
         HasWaiting = WaitingMember = false;
         if (Started) return member;
         member |= HasCurrent && CurrentMember;
+        if (HasCurrent) _resendable = false;
         HasCurrent = CurrentMember = false;
         return member;
     }

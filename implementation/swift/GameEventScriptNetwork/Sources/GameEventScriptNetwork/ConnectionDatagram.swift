@@ -157,6 +157,7 @@ extension GesNetworkConnection {
         }
 
         if !placeSequence(Wire.readUInt16(packet, 2)) { return }
+        if resumePending { commitResume() }
         var position = 4
         if (packet[1] & 1) != 0 {
             if packet.count - position < 6 || !acknowledgeDatagram(Wire.readUInt16(packet, position), Wire.readUInt32(packet, position + 2)) {

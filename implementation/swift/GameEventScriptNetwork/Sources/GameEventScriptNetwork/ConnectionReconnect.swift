@@ -15,10 +15,15 @@ extension GesNetworkConnection {
     var awaitsWelcome: Bool { state == .hello || state == .suspended }
 
     // Whether a drop with the code suspends instead of closing: only a session that reached connected reconnects, and only
-    // after the transport ended, the peer stayed silent or the server restarts.
+    // after the transport ended, the peer stayed silent or the server restarts. A server with a resume window keeps the
+    // session of a client that holds its key after the transport ended or the client stayed silent
+    // (specs/Network.md#resuming).
     func suspends(_ code: String) -> Bool {
-        reconnects && isClient && (state == .connected || state == .suspended)
-            && (code == GesNetworkCodes.transportClosed || code == GesNetworkCodes.timeout || code == GesNetworkCodes.restarting)
+        if state != .connected && state != .suspended { return false }
+        if isClient {
+            return reconnects && (code == GesNetworkCodes.transportClosed || code == GesNetworkCodes.timeout || code == GesNetworkCodes.restarting)
+        }
+        return resumeWindow > 0 && resumeKey != nil && (code == GesNetworkCodes.transportClosed || code == GesNetworkCodes.timeout)
     }
 
     // Sets the token of the next hello.
@@ -30,8 +35,9 @@ extension GesNetworkConnection {
     // Suspends after a drop: the transport and its handshake state are gone; queues, numbering and caches stay until the
     // next welcome.
     func suspend(_ code: String, _ detail: String, _ byPeer: Bool) {
-        state = .suspended
+        ownState = .suspended
         detached = true
+        carrier = nil
         dropCode = code
         dropDetail = detail
         dropByPeer = byPeer
@@ -68,7 +74,7 @@ extension GesNetworkConnection {
     func giveUp() {
         if state != .suspended { return }
         detached = false
-        state = .closed
+        ownState = .closed
         dropSending()
         forgetParty()
         notifyStoreWaiters()
@@ -81,6 +87,8 @@ extension GesNetworkConnection {
     // the party values stay.
     func resetSession() {
         dropSending()
+        reliableBase = sendReliable.nextSerial
+        transferBase = sendBulk.nextSerial
         for index in peerCancelled.indices { peerCancelled[index] = 0 }
         for case let slot? in sendLatest { slot.reset() }
         resetTicks()
@@ -117,7 +125,11 @@ extension GesNetworkConnection {
             link.pushedBytes = 0
         }
         pendingSubscriberCount = 0
-        // The pending received bytes are those of the events not yet taken.
+        recountPending()
+    }
+
+    // The pending received bytes are those of the events not yet taken.
+    func recountPending() {
         pending = 0
         pendingBulk = 0
         for position in eventHead..<events.count {

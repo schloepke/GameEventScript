@@ -19,7 +19,8 @@ public struct GesNetworkReconnect: Sendable, Equatable {
     public let maxAttempts: Int
     /// The largest random addition to a delay in percent of it.
     public let jitterPercent: Int
-    /// Whether an attempt asks the server to resume the session; reserved, every session is new for now.
+    /// Whether an attempt asks the server to resume the session with the key of its last welcome; a server without a resume
+    /// window, or whose host does not resume it, starts a new session (specs/Network.md#resuming).
     public let resume: Bool
 
     /// Creates a reconnect policy.
@@ -30,8 +31,8 @@ public struct GesNetworkReconnect: Sendable, Equatable {
     ///   - maxDelayMicroseconds: The largest delay, from the first delay to one hour. The default is 30 seconds.
     ///   - maxAttempts: The attempts after one drop before the end gives up, or 0 for no limit. The default is 0.
     ///   - jitterPercent: The largest random addition to a delay in percent of it, 0 to 20. The default is 20.
-    ///   - resume: Whether an attempt asks the server to resume the session; reserved, every session is new for now. The
-    ///     default is true.
+    ///   - resume: Whether an attempt asks the server to resume the session with the key of its last welcome
+    ///     (specs/Network.md#resuming). The default is true.
     /// - Throws: `GesApiError.invalidArgument` when a value is outside its range.
     public init(
         firstDelayMicroseconds: Int64 = 500_000,

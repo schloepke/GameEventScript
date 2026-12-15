@@ -21,6 +21,14 @@ public sealed partial class GesNetworkConnection
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="now"/> is earlier than <see cref="Now"/>.</exception>
     public void Receive(ReadOnlySpan<byte> data, long now)
     {
+        if (_forward is not null)
+        {
+            if (now < _now) throw new ArgumentOutOfRangeException(nameof(now), "Time does not go back.");
+            _now = now;
+            Target?.Receive(data, Math.Max(now, Target._now));
+            return;
+        }
+
         Advance(now);
         if (State == GesNetworkState.Closed || _detached) return;
         if (!_datagram && _frameUnits < MicrosecondsPerSecond && !data.IsEmpty)
@@ -232,7 +240,32 @@ public sealed partial class GesNetworkConnection
     {
         if (!ReadVersion(packet, ref position) || !ReadPacketLimit(packet, ref position, out var limit) ||
             !ReadBaselineLimit(packet, ref position, out var baseline) || !ReadTransferLimits(packet, ref position)) return;
-        if (position != packet.Length)
+        // The resume field of a server with a resume window: a new session's key, or a resumed session's key and received
+        // counts, which answer only a hello that presented a key (specs/Network.md#resuming).
+        byte resume = 0;
+        ulong reliable = 0, transfer = 0;
+        var key = ReadOnlySpan<byte>.Empty;
+        if (position < packet.Length)
+        {
+            resume = packet[position++];
+            var length = resume == 2 ? Wire.ResumeBlockBytes : Wire.ResumeKeyBytes;
+            if (resume is not (1 or 2) || packet.Length - position < length || (resume == 2 && !_helloResumes))
+            {
+                Fail(GesNetworkCodes.Malformed);
+                return;
+            }
+
+            key = packet.Slice(position, Wire.ResumeKeyBytes);
+            if (resume == 2)
+            {
+                reliable = Wire.ReadUInt64(packet, position + Wire.ResumeKeyBytes);
+                transfer = Wire.ReadUInt64(packet, position + Wire.ResumeKeyBytes + 8);
+            }
+
+            position += length;
+        }
+
+        if (position != packet.Length || reliable > long.MaxValue || transfer > long.MaxValue)
         {
             Fail(GesNetworkCodes.Malformed);
             return;
@@ -240,12 +273,31 @@ public sealed partial class GesNetworkConnection
 
         _peerPacketLimit = limit;
         _baselineLimit = Math.Min(_maxBaseline, baseline);
-        // A reconnected client starts a new session: what the previous one queued, numbered and cached is gone.
+        _resumeKey = resume == 0 ? null : key.ToArray();
+        LastResumed = resume == 2;
+        // A reconnected client continues a resumed session, or starts a new one: what the previous one queued, numbered and
+        // cached is gone.
         var renewed = State == GesNetworkState.Suspended;
-        if (renewed) ResetSession();
+        if (LastResumed)
+        {
+            if (!ResumeSession((long)reliable, (long)transfer)) return;
+        }
+        else if (renewed)
+        {
+            ResetSession();
+        }
+
         State = GesNetworkState.Connected;
         _security = !_encrypted ? GesNetworkSecurity.None : _pinned ? GesNetworkSecurity.Verified : GesNetworkSecurity.Encrypted;
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
+        if (LastResumed)
+        {
+            // The first data packet commits the resumption on the server; it leaves at once.
+            _ackDue = true;
+            _ackDeadline = _now;
+            return;
+        }
+
         if (renewed) ReportReset();
         StartStaticSubscriptions();
         if (renewed) Resubscribe();
@@ -355,6 +407,7 @@ public sealed partial class GesNetworkConnection
             return;
         }
 
+        if (_resumePending) CommitResume();
         var position = 4;
         if ((packet[1] & 1) != 0)
         {
@@ -409,6 +462,7 @@ public sealed partial class GesNetworkConnection
         ConfirmWritten(index);
         _sendReliable.Release(index);
         _sendBulk.Release(index);
+        _cancels.ConfirmWritten(index);
         return true;
     }
 

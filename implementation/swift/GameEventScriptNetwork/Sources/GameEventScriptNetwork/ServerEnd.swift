@@ -10,8 +10,22 @@ import GameEventScriptRuntime
 public final class GesNetworkServerEnd {
     private final class Client {
         let id: Int
-        let link: any GesNetworkLink
+        let connection: GesNetworkConnection
+        // The client's transport; none while it is suspended, and none once a resumption moved it to the previous client.
+        var link: (any GesNetworkLink)?
         var left = false
+        // Resuming (specs/Network.md#resuming): the end reported the client suspended, at the time and in the order; the
+        // host resumed it and the next connected event reports it resumed; its transport moved to a previous client, and it
+        // leaves silently; it is in its connecting event, whose hello presented the previous client's key; it ended outside
+        // its own turn and reports its disconnect later in the poll.
+        var reported = false
+        var suspendedAt: Int64 = 0
+        var suspension: Int64 = 0
+        var resuming = false
+        var merged = false
+        var connecting = false
+        var previous = -1
+        var ended = false
         // The end took the client's connected event: a subscription that starts from now on replays at once.
         var joined = false
         // The handler closed the connection while it handled the late ClientConnected event.
@@ -20,6 +34,7 @@ public final class GesNetworkServerEnd {
         init(id: Int, link: any GesNetworkLink) {
             self.id = id
             self.link = link
+            connection = link.connection
         }
     }
 
@@ -31,6 +46,11 @@ public final class GesNetworkServerEnd {
     public let clock: any GesClock
 
     private let subscribeAll: Bool
+    private let maxSuspended: Int
+    // The order of suspensions, which picks the oldest suspended client beyond the bound.
+    private var suspensions: Int64 = 0
+    // The draws of the test resume keys of all connections.
+    private let keys = GesNetworkResumeKeys()
     // Answers the checks of sends and publishes without a client.
     private let checker: GesNetworkConnection
     private var clients: [Client] = []
@@ -50,8 +70,8 @@ public final class GesNetworkServerEnd {
     private var members: [Bool]
     // Set by a synchronous pair, which runs both ends after every send.
     var pair: GesNetworkPair.Core?
-    // Clients whose connected event a synchronous pair's handshake took and the next poll reports.
-    private var reportConnected: [Int] = []
+    // Clients whose connected or resumed event a synchronous pair's handshake took and the next poll reports.
+    private var reportConnected: [(id: Int, kind: GesNetworkEndEventKind)] = []
 
     /// Creates a server end. Accepts nothing until the first `poll(_:)`.
     /// - Parameters:
@@ -59,8 +79,13 @@ public final class GesNetworkServerEnd {
     ///   - acceptor: Accepts the transports of clients; the end closes it when released.
     ///   - clock: The clock the end reads on every poll.
     ///   - subscribeAll: Whether every connected client is subscribed to every topic the server publishes.
-    /// - Throws: `GesApiError.invalidArgument` when the network cannot form a server connection.
-    public init(network: GesBoundNetwork, acceptor: any GesNetworkAcceptor, clock: any GesClock, subscribeAll: Bool = true) throws {
+    ///   - maxSuspended: How many suspended clients the end keeps for their resume window (specs/Network.md#resuming);
+    ///     beyond it the client suspended longest ends with `network.notResumed`. The default is 256.
+    /// - Throws: `GesApiError.invalidArgument` when `maxSuspended` is negative or the network cannot form a server
+    ///   connection.
+    public init(network: GesBoundNetwork, acceptor: any GesNetworkAcceptor, clock: any GesClock, subscribeAll: Bool = true, maxSuspended: Int = 256) throws {
+        if maxSuspended < 0 { throw GesApiError.invalidArgument("The suspended clients are at least 0.") }
+        self.maxSuspended = maxSuspended
         self.network = network
         self.acceptor = acceptor
         self.clock = clock
@@ -73,7 +98,7 @@ public final class GesNetworkServerEnd {
         members = [Bool](repeating: false, count: routes)
     }
 
-    /// The number of clients the end holds, connecting or connected.
+    /// The number of clients the end holds, connecting, connected or suspended.
     public var clientCount: Int { clients.count }
 
     /// The earliest deadline of all clients, now while a send, publish, tick or close outside a poll left packets for
@@ -82,7 +107,11 @@ public final class GesNetworkServerEnd {
     public var nextDeadline: Int64 {
         if transmitDue && !clients.isEmpty { return clock.elapsedMicroseconds }
         var deadline = Int64.max
-        for client in clients { deadline = min(deadline, client.link.connection.nextDeadline) }
+        for client in clients where !client.merged {
+            deadline = min(deadline, client.connection.nextDeadline)
+            // A suspended client ends when its resume window passes.
+            if Self.waitsSuspended(client) { deadline = min(deadline, client.suspendedAt + client.connection.resumeWindow) }
+        }
         return deadline
     }
 
@@ -90,7 +119,7 @@ public final class GesNetworkServerEnd {
     /// - Parameter client: The end-local client id.
     /// - Returns: The server connection of the client.
     /// - Throws: `GesApiError.invalidArgument` when no client has the id.
-    public func connection(client: Int) throws -> GesNetworkConnection { try find(client).link.connection }
+    public func connection(client: Int) throws -> GesNetworkConnection { try find(client).connection }
 
     /// Publishes a state on a topic the server publishes to every subscribed client. In an open tick a latest state is
     /// a member of it. The end keeps the state as the topic's last one; for a reliable topic each client whose
@@ -107,7 +136,7 @@ public final class GesNetworkServerEnd {
         keptLengths[route] = payload.count
         hasKept[route] = true
         if tickOpen && checker.isLatest(route) { members[route] = true }
-        for client in clients { status = Self.merge(status, client.link.connection.publish(route: route, payload: payload)) }
+        for client in clients where !client.merged { status = Self.merge(status, client.connection.publish(route: route, payload: payload)) }
         return after(status)
     }
 
@@ -130,7 +159,7 @@ public final class GesNetworkServerEnd {
         init(_ end: GesNetworkServerEnd) { self.end = end }
 
         func storeChanged(_ typeName: String, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) throws {
-            for client in end.clients { try client.link.connection.storeListener.storeChanged(typeName, created: created, changed: changed, removed: removed) }
+            for client in end.clients where !client.merged { try client.connection.storeListener.storeChanged(typeName, created: created, changed: changed, removed: removed) }
             end.transmitDue = true
         }
     }
@@ -154,8 +183,8 @@ public final class GesNetworkServerEnd {
         var status = checker.check(route, payload.count, publish: false)
         if status != .queued { return status }
         // A transfer limit differs per client; a transfer some client rejects goes to none of them.
-        if checker.isBulk(route) && clients.contains(where: { $0.link.connection.rejectsTransfer(route, payload.count) }) { return .messageTooLarge }
-        for client in clients { status = Self.merge(status, client.link.connection.send(route: route, payload: payload)) }
+        if checker.isBulk(route) && clients.contains(where: { !$0.merged && $0.connection.rejectsTransfer(route, payload.count) }) { return .messageTooLarge }
+        for client in clients where !client.merged { status = Self.merge(status, client.connection.send(route: route, payload: payload)) }
         return after(status)
     }
 
@@ -187,7 +216,7 @@ public final class GesNetworkServerEnd {
     /// - Returns: The send status of the client's connection.
     /// - Throws: `GesApiError.invalidArgument` when no client has the id.
     public func send(route: Int, payload: UnsafeRawBufferPointer, client: Int) throws -> GesNetworkSendStatus {
-        after(try find(client).link.connection.send(route: route, payload: payload))
+        after(try find(client).connection.send(route: route, payload: payload))
     }
 
     /// Sends a payload on a route the server sends to one client, as `send(route:payload:client:)` with borrowed bytes.
@@ -206,7 +235,7 @@ public final class GesNetworkServerEnd {
     public func beginTick() throws {
         if tickOpen { throw GesApiError.invalidOperation("A tick is open already.") }
         tickOpen = true
-        for client in clients where client.link.connection.state == .connected { try client.link.connection.beginTick() }
+        for client in clients where !client.merged && client.connection.state == .connected { try client.connection.beginTick() }
     }
 
     /// Makes a latest topic a member of the open tick with its last published state: a client that has received the
@@ -219,7 +248,7 @@ public final class GesNetworkServerEnd {
         if !checker.isLocalLatestTopic(route) { throw GesApiError.invalidArgument("The route is no latest topic this side publishes.") }
         if !hasKept[route] { throw GesApiError.invalidOperation("The topic has no published state.") }
         members[route] = true
-        for client in clients where client.link.connection.tickOpen { try includeKept(client.link.connection, route) }
+        for client in clients where !client.merged && client.connection.tickOpen { try includeKept(client.connection, route) }
     }
 
     /// Closes the open tick on every client.
@@ -230,7 +259,7 @@ public final class GesNetworkServerEnd {
         if !tickOpen { throw GesApiError.invalidOperation("No tick is open.") }
         tickOpen = false
         for index in members.indices { members[index] = false }
-        for client in clients where client.link.connection.tickOpen { try client.link.connection.endTick() }
+        for client in clients where !client.merged && client.connection.tickOpen { try client.connection.endTick() }
         return after(.queued)
     }
 
@@ -245,7 +274,7 @@ public final class GesNetworkServerEnd {
     /// - Throws: `GesApiError.invalidArgument` when no client has the id or the route is no topic the server publishes.
     public func subscribe(client: Int, route: Int) throws {
         let found = try find(client)
-        let connection = found.link.connection
+        let connection = found.connection
         let subscribed = connection.isSubscribed(route)
         try connection.subscribe(route: route)
         if !subscribed && found.joined { replay(connection, route) }
@@ -262,7 +291,7 @@ public final class GesNetworkServerEnd {
     /// - Throws: `GesApiError.invalidArgument` when no client has the id or the values do not fit the network's party values;
     ///   `GesApiError.invalidOperation` when the call comes from inside a resolver the client's connection runs.
     public func setParty(_ values: GesValue, client: Int) throws {
-        try find(client).link.connection.setParty(values)
+        try find(client).connection.setParty(values)
         _ = after(.queued)
     }
 
@@ -285,7 +314,7 @@ public final class GesNetworkServerEnd {
     ///   - client: The end-local client id.
     ///   - route: The route index of a topic the server publishes.
     /// - Throws: `GesApiError.invalidArgument` when no client has the id or the route is no topic the server publishes.
-    public func unsubscribe(client: Int, route: Int) throws { try find(client).link.connection.unsubscribe(route: route) }
+    public func unsubscribe(client: Int, route: Int) throws { try find(client).connection.unsubscribe(route: route) }
 
     /// Refuses a client during its `GesNetworkEndEventKind.connecting` event.
     /// - Parameters:
@@ -294,7 +323,45 @@ public final class GesNetworkServerEnd {
     /// - Throws: `GesApiError.invalidArgument` when no client has the id; `GesApiError.invalidOperation` when the client
     ///   is not connecting.
     public func refuse(client: Int, detail: String) throws {
-        try find(client).link.connection.refuse(detail)
+        try find(client).connection.refuse(detail)
+        _ = after(.queued)
+    }
+
+    /// Resumes the session of a suspended or connected client during the `GesNetworkEndEventKind.connecting` event of a
+    /// client whose hello presented that session's resume key (specs/Network.md#resuming). Call it after checking the token
+    /// as for any client. The connecting client leaves the end silently and its transport carries the previous client's
+    /// session: the end reports `GesNetworkEndEventKind.clientResumed` for the previous client once the client's first data
+    /// packet arrives, and both sides send again what the other lacks. A transport of a still connected previous client ends
+    /// without a close packet. When the hello's received counts lie outside what the session holds, the connecting client
+    /// closes with `network.malformed` and the previous client with `network.notResumed`.
+    /// - Parameters:
+    ///   - client: The end-local id of the connecting client.
+    ///   - previous: The client the event's `GesNetworkEndEvent.previous` names.
+    /// - Throws: `GesApiError.invalidArgument` when no client has the id or `previous` is not the event's previous client;
+    ///   `GesApiError.invalidOperation` when the client is not connecting.
+    public func resume(client: Int, previous: Int) throws {
+        let found = try find(client)
+        if !found.connecting || found.connection.state != .awaitAccept { throw GesApiError.invalidOperation("The client is not connecting.") }
+        if previous < 0 || previous != found.previous { throw GesApiError.invalidArgument("The client's hello presented no resume key of that client.") }
+        let resumed = try find(previous)
+        found.previous = -1
+        let shell = found.connection
+        if !resumed.connection.acceptsCounts(shell.presentedReliable, shell.presentedTransfer) {
+            shell.closeWith(GesNetworkCodes.malformed)
+            Self.endPrevious(resumed)
+            return
+        }
+        // The old transport ends first, so that its end reaches the session before it moves to the new one.
+        if let old = resumed.link {
+            resumed.link = nil
+            old.close()
+        }
+        resumed.connection.adopt(shell, max(clock.elapsedMicroseconds, shell.now))
+        resumed.link = found.link
+        resumed.resuming = true
+        found.link = nil
+        found.merged = true
+        byId[found.id] = nil
         _ = after(.queued)
     }
 
@@ -304,7 +371,7 @@ public final class GesNetworkServerEnd {
     ///   - detail: The detail sent to the client.
     /// - Throws: `GesApiError.invalidArgument` when no client has the id.
     public func close(client: Int, detail: String) throws {
-        try find(client).link.connection.close(detail)
+        try find(client).connection.close(detail)
         _ = after(.queued)
     }
 
@@ -321,7 +388,7 @@ public final class GesNetworkServerEnd {
     ///   - detail: The detail sent to the clients.
     ///   - reconnect: Whether the clients should connect again.
     public func close(_ detail: String, reconnect: Bool) {
-        for client in clients { try? client.link.connection.close(detail, reconnect: reconnect) }
+        for client in clients where !client.merged { try? client.connection.close(detail, reconnect: reconnect) }
         _ = after(.queued)
     }
 
@@ -348,74 +415,189 @@ public final class GesNetworkServerEnd {
             let now = clock.elapsedMicroseconds
             while let link = try acceptor.accept(now: now) {
                 let client = Client(id: nextId, link: link)
+                client.connection.keySource = keys
                 nextId += 1
                 clients.append(client)
                 byId[client.id] = client
             }
+            // A suspended client whose resume window passed ends; its disconnect is reported below.
+            for client in clients where Self.waitsSuspended(client) && now - client.suspendedAt >= client.connection.resumeWindow {
+                client.connection.expire(GesNetworkCodes.notResumed)
+            }
             var received = false
             if report {
-                for id in reportConnected {
-                    guard let client = byId[id] else { continue }
-                    let open = client.link.connection.state != .closed
-                    try handler(GesNetworkEndEvent(.clientConnected, client: id, security: client.link.connection.security))
-                    client.skipping = open && client.link.connection.state == .closed
-                }
+                let waiting = reportConnected
                 reportConnected.removeAll()
+                for (id, kind) in waiting {
+                    guard let client = byId[id] else { continue }
+                    let open = client.connection.state != .closed
+                    try handler(GesNetworkEndEvent(kind, client: id, security: client.connection.security))
+                    client.skipping = open && client.connection.state == .closed
+                }
             }
             // Clients that join during the poll wait for the next one; a client that leaves is removed after its events.
             let count = clients.count
             for index in 0..<count {
                 let client = clients[index]
-                let connection = client.link.connection
-                try client.link.receive(now: max(now, connection.now))
-                // After the handler closed or refused the connection, its remaining events up to the disconnect are skipped, also
-                // after the ClientConnected event that a synchronous pair reports late.
-                var skipping = client.skipping
-                client.skipping = false
-                while true {
-                    let next = connection.nextEvent()
-                    if next.kind == .none { break }
-                    if skipping && next.kind != .closed { continue }
-                    let kind = GesNetworkEndEvent.kind(next.kind, client: false)
-                    if kind == .clientConnected {
-                        try join(client)
-                    } else if kind == .clientDisconnected {
-                        client.left = true
-                    }
-                    if !report {
-                        if kind == .clientConnected { reportConnected.append(client.id) }
-                    } else if kind == .connecting {
-                        do {
-                            try handler(GesNetworkEndEvent(kind, client: client.id, source: next, security: .none))
-                        } catch {
-                            // A client the handler neither accepted nor refused is accepted, also when the handler throws.
-                            if connection.state == .awaitAccept { try connection.accept() }
-                            throw error
-                        }
-                        if connection.state == .awaitAccept { try connection.accept() }
-                        skipping = connection.state == .closed
-                        continue
-                    } else {
-                        if kind == .message || kind == .tick { received = true }
-                        let open = connection.state != .closed
-                        try handler(GesNetworkEndEvent(kind, client: client.id, source: next, security: kind == .clientConnected ? connection.security : .none))
-                        skipping = open && connection.state == .closed
-                    }
-                    // A client is accepted when no handler sees its request.
-                    if kind == .connecting && connection.state == .awaitAccept { try connection.accept() }
-                }
+                if client.merged { continue }
+                try client.link?.receive(now: max(now, client.connection.now))
+                try drain(client, handler, report, now, &received)
             }
-            for index in clients.indices.reversed() where clients[index].left {
+            // Clients that a later client's hello or the bound on suspended clients ended report their disconnect too.
+            for index in 0..<count where clients[index].ended {
+                let client = clients[index]
+                client.ended = false
+                try drain(client, handler, report, now, &received)
+            }
+            for index in clients.indices.reversed() where clients[index].left || clients[index].merged {
                 let client = clients.remove(at: index)
+                if client.merged { continue }
                 byId[client.id] = nil
-                try client.link.transmit()
-                client.link.close()
+                try client.link?.transmit()
+                client.link?.close()
             }
             if received { try handler(GesNetworkEndEvent(.received, client: -1, security: .none)) }
-            for client in clients { try client.link.transmit() }
+            for client in clients { try client.link?.transmit() }
             transmitDue = false
         }
         pair?.exchange()
+    }
+
+    // Hands a client's events to the handler. After the handler closed or refused the connection, its remaining events up to
+    // the disconnect are skipped, also after the ClientConnected event that a synchronous pair reports late. A client whose
+    // transport ended with a resume key is suspended: the end releases its transport and reports it once.
+    private func drain(_ client: Client, _ handler: (GesNetworkEndEvent) throws -> Void, _ report: Bool, _ now: Int64, _ received: inout Bool) throws {
+        let connection = client.connection
+        var skipping = client.skipping
+        client.skipping = false
+        while true {
+            while true {
+                let next = connection.nextEvent()
+                if next.kind == .none { break }
+                if skipping && next.kind != .closed { continue }
+                var kind = GesNetworkEndEvent.kind(next.kind, client: false)
+                if kind == .clientConnected {
+                    if client.resuming {
+                        kind = .clientResumed
+                        client.resuming = false
+                        client.reported = false
+                        try joinTick(connection)
+                    } else {
+                        try join(client)
+                    }
+                } else if kind == .clientDisconnected {
+                    client.left = true
+                }
+                if !report {
+                    if kind == .clientConnected || kind == .clientResumed {
+                        reportConnected.append((client.id, kind))
+                    } else if kind == .connecting && connection.state == .awaitAccept {
+                        // A client is accepted when no handler sees its request.
+                        try connection.accept()
+                    }
+                    continue
+                }
+                if kind == .connecting {
+                    let previous = findPrevious(client)
+                    client.previous = previous
+                    client.connecting = true
+                    do {
+                        try handler(GesNetworkEndEvent(kind, client: client.id, source: next, security: .none, previous: previous))
+                    } catch {
+                        try finishConnecting(client)
+                        throw error
+                    }
+                    try finishConnecting(client)
+                    if client.merged { return }
+                    skipping = connection.state == .closed
+                    continue
+                }
+                if kind == .message || kind == .tick { received = true }
+                let open = connection.state != .closed
+                let security = kind == .clientConnected || kind == .clientResumed ? connection.security : .none
+                try handler(GesNetworkEndEvent(kind, client: client.id, source: next, security: security))
+                skipping = open && connection.state == .closed
+            }
+            guard report, connection.state == .suspended, connection.detached, let link = client.link else { return }
+            link.close()
+            client.link = nil
+            if client.reported { continue }
+            client.reported = true
+            client.suspendedAt = now
+            client.suspension = suspensions
+            suspensions += 1
+            let open = connection.state != .closed
+            try handler(
+                GesNetworkEndEvent(
+                    .clientSuspended,
+                    client: client.id,
+                    security: .none,
+                    code: connection.dropCode,
+                    detail: connection.dropDetail,
+                    byPeer: connection.dropByPeer,
+                    attempt: 0,
+                    delay: 0,
+                    resumed: false
+                )
+            )
+            skipping = open && connection.state == .closed
+            limitSuspended()
+        }
+    }
+
+    // After a connecting event: a client the handler neither accepted, refused nor resumed is accepted, also when the handler
+    // throws; a hello that presented a key and was not resumed consumes it, and the previous client ends.
+    private func finishConnecting(_ client: Client) throws {
+        client.connecting = false
+        if !client.merged && client.connection.state == .awaitAccept { try client.connection.accept() }
+        if client.previous >= 0, let ended = byId[client.previous] { Self.endPrevious(ended) }
+        client.previous = -1
+    }
+
+    // Whether a client is suspended without a transport and waits for its resumption or the end of its window.
+    private static func waitsSuspended(_ client: Client) -> Bool {
+        client.reported && client.connection.state == .suspended && client.connection.detached
+    }
+
+    // Beyond the bound, the client suspended longest ends with network.notResumed.
+    private func limitSuspended() {
+        while true {
+            var oldest: Client?
+            var waiting = 0
+            for client in clients where !client.merged && Self.waitsSuspended(client) {
+                waiting += 1
+                if oldest == nil || client.suspension < oldest!.suspension { oldest = client }
+            }
+            guard waiting > maxSuspended, let oldest else { return }
+            oldest.connection.expire(GesNetworkCodes.notResumed)
+            oldest.ended = true
+        }
+    }
+
+    // The suspended or connected client whose resume key the client's hello presented, at no lower security than the
+    // session it resumes; -1 without one. Every candidate's key is compared, in constant time each.
+    private func findPrevious(_ client: Client) -> Int {
+        let connection = client.connection
+        guard let key = connection.presentedKey else { return -1 }
+        var found = -1
+        for other in clients where other !== client && !other.merged && !other.left {
+            let candidate = other.connection
+            if candidate.resumeWindow == 0 || (candidate.state != .suspended && candidate.state != .connected) { continue }
+            if candidate.matchesKey(key) && found < 0 && (candidate.security == .none || connection.encrypted) { found = other.id }
+        }
+        return found
+    }
+
+    // Ends the client whose key a hello presented that was not resumed, with network.notResumed: a suspended one without a
+    // packet, a connected one with a close packet over its old transport.
+    private static func endPrevious(_ client: Client) {
+        let connection = client.connection
+        if connection.state == .suspended {
+            connection.expire(GesNetworkCodes.notResumed)
+        } else if connection.state == .connected {
+            connection.closeWith(GesNetworkCodes.notResumed)
+        }
+        client.ended = true
     }
 
     /// Releases every client's transport once the packets already handed to it have left, and closes the acceptor.
@@ -423,7 +605,7 @@ public final class GesNetworkServerEnd {
     public func release() {
         if released { return }
         released = true
-        for client in clients { client.link.close() }
+        for client in clients { client.link?.close() }
         clients.removeAll()
         byId.removeAll()
         acceptor.close()
@@ -432,12 +614,17 @@ public final class GesNetworkServerEnd {
     // Prepares a client that just connected: its subscriptions, the last states of its reliable topics and the open tick
     // with the members so far.
     private func join(_ client: Client) throws {
-        let connection = client.link.connection
+        let connection = client.connection
         client.joined = true
         for route in 0..<checker.routeCount where checker.check(route, 0, publish: true) != .invalidRoute {
             if subscribeAll { try connection.subscribe(route: route) }
             if connection.isSubscribed(route) { replay(connection, route) }
         }
+        try joinTick(connection)
+    }
+
+    // A client connected or resumed during an open tick joins it with the members so far.
+    private func joinTick(_ connection: GesNetworkConnection) throws {
         if !tickOpen || connection.tickOpen { return }
         try connection.beginTick()
         for route in members.indices where members[route] { try includeKept(connection, route) }
@@ -456,7 +643,7 @@ public final class GesNetworkServerEnd {
     // Publishes a reliable topic's last state to a client whose subscription starts; a replay that does not fit the
     // client's send queue closes its connection, so that the client never misses the state silently.
     private func replay(_ connection: GesNetworkConnection, _ route: Int) {
-        if !hasKept[route] || checker.isLatest(route) || connection.state != .connected { return }
+        if !hasKept[route] || checker.isLatest(route) || !connection.live { return }
         let status = gesNetworkWith(kept[route], keptLengths[route]) { connection.publish(route: route, payload: $0) }
         if status == .queueFull { connection.closeWith(GesNetworkCodes.queueFull) }
     }

@@ -38,10 +38,14 @@ public sealed partial class GesNetworkConnection
     private bool AwaitsWelcome => State is GesNetworkState.Hello or GesNetworkState.Suspended;
 
     // Whether a drop with the code suspends instead of closing: only a session that reached connected reconnects, and only
-    // after the transport ended, the peer stayed silent or the server restarts.
+    // after the transport ended, the peer stayed silent or the server restarts. A server with a resume window keeps the
+    // session of a client that holds its key after the transport ended or the client stayed silent
+    // (specs/Network.md#resuming).
     private bool Suspends(string code) =>
-        Reconnects && _client && State is GesNetworkState.Connected or GesNetworkState.Suspended
-        && code is GesNetworkCodes.TransportClosed or GesNetworkCodes.Timeout or GesNetworkCodes.Restarting;
+        State is GesNetworkState.Connected or GesNetworkState.Suspended
+        && (_client
+            ? Reconnects && code is GesNetworkCodes.TransportClosed or GesNetworkCodes.Timeout or GesNetworkCodes.Restarting
+            : _resumeWindow > 0 && _resumeKey is not null && code is GesNetworkCodes.TransportClosed or GesNetworkCodes.Timeout);
 
     // Sets the token of the next hello.
     internal void SetToken(ReadOnlySpan<byte> token)
@@ -56,6 +60,7 @@ public sealed partial class GesNetworkConnection
     {
         State = GesNetworkState.Suspended;
         _detached = true;
+        _carrier = null;
         DropCode = code;
         DropDetail = detail;
         DropByPeer = byPeer;
@@ -107,6 +112,8 @@ public sealed partial class GesNetworkConnection
     private void ResetSession()
     {
         DropSending();
+        _reliableBase = _sendReliable.NextSerial;
+        _transferBase = _sendBulk.NextSerial;
         Array.Clear(_peerCancelled, 0, _peerCancelled.Length);
         foreach (var slot in _sendLatest) slot?.Reset();
         ResetTicks();

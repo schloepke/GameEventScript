@@ -78,6 +78,26 @@ class NetworkInputTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             prepare(self.case('handshake-loopback', optional=['network-server-end']))
 
+    def test_resume_cases_reach_the_adapter(self):
+        request = prepare(self.cases['replay-message'])
+        self.assertEqual({'subscribeAll': True, 'resume': True}, request['serverEnd'])
+        self.assertIn('clientEnd', request)
+        self.assertEqual(10000000, request['options']['resumeWindowMicroseconds'])
+        self.assertEqual(0, prepare(self.cases['max-suspended'])['serverEnd']['maxSuspended'])
+        # A resume window or a resuming server end needs the capability; a case without them must not claim it.
+        optional = list(self.cases['replay-message'].metadata['requires']['optional'])
+        without = [name for name in optional if name != 'network-resume']
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('replay-message', optional=without))
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('server-end-unpublished', optional=['network-server-end', 'network-resume']))
+        for end in ({'subscribeAll': True, 'resume': 1}, {'subscribeAll': True, 'maxSuspended': '2'}):
+            with self.subTest(end=end), self.assertRaises(InvalidDocument):
+                prepare(self.case('replay-message', serverEnd=end))
+        # With a client end, a server end may use a link but no accept, refuse or cookie step.
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('replay-message', steps=[{'accept': True}]))
+
     def test_tick_steps_reach_the_adapter(self):
         steps = prepare(self.case('handshake-loopback', steps=[
             {'beginTick': 'server'}, {'include': {'side': 'server', 'route': 1}}, {'endTick': 'server'}]))['steps']

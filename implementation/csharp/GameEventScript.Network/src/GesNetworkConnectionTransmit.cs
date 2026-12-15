@@ -18,6 +18,7 @@ public sealed partial class GesNetworkConnection
     public int Transmit(Span<byte> buffer)
     {
         if (buffer.Length < Wire.MinimumPacketBytes) throw new ArgumentException("The buffer holds at least 1200 bytes.", nameof(buffer));
+        if (_forward is not null) return Target?.Transmit(buffer) ?? 0;
         // A stream packet is written behind room for the longest prefix of a 65535-byte packet and then moved.
         var prefix = _transport == GesNetworkTransport.Stream ? 3 : 0;
         var packet = buffer.Slice(prefix);
@@ -115,7 +116,7 @@ public sealed partial class GesNetworkConnection
         position = Wire.WriteVarint(packet, position, Wire.Version);
         position = Wire.WriteVarint(packet, position, (uint)_maxPacket);
         position = Wire.WriteVarint(packet, position, (uint)_maxBaseline);
-        return WriteTransferLimits(packet, position);
+        return WriteWelcomeResume(packet, WriteTransferLimits(packet, position));
     }
 
     // Writes the transfer limit and the mask of the compressions this side accepts.

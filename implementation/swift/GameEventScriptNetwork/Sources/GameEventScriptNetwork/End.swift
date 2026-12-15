@@ -102,6 +102,14 @@ public enum GesNetworkEndEventKind: Sendable, Equatable {
     /// The client's end connected again, with the reached security; `GesNetworkEndEvent.resumed` tells whether the session
     /// resumed or is new. A new session dropped the sends that waited and emptied the caches. Client only.
     case reconnected
+    /// A client's transport ended and the server keeps its session for its resume window (specs/Network.md#resuming):
+    /// `GesNetworkEndEvent.code`, `GesNetworkEndEvent.detail` and `GesNetworkEndEvent.byPeer` tell the drop. The client
+    /// stays in the end and receives what the host sends while it is suspended; it ends with `clientDisconnected` and
+    /// `network.notResumed` when it does not resume. Server only.
+    case clientSuspended
+    /// A suspended client resumed its session over a new transport, with the reached security, after the host's
+    /// `GesNetworkServerEnd.resume(client:previous:)` and the client's first data packet. Server only.
+    case clientResumed
 }
 
 /// One end event. The payload is borrowed and valid only until the handler returns.
@@ -110,24 +118,28 @@ public struct GesNetworkEndEvent {
     public let kind: GesNetworkEndEventKind
     /// The end-local id of the client on a server end; -1 on a client end and for `GesNetworkEndEventKind.received`.
     public let client: Int
+    /// The end-local id of the suspended or connected client whose resume key a `GesNetworkEndEventKind.connecting` event's
+    /// hello presented, which the handler may resume with `GesNetworkServerEnd.resume(client:previous:)`
+    /// (specs/Network.md#resuming); -1 without one and for other events.
+    public let previous: Int
     /// The route index of a message or transfer event; -1 for other events.
     public let route: Int
     /// The message payload or the client's token; empty for other events. The bytes stay valid until the handler
     /// returns; copy them to keep them.
     public let payload: UnsafeRawBufferPointer
-    /// The close code of a disconnect or reconnecting event or the code of a cancelled transfer; empty for other events.
+    /// The close code of a disconnect, reconnecting or suspended event or the code of a cancelled transfer; empty for other events.
     public let code: String
-    /// The close detail of a disconnect or reconnecting event or the detail tag name of a change answer; empty for other
+    /// The close detail of a disconnect, reconnecting or suspended event or the detail tag name of a change answer; empty for other
     /// events.
     public let detail: String
     /// Why this side closed the connection of a disconnect when an error caused the close, such as the description of the
     /// error an owner's store resolver threw (specs/Network.md#stores). It stays on this side: the peer receives only
     /// `detail`. Empty for other disconnects and events.
     public let cause: String
-    /// Whether the peer closed the connection of a disconnect or reconnecting event or cancelled the transfer of a
+    /// Whether the peer closed the connection of a disconnect, reconnecting or suspended event or cancelled the transfer of a
     /// cancelled event.
     public let byPeer: Bool
-    /// The reached security of a connect or reconnect event; `GesNetworkSecurity.none` for other events.
+    /// The reached security of a connect, reconnect or resumed event; `GesNetworkSecurity.none` for other events.
     public let security: GesNetworkSecurity
     /// The number of the next attempt of a `GesNetworkEndEventKind.reconnecting` event, from 1; 0 for other events.
     public let attempt: Int
@@ -183,9 +195,10 @@ public struct GesNetworkEndEvent {
     /// the reason `GesStoreRemovalReason.evicted`; empty for other events.
     public let evicted: [GesStoreRemoval]
 
-    init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity) {
+    init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity, resumed: Bool = false, previous: Int = -1) {
         self.kind = kind
         self.client = client
+        self.previous = previous
         route = source.route
         payload = source.payload
         code = source.code
@@ -195,7 +208,7 @@ public struct GesNetworkEndEvent {
         self.security = security
         attempt = 0
         delayMicroseconds = 0
-        resumed = false
+        self.resumed = resumed
         tickNumber = source.tickNumber
         transferId = source.transferId
         bytes = source.bytes
@@ -232,6 +245,7 @@ public struct GesNetworkEndEvent {
     ) {
         self.kind = kind
         self.client = client
+        previous = -1
         route = -1
         payload = UnsafeRawBufferPointer(start: nil, count: 0)
         self.code = code

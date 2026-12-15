@@ -13,6 +13,7 @@ extension GesNetworkConnection {
     /// - Throws: `GesApiError.invalidArgument` when the buffer holds fewer than 1200 bytes.
     public func transmit(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
         if buffer.count < Wire.minimumPacketBytes { throw GesApiError.invalidArgument("The buffer holds at least 1200 bytes.") }
+        if forward != nil { return try resumeTarget?.transmit(into: buffer) ?? 0 }
         // A stream packet is written behind room for the longest prefix of a 65535-byte packet and then moved.
         let prefix = transport == .stream ? 3 : 0
         let packet = UnsafeMutableRawBufferPointer(rebasing: buffer[prefix...])
@@ -102,7 +103,7 @@ extension GesNetworkConnection {
         var position = Wire.writeVarint(packet, start, Wire.version)
         position = Wire.writeVarint(packet, position, UInt32(maxPacketBytes))
         position = Wire.writeVarint(packet, position, UInt32(maxBaseline))
-        return writeTransferLimits(packet, position)
+        return writeWelcomeResume(packet, writeTransferLimits(packet, position))
     }
 
     // Writes the transfer limit and the mask of the compressions this side accepts.

@@ -236,6 +236,7 @@ public sealed partial class GesNetworkConnection
         }
 
         if (!PlaceSequence(Wire.ReadUInt16(packet, 2))) return;
+        if (_resumePending) CommitResume();
         var position = 4;
         if ((packet[1] & 1) != 0)
         {

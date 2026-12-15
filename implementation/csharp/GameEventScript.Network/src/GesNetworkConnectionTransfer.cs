@@ -196,7 +196,8 @@ public sealed partial class GesNetworkConnection
         return position;
     }
 
-    // Writes the pending cancel frames of a stream or message transport; they need no confirmation.
+    // Writes the pending cancel frames of a stream or message transport; each is kept until the peer acknowledges its
+    // packet, so that a resumed session sends it again (specs/Network.md#resuming).
     private int WriteCancels(Span<byte> packet, int position, int limit)
     {
         while (_cancels.PendingCount > 0)
@@ -206,8 +207,7 @@ public sealed partial class GesNetworkConnection
             var code = _cancels.Code(serial);
             if (limit - position < CancelFrameSize(route, code)) break;
             position = WriteCancelFrame(packet, position, route, _cancels.Id(serial), code);
-            _cancels.MarkSent(serial);
-            _cancels.Confirm(serial);
+            _cancels.MarkSent(serial, _sentCount);
         }
 
         return position;
@@ -396,6 +396,8 @@ internal sealed class GesNetworkCancels
     private ushort[] _ids = new ushort[8];
     private string[] _codes = new string[8];
     private byte[] _states = new byte[8];
+    // On a stream or message transport: the packet that carried a sent frame.
+    private long[] _packets = new long[8];
     private int _first;
     private long _firstSerial;
     private long _pendingSerial;
@@ -437,10 +439,29 @@ internal sealed class GesNetworkCancels
         PendingCount++;
     }
 
-    internal void MarkSent(long serial)
+    internal void MarkSent(long serial, long packet = -1)
     {
         _states[Slot(serial)] = Sent;
+        _packets[Slot(serial)] = packet;
         PendingCount--;
+    }
+
+    // On a stream or message transport: confirms the sent frames whose packet the peer acknowledged with the packet at the
+    // index.
+    internal void ConfirmWritten(long acknowledged)
+    {
+        for (var serial = _firstSerial; serial < _firstSerial + Count; serial++)
+        {
+            var slot = Slot(serial);
+            if (_states[slot] == Pending || (_states[slot] == Sent && _packets[slot] > acknowledged)) return;
+            if (_states[slot] == Sent) Confirm(serial);
+        }
+    }
+
+    // A resumed session sends every frame not yet confirmed again (specs/Network.md#resuming).
+    internal void LoseAll()
+    {
+        for (var index = 0; index < Count; index++) Lose(_firstSerial + index);
     }
 
     // Confirms a sent frame and removes the confirmed frames at the head.
@@ -488,6 +509,7 @@ internal sealed class GesNetworkCancels
         var ids = new ushort[size];
         var codes = new string[size];
         var states = new byte[size];
+        var packets = new long[size];
         for (var index = 0; index < Count; index++)
         {
             var slot = (_first + index) & (_routes.Length - 1);
@@ -495,12 +517,14 @@ internal sealed class GesNetworkCancels
             ids[index] = _ids[slot];
             codes[index] = _codes[slot];
             states[index] = _states[slot];
+            packets[index] = _packets[slot];
         }
 
         _routes = routes;
         _ids = ids;
         _codes = codes;
         _states = states;
+        _packets = packets;
         _first = 0;
     }
 

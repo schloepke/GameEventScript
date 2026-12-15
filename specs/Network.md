@@ -297,14 +297,15 @@ stateDiagram-v2
     Connected --> Closed: close, error, timeout
     Hello --> Closed: close, error, timeout
     AwaitHello --> Closed: close, error, timeout
-    Connected --> Suspended: transport lost, timeout, restarting (reconnecting client)
-    Suspended --> Connected: welcome over a new transport
-    Suspended --> Closed: close, error, last attempt failed
+    Connected --> Suspended: transport lost, timeout, restarting (reconnecting client); transport lost, timeout (server with resume window)
+    Suspended --> Connected: welcome over a new transport (client); host resumes (server)
+    Suspended --> Closed: close, error, last attempt failed, resume window passed
 ```
 
 A client of a [client end with a reconnect policy](#reconnecting) suspends instead of
-closing when its established session loses the transport; the other states and
-transitions are the same for every connection.
+closing when its established session loses the transport, and so does a server with a
+[resume window](#resuming) whose client holds a resume key *(Since: Unreleased)*; the other
+states and transitions are the same for every connection.
 
 1. The client sends `hello` with its network hash, the binding hash of every route, its
    limits, the compressions it accepts and the host's token, sealed when the session is
@@ -1004,7 +1005,9 @@ acknowledgement delay longer than writing them.
 Each side counts, per direction and as 64-bit numbers, the reliable messages, store frames
 included, and the transfers, cancelled ones included, it has completely received in order.
 The id of the next reliable message and of the next transfer it receives is the respective
-count modulo 65536.
+count modulo 65536. A [cancel frame](#control-frames) on a stream or message transport is
+likewise kept until the peer acknowledges the packet that carried it, so that a
+[resumed](#resuming) session sends it again *(Since: Unreleased)*.
 
 ### Datagram delivery
 
@@ -1192,7 +1195,9 @@ A server may close with `network.restarting` instead of `network.closed`, which 
 client to [reconnect](#reconnecting) *(Since: Unreleased)*. A client of a client end with a
 reconnect policy whose established session ends with `network.transportClosed`,
 `network.timeout` or a received `network.restarting` reports no `closed`: it suspends, and
-the end connects again. Every other close is final.
+the end connects again. A server with a [resume window](#resuming) whose client holds a resume
+key suspends on `network.transportClosed` and `network.timeout` alike. Every other close is
+final.
 
 ### Events
 
@@ -1253,9 +1258,10 @@ its last field are `network.malformed`, and so is an unknown type.
 | transfer limit | varint, 0 to 1073741824 |
 | compressions | varint, bit 0 for Deflate; another bit set is `network.malformed` |
 | cookie | varint length up to 64, then the bytes; length `0` on a stream or message transport |
-| security | 1 byte: `0` plain, `1` key request, `2` sealed; another value is `network.malformed` |
+| security | 1 byte: `0` plain, `1` key request, `2` sealed, `3` plain with a resume block, `4` sealed with a resume block *(3 and 4: Since: Unreleased)*; another value is `network.malformed` |
 | ephemeral key | 32 bytes, the client's ephemeral public key; only when sealed |
-| token | varint length, then the bytes: up to 512 bytes when plain, `0` for a key request, 16 to 528 bytes when sealed, the [sealed token](#handshake-keys) |
+| token | varint length, then the bytes: up to 512 bytes when plain, `0` for a key request, 16 to 528 bytes when sealed, the [sealed token](#handshake-keys); with security `4`, 48 to 560 bytes, the token and the resume block sealed together |
+| resume block | only with security `3`: 32 bytes, see [resuming](#resuming) |
 
 On a datagram transport zero bytes follow the token up to at least 1200 bytes in all; a
 shorter datagram `hello` or another byte after the token is `network.malformed`. A
@@ -1269,9 +1275,13 @@ Both are checked before the security byte, so they close without encryption.
 
 **`welcome`** (server to client): version varint `1`, then the server's packet limit as a
 varint, 1200 to 65535, its baseline limit and its transfer limit as varints, 0 to
-1073741824 each, and its compressions as in `hello`. On an encrypted session the server's
-ephemeral public key of 32 bytes follows the type, then these fields sealed with the
-[welcome key](#handshake-keys).
+1073741824 each, and its compressions as in `hello`. A server with a [resume window](#resuming)
+appends a resume field *(Since: Unreleased)*: the byte `1` and a resume key of 16 bytes for a
+new session, or the byte `2`, a resume key of 16 bytes and the server's received counts of
+reliable messages and transfers as 8 bytes each for a resumed one. Another byte, a shorter
+field, a count above 2^63-1 or the byte `2` in answer to a `hello` without a resume block is
+`network.malformed`. On an encrypted session the server's ephemeral public key of 32 bytes
+follows the type, then these fields sealed with the [welcome key](#handshake-keys).
 
 **`retry`** (server to client): the cookie as varint length 0 to 64, then the bytes, and
 the server's public key as varint length `0` or `32`, then the bytes. A `retry` with
@@ -1657,6 +1667,7 @@ vectors do not establish these properties; reviews of the code do.
 | `network.closed` | the host closed the connection |
 | `network.transportClosed` | the transport ended without a `close` packet |
 | `network.restarting` | the server closed the connection and asks the client to [reconnect](#reconnecting) *(Since: Unreleased)* |
+| `network.notResumed` | a suspended client of a server ended without being [resumed](#resuming): its resume window passed, a `hello` that presented its key started a new session or was refused, or the server end held more suspended clients than it keeps *(Since: Unreleased)* |
 | `network.transferTooLarge` | a transfer's size exceeds the receiver's transfer limit; cancels the transfer |
 | `network.transferCorrupt` | a transfer's header, compressed data or hash is invalid; cancels the transfer |
 | `network.transferCancelled` | the host cancelled a transfer without its own code |
@@ -1677,6 +1688,15 @@ An [encrypted](#encryption) session hides and authenticates every packet after
 `welcome`, a `close` before `welcome`, or the size and timing of packets. At the level
 `encrypted` an attacker who can change packets can read the session; only `verified`
 proves the server. The protocol never proves the client; the token does.
+
+A [resume key](#resuming) proves only that a `hello` comes from someone who read the
+previous session's `welcome`. On a plain session anyone who reads the transport can take the
+session over; on an encrypted one the key travels sealed and a resumed session needs a fresh
+handshake, so it is never weaker than the session it continues. A replayed resume `hello`
+moves a session to a new transport only until the first authenticated `data` packet, which a
+replay cannot produce; it can still end a connected client's old transport and delay the
+client until it reconnects again. Keys are compared in constant time, rotated with every
+resumption and forgotten with the session.
 
 An attacker who can drop or forge packets can always prevent a session or end it early:
 on a datagram transport through lost packets, forged `retry` packets or a forged plain
@@ -1873,11 +1893,13 @@ cover *(Since: Unreleased)*.
 
 | End event | Data |
 | --- | --- |
-| `connecting` | server: client id and token |
+| `connecting` | server: client id, token and the [previous client](#resuming) whose resume key the `hello` presented, or none |
 | `connected` | client: the reached security level |
 | `reconnecting` | client: attempt, delay, and code, detail and whether the peer closed of the drop *(Since: Unreleased)* |
 | `reconnected` | client: the reached security level and whether the session resumed *(Since: Unreleased)* |
 | `clientConnected` | server: client id and the reached security level |
+| `clientSuspended` | server: client id, and code, detail and whether the peer closed of the drop of a client with a [resume window](#resuming) *(Since: Unreleased)* |
+| `clientResumed` | server: client id of the resumed client and the reached security level *(Since: Unreleased)* |
 | `disconnected` | client: code, detail, whether the peer closed and the local cause |
 | `clientDisconnected` | server: client id, code, detail, whether the peer closed and the local cause |
 | `message` | client id on the server; route index and payload, borrowed until the handler returns |
@@ -1888,6 +1910,11 @@ cover *(Since: Unreleased)*.
 
 After `received` every state of the latest complete tick and every message of the `poll`
 has been reported, so a host commits its view there.
+
+**Resuming.** A server end resumes clients of a server with a [resume window](#resuming)
+through `Resume` (Swift `resume(client:previous:)`) during their `connecting` event; it
+reports `clientSuspended` once per drop and `clientResumed` once the client's first packet
+commits the resumption *(Since: Unreleased)*.
 
 **Closing.** `close` closes the client's connection, one client's or every client's with
 a detail; the `close` packets leave with the next `poll`. Closing every client with
@@ -1921,7 +1948,7 @@ that never reached `connected` stay final. Without a policy every drop is final.
 | largest delay | first delay to one hour | 30 s |
 | attempts | 0 for no limit, else at most 2^31-1 | 0 |
 | jitter | 0 to 20 % | 20 % |
-| resume | reserved; every session is new for now | true |
+| resume | whether an attempt asks the server to [resume](#resuming) the session | true |
 
 A value outside its range is an argument error. The delay of attempt 1 is the first
 delay; each further attempt's is the previous one times the factor divided by 100,
@@ -1951,10 +1978,10 @@ error closes the connection for good.
 
 **Sending while reconnecting.** Sends, publishes, ticks, transfers, store requests,
 change requests and subscriptions of every class queue on the suspended connection within
-its usual limits, as on a connected one. A new session drops them, so only what is sent
-after `reconnected` reaches the server.
+its usual limits, as on a connected one. A [resumed](#resuming) session delivers them; a new
+session drops them, so only what is sent after `reconnected` reaches the server.
 
-**New session.** `welcome` over the new transport starts a new session. The connection
+**New session.** A `welcome` without a resumed resume field starts a new session. The connection
 drops what the previous session queued, sent or partly received, restarts the numbering of
 every message, transfer, topic state and tick, so the next state of each topic travels as
 a full record, and forgets the server's subscriptions to this side's stores; it keeps the
@@ -1971,7 +1998,86 @@ token and its party values. Events already reported stay. The end then reports
    accepted again by the owner's answer.
 
 `reconnected` takes the place of the client's `connected`: sends kept before the first
-handshake are not involved, and a session that resumes is reserved for a later version.
+handshake are not involved. A [resumed](#resuming) session reports `reconnected` with resumed
+set and none of the four steps above.
+
+### Resuming
+
+> **Since: Unreleased**
+
+A server with a resume window, an option of 0 to one hour in microseconds, 0 by default for
+none, keeps the session of a client whose transport ended, so that a reconnecting client end
+continues it: every reliable message and transfer of either side arrives exactly once, and
+the client keeps its caches, subscriptions and open change requests. A client ignores the
+option.
+
+**Resume key.** The `welcome` of a server with a window carries a resume key of 16 bytes from
+the system's cryptographic random generator, sealed with the other `welcome` fields on an
+encrypted session. For tests and golden bytes only, a connection with the insecure test key
+seed `s` instead takes the first 16 bytes of SHA-256 of `"GESS"`, `s` and `n`, each 8 bytes
+Little Endian, where `n` counts the keys a server end's connections drew, from 0; a
+connection outside a server end counts its own. A server connection with a window and a key
+suspends instead of closing on `network.transportClosed` and `network.timeout`: it keeps
+everything it queued, sent and received, its subscriptions and its party values, and sends
+nothing.
+
+**Resume hello.** An attempt of a client end whose policy resumes and whose last `welcome`
+carried a key sends a `hello` with a resume block: the key, then the client's
+[received counts](#retention) of reliable messages and transfers, 8 bytes each. A plain
+`hello` uses security `3` and appends the block after the token; a sealed one uses security
+`4` and seals the block after the token. A key request carries no block. A resume `hello` that
+would exceed 1200 bytes is sent without the block.
+
+**Server.** The server reads the block and reports `connecting` for a new client with its
+token, as for every `hello`, and names the previous client: the suspended or connected client
+of the server end whose valid key the block holds, with a window, at a security no higher
+than the new session's (a session that reached `encrypted` resumes only over an encrypted
+one). Each candidate's key is compared in constant time. The host checks the token as for any
+client and then resumes with `Resume(client, previous)` (Swift `resume(client:previous:)`),
+accepts the client for a new session, or refuses it. The previous client must be the one the
+event names, and only during that event; another call is a usage error. A `hello` that
+presented a key and was not resumed ends the previous client with `network.notResumed`: a
+suspended one without a packet, a connected one with a `close` packet.
+
+On `Resume` the connecting client leaves the end without an event and its transport carries
+the previous client's session. A still connected previous client loses its old transport
+first, without a `close` packet. When the presented counts lie outside what the session holds
+(below what the client acknowledged or above what the server sent), the connecting client
+closes with `network.malformed` and the previous one with `network.notResumed`. Otherwise the
+server sends a `welcome` with the resume field `2`, a new resume key and its own received
+counts, then what the client lacks.
+
+**Commit.** The client's first `data` packet over the new transport, authenticated on an
+encrypted session, makes the resumption final: the new key replaces the old one, and the end
+reports `clientResumed` for the previous client. Until then both keys stay valid and a
+transport that ends returns the session to suspended, so a replayed `hello`, which never
+authenticates a packet, takes nothing over for good. A client sends its first `data` packet
+at once after a resuming `welcome`.
+
+**Replay.** Both sides continue from the peer's received counts. Every reliable message and
+transfer the peer received leaves the send queue; the rest is sent again from its start, byte
+for byte with its original ids, and every cancel frame not yet acknowledged is sent again.
+Partly received messages are dropped and the peer sends them again. The numbering of latest
+messages, the rings of latest topics and the tick numbering restart, a tick in transmission
+is dropped and a closed tick that waits starts; each latest route sends its newest state
+again in full, a topic only to a subscribed client. A reliable topic's ring holds again the
+states the peer received. A new transfer of a bulk route restarts at offset 0. The client
+keeps its caches and reports no `reset` removals; nothing it queued while suspended is
+dropped.
+
+**Window.** A suspended client ends with `network.notResumed` and `clientDisconnected` when
+the window passes, counted from its `clientSuspended` event; an uncommitted resumption does
+not restart it. The server end keeps at most a bound of suspended clients, 256 by default and
+0 or more when the host creates the end; beyond it the client suspended longest ends with
+`network.notResumed`. While suspended, the client stays in the end: sends, publishes, pushes
+of its subscriptions and change answers queue within the usual limits, and the end's next
+deadline includes the window's end.
+
+**Client.** A client end reports `reconnected` with resumed set after a resuming `welcome`. A
+`welcome` with the field `1` or none starts a [new session](#reconnecting). A client whose
+policy does not resume sends no block and always starts a new session. A client implementation without
+resuming, such as the TypeScript client, skips the key of a field `1`, never presents one and
+starts a new session after every reconnect.
 
 ### Waiting
 

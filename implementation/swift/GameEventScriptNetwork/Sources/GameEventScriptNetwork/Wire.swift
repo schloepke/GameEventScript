@@ -13,6 +13,9 @@ enum GesNetworkWire {
     static let version: UInt32 = 1
     static let maximumCookieBytes = 64
     static let cookieBytes = 24
+    // A resume key, and the key with the two received counts a resume hello presents.
+    static let resumeKeyBytes = 16
+    static let resumeBlockBytes = resumeKeyBytes + 16
     static let maximumTransferBytes = 1 << 30
 
     // The largest transfer header: compression byte, ten-byte size varint and SHA-256.

@@ -23,7 +23,7 @@ public sealed class GesNetworkReconnect
     /// <param name="maxDelayMicroseconds">The largest delay, from the first delay to one hour. The default is 30 seconds.</param>
     /// <param name="maxAttempts">The attempts after one drop before the end gives up, or 0 for no limit. The default is 0.</param>
     /// <param name="jitterPercent">The largest random addition to a delay in percent of it, 0 to 20. The default is 20.</param>
-    /// <param name="resume">Whether an attempt asks the server to resume the session; reserved, every session is new for now. The default is true.</param>
+    /// <param name="resume">Whether an attempt asks the server to resume the session with the key of its last welcome (specs/Network.md#resuming). The default is true.</param>
     /// <exception cref="ArgumentOutOfRangeException">A value is outside its range.</exception>
     public GesNetworkReconnect(
         long firstDelayMicroseconds = 500_000,
@@ -61,7 +61,10 @@ public sealed class GesNetworkReconnect
     /// <summary>Gets the largest random addition to a delay in percent of it.</summary>
     public int JitterPercent { get; }
 
-    /// <summary>Gets whether an attempt asks the server to resume the session; reserved, every session is new for now.</summary>
+    /// <summary>
+    /// Gets whether an attempt asks the server to resume the session with the key of its last welcome; a server without a resume
+    /// window, or whose host does not resume it, starts a new session (specs/Network.md#resuming).
+    /// </summary>
     public bool Resume { get; }
 
     // The delay of an attempt, 1 or later, without jitter: the first delay, each further one the previous times the factor

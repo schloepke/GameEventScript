@@ -135,7 +135,21 @@ public enum GesNetworkEndEventKind
     /// The client's end connected again, with the reached security; <see cref="GesNetworkEndEvent.Resumed"/> tells whether the
     /// session resumed or is new. A new session dropped the sends that waited and emptied the caches. Client only.
     /// </summary>
-    Reconnected
+    Reconnected,
+
+    /// <summary>
+    /// A client's transport ended and the server keeps its session for its resume window (specs/Network.md#resuming):
+    /// <see cref="GesNetworkEndEvent.Code"/>, <see cref="GesNetworkEndEvent.Detail"/> and <see cref="GesNetworkEndEvent.ByPeer"/>
+    /// tell the drop. The client stays in the end and receives what the host sends while it is suspended; it ends with
+    /// <see cref="ClientDisconnected"/> and <c>network.notResumed</c> when it does not resume. Server only.
+    /// </summary>
+    ClientSuspended,
+
+    /// <summary>
+    /// A suspended client resumed its session over a new transport, with the reached security, after the host's
+    /// <see cref="GesNetworkServerEnd.Resume"/> and the client's first data packet. Server only.
+    /// </summary>
+    ClientResumed
 }
 
 /// <summary>One end event. The payload is borrowed and valid until the handler returns.</summary>
@@ -145,10 +159,12 @@ public readonly ref struct GesNetworkEndEvent
     private readonly string? _detail;
     private readonly string? _cause;
 
-    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkEvent source, GesNetworkSecurity security)
+    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkEvent source, GesNetworkSecurity security, bool resumed = false, int previous = -1)
     {
         Kind = kind;
         Client = client;
+        Resumed = resumed;
+        Previous = previous;
         Route = source.Route;
         Payload = source.Payload;
         _code = source.Code;
@@ -175,8 +191,8 @@ public readonly ref struct GesNetworkEndEvent
         Evicted = source.Evicted;
     }
 
-    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, GesNetworkSecurity security, string code, string detail, bool byPeer, int attempt, long delay, bool resumed)
-        : this(kind, -1, security)
+    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, GesNetworkSecurity security, string code, string detail, bool byPeer, int attempt, long delay, bool resumed, int client = -1)
+        : this(kind, client, security)
     {
         _code = code;
         _detail = detail;
@@ -190,6 +206,7 @@ public readonly ref struct GesNetworkEndEvent
     {
         Kind = kind;
         Client = client;
+        Previous = -1;
         Route = -1;
         Security = security;
         TickNumber = -1;
@@ -208,16 +225,23 @@ public readonly ref struct GesNetworkEndEvent
     /// <summary>Gets the end-local id of the client on a server end; -1 on a client end and for <see cref="GesNetworkEndEventKind.Received"/>.</summary>
     public int Client { get; }
 
+    /// <summary>
+    /// Gets the end-local id of the suspended or connected client whose resume key a <see cref="GesNetworkEndEventKind.Connecting"/>
+    /// event's hello presented, which the handler may resume with <see cref="GesNetworkServerEnd.Resume"/>
+    /// (specs/Network.md#resuming); -1 without one and for other events.
+    /// </summary>
+    public int Previous { get; }
+
     /// <summary>Gets the route index of a message or transfer event; -1 for other events.</summary>
     public int Route { get; }
 
     /// <summary>Gets the message payload or the client's token; empty for other events.</summary>
     public ReadOnlySpan<byte> Payload { get; }
 
-    /// <summary>Gets the close code of a disconnect or reconnecting event or the code of a cancelled transfer; empty for other events.</summary>
+    /// <summary>Gets the close code of a disconnect, reconnecting or suspended event or the code of a cancelled transfer; empty for other events.</summary>
     public string Code => _code ?? string.Empty;
 
-    /// <summary>Gets the close detail of a disconnect or reconnecting event or the detail tag name of a change answer; empty for other events.</summary>
+    /// <summary>Gets the close detail of a disconnect, reconnecting or suspended event or the detail tag name of a change answer; empty for other events.</summary>
     public string Detail => _detail ?? string.Empty;
 
     /// <summary>
@@ -227,10 +251,10 @@ public readonly ref struct GesNetworkEndEvent
     /// </summary>
     public string Cause => _cause ?? string.Empty;
 
-    /// <summary>Gets whether the peer closed the connection of a disconnect or reconnecting event or cancelled the transfer of a cancelled event.</summary>
+    /// <summary>Gets whether the peer closed the connection of a disconnect, reconnecting or suspended event or cancelled the transfer of a cancelled event.</summary>
     public bool ByPeer { get; }
 
-    /// <summary>Gets the reached security of a connect or reconnect event; <see cref="GesNetworkSecurity.None"/> for other events.</summary>
+    /// <summary>Gets the reached security of a connect, reconnect or resumed event; <see cref="GesNetworkSecurity.None"/> for other events.</summary>
     public GesNetworkSecurity Security { get; }
 
     /// <summary>Gets the number of the next attempt of a <see cref="GesNetworkEndEventKind.Reconnecting"/> event, from 1; 0 for other events.</summary>

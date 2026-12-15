@@ -6,7 +6,7 @@
 // (network.ts), and schemaApi runs the value codec of the `schema-values` capability and the change bases of
 // `change-bases` over exported layouts (schema.ts) instead of `schema-api`, whose schema sources the client cannot read. It returns observations only; expectations and
 // verdicts stay in Python. Cases that require an optional capability the client does not have (`literal-parsing`,
-// `external-values`, `network-datagram`, `network-encryption`, `network-client-stores`, `network-server-end`) and the
+// `external-values`, `network-datagram`, `network-encryption`, `network-client-stores`, `network-server-end`, `network-resume`) and the
 // schemaApi cases outside the codec and the change bases get no observation, so that the runner reports them as skipped.
 
 import { readFileSync, writeFileSync } from "node:fs";

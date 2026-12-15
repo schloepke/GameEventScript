@@ -2268,6 +2268,7 @@ static class GameEventScript.Network.GesNetworkCodes
   field static System.String Insecure
   field static System.String Malformed
   field static System.String MessageTooLarge
+  field static System.String NotResumed
   field static System.String PacketTooLarge
   field static System.String ProtocolMismatch
   field static System.String QueueFull
@@ -2358,6 +2359,7 @@ struct GameEventScript.Network.GesNetworkEndEvent
   property System.Int32 Attempt { get }
   property System.Int32 Client { get }
   property System.Int32 Conflicts { get }
+  property System.Int32 Previous { get }
   property System.Int32 Route { get }
   property System.Int32 TickNumber { get }
   property System.Int32 TransferId { get }
@@ -2388,6 +2390,8 @@ enum GameEventScript.Network.GesNetworkEndEventKind
   enum-field Received = 15
   enum-field Reconnecting = 16
   enum-field Reconnected = 17
+  enum-field ClientSuspended = 18
+  enum-field ClientResumed = 19
 struct GameEventScript.Network.GesNetworkEvent
   property GameEventScript.Api.GesChangeRequest ChangeRequest { get }
   property GameEventScript.Api.GesCompensationRequest CompensationRequest { get }
@@ -2453,6 +2457,7 @@ sealed class GameEventScript.Network.GesNetworkOptions
   property System.Int64 KeepaliveMicroseconds { get set }
   property System.Int64 MaxStoreBytes { get set }
   property System.Int64 MaxSubscribedBytes { get set }
+  property System.Int64 ResumeWindowMicroseconds { get set }
   property System.Int64 SendBudgetBytesPerSecond { get set }
   property System.Int64 TimeoutMicroseconds { get set }
   property System.Int64? MaxBaselineBytes { get set }
@@ -2491,7 +2496,7 @@ enum GameEventScript.Network.GesNetworkSendStatus
   enum-field InvalidRoute = 4
   enum-field NotSubscribed = 5
 sealed class GameEventScript.Network.GesNetworkServerEnd
-  ctor GesNetworkServerEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkAcceptor acceptor, GameEventScript.Api.IGesClock clock, System.Boolean subscribeAll)
+  ctor GesNetworkServerEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkAcceptor acceptor, GameEventScript.Api.IGesClock clock, System.Boolean subscribeAll, System.Int32 maxSuspended)
   method GameEventScript.Network.GesNetworkConnection Connection(System.Int32 client)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()
   method GameEventScript.Network.GesNetworkSendStatus Publish(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
@@ -2505,6 +2510,7 @@ sealed class GameEventScript.Network.GesNetworkServerEnd
   method System.Void Include(System.Int32 route)
   method System.Void Poll<THandler>(THandler& handler)
   method System.Void Refuse(System.Int32 client, System.String detail)
+  method System.Void Resume(System.Int32 client, System.Int32 previous)
   method System.Void SetParty(System.Int32 client, GameEventScript.Runtime.Values.GesValue values)
   method System.Void Subscribe(System.Int32 client, System.Int32 route)
   method System.Void Unpublish(System.Int32 route)

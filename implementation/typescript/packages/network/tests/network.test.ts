@@ -203,6 +203,19 @@ test("sends before the handshake wait in the end and pass on connect", () => {
     assert.equal(data[0], 5);
 });
 
+test("a welcome with a resume key connects, a resumed one is malformed", () => {
+    for (const [field, kinds] of [[[1, ...new Array<number>(16).fill(9)], ["connected"]], [[2, ...new Array<number>(32).fill(0)], ["disconnected"]], [[1, 9], ["disconnected"]]] as const) {
+        const { end: client, server } = end();
+        client.poll(() => {});
+        server.receive();
+        server.send(Uint8Array.from([...welcome(), ...field]));
+        const seen: GesNetworkEndEvent[] = [];
+        client.poll((event) => seen.push(event));
+        assert.deepEqual(seen.map((event) => event.kind), kinds);
+        if (kinds[0] === "disconnected") assert.equal(seen[0]!.code, GesNetworkCodes.malformed);
+    }
+});
+
 test("a poll from the handler and a poll after release fail", () => {
     const { end: client, server } = end();
     client.poll(() => {});

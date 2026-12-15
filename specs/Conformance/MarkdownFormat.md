@@ -1278,7 +1278,18 @@ after its `connecting` event and serves the server's `send` and `publish` (to ev
 (of that client), `unpublish` (`side` and `route`, only in such a case), `beginTick`, `include`, `endTick` and `close`
 steps; `transmit`, `receive`, `transportClosed` and `advance` keep moving the connection's packets and time. Such a case
 uses no other steps. The end's events are traced as the server connection's: `connecting`, `connected` for
-`clientConnected`, `closed` for `clientDisconnected`, `message`, `tick`, `progress` and `cancelled`; `received` adds no line.
+`clientConnected`, `closed` for `clientDisconnected`, `message`, `tick`, `progress` and `cancelled`, and the store and
+change events as a connection's; `received` adds no line.
+
+*Since: Unreleased:* A case with both `serverEnd` and `clientEnd` may use any `link` and every step but `accept`,
+`refuse` and `cookie`. `serverEnd` may add `maxSuspended`, the server end's bound on suspended clients, and `resume:
+true`, which resumes the previous client in every `connecting` event that names one
+([resuming](../Network.md#resuming)); the server's options may set `resumeWindowMicroseconds`. Such an end traces
+`server connecting <bytes> previous <id>` when the `hello` presented a resume key, `server suspended <code> peer|local
+"<detail>"` for `clientSuspended` and `server resumed <security>` for `clientResumed`. After a resumption the server's
+API steps and the final `server` mapping act on the resumed connection, while `transmit`, `deliver`, `receive` and
+`transportClosed` act on the connection of the latest attempt, whose transport carries it. A server end that rejects
+`maxSuspended` gives the standalone error `invalidArgument`.
 
 *Since: Unreleased:* `clientEnd: {}` or `clientEnd: {reconnect: {...}}` hands the client connection to a
 [client end](../Network.md#ends) whose connector returns links that move no packets, with a
@@ -1314,7 +1325,8 @@ needs beyond a client over a stream or message transport that receives stores, o
 `network-datagram` when either side's `transport` is `datagram` or a step is `cookie`, `network-encryption` when a side
 sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-client-stores` when a
 client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setParty`, which need a client that owns stores with objects,
-and `network-server-end` when the case has `serverEnd`.
+`network-server-end` when the case has `serverEnd`, and `network-resume` when the server's options set
+`resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`.
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
 features, such as the TypeScript client, skips exactly those cases.
 

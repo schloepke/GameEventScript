@@ -787,6 +787,9 @@ export class GesNetworkConnection {
         if (limit < 0) return;
         const baseline = this.readBaselineLimit(packet, cursor);
         if (baseline < 0 || !this.readTransferLimits(packet, cursor)) return;
+        // A server with a resume window gives a new session's resume key (field 1, then 16 bytes); this client never
+        // resumes, so it skips the key, and a resumed field answers no hello it sent (specs/Network.md#resuming).
+        if (cursor.position < packet.length && packet[cursor.position] === 1 && packet.length - cursor.position > 16) cursor.position += 17;
         if (cursor.position !== packet.length) {
             this.fail(GesNetworkCodes.malformed);
             return;

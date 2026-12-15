@@ -43,11 +43,11 @@ extension GesNetworkConnection {
         if partyMap == map { return }
         partyValues = checked
         partyMap = map
-        if state != .connected { return }
+        if !live { return }
         // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
         // entries by them on its own (specs/Network.md#party-values).
         var index = 0
-        while index < storeLinks.count && state == .connected {
+        while index < storeLinks.count && live {
             let link = storeLinks[index]
             let store = index
             index += 1

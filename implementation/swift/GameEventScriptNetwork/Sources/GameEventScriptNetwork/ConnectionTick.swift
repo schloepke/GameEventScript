@@ -87,7 +87,7 @@ extension GesNetworkConnection {
 
     // Starts the waiting tick: published members become latest states of their routes, and an included member names the
     // topic's newest state when the receiver holds it, else publishes that state again.
-    private func startTick() {
+    func startTick() {
         tickWaiting = false
         tickSending = true
         tickCurrent = false

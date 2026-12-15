@@ -10,7 +10,7 @@ SIDES = ('client', 'server')
 STATES = {'hello', 'awaitHello', 'awaitAccept', 'connected', 'closed', 'suspended'}
 OPTIONS = {'transport', 'maxPacketBytes', 'maxPendingReceiveBytes', 'maxFramesPerSecond', 'maxSendQueueBytes',
            'timeoutMicroseconds', 'keepaliveMicroseconds', 'ackDelayMicroseconds', 'sendBudgetBytesPerSecond', 'maxBaselineBytes',
-           'maxTransferBytes', 'maxStoreBytes', 'maxSubscriptions', 'maxSubscribedBytes', 'deflateTransfers', 'clientSecurity', 'serverSecurity', 'key', 'serverPublicKey', 'testKeySeed'}
+           'maxTransferBytes', 'maxStoreBytes', 'maxSubscriptions', 'maxSubscribedBytes', 'resumeWindowMicroseconds', 'deflateTransfers', 'clientSecurity', 'serverSecurity', 'key', 'serverPublicKey', 'testKeySeed'}
 # The corpus default: a case states the security it tests, while the API requires one on each side.
 DEFAULT_SECURITY = 'none'
 SECURITY = ('none', 'encrypted', 'verified')
@@ -25,7 +25,7 @@ LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMill
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
 TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
-NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end')
+NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'network-resume')
 # The store steps of an owner: on the client side they need a client that owns stores with objects.
 OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer', 'setParty'}
 # The steps of a case whose server connection belongs to a server end: the end accepts and serves the topic steps.
@@ -389,15 +389,28 @@ def prepare(case):
     }
     request['clientOptions'] = options(raw['clientOptions']) if 'clientOptions' in raw else request['options']
     if 'serverEnd' in raw:
-        # The server connection belongs to a server end, which accepts the client and serves the server's topic steps.
-        closed(raw['serverEnd'], {'subscribeAll'}, 'server end')
+        # The server connection belongs to a server end, which accepts the client and serves the server's topic steps. With
+        # maxSuspended the end keeps at most that many suspended clients; with resume its handler resumes every connecting
+        # client whose hello presented a resume key (specs/Network.md#resuming).
+        closed(raw['serverEnd'], {'subscribeAll', 'maxSuspended', 'resume'}, 'server end')
         if type(raw['serverEnd'].get('subscribeAll')) is not bool:
             raise InvalidDocument('subscribeAll is true or false')
-        if link != 'none':
-            raise InvalidDocument('A server end case moves its packets by steps: link none')
-        if any(item['action'] not in SERVER_END_STEPS or item['action'] in ('unpublish',) and item['side'] != 'server' for item in request['steps']):
-            raise InvalidDocument('A server end case uses only the session and topic steps')
         request['serverEnd'] = {'subscribeAll': raw['serverEnd']['subscribeAll']}
+        if 'maxSuspended' in raw['serverEnd']:
+            request['serverEnd']['maxSuspended'] = integer(raw['serverEnd']['maxSuspended'], 'maxSuspended', -1, 2**31 - 1)
+        if 'resume' in raw['serverEnd']:
+            if type(raw['serverEnd']['resume']) is not bool:
+                raise InvalidDocument('resume is true or false')
+            request['serverEnd']['resume'] = raw['serverEnd']['resume']
+        if 'clientEnd' in raw:
+            # Both ends: the link moves the packets, the server end accepts every client and the case's steps serve both.
+            if any(item['action'] in ('accept', 'refuse', 'cookie') for item in request['steps']):
+                raise InvalidDocument('A case with both ends leaves accepting to the server end')
+        else:
+            if link != 'none':
+                raise InvalidDocument('A server end case moves its packets by steps: link none')
+            if any(item['action'] not in SERVER_END_STEPS or item['action'] in ('unpublish',) and item['side'] != 'server' for item in request['steps']):
+                raise InvalidDocument('A server end case uses only the session and topic steps')
     elif any(item['action'] == 'unpublish' for item in request['steps']):
         raise InvalidDocument('An unpublish step needs a server end')
     if 'clientEnd' in raw:
@@ -448,6 +461,8 @@ def needed_capabilities(request):
         needed.add('network-client-stores')
     if 'serverEnd' in request:
         needed.add('network-server-end')
+    if request['options'].get('resumeWindowMicroseconds', 0) > 0 or {'maxSuspended', 'resume'} & set(request.get('serverEnd', {})):
+        needed.add('network-resume')
     return needed
 
 

@@ -101,6 +101,7 @@ public final class GesNetworkClientEnd {
         self.reconnect = reconnect
         jitterSeed = options.insecureTestKeySeed
         connection.reconnects = reconnect != nil
+        connection.resumeAttempts = reconnect?.resume ?? false
         let routes = connection.routeCount
         latest = [[UInt8]](repeating: [], count: routes)
         latestLengths = [Int](repeating: 0, count: routes)
@@ -344,7 +345,7 @@ public final class GesNetworkClientEnd {
             let kind = renewed ? .reconnected : GesNetworkEndEvent.kind(next.kind, client: true)
             if kind == .message || kind == .tick { received = true }
             let open = connection.state != .closed
-            try handler(GesNetworkEndEvent(kind, client: -1, source: next, security: next.kind == .connected ? connection.security : .none))
+            try handler(GesNetworkEndEvent(kind, client: -1, source: next, security: next.kind == .connected ? connection.security : .none, resumed: renewed && connection.lastResumed))
             skipping = open && connection.state == .closed
         }
     }

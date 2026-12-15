@@ -14,6 +14,10 @@ public sealed partial class GesNetworkConnection
     private const byte HelloPlain = 0;
     private const byte HelloKeyRequest = 1;
     private const byte HelloSealed = 2;
+    // A plain or sealed hello whose credentials present a resume key and received counts after the token
+    // (specs/Network.md#resuming).
+    private const byte HelloPlainResume = 3;
+    private const byte HelloSealedResume = 4;
 
     // The bytes a sealed data packet adds: the type and the tag.
     private const int SealedOverhead = 1 + GesNetworkAead.TagBytes;
@@ -183,18 +187,24 @@ public sealed partial class GesNetworkConnection
     // The security byte of the client's next hello.
     private byte HelloSecurity => _serverKey is not null ? HelloSealed : _minimumSecurity == GesNetworkSecurity.None ? HelloPlain : HelloKeyRequest;
 
-    // Writes the security byte, the ephemeral key and the token from the position on; -1 when X25519 gave zero.
+    // Writes the security byte, the ephemeral key and the credentials from the position on: the token, and on a resume
+    // attempt the resume key and received counts; -1 when X25519 gave zero.
     private int WriteHelloSecurity(Span<byte> packet, int position)
     {
         var security = HelloSecurity;
-        packet[position++] = security;
+        // A resume hello that would exceed the smallest packet limit starts a new session instead.
+        _helloResumes = security != HelloKeyRequest && HelloPresentsKey && ResumeHelloFits(packet, position, security == HelloSealed);
+        packet[position++] = !_helloResumes ? security : security == HelloSealed ? HelloSealedResume : HelloPlainResume;
         _helloSealed = security == HelloSealed;
         if (security == HelloKeyRequest) return Wire.WriteVarint(packet, position, 0);
+        var block = _helloResumes ? Wire.ResumeBlockBytes : 0;
         if (security == HelloPlain)
         {
             position = Wire.WriteVarint(packet, position, (uint)_token.Length);
             _token.CopyTo(packet.Slice(position));
-            return position + _token.Length;
+            position += _token.Length;
+            if (_helloResumes) WriteResumeBlock(packet.Slice(position, block));
+            return position + block;
         }
 
         var keys = SessionKeys;
@@ -207,23 +217,36 @@ public sealed partial class GesNetworkConnection
         }
 
         keys.EphemeralPublic.CopyTo(packet.Slice(position));
-        position = Wire.WriteVarint(packet, position + GesNetworkX25519.KeyBytes, (uint)(_token.Length + GesNetworkAead.TagBytes));
+        var credentials = _token.Length + block;
+        position = Wire.WriteVarint(packet, position + GesNetworkX25519.KeyBytes, (uint)(credentials + GesNetworkAead.TagBytes));
         _token.CopyTo(packet.Slice(position));
+        if (_helloResumes) WriteResumeBlock(packet.Slice(position + _token.Length, block));
         keys.Aead.SetKey(keys.HelloKey);
-        keys.Aead.Seal(ZeroNonce, packet.Slice(0, position), packet.Slice(position), _token.Length);
-        position += _token.Length + GesNetworkAead.TagBytes;
+        keys.Aead.Seal(ZeroNonce, packet.Slice(0, position), packet.Slice(position), credentials);
+        position += credentials + GesNetworkAead.TagBytes;
         if (keys.Hello.Length < position) keys.Hello = new byte[Math.Max(position, Wire.MinimumPacketBytes)];
         packet.Slice(0, position).CopyTo(keys.Hello);
         keys.HelloLength = position;
         return position;
     }
 
-    // Reads the security byte, the ephemeral key and the token of a hello and checks the end; false when it closed.
+    // Whether a hello with the resume block still fits the smallest packet limit after the bytes before its security byte.
+    private bool ResumeHelloFits(Span<byte> packet, int position, bool sealedHello)
+    {
+        var credentials = _token.Length + Wire.ResumeBlockBytes + (sealedHello ? GesNetworkAead.TagBytes : 0);
+        var length = position + 1 + (sealedHello ? GesNetworkX25519.KeyBytes : 0) + Wire.VarintSize((uint)credentials) + credentials;
+        return length <= Math.Min(packet.Length, Wire.MinimumPacketBytes);
+    }
+
+    // Reads the security byte, the ephemeral key and the credentials of a hello and checks the end; false when it closed.
     private bool ReceiveHelloSecurity(ReadOnlySpan<byte> packet, int position)
     {
         if (position >= packet.Length) return Fail(GesNetworkCodes.Malformed);
         var security = packet[position++];
-        if (security > HelloSealed) return Fail(GesNetworkCodes.Malformed);
+        if (security > HelloSealedResume) return Fail(GesNetworkCodes.Malformed);
+        var resume = security >= HelloPlainResume;
+        if (resume) security = security == HelloPlainResume ? HelloPlain : HelloSealed;
+        var block = resume ? Wire.ResumeBlockBytes : 0;
         var ephemeral = position;
         if (security == HelloSealed)
         {
@@ -236,11 +259,18 @@ public sealed partial class GesNetworkConnection
         {
             HelloPlain => length <= Wire.MaximumTokenBytes,
             HelloKeyRequest => length == 0,
-            _ => length is >= GesNetworkAead.TagBytes and <= Wire.MaximumTokenBytes + GesNetworkAead.TagBytes,
+            _ => length >= GesNetworkAead.TagBytes + block && length <= Wire.MaximumTokenBytes + GesNetworkAead.TagBytes + block,
         };
         if (!valid) return Fail(GesNetworkCodes.Malformed);
         var sealedStart = position;
         position += (int)length;
+        // A plain hello's resume block follows its token.
+        if (security == HelloPlain && resume)
+        {
+            if (packet.Length - position < block || !ReadResumeBlock(packet.Slice(position, block))) return Fail(GesNetworkCodes.Malformed);
+            position += block;
+        }
+
         if (!ReadHelloEnd(packet, position)) return false;
         if (_key is null)
         {
@@ -250,6 +280,7 @@ public sealed partial class GesNetworkConnection
 
         if (security != HelloSealed)
         {
+            PresentedKey = null;
             _retryPending = true;
             return true;
         }
@@ -262,10 +293,12 @@ public sealed partial class GesNetworkConnection
         keys.Aead.SetKey(keys.HelloKey);
         if (!keys.Aead.Open(ZeroNonce, packet.Slice(0, sealedStart), packet.Slice(sealedStart, (int)length), keys.Buffer) || !sharedValid)
             return Fail(GesNetworkCodes.AuthenticationFailed);
+        var token = (int)length - GesNetworkAead.TagBytes - block;
+        if (resume && !ReadResumeBlock(keys.Buffer.AsSpan(token, block))) return Fail(GesNetworkCodes.Malformed);
         DrawEphemeral(keys);
         if (!DeriveSessionKeys(keys, packet.Slice(0, position), keys.EphemeralPublic, clientEphemeral)) return Fail(GesNetworkCodes.AuthenticationFailed);
         _encrypted = true;
-        return AcceptHelloToken(keys.Buffer.AsSpan(0, (int)length - GesNetworkAead.TagBytes));
+        return AcceptHelloToken(keys.Buffer.AsSpan(0, token));
     }
 
     // Checks what follows a hello's token: nothing on a stream or message transport, zero padding to at least 1200

@@ -44,6 +44,10 @@ public enum GesNetworkCodes {
     /// The server closed the session to restart: a client end with a reconnect policy connects again
     /// (specs/Network.md#reconnecting).
     public static let restarting = "network.restarting"
+    /// A suspended client of a server ended without being resumed: its resume window passed, a hello that presented its key
+    /// started a new session or was refused, or the server end held more suspended clients than it keeps
+    /// (specs/Network.md#resuming).
+    public static let notResumed = "network.notResumed"
 }
 
 /// The result of queueing a message.
@@ -75,9 +79,10 @@ public enum GesNetworkState: Sendable, Equatable {
     case connected
     /// The connection ended; it sends at most its close packet.
     case closed
-    /// A client of a client end with a reconnect policy lost the transport of its session and connects again
-    /// (specs/Network.md#reconnecting). It counts as connected: sends, publishes and store requests wait within the
-    /// connected limits, and the next session drops them when it is new.
+    /// The session lost its transport and waits for the next one (specs/Network.md#reconnecting): a client of a client end
+    /// with a reconnect policy that connects again, or a server with a resume window whose client may resume
+    /// (specs/Network.md#resuming). It counts as connected: sends, publishes and store requests wait within the connected
+    /// limits; a resumed session delivers them, a new one drops them.
     case suspended
 }
 
@@ -315,7 +320,11 @@ public struct GesNetworkOptions: Sendable, Equatable {
     public var clientSecurity: GesNetworkClientSecurity?
     /// How a server protects its sessions; server only. A server without one cannot be created. The default is none.
     public var serverSecurity: GesNetworkServerSecurity?
-    /// A seed that derives the connection's ephemeral keys instead of the system's random generator. INSECURE: anyone
+    /// How long a server keeps the session of a client whose transport ended, so that the client may resume it, in
+    /// microseconds, 0 to 3600000000 (specs/Network.md#resuming). With a window the server's `welcome` gives the client a
+    /// resume key. 0, the default, closes such a session at once; a client ignores the option.
+    public var resumeWindowMicroseconds: Int64 = 0
+    /// A seed that derives the connection's ephemeral keys and a server's resume keys instead of the system's random generator. INSECURE: anyone
     /// who knows the seed reads the session. For tests and golden bytes only: the socket transports refuse such
     /// options and connections. The default is none.
     public var insecureTestKeySeed: UInt64?
@@ -405,6 +414,7 @@ public struct GesNetworkOptions: Sendable, Equatable {
         if !(0...Self.maximumInterval).contains(timeoutMicroseconds) { throw GesApiError.invalidArgument("The timeout is 0 to 3600000000 microseconds.") }
         if !(0...Self.maximumInterval).contains(keepaliveMicroseconds) { throw GesApiError.invalidArgument("The keepalive is 0 to 3600000000 microseconds.") }
         if !(0...Self.maximumInterval).contains(ackDelayMicroseconds) { throw GesApiError.invalidArgument("The acknowledgement delay is 0 to 3600000000 microseconds.") }
+        if !(0...Self.maximumInterval).contains(resumeWindowMicroseconds) { throw GesApiError.invalidArgument("The resume window is 0 to 3600000000 microseconds.") }
         if !(0...Self.maximumBytes).contains(sendBudgetBytesPerSecond) { throw GesApiError.invalidArgument("The send budget is 0 to 1073741824 bytes per second.") }
         if let maxBaselineBytes, maxBaselineBytes < 0 || maxBaselineBytes > Int64(GesNetworkWire.maximumBaselineBytes) {
             throw GesApiError.invalidArgument("The baseline limit is 0 to 1073741824 bytes.")

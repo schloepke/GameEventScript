@@ -70,10 +70,10 @@ public sealed partial class GesNetworkConnection
         if (SameParty(_partyMap, map)) return;
         _partyValues = party;
         _partyMap = map;
-        if (State != GesNetworkState.Connected) return;
+        if (!Live) return;
         // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
         // entries by them on its own (specs/Network.md#party-values).
-        for (var index = 0; index < _storeLinks.Length && State == GesNetworkState.Connected; index++)
+        for (var index = 0; index < _storeLinks.Length && Live; index++)
         {
             var link = _storeLinks[index];
             if (!link.Owner || link.Binding is not { } binding) continue;

@@ -17,8 +17,10 @@ enum NetworkApiObservations {
     static func validate(_ input: Input) throws {
         try Validation.fields(input, ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps"], optional: ["serverEnd", "clientEnd"])
         if let serverEnd = input["serverEnd"] {
-            try Validation.fields(serverEnd, ["subscribeAll"])
+            try Validation.fields(serverEnd, ["subscribeAll"], optional: ["maxSuspended", "resume"])
             _ = try boolean(serverEnd.required("subscribeAll"))
+            if let maxSuspended = serverEnd["maxSuspended"] { _ = try integer(maxSuspended) }
+            if let resume = serverEnd["resume"] { _ = try boolean(resume) }
         }
         if let clientEnd = input["clientEnd"] {
             try Validation.fields(clientEnd, [], optional: ["reconnect"])
@@ -118,10 +120,25 @@ enum NetworkApiObservations {
         // With serverEnd the server connection belongs to a server end, which takes its events and serves the server's
         // topic steps; the packets still move only by the transmit and receive steps.
         let acceptor = StepAcceptor(server)
-        let end = try input["serverEnd"].map {
-            try GesNetworkServerEnd(network: serverNetwork, acceptor: acceptor, clock: clock, subscribeAll: boolean($0.required("subscribeAll")))
+        let end: GesNetworkServerEnd?
+        do {
+            end = try input["serverEnd"].map {
+                try GesNetworkServerEnd(
+                    network: serverNetwork,
+                    acceptor: acceptor,
+                    clock: clock,
+                    subscribeAll: boolean($0.required("subscribeAll")),
+                    maxSuspended: Int(try $0["maxSuspended"].map(integer) ?? 256)
+                )
+            }
+        } catch GesApiError.invalidArgument {
+            return ["status": "ok", "network": ["error": ["code": "invalidArgument"]]]
         }
         defer { end?.release() }
+        let resumes = try input["serverEnd"]?["resume"].map(boolean) ?? false
+        // The server connection of the session's API steps: the case's or a later attempt's, or after a resumption the
+        // resumed one, whose transport the later attempt's connection carries (specs/Network.md#resuming).
+        var serverSession = server
         defer { clientEnd?.release() }
         // The first attempt of the client end gets the case's server connection; each later one a new server connection at the
         // time of the attempt, with a new simulator over it, and the packets of the last transmit steps are gone.
@@ -130,6 +147,7 @@ enum NetworkApiObservations {
             attempts += 1
             if attempts == 1 { return StepLink(connection) }
             server = try GesNetworkConnection.makeServer(network: serverNetwork, now: clock.elapsedMicroseconds, options: options(input.required("options")))
+            serverSession = server
             clientSent.removeAll()
             serverSent.removeAll()
             if simulator != nil {
@@ -143,13 +161,16 @@ enum NetworkApiObservations {
         defer { connector.connect = nil }
         for step in input.values("steps") {
             let action = try step.text("action")
-            let connection = step["side"]?.stringValue == "client" ? client : server
-            let name = action == "cookie" ? "cookie" : connection === client ? "client" : "server"
-            let set = connection === client ? clientSet : serverSet
+            let onClient = step["side"]?.stringValue == "client"
+            // The transport steps act on the connection the packets travel through, the others on the session's.
+            let transport = onClient ? client : server
+            let connection = onClient ? client : serverSession
+            let name = action == "cookie" ? "cookie" : onClient ? "client" : "server"
+            let set = onClient ? clientSet : serverSet
             do {
                 var served = false
-                if let clientEnd, connection === client { served = try clientEndStep(clientEnd, action, step, &trace) }
-                if !served, let end, connection === server { served = try endStep(end, action, step, &trace) }
+                if let clientEnd, onClient { served = try clientEndStep(clientEnd, action, step, &trace) }
+                if !served, let end, !onClient { served = try endStep(end, action, step, &trace) }
                 if !served {
                     switch action {
                     case "advance":
@@ -183,26 +204,26 @@ enum NetworkApiObservations {
                     case "beginTick": try connection.beginTick()
                     case "include": try connection.include(route: Int(try integer(step.required("route"))))
                     case "endTick": trace.append("\(name) endTick \(try connection.endTick())")
-                    case "receive": try connection.receive(bytes(step.text("bytes")), now: now)
+                    case "receive": try transport.receive(bytes(step.text("bytes")), now: now)
                     case "transmit":
-                        var buffer = [UInt8](repeating: 0, count: connection.maxPacketBytes + 5)
-                        if connection === client { clientSent.removeAll() } else { serverSent.removeAll() }
+                        var buffer = [UInt8](repeating: 0, count: transport.maxPacketBytes + 5)
+                        if onClient { clientSent.removeAll() } else { serverSent.removeAll() }
                         while true {
-                            let length = try connection.transmit(into: &buffer)
+                            let length = try transport.transmit(into: &buffer)
                             if length == 0 { break }
                             let sent = Array(buffer[0..<length])
-                            if connection === client { clientSent.append(sent) } else { serverSent.append(sent) }
+                            if onClient { clientSent.append(sent) } else { serverSent.append(sent) }
                             trace.append("\(name) packet \(packet(sent))")
                         }
                     case "deliver":
-                        let from = connection === client ? serverSent : clientSent
+                        let from = onClient ? serverSent : clientSent
                         for index in step.values("packets") {
                             let position = Int(try integer(index))
                             guard position < from.count else { throw GesApiError.invalidArgument("No such packet.") }
-                            try connection.receive(from[position], now: now)
+                            try transport.receive(from[position], now: now)
                         }
                     case "cookie": trace.append("cookie \(try cookie(step, clientSent))")
-                    case "transportClosed": connection.transportClosed()
+                    case "transportClosed": transport.transportClosed()
                     case "own":
                         let owned = try handleType(set, step.text("type"))
                         let answersUnchanged = try step["unchanged"].map(boolean) ?? false
@@ -317,13 +338,26 @@ enum NetworkApiObservations {
                 try drain(client, "client", &trace, &requests, &compensations, deciders)
             }
             if let end {
-                try end.poll { trace.append(contentsOf: endLines($0)) }
+                var resumed: GesNetworkConnection?
+                // A connecting client whose hello presented a resume key names the previous client, which the end resumes when
+                // the case asks for it.
+                try end.poll { next in
+                    let lines = endLines(next)
+                    trace.append(contentsOf: lines)
+                    if next.kind == .connecting && resumes && next.previous >= 0 {
+                        try end.resume(client: next.client, previous: next.previous)
+                        resumed = try end.connection(client: next.previous)
+                    } else if lines.isEmpty && next.kind != .received {
+                        try sessionLines("server", next, &trace, &requests, &compensations, deciders, try end.connection(client: next.client))
+                    }
+                }
+                if let resumed { serverSession = resumed }
             } else {
                 try drain(server, "server", &trace, &requests, &compensations, deciders)
             }
         }
 
-        return ["status": "ok", "network": ["trace": trace, "client": describe(client), "server": describe(server)]]
+        return ["status": "ok", "network": ["trace": trace, "client": describe(client), "server": describe(serverSession)]]
     }
 
     // Records a send or publish step; count repeats the call, and each run of equal results is traced once as "status xN".
@@ -394,8 +428,23 @@ enum NetworkApiObservations {
         case .connected: trace.append("\(name) connected")
         case .reconnecting: trace.append("\(name) reconnecting \(next.attempt) \(next.delayMicroseconds) \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\"")
         case .reconnected: trace.append("\(name) reconnected \(next.resumed ? "resumed" : "new") \(next.security)")
-        case .message: trace.append("\(name) message \(next.route) \(text(next.payload))")
         case .disconnected: trace.append("\(name) closed \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\"\(next.cause.isEmpty ? "" : " cause")")
+        default: try sessionLines(name, next, &trace, &requests, &compensations, deciders, connection)
+        }
+    }
+
+    // Traces the session events an end reports as the connection's events.
+    private static func sessionLines(
+        _ name: String,
+        _ next: GesNetworkEndEvent,
+        _ trace: inout [String],
+        _ requests: inout [String: GesChangeRequest],
+        _ compensations: inout [String: GesCompensationRequest],
+        _ deciders: [String: ChangeOwner],
+        _ connection: GesNetworkConnection
+    ) throws {
+        switch next.kind {
+        case .message: trace.append("\(name) message \(next.route) \(text(next.payload))")
         case .transferProgress: trace.append("\(name) progress \(next.route) \(next.transferId) \(next.bytes)/\(next.total)")
         case .transferCancelled: trace.append("\(name) cancelled \(next.route) \(next.transferId) \(next.code) \(next.byPeer ? "peer" : "local")")
         case .tick: trace.append("\(name) tick \(next.tickNumber)")
@@ -467,16 +516,14 @@ enum NetworkApiObservations {
         }
     }
 
-    // The trace lines of a server end's event, as the server connection's events; received adds none.
+    // The trace lines of a server end's own events, as the server connection's events; session events and received add none.
     private static func endLines(_ next: GesNetworkEndEvent) -> [String] {
         switch next.kind {
-        case .connecting: ["server connecting \(text(next.payload))"]
+        case .connecting: ["server connecting \(text(next.payload))\(next.previous >= 0 ? " previous \(next.previous)" : "")"]
+        case .clientSuspended: ["server suspended \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\""]
+        case .clientResumed: ["server resumed \(next.security)"]
         case .clientConnected: ["server connected"]
-        case .message: ["server message \(next.route) \(text(next.payload))"]
         case .clientDisconnected: ["server closed \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\"\(next.cause.isEmpty ? "" : " cause")"]
-        case .transferProgress: ["server progress \(next.route) \(next.transferId) \(next.bytes)/\(next.total)"]
-        case .transferCancelled: ["server cancelled \(next.route) \(next.transferId) \(next.code) \(next.byPeer ? "peer" : "local")"]
-        case .tick: ["server tick \(next.tickNumber)"]
         default: []
         }
     }
@@ -677,6 +724,7 @@ enum NetworkApiObservations {
             case "maxStoreBytes": options.maxStoreBytes = try integer(entry.value)
             case "maxSubscriptions": options.maxSubscriptions = Int(try integer(entry.value))
             case "maxSubscribedBytes": options.maxSubscribedBytes = try integer(entry.value)
+            case "resumeWindowMicroseconds": options.resumeWindowMicroseconds = try integer(entry.value)
             case "deflateTransfers":
                 guard let value = entry.value.boolValue else { throw ConformanceExecutionError.invalidInput("Expected a Boolean") }
                 options.deflateTransfers = value

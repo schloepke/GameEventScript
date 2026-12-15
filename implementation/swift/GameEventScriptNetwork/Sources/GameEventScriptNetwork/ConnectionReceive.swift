@@ -16,6 +16,12 @@ extension GesNetworkConnection {
     ///   - now: The current time in microseconds, not earlier than `now`.
     /// - Throws: `GesApiError.invalidArgument` when the time goes back.
     public func receive(_ data: UnsafeRawBufferPointer, now: Int64) throws {
+        if forward != nil {
+            if now < self.now { throw GesApiError.invalidArgument("Time does not go back.") }
+            self.now = now
+            if let target = resumeTarget { try target.receive(data, now: max(now, target.now)) }
+            return
+        }
         try advance(now)
         if state == .closed || detached { return }
         if !datagram && frameUnits < Self.microsecondsPerSecond && !data.isEmpty {
@@ -219,19 +225,53 @@ extension GesNetworkConnection {
         {
             return
         }
-        if position != packet.count {
+        // The resume field of a server with a resume window: a new session's key, or a resumed session's key and received
+        // counts, which answer only a hello that presented a key (specs/Network.md#resuming).
+        var resume: UInt8 = 0
+        var reliable: UInt64 = 0
+        var transfer: UInt64 = 0
+        var key: [UInt8] = []
+        if position < packet.count {
+            resume = packet[position]
+            position += 1
+            let length = resume == 2 ? Wire.resumeBlockBytes : Wire.resumeKeyBytes
+            if !(resume == 1 || resume == 2) || packet.count - position < length || (resume == 2 && !helloResumes) {
+                fail(GesNetworkCodes.malformed)
+                return
+            }
+            key = [UInt8](packet[position..<position + Wire.resumeKeyBytes])
+            if resume == 2 {
+                reliable = Wire.readUInt64(packet, position + Wire.resumeKeyBytes)
+                transfer = Wire.readUInt64(packet, position + Wire.resumeKeyBytes + 8)
+            }
+            position += length
+        }
+        if position != packet.count || reliable > UInt64(Int64.max) || transfer > UInt64(Int64.max) {
             fail(GesNetworkCodes.malformed)
             return
         }
 
         peerPacketLimit = limit
         baselineLimit = min(maxBaseline, baseline)
-        // A reconnected client starts a new session: what the previous one queued, numbered and cached is gone.
+        resumeKey = resume == 0 ? nil : key
+        lastResumed = resume == 2
+        // A reconnected client continues a resumed session, or starts a new one: what the previous one queued, numbered and
+        // cached is gone.
         let renewed = state == .suspended
-        if renewed { resetSession() }
-        state = .connected
+        if lastResumed {
+            if !resumeSession(Int64(reliable), Int64(transfer)) { return }
+        } else if renewed {
+            resetSession()
+        }
+        ownState = .connected
         security = !encrypted ? .none : pinned ? .verified : .encrypted
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
+        if lastResumed {
+            // The first data packet commits the resumption on the server; it leaves at once.
+            ackDue = true
+            ackDeadline = now
+            return
+        }
         if renewed { reportReset() }
         startStaticSubscriptions()
         if renewed { resubscribe() }
@@ -317,7 +357,7 @@ extension GesNetworkConnection {
             return
         }
 
-        state = .closed
+        ownState = .closed
         dropSending()
         forgetParty()
         closePending = false
@@ -330,6 +370,7 @@ extension GesNetworkConnection {
             return
         }
 
+        if resumePending { commitResume() }
         var position = 4
         if (packet[1] & 1) != 0 {
             if packet.count - position < 6 || !acknowledge(Wire.readUInt16(packet, position)) {
@@ -374,6 +415,7 @@ extension GesNetworkConnection {
         confirmWritten(index)
         sendReliable.release(index)
         sendBulk.release(index)
+        cancels.confirmWritten(index)
         return true
     }
 

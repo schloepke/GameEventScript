@@ -33,6 +33,7 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `network-encryption` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `network-client-stores` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `network-server-end` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `network-resume` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `schema-values` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `schema-computed` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `change-bases` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
@@ -43,9 +44,9 @@ selects none of its cases. It advertises `value-api`, `message-api`, `network-ap
 `schema-values`, `schema-computed` and `change-bases` and omits the optional capabilities its client deliberately
 lacks. Verified on 2026-12-15 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 78
 cases, 30 passed and 48 skipped for `literal-parsing` (34) and `external-values` (14);
-`messageApi` 159 passed; `networkApi` 206 cases against a server recorded from C#, 175
-passed and 31 skipped for `network-datagram` (14), `network-encryption` (14),
-`network-server-end` (5) and `network-client-stores` (2); `schemaApi` 1,431 cases, the
+`messageApi` 159 passed; `networkApi` 224 cases against a server recorded from C#, 175
+passed and 49 skipped for `network-datagram` (15), `network-encryption` (17),
+`network-server-end` (23), `network-resume` (18) and `network-client-stores` (2); `schemaApi` 1,431 cases, the
 223 codec cases and the 37 change bases passed against generation layouts exported from C# and 1,171
 skipped for `schema-api`. No case failed or ended with an error. C# and Swift answer the codec
 and change base cases through `schema-api`, which contains them.

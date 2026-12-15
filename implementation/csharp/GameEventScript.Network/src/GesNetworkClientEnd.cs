@@ -98,6 +98,7 @@ public sealed class GesNetworkClientEnd : IDisposable
         _reconnect = reconnect;
         _jitterSeed = options.InsecureTestKeySeed;
         Connection.Reconnects = reconnect is not null;
+        Connection.ResumeAttempts = reconnect?.Resume ?? false;
         var routes = Connection.RouteCount;
         _latest = new byte[]?[routes];
         _latestLengths = new int[routes];
@@ -383,7 +384,7 @@ public sealed class GesNetworkClientEnd : IDisposable
             received |= kind is GesNetworkEndEventKind.Message or GesNetworkEndEventKind.Tick;
             var security = next.Kind == GesNetworkEventKind.Connected ? Connection.Security : GesNetworkSecurity.None;
             var open = Connection.State != GesNetworkState.Closed;
-            handler.Handle(new GesNetworkEndEvent(kind, -1, next, security));
+            handler.Handle(new GesNetworkEndEvent(kind, -1, next, security, resumed: renewed && Connection.LastResumed));
             skipping = open && Connection.State == GesNetworkState.Closed;
         }
     }

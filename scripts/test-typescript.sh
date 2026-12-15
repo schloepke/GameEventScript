@@ -11,7 +11,7 @@
 # cases) and writes the generation layout of each schemaApi codec case below artifacts/typescript/schema-fixtures
 # (scripts/prepare-schema-fixtures.py). A runner exit of 3 passes only when every case that did not pass is a skip for a
 # capability the client deliberately lacks (literal-parsing, external-values, network-datagram, network-encryption,
-# network-client-stores, network-server-end, and schema-api for the schemaApi cases outside the codec of schema-values).
+# network-client-stores, network-server-end, network-resume, and schema-api for the schemaApi cases outside the codec of schema-values).
 # A static store test reads the checked-in store export with generated models, and model tests pin optional and
 # required Lists and fixed Lists filled with their defaults. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
 # together, of runtime and the static store, of runtime with the encoder entry point and of runtime, network client and
@@ -92,7 +92,7 @@ for kind in valueApi messageApi networkApi schemaApi; do
 import json
 import sys
 
-ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'schema-api'}
+ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'network-resume', 'schema-api'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]

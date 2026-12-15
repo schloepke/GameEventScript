@@ -94,6 +94,8 @@ V1 defines these optional IDs:
 - `network-client-stores`: a client that owns network stores with objects: answers their requests, pushes their
   changes and decides change requests and compensations
 - `network-server-end`: a server end that owns the server connection of a network session (`serverEnd` cases)
+- `network-resume`: a server that keeps and resumes the sessions of reconnecting clients
+  ([resuming](../Network.md#resuming))
 - `schema-values`: the value codec of schemas bound from a [generation layout](../Schemas.md#generation-layout)
   instead of schema sources (`schemaApi` codec cases)
 - `schema-computed`: with `schema-values`, decoding derives [computed fields](../Schemas.md#computed-fields) from the

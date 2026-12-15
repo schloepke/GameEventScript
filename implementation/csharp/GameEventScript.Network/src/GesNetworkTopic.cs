@@ -168,6 +168,21 @@ internal sealed class GesNetworkTopic
         _held = 0;
     }
 
+    // A resumed session (specs/Network.md#resuming): the peer holds every state but the newest unsent ones, which are sent
+    // again and confirmed anew; the packets of the previous transport no longer count.
+    internal void Resume(int unsent)
+    {
+        for (var index = 0; index < _count; index++)
+        {
+            var slot = (_first + index) % MaximumStates;
+            var resent = _count - index <= unsent;
+            _packets[slot] = -1;
+            _confirmed[slot] = !resent;
+        }
+
+        _completed = _added - Math.Min(unsent, _added);
+    }
+
     // Empties the ring and restarts the numbering, as for a new session.
     internal void Reset()
     {

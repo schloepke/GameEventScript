@@ -671,8 +671,9 @@ directory. run and copy steps and variables are not supported yet (build.unsuppo
             if (model && (generate.Documents ?? defaults?.Documents ?? false)) arguments.Add("--documents");
             if (model && (generate.Stores ?? defaults?.Stores ?? false)) arguments.Add("--stores");
             if (generate.Models is { } models) arguments.AddRange(["--models", models]);
-            if (generate.UseModels is [var used, ..] && file.FindStep(used)?.Model is GesBuild_Step.GesBuild_Generate { Value: var other })
-                arguments.AddRange(["--use-models", other.Model + "=" + (other.Namespace ?? "")]);
+            foreach (var used in generate.UseModels ?? [])
+                if (file.FindStep(used)?.Model is GesBuild_Step.GesBuild_Generate { Value: var other })
+                    arguments.AddRange(["--use-models", other.Model + "=" + (other.Namespace ?? "")]);
             if (generate.ExtendNamespace is { } extend) arguments.AddRange(["--extend-namespace", extend]);
             if (generate.SchemaSet is { } schemaSet) arguments.AddRange(["--schemas", schemaSet]);
             if (generate.UseSchemas is { } useSchemas && file.FindStep(useSchemas)?.Model is GesBuild_Step.GesBuild_Generate { Value: var owner })

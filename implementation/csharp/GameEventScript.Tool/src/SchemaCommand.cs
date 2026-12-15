@@ -70,6 +70,7 @@ Options:
   --use-models <group>=<namespace>
                             Use the models that the generation of the model group in that namespace (empty for the top
                             level) declares alike, instead of generating them again; only model code, without --bindings.
+                            Repeatable: a part comes from the first generation that declares it.
   -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
   --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
   --check                   Compare the generated code with the output file or directory instead of writing it;
@@ -117,7 +118,7 @@ Options:
         string? outDir = null;
         string? split = null;
         string? models = null;
-        string? useModels = null;
+        var useModels = new List<(string Group, string Namespace)>();
         string? schemaSet = null;
         string? useSchemaSet = null;
         string? messageSuffix = null;
@@ -178,7 +179,13 @@ Options:
                 else if (argument is "-d" or "--out-dir") outDir = next;
                 else if (argument == "--split") split = next;
                 else if (argument == "--models") models = next;
-                else if (argument == "--use-models") useModels = next;
+                else if (argument == "--use-models")
+                {
+                    var separator = next.IndexOf('=');
+                    if (separator <= 0) return UsageError("--use-models is written group=namespace.");
+                    if (useModels.Exists(used => used.Group == next[..separator])) return UsageError($"The model group '{next[..separator]}' is given twice to --use-models.");
+                    useModels.Add((next[..separator], next[(separator + 1)..]));
+                }
                 else if (argument == "--extend-namespace") extendNamespace = next;
                 else if (argument == "--schemas") schemaSet = next;
                 else if (argument == "--use-schemas") useSchemaSet = next;
@@ -213,8 +220,7 @@ Options:
         if (documents && modelGroup is null) return UsageError("--documents concerns model code and requires --model.");
         if (stores && modelGroup is null) return UsageError("--stores concerns model code and requires --model.");
         if (models is not null && modelGroup is not null) return UsageError("--models concerns wire code, not --model.");
-        if (useModels is not null && modelGroup is null) return UsageError("--use-models concerns model code and requires --model.");
-        if (useModels is not null && useModels.IndexOf('=') <= 0) return UsageError("--use-models is written group=namespace.");
+        if (useModels.Count > 0 && modelGroup is null) return UsageError("--use-models concerns model code and requires --model.");
         if (command == "generate" && language is not ("csharp" or "swift" or "typescript")) return UsageError("generate requires --language csharp, --language swift or --language typescript.");
         if (extendNamespace is not null && language != "swift") return UsageError("--extend-namespace concerns Swift, whose namespaces are enums; C# merges namespaces.");
         if (schemaSet is not null && useSchemaSet is not null) return UsageError("--schemas declares a schema set and --use-schemas uses another one; give one of them.");
@@ -279,8 +285,7 @@ Options:
                         Models = models,
                         SchemaSet = schemaSet,
                         UseSchemaSet = useSchemaSet,
-                        UseModels = useModels is null ? null : useModels[(useModels.IndexOf('=') + 1)..],
-                        UseModelRoots = useModels is null ? [] : GesSchemaGenerator.ModelRoots(set, useModels[..useModels.IndexOf('=')]),
+                        UseModels = useModels.ConvertAll(used => new GesSchemaUsedModels(used.Namespace, GesSchemaGenerator.ModelRoots(set, used.Group))),
                         Imports = imports,
                         MessageSuffix = messageSuffix ?? ""
                     };
@@ -295,11 +300,12 @@ Options:
                         }
                     }
 
-                    if (useModels is not null && options is { UseModelRoots.Count: 0 })
-                    {
-                        Console.Error.WriteLine($"schema: error generate.usage: The files have no model root in the group '{useModels[..useModels.IndexOf('=')]}' of --use-models.");
-                        return 1;
-                    }
+                    for (var index = 0; index < useModels.Count; index++)
+                        if (options is not null && options.UseModels[index].Roots.Count == 0)
+                        {
+                            Console.Error.WriteLine($"schema: error generate.usage: The files have no model root in the group '{useModels[index].Group}' of --use-models.");
+                            return 1;
+                        }
 
                     return Layout(set, allRoots ? AllRoots(set) : roots, parameters, output, outDir, options, check, modelGroup is not null);
             }

@@ -110,16 +110,15 @@ public struct GesSchemaGenerateOptions: Sendable {
     /// generated type names: message sets, the cases and fields of message sets, route members, GES message names, hashes,
     /// documents and wire bytes keep the declared name, so generations with different suffixes interoperate.
     public var messageSuffix: String
-    /// The namespace of another model generation of the same module or assembly whose model types this model generation
-    /// uses, or nil for none, the default; an empty string is the global namespace. Every schema, protocol, handle type and
-    /// tag set that `useModelRoots` reach and that this generation lays out exactly alike, together with everything it holds,
-    /// is referenced in that namespace instead of being generated again; the roots of this generation and everything else
-    /// are generated as before (specs/Schemas.md#shared-models). The other generation converts values whenever this one
-    /// does. It must differ from `namespace`, and it excludes `bindings`. Only model generation takes it.
-    public var useModels: String?
-    /// The model roots of the generation that `useModels` names, as that generation was given them; `useModels` requires at
-    /// least one.
-    public var useModelRoots: [String]
+    /// The other model generations of the same module or assembly whose model types this model generation uses, empty for
+    /// none, the default. Every schema, protocol, handle type, tag set and named type that the roots of a used generation
+    /// reach and that this generation lays out exactly alike, together with everything it holds, is referenced in that
+    /// generation's namespace instead of being generated again; the roots of this generation and everything else are
+    /// generated as before (specs/Schemas.md#shared-models). A part that several used generations declare is taken from the
+    /// first of them, so a generation that itself uses another one's models follows it. The used generations convert values
+    /// whenever this one does. Their namespaces differ from each other and from `namespace`, and they exclude `bindings`.
+    /// Only model generation takes them.
+    public var useModels: [GesSchemaUsedModels]
 
     /// Creates options.
     /// - Parameters:
@@ -138,8 +137,7 @@ public struct GesSchemaGenerateOptions: Sendable {
     ///   - useSchemaSet: The qualified name of a schema set type that another generation declares, or nil for none.
     ///   - imports: The Swift modules that the generated files import beside the runtime.
     ///   - messageSuffix: The text appended to the name of every generated message type, empty for none.
-    ///   - useModels: The namespace of another model generation whose model types this one uses, or nil for none.
-    ///   - useModelRoots: The model roots of the generation that `useModels` names.
+    ///   - useModels: The other model generations whose model types this one uses, in order, empty for none.
     public init(
         language: GesSchemaLanguage = .csharp,
         namespace: String = "",
@@ -156,8 +154,7 @@ public struct GesSchemaGenerateOptions: Sendable {
         useSchemaSet: String? = nil,
         imports: [String] = [],
         messageSuffix: String = "",
-        useModels: String? = nil,
-        useModelRoots: [String] = []
+        useModels: [GesSchemaUsedModels] = []
     ) {
         self.language = language
         self.namespace = namespace
@@ -175,7 +172,6 @@ public struct GesSchemaGenerateOptions: Sendable {
         self.imports = imports
         self.messageSuffix = messageSuffix
         self.useModels = useModels
-        self.useModelRoots = useModelRoots
     }
 }
 
@@ -211,5 +207,23 @@ public struct GesGeneratorWarning: Sendable, Equatable {
     init(_ code: String, _ message: String) {
         self.code = code
         self.message = message
+    }
+}
+
+/// A model generation whose model types another model generation of the same module or assembly uses
+/// (`GesSchemaGenerateOptions.useModels`, specs/Schemas.md#shared-models).
+public struct GesSchemaUsedModels: Sendable, Hashable {
+    /// The namespace that the used generation declares its types in; empty for the top level of the module.
+    public var namespace: String
+    /// The model roots of the used generation, as that generation was given them.
+    public var roots: [String]
+
+    /// Creates the description of a used model generation.
+    /// - Parameters:
+    ///   - namespace: The namespace that generation declares its types in; empty for the top level.
+    ///   - roots: The model roots that generation was given, at least one.
+    public init(namespace: String, roots: [String]) {
+        self.namespace = namespace
+        self.roots = roots
     }
 }

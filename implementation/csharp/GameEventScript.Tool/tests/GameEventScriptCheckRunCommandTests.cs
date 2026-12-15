@@ -579,7 +579,7 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.AreEqual(0, swift.ExitCode, swift.StandardError);
         StringAssert.Contains(swift.StandardOutput, "public var shape: View.Shape");
         Assert.AreEqual(0, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp", "-d", "Data").ExitCode);
-        StringAssert.Contains(File.ReadAllText(Path.Combine(_directory, "Data", ".ges-generated.json")), "\"useModels\": \"Game.View\"");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(_directory, "Data", ".ges-generated.json")), "\"namespace\": \"Game.View\",\n      \"roots\": [\n        \"View\"");
         // Models at the top level are named unqualified in Swift and in the global namespace in C#.
         var top = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "swift");
         Assert.AreEqual(0, top.ExitCode, top.StandardError);
@@ -606,6 +606,23 @@ public sealed class GameEventScriptCheckRunCommandTests
         var bindings = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--bindings", "--language", "csharp");
         Assert.AreEqual(1, bindings.ExitCode);
         StringAssert.Contains(bindings.StandardError, "error generate.usage");
+
+        // Several generations: each part comes from the first one that declares it, here the cargo from the data generation,
+        // which itself takes the shape from the view generation.
+        Write("m.gess", "schema :Shape as { name: :Text }\nschema :Cargo as { shape: :Shape }\nmodel(view) schema :View as { shape: :Shape }\n"
+            + "model(data) schema :Data as { cargo: :Cargo }\nmodel(events) schema :Moved as { view: :View, cargo: :Cargo, shape: :Shape }\n");
+        var events = Run("schema", "generate", "m.gess", "--model", "events", "--use-models", "view=Game.View", "--use-models", "data=Game.Data", "--namespace", "Game.Events",
+            "--language", "csharp");
+        Assert.AreEqual(0, events.ExitCode, events.StandardError);
+        StringAssert.Contains(events.StandardOutput, "//     Uses the models in 'Game.View' for :Shape, :View.\n//     Uses the models in 'Game.Data' for :Cargo.\n");
+        StringAssert.Contains(events.StandardOutput, "public global::Game.Data.Cargo Cargo { get; set; }");
+        StringAssert.Contains(events.StandardOutput, "public global::Game.View.Shape Shape { get; set; }");
+        var twice = Run("schema", "generate", "m.gess", "--model", "events", "--use-models", "view=Game.View", "--use-models", "view=Game.Other", "--language", "csharp");
+        Assert.AreEqual(2, twice.ExitCode);
+        StringAssert.Contains(twice.StandardError, "error cli.usage: The model group 'view' is given twice to --use-models.");
+        var shared = Run("schema", "generate", "m.gess", "--model", "events", "--use-models", "view=Game.View", "--use-models", "data=Game.View", "--language", "csharp");
+        Assert.AreEqual(1, shared.ExitCode);
+        StringAssert.Contains(shared.StandardError, "error generate.usage: Two used generations live in the namespace 'Game.View'");
     }
 
     /// <summary>Verifies the schema commands: check, canonical form, hash, formatting, dump and error reports.</summary>

@@ -895,7 +895,8 @@ use it. `--use-schemas <A.Name>` uses the set of another generation instead, suc
 [Schema sets](../../../specs/Schemas.md#schema-sets).
 `--use-models <group>=<A.B>` lets a model generation use the types that the model generation of `group` declared in the
 namespace `A.B` for the parts both lay out alike, so a value of one generation stands in a field of the other;
-`<group>=` uses models at the module's top level. See
+`<group>=` uses models at the module's top level. The option is repeatable; each part comes from the first named
+generation that declares it, so a generation that uses another one's models follows it. See
 [Shared models](../../../specs/Schemas.md#shared-models).
 
 `layout` prints the language-neutral generation layout of one or more roots, or of every

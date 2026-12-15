@@ -713,18 +713,22 @@ internal static partial class GesModelPlanner
         text.Append("//     Do not edit it; generate it again when a schema changes.\n");
         foreach (var root in layout.Roots)
             text.Append("//     ").Append(root).Append(": schema hash ").Append(GesSchemaLayoutJson.Hex(layout.Type(root).Hash)).Append(".\n");
-        // The declarations that the models of another namespace give this generation, by their declared names.
-        if (layout.UsedModels is { } used)
+        // The declarations that the models of other namespaces give this generation, by their declared names, one line per
+        // used generation.
+        for (var group = 0; group < (layout.UsedModels?.Count ?? 0); group++)
         {
+            var used = layout.UsedModels![group];
             var shared = new SortedSet<string>(System.StringComparer.Ordinal);
             foreach (var type in layout.Types)
-                if (type.Shared) shared.Add(":" + type.Declared);
+                if (type.Shared && type.Group == group) shared.Add(":" + type.Declared);
             foreach (var protocol in layout.Protocols)
-                if (protocol.Shared) shared.Add(":" + protocol.Name);
-            foreach (var name in layout.SharedTagSets) shared.Add(":" + name);
-            foreach (var name in layout.SharedUnions) shared.Add(":" + name);
+                if (protocol.Shared && protocol.Group == group) shared.Add(":" + protocol.Name);
+            foreach (var name in layout.SharedTagSets)
+                if (layout.TagSetGroups[name] == group) shared.Add(":" + name);
+            foreach (var name in layout.SharedUnions)
+                if (layout.UnionGroups[name] == group) shared.Add(":" + name);
             foreach (var handle in layout.Handles)
-                if (handle.Shared) shared.Add("@" + handle.Name);
+                if (handle.Shared && handle.Group == group) shared.Add("@" + handle.Name);
             text.Append(used.Length == 0 ? "//     Uses the top-level models for " : "//     Uses the models in '" + used + "' for ").Append(shared.Count == 0 ? "none of its parts" : string.Join(", ", shared)).Append(".\n");
         }
 

@@ -27,17 +27,21 @@ struct GesModelLayout {
 
     func memberType(_ member: String) -> String { member + messageSuffix }
 
-    // The named tag sets that another generation's namespace declares for this one, which it references there.
+    // The named tag sets that another generation's namespace declares for this one, which it references there, and the index
+    // of that generation among the used ones by name.
     var sharedTagSets: Set<String> = []
+    var tagSetGroups: [String: Int] = [:]
 
     // The named unions that fields, List elements and Map values hold by name, each as a field of that name, by name.
     var unions: [String: GesModelField] = [:]
 
-    // The named unions that another generation's namespace declares for this one, which it references there.
+    // The named unions that another generation's namespace declares for this one, which it references there, and the index of
+    // that generation among the used ones by name.
     var sharedUnions: Set<String> = []
+    var unionGroups: [String: Int] = [:]
 
-    // The namespace of the models this generation uses (`--use-models`), or nil.
-    var usedModels: String?
+    // The namespaces of the models this generation uses (`--use-models`) in their order, or nil.
+    var usedModels: [String]?
 
     // The named types of one alternative that the layout names (`named` of a value, a handle's id or part, or another named
     // type's definition), each with the type it stands for as its declaration writes it, by name.
@@ -76,9 +80,11 @@ struct GesModelType {
     // The conversions of a projection from the schemas it narrows that the layout holds, nearest first.
     var conversions: [GesModelConversion] = []
 
-    // Whether another generation's namespace declares the type for this one, and that namespace as the emitter writes a
-    // reference to it, such as `global::Model.` or `Model.`; nil for a type this generation declares.
+    // Whether another generation's namespace declares the type for this one, the index of that generation among the used
+    // ones, and that namespace as the emitter writes a reference to it, such as `global::Model.` or `Model.`; nil for a type
+    // this generation declares.
     var shared = false
+    var group = 0
     var space: String?
 }
 
@@ -111,8 +117,10 @@ struct GesModelHandle {
     // The projections of the state that the layout holds, by name.
     var projections: [String] = []
 
-    // Whether another generation's namespace declares the handle's model type, and that namespace as a reference prefix.
+    // Whether another generation's namespace declares the handle's model type, the index of that generation among the used
+    // ones, and that namespace as a reference prefix.
     var shared = false
+    var group = 0
     var space: String?
 
     var hasPart: Bool { root != nil }
@@ -148,8 +156,10 @@ struct GesModelProtocol {
     var takes: [String] = []
     var fields: [GesModelField] = []
 
-    // Whether another generation's namespace declares the protocol, and that namespace as a reference prefix.
+    // Whether another generation's namespace declares the protocol, the index of that generation among the used ones, and that
+    // namespace as a reference prefix.
     var shared = false
+    var group = 0
     var space: String?
 }
 
@@ -492,32 +502,48 @@ enum GesModelLayoutBuilder {
         return converted
     }
 
-    // Marks what another model generation of the module declares for this one (`--use-models`): the schemas, protocols,
-    // handle types and named tag sets that the other generation's layout holds exactly alike, apart from this generation's
-    // roots, as long as everything they name is shared too. Messages and sets stay with their generation.
-    static func share(_ layout: inout GesModelLayout, _ other: GesModelLayout) {
-        var types: [String: GesModelType] = [:]
-        for type in other.types where type.kind == .schema { types[type.name] = type }
-        for index in layout.types.indices {
-            let type = layout.types[index]
-            layout.types[index].shared =
-                type.kind == .schema && !layout.roots.contains(type.declared)
-                && types[type.name].map {
-                    $0.lookup == type.lookup && GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(type)
-                } == true
-        }
-        for index in layout.protocols.indices {
-            let protocolType = layout.protocols[index]
-            layout.protocols[index].shared = other.protocols.first { $0.name == protocolType.name }.map { GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(protocolType) } == true
-        }
-        for index in layout.handles.indices {
-            let handle = layout.handles[index]
-            layout.handles[index].shared = other.handles.first { $0.name == handle.name }.map { GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(handle) } == true
-        }
-        let otherSets = GesModelPlanner.tagSets(other)
-        for (name, tags) in GesModelPlanner.tagSets(layout) where otherSets.contains(where: { $0.name == name && $0.tags == tags }) { layout.sharedTagSets.insert(name) }
-        for (name, union) in layout.unions {
-            if let held = other.unions[name], GesModelLayoutJson.signature(held) == GesModelLayoutJson.signature(union) { layout.sharedUnions.insert(name) }
+    // Marks what other model generations of the module declare for this one (`--use-models`): the schemas, protocols, handle
+    // types and named tag sets that a used generation's layout holds exactly alike, apart from this generation's roots, as long
+    // as everything they name is shared too. A part comes from the first generation that holds it. Messages and sets stay with
+    // their generation.
+    static func share(_ layout: inout GesModelLayout, _ others: [GesModelLayout]) {
+        for (group, other) in others.enumerated() {
+            var types: [String: GesModelType] = [:]
+            for type in other.types where type.kind == .schema { types[type.name] = type }
+            for index in layout.types.indices where !layout.types[index].shared {
+                let type = layout.types[index]
+                if type.kind == .schema && !layout.roots.contains(type.declared)
+                    && types[type.name].map({ $0.lookup == type.lookup && GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(type) }) == true
+                {
+                    layout.types[index].shared = true
+                    layout.types[index].group = group
+                }
+            }
+            for index in layout.protocols.indices where !layout.protocols[index].shared {
+                let protocolType = layout.protocols[index]
+                if other.protocols.first(where: { $0.name == protocolType.name }).map({ GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(protocolType) }) == true {
+                    layout.protocols[index].shared = true
+                    layout.protocols[index].group = group
+                }
+            }
+            for index in layout.handles.indices where !layout.handles[index].shared {
+                let handle = layout.handles[index]
+                if other.handles.first(where: { $0.name == handle.name }).map({ GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(handle) }) == true {
+                    layout.handles[index].shared = true
+                    layout.handles[index].group = group
+                }
+            }
+            let otherSets = GesModelPlanner.tagSets(other)
+            for (name, tags) in GesModelPlanner.tagSets(layout) where !layout.sharedTagSets.contains(name) && otherSets.contains(where: { $0.name == name && $0.tags == tags }) {
+                layout.sharedTagSets.insert(name)
+                layout.tagSetGroups[name] = group
+            }
+            for (name, union) in layout.unions where !layout.sharedUnions.contains(name) {
+                if let held = other.unions[name], GesModelLayoutJson.signature(held) == GesModelLayoutJson.signature(union) {
+                    layout.sharedUnions.insert(name)
+                    layout.unionGroups[name] = group
+                }
+            }
         }
 
         // What a shared declaration names must be shared too, so that it is the type the other generation's declaration names.
@@ -569,32 +595,38 @@ enum GesModelLayoutBuilder {
         }
     }
 
-    // Writes where a reference names a shared declaration: `space` is the other generation's namespace as the emitter
-    // prefixes a type name with it.
-    static func qualify(_ layout: inout GesModelLayout, _ space: String) {
+    // Writes where a reference names a shared declaration: `spaces` are the used generations' namespaces as the emitter
+    // prefixes a type name with them.
+    static func qualify(_ layout: inout GesModelLayout, _ spaces: [String]) {
         for index in layout.types.indices {
-            if layout.types[index].shared { layout.types[index].space = space }
-            for field in layout.types[index].fields { qualify(layout, field.value, space) }
+            if layout.types[index].shared { layout.types[index].space = spaces[layout.types[index].group] }
+            for field in layout.types[index].fields { qualify(layout, field.value, spaces) }
         }
         for index in layout.protocols.indices {
-            if layout.protocols[index].shared { layout.protocols[index].space = space }
-            for field in layout.protocols[index].fields { qualify(layout, field.value, space) }
+            if layout.protocols[index].shared { layout.protocols[index].space = spaces[layout.protocols[index].group] }
+            for field in layout.protocols[index].fields { qualify(layout, field.value, spaces) }
         }
-        for index in layout.handles.indices where layout.handles[index].shared { layout.handles[index].space = space }
+        for index in layout.handles.indices where layout.handles[index].shared { layout.handles[index].space = spaces[layout.handles[index].group] }
     }
 
-    private static func qualify(_ layout: GesModelLayout, _ value: GesModelValue, _ space: String) {
-        let shared =
-            switch value.kind {
-            case .schema: layout.type(value.schema).shared
-            case .handle, .handleMap: layout.handles.first { $0.name == value.handle }?.shared == true
-            case .tag: layout.sharedTagSets.contains(value.tagSet)
-            case .union: layout.sharedUnions.contains(value.union)
-            default: false
-            }
-        if shared { value.space = space }
-        if let element = value.element { qualify(layout, element.value, space) }
-        for alternative in value.alternatives { qualify(layout, alternative.value, space) }
+    private static func qualify(_ layout: GesModelLayout, _ value: GesModelValue, _ spaces: [String]) {
+        var group: Int?
+        switch value.kind {
+        case .schema:
+            let type = layout.type(value.schema)
+            if type.shared { group = type.group }
+        case .handle, .handleMap:
+            if let handle = layout.handles.first(where: { $0.name == value.handle }), handle.shared { group = handle.group }
+        case .tag:
+            if layout.sharedTagSets.contains(value.tagSet) { group = layout.tagSetGroups[value.tagSet] }
+        case .union:
+            if layout.sharedUnions.contains(value.union) { group = layout.unionGroups[value.union] }
+        default:
+            break
+        }
+        if let group { value.space = spaces[group] }
+        if let element = value.element { qualify(layout, element.value, spaces) }
+        for alternative in value.alternatives { qualify(layout, alternative.value, spaces) }
     }
 
     // Every schema that a model of the schema names, as reach finds them, without the check of their names.

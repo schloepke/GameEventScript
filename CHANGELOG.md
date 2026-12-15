@@ -991,6 +991,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- `ges schema generate --use-models` may be repeated (specs/Schemas.md#shared-models): a model generation uses the
+  models of several other generations and takes each part from the first of them, in the order given, that declares it.
+  A repeated option was silently reduced to its last value, so `--use-models view=Model --use-models data=Documents`
+  dropped the view models. A group given twice is `cli.usage`, two used generations in one namespace `generate.usage`;
+  the header names one line per used generation. The Generator option `UseModels` (Swift `useModels`) is now a list of
+  `GesSchemaUsedModels` with `Namespace` and `Roots` and replaces `UseModels`/`UseModelRoots`; the split manifest's
+  `useModels` is a list of objects with `namespace` and `roots`. A `generate` step of a build file may name several
+  `useModels`.
 - A document path `relative to g` whose optional sibling `g` the document leaves out or sets to `nothing` now starts at
   its anchor, as a plain `path in` does, so `list: [sections: party]` checks against the view's `source` when `path` is
   absent; it was `document.missingAnchor` ('the document gives 'path' no value'). This holds for documents,

@@ -1,0 +1,23 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Three model generations that build on each other (`--use-models`, repeatable): data takes the pose and the mood from
+// view, and events takes the pose, the mood and the marker from view and the crate, the stock and the depot from data,
+// whose crate itself names view's mood. Each part comes from the first used generation that declares it.
+tags :Mood as (#calm, #angry)
+
+schema :Pose as { x: :Quantity(m), y: :Quantity(m) }
+
+schema :Stock as { count: :Number integer between 0 and 99 }
+
+schema :Crate as { stock: :Stock, mood: :Mood }
+
+model(view) schema :Marker as { pose: :Pose, mood: :Mood }
+
+model(data) schema :Depot as { pose: :Pose, crates: :List(:Crate) max 4 }
+
+model(events) schema :Moved as {
+  pose: :Pose
+  crate: :Crate
+  marker: :Marker
+  depot: :Depot optional
+}

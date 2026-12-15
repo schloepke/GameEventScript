@@ -579,8 +579,8 @@ final class BuildContext {
         if model && (generate.documents ?? defaults?.documents ?? false) { arguments.append("--documents") }
         if model && (generate.stores ?? defaults?.stores ?? false) { arguments.append("--stores") }
         if let models = generate.models { arguments += ["--models", models] }
-        if let used = generate.useModels?.first, case .gesBuild_Generate(let other)? = file.findStep(used)?.model {
-            arguments += ["--use-models", (other.model ?? "") + "=" + (other.namespace ?? "")]
+        for used in generate.useModels ?? [] {
+            if case .gesBuild_Generate(let other)? = file.findStep(used)?.model { arguments += ["--use-models", (other.model ?? "") + "=" + (other.namespace ?? "")] }
         }
         if let extend = generate.extendNamespace { arguments += ["--extend-namespace", extend] }
         if let schemaSet = generate.schemaSet { arguments += ["--schemas", schemaSet] }

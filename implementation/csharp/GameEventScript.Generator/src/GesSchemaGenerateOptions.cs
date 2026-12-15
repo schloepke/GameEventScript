@@ -165,21 +165,16 @@ public sealed class GesSchemaGenerateOptions
     public IReadOnlyList<string> Imports { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the namespace of another model generation of the same module or assembly whose model types this model
-    /// generation uses, or null for none, the default; an empty string is the global namespace. Every schema, protocol, handle
-    /// type and tag set that <see cref="UseModelRoots"/> reach and that this generation lays out exactly alike, together with
-    /// everything it holds, is referenced in that namespace instead of being generated again; the roots of this generation and
-    /// everything else are generated as before (specs/Schemas.md#shared-models). The other generation converts values whenever
-    /// this one does. It must differ from <see cref="Namespace"/>, and it excludes <see cref="Bindings"/>. Only model
-    /// generation takes it.
+    /// Gets or sets the other model generations of the same module or assembly whose model types this model generation uses,
+    /// empty for none, the default. Every schema, protocol, handle type, tag set and named type that the roots of a used
+    /// generation reach and that this generation lays out exactly alike, together with everything it holds, is referenced in
+    /// that generation's namespace instead of being generated again; the roots of this generation and everything else are
+    /// generated as before (specs/Schemas.md#shared-models). A part that several used generations declare is taken from the
+    /// first of them, so a generation that itself uses another one's models follows it. The used generations convert values
+    /// whenever this one does. Their namespaces differ from each other and from <see cref="Namespace"/>, and they exclude
+    /// <see cref="Bindings"/>. Only model generation takes them.
     /// </summary>
-    public string? UseModels { get; set; }
-
-    /// <summary>
-    /// Gets or sets the model roots of the generation that <see cref="UseModels"/> names, as that generation was given them;
-    /// <see cref="UseModels"/> requires at least one.
-    /// </summary>
-    public IReadOnlyList<string> UseModelRoots { get; set; } = [];
+    public IReadOnlyList<GesSchemaUsedModels> UseModels { get; set; } = [];
 
     /// <summary>
     /// Gets or sets the text appended to the name of every generated message type, empty for none, the default: with

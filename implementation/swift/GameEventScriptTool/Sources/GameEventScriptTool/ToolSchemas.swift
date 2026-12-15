@@ -65,6 +65,7 @@ extension ToolHelp {
           --use-models <group>=<namespace>
                                     Use the models that the generation of the model group in that namespace (empty for the top
                                     level) declares alike, instead of generating them again; only model code, without --bindings.
+                                    Repeatable: a part comes from the first generation that declares it.
           -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
           --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
           --check                   Compare the generated code with the output file or directory instead of writing it;
@@ -123,7 +124,7 @@ extension Tool {
         var documents = false
         var stores = false
         var models: String?
-        var useModels: String?
+        var useModels: [(group: String, space: String)] = []
         var schemaSet: String?
         var useSchemaSet: String?
         var messageSuffix: String?
@@ -196,7 +197,11 @@ extension Tool {
                 case "-d", "--out-dir": outDir = next
                 case "--split": split = next
                 case "--models": models = next
-                case "--use-models": useModels = next
+                case "--use-models":
+                    guard let separator = next.firstIndex(of: "="), separator != next.startIndex else { throw ToolError.usage("--use-models is written group=namespace.") }
+                    let group = String(next[..<separator])
+                    if useModels.contains(where: { $0.group == group }) { throw ToolError.usage("The model group '\(group)' is given twice to --use-models.") }
+                    useModels.append((group, String(next[next.index(after: separator)...])))
                 case "--extend-namespace": extendNamespace = next
                 case "--schemas": schemaSet = next
                 case "--use-schemas": useSchemaSet = next
@@ -230,9 +235,7 @@ extension Tool {
         if documents && modelGroup == nil { throw ToolError.usage("--documents concerns model code and requires --model.") }
         if stores && modelGroup == nil { throw ToolError.usage("--stores concerns model code and requires --model.") }
         if models != nil && modelGroup != nil { throw ToolError.usage("--models concerns wire code, not --model.") }
-        if useModels != nil && modelGroup == nil { throw ToolError.usage("--use-models concerns model code and requires --model.") }
-        let usedModels = useModels?.firstIndex(of: "=").map { (group: String(useModels![..<$0]), space: String(useModels![useModels!.index(after: $0)...])) }
-        if useModels != nil && usedModels?.group.isEmpty != false { throw ToolError.usage("--use-models is written group=namespace.") }
+        if !useModels.isEmpty && modelGroup == nil { throw ToolError.usage("--use-models concerns model code and requires --model.") }
         if command == "generate" && language != "csharp" && language != "swift" && language != "typescript" {
             throw ToolError.usage("generate requires --language csharp, --language swift or --language typescript.")
         }
@@ -293,8 +296,7 @@ extension Tool {
                         useSchemaSet: useSchemaSet,
                         imports: imports,
                         messageSuffix: messageSuffix ?? "",
-                        useModels: usedModels?.space,
-                        useModelRoots: usedModels.map { GesSchemaGenerator.modelRoots(set, group: $0.group) } ?? []
+                        useModels: useModels.map { GesSchemaUsedModels(namespace: $0.space, roots: GesSchemaGenerator.modelRoots(set, group: $0.group)) }
                     )
                 if let group = wireGroup ?? modelGroup {
                     roots = wireGroup != nil ? GesSchemaGenerator.wireRoots(set, group: group) : GesSchemaGenerator.modelRoots(set, group: group)
@@ -303,8 +305,8 @@ extension Tool {
                         return 1
                     }
                 }
-                if let usedModels, options?.useModelRoots.isEmpty == true {
-                    io.line("schema: error generate.usage: The files have no model root in the group '\(usedModels.group)' of --use-models.", toError: true)
+                for (index, used) in useModels.enumerated() where options?.useModels[index].roots.isEmpty == true {
+                    io.line("schema: error generate.usage: The files have no model root in the group '\(used.group)' of --use-models.", toError: true)
                     return 1
                 }
                 return try layout(set, allRoots ? Self.allRoots(set) : roots, parameters, output, outDir, options, check, model: modelGroup != nil)

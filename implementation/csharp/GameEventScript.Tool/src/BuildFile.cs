@@ -402,7 +402,6 @@ internal sealed class BuildFile
         {
             var offset = Start(Item(useModels, index), node);
             var other = FindStep(generate.UseModels![index])!;
-            if (index == 1) Error(offset, "build.invalidStep", $"{step.Title}: useModels names more than one step; schema generate uses the models of one model generation.");
             if (other.Model is not GesBuild_Step.GesBuild_Generate { Value: var models })
                 Error(offset, "build.invalidReference", $"useModels names {other.Title}, which is no generate step.");
             else if (models.Model is null) Error(offset, "build.invalidReference", $"useModels names {other.Title}, which generates no model code.");

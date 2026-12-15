@@ -33,6 +33,32 @@ final class GenerateTests: XCTestCase {
         XCTAssertEqual(wire, try String(contentsOf: generated.appendingPathComponent("UnionsWire.swift"), encoding: .utf8))
     }
 
+    func testSeveralUsedGenerationsShareInTheirOrder() throws {
+        // conformance/fixtures/SchemaGeneration/sharedchain.gess: each part comes from the first used generation that declares it.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../")
+        let source = try String(contentsOf: root.appendingPathComponent("conformance/fixtures/SchemaGeneration/sharedchain.gess"), encoding: .utf8)
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "sharedchain.gess", text: source)])
+        let view = GesSchemaUsedModels(namespace: "View", roots: GesSchemaGenerator.modelRoots(set, group: "view"))
+        let data = GesSchemaUsedModels(namespace: "Data", roots: GesSchemaGenerator.modelRoots(set, group: "data"))
+        let events = GesSchemaGenerator.modelRoots(set, group: "events")
+        let ordered = try GesSchemaGenerator.generateModels(set, roots: events, options: GesSchemaGenerateOptions(language: .swift, namespace: "Events", useModels: [view, data]))
+        XCTAssertTrue(ordered.contains("//     Uses the models in 'View' for :Marker, :Mood, :Pose.\n//     Uses the models in 'Data' for :Crate, :Depot, :Stock.\n"), ordered)
+        XCTAssertTrue(ordered.contains("var crate: Data.Crate"), ordered)
+        XCTAssertTrue(ordered.contains("var pose: View.Pose"), ordered)
+        let reversed = try GesSchemaGenerator.generateModels(set, roots: events, options: GesSchemaGenerateOptions(language: .swift, namespace: "Events", useModels: [data, view]))
+        XCTAssertTrue(reversed.contains("//     Uses the models in 'Data' for :Crate, :Depot, :Mood, :Pose, :Stock.\n//     Uses the models in 'View' for :Marker.\n"), reversed)
+        do {
+            _ = try GesSchemaGenerator.generateModels(
+                set,
+                roots: events,
+                options: GesSchemaGenerateOptions(language: .swift, namespace: "Events", useModels: [view, GesSchemaUsedModels(namespace: "View", roots: data.roots)])
+            )
+            XCTFail("Two used generations in one namespace generated.")
+        } catch let error as GesGeneratorError {
+            XCTAssertEqual(error.code, "generate.usage")
+        }
+    }
+
     func testTheDecodersOfTheValuesTakeDistinctNames() throws {
         // Each source has two decoders of one name: the List alternative of :Reach and the field item of :ReachList, the
         // fields bC of :A and c of :AB, the record :SXAlternative and the field x of :S, the List alternative b of the named union

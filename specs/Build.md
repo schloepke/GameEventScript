@@ -126,7 +126,7 @@ the same way and print the same text, except for durations; `dotnet ges` prints 
 
 | Step | Runs |
 | --- | --- |
-| `generate` | `schema generate` on the sources of `set` with the root selection, the options of the step over `defaults.generate`, and `-o output`, or `-d folder` with `--split` |
+| `generate` | `schema generate` on the sources of `set` with the root selection, the options of the step over `defaults.generate`, `--use-schemas` of the `useSchemas` step's namespace and set, one `--use-models <model>=<namespace>` per `useModels` step in the order written, and `-o output`, or `-d folder` with `--split` |
 | `layout` | `schema layout`, printed into `output` |
 | `hash` | `schema hash --root root`, printed into `output` |
 | `schemas` | `schema check` |
@@ -176,7 +176,7 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 | --- | --- |
 | `build.notFound` | a build file that does not exist |
 | `build.duplicateName` | a target named like a step, a built-in variable name (`system`, `architecture`, `exe`, `root`), a launch parameter named `no-build`, `watch` or `help` or declared twice, a process declared twice in a launch |
-| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores`, `bindings` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; more than one `useModels` entry; `compile` without `folder`, or with `together` and without `output` |
+| `build.invalidStep` | a step whose fields do not fit: not exactly one of `roots`, `allRoots`, `wire` and `model` (`generate`, `layout`); not exactly one of `output` and `folder` (`generate`); `split` with `output`; `documents`, `stores`, `bindings` or `useModels` without `model`; `checkedExclusivity` or `models` with `model`; `extendNamespace` or `imports` for another language than Swift; both `schemaSet` and `useSchemas`; `compile` without `folder`, or with `together` and without `output` |
 | `build.invalidReference` | `useSchemas` naming no `generate` step with a `schemaSet` of the same language, `useModels` naming no `generate` step with `model` of the same language |
 | `build.cycle` | a cycle of step dependencies, of sets through `with` or of targets through `includes`, at the reference that closes it |
 | `build.outputConflict` | two steps writing the same file, or one writing into the `folder` of another, at the later step's output |

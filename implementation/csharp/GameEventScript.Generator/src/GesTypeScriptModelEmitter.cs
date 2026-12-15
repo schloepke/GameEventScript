@@ -43,7 +43,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         if (options.Bindings) throw new GesGeneratorException(GesGeneratorException.Usage, "TypeScript models bind no external types; --bindings concerns C# and Swift.");
         if (options.Documents) throw new GesGeneratorException(GesGeneratorException.Usage, "TypeScript models read no GES documents; --documents concerns C# and Swift.");
         if (options.Stores) throw new GesGeneratorException(GesGeneratorException.Usage, "TypeScript models declare no stores; --stores concerns C# and Swift.");
-        if (options.UseModels is not null || options.UseModelRoots.Count > 0)
+        if (options.UseModels.Count > 0)
             throw new GesGeneratorException(GesGeneratorException.Usage, "TypeScript models share no declarations with another generation; --use-models concerns C# and Swift.");
         if (options.SchemaSet is not null || options.UseSchemaSet is not null)
             throw new GesGeneratorException(GesGeneratorException.Usage, "TypeScript code embeds no schema sources; schema sets concern C# and Swift.");

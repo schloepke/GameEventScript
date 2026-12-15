@@ -28,8 +28,7 @@ public sealed class GesSharedModelsGeneratedCodeTests
         Namespace = space,
         Access = GesSchemaAccess.Internal,
         Documents = true,
-        UseModels = used,
-        UseModelRoots = GesSchemaGenerator.ModelRoots(set, "view")
+        UseModels = [new GesSchemaUsedModels(used, GesSchemaGenerator.ModelRoots(set, "view"))]
     };
 
     [TestMethod]
@@ -183,9 +182,9 @@ public sealed class GesSharedModelsGeneratedCodeTests
         var same = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "Data");
         Assert.AreEqual("generate.nameCollision", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, data, same)).Code);
         var rootless = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "View");
-        rootless.UseModelRoots = [];
+        rootless.UseModels = [new GesSchemaUsedModels("View", [])];
         Assert.AreEqual("generate.usage", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, data, rootless)).Code);
-        var wire = new GesSchemaGenerateOptions { UseModels = "View", UseModelRoots = ["EntityView"] };
+        var wire = new GesSchemaGenerateOptions { UseModels = [new GesSchemaUsedModels("View", ["EntityView"])] };
         Assert.AreEqual("generate.usage", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.Generate(set, ["Weather"], new GesSchemaParameters(), wire)).Code);
         // A Swift type of the generation named like the first component of the used namespace would hide it.
         var hidden = DataOptions(set, GesSchemaLanguage.Swift, "Data", "Body.Models");
@@ -198,12 +197,31 @@ public sealed class GesSharedModelsGeneratedCodeTests
         var set = Set();
         var data = GesSchemaGenerator.ModelRoots(set, "data");
         var weather = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "View");
-        weather.UseModelRoots = ["Weather"];
+        weather.UseModels = [new GesSchemaUsedModels("View", ["Weather"])];
         var code = GesSchemaGenerator.GenerateModels(set, data, weather);
         StringAssert.Contains(code, "Uses the models in 'View' for :Heading, :Precipitation, :Weather.");
         StringAssert.Contains(code, "public global::View.Weather Weather { get; set; }");
         StringAssert.Contains(code, "internal sealed class BodyShape");
         Assert.DoesNotContain("enum Precipitation", code);
         Assert.DoesNotContain("class Heading", code);
+    }
+
+    [TestMethod]
+    public void SeveralUsedGenerationsShareInTheirOrder()
+    {
+        // conformance/fixtures/SchemaGeneration/sharedchain.gess: each part comes from the first used generation that declares it.
+        var fixture = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration", "sharedchain.gess");
+        var set = GesSchemaSet.Parse(new GesSchemaSource("sharedchain.gess", File.ReadAllText(fixture)));
+        var view = new GesSchemaUsedModels("View", GesSchemaGenerator.ModelRoots(set, "view"));
+        var data = new GesSchemaUsedModels("Data", GesSchemaGenerator.ModelRoots(set, "data"));
+        var events = GesSchemaGenerator.ModelRoots(set, "events");
+        var ordered = GesSchemaGenerator.GenerateModels(set, events, new GesSchemaGenerateOptions { Namespace = "Events", UseModels = [view, data] });
+        StringAssert.Contains(ordered, "//     Uses the models in 'View' for :Marker, :Mood, :Pose.\n//     Uses the models in 'Data' for :Crate, :Depot, :Stock.\n");
+        StringAssert.Contains(ordered, "public global::Data.Crate Crate { get; set; }");
+        StringAssert.Contains(ordered, "public global::View.Pose Pose { get; set; }");
+        var reversed = GesSchemaGenerator.GenerateModels(set, events, new GesSchemaGenerateOptions { Namespace = "Events", UseModels = [data, view] });
+        StringAssert.Contains(reversed, "//     Uses the models in 'Data' for :Crate, :Depot, :Mood, :Pose, :Stock.\n//     Uses the models in 'View' for :Marker.\n");
+        var twice = new GesSchemaGenerateOptions { Namespace = "Events", UseModels = [view, new GesSchemaUsedModels("View", data.Roots)] };
+        Assert.AreEqual("generate.usage", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, events, twice)).Code);
     }
 }

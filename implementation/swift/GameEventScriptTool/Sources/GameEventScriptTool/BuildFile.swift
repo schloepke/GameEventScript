@@ -431,9 +431,6 @@ final class BuildFile {
         for (index, name) in (generate.useModels ?? []).enumerated() {
             guard let other = findStep(name) else { continue }
             let offset = Self.start(Self.item(useModels, index), node)
-            if index == 1 {
-                error(offset, "build.invalidStep", "\(step.title): useModels names more than one step; schema generate uses the models of one model generation.")
-            }
             if case .gesBuild_Generate(let models) = other.model {
                 if models.model == nil {
                     error(offset, "build.invalidReference", "useModels names \(other.title), which generates no model code.")

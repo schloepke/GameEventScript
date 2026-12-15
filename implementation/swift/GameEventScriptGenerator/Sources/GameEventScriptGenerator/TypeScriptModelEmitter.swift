@@ -37,7 +37,7 @@ final class GesTypeScriptModelEmitter {
         if options.bindings { throw GesGeneratorError(GesGeneratorError.usage, "TypeScript models bind no external types; --bindings concerns C# and Swift.") }
         if options.documents { throw GesGeneratorError(GesGeneratorError.usage, "TypeScript models read no GES documents; --documents concerns C# and Swift.") }
         if options.stores { throw GesGeneratorError(GesGeneratorError.usage, "TypeScript models declare no stores; --stores concerns C# and Swift.") }
-        if options.useModels != nil || !options.useModelRoots.isEmpty {
+        if !options.useModels.isEmpty {
             throw GesGeneratorError(GesGeneratorError.usage, "TypeScript models share no declarations with another generation; --use-models concerns C# and Swift.")
         }
         if options.schemaSet != nil || options.useSchemaSet != nil {

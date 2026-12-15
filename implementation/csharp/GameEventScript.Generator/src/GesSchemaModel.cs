@@ -44,17 +44,21 @@ internal sealed class GesModelLayout
 
     internal string MemberType(string member) => member + MessageSuffix;
 
-    // The named tag sets that another generation's namespace declares for this one, which it references there.
+    // The named tag sets that another generation's namespace declares for this one, which it references there, and the index
+    // of that generation among the used ones by name.
     internal HashSet<string> SharedTagSets { get; } = new(StringComparer.Ordinal);
+    internal Dictionary<string, int> TagSetGroups { get; } = new(StringComparer.Ordinal);
 
     // The named unions that fields, List elements and Map values hold by name, each as a field of that name, by name.
     internal SortedDictionary<string, GesModelField> Unions { get; } = new(StringComparer.Ordinal);
 
-    // The named unions that another generation's namespace declares for this one, which it references there.
+    // The named unions that another generation's namespace declares for this one, which it references there, and the index of
+    // that generation among the used ones by name.
     internal HashSet<string> SharedUnions { get; } = new(StringComparer.Ordinal);
+    internal Dictionary<string, int> UnionGroups { get; } = new(StringComparer.Ordinal);
 
-    // The namespace of the models this generation uses (`--use-models`), or null.
-    internal string? UsedModels { get; set; }
+    // The namespaces of the models this generation uses (`--use-models`) in their order, or null.
+    internal List<string>? UsedModels { get; set; }
 
     // The named types of one alternative that the layout names (`named` of a value, a handle's id or part, or another named
     // type's definition), each with the type it stands for as its declaration writes it, by name.
@@ -98,9 +102,11 @@ internal sealed class GesModelType
     // The conversions of a projection from the schemas it narrows that the layout holds, nearest first.
     internal List<GesModelConversion> Conversions = [];
 
-    // Whether another generation's namespace declares the type for this one, and that namespace as the emitter writes a
-    // reference to it, such as `global::Model.` or `Model.`; null for a type this generation declares.
+    // Whether another generation's namespace declares the type for this one, the index of that generation among the used
+    // ones, and that namespace as the emitter writes a reference to it, such as `global::Model.` or `Model.`; null for a type
+    // this generation declares.
     internal bool Shared;
+    internal int Group;
     internal string? Space;
 }
 
@@ -138,8 +144,10 @@ internal sealed class GesModelHandle
     // The projections of the state that the layout holds, by name.
     internal List<string> Projections = [];
 
-    // Whether another generation's namespace declares the handle's model type, and that namespace as a reference prefix.
+    // Whether another generation's namespace declares the handle's model type, the index of that generation among the used
+    // ones, and that namespace as a reference prefix.
     internal bool Shared;
+    internal int Group;
     internal string? Space;
 
     internal bool HasPart => Root is not null;
@@ -173,8 +181,10 @@ internal sealed class GesModelProtocol
     internal List<string> Takes = [];
     internal List<GesModelField> Fields = [];
 
-    // Whether another generation's namespace declares the protocol, and that namespace as a reference prefix.
+    // Whether another generation's namespace declares the protocol, the index of that generation among the used ones, and that
+    // namespace as a reference prefix.
     internal bool Shared;
+    internal int Group;
     internal string? Space;
 }
 
@@ -530,26 +540,42 @@ internal static class GesModelLayoutBuilder
         return converted;
     }
 
-    // Marks what another model generation of the module declares for this one (`--use-models`): the schemas, protocols,
-    // handle types and named tag sets that the other generation's layout holds exactly alike, apart from this generation's
-    // roots, as long as everything they name is shared too. Messages and sets stay with their generation.
-    internal static void Share(GesModelLayout layout, GesModelLayout other)
+    // Marks what other model generations of the module declare for this one (`--use-models`): the schemas, protocols, handle
+    // types and named tag sets that a used generation's layout holds exactly alike, apart from this generation's roots, as long
+    // as everything they name is shared too. A part comes from the first generation that holds it. Messages and sets stay with
+    // their generation.
+    internal static void Share(GesModelLayout layout, List<GesModelLayout> others)
     {
-        var types = new Dictionary<string, GesModelType>(StringComparer.Ordinal);
-        foreach (var type in other.Types)
-            if (type.Kind == GesSchemaKind.Schema) types[type.Name] = type;
-        foreach (var type in layout.Types)
-            type.Shared = type.Kind == GesSchemaKind.Schema && !layout.Roots.Contains(type.Declared) && types.TryGetValue(type.Name, out var held) && held.Lookup == type.Lookup
-                && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(type);
-        foreach (var protocol in layout.Protocols)
-            protocol.Shared = other.Protocols.Find(candidate => candidate.Name == protocol.Name) is { } held && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(protocol);
-        foreach (var handle in layout.Handles)
-            handle.Shared = other.Handles.Find(candidate => candidate.Name == handle.Name) is { } held && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(handle);
-        var otherSets = GesModelPlanner.TagSets(other);
-        foreach (var (name, tags) in GesModelPlanner.TagSets(layout))
-            if (otherSets.Exists(candidate => candidate.Name == name && candidate.Tags.SequenceEqual(tags))) layout.SharedTagSets.Add(name);
-        foreach (var (name, union) in layout.Unions)
-            if (other.Unions.TryGetValue(name, out var held) && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(union)) layout.SharedUnions.Add(name);
+        for (var group = 0; group < others.Count; group++)
+        {
+            var other = others[group];
+            var types = new Dictionary<string, GesModelType>(StringComparer.Ordinal);
+            foreach (var type in other.Types)
+                if (type.Kind == GesSchemaKind.Schema) types[type.Name] = type;
+            foreach (var type in layout.Types)
+                if (!type.Shared && type.Kind == GesSchemaKind.Schema && !layout.Roots.Contains(type.Declared) && types.TryGetValue(type.Name, out var held) && held.Lookup == type.Lookup
+                    && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(type))
+                    (type.Shared, type.Group) = (true, group);
+            foreach (var protocol in layout.Protocols)
+                if (!protocol.Shared && other.Protocols.Find(candidate => candidate.Name == protocol.Name) is { } held && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(protocol))
+                    (protocol.Shared, protocol.Group) = (true, group);
+            foreach (var handle in layout.Handles)
+                if (!handle.Shared && other.Handles.Find(candidate => candidate.Name == handle.Name) is { } held && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(handle))
+                    (handle.Shared, handle.Group) = (true, group);
+            var otherSets = GesModelPlanner.TagSets(other);
+            foreach (var (name, tags) in GesModelPlanner.TagSets(layout))
+                if (!layout.SharedTagSets.Contains(name) && otherSets.Exists(candidate => candidate.Name == name && candidate.Tags.SequenceEqual(tags)))
+                {
+                    layout.SharedTagSets.Add(name);
+                    layout.TagSetGroups[name] = group;
+                }
+            foreach (var (name, union) in layout.Unions)
+                if (!layout.SharedUnions.Contains(name) && other.Unions.TryGetValue(name, out var held) && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(union))
+                {
+                    layout.SharedUnions.Add(name);
+                    layout.UnionGroups[name] = group;
+                }
+        }
 
         // What a shared declaration names must be shared too, so that it is the type the other generation's declaration names.
         for (var changed = true; changed;)
@@ -604,39 +630,39 @@ internal static class GesModelLayoutBuilder
         _ => true
     };
 
-    // Writes where a reference names a shared declaration: `space` is the other generation's namespace as the emitter
-    // prefixes a type name with it.
-    internal static void Qualify(GesModelLayout layout, string space)
+    // Writes where a reference names a shared declaration: `spaces` are the used generations' namespaces as the emitter
+    // prefixes a type name with them.
+    internal static void Qualify(GesModelLayout layout, List<string> spaces)
     {
         foreach (var type in layout.Types)
         {
-            if (type.Shared) type.Space = space;
-            foreach (var field in type.Fields) Qualify(layout, field.Value, space);
+            if (type.Shared) type.Space = spaces[type.Group];
+            foreach (var field in type.Fields) Qualify(layout, field.Value, spaces);
         }
 
         foreach (var protocol in layout.Protocols)
         {
-            if (protocol.Shared) protocol.Space = space;
-            foreach (var field in protocol.Fields) Qualify(layout, field.Value, space);
+            if (protocol.Shared) protocol.Space = spaces[protocol.Group];
+            foreach (var field in protocol.Fields) Qualify(layout, field.Value, spaces);
         }
 
         foreach (var handle in layout.Handles)
-            if (handle.Shared) handle.Space = space;
+            if (handle.Shared) handle.Space = spaces[handle.Group];
     }
 
-    private static void Qualify(GesModelLayout layout, GesModelValue value, string space)
+    private static void Qualify(GesModelLayout layout, GesModelValue value, List<string> spaces)
     {
-        var shared = value.Kind switch
+        var group = value.Kind switch
         {
-            GesModelKind.Schema => layout.Type(value.Schema).Shared,
-            GesModelKind.Handle or GesModelKind.HandleMap => layout.Handles.Find(handle => handle.Name == value.Handle)?.Shared == true,
-            GesModelKind.Tag => layout.SharedTagSets.Contains(value.TagSet),
-            GesModelKind.Union => layout.SharedUnions.Contains(value.Union),
-            _ => false
+            GesModelKind.Schema => layout.Type(value.Schema) is { Shared: true } type ? type.Group : -1,
+            GesModelKind.Handle or GesModelKind.HandleMap => layout.Handles.Find(handle => handle.Name == value.Handle) is { Shared: true } handle ? handle.Group : -1,
+            GesModelKind.Tag => layout.SharedTagSets.Contains(value.TagSet) ? layout.TagSetGroups[value.TagSet] : -1,
+            GesModelKind.Union => layout.SharedUnions.Contains(value.Union) ? layout.UnionGroups[value.Union] : -1,
+            _ => -1
         };
-        if (shared) value.Space = space;
-        if (value.Element is { } element) Qualify(layout, element.Value, space);
-        foreach (var alternative in value.Alternatives) Qualify(layout, alternative.Value, space);
+        if (group >= 0) value.Space = spaces[group];
+        if (value.Element is { } element) Qualify(layout, element.Value, spaces);
+        foreach (var alternative in value.Alternatives) Qualify(layout, alternative.Value, spaces);
     }
 
     // Every schema that a model of the schema names, as Reach finds them, without the check of their names.

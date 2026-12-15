@@ -273,7 +273,7 @@ final class ToolTests: XCTestCase {
         let dataDirectory = directory.appendingPathComponent("Data").path
         XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp", "-d", dataDirectory]).code, 0)
         let manifest = try String(contentsOfFile: dataDirectory + "/.ges-generated.json", encoding: .utf8)
-        XCTAssertTrue(manifest.contains("\"useModels\": \"Game.View\""), manifest)
+        XCTAssertTrue(manifest.contains("\"namespace\": \"Game.View\",\n      \"roots\": [\n        \"View\""), manifest)
         // Models at the top level are named unqualified in Swift and in the global namespace in C#.
         let top = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "swift"])
         XCTAssertEqual(top.code, 0, top.error)
@@ -299,6 +299,25 @@ final class ToolTests: XCTestCase {
         let bindings = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--bindings", "--language", "csharp"])
         XCTAssertEqual(bindings.code, 1)
         XCTAssertTrue(bindings.error.contains("error generate.usage"), bindings.error)
+
+        // Several generations: each part comes from the first one that declares it, here the cargo from the data generation,
+        // which itself takes the shape from the view generation.
+        let chain = try file(
+            "m.gess",
+            "schema :Shape as { name: :Text }\nschema :Cargo as { shape: :Shape }\nmodel(view) schema :View as { shape: :Shape }\n"
+                + "model(data) schema :Data as { cargo: :Cargo }\nmodel(events) schema :Moved as { view: :View, cargo: :Cargo, shape: :Shape }\n"
+        )
+        let events = run(["schema", "generate", chain, "--model", "events", "--use-models", "view=Game.View", "--use-models", "data=Game.Data", "--namespace", "Game.Events", "--language", "csharp"])
+        XCTAssertEqual(events.code, 0, events.error)
+        XCTAssertTrue(events.output.contains("//     Uses the models in 'Game.View' for :Shape, :View.\n//     Uses the models in 'Game.Data' for :Cargo.\n"), events.output)
+        XCTAssertTrue(events.output.contains("public global::Game.Data.Cargo Cargo { get; set; }"), events.output)
+        XCTAssertTrue(events.output.contains("public global::Game.View.Shape Shape { get; set; }"), events.output)
+        let twice = run(["schema", "generate", chain, "--model", "events", "--use-models", "view=Game.View", "--use-models", "view=Game.Other", "--language", "csharp"])
+        XCTAssertEqual(twice.code, 2)
+        XCTAssertTrue(twice.error.contains("error cli.usage: The model group 'view' is given twice to --use-models."), twice.error)
+        let sharedSpace = run(["schema", "generate", chain, "--model", "events", "--use-models", "view=Game.View", "--use-models", "data=Game.View", "--language", "csharp"])
+        XCTAssertEqual(sharedSpace.code, 1)
+        XCTAssertTrue(sharedSpace.error.contains("error generate.usage: Two used generations live in the namespace 'Game.View'"), sharedSpace.error)
     }
 
     func testSchemaGenerateWritesAndChecksCode() throws {

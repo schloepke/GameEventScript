@@ -3192,9 +3192,12 @@ qualified. The [split](#split-output) manifest names `schemaSet`, `useSchemaSet`
 
 Two model generations of one module, such as a client's `view` and its `data`, often reach the same schemas. Each would
 declare its own type for them, so a value of one could not stand in a field of the other. `--use-models <group>=<A.B>`
-(options `UseModels`, the namespace, and `UseModelRoots`, the model roots that the group marks; Swift `useModels` and
-`useModelRoots`) lets a model generation use the types that the generation of that group declared in the namespace `A.B`
-instead of declaring them again. The generation builds both [model layouts](#model-layout) with the same message suffix
+(option `UseModels`, a list of `GesSchemaUsedModels` with the `Namespace` and the `Roots` that the group marks; Swift
+`useModels` with `namespace` and `roots`) lets a model generation use the types that the generation of that group declared
+in the namespace `A.B` instead of declaring them again. The option is repeatable: a generation may use the models of
+several others, and takes each part from the first of them, in the order given, that declares it. A generation that itself
+uses another one's models therefore follows it (`--use-models view=View --use-models data=Data`, where the data generation
+used the view models), so that a part reaches this generation through the namespace that declares it. The generation builds both [model layouts](#model-layout) with the same message suffix
 and uses a part of the other one when that part has the same name and lookup and an equal layout:
 
 - a schema type that is no root of this generation, compared with its fields, defaults, computed fields, nested types,
@@ -3212,8 +3215,8 @@ with `--values` and `--documents` this generation still reads, converts and buil
 their initializers, and writes them through their own `ToGesValue` and `ToStoredValue` (Swift `toGesValue()` and
 `toStoredValue()`), so their computed fields keep the other generation's helpers. The other generation must therefore
 declare `--values` whenever this one does. The header names the other namespace and the used parts in ordinal order
-(`Uses the models in 'A.B' for :Named, :Shape, @Map.`), or says `for none of its parts`; the [split](#split-output)
-manifest names `useModels` and `useModelRoots` only when given.
+(`Uses the models in 'A.B' for :Named, :Shape, @Map.`), or says `for none of its parts`, one line per used generation in
+the order given; the [split](#split-output) manifest names `useModels` only when given.
 
 An empty namespace, `--use-models <group>=`, uses the models of a generation without `--namespace`, whose types stand at
 the top level of the module: Swift names them unqualified (`Name`), C# in the global namespace (`global::Name`), and the
@@ -3223,7 +3226,8 @@ one, the top level included, its next part must not be the name of a type, proto
 generation, which stands beside it (`--namespace View.Data` beside the type `View`).
 
 `--use-models` concerns model code and requires `--model`; wire code with the option, a group without model roots,
-`--bindings` together with it fail with `generate.usage`, and a value without `=` or without a group with `cli.usage`.
+`--bindings` together with it and two used generations in one namespace fail with `generate.usage`, and a value without `=`
+or without a group, or a group given twice, with `cli.usage`.
 The namespace of this generation, also when both are empty, a namespace part as above, and with Swift a type of this
 generation named like the first part of the other namespace fail with `generate.nameCollision`. Swift generations of one module need distinct first namespace parts,
 or [`--extend-namespace`](#packed-records-and-models). Without the option the generated code is unchanged.
@@ -3264,7 +3268,7 @@ roots and hashes, so that it changes only with its own declarations; the single 
 The directory holds the manifest `.ges-generated.json`, canonical JSON with the members `manifest` (1), `code` (`wire` or
 `model`), `language`, `split` (`schema` or `file`), `namespace`, `access`, `values` (also `true` with `documents`, whose
 code includes the value conversions, so that equal code has an equal manifest), `bindings`, `documents` only when given, `checkedExclusivity`,
-`extendNamespace` (the part that `--extend-namespace` names) only when given, `schemaSet`, `useSchemaSet` and `imports` only when given, `useModels` and `useModelRoots` only when given, `roots` (each with `name`, `hash` and for wire code `bindingHash`, which a network leaves out), `parameters` (as in the
+`extendNamespace` (the part that `--extend-namespace` names) only when given, `schemaSet`, `useSchemaSet` and `imports` only when given, `useModels` only when given (a list of objects with the `namespace` and the `roots` of each used generation), `roots` (each with `name`, `hash` and for wire code `bindingHash`, which a network leaves out), `parameters` (as in the
 [generation layout](#generation-layout); empty for models) and `files`, the generated file names in ordinal order without
 the manifest. Without `--check`, `generate` writes every file whose bytes changed, keeps unchanged files with their time
 stamps, removes the files that the previous manifest lists and that are no longer generated, and leaves every other file

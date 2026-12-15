@@ -93,6 +93,11 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         # protocol, weather, tag set, named union and handle type from the first one's namespace and declares the rest itself.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["sharedmodels.gess"], ["--model", "view", "--values"], "SharedView", "SharedView", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["sharedmodels.gess"], ["--model", "data", "--documents", "--use-models", "view=SharedView"], "SharedData", "SharedData", "schema"),
+        # Three model generations that build on each other: events uses the models of view and of data, which uses view's.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["sharedchain.gess"], ["--model", "view", "--values"], "ChainView", "ChainView", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["sharedchain.gess"], ["--model", "data", "--values", "--use-models", "view=ChainView"], "ChainData", "ChainData", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["sharedchain.gess"], ["--model", "events", "--documents", "--use-models", "view=ChainView", "--use-models", "data=ChainData"],
+         "ChainEvents", "ChainEvents", "schema"),
         # Named unions as one model type beside the records, split by schema, and wire code that converts to them.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["unions.gess"], ["--model", "commands", "--values", "--documents"], "UnionsModel", "UnionsModel", "schema"),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["unions.gess"], ["--wire", "commands", "--values", "--models", "UnionsModel"], "UnionsWire", "UnionsWire", None),

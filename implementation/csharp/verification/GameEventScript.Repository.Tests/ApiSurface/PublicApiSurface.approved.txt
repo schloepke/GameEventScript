@@ -2210,14 +2210,13 @@ sealed class GameEventScript.Generator.GesSchemaGenerateOptions
   property System.Boolean Documents { get set }
   property System.Boolean Stores { get set }
   property System.Boolean Values { get set }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Generator.GesSchemaUsedModels> UseModels { get set }
   property System.Collections.Generic.IReadOnlyList<System.String> Imports { get set }
-  property System.Collections.Generic.IReadOnlyList<System.String> UseModelRoots { get set }
   property System.String ExtendNamespace { get set }
   property System.String MessageSuffix { get set }
   property System.String Models { get set }
   property System.String Namespace { get set }
   property System.String SchemaSet { get set }
-  property System.String UseModels { get set }
   property System.String UseSchemaSet { get set }
 static class GameEventScript.Generator.GesSchemaGenerator
   method static System.Collections.Generic.IReadOnlyList<GameEventScript.Generator.GesGeneratedFile> GenerateFiles(GameEventScript.Api.GesSchemaSet set, System.Collections.Generic.IReadOnlyList<System.String> roots, GameEventScript.Api.GesSchemaParameters parameters, GameEventScript.Generator.GesSchemaGenerateOptions options)
@@ -2237,6 +2236,10 @@ enum GameEventScript.Generator.GesSchemaSplit
   enum-field None = 0
   enum-field Schema = 1
   enum-field File = 2
+sealed class GameEventScript.Generator.GesSchemaUsedModels
+  ctor GesSchemaUsedModels(System.String namespace, System.Collections.Generic.IReadOnlyList<System.String> roots)
+  property System.Collections.Generic.IReadOnlyList<System.String> Roots { get }
+  property System.String Namespace { get }
 sealed class GameEventScript.Network.GesNetworkClientEnd
   ctor GesNetworkClientEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkConnector connector, GameEventScript.Network.GesNetworkOptions options, System.ReadOnlySpan<System.Byte> token, GameEventScript.Api.IGesClock clock, GameEventScript.Network.GesNetworkReconnect reconnect)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()

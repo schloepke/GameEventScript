@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from verification_workspace import verification_workspace  # noqa: E402
 
 GAME = ROOT / "implementation/schemas/build/fixtures/projects/game"
+FIXTURES = ROOT / "implementation/schemas/build/fixtures"
 HEADER = "// Copyright 2026 Stephan Schlöpke\n// SPDX-License-Identifier: Apache-2.0\n"
 
 # A build file whose validation fails in every way the build validation knows.
@@ -102,6 +103,31 @@ ges check scripts/bots/scout.ges -q
 ges compile scripts/bots/guard.ges --no-debug -q -o out/programs/bots/guard.gesb
 ges compile scripts/bots/scout.ges --no-debug -q -o out/programs/bots/scout.gesb
 ges store export data/crew.gesd --schema schemas/World.gess --schema schemas/Crew.gess -o out/crew.json
+"""
+
+# Doctrine's two build files, which validate and plan without their projects: patterns that match nothing yet are printed
+# as written.
+DOCTRINE_PLAN = """ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --root Game --param worldHeight=2000m --param worldWidth=2000m --language swift --namespace Wire --values --message-suffix Message --models Model --schemas Schemas -d doctrine/Server/Simulation/Generated/Wire --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model view --language swift --namespace Model --values --message-suffix Message --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/Model --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model data --language swift --namespace Documents --message-suffix Message --stores --use-models view=Model --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/Documents --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model commands --language swift --namespace Commands --values --message-suffix Message --use-models view=Model --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/Commands --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model events --language swift --namespace Events --values --message-suffix Message --use-models view=Model --use-models data=Documents --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/Events --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model user --language swift --namespace User --message-suffix Message --documents --use-schemas Wire.Schemas -d doctrine/Server/Simulation/Generated/User --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --root Game --param worldHeight=2000m --param worldWidth=2000m --language csharp --namespace Contract.Wire --values --message-suffix Message --models Contract.Model --schemas Schemas -d doctrine/Clients/Godot/Generated/Wire --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model view --language csharp --namespace Contract.Model --values --message-suffix Message --use-schemas Contract.Wire.Schemas -d doctrine/Clients/Godot/Generated/Model --split file
+ges schema generate 'doctrine/Contract/Schemas/*.gess' 'doctrine/Contract/Schemas/Core/*.gess' 'doctrine/Contract/Schemas/Modules/*.gess' --model user --language csharp --namespace Contract.User --message-suffix Message --documents --use-schemas Contract.Wire.Schemas -d doctrine/Clients/Godot/Generated/User --split file
+ges document check 'doctrine/Content/**/*.gesd' 'doctrine/Games/**/*.gesd' 'doctrine/Bots/**/*.gesd' --schema 'doctrine/Contract/Schemas/*.gess' --schema 'doctrine/Contract/Schemas/Core/*.gess' --schema 'doctrine/Contract/Schemas/Modules/*.gess' -q
+ges check 'doctrine/Bots/**/*.ges' --schema 'doctrine/Contract/Schemas/*.gess' --schema 'doctrine/Contract/Schemas/Core/*.gess' --schema 'doctrine/Contract/Schemas/Modules/*.gess' -q
+ges check 'doctrine/Games/**/*.ges' --schema 'doctrine/Contract/Schemas/*.gess' --schema 'doctrine/Contract/Schemas/Core/*.gess' --schema 'doctrine/Contract/Schemas/Modules/*.gess' -q
+"""
+
+PROTOTYPE_PLAN = """ges schema generate prototype/schemas/Account.gess prototype/schemas/Workflow.gess prototype/schemas/Server.gess --root Account --language swift --namespace Wire --values --models Model --schemas Schemas -o prototype/server/Sources/AccountServer/Generated/Wire.swift
+ges schema generate prototype/schemas/Account.gess prototype/schemas/Workflow.gess prototype/schemas/Server.gess --model view --language swift --namespace Model --values --stores --use-schemas Wire.Schemas -o prototype/server/Sources/AccountServer/Generated/ViewModel.swift
+ges schema generate prototype/schemas/Account.gess prototype/schemas/Workflow.gess prototype/schemas/Server.gess --model server --language swift --namespace ServerModel --values --stores --use-models view=Model --use-schemas Wire.Schemas -o prototype/server/Sources/AccountServer/Generated/ServerModel.swift
+ges schema generate prototype/schemas/Account.gess prototype/schemas/Workflow.gess --root Account --language typescript -o prototype/client/src/generated/Account.ts
+ges schema layout prototype/schemas/Account.gess prototype/schemas/Workflow.gess ui-view.gess ui-theme.gess ui-keys.gess prototype/schemas/Display.gess prototype/schemas/Strings.gess --model view -o prototype/ui/export/types.json
+ges store export 'prototype/ui/views/*.gesd' prototype/ui/themes.gesd prototype/ui/strings.gesd prototype/ui/keys.gesd --schema prototype/schemas/Account.gess --schema prototype/schemas/Workflow.gess --schema ui-view.gess --schema ui-theme.gess --schema ui-keys.gess --schema prototype/schemas/Display.gess --schema prototype/schemas/Strings.gess -o prototype/ui/export/ui.json
+ges document check prototype/server/workflows.gesd --schema prototype/schemas/Account.gess --schema prototype/schemas/Workflow.gess --schema prototype/schemas/Server.gess -q
 """
 
 # Each case: a name, the project (a fixture directory or files), the directory the commands run in, and its commands:
@@ -254,6 +280,11 @@ build.gesd: error build.stepFailed: Build failed: 3 steps failed (hash pin, scri
 scripts bots: 1 program checked.
 Built step bots: 1 step done (T).
 """, ""),
+    ]),
+    ("doctrine", {"doctrine/build.gesd": (FIXTURES / "doctrine-build.gesd").read_text(encoding="utf-8"),
+                  "prototype/build.gesd": (FIXTURES / "prototype-build.gesd").read_text(encoding="utf-8")}, ".", [
+        (["doctrine/build.gesd", "--plan", "contract", "check"], 0, DOCTRINE_PLAN, ""),
+        (["prototype/build.gesd", "--plan", "client", "server", "serverData"], 0, PROTOTYPE_PLAN, ""),
     ]),
     ("document", {"build.gesd": HEADER + ":Schema(:GesBuild)\nsteps: [x]\n"}, ".", [
         ([], 1, "", "build.gesd(4,9): error document.unknownName: The document breaks its schema (document.unknownName) at line 4, column 9: "

@@ -93,9 +93,6 @@ here.
     answers queue live today, in exact order, bounded by the send queue; mark entries dirty and re-test them at the
     resumption instead, as a party change does, only if measurements with long resume windows show the queue as the
     limit, and without breaking the order of a commit's `pushed` frame before later messages;
-  - report reconnecting and resuming in the generated typed ends: their handlers lack `reconnecting`/`reconnected`
-    on the client and `clientSuspended`/`clientResumed`, the previous client of `connecting` and `Resume` on the
-    server, so an embedding that needs them polls the end itself (docs/guide/Network.md#10-reconnect-and-resume);
   - a second cipher suite with P-256 ECDH and AES-256-GCM for platforms with hardware AES and certified P-256, chosen
     in the handshake; test `AesGcm` and `ECDiffieHellman` on .NET for iOS first;
   - signed server keys, so a client trusts a signing key instead of pinning each server's key, with rotation;

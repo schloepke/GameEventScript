@@ -1404,10 +1404,29 @@ internal static partial class GesCSharpEmitter
             code.Line("/// <param name=\"detail\">The detail sent to the client.</param>");
             code.Line("public void Refuse(int client, string detail) => End.Refuse(client, detail);");
             code.Blank();
+            code.Line("/// <summary>");
+            code.Line("/// Resumes the session of a previous client for a connecting client whose hello presented its resume key; call it while the handler");
+            code.Line("/// handles the connecting client's <c>OnConnecting</c>, after checking its token. The previous client keeps its id and reports");
+            code.Line("/// <c>OnClientResumed</c>; the connecting client leaves the end silently.");
+            code.Line("/// </summary>");
+            code.Line("/// <param name=\"client\">The connecting client.</param>");
+            code.Line("/// <param name=\"previous\">The previous client that <c>OnConnecting</c> named.</param>");
+            code.Line("/// <exception cref=\"global::System.ArgumentException\">No client has the id, or <paramref name=\"previous\"/> is not the connecting client's previous client.</exception>");
+            code.Line("/// <exception cref=\"global::System.InvalidOperationException\">The client is not connecting.</exception>");
+            code.Line("public void Resume(int client, int previous) => End.Resume(client, previous);");
+            code.Blank();
             code.Line("/// <summary>Closes the connection of one client with a detail.</summary>");
             code.Line("/// <param name=\"client\">The client.</param>");
             code.Line("/// <param name=\"detail\">The detail sent to the client.</param>");
             code.Line("public void Close(int client, string detail) => End.Close(client, detail);");
+        }
+        else
+        {
+            code.Blank();
+            code.Line("/// <summary>Sets the token of the next <c>hello</c>, which the server receives when the end connects again; set it, for example, in <c>OnReconnecting</c>.</summary>");
+            code.Line("/// <param name=\"token\">The token, at most 512 bytes; it is copied.</param>");
+            code.Line("/// <exception cref=\"global::System.ArgumentException\">The token holds more than 512 bytes.</exception>");
+            code.Line("public void SetToken(ReadOnlySpan<byte> token) => End.SetToken(token);");
         }
 
         code.Blank();
@@ -1537,17 +1556,29 @@ internal static partial class GesCSharpEmitter
             code.Line("case GesNetworkEndEventKind.Disconnected:");
             code.Line("    handler.OnDisconnected(networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);");
             code.Line("    break;");
+            code.Line("case GesNetworkEndEventKind.Reconnecting:");
+            code.Line("    handler.OnReconnecting(networkEvent.Attempt, networkEvent.DelayMicroseconds, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);");
+            code.Line("    break;");
+            code.Line("case GesNetworkEndEventKind.Reconnected:");
+            code.Line("    handler.OnReconnected(networkEvent.Security, networkEvent.Resumed);");
+            code.Line("    break;");
         }
         else
         {
             code.Line("case GesNetworkEndEventKind.Connecting:");
-            code.Line("    handler.OnConnecting(networkEvent.Client, networkEvent.Payload);");
+            code.Line("    handler.OnConnecting(networkEvent.Client, networkEvent.Payload, networkEvent.Previous);");
             code.Line("    break;");
             code.Line("case GesNetworkEndEventKind.ClientConnected:");
             code.Line("    handler.OnClientConnected(networkEvent.Client, networkEvent.Security);");
             code.Line("    break;");
             code.Line("case GesNetworkEndEventKind.ClientDisconnected:");
             code.Line("    handler.OnClientDisconnected(networkEvent.Client, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);");
+            code.Line("    break;");
+            code.Line("case GesNetworkEndEventKind.ClientSuspended:");
+            code.Line("    handler.OnClientSuspended(networkEvent.Client, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);");
+            code.Line("    break;");
+            code.Line("case GesNetworkEndEventKind.ClientResumed:");
+            code.Line("    handler.OnClientResumed(networkEvent.Client, networkEvent.Security);");
             code.Line("    break;");
         }
 
@@ -1687,13 +1718,27 @@ internal static partial class GesCSharpEmitter
                 "/// <param name=\"code\">The close code.</param>",
                 "/// <param name=\"detail\">The detail.</param>",
                 "/// <param name=\"byPeer\">Whether the server closed it.</param>");
+            Method(
+                "The session lost its transport and the end connects again; set the token of the attempt with <see cref=\"Client.SetToken\"/>.",
+                "OnReconnecting(int attempt, long delayMicroseconds, string code, string detail, bool byPeer)",
+                "/// <param name=\"attempt\">The number of the next attempt, from 1.</param>",
+                "/// <param name=\"delayMicroseconds\">The delay before the next attempt in microseconds, its jitter included.</param>",
+                "/// <param name=\"code\">The close code of the drop.</param>",
+                "/// <param name=\"detail\">The detail of the drop.</param>",
+                "/// <param name=\"byPeer\">Whether the server closed it.</param>");
+            Method(
+                "The end connected again; a new session dropped the sends that waited and emptied the caches.",
+                "OnReconnected(GesNetworkSecurity security, bool resumed)",
+                "/// <param name=\"security\">The reached security.</param>",
+                "/// <param name=\"resumed\">Whether the session resumed; false for a new session.</param>");
         }
         else
         {
             Method(
-                "A client asks to connect; refuse it with <see cref=\"Server.Refuse\"/> before the method returns, or it is accepted.",
-                "OnConnecting(int client, ReadOnlySpan<byte> token)",
-                "/// <param name=\"token\">The client's token, valid until the method returns.</param>");
+                "A client asks to connect; refuse it with <see cref=\"Server.Refuse\"/> or resume its previous session with <see cref=\"Server.Resume\"/> before the method returns, or it is accepted as a new client.",
+                "OnConnecting(int client, ReadOnlySpan<byte> token, int previous)",
+                "/// <param name=\"token\">The client's token, valid until the method returns.</param>",
+                "/// <param name=\"previous\">The suspended or connected client whose resume key the hello presented; -1 without one.</param>");
             Method("A client is connected.", "OnClientConnected(int client, GesNetworkSecurity security)", "/// <param name=\"security\">The reached security.</param>");
             Method(
                 "A client's connection closed; the client leaves the end.",
@@ -1701,6 +1746,13 @@ internal static partial class GesCSharpEmitter
                 "/// <param name=\"code\">The close code.</param>",
                 "/// <param name=\"detail\">The detail.</param>",
                 "/// <param name=\"byPeer\">Whether the client closed it.</param>");
+            Method(
+                "A client's transport ended and the end keeps its session for the resume window; the client stays in the end until it resumes or disconnects with <c>network.notResumed</c>.",
+                "OnClientSuspended(int client, string code, string detail, bool byPeer)",
+                "/// <param name=\"code\">The close code of the drop.</param>",
+                "/// <param name=\"detail\">The detail of the drop.</param>",
+                "/// <param name=\"byPeer\">Whether the client closed it.</param>");
+            Method("A suspended client resumed its session over a new transport.", "OnClientResumed(int client, GesNetworkSecurity security)", "/// <param name=\"security\">The reached security.</param>");
         }
 
         foreach (var (route, name) in end.Incoming)

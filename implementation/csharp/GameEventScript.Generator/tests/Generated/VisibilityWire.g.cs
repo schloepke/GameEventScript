@@ -2336,6 +2336,11 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
             /// <summary>Gets the end's connection.</summary>
             public GesNetworkConnection Connection => End.Connection;
 
+            /// <summary>Sets the token of the next <c>hello</c>, which the server receives when the end connects again; set it, for example, in <c>OnReconnecting</c>.</summary>
+            /// <param name="token">The token, at most 512 bytes; it is copied.</param>
+            /// <exception cref="global::System.ArgumentException">The token holds more than 512 bytes.</exception>
+            public void SetToken(ReadOnlySpan<byte> token) => End.SetToken(token);
+
             /// <summary>Closes the connection with a detail.</summary>
             /// <param name="detail">The detail sent to the server.</param>
             public void Close(string detail) => End.Close(detail);
@@ -2375,6 +2380,12 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                         break;
                     case GesNetworkEndEventKind.Disconnected:
                         handler.OnDisconnected(networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);
+                        break;
+                    case GesNetworkEndEventKind.Reconnecting:
+                        handler.OnReconnecting(networkEvent.Attempt, networkEvent.DelayMicroseconds, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);
+                        break;
+                    case GesNetworkEndEventKind.Reconnected:
+                        handler.OnReconnected(networkEvent.Security, networkEvent.Resumed);
                         break;
                     case GesNetworkEndEventKind.Message:
                         switch (networkEvent.Route)
@@ -2446,6 +2457,23 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
             /// <param name="detail">The detail.</param>
             /// <param name="byPeer">Whether the server closed it.</param>
             void OnDisconnected(string code, string detail, bool byPeer)
+            {
+            }
+
+            /// <summary>The session lost its transport and the end connects again; set the token of the attempt with <see cref="Client.SetToken"/>.</summary>
+            /// <param name="attempt">The number of the next attempt, from 1.</param>
+            /// <param name="delayMicroseconds">The delay before the next attempt in microseconds, its jitter included.</param>
+            /// <param name="code">The close code of the drop.</param>
+            /// <param name="detail">The detail of the drop.</param>
+            /// <param name="byPeer">Whether the server closed it.</param>
+            void OnReconnecting(int attempt, long delayMicroseconds, string code, string detail, bool byPeer)
+            {
+            }
+
+            /// <summary>The end connected again; a new session dropped the sends that waited and emptied the caches.</summary>
+            /// <param name="security">The reached security.</param>
+            /// <param name="resumed">Whether the session resumed; false for a new session.</param>
+            void OnReconnected(GesNetworkSecurity security, bool resumed)
             {
             }
 
@@ -2535,6 +2563,17 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
             /// <param name="client">The client.</param>
             /// <param name="detail">The detail sent to the client.</param>
             public void Refuse(int client, string detail) => End.Refuse(client, detail);
+
+            /// <summary>
+            /// Resumes the session of a previous client for a connecting client whose hello presented its resume key; call it while the handler
+            /// handles the connecting client's <c>OnConnecting</c>, after checking its token. The previous client keeps its id and reports
+            /// <c>OnClientResumed</c>; the connecting client leaves the end silently.
+            /// </summary>
+            /// <param name="client">The connecting client.</param>
+            /// <param name="previous">The previous client that <c>OnConnecting</c> named.</param>
+            /// <exception cref="global::System.ArgumentException">No client has the id, or <paramref name="previous"/> is not the connecting client's previous client.</exception>
+            /// <exception cref="global::System.InvalidOperationException">The client is not connecting.</exception>
+            public void Resume(int client, int previous) => End.Resume(client, previous);
 
             /// <summary>Closes the connection of one client with a detail.</summary>
             /// <param name="client">The client.</param>
@@ -2645,13 +2684,19 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                 switch (networkEvent.Kind)
                 {
                     case GesNetworkEndEventKind.Connecting:
-                        handler.OnConnecting(networkEvent.Client, networkEvent.Payload);
+                        handler.OnConnecting(networkEvent.Client, networkEvent.Payload, networkEvent.Previous);
                         break;
                     case GesNetworkEndEventKind.ClientConnected:
                         handler.OnClientConnected(networkEvent.Client, networkEvent.Security);
                         break;
                     case GesNetworkEndEventKind.ClientDisconnected:
                         handler.OnClientDisconnected(networkEvent.Client, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);
+                        break;
+                    case GesNetworkEndEventKind.ClientSuspended:
+                        handler.OnClientSuspended(networkEvent.Client, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);
+                        break;
+                    case GesNetworkEndEventKind.ClientResumed:
+                        handler.OnClientResumed(networkEvent.Client, networkEvent.Security);
                         break;
                     case GesNetworkEndEventKind.Tick:
                         handler.OnTick(networkEvent.Client, networkEvent.TickNumber);
@@ -2693,10 +2738,11 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         public interface IServerHandler
         {
 
-            /// <summary>A client asks to connect; refuse it with <see cref="Server.Refuse"/> before the method returns, or it is accepted.</summary>
+            /// <summary>A client asks to connect; refuse it with <see cref="Server.Refuse"/> or resume its previous session with <see cref="Server.Resume"/> before the method returns, or it is accepted as a new client.</summary>
             /// <param name="client">The client.</param>
             /// <param name="token">The client's token, valid until the method returns.</param>
-            void OnConnecting(int client, ReadOnlySpan<byte> token)
+            /// <param name="previous">The suspended or connected client whose resume key the hello presented; -1 without one.</param>
+            void OnConnecting(int client, ReadOnlySpan<byte> token, int previous)
             {
             }
 
@@ -2713,6 +2759,22 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
             /// <param name="detail">The detail.</param>
             /// <param name="byPeer">Whether the client closed it.</param>
             void OnClientDisconnected(int client, string code, string detail, bool byPeer)
+            {
+            }
+
+            /// <summary>A client's transport ended and the end keeps its session for the resume window; the client stays in the end until it resumes or disconnects with <c>network.notResumed</c>.</summary>
+            /// <param name="client">The client.</param>
+            /// <param name="code">The close code of the drop.</param>
+            /// <param name="detail">The detail of the drop.</param>
+            /// <param name="byPeer">Whether the client closed it.</param>
+            void OnClientSuspended(int client, string code, string detail, bool byPeer)
+            {
+            }
+
+            /// <summary>A suspended client resumed its session over a new transport.</summary>
+            /// <param name="client">The client.</param>
+            /// <param name="security">The reached security.</param>
+            void OnClientResumed(int client, GesNetworkSecurity security)
             {
             }
 

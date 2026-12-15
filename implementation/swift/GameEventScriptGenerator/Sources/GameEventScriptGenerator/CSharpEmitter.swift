@@ -1337,10 +1337,27 @@ enum GesCSharpEmitter {
             code.line("/// <param name=\"detail\">The detail sent to the client.</param>")
             code.line("public void Refuse(int client, string detail) => End.Refuse(client, detail);")
             code.blank()
+            code.line("/// <summary>")
+            code.line("/// Resumes the session of a previous client for a connecting client whose hello presented its resume key; call it while the handler")
+            code.line("/// handles the connecting client's <c>OnConnecting</c>, after checking its token. The previous client keeps its id and reports")
+            code.line("/// <c>OnClientResumed</c>; the connecting client leaves the end silently.")
+            code.line("/// </summary>")
+            code.line("/// <param name=\"client\">The connecting client.</param>")
+            code.line("/// <param name=\"previous\">The previous client that <c>OnConnecting</c> named.</param>")
+            code.line("/// <exception cref=\"global::System.ArgumentException\">No client has the id, or <paramref name=\"previous\"/> is not the connecting client's previous client.</exception>")
+            code.line("/// <exception cref=\"global::System.InvalidOperationException\">The client is not connecting.</exception>")
+            code.line("public void Resume(int client, int previous) => End.Resume(client, previous);")
+            code.blank()
             code.line("/// <summary>Closes the connection of one client with a detail.</summary>")
             code.line("/// <param name=\"client\">The client.</param>")
             code.line("/// <param name=\"detail\">The detail sent to the client.</param>")
             code.line("public void Close(int client, string detail) => End.Close(client, detail);")
+        } else {
+            code.blank()
+            code.line("/// <summary>Sets the token of the next <c>hello</c>, which the server receives when the end connects again; set it, for example, in <c>OnReconnecting</c>.</summary>")
+            code.line("/// <param name=\"token\">The token, at most 512 bytes; it is copied.</param>")
+            code.line("/// <exception cref=\"global::System.ArgumentException\">The token holds more than 512 bytes.</exception>")
+            code.line("public void SetToken(ReadOnlySpan<byte> token) => End.SetToken(token);")
         }
         code.blank()
         code.line(isClient ? "/// <summary>Closes the connection with a detail.</summary>" : "/// <summary>Closes every current connection with a detail; the end still accepts new clients.</summary>")
@@ -1378,15 +1395,27 @@ enum GesCSharpEmitter {
             code.line("case GesNetworkEndEventKind.Disconnected:")
             code.line("    handler.OnDisconnected(networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);")
             code.line("    break;")
+            code.line("case GesNetworkEndEventKind.Reconnecting:")
+            code.line("    handler.OnReconnecting(networkEvent.Attempt, networkEvent.DelayMicroseconds, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);")
+            code.line("    break;")
+            code.line("case GesNetworkEndEventKind.Reconnected:")
+            code.line("    handler.OnReconnected(networkEvent.Security, networkEvent.Resumed);")
+            code.line("    break;")
         } else {
             code.line("case GesNetworkEndEventKind.Connecting:")
-            code.line("    handler.OnConnecting(networkEvent.Client, networkEvent.Payload);")
+            code.line("    handler.OnConnecting(networkEvent.Client, networkEvent.Payload, networkEvent.Previous);")
             code.line("    break;")
             code.line("case GesNetworkEndEventKind.ClientConnected:")
             code.line("    handler.OnClientConnected(networkEvent.Client, networkEvent.Security);")
             code.line("    break;")
             code.line("case GesNetworkEndEventKind.ClientDisconnected:")
             code.line("    handler.OnClientDisconnected(networkEvent.Client, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);")
+            code.line("    break;")
+            code.line("case GesNetworkEndEventKind.ClientSuspended:")
+            code.line("    handler.OnClientSuspended(networkEvent.Client, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);")
+            code.line("    break;")
+            code.line("case GesNetworkEndEventKind.ClientResumed:")
+            code.line("    handler.OnClientResumed(networkEvent.Client, networkEvent.Security);")
             code.line("    break;")
         }
         if !end.incoming.isEmpty {
@@ -1596,11 +1625,27 @@ enum GesCSharpEmitter {
                 "/// <param name=\"detail\">The detail.</param>",
                 "/// <param name=\"byPeer\">Whether the server closed it.</param>"
             )
+            method(
+                "The session lost its transport and the end connects again; set the token of the attempt with <see cref=\"Client.SetToken\"/>.",
+                "OnReconnecting(int attempt, long delayMicroseconds, string code, string detail, bool byPeer)",
+                "/// <param name=\"attempt\">The number of the next attempt, from 1.</param>",
+                "/// <param name=\"delayMicroseconds\">The delay before the next attempt in microseconds, its jitter included.</param>",
+                "/// <param name=\"code\">The close code of the drop.</param>",
+                "/// <param name=\"detail\">The detail of the drop.</param>",
+                "/// <param name=\"byPeer\">Whether the server closed it.</param>"
+            )
+            method(
+                "The end connected again; a new session dropped the sends that waited and emptied the caches.",
+                "OnReconnected(GesNetworkSecurity security, bool resumed)",
+                "/// <param name=\"security\">The reached security.</param>",
+                "/// <param name=\"resumed\">Whether the session resumed; false for a new session.</param>"
+            )
         } else {
             method(
-                "A client asks to connect; refuse it with <see cref=\"Server.Refuse\"/> before the method returns, or it is accepted.",
-                "OnConnecting(int client, ReadOnlySpan<byte> token)",
-                "/// <param name=\"token\">The client's token, valid until the method returns.</param>"
+                "A client asks to connect; refuse it with <see cref=\"Server.Refuse\"/> or resume its previous session with <see cref=\"Server.Resume\"/> before the method returns, or it is accepted as a new client.",
+                "OnConnecting(int client, ReadOnlySpan<byte> token, int previous)",
+                "/// <param name=\"token\">The client's token, valid until the method returns.</param>",
+                "/// <param name=\"previous\">The suspended or connected client whose resume key the hello presented; -1 without one.</param>"
             )
             method("A client is connected.", "OnClientConnected(int client, GesNetworkSecurity security)", "/// <param name=\"security\">The reached security.</param>")
             method(
@@ -1610,6 +1655,14 @@ enum GesCSharpEmitter {
                 "/// <param name=\"detail\">The detail.</param>",
                 "/// <param name=\"byPeer\">Whether the client closed it.</param>"
             )
+            method(
+                "A client's transport ended and the end keeps its session for the resume window; the client stays in the end until it resumes or disconnects with <c>network.notResumed</c>.",
+                "OnClientSuspended(int client, string code, string detail, bool byPeer)",
+                "/// <param name=\"code\">The close code of the drop.</param>",
+                "/// <param name=\"detail\">The detail of the drop.</param>",
+                "/// <param name=\"byPeer\">Whether the client closed it.</param>"
+            )
+            method("A suspended client resumed its session over a new transport.", "OnClientResumed(int client, GesNetworkSecurity security)", "/// <param name=\"security\">The reached security.</param>")
         }
         for (route, name) in end.incoming {
             let root = roots(route.type)

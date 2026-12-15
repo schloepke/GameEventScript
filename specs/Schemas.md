@@ -3001,7 +3001,10 @@ holds them. *Since: Unreleased — set parameters.* The methods allocate nothing
 refusing, per-client closing, and, when the side publishes topics, subscribing and unsubscribing with the nested enum
 `Topic` of its topics. When the server publishes a reliable topic, its typed end also forgets a topic's kept state with
 `Unpublish(Topic)` (Swift `unpublish(_:)`), which forwards to [`Unpublish`](Network.md#ends) and like it rejects a latest
-topic (C# `ArgumentException`, Swift `GesApiError.invalidArgument`). *Since: Unreleased — `Unpublish(Topic)`.*
+topic (C# `ArgumentException`, Swift `GesApiError.invalidArgument`). *Since: Unreleased — `Unpublish(Topic)`.* For
+[reconnecting and resuming](Network.md#reconnecting) the client's typed end forwards `SetToken(token)` (Swift
+`setToken(_:)`, TypeScript `setToken(token)`) and the server's `Resume(client, previous)` (Swift
+`resume(client:previous:)`), each failing like the end's method. *Since: Unreleased — `SetToken`, `Resume`.*
 
 **Ticks.** A side that publishes topics opens a [tick](Network.md#ticks) through its typed end. The nested `Tick` offers
 `Publish` per topic and `Include(Topic)`. C# `BeginTick()` returns it as a `readonly struct` whose `Dispose` closes the
@@ -3029,9 +3032,12 @@ takes a closure over the nested enum `ClientEvent` or `ServerEvent`. One method 
 record, borrowed until the handler returns: the end owns one record per route and reads into it, so a large world at a
 high rate allocates nothing in C#. A Swift case carries a struct record as a copy and a class record borrowed like C#. A message-set root carries its case. An event is
 named after the root, or after verb and root (`SentWorld`, `PublishedWorld`) when the other side both sends and publishes
-that root. The events of the end follow: `Connected` and `Disconnected` on the client, `Connecting`, `ClientConnected` and
-`ClientDisconnected` on the server, `Tick`, `TransferProgress`, `TransferCancelled` and `Received`; server events carry
-the client id. *Since: Unreleased — store events.* An end whose side holds a store the other side owns
+that root. The events of the end follow: `Connected`, `Disconnected`, `Reconnecting` (attempt, delay in microseconds and
+the drop's code, detail and whether the server closed it) and `Reconnected` (security and whether the session resumed) on
+the client, `Connecting` (token and the previous client whose resume key the hello presented, -1 without one),
+`ClientConnected`, `ClientDisconnected`, `ClientSuspended` (the drop's code, detail and whether the client closed it) and
+`ClientResumed` (security) on the server, `Tick`, `TransferProgress`, `TransferCancelled` and `Received`; server events
+carry the client id. *Since: Unreleased — reconnect and resume events, the previous client of `Connecting`.* *Since: Unreleased — store events.* An end whose side holds a store the other side owns
 ([stores](Network.md#stores)) also reports `StoreUpdated` with the store index and the [cache view](Network.md#cache-updates) `added`, `changed`,
 `removed` and `evicted`, the last two as removals with their [reasons](Network.md#removal-reasons); an end whose side owns a store accepting
 the other side's changes reports `ChangeRequested` and `CompensationRequested` with the store index and the request, and
@@ -3751,8 +3757,9 @@ runtime's `GesTypeReference`, `GesMessageSignature` and `GesHandlerSet`. `--bind
 **Networks.** A network root generates its [constants](#network-constants) as static members of the network class, a static
 typed send per client route and the client end `Game.Client` (`Game_Client`): `connect(connector, options?, token?, clock?)`
 or `new Game.Client(end)`, one `send<Root>`/`publish<Root>` per client route that takes a record or a message case, the
-server's stores as `<type>Store` caches, `close` and `poll(handler)`, which hands each received record decoded into a new
-record as a `Game.ClientEvent`, a discriminated union on `kind`. The bound network (`Game.bound`) is created once from
+server's stores as `<type>Store` caches, `setToken(token)`, `close` and `poll(handler)`, which hands each received record
+decoded into a new record as a `Game.ClientEvent`, a discriminated union on `kind`, beside the end's events (`reconnecting`
+and `reconnected` included, as in the other ports). The bound network (`Game.bound`) is created once from
 the generation layout that the module embeds as an object literal; no text is parsed. TypeScript has no server end.
 The TypeScript client holds no objects: it answers each store the client owns (`client owns @X`) as an owner without
 objects, with an empty index, missing entries on resolve, subscriptions that wait and refused change requests. Generation

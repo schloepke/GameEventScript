@@ -152,7 +152,7 @@ internal sealed partial class GesTypeScriptEmitter
         var names = new List<(string, string)>
         {
             ("end", "the wrapped end"), ("connection", "the connection"), ("close", "the close method"), ("poll", "the poll method"), ("connect", "the connect function"),
-            ("constructor", "the constructor")
+            ("constructor", "the constructor"), ("setToken", "the set token method")
         };
         foreach (var route in end.Outgoing) names.Add((Method(route), $"the method of the route {route.Spelling}"));
         if (end.HasTopics) names.Add(("publishTick", "the tick method"));
@@ -263,6 +263,16 @@ internal sealed partial class GesTypeScriptEmitter
         }
 
         code.Blank();
+        code.Line("/**");
+        code.Line(" * Sets the token of the next hello, which the server receives when the end connects again; set it, for example, for the");
+        code.Line(" * `reconnecting` event.");
+        code.Line(" * @param token - The token, at most 512 bytes; it is copied.");
+        code.Line(" * @throws {@link GesApiError} when the token holds more than 512 bytes.");
+        code.Line(" */");
+        code.Open("setToken(token: Uint8Array): void {");
+        code.Line("this.end.setToken(token);");
+        code.Close();
+        code.Blank();
         code.Line("/** Closes the connection with a detail sent to the server. */");
         code.Open("close(detail: string): void {");
         code.Line("this.end.close(detail);");
@@ -288,6 +298,8 @@ internal sealed partial class GesTypeScriptEmitter
 
         Case("connected", "handler({ kind: \"connected\", security: event.security });");
         Case("disconnected", "handler({ kind: \"disconnected\", code: event.code, detail: event.detail, byPeer: event.byPeer });");
+        Case("reconnecting", "handler({ kind: \"reconnecting\", attempt: event.attempt, delayMicroseconds: event.delayMicroseconds, code: event.code, detail: event.detail, byPeer: event.byPeer });");
+        Case("reconnected", "handler({ kind: \"reconnected\", security: event.security, resumed: event.resumed });");
         if (end.Incoming.Count > 0)
         {
             code.Open("case \"message\":");
@@ -373,7 +385,9 @@ internal sealed partial class GesTypeScriptEmitter
         var cases = new List<string>
         {
             "{ readonly kind: \"connected\"; readonly security: GesNetworkSecurity }",
-            "{ readonly kind: \"disconnected\"; readonly code: string; readonly detail: string; readonly byPeer: boolean }"
+            "{ readonly kind: \"disconnected\"; readonly code: string; readonly detail: string; readonly byPeer: boolean }",
+            "{ readonly kind: \"reconnecting\"; readonly attempt: number; readonly delayMicroseconds: number; readonly code: string; readonly detail: string; readonly byPeer: boolean }",
+            "{ readonly kind: \"reconnected\"; readonly security: GesNetworkSecurity; readonly resumed: boolean }"
         };
         foreach (var (route, eventKind) in end.Incoming)
             cases.Add($"{{ readonly kind: {Quote(GesSchemaPlanner.Camel(eventKind))}; readonly value: {root(route).Name}{(isSet(route) ? "_Case" : "")} }}");

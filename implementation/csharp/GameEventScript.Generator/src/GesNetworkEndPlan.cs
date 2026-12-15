@@ -10,8 +10,8 @@ namespace GameEventScript.Generator;
 // other side both sends and publishes that root.
 internal sealed class GesNetworkEndPlan
 {
-    private static readonly string[] ClientEvents = ["Connected", "Disconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"];
-    private static readonly string[] ServerEvents = ["Connecting", "ClientConnected", "ClientDisconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"];
+    private static readonly string[] ClientEvents = ["Connected", "Disconnected", "Reconnecting", "Reconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"];
+    private static readonly string[] ServerEvents = ["Connecting", "ClientConnected", "ClientDisconnected", "ClientSuspended", "ClientResumed", "Tick", "TransferProgress", "TransferCancelled", "Received"];
 
     private GesNetworkEndPlan(bool client, List<GesLayoutRoute> outgoing, List<(GesLayoutRoute Route, string Event)> incoming, List<GesLayoutOwner> owners)
     {

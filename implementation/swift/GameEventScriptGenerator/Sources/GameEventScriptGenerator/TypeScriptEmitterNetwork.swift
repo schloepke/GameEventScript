@@ -143,7 +143,7 @@ extension GesTypeScriptEmitter {
         let stores = network.owners.filter { $0.side != "client" }
         var names: [(name: String, origin: String)] = [
             ("end", "the wrapped end"), ("connection", "the connection"), ("close", "the close method"), ("poll", "the poll method"), ("connect", "the connect function"),
-            ("constructor", "the constructor"),
+            ("constructor", "the constructor"), ("setToken", "the set token method"),
         ]
         for route in end.outgoing { names.append((method(route), "the method of the route \(route.spelling)")) }
         if end.hasTopics { names.append(("publishTick", "the tick method")) }
@@ -248,6 +248,16 @@ extension GesTypeScriptEmitter {
         }
 
         code.blank()
+        code.line("/**")
+        code.line(" * Sets the token of the next hello, which the server receives when the end connects again; set it, for example, for the")
+        code.line(" * `reconnecting` event.")
+        code.line(" * @param token - The token, at most 512 bytes; it is copied.")
+        code.line(" * @throws {@link GesApiError} when the token holds more than 512 bytes.")
+        code.line(" */")
+        code.open("setToken(token: Uint8Array): void {")
+        code.line("this.end.setToken(token);")
+        code.close()
+        code.blank()
         code.line("/** Closes the connection with a detail sent to the server. */")
         code.open("close(detail: string): void {")
         code.line("this.end.close(detail);")
@@ -273,6 +283,8 @@ extension GesTypeScriptEmitter {
 
         handle(&code, "connected", "handler({ kind: \"connected\", security: event.security });")
         handle(&code, "disconnected", "handler({ kind: \"disconnected\", code: event.code, detail: event.detail, byPeer: event.byPeer });")
+        handle(&code, "reconnecting", "handler({ kind: \"reconnecting\", attempt: event.attempt, delayMicroseconds: event.delayMicroseconds, code: event.code, detail: event.detail, byPeer: event.byPeer });")
+        handle(&code, "reconnected", "handler({ kind: \"reconnected\", security: event.security, resumed: event.resumed });")
         if !end.incoming.isEmpty {
             code.open("case \"message\":")
             code.open("switch (event.route) {")
@@ -354,6 +366,8 @@ extension GesTypeScriptEmitter {
         var cases = [
             "{ readonly kind: \"connected\"; readonly security: GesNetworkSecurity }",
             "{ readonly kind: \"disconnected\"; readonly code: string; readonly detail: string; readonly byPeer: boolean }",
+            "{ readonly kind: \"reconnecting\"; readonly attempt: number; readonly delayMicroseconds: number; readonly code: string; readonly detail: string; readonly byPeer: boolean }",
+            "{ readonly kind: \"reconnected\"; readonly security: GesNetworkSecurity; readonly resumed: boolean }",
         ]
         for (route, eventKind) in end.incoming {
             cases.append("{ readonly kind: \(Self.quote(GesSchemaPlanner.camel(eventKind))); readonly value: \(root(route).name)\(isSet(route) ? "_Case" : "") }")

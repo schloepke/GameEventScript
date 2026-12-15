@@ -47,7 +47,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   never resumes: it connects as a new session with the token the embedding kept. **Wire.** Hello security bytes `3` and
   `4` carry the resume block; `welcome` gains a resume field only on servers with a window, so existing golden bytes are
   unchanged. Conformance: `network.reconnect` and `network.resume` (capability `network-resume`; the TypeScript client
-  replays C# recordings, and its adapter also advertises `network-server-end`).
+  replays C# recordings, and its adapter also advertises `network-server-end`). **Typed ends.** The generated typed ends
+  (specs/Schemas.md#typed-ends) report these events too: the C# client handler gains `OnReconnecting(attempt,
+  delayMicroseconds, code, detail, byPeer)` and `OnReconnected(security, resumed)` and the typed client `SetToken(token)`;
+  the server handler gains `OnClientSuspended(client, code, detail, byPeer)` and `OnClientResumed(client, security)` and
+  the typed server `Resume(client, previous)`; Swift adds the cases `reconnecting`, `reconnected`, `clientSuspended` and
+  `clientResumed` with `setToken(_:)` and `resume(client:previous:)`; the TypeScript client end adds the events
+  `reconnecting` and `reconnected` and `setToken(token)`.
 - Quantity unit `ch` (UnitId 49, portable name `character`, C# `GesQuantityUnit.UnitCharacter`, Swift `.character`,
   TypeScript `GesQuantityUnit.character`): the CSS character unit, a multiple of the advance width of the digit zero in
   the current font, for user-interface lengths beside `dp` and `em`. Like them it is a base unit of its own with no
@@ -882,6 +888,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- Generated typed server ends pass the previous client whose resume key a hello presented to `connecting`, -1 without
+  one: C# `IServerHandler.OnConnecting(int client, ReadOnlySpan<byte> token, int previous)` and Swift
+  `ServerEvent.connecting(client:token:previous:)`; handlers written for 0.6.0 add the parameter. A received route whose
+  event would be named `Reconnecting`, `Reconnected`, `ClientSuspended` or `ClientResumed` now fails with
+  `generate.nameCollision` (specs/Schemas.md#typed-ends).
 - Network: every transport now keeps a sent reliable message, store frames included, and a transfer in its send queue
   until the peer acknowledges the packet that carried its last fragment (a cancelled transfer: its cancel frame), not
   only datagram transports; stream and message transports previously dropped it once written. Retained bytes count

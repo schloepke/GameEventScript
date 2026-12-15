@@ -5,8 +5,8 @@
 // each with the name of its event. Both emitters of both ports name events alike: by the root, or by verb and root when the
 // other side both sends and publishes that root.
 struct GesNetworkEndPlan {
-    private static let clientEvents = ["Connected", "Disconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"]
-    private static let serverEvents = ["Connecting", "ClientConnected", "ClientDisconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"]
+    private static let clientEvents = ["Connected", "Disconnected", "Reconnecting", "Reconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"]
+    private static let serverEvents = ["Connecting", "ClientConnected", "ClientDisconnected", "ClientSuspended", "ClientResumed", "Tick", "TransferProgress", "TransferCancelled", "Received"]
 
     let client: Bool
     let outgoing: [GesLayoutRoute]

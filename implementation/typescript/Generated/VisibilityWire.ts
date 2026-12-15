@@ -2054,6 +2054,16 @@ export class Account_Client {
         return this.end.connection.store("Profile");
     }
 
+    /**
+     * Sets the token of the next hello, which the server receives when the end connects again; set it, for example, for the
+     * `reconnecting` event.
+     * @param token - The token, at most 512 bytes; it is copied.
+     * @throws {@link GesApiError} when the token holds more than 512 bytes.
+     */
+    setToken(token: Uint8Array): void {
+        this.end.setToken(token);
+    }
+
     /** Closes the connection with a detail sent to the server. */
     close(detail: string): void {
         this.end.close(detail);
@@ -2074,6 +2084,12 @@ export class Account_Client {
                 break;
             case "disconnected":
                 handler({ kind: "disconnected", code: event.code, detail: event.detail, byPeer: event.byPeer });
+                break;
+            case "reconnecting":
+                handler({ kind: "reconnecting", attempt: event.attempt, delayMicroseconds: event.delayMicroseconds, code: event.code, detail: event.detail, byPeer: event.byPeer });
+                break;
+            case "reconnected":
+                handler({ kind: "reconnected", security: event.security, resumed: event.resumed });
                 break;
             case "message":
                 switch (event.route) {
@@ -2111,6 +2127,8 @@ export class Account_Client {
 export type Account_ClientEvent =
     | { readonly kind: "connected"; readonly security: GesNetworkSecurity }
     | { readonly kind: "disconnected"; readonly code: string; readonly detail: string; readonly byPeer: boolean }
+    | { readonly kind: "reconnecting"; readonly attempt: number; readonly delayMicroseconds: number; readonly code: string; readonly detail: string; readonly byPeer: boolean }
+    | { readonly kind: "reconnected"; readonly security: GesNetworkSecurity; readonly resumed: boolean }
     | { readonly kind: "lobby"; readonly value: Lobby }
     | { readonly kind: "tick"; readonly number: number }
     | { readonly kind: "transferProgress"; readonly route: number; readonly transferId: number; readonly bytes: number; readonly total: number }

@@ -1075,7 +1075,8 @@ out: the end reports `clientSuspended`, and the client keeps its id, its party v
 with `Own` on its connection, its subscriptions and everything queued for it. Its `welcome` gave the client a resume key, which
 the reconnecting client presents in its `hello`. The end then reports `connecting` for the new
 transport as for any client, and `Previous` (Swift `previous`) names the suspended or still connected
-client that holds this key, or is -1. GES does not decide which session a token may continue; the host
+client that holds this key, or is -1; a typed end passes it to `OnConnecting` (Swift `.connecting`) as
+`previous`. GES does not decide which session a token may continue; the host
 does, in `connecting`:
 
 - `Resume(client, previous)` (Swift `resume(client:previous:)`) continues the previous client's
@@ -1109,10 +1110,9 @@ network :Account as {
 The server resumes for five minutes. In `connecting` it looks the token up in its own session table; a
 known token whose account owns the previous client resumes it, any other known token starts a new
 session, whose party values the host sets right there. After every connection or resumption it rotates
-the token, and at logout it revokes the token and closes the client. The generated typed ends do not
-report the reconnecting and resuming events, so this server polls the end itself and uses the typed
-end only to encode what it sends; messages arrive as `Message` events, which the generated records
-read:
+the token, and at logout it revokes the token and closes the client. Its typed end reports the
+previous client as the last argument of `OnConnecting` (Swift `.connecting`) and resumes it with
+`Resume`:
 
 ```csharp
 var options = GesNetworkOptions.Message(GesNetworkServerSecurity.None); // wss: a TLS proxy protects the transport
@@ -1120,51 +1120,48 @@ options.ResumeWindowMicroseconds = 300_000_000;                        // five m
 var listener = GesNetworkSocketListener.ListenWebSocket(new IPEndPoint(IPAddress.Any, 7777), "/account",
     Account.Bound, options, ["https://app.example.com"]);
 using var end = new GesNetworkServerEnd(Account.Bound, listener, new GesSystemClock());
-var handler = new Sessions(end, new Account.Server(end), sessions); // sessions: your table of logins
+var account = new Account.Server(end);
+var handler = new Sessions(account, sessions); // sessions: your table of logins
 while (true)
 {
     await end.WaitAsync();
-    end.Poll(ref handler);
+    account.Poll(ref handler);
 }
 
-struct Sessions(GesNetworkServerEnd end, Account.Server account, SessionTable sessions) : IGesNetworkEndHandler
+struct Sessions(Account.Server account, SessionTable sessions) : Account.IServerHandler
 {
-    public void Handle(GesNetworkEndEvent e)
+    public void OnConnecting(int client, ReadOnlySpan<byte> token, int previous)
     {
-        switch (e.Kind)
+        var login = sessions.Find(token);               // null for an unknown or revoked token
+        if (login is null)
         {
-            case GesNetworkEndEventKind.Connecting:
-                var login = sessions.Find(e.Payload);         // null for an unknown or revoked token
-                if (login is null)
-                {
-                    end.Refuse(e.Client, "login");
-                    break;
-                }
-
-                if (e.Previous >= 0 && e.Previous == login.Client)
-                {
-                    end.Resume(e.Client, e.Previous);         // same account, same session
-                    break;
-                }
-
-                if (login.Client >= 0) end.Close(login.Client, "replaced"); // a reload or a second tab
-                login.Client = e.Client;
-                account.SetParty(e.Client, new Account.Party(viewer: new ProfileHandle(login.Name)));
-                break;
-            case GesNetworkEndEventKind.ClientConnected:
-                end.Connection(e.Client).Own(profile, profiles, sessions.Author(e.Client)); // a resumed client keeps it
-                account.Send(new SessionToken { Token = sessions.Rotate(e.Client) }, e.Client);
-                break;
-            case GesNetworkEndEventKind.ClientResumed:
-                account.Send(new SessionToken { Token = sessions.Rotate(e.Client) }, e.Client);
-                break;
-            case GesNetworkEndEventKind.ClientDisconnected:
-                sessions.Release(e.Client);                   // the token stays valid until logout
-                break;
+            account.Refuse(client, "login");
+            return;
         }
-    }
-}
 
+        if (previous >= 0 && previous == login.Client)
+        {
+            account.Resume(client, previous);           // same account, same session
+            return;
+        }
+
+        if (login.Client >= 0) account.Close(login.Client, "replaced"); // a reload or a second tab
+        login.Client = client;
+        account.SetParty(client, new Account.Party(viewer: new ProfileHandle(login.Name)));
+    }
+
+    public void OnClientConnected(int client, GesNetworkSecurity security)
+    {
+        account.Connection(client).Own(profile, profiles, sessions.Author(client)); // a resumed client keeps it
+        account.Send(new SessionToken { Token = sessions.Rotate(client) }, client);
+    }
+
+    public void OnClientResumed(int client, GesNetworkSecurity security) =>
+        account.Send(new SessionToken { Token = sessions.Rotate(client) }, client);
+
+    public void OnClientDisconnected(int client, string code, string detail, bool byPeer) =>
+        sessions.Release(client);                       // the token stays valid until logout
+}
 ```
 
 ```swift
@@ -1176,29 +1173,31 @@ let end = try GesNetworkServerEnd(network: Net.Account.bound, acceptor: listener
 let account = try Net.Account.Server(end)
 while true {
     try await end.wait()
-    try end.poll { event in
-        switch event.kind {
-        case .connecting:
-            guard let login = sessions.find(Array(event.payload)) else { // nil for an unknown or revoked token
-                try end.refuse(client: event.client, detail: "login")
+    try account.poll { event in
+        switch event {
+        case .connecting(let client, let token, let previous):
+            guard let login = sessions.find(Array(token)) else { // nil for an unknown or revoked token
+                try account.refuse(client: client, detail: "login")
                 return
             }
-            if event.previous >= 0 && event.previous == login.client {
-                try end.resume(client: event.client, previous: event.previous) // same account, same session
+            if previous >= 0 && previous == login.client {
+                try account.resume(client: client, previous: previous) // same account, same session
                 return
             }
-            if login.client >= 0 { try end.close(client: login.client, detail: "replaced") } // a reload or a second tab
-            login.client = event.client
-            try account.setParty(Net.Account.Party(viewer: try Net.ProfileHandle(id: login.name)), client: event.client)
-        case .clientConnected, .clientResumed:
-            if event.kind == .clientConnected {
-                try end.connection(client: event.client).own(profile, resolver: profiles, party: sessions.author(event.client))
-            }
+            if login.client >= 0 { try account.close(client: login.client, detail: "replaced") } // a reload or a second tab
+            login.client = client
+            try account.setParty(Net.Account.Party(viewer: try Net.ProfileHandle(id: login.name)), client: client)
+        case .clientConnected(let client, _):
+            try account.connection(client: client).own(profile, resolver: profiles, party: sessions.author(client))
             var next = Net.SessionToken()
-            next.token = sessions.rotate(event.client)
-            _ = try account.send(next, client: event.client)
-        case .clientDisconnected:
-            sessions.release(event.client) // the token stays valid until logout
+            next.token = sessions.rotate(client)
+            _ = try account.send(next, client: client)
+        case .clientResumed(let client, _): // a resumed client keeps what it owned
+            var next = Net.SessionToken()
+            next.token = sessions.rotate(client)
+            _ = try account.send(next, client: client)
+        case .clientDisconnected(let client, _, _, _):
+            sessions.release(client) // the token stays valid until logout
         default:
             break
         }
@@ -1206,7 +1205,7 @@ while true {
 }
 ```
 
-`Previous` only says which session the presented key belongs to. The check `e.Previous == login.Client`
+`previous` only says which session the presented key belongs to. The check `previous == login.Client`
 is what ties it to the account: without it, any valid token with someone else's key would take over
 that session. A rotated token may not reach the client when the connection drops right after the
 rotation and the next session is new, so keep the previous token valid until a connection presents the
@@ -1215,35 +1214,30 @@ belongs to the account, not to the connection, so that a repeated change request
 sessions. At logout, revoke the token and close the client with `Close(client, "logout")` (Swift
 `close(client:detail:)`): a closed client does not reconnect, and closing forgets its party values.
 
-The TypeScript client keeps the token current and sets it before every attempt; its typed end does not
-report the reconnecting events either, so it polls the end and reads the token message itself:
+The TypeScript client keeps the token current and sets it before every attempt. Its typed end reports
+the reconnecting events beside the token message:
 
 ```ts
 import { GesSystemClock } from "@gameeventscript/runtime";
 import { GesNetworkClientEnd, GesNetworkOptions, GesNetworkReconnect, GesNetworkWebSocketConnector } from "@gameeventscript/network";
-import { Account, SessionToken } from "./account.js"; // ges schema generate account.gess --language typescript
+import { Account } from "./account.js"; // ges schema generate account.gess --language typescript
 
 const token = () => new TextEncoder().encode(sessionStorage.getItem("token") ?? "");
-const end = new GesNetworkClientEnd(Account.bound, new GesNetworkWebSocketConnector("wss://app.example.com/account"),
-    GesNetworkOptions.message(), token(), new GesSystemClock(), new GesNetworkReconnect({ maxDelayMicroseconds: 10_000_000 }));
-const profiles = end.connection.store("Profile");
-profiles.listen((event) => {
+const account = new Account.Client(new GesNetworkClientEnd(Account.bound, new GesNetworkWebSocketConnector("wss://app.example.com/account"),
+    GesNetworkOptions.message(), token(), new GesSystemClock(), new GesNetworkReconnect({ maxDelayMicroseconds: 10_000_000 })));
+account.profileStore.listen((event) => {
     if (event.kind === "updated" && event.removed.some((removal) => removal.reason === "reset")) view.showLoading();
 });
 
-// poll from requestAnimationFrame, or from a timer at end.nextDeadline
-end.poll((event) => {
+// poll from requestAnimationFrame, or from a timer at account.end.nextDeadline
+account.poll((event) => {
     switch (event.kind) {
-        case "message":
-            if (event.route === Account.serverSendsSessionToken) {
-                const next = new SessionToken();
-                next.read(event.payload);
-                sessionStorage.setItem("token", next.token);
-            }
+        case "sessionToken":
+            sessionStorage.setItem("token", event.value.token);
             break;
         case "reconnecting":
             view.showOffline(event.attempt);
-            end.setToken(token()); // the newest token the server sent
+            account.setToken(token()); // the newest token the server sent
             break;
         case "reconnected":
             view.showOnline(event.resumed); // false: views show "loading" until the subscriptions answer

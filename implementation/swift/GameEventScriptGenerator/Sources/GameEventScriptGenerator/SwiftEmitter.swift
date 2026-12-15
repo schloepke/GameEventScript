@@ -1270,12 +1270,29 @@ enum GesSwiftEmitter {
             code.line("/// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.")
             code.line("\(access)func refuse(client: Int, detail: String) throws { try end.refuse(client: client, detail: detail) }")
             code.blank()
+            code.line("/// Resumes the session of a previous client for a connecting client whose hello presented its resume key; call it while the closure")
+            code.line("/// of `poll(_:)` handles the connecting client's `connecting` event, after checking its token. The previous client keeps its id and")
+            code.line("/// reports `clientResumed`; the connecting client leaves the end silently.")
+            code.line("/// - Parameters:")
+            code.line("///   - client: The connecting client.")
+            code.line("///   - previous: The previous client that the `connecting` event named.")
+            code.line("/// - Throws: `GesApiError.invalidArgument` when no client has the id or `previous` is not the connecting client's previous client;")
+            code.line("///   `GesApiError.invalidOperation` when the client is not connecting.")
+            code.line("\(access)func resume(client: Int, previous: Int) throws { try end.resume(client: client, previous: previous) }")
+            code.blank()
             code.line("/// Closes the connection of one client with a detail.")
             code.line("/// - Parameters:")
             code.line("///   - client: The client.")
             code.line("///   - detail: The detail sent to the client.")
             code.line("/// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.")
             code.line("\(access)func close(client: Int, detail: String) throws { try end.close(client: client, detail: detail) }")
+        } else {
+            code.blank()
+            code.line("/// Sets the token of the next `hello`, which the server receives when the end connects again; set it, for example, for the")
+            code.line("/// `reconnecting` event.")
+            code.line("/// - Parameter token: The token, at most 512 bytes; it is copied.")
+            code.line("/// - Throws: `GesApiError.invalidArgument` when the token holds more than 512 bytes.")
+            code.line("\(access)func setToken(_ token: [UInt8]) throws { try end.setToken(token) }")
         }
         code.blank()
         code.line(isClient ? "/// Closes the connection with a detail." : "/// Closes every current connection with a detail; the end still accepts new clients.")
@@ -1299,13 +1316,21 @@ enum GesSwiftEmitter {
             code.line("    try handler(.connected(security: event.security))")
             code.line("case .disconnected:")
             code.line("    try handler(.disconnected(code: event.code, detail: event.detail, byPeer: event.byPeer))")
+            code.line("case .reconnecting:")
+            code.line("    try handler(.reconnecting(attempt: event.attempt, delayMicroseconds: event.delayMicroseconds, code: event.code, detail: event.detail, byPeer: event.byPeer))")
+            code.line("case .reconnected:")
+            code.line("    try handler(.reconnected(security: event.security, resumed: event.resumed))")
         } else {
             code.line("case .connecting:")
-            code.line("    try handler(.connecting(client: event.client, token: event.payload))")
+            code.line("    try handler(.connecting(client: event.client, token: event.payload, previous: event.previous))")
             code.line("case .clientConnected:")
             code.line("    try handler(.clientConnected(client: event.client, security: event.security))")
             code.line("case .clientDisconnected:")
             code.line("    try handler(.clientDisconnected(client: event.client, code: event.code, detail: event.detail, byPeer: event.byPeer))")
+            code.line("case .clientSuspended:")
+            code.line("    try handler(.clientSuspended(client: event.client, code: event.code, detail: event.detail, byPeer: event.byPeer))")
+            code.line("case .clientResumed:")
+            code.line("    try handler(.clientResumed(client: event.client, security: event.security))")
         }
         if !end.incoming.isEmpty {
             code.line("case .message:")
@@ -1454,15 +1479,31 @@ enum GesSwiftEmitter {
         if isClient {
             event("The session is established, with the reached security.", "connected(security: GesNetworkSecurity)")
             event("The connection closed, with its code, its detail and whether the server closed it.", "disconnected(code: String, detail: String, byPeer: Bool)")
+            event(
+                "The session lost its transport and the end connects again, with the number of the next attempt from 1, the delay before it in microseconds, its jitter included, and the drop's code, detail and whether the server closed it; set the token of the attempt with `Client.setToken(_:)`.",
+                "reconnecting(attempt: Int, delayMicroseconds: Int64, code: String, detail: String, byPeer: Bool)"
+            )
+            event(
+                "The end connected again, with the reached security and whether the session resumed; a new session dropped the sends that waited and emptied the caches.",
+                "reconnected(security: GesNetworkSecurity, resumed: Bool)"
+            )
         } else {
             event(
-                "A client asks to connect with its token, valid until the closure returns; refuse it with `Server.refuse(client:detail:)` before the closure returns, or it is accepted.",
-                "connecting(client: Int, token: UnsafeRawBufferPointer)"
+                "A client asks to connect with its token, valid until the closure returns, and the suspended or connected client whose resume key the hello presented, -1 without one; refuse it with `Server.refuse(client:detail:)` or resume the previous client's session with `Server.resume(client:previous:)` before the closure returns, or it is accepted as a new client.",
+                "connecting(client: Int, token: UnsafeRawBufferPointer, previous: Int)"
             )
             event("A client is connected, with the reached security.", "clientConnected(client: Int, security: GesNetworkSecurity)")
             event(
                 "A client's connection closed, with its code, its detail and whether the client closed it; the client leaves the end.",
                 "clientDisconnected(client: Int, code: String, detail: String, byPeer: Bool)"
+            )
+            event(
+                "A client's transport ended and the end keeps its session for the resume window, with the drop's code, detail and whether the client closed it; the client stays in the end until it resumes or disconnects with `network.notResumed`.",
+                "clientSuspended(client: Int, code: String, detail: String, byPeer: Bool)"
+            )
+            event(
+                "A suspended client resumed its session over a new transport, with the reached security.",
+                "clientResumed(client: Int, security: GesNetworkSecurity)"
             )
         }
         for (route, name) in end.incoming {

@@ -2103,6 +2103,12 @@ extension VisibilityWire {
             /// The end's connection.
             var connection: GesNetworkConnection { end.connection }
 
+            /// Sets the token of the next `hello`, which the server receives when the end connects again; set it, for example, for the
+            /// `reconnecting` event.
+            /// - Parameter token: The token, at most 512 bytes; it is copied.
+            /// - Throws: `GesApiError.invalidArgument` when the token holds more than 512 bytes.
+            func setToken(_ token: [UInt8]) throws { try end.setToken(token) }
+
             /// Closes the connection with a detail.
             /// - Parameter detail: The detail sent to the server.
             func close(_ detail: String) { end.close(detail) }
@@ -2127,6 +2133,10 @@ extension VisibilityWire {
                     try handler(.connected(security: event.security))
                 case .disconnected:
                     try handler(.disconnected(code: event.code, detail: event.detail, byPeer: event.byPeer))
+                case .reconnecting:
+                    try handler(.reconnecting(attempt: event.attempt, delayMicroseconds: event.delayMicroseconds, code: event.code, detail: event.detail, byPeer: event.byPeer))
+                case .reconnected:
+                    try handler(.reconnected(security: event.security, resumed: event.resumed))
                 case .message:
                     switch event.route {
                     case Account.serverPublishesLobby:
@@ -2162,6 +2172,10 @@ extension VisibilityWire {
             case connected(security: GesNetworkSecurity)
             /// The connection closed, with its code, its detail and whether the server closed it.
             case disconnected(code: String, detail: String, byPeer: Bool)
+            /// The session lost its transport and the end connects again, with the number of the next attempt from 1, the delay before it in microseconds, its jitter included, and the drop's code, detail and whether the server closed it; set the token of the attempt with `Client.setToken(_:)`.
+            case reconnecting(attempt: Int, delayMicroseconds: Int64, code: String, detail: String, byPeer: Bool)
+            /// The end connected again, with the reached security and whether the session resumed; a new session dropped the sends that waited and emptied the caches.
+            case reconnected(security: GesNetworkSecurity, resumed: Bool)
             /// A record arrived on the route `server publishes :Lobby reliable`.
             case lobby(Lobby)
             /// A tick is complete; the events of its changed members precede it.
@@ -2219,6 +2233,16 @@ extension VisibilityWire {
             ///   - detail: The detail sent to the client.
             /// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.
             func refuse(client: Int, detail: String) throws { try end.refuse(client: client, detail: detail) }
+
+            /// Resumes the session of a previous client for a connecting client whose hello presented its resume key; call it while the closure
+            /// of `poll(_:)` handles the connecting client's `connecting` event, after checking its token. The previous client keeps its id and
+            /// reports `clientResumed`; the connecting client leaves the end silently.
+            /// - Parameters:
+            ///   - client: The connecting client.
+            ///   - previous: The previous client that the `connecting` event named.
+            /// - Throws: `GesApiError.invalidArgument` when no client has the id or `previous` is not the connecting client's previous client;
+            ///   `GesApiError.invalidOperation` when the client is not connecting.
+            func resume(client: Int, previous: Int) throws { try end.resume(client: client, previous: previous) }
 
             /// Closes the connection of one client with a detail.
             /// - Parameters:
@@ -2310,11 +2334,15 @@ extension VisibilityWire {
             private func __handle_event(_ event: GesNetworkEndEvent, _ handler: (ServerEvent) throws -> Void) throws {
                 switch event.kind {
                 case .connecting:
-                    try handler(.connecting(client: event.client, token: event.payload))
+                    try handler(.connecting(client: event.client, token: event.payload, previous: event.previous))
                 case .clientConnected:
                     try handler(.clientConnected(client: event.client, security: event.security))
                 case .clientDisconnected:
                     try handler(.clientDisconnected(client: event.client, code: event.code, detail: event.detail, byPeer: event.byPeer))
+                case .clientSuspended:
+                    try handler(.clientSuspended(client: event.client, code: event.code, detail: event.detail, byPeer: event.byPeer))
+                case .clientResumed:
+                    try handler(.clientResumed(client: event.client, security: event.security))
                 case .tick:
                     try handler(.tick(client: event.client, number: event.tickNumber))
                 case .transferProgress:
@@ -2333,12 +2361,16 @@ extension VisibilityWire {
 
         /// An event of the typed server end `Server`. Every event of a client carries the client.
         enum ServerEvent {
-            /// A client asks to connect with its token, valid until the closure returns; refuse it with `Server.refuse(client:detail:)` before the closure returns, or it is accepted.
-            case connecting(client: Int, token: UnsafeRawBufferPointer)
+            /// A client asks to connect with its token, valid until the closure returns, and the suspended or connected client whose resume key the hello presented, -1 without one; refuse it with `Server.refuse(client:detail:)` or resume the previous client's session with `Server.resume(client:previous:)` before the closure returns, or it is accepted as a new client.
+            case connecting(client: Int, token: UnsafeRawBufferPointer, previous: Int)
             /// A client is connected, with the reached security.
             case clientConnected(client: Int, security: GesNetworkSecurity)
             /// A client's connection closed, with its code, its detail and whether the client closed it; the client leaves the end.
             case clientDisconnected(client: Int, code: String, detail: String, byPeer: Bool)
+            /// A client's transport ended and the end keeps its session for the resume window, with the drop's code, detail and whether the client closed it; the client stays in the end until it resumes or disconnects with `network.notResumed`.
+            case clientSuspended(client: Int, code: String, detail: String, byPeer: Bool)
+            /// A suspended client resumed its session over a new transport, with the reached security.
+            case clientResumed(client: Int, security: GesNetworkSecurity)
             /// A tick is complete; the events of its changed members precede it.
             case tick(client: Int, number: Int)
             /// A transfer on a bulk route advanced, with the route index, the transfer, the bytes received so far and the total bytes.

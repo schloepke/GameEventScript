@@ -15,6 +15,7 @@ import {
     GesNetworkMemoryTransport,
     GesNetworkMessageConnector,
     GesNetworkOptions,
+    GesNetworkReconnect,
     GesNetworkWebSocketConnector,
     type GesNetworkEndEvent,
     type GesNetworkEvent,
@@ -340,4 +341,100 @@ test("the connector requires the message transport", () => {
         () => new GesNetworkClientEnd(network(), new GesNetworkMessageConnector(() => client), GesNetworkOptions.stream()),
         (error) => error instanceof GesApiError,
     );
+});
+
+// Fixed vectors shared with the C# and Swift ports: the delays grow by the factor, truncated per step, up to the largest
+// delay, and a test seed draws the jitter from SHA-256("GESR", seed, draw).
+// The internal delay members of a reconnect policy, which the declarations of the package omit.
+type Delays = { baseDelay(attempt: number): number; delay(attempt: number, seed: bigint | undefined, draw: number): number };
+
+test("reconnect delays grow and draw their jitter from a test seed", () => {
+    const policy = new GesNetworkReconnect({ firstDelayMicroseconds: 333, factorPercent: 150, maxDelayMicroseconds: 2000, jitterPercent: 0 }) as unknown as Delays;
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((attempt) => policy.baseDelay(attempt)), [333, 499, 748, 1122, 1683, 2000, 2000]);
+    const jittered = new GesNetworkReconnect({ firstDelayMicroseconds: 500_000, factorPercent: 200, maxDelayMicroseconds: 30_000_000, jitterPercent: 20 }) as unknown as Delays;
+    assert.deepEqual([1, 2, 3, 4].map((attempt) => jittered.delay(attempt, 7n, attempt - 1)), [565681, 1070138, 2133463, 4030772]);
+    for (let attempt = 1; attempt <= 4; attempt++) {
+        const delay = jittered.delay(attempt, undefined, 0);
+        const floor = jittered.baseDelay(attempt);
+        assert.ok(delay >= floor && delay <= floor + Math.trunc(floor / 5), `${delay} within 20 % of ${floor}`);
+    }
+});
+
+test("a reconnect policy checks its ranges", () => {
+    const policy = new GesNetworkReconnect();
+    assert.deepEqual(
+        [policy.firstDelayMicroseconds, policy.factorPercent, policy.maxDelayMicroseconds, policy.maxAttempts, policy.jitterPercent, policy.resume],
+        [500_000, 200, 30_000_000, 0, 20, true],
+    );
+    const invalid = (error: unknown) => error instanceof GesApiError && error.reason === "invalidArgument";
+    assert.throws(() => new GesNetworkReconnect({ firstDelayMicroseconds: -1 }), invalid);
+    assert.throws(() => new GesNetworkReconnect({ factorPercent: 99 }), invalid);
+    assert.throws(() => new GesNetworkReconnect({ factorPercent: 1001 }), invalid);
+    assert.throws(() => new GesNetworkReconnect({ firstDelayMicroseconds: 10, maxDelayMicroseconds: 9 }), invalid);
+    assert.throws(() => new GesNetworkReconnect({ maxDelayMicroseconds: 3_600_000_001 }), invalid);
+    assert.throws(() => new GesNetworkReconnect({ maxAttempts: -1 }), invalid);
+    assert.throws(() => new GesNetworkReconnect({ jitterPercent: 21 }), invalid);
+    assert.throws(() => new GesNetworkReconnect({ factorPercent: 1.5 }), invalid);
+});
+
+test("a dropped transport reconnects with a new session over a new transport", () => {
+    const servers: GesNetworkMemoryTransport[] = [];
+    const connector = new GesNetworkMessageConnector(() => {
+        const [client, server] = GesNetworkMemoryTransport.pair();
+        servers.push(server);
+        return client;
+    });
+    const clock = new GesVirtualClock();
+    const reconnect = new GesNetworkReconnect({ firstDelayMicroseconds: 1000, factorPercent: 200, maxDelayMicroseconds: 5000, jitterPercent: 0 });
+    const client = new GesNetworkClientEnd(network(), connector, GesNetworkOptions.message(), new Uint8Array(0), clock, reconnect);
+    const seen: string[] = [];
+    const record = (event: GesNetworkEndEvent) => {
+        seen.push(event.kind === "reconnecting" ? `reconnecting ${event.attempt} ${event.delayMicroseconds} ${event.code}` : event.kind === "reconnected" ? `reconnected ${event.resumed} ${event.security}` : event.kind);
+        if (event.kind === "reconnecting") client.setToken(Uint8Array.from([0x75]));
+    };
+    client.poll(record);
+    const firstHello = servers[0]!.receive()!;
+    servers[0]!.send(welcome());
+    client.poll(record);
+    assert.deepEqual(seen.splice(0), ["connected"]);
+
+    servers[0]!.close();
+    client.poll(record);
+    assert.deepEqual(seen.splice(0), [`reconnecting 1 1000 ${GesNetworkCodes.transportClosed}`]);
+    assert.equal(client.connection.state, "suspended");
+    assert.ok(client.isReconnecting);
+    assert.equal(client.reconnectAttempt, 1);
+    assert.equal(client.nextDeadline, clock.elapsedMicroseconds + 1000);
+    // A send waits in the suspended connection; the new session drops it.
+    assert.equal(client.send(0, Uint8Array.from([5])), "queued");
+    assert.equal(client.connection.queuedSendBytes, 1);
+    client.poll(record);
+    assert.equal(servers.length, 1, "No attempt before its time.");
+
+    clock.advance(1000);
+    client.poll(record);
+    assert.equal(servers.length, 2);
+    const secondHello = servers[1]!.receive()!;
+    assert.equal(secondHello[0], 1);
+    assert.equal(secondHello.length, firstHello.length + 1, "The attempt carries the token set for it.");
+    servers[1]!.send(welcome());
+    client.poll(record);
+    assert.deepEqual(seen.splice(0), ["reconnected false none"]);
+    assert.ok(!client.isReconnecting);
+    assert.equal(client.connection.queuedSendBytes, 0, "The new session dropped the waiting send.");
+    assert.equal(client.send(0, Uint8Array.from([6])), "queued");
+    client.poll(record);
+    const data = servers[1]!.receive()!;
+    assert.equal(data[0], 5);
+});
+
+test("a session that never connected does not reconnect", () => {
+    const [transport, server] = GesNetworkMemoryTransport.pair();
+    const reconnect = new GesNetworkReconnect({ firstDelayMicroseconds: 1000, jitterPercent: 0 });
+    const client = new GesNetworkClientEnd(network(), new GesNetworkMessageConnector(() => transport), GesNetworkOptions.message(), new Uint8Array(0), new GesVirtualClock(), reconnect);
+    client.poll(() => {});
+    server.close();
+    const seen: string[] = [];
+    client.poll((event) => seen.push(event.kind + " " + event.code));
+    assert.deepEqual(seen, [`disconnected ${GesNetworkCodes.transportClosed}`]);
 });

@@ -9,15 +9,20 @@ enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
         "list", "change", "answer", "compensate", "compensationAnswer", "storeSubscribe",
-        "storeUnsubscribe", "storeChanged", "unpublish", "setParty",
+        "storeUnsubscribe", "storeChanged", "unpublish", "setParty", "dropTransport",
     ]
+    private static let reconnectFields = ["firstDelayMicroseconds", "factorPercent", "maxDelayMicroseconds", "maxAttempts", "jitterPercent", "resume"]
     private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
 
     static func validate(_ input: Input) throws {
-        try Validation.fields(input, ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps"], optional: ["serverEnd"])
+        try Validation.fields(input, ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps"], optional: ["serverEnd", "clientEnd"])
         if let serverEnd = input["serverEnd"] {
             try Validation.fields(serverEnd, ["subscribeAll"])
             _ = try boolean(serverEnd.required("subscribeAll"))
+        }
+        if let clientEnd = input["clientEnd"] {
+            try Validation.fields(clientEnd, [], optional: ["reconnect"])
+            if let reconnect = clientEnd["reconnect"] { try Validation.fields(reconnect, [], optional: reconnectFields) }
         }
         _ = try options(input.required("options"))
         _ = try options(input.required("clientOptions"))
@@ -27,9 +32,36 @@ enum NetworkApiObservations {
         }
     }
 
+    // The reconnect policy of a client end: the given fields, the others at their defaults.
+    private static func reconnect(_ raw: Input) throws -> GesNetworkReconnect {
+        let defaults = try GesNetworkReconnect()
+
+        func value(_ name: String, _ fallback: Int64) throws -> Int64 { try raw[name].map(integer) ?? fallback }
+
+        func small(_ name: String, _ fallback: Int) throws -> Int {
+            let value = try value(name, Int64(fallback))
+            guard let small = Int32(exactly: value) else { throw GesApiError.invalidArgument("\(name) is out of range.") }
+            return Int(small)
+        }
+
+        return try GesNetworkReconnect(
+            firstDelayMicroseconds: value("firstDelayMicroseconds", defaults.firstDelayMicroseconds),
+            factorPercent: small("factorPercent", defaults.factorPercent),
+            maxDelayMicroseconds: value("maxDelayMicroseconds", defaults.maxDelayMicroseconds),
+            maxAttempts: small("maxAttempts", defaults.maxAttempts),
+            jitterPercent: small("jitterPercent", defaults.jitterPercent),
+            resume: raw["resume"].map(boolean) ?? true
+        )
+    }
+
     static func run(_ input: Input) throws -> [String: Any] {
         let client: GesNetworkConnection
-        let server: GesNetworkConnection
+        var server: GesNetworkConnection
+        var clientEnd: GesNetworkClientEnd?
+        // With clientEnd the client connection belongs to a client end, which serves the client's session steps and reports
+        // its events; each later attempt of its connector opens a new server connection.
+        let clock = StepClock()
+        let connector = StepConnector()
         // The sets stay alive for the whole run: a bound network and its handle types refer to them weakly.
         let serverSet: GesSchemaSet
         let clientSet: GesSchemaSet
@@ -40,7 +72,17 @@ enum NetworkApiObservations {
             clientSet = try schemaSet(input.values("clientSources"))
             serverNetwork = try serverSet.network(name).bind()
             let clientNetwork = try clientSet.network(name).bind()
-            client = try GesNetworkConnection.makeClient(network: clientNetwork, token: bytes(input.text("token")), now: 0, options: options(input.required("clientOptions")))
+            let token = try bytes(input.text("token"))
+            let clientOptions = try options(input.required("clientOptions"))
+            if let clientEndInput = input["clientEnd"] {
+                let policy = try clientEndInput["reconnect"].map(reconnect)
+                connector.transport = clientOptions.transport
+                let made = try GesNetworkClientEnd(network: clientNetwork, connector: connector, options: clientOptions, token: token, clock: clock, reconnect: policy)
+                clientEnd = made
+                client = made.connection
+            } else {
+                client = try GesNetworkConnection.makeClient(network: clientNetwork, token: token, now: 0, options: clientOptions)
+            }
             server = try GesNetworkConnection.makeServer(network: serverNetwork, now: 0, options: options(input.required("options")))
         } catch let error as GesSchemaError {
             return ["status": "ok", "network": ["error": ["code": error.code]]]
@@ -49,7 +91,7 @@ enum NetworkApiObservations {
         }
 
         let link = try input.required("link")
-        let simulator: GesNetworkSimulator?
+        var simulator: GesNetworkSimulator?
         if link.objectValue != nil {
             do {
                 simulator = try makeSimulator(client, server, link)
@@ -75,18 +117,39 @@ enum NetworkApiObservations {
         let unchanged = Log()
         // With serverEnd the server connection belongs to a server end, which takes its events and serves the server's
         // topic steps; the packets still move only by the transmit and receive steps.
-        let clock = StepClock()
+        let acceptor = StepAcceptor(server)
         let end = try input["serverEnd"].map {
-            try GesNetworkServerEnd(network: serverNetwork, acceptor: StepAcceptor(server), clock: clock, subscribeAll: boolean($0.required("subscribeAll")))
+            try GesNetworkServerEnd(network: serverNetwork, acceptor: acceptor, clock: clock, subscribeAll: boolean($0.required("subscribeAll")))
         }
         defer { end?.release() }
+        defer { clientEnd?.release() }
+        // The first attempt of the client end gets the case's server connection; each later one a new server connection at the
+        // time of the attempt, with a new simulator over it, and the packets of the last transmit steps are gone.
+        var attempts = 0
+        connector.connect = { connection in
+            attempts += 1
+            if attempts == 1 { return StepLink(connection) }
+            server = try GesNetworkConnection.makeServer(network: serverNetwork, now: clock.elapsedMicroseconds, options: options(input.required("options")))
+            clientSent.removeAll()
+            serverSent.removeAll()
+            if simulator != nil {
+                simulator =
+                    try link.objectValue != nil
+                    ? makeSimulator(client, server, link) : GesNetworkSimulator(client: client, server: server, seed: 0, latencyMicroseconds: 0, jitterMicroseconds: 0)
+            }
+            acceptor.add(server)
+            return StepLink(connection)
+        }
+        defer { connector.connect = nil }
         for step in input.values("steps") {
             let action = try step.text("action")
             let connection = step["side"]?.stringValue == "client" ? client : server
             let name = action == "cookie" ? "cookie" : connection === client ? "client" : "server"
             let set = connection === client ? clientSet : serverSet
             do {
-                let served = try end.map { connection === server ? try endStep($0, action, step, &trace) : false } ?? false
+                var served = false
+                if let clientEnd, connection === client { served = try clientEndStep(clientEnd, action, step, &trace) }
+                if !served, let end, connection === server { served = try endStep(end, action, step, &trace) }
                 if !served {
                     switch action {
                     case "advance":
@@ -100,7 +163,16 @@ enum NetworkApiObservations {
                         }
                     case "accept": try server.accept()
                     case "refuse": try server.refuse(step.text("detail"))
-                    case "close": connection.close(try step.text("detail"))
+                    case "close": try connection.close(step.text("detail"), reconnect: step["reconnect"].map(boolean) ?? false)
+                    case "dropTransport":
+                        if let simulator {
+                            simulator.dropTransport()
+                        } else {
+                            client.transportClosed()
+                            server.transportClosed()
+                        }
+                        clientSent.removeAll()
+                        serverSent.removeAll()
                     case "send", "publish":
                         try send(&trace, name, action, step) { route, bytes in action == "send" ? connection.send(route: route, payload: bytes) : connection.publish(route: route, payload: bytes) }
                     case "cancel":
@@ -239,7 +311,11 @@ enum NetworkApiObservations {
             }
             trace.append(contentsOf: unchanged.lines)
             unchanged.lines.removeAll()
-            try drain(client, "client", &trace, &requests, &compensations, deciders)
+            if let clientEnd {
+                try clientEnd.poll { try clientEndLines($0, &trace, &requests, &compensations, deciders, client) }
+            } else {
+                try drain(client, "client", &trace, &requests, &compensations, deciders)
+            }
             if let end {
                 try end.poll { trace.append(contentsOf: endLines($0)) }
             } else {
@@ -283,10 +359,112 @@ enum NetworkApiObservations {
         case "beginTick": try end.beginTick()
         case "include": try end.include(route: Int(try integer(step.required("route"))))
         case "endTick": trace.append("server endTick \(try end.endTick())")
+        case "close": end.close(try step.text("detail"), reconnect: try step["reconnect"].map(boolean) ?? false)
+        default: return false
+        }
+        return true
+    }
+
+    // Serves a client step of a case with clientEnd through the end; false for the steps the connection serves.
+    private static func clientEndStep(_ end: GesNetworkClientEnd, _ action: String, _ step: Input, _ trace: inout [String]) throws -> Bool {
+        switch action {
+        case "send", "publish":
+            try send(&trace, "client", action, step) { route, bytes in action == "send" ? end.send(route: route, payload: bytes) : end.publish(route: route, payload: bytes) }
+        case "beginTick": try end.beginTick()
+        case "include": try end.include(route: Int(try integer(step.required("route"))))
+        case "endTick": trace.append("client endTick \(try end.endTick())")
         case "close": end.close(try step.text("detail"))
         default: return false
         }
         return true
+    }
+
+    // Traces the events of a client end as the client connection's events, the reconnect events as their own lines;
+    // received adds no line.
+    private static func clientEndLines(
+        _ next: GesNetworkEndEvent,
+        _ trace: inout [String],
+        _ requests: inout [String: GesChangeRequest],
+        _ compensations: inout [String: GesCompensationRequest],
+        _ deciders: [String: ChangeOwner],
+        _ connection: GesNetworkConnection
+    ) throws {
+        let name = "client"
+        switch next.kind {
+        case .connected: trace.append("\(name) connected")
+        case .reconnecting: trace.append("\(name) reconnecting \(next.attempt) \(next.delayMicroseconds) \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\"")
+        case .reconnected: trace.append("\(name) reconnected \(next.resumed ? "resumed" : "new") \(next.security)")
+        case .message: trace.append("\(name) message \(next.route) \(text(next.payload))")
+        case .disconnected: trace.append("\(name) closed \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\"\(next.cause.isEmpty ? "" : " cause")")
+        case .transferProgress: trace.append("\(name) progress \(next.route) \(next.transferId) \(next.bytes)/\(next.total)")
+        case .transferCancelled: trace.append("\(name) cancelled \(next.route) \(next.transferId) \(next.code) \(next.byPeer ? "peer" : "local")")
+        case .tick: trace.append("\(name) tick \(next.tickNumber)")
+        case .storeUpdated:
+            trace.append("\(name) store \(next.route)")
+            storeLines(name, next.changes, next.added, next.changed, next.removed, next.evicted, &trace)
+        case .subscriptionRefused:
+            guard let subscription = next.subscription else { break }
+            trace.append("\(name) subscriptionRefused \(next.route) \(targetText(subscription)) \(next.refusal)")
+        case .changeRequested:
+            guard let request = next.changeRequest else { break }
+            requests[name] = request
+            requestLines(name, next.route, request, &trace)
+            if let decider = deciders[name] { trace.append(contentsOf: try decider.decide(name, request, connection.changeAnswers)) }
+        case .changeAnswered:
+            trace.append(
+                "\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)\(next.conflicts > 0 ? " \(next.conflicts)" : "")\(ChangeOwner.issuesText(next.issues))"
+            )
+        case .compensationRequested:
+            guard let compensation = next.compensationRequest else { break }
+            compensations[name] = compensation
+            trace.append("\(name) compensationRequested \(next.route) \(compensation.author) \(compensation.transaction) \(compensation.typeName)")
+        case .compensationAnswered:
+            trace.append("\(name) compensationAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "compensated" : "\(next.reason)")")
+        default: break
+        }
+    }
+
+    // The trace lines of a store update's watcher changes and cache view.
+    private static func storeLines(
+        _ name: String,
+        _ changes: [GesHandleChange],
+        _ added: [GesHandle],
+        _ changed: [GesHandle],
+        _ removed: [GesStoreRemoval],
+        _ evicted: [GesStoreRemoval],
+        _ trace: inout [String]
+    ) {
+        for change in changes { trace.append("\(name) storeChange \(change.kind) \(key(change.handle.id))\(change.handle.hasPart ? " " + key(change.handle.part) : "")") }
+        for (label, handles) in [("cacheAdded", added), ("cacheChanged", changed)] {
+            for handle in handles { trace.append("\(name) \(label) \(key(handle.id))\(handle.hasPart ? " " + key(handle.part) : "")") }
+        }
+        for removal in removed {
+            trace.append("\(name) cacheRemoved \(key(removal.handle.id))\(removal.handle.hasPart ? " " + key(removal.handle.part) : "") \(removal.reason)")
+        }
+        for removal in evicted {
+            trace.append("\(name) cacheEvicted \(key(removal.handle.id))\(removal.handle.hasPart ? " " + key(removal.handle.part) : "")")
+        }
+    }
+
+    // The trace lines of a received change request and its operations.
+    private static func requestLines(_ name: String, _ route: Int, _ request: GesChangeRequest, _ trace: inout [String]) {
+        trace.append("\(name) changeRequested \(route) \(request.author) \(request.transaction) \(request.operations.count)\(request.overwrite ? " overwrite" : "")\(request.key.map { " key " + key($0) } ?? "")")
+        for operation in request.operations {
+            let entry = operation.entry.map { key($0.id) + ($0.hasPart ? " " + key($0.part) : "") } ?? "-"
+            let operand = (try? operation.operand.json()) ?? "?"
+            trace.append("\(name) operation \(operation.verb) \(operation.typeName) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
+        }
+    }
+
+    // Opens the client end's transport: the step links of the case.
+    private final class StepConnector: GesNetworkConnector {
+        var transport: GesNetworkTransport = .message
+        var connect: ((GesNetworkConnection) throws -> any GesNetworkLink)?
+
+        func connect(_ connection: GesNetworkConnection) throws -> any GesNetworkLink {
+            guard let connect else { throw GesApiError.invalidOperation("The case has ended.") }
+            return try connect(connection)
+        }
     }
 
     // The trace lines of a server end's event, as the server connection's events; received adds none.
@@ -308,17 +486,15 @@ enum NetworkApiObservations {
         var elapsedMicroseconds: Int64 = 0
     }
 
-    // Hands the case's server connection to a server end once; its link moves no packets, which the steps move.
+    // Hands the case's server connections to a server end once each; their links move no packets, which the steps move.
     private final class StepAcceptor: GesNetworkAcceptor {
-        private var waiting: GesNetworkConnection?
+        private var waiting: [GesNetworkConnection]
 
-        init(_ server: GesNetworkConnection) { waiting = server }
+        init(_ server: GesNetworkConnection) { waiting = [server] }
 
-        func accept(now: Int64) throws -> StepLink? {
-            guard let connection = waiting else { return nil }
-            waiting = nil
-            return StepLink(connection)
-        }
+        func add(_ connection: GesNetworkConnection) { waiting.append(connection) }
+
+        func accept(now: Int64) throws -> StepLink? { waiting.isEmpty ? nil : StepLink(waiting.removeFirst()) }
 
         func close() {}
     }
@@ -574,28 +750,14 @@ enum NetworkApiObservations {
             case .tick: trace.append("\(name) tick \(next.tickNumber)")
             case .storeUpdated:
                 trace.append("\(name) store \(next.route)")
-                for change in next.changes { trace.append("\(name) storeChange \(change.kind) \(key(change.handle.id))\(change.handle.hasPart ? " " + key(change.handle.part) : "")") }
-                for (label, handles) in [("cacheAdded", next.added), ("cacheChanged", next.changed)] {
-                    for handle in handles { trace.append("\(name) \(label) \(key(handle.id))\(handle.hasPart ? " " + key(handle.part) : "")") }
-                }
-                for removal in next.removed {
-                    trace.append("\(name) cacheRemoved \(key(removal.handle.id))\(removal.handle.hasPart ? " " + key(removal.handle.part) : "") \(removal.reason)")
-                }
-                for removal in next.evicted {
-                    trace.append("\(name) cacheEvicted \(key(removal.handle.id))\(removal.handle.hasPart ? " " + key(removal.handle.part) : "")")
-                }
+                storeLines(name, next.changes, next.added, next.changed, next.removed, next.evicted, &trace)
             case .subscriptionRefused:
                 guard let subscription = next.subscription else { break }
                 trace.append("\(name) subscriptionRefused \(next.route) \(targetText(subscription)) \(next.refusal)")
             case .changeRequested:
                 guard let request = next.changeRequest else { break }
                 requests[name] = request
-                trace.append("\(name) changeRequested \(next.route) \(request.author) \(request.transaction) \(request.operations.count)\(request.overwrite ? " overwrite" : "")\(request.key.map { " key " + key($0) } ?? "")")
-                for operation in request.operations {
-                    let entry = operation.entry.map { key($0.id) + ($0.hasPart ? " " + key($0.part) : "") } ?? "-"
-                    let operand = (try? operation.operand.json()) ?? "?"
-                    trace.append("\(name) operation \(operation.verb) \(operation.typeName) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
-                }
+                requestLines(name, next.route, request, &trace)
                 if let decider = deciders[name] { trace.append(contentsOf: try decider.decide(name, request, connection.changeAnswers)) }
             case .changeAnswered:
                 trace.append(
@@ -650,6 +812,7 @@ enum NetworkApiObservations {
         case .awaitHello: state = "awaitHello"
         case .awaitAccept: state = "awaitAccept"
         case .connected: state = "connected"
+        case .suspended: state = "suspended"
         case .closed: state = "closed"
         }
         let security: String

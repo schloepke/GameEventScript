@@ -36,7 +36,10 @@ Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)
 - `GesNetworkClientEnd`: a connection, a connector and a clock, driven by `poll(handler)`; sends before the handshake
   wait in the end. Connectors are injectable: `GesNetworkMessageConnector` drives any `GesNetworkMessageTransport`,
   `GesNetworkWebSocketConnector` uses the global `WebSocket` (binary messages, `arraybuffer`, no subprotocol) and
-  `GesNetworkMemoryTransport.pair()` connects in memory.
+  `GesNetworkMemoryTransport.pair()` connects in memory. With a `GesNetworkReconnect` policy the end opens a new
+  transport after a lost transport, a timeout or a restarting server and reports `reconnecting` and `reconnected`; each
+  attempt is a new session ([reconnecting](../../specs/Network.md#reconnecting)). The client has no test key seed, so the
+  jitter comes from `crypto.getRandomValues`.
 - Times are microseconds as `number` (safe integers up to 2^53 µs, about 285 years) from a `GesClock`;
   `GesSystemClock` reads `performance.now()`, `GesVirtualClock` moves only when advanced. A deadline of
   `Number.MAX_SAFE_INTEGER` means none.
@@ -171,9 +174,9 @@ Phase E, packages and gates:
   imports both by name. With `--build --pack` it also compiles the workspace and writes both tarballs, so a project can
   install the packages from a checkout before they are published
   ([Packages](../../docs/guide/distribution/Packages.md)).
-- Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 55,296
-  (54 KiB), runtime, network client and encoder entry point at most 61,440 (60 KiB); `test-typescript.sh` fails above
-  them and prints the headroom. It also prints the runtime with the encoder entry point, which has no budget of its own.
+- Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 57,344
+  (56 KiB), runtime, network client and encoder entry point at most 63,488 (62 KiB), both client budgets 2 KiB larger
+  since reconnecting; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, which has no budget of its own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
 - `scripts/verify-port-names.py` checks every name the two entry points export against the C# types

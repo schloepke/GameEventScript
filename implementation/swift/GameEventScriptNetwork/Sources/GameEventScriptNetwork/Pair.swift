@@ -146,6 +146,16 @@ public final class GesNetworkPair {
 
         func transmit() throws { _ = move() }
 
+        // Loses the packets on their way and ends the transport at once.
+        func drop() {
+            if ended { return }
+            ended = true
+            for index in inboxHead..<inbox.count { core.pool.append(inbox[index].bytes) }
+            inbox.removeAll()
+            inboxHead = 0
+            connection.transportClosed()
+        }
+
         // Hands every due packet to the peer's inbox; returns whether one moved.
         // While the peer takes no bytes and its inbox holds `GesNetworkConnection.heldPackets`, the packets wait in the connection, as with a
         // socket whose peer stops reading; only the close packet of a closed connection still leaves.
@@ -191,12 +201,12 @@ public final class GesNetworkPair {
     /// The server end.
     public let server: GesNetworkServerEnd
 
-    private init(network: GesBoundNetwork, token: [UInt8], options: GesNetworkOptions, synchronous: Bool) throws {
+    private init(network: GesBoundNetwork, token: [UInt8], options: GesNetworkOptions, synchronous: Bool, reconnect: GesNetworkReconnect?) throws {
         // The virtual clock stands still between sends, so a delayed acknowledgement would only hold the queue.
         var options = options
         if synchronous { options.ackDelayMicroseconds = 0 }
         core = Core(synchronous: synchronous, options: options)
-        client = try GesNetworkClientEnd(network: network, connector: Connector(core), options: options, token: token, clock: core.clock)
+        client = try GesNetworkClientEnd(network: network, connector: Connector(core), options: options, token: token, clock: core.clock, reconnect: reconnect)
         core.packetBytes = max(client.connection.maxPacketBytes + 3, GesNetworkWire.minimumPacketBytes)
         server = try GesNetworkServerEnd(network: network, acceptor: Acceptor(core, network), clock: core.clock)
         core.client = client
@@ -221,10 +231,16 @@ public final class GesNetworkPair {
     ///   - network: The bound network both ends share.
     ///   - token: The token the server end reports with the client's `connecting` event.
     ///   - options: The options of both connections; `GesNetworkOptions.inProcess()` by default.
+    ///   - reconnect: The reconnect policy of the client end; nil, the default, for none.
     /// - Returns: The pair.
     /// - Throws: `GesApiError.invalidArgument` when the options or the token are invalid.
-    public static func realtime(network: GesBoundNetwork, token: [UInt8] = [], options: GesNetworkOptions = .inProcess()) throws -> GesNetworkPair {
-        try GesNetworkPair(network: network, token: token, options: options, synchronous: false)
+    public static func realtime(
+        network: GesBoundNetwork,
+        token: [UInt8] = [],
+        options: GesNetworkOptions = .inProcess(),
+        reconnect: GesNetworkReconnect? = nil
+    ) throws -> GesNetworkPair {
+        try GesNetworkPair(network: network, token: token, options: options, synchronous: false, reconnect: reconnect)
     }
 
     /// Creates a synchronous pair on a virtual clock that starts at 0. It is connected when this returns, and both ends
@@ -234,11 +250,18 @@ public final class GesNetworkPair {
     ///   - network: The bound network both ends share.
     ///   - token: The client's token.
     ///   - options: The options of both connections; `GesNetworkOptions.inProcess()` by default.
+    ///   - reconnect: The reconnect policy of the client end; nil, the default, for none. Each attempt connects to a new
+    ///     server connection, which the server end accepts with its next poll.
     /// - Returns: The connected pair.
     /// - Throws: `GesApiError.invalidArgument` when the options or the token are invalid;
     ///   `GesApiError.invalidOperation` when the handshake does not complete, for example with mismatched securities.
-    public static func synchronous(network: GesBoundNetwork, token: [UInt8] = [], options: GesNetworkOptions = .inProcess()) throws -> GesNetworkPair {
-        try GesNetworkPair(network: network, token: token, options: options, synchronous: true)
+    public static func synchronous(
+        network: GesBoundNetwork,
+        token: [UInt8] = [],
+        options: GesNetworkOptions = .inProcess(),
+        reconnect: GesNetworkReconnect? = nil
+    ) throws -> GesNetworkPair {
+        try GesNetworkPair(network: network, token: token, options: options, synchronous: true, reconnect: reconnect)
     }
 
     /// Whether the pair runs on a virtual clock.
@@ -261,6 +284,15 @@ public final class GesNetworkPair {
         let now = virtualClock.elapsedMicroseconds
         for link in core.links { try link.receive(now: now) }
         core.exchange()
+    }
+
+    /// Ends the transport between the ends at once, as a network failure does: the packets on their way are lost and both
+    /// connections see the end of the transport (`network.transportClosed`), which a client end with a reconnect policy
+    /// answers by connecting again. Events wait for the next polls.
+    /// - Throws: `GesApiError.invalidOperation` when an end of the pair is being polled.
+    public func dropTransport() throws {
+        if core.client?.polling == true || core.server?.polling == true { throw GesApiError.invalidOperation("An end of the pair is being polled.") }
+        for link in core.links { link.drop() }
     }
 
     /// Releases both ends.

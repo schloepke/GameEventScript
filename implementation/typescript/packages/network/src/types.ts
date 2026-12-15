@@ -46,13 +46,18 @@ export const GesNetworkCodes = {
     authenticationFailed: "network.authenticationFailed",
     /** A store's owner failed. */
     storeFailed: "network.storeFailed",
+    /** The server restarts and asks its clients to connect again (specs/Network.md#reconnecting). */
+    restarting: "network.restarting",
 } as const;
 
 /** The result of a send or publish. */
 export type GesNetworkSendStatus = "queued" | "notConnected" | "queueFull" | "messageTooLarge" | "invalidRoute" | "notSubscribed";
 
-/** The state of a connection; a client starts in `hello`. */
-export type GesNetworkState = "hello" | "awaitHello" | "awaitAccept" | "connected" | "closed";
+/**
+ * The state of a connection; a client starts in `hello`. A client of a client end with a reconnect policy is `suspended`
+ * while it connects again (specs/Network.md#reconnecting).
+ */
+export type GesNetworkState = "hello" | "awaitHello" | "awaitAccept" | "connected" | "closed" | "suspended";
 
 /** The transport of a connection: one packet per message, or a byte stream with length prefixes. */
 export type GesNetworkTransport = "message" | "stream";

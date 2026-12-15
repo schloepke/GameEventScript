@@ -372,6 +372,9 @@ export class StoreLinks {
     private count = 0;
     private scratch = new Uint8Array(0);
     private readonly hash = new Uint8Array(hashBytes);
+    // The change requests sent and not yet answered, by the store index of their first operation, in send order. A new
+    // session after a reconnect answers them #unreachable (specs/Network.md#reconnecting).
+    private openChanges: { index: number; transaction: bigint }[] = [];
 
     constructor(stores: readonly GesNetworkStore[], frameLimit: number, connection: StoreConnection, maxStoreBytes: number, maxSubscriptions: number) {
         this.connection = connection;
@@ -423,6 +426,73 @@ export class StoreLinks {
         }
         this.pendingSubscribers = 0;
         this.deferredBytes = 0;
+    }
+
+    /**
+     * A new session after a reconnect: what waited for the previous one is forgotten; subscriptions, caches and open change
+     * requests stay for {@link reportReset} and {@link resubscribe}.
+     */
+    resetSession(): void {
+        for (const link of this.links) {
+            link.lastNumber = 0n;
+            link.pending = [];
+            link.deferred = [];
+            link.fetches.length = 0;
+            link.indexItems = [];
+            link.requested.clear();
+            link.misses = [];
+            link.missIds.clear();
+            link.forgotten.clear();
+            link.pushedPages = [];
+            this.storeIndexBytes -= link.indexBytes + link.pushedBytes;
+            link.indexBytes = link.pushedBytes = 0;
+        }
+        this.pendingSubscribers = 0;
+        this.deferredBytes = 0;
+    }
+
+    /**
+     * After the connected event of a new session: every open change request is answered #unreachable, then every cache is
+     * emptied with reason reset. False when the events exceed their limit.
+     */
+    reportReset(): boolean {
+        for (const open of this.openChanges) {
+            const event: GesStoreEvent = { kind: "changeAnswered", typeName: this.links[open.index]!.type.name, transaction: open.transaction, reason: "unreachable", detail: "", conflicts: 0, issues: [] };
+            if (!this.connection.reserve("changeAnswered", open.index, event)) return false;
+        }
+        this.openChanges = [];
+        for (let index = 0; index < this.links.length; index++) {
+            const link = this.links[index]!;
+            if (link.owner) continue;
+            this.storeBytes -= link.bytes;
+            link.bytes = 0;
+            link.uses.clear();
+            if (link.entries.length === 0) continue;
+            const removed = sortRemovals(link.entries.map((entry): GesStoreRemoval => ({ handle: entry.handle.identity, reason: "reset" })));
+            link.entries = [];
+            link.byId.clear();
+            this.evicted = [];
+            if (!this.connection.reserve("storeUpdated", index, { kind: "updated", typeName: link.type.name, changes: [], added: [], changed: [], removed, evicted: [] })) return false;
+        }
+        return true;
+    }
+
+    /**
+     * After the static subscriptions of a new session: the other subscriptions are sent again under their numbers, in
+     * ascending order, each waiting for its answer. False when the send queue cannot take them.
+     */
+    resubscribe(): boolean {
+        const live: { number: bigint; index: number; subscription: Subscription }[] = [];
+        this.links.forEach((link, index) => {
+            if (link.owner) return;
+            for (const [number, subscription] of link.subscriptions) if (number > 0n) live.push({ number, index, subscription });
+        });
+        live.sort((left, right) => (left.number < right.number ? -1 : left.number > right.number ? 1 : 0));
+        for (const { number, index, subscription } of live) {
+            subscription.accepted = false;
+            if (!this.writeSubscribe(index, number, subscription.target, false)) return false;
+        }
+        return true;
     }
 
     /** Calls the listeners of a store event the embedding takes. */
@@ -691,6 +761,8 @@ export class StoreLinks {
         if (!cursor.atEnd || transaction < 1n || conflicts > 0x7fffffffn) return this.fail(GesNetworkCodes.malformed);
         if (detail.length > 0 && (reason === "none" || !isDetail(detail))) return this.fail(GesNetworkCodes.malformed);
         if (conflicts > 0n && reason !== "conflict") return this.fail(GesNetworkCodes.malformed);
+        const open = this.openChanges.findIndex((candidate) => candidate.transaction === transaction);
+        if (open >= 0) this.openChanges.splice(open, 1);
         return this.event("changeAnswered", index, {
             kind: "changeAnswered",
             typeName: this.links[index]!.type.name,
@@ -1154,15 +1226,21 @@ export class StoreLinks {
         // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
         if ((kind === 1 && link.type.part === undefined) || (kind === 2 && target.handle!.hasPart !== (link.type.part !== undefined))) return false;
         const number = this.subscriptionNumber + 1n;
+        if (!this.writeSubscribe(index, number, target, true)) return false;
+        this.subscriptionNumber = number;
+        link.subscriptions.set(number, { target, accepted: false });
+        return true;
+    }
+
+    // Queues a subscribe frame; strict also applies the byte limit of the send queue.
+    private writeSubscribe(index: number, number: bigint, target: GesSubscriptionTarget, strict: boolean): boolean {
         this.frame.clear();
         this.frame.byte(subscribeFrame);
         this.frame.varint(number);
-        this.frame.byte(kind);
+        this.frame.byte(target.kind === "store" ? 0 : target.kind === "root" ? 1 : 2);
         if (target.handle !== undefined) writeIdentity(this.frame, target.handle);
-        if (!this.room(this.frame.length, true)) return false;
+        if (!this.room(this.frame.length, strict)) return false;
         this.send(index);
-        this.subscriptionNumber = number;
-        link.subscriptions.set(number, { target, accepted: false });
         return true;
     }
 
@@ -1223,6 +1301,7 @@ export class StoreLinks {
         if (frame.length > this.links[first]!.frameLimit) throw new GesApiError("The change request does not fit a store frame.", "invalidOperation");
         if (!this.room(frame.length, true)) throw new GesApiError("The send queue is full.", "invalidOperation");
         this.send(first, frame);
+        this.openChanges.push({ index: first, transaction });
     }
 
     /** @internal */

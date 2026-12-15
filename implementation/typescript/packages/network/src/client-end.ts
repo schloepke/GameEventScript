@@ -9,6 +9,7 @@ import type { GesBoundNetwork } from "./bound-network.js";
 import { GesNetworkConnection, maxQueuedTransfers, queuedTransferBytes } from "./connection.js";
 import { maximumReliable } from "./buffers.js";
 import type { GesNetworkConnector, GesNetworkEndEvent, GesNetworkEndEventKind, GesNetworkEndHandler, GesNetworkLink } from "./end.js";
+import type { GesNetworkReconnect } from "./reconnect.js";
 import { GesNetworkOptions, type GesNetworkEvent, type GesNetworkSendStatus } from "./types.js";
 
 interface Queued {
@@ -28,6 +29,9 @@ function endEvent(kind: GesNetworkEndEventKind, source: GesNetworkEvent | undefi
         detail: source?.detail ?? "",
         byPeer: source?.byPeer ?? false,
         security,
+        attempt: 0,
+        delayMicroseconds: 0,
+        resumed: false,
         tickNumber: source?.tickNumber ?? -1,
         transferId: source?.transferId ?? -1,
         bytes: source?.bytes ?? 0,
@@ -55,8 +59,10 @@ function endKind(kind: GesNetworkEvent["kind"]): GesNetworkEndEventKind {
 /**
  * The client end of a network session: it owns a client {@link GesNetworkConnection}, opens its transport through a
  * {@link GesNetworkConnector} on the first {@link poll}, and reports the connection's events to a handler. Sends before
- * the handshake wait in the end and pass to the connection once it connects. An end is single-threaded and does no
- * I/O of its own: poll it from the application's loop, at the latest at {@link nextDeadline}.
+ * the handshake wait in the end and pass to the connection once it connects. With a {@link GesNetworkReconnect} policy
+ * the end connects again over a new transport after an established session lost its transport, timed out or the
+ * server restarts (specs/Network.md#reconnecting). An end is single-threaded and does no I/O of its own: poll it from
+ * the application's loop, at the latest at {@link nextDeadline}.
  */
 export class GesNetworkClientEnd {
     /** The client connection. */
@@ -65,8 +71,18 @@ export class GesNetworkClientEnd {
     readonly connector: GesNetworkConnector;
     /** The clock the end reads at every poll. */
     readonly clock: GesClock;
+    /** The reconnect policy; undefined when the end does not reconnect. */
+    readonly reconnect: GesNetworkReconnect | undefined;
     private link: GesNetworkLink | undefined;
+    private opened = false;
     private released = false;
+    // Reconnecting: the count of jitter draws, whether the end reconnects, the attempt since the last drop, and the time
+    // of the scheduled one.
+    private draws = 0;
+    private reconnecting = false;
+    private attempt = 0;
+    private scheduled = false;
+    private attemptAt = 0;
     private polling = false;
     // Whether a send, publish, tick or close outside a poll left packets that only the next poll transmits.
     private transmitDue = false;
@@ -95,13 +111,23 @@ export class GesNetworkClientEnd {
 
     /**
      * Creates the end of a client of the network. The options must use the connector's transport; the token travels
-     * in the hello. Fails with a GesApiError for options or a token the connection rejects.
+     * in the hello. Without a reconnect policy a lost transport closes the connection. Fails with a GesApiError for
+     * options or a token the connection rejects.
      */
-    constructor(network: GesBoundNetwork, connector: GesNetworkConnector, options: GesNetworkOptions = GesNetworkOptions.message(), token: Uint8Array = emptyBytes, clock: GesClock = new GesSystemClock()) {
+    constructor(
+        network: GesBoundNetwork,
+        connector: GesNetworkConnector,
+        options: GesNetworkOptions = GesNetworkOptions.message(),
+        token: Uint8Array = emptyBytes,
+        clock: GesClock = new GesSystemClock(),
+        reconnect?: GesNetworkReconnect,
+    ) {
         if (options.transport !== connector.transport) throw new GesApiError("The options must use the transport of the connector.");
         this.connector = connector;
         this.clock = clock;
         this.connection = GesNetworkConnection.createClient(network, token, clock.elapsedMicroseconds, options);
+        this.reconnect = reconnect;
+        this.connection.reconnects = reconnect !== undefined;
         const routes = this.connection.routes;
         this.latest = new Array<Uint8Array | undefined>(routes).fill(undefined);
         this.latestSerials = new Array<number>(routes).fill(0);
@@ -120,12 +146,39 @@ export class GesNetworkClientEnd {
     }
 
     /**
+     * Whether the end connects again: from the `reconnecting` event of a drop until the `reconnected` or the final
+     * `disconnected` event.
+     */
+    get isReconnecting(): boolean {
+        return this.reconnecting;
+    }
+
+    /** The number of the current or next attempt since the last drop, from 1; 0 while the end does not reconnect. */
+    get reconnectAttempt(): number {
+        return this.reconnecting ? this.attempt : 0;
+    }
+
+    /**
      * The time by which the end needs its next poll: now while the transport is still to be opened or packets wait to
-     * be transmitted, else the connection's next deadline (`Number.MAX_SAFE_INTEGER` for none). Polling earlier, such as
-     * every frame or when the transport has data, is always allowed.
+     * be transmitted, the time of the next attempt while the end reconnects, else the connection's next deadline
+     * (`Number.MAX_SAFE_INTEGER` for none). Polling earlier, such as every frame or when the transport has data, is
+     * always allowed.
      */
     get nextDeadline(): number {
-        return (this.link === undefined || this.transmitDue) && !this.released ? this.clock.elapsedMicroseconds : this.connection.nextDeadline;
+        if (this.released) return this.connection.nextDeadline;
+        if (!this.opened || this.transmitDue) return this.clock.elapsedMicroseconds;
+        if (this.scheduled) return this.attemptAt;
+        if (this.connection.isDetached) return this.clock.elapsedMicroseconds;
+        return this.connection.nextDeadline;
+    }
+
+    /**
+     * Sets the token of the next hello, at most 512 bytes: the server's host receives it with `connecting` when the end
+     * connects again. Set it before an attempt, for example from the `reconnecting` event. Fails with a GesApiError for a
+     * longer token.
+     */
+    setToken(token: Uint8Array): void {
+        this.connection.setToken(token);
     }
 
     private get waiting(): boolean {
@@ -205,9 +258,13 @@ export class GesNetworkClientEnd {
         return this.connection.cancel(route, transferId, code);
     }
 
-    /** Closes the session with `network.closed` and the detail; sends that still wait are dropped. */
+    /**
+     * Closes the session with `network.closed` and the detail; sends that still wait are dropped. It also stops
+     * reconnecting, and a connection without a transport sends nothing.
+     */
     close(detail: string): void {
         this.dropQueue();
+        this.scheduled = false;
         this.connection.close(detail);
         this.after("queued");
     }
@@ -225,29 +282,79 @@ export class GesNetworkClientEnd {
         this.transmitDue = true;
         try {
             const now = Math.max(this.clock.elapsedMicroseconds, this.connection.now);
-            this.link ??= this.connector.connect(this.connection);
-            this.link.receive(now);
-            let received = false;
-            let skipping = false;
-            // After the handler closed the session, the events up to the disconnect are skipped, store events included,
-            // which then reach no listener either.
-            for (let next = this.connection.takeEvent(!skipping); next.kind !== "none"; next = this.connection.takeEvent(!skipping)) {
-                // A store event went to the listeners of its store as the connection reported it.
-                if ((skipping && next.kind !== "closed") || next.store !== undefined) continue;
-                if (next.kind === "connected") this.passQueue();
-                else if (next.kind === "closed") this.dropQueue();
-                const kind = endKind(next.kind);
-                received ||= kind === "message" || kind === "tick";
-                const open = !this.isClosed();
-                handler(endEvent(kind, next, kind === "connected" ? this.connection.security : "none"));
-                skipping = open && this.isClosed();
+            if (!this.opened) {
+                this.opened = true;
+                this.link = this.connector.connect(this.connection);
+            } else if (this.scheduled && now >= this.attemptAt) {
+                // The attempt opens the next transport, over which the connection greets the server again.
+                this.scheduled = false;
+                this.connection.reattach(now);
+                this.link = this.connector.connect(this.connection);
             }
-            if (received) handler(endEvent("received", undefined, "none"));
-            this.link.transmit();
+            if (this.link !== undefined) this.link.receive(now);
+            else this.connection.advance(now);
+            const state = { received: false, skipping: false };
+            this.drain(handler, state);
+            // A drop suspended the connection: the end schedules the next attempt, or gives up after its last one.
+            if (this.connection.state === "suspended" && this.connection.isDetached && !this.scheduled) {
+                this.schedule(handler, now);
+                this.drain(handler, state);
+            }
+            if (state.received) handler(endEvent("received", undefined, "none"));
+            this.link?.transmit();
             this.transmitDue = false;
         } finally {
             this.polling = false;
         }
+    }
+
+    // After the handler closed the session, the events up to the disconnect are skipped, store events included, which
+    // then reach no listener either.
+    private drain(handler: GesNetworkEndHandler, state: { received: boolean; skipping: boolean }): void {
+        for (let next = this.connection.takeEvent(!state.skipping); next.kind !== "none"; next = this.connection.takeEvent(!state.skipping)) {
+            // A store event went to the listeners of its store as the connection reported it.
+            if ((state.skipping && next.kind !== "closed") || next.store !== undefined) continue;
+            let renewed = false;
+            if (next.kind === "connected") {
+                renewed = this.reconnecting;
+                this.reconnecting = false;
+                this.attempt = 0;
+                if (!renewed) this.passQueue();
+            } else if (next.kind === "closed") {
+                this.dropQueue();
+                this.reconnecting = this.scheduled = false;
+                this.attempt = 0;
+            }
+            const kind = renewed ? "reconnected" : endKind(next.kind);
+            state.received ||= kind === "message" || kind === "tick";
+            const open = !this.isClosed();
+            handler(endEvent(kind, next, next.kind === "connected" ? this.connection.security : "none"));
+            state.skipping = open && this.isClosed();
+        }
+    }
+
+    // Schedules the next attempt after the delay of the policy and reports it, or gives up after the last attempt: the
+    // connection then closes with the code of the last drop.
+    private schedule(handler: GesNetworkEndHandler, now: number): void {
+        this.link?.release();
+        this.link = undefined;
+        const policy = this.reconnect!;
+        if (policy.maxAttempts !== 0 && this.attempt >= policy.maxAttempts) {
+            this.connection.giveUp();
+            return;
+        }
+        this.attempt++;
+        const delay = policy.delay(this.attempt, undefined, this.draws++);
+        this.attemptAt = now + delay;
+        this.scheduled = this.reconnecting = true;
+        handler({
+            ...endEvent("reconnecting", undefined, "none"),
+            code: this.connection.dropCode,
+            detail: this.connection.dropDetail,
+            byPeer: this.connection.dropByPeer,
+            attempt: this.attempt,
+            delayMicroseconds: delay,
+        });
     }
 
     /** Releases the transport; the end cannot be polled afterwards. Does nothing when called again. */

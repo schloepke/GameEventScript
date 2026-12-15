@@ -27,7 +27,7 @@ public sealed partial class GesNetworkConnection
             length = _sealing ? WriteSealedClose(packet) : WriteClose(packet);
             _closePending = false;
         }
-        else if (State == GesNetworkState.Closed)
+        else if (State == GesNetworkState.Closed || _detached)
         {
             return 0;
         }

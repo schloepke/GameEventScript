@@ -41,6 +41,9 @@ public enum GesNetworkCodes {
     public static let authenticationFailed = "network.authenticationFailed"
     /// The owner's resolver of a store failed or gave an invalid answer.
     public static let storeFailed = "network.storeFailed"
+    /// The server closed the session to restart: a client end with a reconnect policy connects again
+    /// (specs/Network.md#reconnecting).
+    public static let restarting = "network.restarting"
 }
 
 /// The result of queueing a message.
@@ -72,6 +75,10 @@ public enum GesNetworkState: Sendable, Equatable {
     case connected
     /// The connection ended; it sends at most its close packet.
     case closed
+    /// A client of a client end with a reconnect policy lost the transport of its session and connects again
+    /// (specs/Network.md#reconnecting). It counts as connected: sends, publishes and store requests wait within the
+    /// connected limits, and the next session drops them when it is new.
+    case suspended
 }
 
 /// How the transport delimits packets.
@@ -236,6 +243,10 @@ public enum GesStoreRemovalReason: Sendable, Equatable {
 
     /// This side evicted the entry to make room (specs/Network.md#cache-eviction); the owner may still have it.
     case evicted
+
+    /// A reconnected client started a new session, which empties every cache (specs/Network.md#reconnecting); the owner may
+    /// still have the entry.
+    case reset
 }
 
 /// One entry a receiver's cache dropped, with the reason it dropped it.

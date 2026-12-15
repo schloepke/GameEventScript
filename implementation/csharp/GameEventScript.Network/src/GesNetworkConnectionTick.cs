@@ -98,7 +98,7 @@ public sealed partial class GesNetworkConnection
     {
         if (!_tickOpen) throw new InvalidOperationException("No tick is open.");
         _tickOpen = false;
-        if (State != GesNetworkState.Connected)
+        if (!Live)
         {
             ClearStage();
             return GesNetworkSendStatus.NotConnected;
@@ -230,6 +230,22 @@ public sealed partial class GesNetworkConnection
     {
         ClearStage();
         _tickWaiting = _tickSending = _tickCurrent = _tickFrameDue = false;
+    }
+
+    // A new session after a reconnect: no tick is in transmission or held, the numbering restarts, and the topics have no
+    // published state to include.
+    private void ResetTicks()
+    {
+        DropTicks();
+        _tickNumber = _nextTick = 0;
+        _tickPending = 0;
+        Array.Clear(_tickMembers, 0, _tickMembers.Length);
+        Array.Clear(_tickUnsent, 0, _tickUnsent.Length);
+        Array.Clear(_held, 0, _held.Length);
+        Array.Clear(_reported, 0, _reported.Length);
+        Array.Clear(_hasLast, 0, _hasLast.Length);
+        _hasHeldTick = _hasReportedTick = false;
+        _heldTickCount = 0;
     }
 
     private int TickFrameSize()

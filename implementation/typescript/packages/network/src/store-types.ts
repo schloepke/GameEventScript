@@ -54,9 +54,10 @@ export function sameKey(left: GesValue, right: GesValue): boolean {
 /**
  * Why the client's cache does not hold an entry (specs/Network.md#cache-updates), as C# GesStoreRemovalReason:
  * `missing`, `notVisible` or `removed` as the owner answered or pushed it, `unlisted` when an index no longer lists it,
- * which does not tell which of these, and `evicted` when this side made room.
+ * which does not tell which of these, `evicted` when this side made room, and `reset` when a reconnected client started a
+ * new session, which empties every cache (specs/Network.md#reconnecting).
  */
-export type GesStoreRemovalReason = "missing" | "notVisible" | "removed" | "unlisted" | "evicted";
+export type GesStoreRemovalReason = "missing" | "notVisible" | "removed" | "unlisted" | "evicted" | "reset";
 
 /** One entry the client's cache dropped, with its reason, as C# GesStoreRemoval. */
 export interface GesStoreRemoval {

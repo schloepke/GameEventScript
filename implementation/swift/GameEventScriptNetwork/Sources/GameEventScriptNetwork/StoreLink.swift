@@ -142,6 +142,9 @@ final class GesNetworkStoreLink {
         cache = GesStore.cache(store.type, view: store.view)
     }
 
+    // An empty cache of the store's view.
+    func emptyCache() -> GesStore { GesStore.cache(store.type, view: store.view) }
+
     // Whether a deferred request waits.
     var hasDeferred: Bool { deferredHead < deferred.count }
 

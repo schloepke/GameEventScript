@@ -163,4 +163,12 @@ final class GesNetworkTopic {
         end = 0
         held = 0
     }
+
+    // Empties the ring and restarts the numbering, as for a new session.
+    func reset() {
+        clear()
+        next = 0
+        added = 0
+        completed = 0
+    }
 }

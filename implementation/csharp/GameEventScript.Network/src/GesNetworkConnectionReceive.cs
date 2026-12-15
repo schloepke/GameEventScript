@@ -22,7 +22,7 @@ public sealed partial class GesNetworkConnection
     public void Receive(ReadOnlySpan<byte> data, long now)
     {
         Advance(now);
-        if (State == GesNetworkState.Closed) return;
+        if (State == GesNetworkState.Closed || _detached) return;
         if (!_datagram && _frameUnits < MicrosecondsPerSecond && !data.IsEmpty)
         {
             Fail(GesNetworkCodes.RateExceeded);
@@ -126,13 +126,13 @@ public sealed partial class GesNetworkConnection
             case Wire.Close when _client ? !_encrypted : _keys is not { Largest: >= 0 }:
                 ReceiveClose(packet);
                 break;
-            case Wire.Retry when _client && State == GesNetworkState.Hello && _helloSent:
+            case Wire.Retry when _client && AwaitsWelcome && _helloSent:
                 ReceiveRetry(packet);
                 break;
             case Wire.Hello when !_client && State == GesNetworkState.AwaitHello:
                 ReceiveHello(packet);
                 break;
-            case Wire.Welcome when _client && State == GesNetworkState.Hello && _helloSent:
+            case Wire.Welcome when _client && AwaitsWelcome && _helloSent:
                 ReceiveWelcome(packet);
                 break;
             case Wire.Data when State == GesNetworkState.Connected && !_encrypted:
@@ -240,10 +240,15 @@ public sealed partial class GesNetworkConnection
 
         _peerPacketLimit = limit;
         _baselineLimit = Math.Min(_maxBaseline, baseline);
+        // A reconnected client starts a new session: what the previous one queued, numbered and cached is gone.
+        var renewed = State == GesNetworkState.Suspended;
+        if (renewed) ResetSession();
         State = GesNetworkState.Connected;
         _security = !_encrypted ? GesNetworkSecurity.None : _pinned ? GesNetworkSecurity.Verified : GesNetworkSecurity.Encrypted;
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
+        if (renewed) ReportReset();
         StartStaticSubscriptions();
+        if (renewed) Resubscribe();
     }
 
     private bool ReadVersion(ReadOnlySpan<byte> packet, ref int position)
@@ -328,11 +333,18 @@ public sealed partial class GesNetworkConnection
             return;
         }
 
+        var text = Encoding.ASCII.GetString(code);
+        if (Suspends(text))
+        {
+            Suspend(text, Encoding.UTF8.GetString(detail), true);
+            return;
+        }
+
         State = GesNetworkState.Closed;
         DropSending();
         ForgetParty();
         _closePending = false;
-        AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, Encoding.ASCII.GetString(code), Encoding.UTF8.GetString(detail), true);
+        AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, text, Encoding.UTF8.GetString(detail), true);
     }
 
     private void ReceiveData(ReadOnlySpan<byte> packet)

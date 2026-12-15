@@ -136,7 +136,7 @@ export class GesNetworkConnection {
     private readonly localSends: boolean[] = [];
     private readonly maxBytes: number[] = [];
     private readonly topics: (Topic | undefined)[] = [];
-    private readonly token: Uint8Array;
+    private token: Uint8Array;
     private helloSent = false;
     private peerPacketLimit = Wire.minimumPacketBytes;
     private closePending = false;
@@ -215,6 +215,18 @@ export class GesNetworkConnection {
     private heldTickStates: number[] = [];
     private hasReportedTick = false;
     private reportedTick = 0;
+
+    // Reconnecting (specs/Network.md#reconnecting): whether the client end reconnects this connection, whether the
+    // suspended connection has no transport, and the drop that suspended it.
+    /** @internal Set once by a client end with a reconnect policy. */
+    reconnects = false;
+    private detached = false;
+    /** @internal */
+    dropCode = "";
+    /** @internal */
+    dropDetail = "";
+    /** @internal */
+    dropByPeer = false;
 
     // Stores: the reliable serial behind the last queued store frame, which a latest message set now waits for.
     private readonly channelCount: number;
@@ -302,7 +314,7 @@ export class GesNetworkConnection {
             network.stores,
             storeFrames,
             {
-                connected: () => this._state === "connected",
+                connected: () => this.live,
                 maxSendQueue: this.maxSendQueue,
                 maxPending: this.maxPending,
                 sendQueueCount: () => this.sendReliable.count,
@@ -414,7 +426,7 @@ export class GesNetworkConnection {
 
     /** The time of the next timer the connection waits for, or `Number.MAX_SAFE_INTEGER` for none. */
     get nextDeadline(): number {
-        if (this._state === "closed") return never;
+        if (this._state === "closed" || this.detached) return never;
         let deadline = this.timeout !== 0 ? this.lastReceive + this.timeout : never;
         if (this._state === "connected" && this.keepalive !== 0) deadline = Math.min(deadline, this.lastSend + this.keepalive);
         if (this.ackDue) deadline = Math.min(deadline, this.ackDeadline);
@@ -439,13 +451,13 @@ export class GesNetworkConnection {
         this._now = now;
         this.frameUnits = refill(this.frameUnits, this.framesPerSecond * microsecondsPerSecond, elapsed, this.framesPerSecond);
         this.budgetUnits = this.budget === 0 ? this.budgetCapacity : refill(this.budgetUnits, this.budgetCapacity, elapsed, this.budget);
-        if (this._state !== "closed" && this.timeout !== 0 && now - this.lastReceive >= this.timeout) this.closeLocal(GesNetworkCodes.timeout, "", true);
+        if (this._state !== "closed" && !this.detached && this.timeout !== 0 && now - this.lastReceive >= this.timeout) this.closeLocal(GesNetworkCodes.timeout, "", true);
     }
 
     /** Queues a message on a route this side sends; the status says whether it was queued. */
     send(route: number, payload: Uint8Array): GesNetworkSendStatus {
         if (!this.isRoute(route) || !this.localSends[route] || this.topics[route] !== undefined) return "invalidRoute";
-        if (this._state !== "connected") return "notConnected";
+        if (!this.live) return "notConnected";
         if (this.classes[route] === "bulk") return this.sendTransfer(route, payload);
         if (payload.length > this.maxBytes[route]!) return "messageTooLarge";
         const slot = this.sendLatest[route];
@@ -462,7 +474,7 @@ export class GesNetworkConnection {
     publish(route: number, payload: Uint8Array): GesNetworkSendStatus {
         const topic = this.isRoute(route) && this.localSends[route] ? this.topics[route] : undefined;
         if (topic === undefined) return "invalidRoute";
-        if (this._state !== "connected") return "notConnected";
+        if (!this.live) return "notConnected";
         if (payload.length >= this.maxBytes[route]!) return "messageTooLarge";
         const slot = this.sendLatest[route];
         if (slot !== undefined) {
@@ -518,6 +530,7 @@ export class GesNetworkConnection {
 
     /** Reports that the transport ended: the connection closes with `network.transportClosed` without a close packet. */
     transportClosed(): void {
+        if (this.detached) return;
         this.closePending = false;
         if (this._state !== "closed") this.closeLocal(GesNetworkCodes.transportClosed, "", false);
     }
@@ -560,12 +573,19 @@ export class GesNetworkConnection {
     }
 
     private closeLocal(code: string, detail: string, sendPacket: boolean): void {
+        if (this.suspends(code)) {
+            this.suspend(code, "", false);
+            return;
+        }
+        // A connection without a transport closes without a packet.
+        const detached = this.detached;
         this._state = "closed";
+        this.detached = false;
         this.dropSending();
         this.stores.close();
         let reported = "";
         if (sendPacket) {
-            this.closePending = true;
+            this.closePending = !detached;
             this.closeCode = code;
             this.closeDetail = Wire.detailBytes(detail);
             reported = Wire.fromUtf8(this.closeDetail);
@@ -654,7 +674,7 @@ export class GesNetworkConnection {
      */
     receive(data: Uint8Array, now: number): void {
         this.advance(now);
-        if (this._state === "closed") return;
+        if (this._state === "closed" || this.detached) return;
         if (this.frameUnits < microsecondsPerSecond && data.length > 0) {
             this.fail(GesNetworkCodes.rateExceeded);
             return;
@@ -731,8 +751,8 @@ export class GesNetworkConnection {
         this.packetFrames = 0;
         const type = packet[0];
         if (type === Wire.packetClose) this.receiveClose(packet);
-        else if (type === Wire.packetRetry && this._state === "hello" && this.helloSent) this.receiveRetry(packet);
-        else if (type === Wire.packetWelcome && this._state === "hello" && this.helloSent) this.acceptWelcome(packet, 1);
+        else if (type === Wire.packetRetry && this.awaitsWelcome && this.helloSent) this.receiveRetry(packet);
+        else if (type === Wire.packetWelcome && this.awaitsWelcome && this.helloSent) this.acceptWelcome(packet, 1);
         else if (type === Wire.packetData && this._state === "connected") this.receiveData(packet);
         else this.fail(GesNetworkCodes.malformed);
     }
@@ -773,9 +793,14 @@ export class GesNetworkConnection {
         }
         this.peerPacketLimit = limit;
         this.baselineLimit = Math.min(this.maxBaseline, baseline);
+        // A reconnected client starts a new session: what the previous one queued, numbered and cached is gone.
+        const renewed = this._state === "suspended";
+        if (renewed) this.resetSession();
         this._state = "connected";
         this.addEvent("connected", -1, emptyBytes, "none", "", "", false);
+        if (renewed) this.reportReset();
         this.stores.startStaticSubscriptions();
+        if (renewed && this._state === "connected" && !this.stores.resubscribe()) this.fail(GesNetworkCodes.queueFull);
     }
 
     private readVersion(packet: Uint8Array, cursor: { position: number; value: number }): boolean {
@@ -840,10 +865,15 @@ export class GesNetworkConnection {
             this.fail(GesNetworkCodes.malformed);
             return;
         }
+        const text = ascii(code);
+        if (this.suspends(text)) {
+            this.suspend(text, Wire.fromUtf8(detail), true);
+            return;
+        }
         this._state = "closed";
         this.dropSending();
         this.closePending = false;
-        this.addEvent("closed", -1, emptyBytes, "none", ascii(code), Wire.fromUtf8(detail), true);
+        this.addEvent("closed", -1, emptyBytes, "none", text, Wire.fromUtf8(detail), true);
     }
 
     private receiveData(packet: Uint8Array): void {
@@ -1025,7 +1055,7 @@ export class GesNetworkConnection {
         if (this.closePending) {
             length = this.writeClose(packet);
             this.closePending = false;
-        } else if (this._state === "closed") {
+        } else if (this._state === "closed" || this.detached) {
             return 0;
         } else if (!this.helloSent) {
             length = this.writeHello(packet);
@@ -1214,7 +1244,7 @@ export class GesNetworkConnection {
     cancel(route: number, transferId: number, code: string = GesNetworkCodes.transferCancelled): boolean {
         if (!this.isRoute(route) || !this.localSends[route] || this.classes[route] !== "bulk") throw new GesApiError("The route is no bulk route this side sends.");
         if (!isValidCode(code)) throw new GesApiError("A code holds 1 to 64 characters from '!' to '~'.");
-        if (this._state !== "connected" || !Number.isInteger(transferId) || transferId < 0 || transferId > 0xffff) return false;
+        if (!this.live || !Number.isInteger(transferId) || transferId < 0 || transferId > 0xffff) return false;
         const index = this.sendBulk.findTransfer(route, transferId);
         if (index < this.sendBulk.written) return false;
         this.cancelAt(route, transferId, index, code);
@@ -1419,7 +1449,7 @@ export class GesNetworkConnection {
     endTick(): GesNetworkSendStatus {
         if (!this.tickOpen) throw new GesApiError("No tick is open.", "invalidOperation");
         this.tickOpen = false;
-        if (this._state !== "connected") {
+        if (!this.live) {
             this.clearStage();
             return "notConnected";
         }
@@ -1631,6 +1661,113 @@ export class GesNetworkConnection {
     /** @internal */
     get routes(): number {
         return this.routeCount;
+    }
+
+    // ---- Reconnecting (specs/Network.md#reconnecting) ----
+
+    /** @internal Connected or suspended: sends, publishes and store requests queue within the connected limits. */
+    get live(): boolean {
+        return this._state === "connected" || this._state === "suspended";
+    }
+
+    /** @internal Whether the suspended connection waits for the end to attach a transport. */
+    get isDetached(): boolean {
+        return this.detached;
+    }
+
+    // A client greets the server: the first time and again after each attached transport while suspended.
+    private get awaitsWelcome(): boolean {
+        return this._state === "hello" || this._state === "suspended";
+    }
+
+    // Whether a drop with the code suspends instead of closing: only a session that reached connected reconnects, and only
+    // after the transport ended, the peer stayed silent or the server restarts.
+    private suspends(code: string): boolean {
+        return (
+            this.reconnects &&
+            (this._state === "connected" || this._state === "suspended") &&
+            (code === GesNetworkCodes.transportClosed || code === GesNetworkCodes.timeout || code === GesNetworkCodes.restarting)
+        );
+    }
+
+    /** @internal Sets the token of the next hello; a GesApiError for more than 512 bytes. */
+    setToken(token: Uint8Array): void {
+        if (token.length > Wire.maximumTokenBytes) throw new GesApiError("A token holds at most 512 bytes.");
+        this.token = token.slice();
+    }
+
+    // Suspends after a drop: the transport and its handshake state are gone; queues, numbering and caches stay until the
+    // next welcome.
+    private suspend(code: string, detail: string, byPeer: boolean): void {
+        this._state = "suspended";
+        this.detached = true;
+        this.dropCode = code;
+        this.dropDetail = detail;
+        this.dropByPeer = byPeer;
+        this.closePending = false;
+        this.helloSent = false;
+        this.streamLength = 0;
+        this.sentCount = 0;
+        this.ackedIndex = -1;
+        this.receivedCount = 0;
+        this.ackDue = false;
+        this._roundTrip = -1;
+        this.bulkWritten = 0;
+    }
+
+    /** @internal Attaches the next transport at the time: the connection greets the server again, and the timeout counts from now. */
+    reattach(now: number): void {
+        this.advance(now);
+        this.lastReceive = this.lastSend = this._now;
+        this.detached = false;
+    }
+
+    /** @internal Gives up reconnecting: the connection closes with the code of the last drop, without a packet. */
+    giveUp(): void {
+        if (this._state !== "suspended") return;
+        this.detached = false;
+        this._state = "closed";
+        this.dropSending();
+        this.stores.close();
+        this.addEvent("closed", -1, emptyBytes, "none", this.dropCode, this.dropDetail, this.dropByPeer);
+    }
+
+    // A welcome after a reconnect starts a new session: what the previous one queued is dropped and the numbering of every
+    // message, transfer, topic state and tick restarts. The token stays.
+    private resetSession(): void {
+        this.dropSending();
+        this.peerCancelled.fill(0);
+        for (const slot of this.sendLatest) slot?.reset();
+        this.tickNumber = this.nextTick = this.tickPending = 0;
+        this.tickMembers.fill(false);
+        this.tickUnsent.fill(false);
+        this.held.fill(false);
+        this.reported.fill(false);
+        this.lastRecords.fill(undefined);
+        this.hasHeldTick = this.hasReportedTick = false;
+        this.heldTickRoutes = [];
+        this.heldTickStates = [];
+        this.nextReliableId = this.nextBulkId = 0;
+        this.bulkIdsWrapped = false;
+        this.receiveReliable.reset(true);
+        this.receiveBulk.reset(true);
+        for (const assembly of this.receiveLatest) assembly?.reset(true);
+        for (const topic of this.topics) topic?.reset();
+        this.receivedReliableCount = this.receivedTransferCount = 0;
+        this.stores.resetSession();
+        // The pending received bytes are those of the events not yet taken.
+        this.pending = this.pendingBulk = 0;
+        for (let position = this.eventHead; position < this.events.length; position++) {
+            const entry = this.events[position]!;
+            if (entry.counter === "pending") this.pending += entry.payload.length;
+            else if (entry.counter === "bulk") this.pendingBulk += entry.payload.length;
+        }
+    }
+
+    // After the connected event of a new session: every open change request is answered #unreachable and every cache is
+    // emptied with reason reset.
+    private reportReset(): void {
+        if (!this.stores.reportReset()) this.fail(GesNetworkCodes.queueFull);
     }
 }
 

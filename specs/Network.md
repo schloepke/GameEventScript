@@ -297,7 +297,14 @@ stateDiagram-v2
     Connected --> Closed: close, error, timeout
     Hello --> Closed: close, error, timeout
     AwaitHello --> Closed: close, error, timeout
+    Connected --> Suspended: transport lost, timeout, restarting (reconnecting client)
+    Suspended --> Connected: welcome over a new transport
+    Suspended --> Closed: close, error, last attempt failed
 ```
+
+A client of a [client end with a reconnect policy](#reconnecting) suspends instead of
+closing when its established session loses the transport; the other states and
+transitions are the same for every connection.
 
 1. The client sends `hello` with its network hash, the binding hash of every route, its
    limits, the compressions it accepts and the host's token, sealed when the session is
@@ -671,6 +678,7 @@ what a fill brings for the first time and what an eviction drops.
 | `removed` | `removed` | the owner answered or pushed the [entry form](Schemas.md#entry-deltas) `removed`: the object left the listed set |
 | `unlisted` | `removed` | an index no longer lists it; an index leaves out missing and invisible objects alike and does not tell which |
 | `evicted` | `evicted` | this side evicted it; the owner may still have the object |
+| `reset` | `removed` | a [new session after a reconnect](#reconnecting) emptied the cache; the owner may still have the object |
 
 The reason is the last marker of the entry in the frame, or the pages of one pushed frame, that removed it. It needs no
 wire data of its own: the markers and the index already carry it. The changes the cache watchers hear keep their
@@ -1180,6 +1188,12 @@ detail. When the host reports the end of the transport, the connection reports `
 with `network.transportClosed` unless it has closed already. After `closed` a
 connection ignores received data and sends nothing beyond its `close` packet.
 
+A server may close with `network.restarting` instead of `network.closed`, which asks the
+client to [reconnect](#reconnecting) *(Since: Unreleased)*. A client of a client end with a
+reconnect policy whose established session ends with `network.transportClosed`,
+`network.timeout` or a received `network.restarting` reports no `closed`: it suspends, and
+the end connects again. Every other close is final.
+
 ### Events
 
 | Event | Data |
@@ -1642,6 +1656,7 @@ vectors do not establish these properties; reviews of the code do.
 | `network.unexpectedRoute` | a frame uses a route the peer does not send |
 | `network.closed` | the host closed the connection |
 | `network.transportClosed` | the transport ended without a `close` packet |
+| `network.restarting` | the server closed the connection and asks the client to [reconnect](#reconnecting) *(Since: Unreleased)* |
 | `network.transferTooLarge` | a transfer's size exceeds the receiver's transfer limit; cancels the transfer |
 | `network.transferCorrupt` | a transfer's header, compressed data or hash is invalid; cancels the transfer |
 | `network.transferCancelled` | the host cancelled a transfer without its own code |
@@ -1738,6 +1753,7 @@ socket listeners and connects refuse options and connections that use it.
 | address validation | `GesNetworkCookies` | `GesNetworkCookies` |
 | server key | `GesNetworkKey` | `GesNetworkKey` |
 | security level | `GesNetworkSecurity` | `GesNetworkSecurity` |
+| reconnect policy | `GesNetworkReconnect` | `GesNetworkReconnect` |
 | store of a bound network | `GesNetworkStore` | `GesNetworkStore` |
 
 The options hold the [encryption](#security-levels) settings: the client's security,
@@ -1859,6 +1875,8 @@ cover *(Since: Unreleased)*.
 | --- | --- |
 | `connecting` | server: client id and token |
 | `connected` | client: the reached security level |
+| `reconnecting` | client: attempt, delay, and code, detail and whether the peer closed of the drop *(Since: Unreleased)* |
+| `reconnected` | client: the reached security level and whether the session resumed *(Since: Unreleased)* |
 | `clientConnected` | server: client id and the reached security level |
 | `disconnected` | client: code, detail, whether the peer closed and the local cause |
 | `clientDisconnected` | server: client id, code, detail, whether the peer closed and the local cause |
@@ -1872,7 +1890,9 @@ After `received` every state of the latest complete tick and every message of th
 has been reported, so a host commits its view there.
 
 **Closing.** `close` closes the client's connection, one client's or every client's with
-a detail; the `close` packets leave with the next `poll`. Releasing an end releases its
+a detail; the `close` packets leave with the next `poll`. Closing every client with
+`reconnect` uses `network.restarting`, so that client ends with a reconnect policy connect
+again, for example to a restarted server *(Since: Unreleased)*. Releasing an end releases its
 transports once the packets already handed to them have left; a released end cannot be
 polled.
 
@@ -1882,6 +1902,76 @@ inherits the caller's isolation, so an end lives inside a `@MainActor` type or a
 and its handler reads that actor's state directly. C#
 `Poll<THandler>(ref THandler handler)` calls a struct handler without allocating; a class
 handler works through the same interface.
+
+### Reconnecting
+
+> **Since: Unreleased**
+
+A client end created with a reconnect policy connects again when its established session
+loses the transport (`network.transportClosed`), times out (`network.timeout`) or the
+server closes it with `network.restarting`. Every other close, a refusal and a session
+that never reached `connected` stay final. Without a policy every drop is final.
+
+**Policy.** The policy holds whole microseconds and percentages:
+
+| Field | Range | Default |
+| --- | --- | --- |
+| first delay | 0 to one hour | 500 ms |
+| factor | 100 to 1000 % | 200 % |
+| largest delay | first delay to one hour | 30 s |
+| attempts | 0 for no limit, else at most 2^31-1 | 0 |
+| jitter | 0 to 20 % | 20 % |
+| resume | reserved; every session is new for now | true |
+
+A value outside its range is an argument error. The delay of attempt 1 is the first
+delay; each further attempt's is the previous one times the factor divided by 100,
+truncated toward zero, at most the largest delay. To the delay `d` the end adds a whole
+number from 0 to `d × jitter / 100`, truncated: drawn from the system's random generator,
+or, with the options' insecure test key seed `s` and the end's draws counted from 0 as
+`n`, the first 8 bytes of SHA-256 of `"GESR"`, `s` and `n`, each 8 bytes Little Endian,
+read Little Endian modulo the span plus 1, so tests see fixed delays. The policy
+500 ms, 200 %, 30 s, 20 % with seed 7 gives the delays 565681, 1070138, 2133463 and
+4030772 µs for attempts 1 to 4.
+
+**Drop.** At a drop the connection suspends: its state is `suspended`, it has no
+transport, sends nothing and has no deadline. At its next `poll` the end releases the
+transport, reports `reconnecting` with the attempt, its delay and the code, detail and
+origin of the drop, and schedules the attempt; its next deadline is the attempt's time.
+After the last attempt of a limited policy the next drop closes the connection with the
+code, detail and origin of that drop, without a packet, and the end reports
+`disconnected`. `close` stops reconnecting at once and reports `disconnected` with
+`network.closed`; a connection without a transport sends no `close` packet.
+
+**Attempt.** When the attempt is due, the end opens a new transport through its
+connector, and the connection greets the server again with a new `hello`, a fresh
+handshake and fresh keys, carrying the token set last; `SetToken` (Swift `setToken`)
+on the end sets it, for example from the `reconnecting` event, at most 512 bytes. A server
+sees a new client. A drop before `welcome` counts the next attempt; a refusal or another
+error closes the connection for good.
+
+**Sending while reconnecting.** Sends, publishes, ticks, transfers, store requests,
+change requests and subscriptions of every class queue on the suspended connection within
+its usual limits, as on a connected one. A new session drops them, so only what is sent
+after `reconnected` reaches the server.
+
+**New session.** `welcome` over the new transport starts a new session. The connection
+drops what the previous session queued, sent or partly received, restarts the numbering of
+every message, transfer, topic state and tick, so the next state of each topic travels as
+a full record, and forgets the server's subscriptions to this side's stores; it keeps the
+token and its party values. Events already reported stay. The end then reports
+`reconnected` with the reached security, then:
+
+1. `changeAnswered` with the reason `unreachable` for every change request still waiting
+   for its answer, in sending order;
+2. a `storeUpdated` event per receiver store whose cache held entries: the cache is
+   empty, and its `removed` list names every entry with the reason `reset`, in handle
+   order; the cache watchers hear no change;
+3. the [static subscriptions](#static-subscriptions), sent again;
+4. every other store subscription, sent again under its number in ascending order and
+   accepted again by the owner's answer.
+
+`reconnected` takes the place of the client's `connected`: sends kept before the first
+handshake are not involved, and a session that resumes is reserved for a later version.
 
 ### Waiting
 
@@ -1910,6 +2000,12 @@ modes:
   when the host advances the pair's clock; the handshake, sending and delivery never need
   it. Advancing a realtime pair, or a pair while one of its ends is polled, is a usage
   error.
+
+A client end of a pair may have a [reconnect policy](#reconnecting) *(Since: Unreleased)*:
+each attempt connects to a new server connection, which the server end accepts with its next
+`poll`. `DropTransport` (Swift `dropTransport`) ends the transport between the ends at once,
+as a network failure does: the packets on their way are lost and both connections see the
+end of the transport. It is a usage error while an end is polled.
 
 In both modes a packet waits in the pair while the receiving connection takes no further
 bytes, in a synchronous pair until the host advances the clock far enough to refill the
@@ -1941,3 +2037,7 @@ delay. With reordering a packet or copy arrives after its own delay, not held be
 packets sent earlier; packets due at the same time arrive in the order sent, a packet
 before its copy. Loss, duplicates and reordering require both connections to use the
 datagram transport.
+
+Dropping the transport *(Since: Unreleased)* loses every packet under way, reports the end
+of the transport to both connections and moves no further packet; a reconnecting client
+end connects to a new server connection over a new transport and a new simulated network.

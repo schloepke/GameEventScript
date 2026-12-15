@@ -33,6 +33,20 @@ public sealed partial class GesNetworkConnection
     private ChangeEnd? _changeEnd;
     private readonly List<GesChangeOperation> _changeOperations = [];
 
+    // Receiver: the change requests sent and not yet answered, by the store index of their first operation, in send order.
+    // A new session after a reconnect answers them #unreachable (specs/Network.md#reconnecting).
+    private readonly List<(int Store, long Transaction)> _openChanges = [];
+
+    private void ForgetOpenChange(long transaction)
+    {
+        for (var position = 0; position < _openChanges.Count; position++)
+        {
+            if (_openChanges[position].Transaction != transaction) continue;
+            _openChanges.RemoveAt(position);
+            return;
+        }
+    }
+
     /// <summary>
     /// Gets the route a writer host registers with <see cref="GesHostBuilder.WithChangeRoute"/> for each type whose store
     /// this side receives: it sends the operations of a block to the owner as one change request. Its send throws, which
@@ -98,7 +112,7 @@ public sealed partial class GesNetworkConnection
         if (conflicts < 0 || (conflicts > 0 && reason != GesTransactionReason.Conflict))
             throw new ArgumentException("Only a #conflict answer parks conflicts.", nameof(conflicts));
         CheckIssues(issues, reason, request.Operations.Count);
-        if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        if (!Live) return GesNetworkSendStatus.NotConnected;
         return SendChangeAnswer(index, request.Transaction, reason, detail, conflicts, issues);
     }
 
@@ -155,7 +169,7 @@ public sealed partial class GesNetworkConnection
     private void SendCompensation(long transactionId, string typeName)
     {
         if (transactionId < 1) throw new ArgumentException("A compensation names a transaction id.", nameof(transactionId));
-        if (State != GesNetworkState.Connected) throw new InvalidOperationException("The connection is not connected.");
+        if (!Live) throw new InvalidOperationException("The connection is not connected.");
         var index = StoreIndex(typeName, false);
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.Compensate);
@@ -169,7 +183,7 @@ public sealed partial class GesNetworkConnection
     {
         if (operations is null) throw new ArgumentNullException(nameof(operations));
         if (operations.Count == 0 || transactionId < 1) throw new ArgumentException("A change request has a transaction id and at least one operation.");
-        if (State != GesNetworkState.Connected) throw new InvalidOperationException("The connection is not connected.");
+        if (!Live) throw new InvalidOperationException("The connection is not connected.");
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.ChangeRequest);
         _storeFrame.WriteVarint((ulong)transactionId);
@@ -204,6 +218,7 @@ public sealed partial class GesNetworkConnection
         if (_storeFrame.Length > _storeLinks[first].FrameLimit) throw new InvalidOperationException("The change request does not fit a store frame.");
         if (!HasStoreRoom(_storeFrame.Length, true)) throw new InvalidOperationException("The send queue is full.");
         EnqueueStoreFrame(first, _storeFrame.Span);
+        _openChanges.Add((first, transactionId));
     }
 
     // The key of a request: a kind byte, then the length and the UTF-8 bytes of a Text or the 8 Little Endian bytes of an Int64.
@@ -373,6 +388,7 @@ public sealed partial class GesNetworkConnection
         if (!cursor.AtEnd || transaction < 1 || conflicts > int.MaxValue) return Fail(GesNetworkCodes.Malformed);
         if (detail.Length > 0 && (reason == GesTransactionReason.None || !IsDetail(detail))) return Fail(GesNetworkCodes.Malformed);
         if (conflicts > 0 && reason != GesTransactionReason.Conflict) return Fail(GesNetworkCodes.Malformed);
+        ForgetOpenChange(transaction);
         // An answer event carries its conflicts in the transfer id slot, which it does not use otherwise, and its issues as
         // its item.
         return ReserveEvent(GesNetworkEventKind.ChangeAnswered, index, 0, Counter.None, string.Empty, detail, false, (int)conflicts, transaction, (long)reason, out _,
@@ -471,7 +487,7 @@ public sealed partial class GesNetworkConnection
             if (request is null) throw new ArgumentNullException(nameof(request));
             if (!IsCompensationReason(reason)) throw new ArgumentException($"The reason {reason} answers no compensation.", nameof(reason));
             // As a change answer: one the queue cannot take would leave the writer waiting, so it closes the connection.
-            if (connection.State == GesNetworkState.Connected && connection.Network.FindStore(request.TypeName) is { } store && connection._storeLinks[store.Index].Owner
+            if (connection.Live && connection.Network.FindStore(request.TypeName) is { } store && connection._storeLinks[store.Index].Owner
                 && connection.SendCompensationAnswer(store.Index, request.Transaction, reason) != GesNetworkSendStatus.Queued)
                 connection.Fail(GesNetworkCodes.QueueFull);
         }
@@ -479,7 +495,7 @@ public sealed partial class GesNetworkConnection
         public void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
         {
             // An answer the queue cannot take would leave the writer waiting, so it closes the connection as an automatic one does.
-            if (connection.State == GesNetworkState.Connected && connection.Network.FindStore(request.Operations[0].TypeName) is { } store && connection._storeLinks[store.Index].Owner
+            if (connection.Live && connection.Network.FindStore(request.Operations[0].TypeName) is { } store && connection._storeLinks[store.Index].Owner
                 && connection.SendChangeAnswer(store.Index, request.Transaction, answer.Reason, answer.Detail, answer.Conflicts, answer.Issues) != GesNetworkSendStatus.Queued)
                 connection.Fail(GesNetworkCodes.QueueFull);
         }

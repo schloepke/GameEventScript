@@ -30,6 +30,7 @@ public sealed class GesNetworkSimulator
     private long _lastToServer;
     private long _lastToClient;
     private long _sequence;
+    private bool _dropped;
 
     /// <summary>Creates a simulated network between two connections created at the same time.</summary>
     /// <param name="client">The client connection.</param>
@@ -133,6 +134,20 @@ public sealed class GesNetworkSimulator
         TransmitAll();
     }
 
+    /// <summary>
+    /// Ends the transport between the connections at once, as a network failure does: the packets on their way are lost and
+    /// both connections see the end of the transport (<see cref="GesNetworkConnection.TransportClosed"/>). The simulator
+    /// moves no further packets; a reconnecting client end connects to a new server connection over a new transport.
+    /// </summary>
+    public void DropTransport()
+    {
+        while (_toServer.Count > 0) _free.Push(_toServer.Pop().Bytes);
+        while (_toClient.Count > 0) _free.Push(_toClient.Pop().Bytes);
+        _dropped = true;
+        Client.TransportClosed();
+        Server.TransportClosed();
+    }
+
     // A held sender cannot transmit, so a deadline it has already reached, such as a keepalive, waits for the
     // receiver's frame refill, which counts on its own.
     private static long Deadline(GesNetworkConnection sender, GesNetworkConnection receiver, FlightQueue queue)
@@ -162,6 +177,7 @@ public sealed class GesNetworkSimulator
 
     private void TransmitAll()
     {
+        if (_dropped) return;
         Send(Client, Server, _toServer, ref _lastToServer);
         Send(Server, Client, _toClient, ref _lastToClient);
     }

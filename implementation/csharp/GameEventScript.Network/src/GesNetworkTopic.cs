@@ -167,4 +167,12 @@ internal sealed class GesNetworkTopic
         _first = _count = _end = 0;
         _held = 0;
     }
+
+    // Empties the ring and restarts the numbering, as for a new session.
+    internal void Reset()
+    {
+        Clear();
+        Next = 0;
+        _added = _completed = 0;
+    }
 }

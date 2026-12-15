@@ -46,7 +46,7 @@ extension GesNetworkConnection {
     public func endTick() throws -> GesNetworkSendStatus {
         if !tickOpen { throw GesApiError.invalidOperation("No tick is open.") }
         tickOpen = false
-        if state != .connected {
+        if !live {
             clearStage()
             return .notConnected
         }
@@ -155,6 +155,25 @@ extension GesNetworkConnection {
         tickSending = false
         tickCurrent = false
         tickFrameDue = false
+    }
+
+    // A new session after a reconnect: no tick is in transmission or held, the numbering restarts, and the topics have no
+    // published state to include.
+    func resetTicks() {
+        dropTicks()
+        tickNumber = 0
+        nextTick = 0
+        tickPending = 0
+        for route in 0..<routeCount {
+            tickMembers[route] = false
+            tickUnsent[route] = false
+            held[route] = false
+            reported[route] = false
+            hasLast[route] = false
+        }
+        hasHeldTick = false
+        hasReportedTick = false
+        heldTickCount = 0
     }
 
     private func tickFrameSize() -> Int {

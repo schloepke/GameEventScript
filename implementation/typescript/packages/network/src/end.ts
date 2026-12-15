@@ -36,8 +36,11 @@ export interface GesNetworkConnector {
     connect(connection: GesNetworkConnection): GesNetworkLink;
 }
 
-/** The kind of an end event; a client end reports these. */
-export type GesNetworkEndEventKind = "connected" | "disconnected" | "message" | "tick" | "transferProgress" | "transferCancelled" | "received";
+/**
+ * The kind of an end event; a client end reports these. `reconnecting` tells that the session lost its transport and the
+ * end connects again, `reconnected` that it did (specs/Network.md#reconnecting).
+ */
+export type GesNetworkEndEventKind = "connected" | "disconnected" | "message" | "tick" | "transferProgress" | "transferCancelled" | "received" | "reconnecting" | "reconnected";
 
 /**
  * An event a {@link GesNetworkClientEnd} reports to its handler. The payload belongs to the event and stays valid after
@@ -50,14 +53,20 @@ export interface GesNetworkEndEvent {
     readonly route: number;
     /** A message's full record or a transfer's data; empty for other events. */
     readonly payload: Uint8Array;
-    /** The code of a disconnected or cancelled event, else empty. */
+    /** The code of a disconnected, reconnecting or cancelled event, else empty. */
     readonly code: string;
-    /** The detail of a disconnected event, else empty. */
+    /** The detail of a disconnected or reconnecting event, else empty. */
     readonly detail: string;
-    /** Whether the peer closed the session or cancelled the transfer. */
+    /** Whether the peer closed the session of a disconnected or reconnecting event or cancelled the transfer. */
     readonly byPeer: boolean;
-    /** The security of a connected event; `none` for the others. */
+    /** The security of a connected or reconnected event; `none` for the others. */
     readonly security: GesNetworkSecurity;
+    /** The number of the next attempt of a reconnecting event, from 1; 0 for the others. */
+    readonly attempt: number;
+    /** The delay in microseconds before the next attempt of a reconnecting event, its jitter included; 0 for the others. */
+    readonly delayMicroseconds: number;
+    /** Whether the session of a reconnected event resumed; false for a new session and the other events. */
+    readonly resumed: boolean;
     /** The number of a tick event, else -1. */
     readonly tickNumber: number;
     /** The transfer id of a transfer event or a bulk message, else -1. */

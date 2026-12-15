@@ -76,7 +76,7 @@ extension GesNetworkConnection {
         if let detail, reason == .none || !Self.isDetail(detail) { throw GesApiError.invalidArgument("'\(detail)' is no detail of this answer.") }
         if conflicts < 0 || (conflicts > 0 && reason != .conflict) { throw GesApiError.invalidArgument("Only a #conflict answer parks conflicts.") }
         try Self.checkIssues(issues, reason, request.operations.count)
-        if state != .connected { return .notConnected }
+        if !live { return .notConnected }
         return sendChangeAnswer(index, request.transaction, reason, detail, conflicts, issues)
     }
 
@@ -133,7 +133,7 @@ extension GesNetworkConnection {
     // Writer: queues the compensation of a request on the channel of the store its first operation named; sent once.
     func sendCompensation(_ transactionId: Int64, _ typeName: String) throws {
         if transactionId < 1 { throw GesApiError.invalidArgument("A compensation names a transaction id.") }
-        if state != .connected { throw GesApiError.invalidOperation("The connection is not connected.") }
+        if !live { throw GesApiError.invalidOperation("The connection is not connected.") }
         let index = try storeIndex(typeName, false)
         storeFrame.clear()
         storeFrame.writeByte(Link.compensate)
@@ -145,7 +145,7 @@ extension GesNetworkConnection {
     // Writer: queues the operations of a block as one change request on the channel of its first operation's store.
     func sendChangeRequest(_ transactionId: Int64, _ key: GesValue?, _ operations: [GesChangeOperation], _ overwrite: Bool) throws {
         if operations.isEmpty || transactionId < 1 { throw GesApiError.invalidArgument("A change request has a transaction id and at least one operation.") }
-        if state != .connected { throw GesApiError.invalidOperation("The connection is not connected.") }
+        if !live { throw GesApiError.invalidOperation("The connection is not connected.") }
         storeFrame.clear()
         storeFrame.writeByte(Link.changeRequest)
         storeFrame.writeVarint(UInt64(transactionId))
@@ -173,6 +173,12 @@ extension GesNetworkConnection {
         if storeFrame.length > storeLinks[first].frameLimit { throw GesApiError.invalidOperation("The change request does not fit a store frame.") }
         if !hasStoreRoom(storeFrame.length, true) { throw GesApiError.invalidOperation("The send queue is full.") }
         enqueueStoreFrame(first)
+        openChanges.append((store: first, transaction: transactionId))
+    }
+
+    // Receiver: forgets an answered change request.
+    private func forgetOpenChange(_ transaction: Int64) {
+        if let position = openChanges.firstIndex(where: { $0.transaction == transaction }) { openChanges.remove(at: position) }
     }
 
     // The base of an operation: a form byte, then up to 8 bytes with their count or the 8-byte hash in Little Endian.
@@ -338,6 +344,7 @@ extension GesNetworkConnection {
         if !cursor.atEnd || transaction < 1 || conflicts > UInt64(Int32.max) { return fail(GesNetworkCodes.malformed) }
         if !detail.isEmpty && (reason == .none || !Self.isDetail(detail)) { return fail(GesNetworkCodes.malformed) }
         if conflicts > 0 && reason != .conflict { return fail(GesNetworkCodes.malformed) }
+        forgetOpenChange(transaction)
         // An answer event carries its conflicts in the transfer id slot, which it does not use otherwise.
         return reserveEvent(.changeAnswered, index, 0, .none, "", detail, false, Int(conflicts), transaction, Int64(reason.rawValue), issues: issues) != nil
             || fail(GesNetworkCodes.queueFull)
@@ -416,12 +423,12 @@ extension GesNetworkConnection {
                 return
             }
             // As a change answer: one the queue cannot take would leave the writer waiting, so it closes the connection.
-            guard connection.state == .connected, let store = connection.network.findStore(request.typeName), connection.storeLinks[store.index].owner else { return }
+            guard connection.live, let store = connection.network.findStore(request.typeName), connection.storeLinks[store.index].owner else { return }
             if connection.sendCompensationAnswer(store.index, request.transaction, reason) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }
         }
 
         func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
-            guard connection.state == .connected, let store = connection.network.findStore(request.operations[0].typeName), connection.storeLinks[store.index].owner else { return }
+            guard connection.live, let store = connection.network.findStore(request.operations[0].typeName), connection.storeLinks[store.index].owner else { return }
             // An answer the queue cannot take would leave the writer waiting, so it closes the connection as an automatic one does.
             if connection.sendChangeAnswer(store.index, request.transaction, answer.reason, answer.detail, answer.conflicts, answer.issues) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }
         }

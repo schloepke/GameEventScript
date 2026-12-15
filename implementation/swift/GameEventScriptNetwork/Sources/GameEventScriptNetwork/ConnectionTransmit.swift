@@ -20,7 +20,7 @@ extension GesNetworkConnection {
         if closePending {
             length = sealing ? writeSealedClose(packet) : writeClose(packet)
             closePending = false
-        } else if state == .closed {
+        } else if state == .closed || detached {
             return 0
         } else if isClient && !helloSent {
             let hello = writeHello(packet)

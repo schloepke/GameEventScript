@@ -7,7 +7,7 @@ from checks import change_checks
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
 SIDES = ('client', 'server')
-STATES = {'hello', 'awaitHello', 'awaitAccept', 'connected', 'closed'}
+STATES = {'hello', 'awaitHello', 'awaitAccept', 'connected', 'closed', 'suspended'}
 OPTIONS = {'transport', 'maxPacketBytes', 'maxPendingReceiveBytes', 'maxFramesPerSecond', 'maxSendQueueBytes',
            'timeoutMicroseconds', 'keepaliveMicroseconds', 'ackDelayMicroseconds', 'sendBudgetBytesPerSecond', 'maxBaselineBytes',
            'maxTransferBytes', 'maxStoreBytes', 'maxSubscriptions', 'maxSubscribedBytes', 'deflateTransfers', 'clientSecurity', 'serverSecurity', 'key', 'serverPublicKey', 'testKeySeed'}
@@ -19,7 +19,7 @@ SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
          'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer',
-         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish', 'setParty'}
+         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish', 'setParty', 'dropTransport'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
@@ -30,7 +30,9 @@ NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-clien
 OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer', 'setParty'}
 # The steps of a case whose server connection belongs to a server end: the end accepts and serves the topic steps.
 SERVER_END_STEPS = {'advance', 'close', 'send', 'publish', 'subscribe', 'unsubscribe', 'unpublish', 'receive', 'transmit',
-                    'transportClosed', 'beginTick', 'include', 'endTick'}
+                    'transportClosed', 'beginTick', 'include', 'endTick', 'dropTransport'}
+# The reconnect policy of a client end (specs/Network.md#reconnecting); an adapter passes the given fields and defaults the others.
+RECONNECT_FIELDS = {'firstDelayMicroseconds', 'factorPercent', 'maxDelayMicroseconds', 'maxAttempts', 'jitterPercent', 'resume'}
 
 
 def integer(raw, label, low=0, high=MAX_TIME):
@@ -138,6 +140,11 @@ def step(raw):
         return {'action': name, 'detail': text(value, 'refuse detail')}
     if name in ('transmit', 'transportClosed', 'beginTick', 'endTick'):
         return {'action': name, 'side': side(value)}
+    if name == 'dropTransport':
+        # Ends the transport between the sides at once: packets on their way are lost and both connections see its end.
+        if value is not True:
+            raise InvalidDocument('dropTransport: true')
+        return {'action': name}
     if name == 'deliver':
         # Passes packets of the other side's last transmit step, by index, in the listed order.
         closed(value, {'side', 'packets'}, 'deliver step')
@@ -321,11 +328,16 @@ def step(raw):
         # Answers the last compensation the side received: compensated or a reason.
         closed(value, {'side', 'reason'}, 'compensation answer step')
         return {'action': name, 'side': side(value.get('side')), 'reason': text(value.get('reason'), 'compensation reason')}
-    closed(value, {'side', 'detail', 'route', 'payload', 'count', 'bytes', 'bytesPerSecond'}, name + ' step')
+    closed(value, {'side', 'detail', 'reconnect', 'route', 'payload', 'count', 'bytes', 'bytesPerSecond'}, name + ' step')
     result = {'action': name, 'side': side(value.get('side'))}
     if name == 'close':
-        closed(value, {'side', 'detail'}, 'close step')
+        # reconnect asks the client to connect again: the server closes with network.restarting.
+        closed(value, {'side', 'detail', 'reconnect'}, 'close step')
         result['detail'] = text(value.get('detail', ''), 'close detail')
+        if 'reconnect' in value:
+            if type(value['reconnect']) is not bool:
+                raise InvalidDocument('reconnect is true or false')
+            result['reconnect'] = value['reconnect']
     elif name in ('send', 'publish'):
         # count repeats the call; the trace then holds each run of equal results once, as "status xN".
         closed(value, {'side', 'route', 'payload', 'count'}, name + ' step')
@@ -349,7 +361,7 @@ def prepare(case):
     if case.steps or case.assembler is not None or case.sources:
         raise InvalidDocument('A network case holds its schema sources in networkApi')
     raw = case.metadata.get('networkApi')
-    closed(raw, {'sources', 'clientSources', 'network', 'options', 'clientOptions', 'token', 'link', 'steps', 'serverEnd'}, 'network input')
+    closed(raw, {'sources', 'clientSources', 'network', 'options', 'clientOptions', 'token', 'link', 'steps', 'serverEnd', 'clientEnd'}, 'network input')
     link = raw.get('link', 'loopback')
     if link not in ('loopback', 'none'):
         closed(link, LINK_FIELDS, 'simulated link')
@@ -388,6 +400,22 @@ def prepare(case):
         request['serverEnd'] = {'subscribeAll': raw['serverEnd']['subscribeAll']}
     elif any(item['action'] == 'unpublish' for item in request['steps']):
         raise InvalidDocument('An unpublish step needs a server end')
+    if 'clientEnd' in raw:
+        # The client connection belongs to a client end, polled after each step, which serves the client's send, publish,
+        # tick and close steps and reports its events; each later attempt of its connector opens a new server connection.
+        closed(raw['clientEnd'], {'reconnect'}, 'client end')
+        request['clientEnd'] = {}
+        if 'reconnect' in raw['clientEnd']:
+            reconnect = raw['clientEnd']['reconnect']
+            closed(reconnect, RECONNECT_FIELDS, 'reconnect policy')
+            for field in RECONNECT_FIELDS - {'resume'}:
+                if field in reconnect:
+                    integer(reconnect[field], field, -MAX_TIME, MAX_TIME)
+            if 'resume' in reconnect and type(reconnect['resume']) is not bool:
+                raise InvalidDocument('resume is true or false')
+            request['clientEnd']['reconnect'] = dict(reconnect)
+    if any(item['action'] == 'close' and item.get('reconnect') and item['side'] != 'server' for item in request['steps']):
+        raise InvalidDocument('Only the server closes with reconnect')
     require_capabilities(case, request)
     closed(case.expected, {'gesBlock', 'network'}, 'network expectation')
     expected = case.expected.get('network')

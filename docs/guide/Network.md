@@ -465,6 +465,28 @@ Datagrams hold at most 1200 bytes by default, which passes almost every path. A 
 most 64 clients that wait for the end, at most 8 of them from one IP address. Open the port for UDP
 in the firewall.
 
+**Reconnecting.** *(Since: Unreleased)* A client end with a reconnect policy connects again when its
+session loses the transport, times out or the server restarts; the connector opens a new socket for
+each attempt:
+
+```csharp
+var reconnect = new GesNetworkReconnect(firstDelayMicroseconds: 500_000, maxDelayMicroseconds: 30_000_000);
+using var end = new GesNetworkClientEnd(Game.Bound, connector, options, token, new GesSystemClock(), reconnect);
+```
+
+```swift
+let reconnect = try GesNetworkReconnect(firstDelayMicroseconds: 500_000, maxDelayMicroseconds: 30_000_000)
+let end = try GesNetworkClientEnd(network: Net.Game.bound, connector: connector, options: options, token: token,
+    clock: GesSystemClock(), reconnect: reconnect)
+```
+
+The end reports `reconnecting` with the attempt and its delay, which may set a fresh token with
+`SetToken` (Swift `setToken`), then `reconnected`. Each attempt starts a new session: sends made
+meanwhile are dropped, every open change request is answered `#unreachable`, each cache is emptied
+with the removal reason `reset` and the store subscriptions are sent again, so a client refreshes its
+view from `reconnected` on. A server that restarts closes its clients with `Close(detail, reconnect: true)`
+(Swift `close(_:reconnect:)`), so they come back; any other close stays final.
+
 ## 7. Protect the connection
 
 A server with a key of its own encrypts its sessions with X25519, ChaCha20-Poly1305 and

@@ -87,22 +87,29 @@ public sealed partial class GesNetworkConnection
     // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked.
     private bool SendSubscribe(GesSubscriptionTarget target)
     {
-        if (State != GesNetworkState.Connected || Network.FindStore(target.TypeName) is not { } store) return false;
+        if (!Live || Network.FindStore(target.TypeName) is not { } store) return false;
         var link = _storeLinks[store.Index];
         if (link.Owner) return false;
         var kind = target.Kind switch { GesSubscriptionKind.Store => Link.StoreTarget, GesSubscriptionKind.Root => Link.RootTarget, _ => Link.EntryTarget };
         // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
         if (kind == Link.RootTarget && link.Type.Part is null || kind == Link.EntryTarget && target.Handle!.HasPart != link.Type.Part is not null) return false;
         var number = _subscriptionNumber + 1;
+        if (!WriteSubscribe(store.Index, number, target, true)) return false;
+        _subscriptionNumber = number;
+        link.Subscriptions[number] = (target, false);
+        return true;
+    }
+
+    // Queues a subscribe frame; strict also applies the byte limit of the send queue.
+    private bool WriteSubscribe(int index, ulong number, GesSubscriptionTarget target, bool strict)
+    {
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.Subscribe);
         _storeFrame.WriteVarint(number);
-        _storeFrame.WriteByte(kind);
+        _storeFrame.WriteByte(target.Kind switch { GesSubscriptionKind.Store => Link.StoreTarget, GesSubscriptionKind.Root => Link.RootTarget, _ => Link.EntryTarget });
         if (target.Handle is { } handle) GesEntryDelta.WriteIdentity(_storeFrame, handle);
-        if (!HasStoreRoom(_storeFrame.Length, true)) return false;
-        EnqueueStoreFrame(store.Index, _storeFrame.Span);
-        _subscriptionNumber = number;
-        link.Subscriptions[number] = (target, false);
+        if (!HasStoreRoom(_storeFrame.Length, strict)) return false;
+        EnqueueStoreFrame(index, _storeFrame.Span);
         return true;
     }
 
@@ -115,7 +122,7 @@ public sealed partial class GesNetworkConnection
         {
             if (!pair.Value.Target.Equals(target)) continue;
             link.Subscriptions.Remove(pair.Key);
-            if (State == GesNetworkState.Connected && !WriteUnsubscribe(store.Index, pair.Key)) Fail(GesNetworkCodes.QueueFull);
+            if (Live && !WriteUnsubscribe(store.Index, pair.Key)) Fail(GesNetworkCodes.QueueFull);
             return;
         }
     }
@@ -269,7 +276,7 @@ public sealed partial class GesNetworkConnection
     // Owner: pushes the changed entries of a store that the receiver's subscriptions cover as one pushed frame.
     private void PushChanges(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
     {
-        if (State != GesNetworkState.Connected || typeName is null || Network.FindStore(typeName) is not { } store) return;
+        if (!Live || typeName is null || Network.FindStore(typeName) is not { } store) return;
         var index = store.Index;
         var link = _storeLinks[index];
         if (!link.Owner || link.Binding is null || link.Subscribers.Count == 0) return;

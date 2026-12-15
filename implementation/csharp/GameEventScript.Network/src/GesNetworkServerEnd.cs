@@ -307,9 +307,19 @@ public sealed class GesNetworkServerEnd : IDisposable
 
     /// <summary>Closes the connections of all clients.</summary>
     /// <param name="detail">The detail sent to the clients.</param>
-    public void Close(string detail)
+    public void Close(string detail) => Close(detail, reconnect: false);
+
+    /// <summary>
+    /// Closes the connections of all clients; with <paramref name="reconnect"/> it closes them with <c>network.restarting</c>
+    /// instead of <c>network.closed</c>, so that client ends with a reconnect policy connect again
+    /// (specs/Network.md#reconnecting), for example to a restarted server.
+    /// </summary>
+    /// <param name="detail">The detail sent to the clients.</param>
+    /// <param name="reconnect">Whether the clients should connect again.</param>
+    public void Close(string detail, bool reconnect)
     {
-        foreach (var client in _clients) client.Link.Connection.Close(detail);
+        foreach (var client in _clients) client.Link.Connection.Close(detail, reconnect);
+
         After(GesNetworkSendStatus.Queued);
     }
 

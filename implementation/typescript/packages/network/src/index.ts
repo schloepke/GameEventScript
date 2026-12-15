@@ -41,5 +41,6 @@ export {
     type GesTransactionReason,
 } from "./store-types.js";
 export { GesStaticStore, GesStoreError } from "./static-store.js";
+export { GesNetworkReconnect, type GesNetworkReconnectOptions } from "./reconnect.js";
 export { GesNetworkCache } from "./stores.js";
 export { GesNetworkWebSocketConnector, GesNetworkWebSocketTransport, type GesWebSocketLike } from "./websocket.js";

@@ -201,6 +201,12 @@ export class LatestSlot {
         this.offset = 0;
     }
 
+    /** Drops every message and restarts the numbering, as for a new session. */
+    reset(): void {
+        this.clear();
+        this.nextId = this.id = 0;
+    }
+
     /** Drops the messages not yet started; returns whether a dropped one was a tick member. */
     dropUnstarted(): boolean {
         let member = this.hasWaiting && this.waitingMember;
@@ -224,6 +230,13 @@ export class Reassembly {
 
     get message(): Uint8Array {
         return this.buffer.subarray(0, this.received);
+    }
+
+    /** Drops a partly received message; a new session also restarts the numbering. */
+    reset(numbering: boolean): void {
+        this.active = false;
+        this.received = 0;
+        if (numbering) this.nextId = 0;
     }
 
     start(channel: number, id: number, total: number): void {
@@ -304,6 +317,13 @@ export class Topic {
             return [(number - this.numbers[slot]!) & 0xffff, this.records[slot]!];
         }
         return undefined;
+    }
+
+    /** Empties the ring and restarts the numbering, as for a new session. */
+    reset(): void {
+        this.records.length = this.numbers.length = this.packets.length = 0;
+        this.first = this.count = this.held = this.added = this.completed = 0;
+        this.next = 0;
     }
 
     find(number: number): Uint8Array | undefined {

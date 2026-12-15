@@ -48,7 +48,7 @@ extension GesNetworkConnection {
     public func fetch(_ type: GesHandleType, module: String) throws -> GesNetworkSendStatus {
         let (link, index) = try storeLink(type, false)
         if module.utf8.count > Link.maxModuleBytes { throw GesApiError.invalidArgument("The module name is longer than 256 UTF-8 bytes.") }
-        if state != .connected { return .notConnected }
+        if !live { return .notConnected }
         storeFrame.clear()
         storeFrame.writeByte(Link.indexRequest)
         storeFrame.writeText(module)
@@ -66,7 +66,7 @@ extension GesNetworkConnection {
     public func resolve(_ handles: [GesHandle]) throws -> GesNetworkSendStatus {
         var links = [Int](repeating: 0, count: handles.count)
         for position in 0..<handles.count { links[position] = try storeIndex(handles[position].typeName, false) }
-        if state != .connected { return .notConnected }
+        if !live { return .notConnected }
         for index in 0..<storeLinks.count {
             let link = storeLinks[index]
             link.misses.removeAll(keepingCapacity: true)
@@ -925,7 +925,7 @@ private final class StoreResolver: GesHandleResolver {
     // holds in exactly its version, an entry of a store that sends state, which came before the message, and a repeated
     // ask whose request was answered. Everything else is requested and answered pending.
     func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws {
-        guard let connection, connection.state == .connected else { return try resolveMany(batch) }
+        guard let connection, connection.live else { return try resolveMany(batch) }
         let link = connection.storeLinks[index]
         link.misses.removeAll(keepingCapacity: true)
         link.missIds.removeAll(keepingCapacity: true)
@@ -969,7 +969,7 @@ private final class StoreResolver: GesHandleResolver {
         if link.cache[id] != nil {
             connection.storeClock += 1
             link.uses[.init(id)] = connection.storeClock
-        } else if connection.state == .connected {
+        } else if connection.live {
             GesNetworkConnection.addMiss(link, call.handle)
         }
         try link.cache.resolve(call)

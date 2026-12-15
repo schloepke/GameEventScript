@@ -87,7 +87,7 @@ public sealed partial class GesNetworkConnection
     private long DatagramDeadline()
     {
         var deadline = long.MaxValue;
-        if (_client && State == GesNetworkState.Hello && _helloSent) deadline = _helloNext;
+        if (_client && AwaitsWelcome && _helloSent) deadline = _helloNext;
         if (State != GesNetworkState.Connected) return deadline;
         deadline = Math.Min(deadline, _lossTime);
         if (_probeDue) return Math.Min(deadline, _now);
@@ -96,7 +96,7 @@ public sealed partial class GesNetworkConnection
 
     private void AdvanceDatagram()
     {
-        if (_client && State == GesNetworkState.Hello && _helloSent && _now >= _helloNext) _helloSent = false;
+        if (_client && AwaitsWelcome && _helloSent && _now >= _helloNext) _helloSent = false;
         if (State != GesNetworkState.Connected) return;
         if (_now >= _lossTime) DetectLosses();
         if (!_probeDue && _now >= ProbeDeadline)
@@ -126,6 +126,48 @@ public sealed partial class GesNetworkConnection
         _probeDue = false;
         _outstanding = 0;
         _lossTime = long.MaxValue;
+    }
+
+    // A reconnecting client's next transport: the packet records, round-trip and loss state, the received sequences and
+    // the hello repetition start anew.
+    private void ResetDatagramTransport()
+    {
+        if (!_datagram) return;
+        _receivedAny = false;
+        _newestSequence = 0;
+        _sequenceBits = 0;
+        _asksSinceSend = 0;
+        Array.Clear(_owed, 0, _owed.Length);
+        Array.Clear(_recordOutstanding, 0, _recordOutstanding.Length);
+        _fragmentTail = 0;
+        _fragmentRoom = 0;
+        _outstanding = 0;
+        _oldestOutstanding = 0;
+        _largestAcked = -1;
+        _variation = InitialVariation;
+        _latestSample = InitialRoundTrip;
+        _lossTime = long.MaxValue;
+        _probeCount = 0;
+        _probeDue = false;
+        _lastAskSend = 0;
+        _helloWritten = false;
+        _helloNext = 0;
+        _helloInterval = HelloInterval;
+        _cookie = [];
+    }
+
+    // A new session: the messages being received are dropped and their numbering restarts.
+    private void ResetDatagramSession()
+    {
+        if (!_datagram) return;
+        _orderedReliable!.Reset(true);
+        _orderedBulk!.Reset(true);
+        foreach (var partial in _partialLatest)
+        {
+            if (partial is null) continue;
+            partial.Active = false;
+            partial.HasReported = false;
+        }
     }
 
     // ---- Handshake ----
@@ -159,12 +201,12 @@ public sealed partial class GesNetworkConnection
             case Wire.Hello when !_client && State == GesNetworkState.Connected:
                 _welcomePending = true;
                 break;
-            case Wire.Retry when _client && State == GesNetworkState.Hello && _helloWritten:
+            case Wire.Retry when _client && AwaitsWelcome && _helloWritten:
                 ReceiveRetry(packet);
                 break;
             case Wire.Retry when _client:
                 break;
-            case Wire.Welcome when _client && State == GesNetworkState.Hello && _helloWritten:
+            case Wire.Welcome when _client && AwaitsWelcome && _helloWritten:
                 ReceiveWelcome(packet);
                 break;
             case Wire.Welcome when _client && State == GesNetworkState.Connected:
@@ -172,12 +214,12 @@ public sealed partial class GesNetworkConnection
             case Wire.Data when State == GesNetworkState.Connected && !_encrypted:
                 ReceiveDatagramData(packet);
                 break;
-            case Wire.Data when _client && State == GesNetworkState.Hello:
+            case Wire.Data when _client && AwaitsWelcome:
                 break;
             case Wire.Sealed when State == GesNetworkState.Connected && _encrypted:
                 ReceiveSealed(packet);
                 break;
-            case Wire.Sealed when _client && State == GesNetworkState.Hello:
+            case Wire.Sealed when _client && AwaitsWelcome:
                 break;
             default:
                 Fail(GesNetworkCodes.Malformed);

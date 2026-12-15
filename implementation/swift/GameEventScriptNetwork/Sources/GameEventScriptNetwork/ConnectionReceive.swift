@@ -17,7 +17,7 @@ extension GesNetworkConnection {
     /// - Throws: `GesApiError.invalidArgument` when the time goes back.
     public func receive(_ data: UnsafeRawBufferPointer, now: Int64) throws {
         try advance(now)
-        if state == .closed { return }
+        if state == .closed || detached { return }
         if !datagram && frameUnits < Self.microsecondsPerSecond && !data.isEmpty {
             fail(GesNetworkCodes.rateExceeded)
             return
@@ -123,11 +123,11 @@ extension GesNetworkConnection {
         // A client accepts a plain close until it read a sealed welcome, a server until it authenticated a packet.
         case Wire.close where isClient ? !encrypted : (keys?.largest ?? -1) < 0:
             receiveClose(packet)
-        case Wire.retry where isClient && state == .hello && helloSent:
+        case Wire.retry where isClient && awaitsWelcome && helloSent:
             receiveRetry(packet)
         case Wire.hello where !isClient && state == .awaitHello:
             receiveHello(packet)
-        case Wire.welcome where isClient && state == .hello && helloSent:
+        case Wire.welcome where isClient && awaitsWelcome && helloSent:
             receiveWelcome(packet)
         case Wire.data where state == .connected && !encrypted:
             receiveData(packet)
@@ -226,10 +226,15 @@ extension GesNetworkConnection {
 
         peerPacketLimit = limit
         baselineLimit = min(maxBaseline, baseline)
+        // A reconnected client starts a new session: what the previous one queued, numbered and cached is gone.
+        let renewed = state == .suspended
+        if renewed { resetSession() }
         state = .connected
         security = !encrypted ? .none : pinned ? .verified : .encrypted
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
+        if renewed { reportReset() }
         startStaticSubscriptions()
+        if renewed { resubscribe() }
     }
 
     private func readVersion(_ packet: UnsafeRawBufferPointer, _ position: inout Int) -> Bool {
@@ -306,11 +311,17 @@ extension GesNetworkConnection {
             return
         }
 
+        let text = String(decoding: code, as: UTF8.self)
+        if suspends(text) {
+            suspend(text, String(decoding: detail, as: UTF8.self), true)
+            return
+        }
+
         state = .closed
         dropSending()
         forgetParty()
         closePending = false
-        _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, String(decoding: code, as: UTF8.self), String(decoding: detail, as: UTF8.self), true)
+        _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, text, String(decoding: detail, as: UTF8.self), true)
     }
 
     func receiveData(_ packet: UnsafeRawBufferPointer) {

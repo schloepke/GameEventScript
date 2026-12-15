@@ -58,7 +58,7 @@ public sealed partial class GesNetworkConnection
             throw new ArgumentException("The route is no bulk route this side sends.", nameof(route));
         code ??= GesNetworkCodes.TransferCancelled;
         if (!IsValidCode(code)) throw new ArgumentException("A code holds 1 to 64 characters from '!' to '~'.", nameof(code));
-        if (State != GesNetworkState.Connected || (uint)transferId > ushort.MaxValue) return false;
+        if (!Live || (uint)transferId > ushort.MaxValue) return false;
         if (!_sendBulk.FindTransfer(route, (ushort)transferId, out var index) || index < (_datagram ? _sendBulk.Cursor : _sendBulk.Written)) return false;
         CancelAt(route, (ushort)transferId, index, code);
         return true;

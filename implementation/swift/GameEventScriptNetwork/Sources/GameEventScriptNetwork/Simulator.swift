@@ -40,6 +40,7 @@ public final class GesNetworkSimulator {
     private var lastToServer: Int64
     private var lastToClient: Int64
     private var sequence: Int64 = 0
+    private var dropped = false
 
     /// Creates a simulated network between two connections created at the same time.
     /// - Parameters:
@@ -125,6 +126,21 @@ public final class GesNetworkSimulator {
         try transmitAll()
     }
 
+    /// Ends the transport between the connections at once, as a network failure does: the packets on their way are lost
+    /// and both connections see the end of the transport (`GesNetworkConnection.transportClosed()`). The simulator moves
+    /// no further packets; a reconnecting client end connects to a new server connection over a new transport.
+    public func dropTransport() {
+        for index in toServerHead..<toServer.count { free.append(toServer[index].bytes) }
+        for index in toClientHead..<toClient.count { free.append(toClient[index].bytes) }
+        toServer.removeAll()
+        toServerHead = 0
+        toClient.removeAll()
+        toClientHead = 0
+        dropped = true
+        client.transportClosed()
+        server.transportClosed()
+    }
+
     // A held sender cannot transmit, so a deadline it has already reached, such as a keepalive, waits for the
     // receiver's frame refill, which counts on its own.
     private func deadline(of sender: GesNetworkConnection, toServer direction: Bool) -> Int64 {
@@ -175,6 +191,7 @@ public final class GesNetworkSimulator {
     }
 
     private func transmitAll() throws {
+        if dropped { return }
         try send(client, toServer: true)
         try send(server, toServer: false)
     }

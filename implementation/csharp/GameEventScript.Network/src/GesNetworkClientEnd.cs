@@ -17,8 +17,19 @@ public sealed class GesNetworkClientEnd : IDisposable
     private readonly IGesNetworkConnector _connector;
     private readonly IGesClock _clock;
     private IGesNetworkLink? _link;
+    private bool _opened;
     private bool _disposed;
     private bool _polling;
+
+    // Reconnecting (specs/Network.md#reconnecting): the policy, the test seed of its jitter and the count of its draws,
+    // whether the end reconnects, the attempt since the last drop, and the time of the scheduled one.
+    private readonly GesNetworkReconnect? _reconnect;
+    private readonly ulong? _jitterSeed;
+    private long _draws;
+    private bool _reconnecting;
+    private int _attempt;
+    private bool _scheduled;
+    private long _attemptAt;
 
     // Whether a send, publish, tick or close outside a poll left packets that only the next poll transmits.
     private bool _transmitDue;
@@ -65,15 +76,28 @@ public sealed class GesNetworkClientEnd : IDisposable
     /// <param name="options">The limits, the transport of the connector and the client security.</param>
     /// <param name="token">The token the server's host receives with <c>connecting</c>, at most 512 bytes.</param>
     /// <param name="clock">The clock the end reads on every poll; the connection starts at its current time.</param>
-    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <param name="reconnect">
+    /// How the end connects again after an established session lost its transport, timed out or the server restarts
+    /// (specs/Network.md#reconnecting); <see langword="null"/>, the default, closes the connection instead.
+    /// </param>
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="reconnect"/> is null.</exception>
     /// <exception cref="ArgumentException">The options use another transport than the connector, or are invalid.</exception>
-    public GesNetworkClientEnd(GesBoundNetwork network, IGesNetworkConnector connector, GesNetworkOptions options, ReadOnlySpan<byte> token, IGesClock clock)
+    public GesNetworkClientEnd(
+        GesBoundNetwork network,
+        IGesNetworkConnector connector,
+        GesNetworkOptions options,
+        ReadOnlySpan<byte> token,
+        IGesClock clock,
+        GesNetworkReconnect? reconnect = null)
     {
         _connector = connector ?? throw new ArgumentNullException(nameof(connector));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         if (options is null) throw new ArgumentNullException(nameof(options));
         if (options.Transport != connector.Transport) throw new ArgumentException("The options must use the transport of the connector.", nameof(options));
         Connection = GesNetworkConnection.CreateClient(network, token, clock.ElapsedMicroseconds, options);
+        _reconnect = reconnect;
+        _jitterSeed = options.InsecureTestKeySeed;
+        Connection.Reconnects = reconnect is not null;
         var routes = Connection.RouteCount;
         _latest = new byte[]?[routes];
         _latestLengths = new int[routes];
@@ -103,13 +127,45 @@ public sealed class GesNetworkClientEnd : IDisposable
     /// <summary>Gets the clock the end reads the time from.</summary>
     public IGesClock Clock => _clock;
 
+    /// <summary>Gets the reconnect policy of the end; <see langword="null"/> when it does not reconnect.</summary>
+    public GesNetworkReconnect? Reconnect => _reconnect;
+
+    /// <summary>
+    /// Gets whether the end connects again: from the <see cref="GesNetworkEndEventKind.Reconnecting"/> event of a drop until
+    /// the <see cref="GesNetworkEndEventKind.Reconnected"/> or the final <see cref="GesNetworkEndEventKind.Disconnected"/> event.
+    /// </summary>
+    public bool IsReconnecting => _reconnecting;
+
+    /// <summary>Gets the number of the current or next attempt since the last drop, from 1; 0 while the end does not reconnect.</summary>
+    public int ReconnectAttempt => _reconnecting ? _attempt : 0;
+
     /// <summary>
     /// Gets the earliest time at which a poll has work without new input: now before the first poll and while a
-    /// send, publish, tick or close outside a poll left packets for the next poll, else the connection's next deadline.
+    /// send, publish, tick or close outside a poll left packets for the next poll, the time of the next attempt while the
+    /// end reconnects, else the connection's next deadline.
     /// </summary>
-    public long NextDeadline => (_link is null || _transmitDue) && !_disposed ? _clock.ElapsedMicroseconds : Connection.NextDeadline;
+    public long NextDeadline
+    {
+        get
+        {
+            if (_disposed) return Connection.NextDeadline;
+            if (!_opened || _transmitDue) return _clock.ElapsedMicroseconds;
+            if (_scheduled) return _attemptAt;
+            if (Connection.Detached) return _clock.ElapsedMicroseconds;
+            return Connection.NextDeadline;
+        }
+    }
 
     private bool Waiting => Connection.State is GesNetworkState.Hello;
+
+    /// <summary>
+    /// Sets the token of the next <c>hello</c>, at most 512 bytes: the server's host receives it with <c>connecting</c> when
+    /// the end connects again. Set it before an attempt, for example from the <see cref="GesNetworkEndEventKind.Reconnecting"/>
+    /// event.
+    /// </summary>
+    /// <param name="token">The token; it is copied.</param>
+    /// <exception cref="ArgumentException">The token holds more than 512 bytes.</exception>
+    public void SetToken(ReadOnlySpan<byte> token) => Connection.SetToken(token);
 
     /// <summary>
     /// Sends a payload on a route the client sends. Before the session is established the send waits in the end:
@@ -215,11 +271,15 @@ public sealed class GesNetworkClientEnd : IDisposable
         return GesNetworkSendStatus.Queued;
     }
 
-    /// <summary>Closes the connection with a detail and drops the sends that wait for the handshake. Does nothing once closed.</summary>
+    /// <summary>
+    /// Closes the connection with a detail and drops the sends that wait for the handshake; it also stops reconnecting, and
+    /// a connection without a transport sends nothing. Does nothing once closed.
+    /// </summary>
     /// <param name="detail">The detail sent to the server.</param>
     public void Close(string detail)
     {
         DropQueue();
+        _scheduled = false;
         Connection.Close(detail);
         After(GesNetworkSendStatus.Queued);
     }
@@ -244,8 +304,21 @@ public sealed class GesNetworkClientEnd : IDisposable
         try
         {
             var now = Math.Max(_clock.ElapsedMicroseconds, Connection.Now);
-            _link ??= _connector.Connect(Connection);
-            _link.Receive(now);
+            if (!_opened)
+            {
+                _opened = true;
+                _link = _connector.Connect(Connection);
+            }
+            else if (_scheduled && now >= _attemptAt)
+            {
+                // The attempt opens the next transport, over which the connection greets the server again.
+                _scheduled = false;
+                Connection.Reattach(now);
+                _link = _connector.Connect(Connection);
+            }
+
+            if (_link is not null) _link.Receive(now);
+            else Connection.Advance(now);
             var received = false;
 
             // After the handler closed the connection, its remaining events up to the disconnect are skipped, also after the
@@ -259,27 +332,16 @@ public sealed class GesNetworkClientEnd : IDisposable
                 skipping = open && Connection.State == GesNetworkState.Closed;
             }
 
-            for (var next = Connection.NextEvent(); next.Kind != GesNetworkEventKind.None; next = Connection.NextEvent())
+            Drain(ref handler, report, ref skipping, ref received);
+            // A drop suspended the connection: the end schedules the next attempt, or gives up after its last one.
+            if (Connection.State == GesNetworkState.Suspended && Connection.Detached && !_scheduled)
             {
-                if (skipping && next.Kind != GesNetworkEventKind.Closed) continue;
-                if (next.Kind == GesNetworkEventKind.Connected) PassQueue();
-                else if (next.Kind == GesNetworkEventKind.Closed) DropQueue();
-                if (!report)
-                {
-                    _reportConnected |= next.Kind == GesNetworkEventKind.Connected;
-                    continue;
-                }
-
-                var kind = GesNetworkEnds.Kind(next.Kind, client: true);
-                received |= kind is GesNetworkEndEventKind.Message or GesNetworkEndEventKind.Tick;
-                var security = kind == GesNetworkEndEventKind.Connected ? Connection.Security : GesNetworkSecurity.None;
-                var open = Connection.State != GesNetworkState.Closed;
-                handler.Handle(new GesNetworkEndEvent(kind, -1, next, security));
-                skipping = open && Connection.State == GesNetworkState.Closed;
+                Schedule(ref handler, report, now);
+                Drain(ref handler, report, ref skipping, ref received);
             }
 
             if (received) handler.Handle(new GesNetworkEndEvent(GesNetworkEndEventKind.Received, -1, GesNetworkSecurity.None));
-            _link.Transmit();
+            _link?.Transmit();
             _transmitDue = false;
         }
         finally
@@ -288,6 +350,64 @@ public sealed class GesNetworkClientEnd : IDisposable
         }
 
         Pair?.Exchange();
+    }
+
+    private void Drain<THandler>(ref THandler handler, bool report, ref bool skipping, ref bool received) where THandler : IGesNetworkEndHandler
+    {
+        for (var next = Connection.NextEvent(); next.Kind != GesNetworkEventKind.None; next = Connection.NextEvent())
+        {
+            if (skipping && next.Kind != GesNetworkEventKind.Closed) continue;
+            var renewed = false;
+            if (next.Kind == GesNetworkEventKind.Connected)
+            {
+                renewed = _reconnecting;
+                _reconnecting = false;
+                _attempt = 0;
+                if (!renewed) PassQueue();
+            }
+            else if (next.Kind == GesNetworkEventKind.Closed)
+            {
+                DropQueue();
+                _reconnecting = false;
+                _scheduled = false;
+                _attempt = 0;
+            }
+
+            if (!report)
+            {
+                _reportConnected |= next.Kind == GesNetworkEventKind.Connected;
+                continue;
+            }
+
+            var kind = renewed ? GesNetworkEndEventKind.Reconnected : GesNetworkEnds.Kind(next.Kind, client: true);
+            received |= kind is GesNetworkEndEventKind.Message or GesNetworkEndEventKind.Tick;
+            var security = next.Kind == GesNetworkEventKind.Connected ? Connection.Security : GesNetworkSecurity.None;
+            var open = Connection.State != GesNetworkState.Closed;
+            handler.Handle(new GesNetworkEndEvent(kind, -1, next, security));
+            skipping = open && Connection.State == GesNetworkState.Closed;
+        }
+    }
+
+    // Schedules the next attempt after the delay of the policy and reports it, or gives up after the last attempt: the
+    // connection then closes with the code of the last drop.
+    private void Schedule<THandler>(ref THandler handler, bool report, long now) where THandler : IGesNetworkEndHandler
+    {
+        _link?.Dispose();
+        _link = null;
+        var policy = _reconnect!;
+        if (policy.MaxAttempts != 0 && _attempt >= policy.MaxAttempts)
+        {
+            Connection.GiveUp();
+            return;
+        }
+
+        _attempt++;
+        var delay = policy.Delay(_attempt, _jitterSeed, _draws++);
+        _attemptAt = now + delay;
+        _scheduled = true;
+        _reconnecting = true;
+        if (report)
+            handler.Handle(new GesNetworkEndEvent(GesNetworkEndEventKind.Reconnecting, GesNetworkSecurity.None, Connection.DropCode, Connection.DropDetail, Connection.DropByPeer, _attempt, delay, false));
     }
 
     /// <summary>Releases the transport once the packets already handed to it have left. Further polls throw.</summary>

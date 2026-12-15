@@ -44,23 +44,54 @@ internal static class NetworkApiObservations
         "storeUnsubscribe",
         "storeChanged",
         "unpublish",
-        "setParty"
+        "setParty",
+        "dropTransport"
     ];
 
     internal static void Validate(JsonElement input)
     {
+        string[] fields = ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps", "serverEnd", "clientEnd"];
+        RuntimeValues.Fields(input, [.. fields.Where(field => field is not ("serverEnd" or "clientEnd") || input.TryGetProperty(field, out _))]);
         if (input.TryGetProperty("serverEnd", out var serverEnd))
         {
-            RuntimeValues.Fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps", "serverEnd");
             RuntimeValues.Fields(serverEnd, "subscribeAll");
             _ = serverEnd.GetProperty("subscribeAll").GetBoolean();
         }
-        else RuntimeValues.Fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps");
+
+        if (input.TryGetProperty("clientEnd", out var clientEnd))
+        {
+            RuntimeValues.Fields(clientEnd, [.. new[] { "reconnect" }.Where(field => clientEnd.TryGetProperty(field, out _))]);
+            if (clientEnd.TryGetProperty("reconnect", out var reconnect))
+                RuntimeValues.Fields(reconnect, [.. ReconnectFields.Where(field => reconnect.TryGetProperty(field, out _))]);
+        }
+
         _ = Options(input.GetProperty("options"));
         _ = Options(input.GetProperty("clientOptions"));
         _ = Convert.FromHexString(input.GetProperty("token").GetString()!);
         foreach (var step in input.GetProperty("steps").EnumerateArray())
             if (!Steps.Contains(step.GetProperty("action").GetString(), StringComparer.Ordinal)) throw new ArgumentException("Unknown network step.");
+    }
+
+    private static readonly string[] ReconnectFields = ["firstDelayMicroseconds", "factorPercent", "maxDelayMicroseconds", "maxAttempts", "jitterPercent", "resume"];
+
+    // The reconnect policy of a client end: the given fields, the others at their defaults.
+    private static GesNetworkReconnect Reconnect(JsonElement raw)
+    {
+        var defaults = new GesNetworkReconnect();
+        long Value(string name, long fallback) => raw.TryGetProperty(name, out var value) ? value.GetInt64() : fallback;
+        int Small(string name, int fallback)
+        {
+            var value = Value(name, fallback);
+            return value is < int.MinValue or > int.MaxValue ? throw new ArgumentOutOfRangeException(name) : (int)value;
+        }
+
+        return new GesNetworkReconnect(
+            Value("firstDelayMicroseconds", defaults.FirstDelayMicroseconds),
+            Small("factorPercent", defaults.FactorPercent),
+            Value("maxDelayMicroseconds", defaults.MaxDelayMicroseconds),
+            Small("maxAttempts", defaults.MaxAttempts),
+            Small("jitterPercent", defaults.JitterPercent),
+            !raw.TryGetProperty("resume", out var resume) || resume.GetBoolean());
     }
 
     internal static object Run(JsonElement input)
@@ -70,11 +101,24 @@ internal static class NetworkApiObservations
         GesSchemaSet serverSet;
         GesSchemaSet clientSet;
         GesBoundNetwork serverNetwork;
+        GesNetworkClientEnd? clientEnd = null;
+        // With clientEnd the client connection belongs to a client end, which serves the client's session steps and reports
+        // its events; each later attempt of its connector opens a new server connection.
+        var clock = new StepClock();
+        Func<GesNetworkConnection, IGesNetworkLink>? reattach = null;
         try
         {
             serverNetwork = Bind(input.GetProperty("sources"), input.GetProperty("network").GetString()!, out serverSet);
             var clientNetwork = Bind(input.GetProperty("clientSources"), input.GetProperty("network").GetString()!, out clientSet);
-            client = GesNetworkConnection.CreateClient(clientNetwork, Convert.FromHexString(input.GetProperty("token").GetString()!), 0, Options(input.GetProperty("clientOptions")));
+            var token = Convert.FromHexString(input.GetProperty("token").GetString()!);
+            var clientOptions = Options(input.GetProperty("clientOptions"));
+            if (input.TryGetProperty("clientEnd", out var clientEndInput))
+            {
+                var policy = clientEndInput.TryGetProperty("reconnect", out var reconnectInput) ? Reconnect(reconnectInput) : null;
+                clientEnd = new GesNetworkClientEnd(clientNetwork, new StepConnector(clientOptions.Transport, connection => reattach!(connection)), clientOptions, token, clock, policy);
+                client = clientEnd.Connection;
+            }
+            else client = GesNetworkConnection.CreateClient(clientNetwork, token, 0, clientOptions);
             server = GesNetworkConnection.CreateServer(serverNetwork, 0, Options(input.GetProperty("options")));
         }
         catch (GesSchemaException exception)
@@ -99,9 +143,9 @@ internal static class NetworkApiObservations
         var now = 0L;
         // With serverEnd the server connection belongs to a server end, which takes its events and serves the server's
         // topic steps; the packets still move only by the transmit and receive steps.
-        var clock = new StepClock();
+        var acceptor = new StepAcceptor(server);
         using var end = input.TryGetProperty("serverEnd", out var endInput)
-            ? new GesNetworkServerEnd(serverNetwork, new StepAcceptor(server), clock, endInput.GetProperty("subscribeAll").GetBoolean())
+            ? new GesNetworkServerEnd(serverNetwork, acceptor, clock, endInput.GetProperty("subscribeAll").GetBoolean())
             : null;
         var endTrace = new EndTrace(trace);
         var requests = new Dictionary<string, GesChangeRequest>(StringComparer.Ordinal);
@@ -109,6 +153,20 @@ internal static class NetworkApiObservations
         var owners = new Dictionary<string, Objects>(StringComparer.Ordinal);
         // The owner hosts without a Program that decide a side's change requests (own steps with decide: host).
         var deciders = new Dictionary<string, GameEventScriptConformanceChangeOwner>(StringComparer.Ordinal);
+        var clientTrace = new ClientEndTrace(trace, requests, compensations, deciders, client);
+        // The first attempt of the client end gets the case's server connection; each later one a new server connection at the
+        // time of the attempt, with a new simulator over it, and the packets of the last transmit steps are gone.
+        var attempts = 0;
+        reattach = connection =>
+        {
+            if (attempts++ == 0) return new StepLink(connection);
+            server = GesNetworkConnection.CreateServer(serverNetwork, clock.ElapsedMicroseconds, Options(input.GetProperty("options")));
+            sent = new Dictionary<GesNetworkConnection, List<byte[]>> { [client] = [], [server] = [] };
+            if (simulator is not null)
+                simulator = link.ValueKind == JsonValueKind.Object ? Simulator(client, server, link) : new GesNetworkSimulator(client, server, 0, 0, 0);
+            acceptor.Add(server);
+            return new StepLink(connection);
+        };
         // The unchanged answers of owners that answer unchanged, traced after their step.
         var unchanged = new List<string>();
         foreach (var step in input.GetProperty("steps").EnumerateArray())
@@ -118,7 +176,8 @@ internal static class NetworkApiObservations
             var name = action == "cookie" ? "cookie" : connection == client ? "client" : "server";
             try
             {
-                if (end is null || connection != server || !EndStep(end, action, step, trace))
+                if (clientEnd is not null && connection == client && ClientEndStep(clientEnd, action, step, trace)) { }
+                else if (end is null || connection != server || !EndStep(end, action, step, trace))
                 {
                     switch (action)
                     {
@@ -139,7 +198,17 @@ internal static class NetworkApiObservations
                             server.Refuse(step.GetProperty("detail").GetString()!);
                             break;
                         case "close":
-                            connection.Close(step.GetProperty("detail").GetString()!);
+                            connection.Close(step.GetProperty("detail").GetString()!, step.TryGetProperty("reconnect", out var restart) && restart.GetBoolean());
+                            break;
+                        case "dropTransport":
+                            if (simulator is not null) simulator.DropTransport();
+                            else
+                            {
+                                client.TransportClosed();
+                                server.TransportClosed();
+                            }
+
+                            foreach (var packets in sent.Values) packets.Clear();
                             break;
                         case "send":
                         case "publish":
@@ -307,12 +376,127 @@ internal static class NetworkApiObservations
 
             trace.AddRange(unchanged);
             unchanged.Clear();
-            Drain(client, "client", trace, requests, compensations, deciders);
+            if (clientEnd is not null) clientEnd.Poll(ref clientTrace);
+            else Drain(client, "client", trace, requests, compensations, deciders);
             if (end is null) Drain(server, "server", trace, requests, compensations, deciders);
             else end.Poll(ref endTrace);
         }
 
+        clientEnd?.Dispose();
         return new { status = "ok", network = new { trace, client = Describe(client), server = Describe(server) } };
+    }
+
+    // Serves a client step of a case with clientEnd through the end; false for the steps the connection serves.
+    private static bool ClientEndStep(GesNetworkClientEnd end, string action, JsonElement step, List<string> trace)
+    {
+        switch (action)
+        {
+            case "send":
+            case "publish":
+                Send(trace, "client", action, step, (route, payload) => action == "send" ? end.Send(route, payload) : end.Publish(route, payload));
+                return true;
+            case "beginTick":
+                end.BeginTick();
+                return true;
+            case "include":
+                end.Include(step.GetProperty("route").GetInt32());
+                return true;
+            case "endTick":
+                trace.Add($"client endTick {SendStatus(end.EndTick())}");
+                return true;
+            case "close":
+                end.Close(step.GetProperty("detail").GetString()!);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // Opens the client end's transport: the step links of the case.
+    private sealed class StepConnector(GesNetworkTransport transport, Func<GesNetworkConnection, IGesNetworkLink> connect) : IGesNetworkConnector
+    {
+        public GesNetworkTransport Transport => transport;
+
+        public IGesNetworkLink Connect(GesNetworkConnection connection) => connect(connection);
+    }
+
+    // Traces the events of a client end as the client connection's events, the reconnect events as their own lines;
+    // received adds no line.
+    private sealed class ClientEndTrace(
+        List<string> trace,
+        Dictionary<string, GesChangeRequest> requests,
+        Dictionary<string, GesCompensationRequest> compensations,
+        Dictionary<string, GameEventScriptConformanceChangeOwner> deciders,
+        GesNetworkConnection connection) : IGesNetworkEndHandler
+    {
+        public void Handle(GesNetworkEndEvent next)
+        {
+            const string name = "client";
+            switch (next.Kind)
+            {
+                case GesNetworkEndEventKind.Connected:
+                    trace.Add($"{name} connected");
+                    break;
+                case GesNetworkEndEventKind.Reconnecting:
+                    trace.Add($"{name} reconnecting {next.Attempt} {next.DelayMicroseconds} {next.Code} {(next.ByPeer ? "peer" : "local")} \"{next.Detail}\"");
+                    break;
+                case GesNetworkEndEventKind.Reconnected:
+                    trace.Add($"{name} reconnected {(next.Resumed ? "resumed" : "new")} {Camel(next.Security.ToString())}");
+                    break;
+                case GesNetworkEndEventKind.Message:
+                    trace.Add($"{name} message {next.Route} {Bytes(next.Payload)}");
+                    break;
+                case GesNetworkEndEventKind.Disconnected:
+                    trace.Add($"{name} closed {next.Code} {(next.ByPeer ? "peer" : "local")} \"{next.Detail}\"{(next.Cause.Length > 0 ? " cause" : "")}");
+                    break;
+                case GesNetworkEndEventKind.TransferProgress:
+                    trace.Add($"{name} progress {next.Route} {next.TransferId} {next.Bytes}/{next.Total}");
+                    break;
+                case GesNetworkEndEventKind.TransferCancelled:
+                    trace.Add($"{name} cancelled {next.Route} {next.TransferId} {next.Code} {(next.ByPeer ? "peer" : "local")}");
+                    break;
+                case GesNetworkEndEventKind.Tick:
+                    trace.Add($"{name} tick {next.TickNumber}");
+                    break;
+                case GesNetworkEndEventKind.StoreUpdated:
+                    trace.Add($"{name} store {next.Route}");
+                    foreach (var change in next.Changes)
+                        trace.Add($"{name} storeChange {Camel(change.Kind.ToString())} {Key(change.Handle.Id)}{(change.Handle.HasPart ? " " + Key(change.Handle.Part) : "")}");
+                    CacheTrace(trace, name, "cacheAdded", next.Added);
+                    CacheTrace(trace, name, "cacheChanged", next.Changed);
+                    CacheTrace(trace, name, "cacheRemoved", next.Removed, true);
+                    CacheTrace(trace, name, "cacheEvicted", next.Evicted, false);
+                    break;
+                case GesNetworkEndEventKind.SubscriptionRefused:
+                    trace.Add($"{name} subscriptionRefused {next.Route} {TargetText(next.Subscription!)} {Camel(next.Refusal.ToString())}");
+                    break;
+                case GesNetworkEndEventKind.ChangeRequested:
+                    var request = next.ChangeRequest!;
+                    requests[name] = request;
+                    trace.Add($"{name} changeRequested {next.Route} {request.Author} {request.Transaction} {request.Operations.Count}{(request.Overwrite ? " overwrite" : "")}{KeyText(request.Key)}");
+                    foreach (var operation in request.Operations)
+                    {
+                        var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
+                        var baseText = operation.Base is { } @base ? " " + AdapterChanges.BaseText(@base) : "";
+                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                    }
+
+                    if (deciders.TryGetValue(name, out var decider)) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));
+                    break;
+                case GesNetworkEndEventKind.ChangeAnswered:
+                    var detailText = next.Detail.Length == 0 ? "-" : next.Detail;
+                    trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detailText}{(next.Conflicts > 0 ? " " + next.Conflicts : "")}{GameEventScriptConformanceChangeOwner.IssuesText(next.Issues)}");
+                    break;
+                case GesNetworkEndEventKind.CompensationRequested:
+                    var compensation = next.CompensationRequest!;
+                    compensations[name] = compensation;
+                    trace.Add($"{name} compensationRequested {next.Route} {compensation.Author} {compensation.Transaction} {compensation.TypeName}");
+                    break;
+                case GesNetworkEndEventKind.CompensationAnswered:
+                    trace.Add($"{name} compensationAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "compensated" : Camel(next.Reason.ToString()))}");
+                    break;
+            }
+        }
     }
 
     // Serves a server step of a case with serverEnd through the end; false for the steps the connection serves.
@@ -343,7 +527,7 @@ internal static class NetworkApiObservations
                 trace.Add($"server endTick {SendStatus(end.EndTick())}");
                 return true;
             case "close":
-                end.Close(step.GetProperty("detail").GetString()!);
+                end.Close(step.GetProperty("detail").GetString()!, step.TryGetProperty("reconnect", out var reconnect) && reconnect.GetBoolean());
                 return true;
             default:
                 return false;
@@ -356,17 +540,14 @@ internal static class NetworkApiObservations
         public long ElapsedMicroseconds { get; set; }
     }
 
-    // Hands the case's server connection to a server end once; its link moves no packets, which the steps move.
+    // Hands the case's server connections to a server end once each; their links move no packets, which the steps move.
     private sealed class StepAcceptor(GesNetworkConnection server) : IGesNetworkAcceptor
     {
-        private GesNetworkConnection? _waiting = server;
+        private readonly Queue<GesNetworkConnection> _waiting = new([server]);
 
-        public IGesNetworkLink? Accept(long now)
-        {
-            if (_waiting is not { } connection) return null;
-            _waiting = null;
-            return new StepLink(connection);
-        }
+        internal void Add(GesNetworkConnection connection) => _waiting.Enqueue(connection);
+
+        public IGesNetworkLink? Accept(long now) => _waiting.TryDequeue(out var connection) ? new StepLink(connection) : null;
 
         public void Dispose()
         {
@@ -803,6 +984,7 @@ internal static class NetworkApiObservations
             GesNetworkState.AwaitHello => "awaitHello",
             GesNetworkState.AwaitAccept => "awaitAccept",
             GesNetworkState.Connected => "connected",
+            GesNetworkState.Suspended => "suspended",
             _ => "closed"
         },
         security = connection.Security switch

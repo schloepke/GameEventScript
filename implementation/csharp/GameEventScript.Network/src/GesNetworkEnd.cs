@@ -121,7 +121,21 @@ public enum GesNetworkEndEventKind
     SubscriptionRefused,
 
     /// <summary>The last event of a poll that reported at least one message or tick.</summary>
-    Received
+    Received,
+
+    /// <summary>
+    /// The client's session lost its transport and the end connects again (specs/Network.md#reconnecting):
+    /// <see cref="GesNetworkEndEvent.Attempt"/> and <see cref="GesNetworkEndEvent.DelayMicroseconds"/> tell the next attempt,
+    /// <see cref="GesNetworkEndEvent.Code"/>, <see cref="GesNetworkEndEvent.Detail"/> and <see cref="GesNetworkEndEvent.ByPeer"/>
+    /// the drop. The handler may set the token of the attempt with <see cref="GesNetworkClientEnd.SetToken"/>. Client only.
+    /// </summary>
+    Reconnecting,
+
+    /// <summary>
+    /// The client's end connected again, with the reached security; <see cref="GesNetworkEndEvent.Resumed"/> tells whether the
+    /// session resumed or is new. A new session dropped the sends that waited and emptied the caches. Client only.
+    /// </summary>
+    Reconnected
 }
 
 /// <summary>One end event. The payload is borrowed and valid until the handler returns.</summary>
@@ -161,6 +175,17 @@ public readonly ref struct GesNetworkEndEvent
         Evicted = source.Evicted;
     }
 
+    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, GesNetworkSecurity security, string code, string detail, bool byPeer, int attempt, long delay, bool resumed)
+        : this(kind, -1, security)
+    {
+        _code = code;
+        _detail = detail;
+        ByPeer = byPeer;
+        Attempt = attempt;
+        DelayMicroseconds = delay;
+        Resumed = resumed;
+    }
+
     internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkSecurity security)
     {
         Kind = kind;
@@ -189,10 +214,10 @@ public readonly ref struct GesNetworkEndEvent
     /// <summary>Gets the message payload or the client's token; empty for other events.</summary>
     public ReadOnlySpan<byte> Payload { get; }
 
-    /// <summary>Gets the close code of a disconnect or the code of a cancelled transfer; empty for other events.</summary>
+    /// <summary>Gets the close code of a disconnect or reconnecting event or the code of a cancelled transfer; empty for other events.</summary>
     public string Code => _code ?? string.Empty;
 
-    /// <summary>Gets the close detail of a disconnect or the detail tag name of a change answer; empty for other events.</summary>
+    /// <summary>Gets the close detail of a disconnect or reconnecting event or the detail tag name of a change answer; empty for other events.</summary>
     public string Detail => _detail ?? string.Empty;
 
     /// <summary>
@@ -202,11 +227,26 @@ public readonly ref struct GesNetworkEndEvent
     /// </summary>
     public string Cause => _cause ?? string.Empty;
 
-    /// <summary>Gets whether the peer closed the connection of a disconnect or cancelled the transfer of a cancelled event.</summary>
+    /// <summary>Gets whether the peer closed the connection of a disconnect or reconnecting event or cancelled the transfer of a cancelled event.</summary>
     public bool ByPeer { get; }
 
-    /// <summary>Gets the reached security of a connect event; <see cref="GesNetworkSecurity.None"/> for other events.</summary>
+    /// <summary>Gets the reached security of a connect or reconnect event; <see cref="GesNetworkSecurity.None"/> for other events.</summary>
     public GesNetworkSecurity Security { get; }
+
+    /// <summary>Gets the number of the next attempt of a <see cref="GesNetworkEndEventKind.Reconnecting"/> event, from 1; 0 for other events.</summary>
+    public int Attempt { get; }
+
+    /// <summary>
+    /// Gets the delay in microseconds before the next attempt of a <see cref="GesNetworkEndEventKind.Reconnecting"/> event,
+    /// its jitter included; 0 for other events.
+    /// </summary>
+    public long DelayMicroseconds { get; }
+
+    /// <summary>
+    /// Gets whether the session of a <see cref="GesNetworkEndEventKind.Reconnected"/> event resumed; false for a new session
+    /// and other events.
+    /// </summary>
+    public bool Resumed { get; }
 
     /// <summary>Gets the number, 0 to 65535, of a tick event; -1 for other events.</summary>
     public int TickNumber { get; }

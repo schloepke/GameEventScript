@@ -63,6 +63,12 @@ public static class GesNetworkCodes
 
     /// <summary>The owner's resolver of a store failed or gave an invalid answer.</summary>
     public const string StoreFailed = "network.storeFailed";
+
+    /// <summary>
+    /// The server closed the session to restart: a client end with a reconnect policy connects again
+    /// (specs/Network.md#reconnecting).
+    /// </summary>
+    public const string Restarting = "network.restarting";
 }
 
 /// <summary>The result of sending a payload on a route.</summary>
@@ -106,7 +112,14 @@ public enum GesNetworkState
     Connected,
 
     /// <summary>The connection has closed; it only sends its own pending <c>close</c> packet.</summary>
-    Closed
+    Closed,
+
+    /// <summary>
+    /// A client of a client end with a reconnect policy lost the transport of its session and connects again
+    /// (specs/Network.md#reconnecting). It counts as connected: sends, publishes and store requests wait within the
+    /// connected limits, and the next session drops them when it is new.
+    /// </summary>
+    Suspended
 }
 
 /// <summary>How a transport carries packets.</summary>
@@ -429,6 +442,12 @@ public enum GesStoreRemovalReason
 
     /// <summary>This side evicted the entry to make room (specs/Network.md#cache-eviction); the owner may still have it.</summary>
     Evicted,
+
+    /// <summary>
+    /// A reconnected client started a new session, which empties every cache (specs/Network.md#reconnecting); the owner may
+    /// still have the entry.
+    /// </summary>
+    Reset,
 }
 
 /// <summary>One entry a receiver's cache dropped, with the reason it dropped it.</summary>

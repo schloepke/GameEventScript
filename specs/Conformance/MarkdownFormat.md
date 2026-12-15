@@ -1280,6 +1280,20 @@ steps; `transmit`, `receive`, `transportClosed` and `advance` keep moving the co
 uses no other steps. The end's events are traced as the server connection's: `connecting`, `connected` for
 `clientConnected`, `closed` for `clientDisconnected`, `message`, `tick`, `progress` and `cancelled`; `received` adds no line.
 
+*Since: Unreleased:* `clientEnd: {}` or `clientEnd: {reconnect: {...}}` hands the client connection to a
+[client end](../Network.md#ends) whose connector returns links that move no packets, with a
+[reconnect policy](../Network.md#reconnecting) of the given `firstDelayMicroseconds`, `factorPercent`,
+`maxDelayMicroseconds`, `maxAttempts`, `jitterPercent` and `resume` (the others at their defaults); its clock is the
+time of the last `advance`. The end serves the client's `send`, `publish`, `beginTick`, `include`, `endTick` and `close`
+steps and is polled after every step; its events are traced as the client connection's, `connected` for `connected`,
+`closed` for `disconnected`, and `<side> reconnecting <attempt> <delay> <code> peer|local "<detail>"` and `<side>
+reconnected new|resumed <security>` for its reconnect events. Each later attempt of the connector connects the client to
+a new server connection created at the attempt's time (over a new link when the case has one), which a server end
+accepts; the packets of earlier `transmit` steps are gone. A `close` step of the server may set `reconnect: true` to close
+with `network.restarting`. `dropTransport: true` ends the transport of both sides at once: the link loses its packets
+under way, or without a link both connections see the end of the transport, and the packets of earlier `transmit` steps
+are gone.
+
 The adapter records a trace: `<side> send <status>` and `<side> publish <status>` for each send,
 `<side> cancel true|false` for each cancel, `<side> endTick <status>` for each closed tick, `<side> packet <bytes>` for each transmitted packet,
 `cookie accept|retry <hex>|drop` for each cookie step, `<side> fetch <status>` and `<side> resolve <status>` for each

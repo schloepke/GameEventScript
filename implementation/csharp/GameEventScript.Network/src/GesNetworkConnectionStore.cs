@@ -103,7 +103,7 @@ public sealed partial class GesNetworkConnection
         if (module is null) throw new ArgumentNullException(nameof(module));
         var link = StoreLink(type, false, out var index);
         if (Encoding.UTF8.GetByteCount(module) > Link.MaxModuleBytes) throw new ArgumentException("The module name is longer than 256 UTF-8 bytes.", nameof(module));
-        if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        if (!Live) return GesNetworkSendStatus.NotConnected;
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.IndexRequest);
         _storeFrame.WriteText(module);
@@ -131,7 +131,7 @@ public sealed partial class GesNetworkConnection
             links[position] = StoreIndex(handle.TypeName, false);
         }
 
-        if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        if (!Live) return GesNetworkSendStatus.NotConnected;
         for (var index = 0; index < _storeLinks.Length; index++)
         {
             var link = _storeLinks[index];
@@ -1095,7 +1095,7 @@ public sealed partial class GesNetworkConnection
             if (batch is null) throw new ArgumentNullException(nameof(batch));
             if (waiter is null) throw new ArgumentNullException(nameof(waiter));
             var link = connection._storeLinks[index];
-            if (connection.State != GesNetworkState.Connected)
+            if (!connection.Live)
             {
                 ResolveMany(batch);
                 return;
@@ -1142,7 +1142,7 @@ public sealed partial class GesNetworkConnection
             var link = connection._storeLinks[index];
             var id = GesStore.EntryId(call.Handle);
             if (link.Cache[id] is not null) link.Uses[id] = ++connection._storeClock;
-            else if (connection.State == GesNetworkState.Connected) AddMiss(link, call.Handle);
+            else if (connection.Live) AddMiss(link, call.Handle);
             link.Cache.Resolve(call);
         }
 

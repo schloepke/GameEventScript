@@ -82,6 +82,12 @@ internal static class NetworkExport
     {
         private readonly List<string> _trace = [];
 
+        // With clientEnd: the client end, the server side and its simulator, which each later attempt of the end replaces.
+        private GesNetworkClientEnd? _end;
+        private IEndpoint _server = null!;
+        private ISimulator? _simulator;
+        private Dictionary<IEndpoint, List<byte[]>> _sent = [];
+
         internal static JsonObject Run(JsonElement input, JsonArray? script)
         {
             // The C# adapter binds the server, binds the client, creates the client and then the server; a client port
@@ -101,11 +107,21 @@ internal static class NetworkExport
 
             GesNetworkConnection client;
             GesSchemaSet clientSet;
+            var session = new Session();
+            var clock = new StepClock();
             try
             {
                 clientSet = Set(input.GetProperty("clientSources"));
                 var clientNetwork = clientSet.Network(network).Bind();
-                client = GesNetworkConnection.CreateClient(clientNetwork, Convert.FromHexString(input.GetProperty("token").GetString()!), 0, Options(input.GetProperty("clientOptions")));
+                var token = Convert.FromHexString(input.GetProperty("token").GetString()!);
+                var clientOptions = Options(input.GetProperty("clientOptions"));
+                if (input.TryGetProperty("clientEnd", out var clientEndInput))
+                {
+                    var policy = clientEndInput.TryGetProperty("reconnect", out var reconnect) ? Reconnect(reconnect) : null;
+                    session._end = new GesNetworkClientEnd(clientNetwork, new StepConnector(clientOptions.Transport, session.Attempt), clientOptions, token, clock, policy);
+                    client = session._end.Connection;
+                }
+                else client = GesNetworkConnection.CreateClient(clientNetwork, token, 0, clientOptions);
             }
             catch (GesSchemaException exception)
             {
@@ -128,29 +144,74 @@ internal static class NetworkExport
 
             script?.Add(new JsonObject { ["op"] = "server" });
             var clientEnd = new Direct(client, clientSet, "client");
-            IEndpoint serverEnd = script is null ? new Direct(server, serverSet, "server") : new Recorder(new Direct(server, serverSet, "server"), script);
             var link = input.GetProperty("link");
-            ISimulator? simulator;
-            try
+            // Creates the server side over a server connection, with its simulator; the first for the case, a later one
+            // for each further attempt of the client end, recorded as a server setup of its own.
+            ISimulator? Connect(GesNetworkConnection connection)
             {
-                simulator = link.ValueKind switch
+                IEndpoint serverEnd = script is null ? new Direct(connection, serverSet, "server") : new Recorder(new Direct(connection, serverSet, "server"), script);
+                session._server = serverEnd;
+                session._sent = new Dictionary<IEndpoint, List<byte[]>> { [clientEnd] = [], [serverEnd] = [] };
+                return link.ValueKind switch
                 {
                     JsonValueKind.Object => script is null
-                        ? new RealSimulator(client, server, link)
+                        ? new RealSimulator(client, connection, link)
                         : new LocalSimulator(clientEnd, serverEnd, link, script),
                     _ when link.GetString() == "loopback" => script is null
-                        ? new RealSimulator(client, server, default)
+                        ? new RealSimulator(client, connection, default)
                         : new LocalSimulator(clientEnd, serverEnd, default, script),
                     _ => null
                 };
+            }
+
+            try
+            {
+                session._simulator = Connect(server);
             }
             catch (ArgumentException)
             {
                 return new JsonObject { ["status"] = "ok", ["network"] = new JsonObject { ["error"] = new JsonObject { ["code"] = "invalidArgument" } } };
             }
 
-            var session = new Session();
-            return session.Steps(input, clientEnd, serverEnd, simulator);
+            var attempts = 0;
+            session._reattach = () =>
+            {
+                if (attempts++ == 0) return;
+                script?.Add(new JsonObject { ["op"] = "server" });
+                session._simulator = Connect(GesNetworkConnection.CreateServer(serverNetwork, clock.ElapsedMicroseconds, Options(input.GetProperty("options"))));
+            };
+            session._clock = clock;
+            return session.Steps(input, clientEnd);
+        }
+
+        private Action _reattach = () => { };
+        private StepClock _clock = new();
+
+        // The client end's connector: each attempt gets a link that moves no packets, which the steps and the simulator move.
+        private IGesNetworkLink Attempt(GesNetworkConnection connection)
+        {
+            _reattach();
+            return new StepLink(connection);
+        }
+
+        // The policy of a client end: the given fields, the others at their defaults.
+        private static GesNetworkReconnect Reconnect(JsonElement raw)
+        {
+            var defaults = new GesNetworkReconnect();
+            long Value(string name, long fallback) => raw.TryGetProperty(name, out var value) ? value.GetInt64() : fallback;
+            int Small(string name, int fallback)
+            {
+                var value = Value(name, fallback);
+                return value is < int.MinValue or > int.MaxValue ? throw new ArgumentOutOfRangeException(name) : (int)value;
+            }
+
+            return new GesNetworkReconnect(
+                Value("firstDelayMicroseconds", defaults.FirstDelayMicroseconds),
+                Small("factorPercent", defaults.FactorPercent),
+                Value("maxDelayMicroseconds", defaults.MaxDelayMicroseconds),
+                Small("maxAttempts", defaults.MaxAttempts),
+                Small("jitterPercent", defaults.JitterPercent),
+                !raw.TryGetProperty("resume", out var resume) || resume.GetBoolean());
         }
 
         // A setup that fails: the recording tells a client port whether the server failed before or after its client was
@@ -161,21 +222,29 @@ internal static class NetworkExport
             return new JsonObject { ["status"] = "ok", ["network"] = new JsonObject { ["error"] = new JsonObject { ["code"] = code } } };
         }
 
-        private JsonObject Steps(JsonElement input, IEndpoint client, IEndpoint server, ISimulator? simulator)
+        private JsonObject Steps(JsonElement input, IEndpoint client)
         {
-            var sent = new Dictionary<IEndpoint, List<byte[]>> { [client] = [], [server] = [] };
             var now = 0L;
+            var endTrace = new EndTrace(_trace);
             foreach (var step in input.GetProperty("steps").EnumerateArray())
             {
                 var action = step.GetProperty("action").GetString()!;
+                var server = _server;
+                var simulator = _simulator;
+                var sent = _sent;
                 var connection = step.TryGetProperty("side", out var side) && side.GetString() == "client" ? client : server;
                 var name = connection == client ? "client" : "server";
                 try
                 {
-                    switch (action)
+                    if (_end is not null && connection == client && EndStep(_end, action, step))
+                    {
+                        // The end served the step.
+                    }
+                    else switch (action)
                     {
                         case "advance":
                             now = step.GetProperty("now").GetInt64();
+                            _clock.ElapsedMicroseconds = now;
                             if (simulator is not null) simulator.Advance(now);
                             else
                             {
@@ -191,7 +260,17 @@ internal static class NetworkExport
                             server.Refuse(step.GetProperty("detail").GetString()!);
                             break;
                         case "close":
-                            connection.Close(step.GetProperty("detail").GetString()!);
+                            connection.Close(step.GetProperty("detail").GetString()!, step.TryGetProperty("reconnect", out var reconnect) && reconnect.GetBoolean());
+                            break;
+                        case "dropTransport":
+                            if (simulator is not null) simulator.DropTransport();
+                            else
+                            {
+                                client.TransportClosed();
+                                server.TransportClosed();
+                            }
+
+                            foreach (var packets in sent.Values) packets.Clear();
                             break;
                         case "send":
                         case "publish":
@@ -263,18 +342,58 @@ internal static class NetworkExport
                     _trace.Add($"{name} error invalidArgument");
                 }
 
-                // What an owner logged while answering, as the C# adapter traces it after the step.
-                _trace.AddRange(client.TakeLogged());
-                _trace.AddRange(server.TakeLogged());
-                Drain(client, "client");
-                Drain(server, "server");
+                After(client);
             }
 
             return new JsonObject
             {
                 ["status"] = "ok",
-                ["network"] = new JsonObject { ["trace"] = new JsonArray([.. _trace.Select(line => JsonValue.Create(line))]), ["client"] = client.Describe(), ["server"] = server.Describe() }
+                ["network"] = new JsonObject { ["trace"] = new JsonArray([.. _trace.Select(line => JsonValue.Create(line))]), ["client"] = client.Describe(), ["server"] = _server.Describe() }
             };
+
+            // What an owner logged while answering, as the C# adapter traces it after the step, then the events of both
+            // sides: a client end's poll may attempt again and so replace the server side.
+            void After(IEndpoint client)
+            {
+                _trace.AddRange(client.TakeLogged());
+                _trace.AddRange(_server.TakeLogged());
+                if (_end is not null) _end.Poll(ref endTrace);
+                else Drain(client, "client");
+                Drain(_server, "server");
+            }
+        }
+
+        // Serves a client step of a case with clientEnd through the end; false for the steps the connection serves. The
+        // step's events follow as after every step.
+        private bool EndStep(GesNetworkClientEnd end, string action, JsonElement step)
+        {
+            switch (action)
+            {
+                case "send":
+                case "publish":
+                {
+                    var route = step.GetProperty("route").GetInt32();
+                    var payload = Payload(step.GetProperty("payload"));
+                    _trace.Add($"client {action} {Status(action == "send" ? end.Send(route, payload) : end.Publish(route, payload))}");
+                    break;
+                }
+                case "beginTick":
+                    end.BeginTick();
+                    break;
+                case "include":
+                    end.Include(step.GetProperty("route").GetInt32());
+                    break;
+                case "endTick":
+                    _trace.Add($"client endTick {Status(end.EndTick())}");
+                    break;
+                case "close":
+                    end.Close(step.GetProperty("detail").GetString()!);
+                    break;
+                default:
+                    return false;
+            }
+
+            return true;
         }
 
         private void Send(string name, string action, IEndpoint connection, JsonElement step)
@@ -342,6 +461,75 @@ internal static class NetworkExport
                         foreach (var line in lines) _trace.Add(line!.GetValue<string>());
                         break;
                 }
+            }
+        }
+    }
+
+    // The connector of a client end: each attempt gets a link that moves no packets, which the steps and the simulator move.
+    private sealed class StepConnector(GesNetworkTransport transport, Func<GesNetworkConnection, IGesNetworkLink> connect) : IGesNetworkConnector
+    {
+        public GesNetworkTransport Transport => transport;
+
+        public IGesNetworkLink Connect(GesNetworkConnection connection) => connect(connection);
+    }
+
+    private sealed class StepLink(GesNetworkConnection connection) : IGesNetworkLink
+    {
+        public GesNetworkConnection Connection { get; } = connection;
+
+        public void Receive(long now)
+        {
+        }
+
+        public void Transmit()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class StepClock : IGesClock
+    {
+        public long ElapsedMicroseconds { get; set; }
+    }
+
+    // Traces a client end's events as the C# adapter does.
+    private sealed class EndTrace(List<string> trace) : IGesNetworkEndHandler
+    {
+        public void Handle(GesNetworkEndEvent next)
+        {
+            switch (next.Kind)
+            {
+                case GesNetworkEndEventKind.Connected:
+                    trace.Add("client connected");
+                    break;
+                case GesNetworkEndEventKind.Reconnecting:
+                    trace.Add($"client reconnecting {next.Attempt} {next.DelayMicroseconds} {next.Code} {(next.ByPeer ? "peer" : "local")} \"{next.Detail}\"");
+                    break;
+                case GesNetworkEndEventKind.Reconnected:
+                    trace.Add($"client reconnected {(next.Resumed ? "resumed" : "new")} {Lower(next.Security.ToString())}");
+                    break;
+                case GesNetworkEndEventKind.Message:
+                    trace.Add($"client message {next.Route} {Bytes(next.Payload.ToArray())}");
+                    break;
+                case GesNetworkEndEventKind.Disconnected:
+                    trace.Add($"client closed {next.Code} {(next.ByPeer ? "peer" : "local")} \"{next.Detail}\"{(next.Cause.Length > 0 ? " cause" : "")}");
+                    break;
+                case GesNetworkEndEventKind.TransferProgress:
+                    trace.Add($"client progress {next.Route} {next.TransferId} {next.Bytes}/{next.Total}");
+                    break;
+                case GesNetworkEndEventKind.TransferCancelled:
+                    trace.Add($"client cancelled {next.Route} {next.TransferId} {next.Code} {(next.ByPeer ? "peer" : "local")}");
+                    break;
+                case GesNetworkEndEventKind.Tick:
+                    trace.Add($"client tick {next.TickNumber}");
+                    break;
+                default:
+                    if (NetworkStoreSteps.EndEventLines("client", next) is not { } lines) throw new NotSupportedException("An event the exporter does not know.");
+                    trace.AddRange(lines);
+                    break;
             }
         }
     }
@@ -439,7 +627,7 @@ internal static class NetworkExport
         void Receive(ReadOnlySpan<byte> data, long now);
         void Accept();
         void Refuse(string detail);
-        void Close(string detail);
+        void Close(string detail, bool reconnect);
         GesNetworkSendStatus Send(int route, ReadOnlySpan<byte> payload);
         GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload);
         bool Cancel(int route, int id, string? code);
@@ -474,7 +662,7 @@ internal static class NetworkExport
         public void Receive(ReadOnlySpan<byte> data, long now) => connection.Receive(data, now);
         public void Accept() => connection.Accept();
         public void Refuse(string detail) => connection.Refuse(detail);
-        public void Close(string detail) => connection.Close(detail);
+        public void Close(string detail, bool reconnect) => connection.Close(detail, reconnect);
         public GesNetworkSendStatus Send(int route, ReadOnlySpan<byte> payload) => connection.Send(route, payload);
         public GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload) => connection.Publish(route, payload);
         public bool Cancel(int route, int id, string? code) => connection.Cancel(route, id, code);
@@ -568,7 +756,8 @@ internal static class NetworkExport
 
         public void Accept() => Act("accept", server.Accept);
         public void Refuse(string detail) => Act("refuse", () => server.Refuse(detail));
-        public void Close(string detail) => Act("close", () => server.Close(detail));
+        public void Close(string detail, bool reconnect) =>
+            Act("close", () => server.Close(detail, reconnect), reconnect ? new JsonObject { ["reconnect"] = true } : null);
 
         public GesNetworkSendStatus Send(int route, ReadOnlySpan<byte> payload)
         {
@@ -659,6 +848,8 @@ internal static class NetworkExport
     private interface ISimulator
     {
         void Advance(long now);
+
+        void DropTransport();
     }
 
     private sealed class RealSimulator : ISimulator
@@ -674,6 +865,8 @@ internal static class NetworkExport
                 : new GesNetworkSimulator(client, server, 0, 0, 0);
 
         public void Advance(long now) => _simulator.Advance(now);
+
+        public void DropTransport() => _simulator.DropTransport();
     }
 
     // A copy of GesNetworkSimulator over endpoints for stream and message connections: no loss, duplicates or
@@ -694,6 +887,7 @@ internal static class NetworkExport
         private long _lastToClient;
         private long _sequence;
         private long _now;
+        private bool _dropped;
 
         internal LocalSimulator(IEndpoint client, IEndpoint server, JsonElement link, JsonArray script)
         {
@@ -710,6 +904,8 @@ internal static class NetworkExport
             // Neither connection of a recorded case uses datagrams, which these need.
             if (loss > 0 || duplicate > 0 || reorder) throw new ArgumentException("Loss, duplicates and reordering require datagram connections.");
             _random = GesRandomGenerator.FromSeed(seed);
+            // As GesNetworkSimulator: the link starts at the time of both connections, later than 0 for a reconnect.
+            _now = _lastToServer = _lastToClient = client.Now;
         }
 
         private long NextDeadline
@@ -771,8 +967,19 @@ internal static class NetworkExport
             receiver.Receive(flight.Bytes, _now);
         }
 
+        // As GesNetworkSimulator.DropTransport: the packets on their way are lost and the link moves no further packets.
+        public void DropTransport()
+        {
+            _toServer.Clear();
+            _toClient.Clear();
+            _dropped = true;
+            _client.TransportClosed();
+            _server.TransportClosed();
+        }
+
         private void TransmitAll()
         {
+            if (_dropped) return;
             Send(_client, _server, _toServer, ref _lastToServer);
             Send(_server, _client, _toClient, ref _lastToClient);
         }

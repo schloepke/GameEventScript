@@ -84,6 +84,7 @@ TYPESCRIPT_ONLY = {
     ("network", "GesNetworkMemoryTransport"): "in-memory message transport pair; C# and Swift tests use GesNetworkPair over the session transport",
     ("network", "GesNetworkWebSocketConnector"): "connector over the platform's global WebSocket; C# and Swift use GesNetworkSocketConnector",
     ("network", "GesNetworkWebSocketTransport"): "message transport over the platform's global WebSocket",
+    ("network", "GesNetworkReconnectOptions"): "options object of the GesNetworkReconnect constructor; C# and Swift take the policy's fields as named arguments with defaults",
     ("network", "GesWebSocketLike"): "structural type of the global WebSocket the transport accepts, so tests and Node.js can supply their own",
 }
 

@@ -9,15 +9,21 @@
 // error and a detail. The trace and the client's state come from the TypeScript client alone, so the runner compares
 // them with the corpus expectations like those of any other adapter. Store steps of the server replay its recorded trace
 // lines; those of the client run on the client's store caches. A client that owns stores with objects needs the optional
-// capability network-client-stores, which this client lacks.
+// capability network-client-stores, which this client lacks. With clientEnd the client connection belongs to a client
+// end, which serves the client's send, publish, tick and close steps; each later attempt of its connector replays the
+// next recorded server setup over a new link.
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
 import { GesApiError, GesHandle, GesSchemaLayout, GesValue, type GesChangeBase } from "../../packages/runtime/src/index.js";
 import {
     GesBoundNetwork,
+    GesNetworkClientEnd,
     GesNetworkConnection,
     GesNetworkOptions,
+    GesNetworkReconnect,
+    type GesNetworkEndEvent,
+    type GesNetworkLink,
     GesSubscriptionTarget,
     type GesChangeOperation,
     type GesChangeVerb,
@@ -316,8 +322,21 @@ class Simulator {
     private lastToClient = 0;
     private sequence = 0;
     private now = 0;
+    private dropped = false;
 
-    constructor(private readonly client: Client, private readonly server: ReplayedServer) {}
+    // As GesNetworkSimulator, the link starts at the time of both connections, later than 0 for a reconnect.
+    constructor(private readonly client: Client, private readonly server: ReplayedServer) {
+        this.now = this.lastToServer = this.lastToClient = client.now;
+    }
+
+    /** Ends the transport: the packets on their way are lost, both sides see its end and the link moves no further packets. */
+    dropTransport(): void {
+        this.toServer.length = 0;
+        this.toClient.length = 0;
+        this.dropped = true;
+        this.client.connection.transportClosed();
+        this.server.act("transportClosed");
+    }
 
     static validate(link: JsonObject): void {
         const value = (name: string): number => (name in link ? integer(link[name]) : 0);
@@ -377,6 +396,7 @@ class Simulator {
     }
 
     private transmitAll(): void {
+        if (this.dropped) return;
         this.lastToServer = this.send(this.client, this.server, this.toServer, this.lastToServer);
         this.lastToClient = this.send(this.server, this.client, this.toClient, this.lastToClient);
     }
@@ -426,8 +446,33 @@ function setupError(code: string): Json {
     return { status: "ok", network: { error: { code } } };
 }
 
+// The reconnect policy of a client end: the given fields, the others at their defaults.
+function reconnectPolicy(raw: JsonObject): GesNetworkReconnect {
+    const value = (name: string): number | undefined => (name in raw ? integer(raw[name]) : undefined);
+    return new GesNetworkReconnect({
+        firstDelayMicroseconds: value("firstDelayMicroseconds"),
+        factorPercent: value("factorPercent"),
+        maxDelayMicroseconds: value("maxDelayMicroseconds"),
+        maxAttempts: value("maxAttempts"),
+        jitterPercent: value("jitterPercent"),
+        resume: "resume" in raw ? raw["resume"] === true : undefined,
+    });
+}
+
+// A link of a client end that moves no packets, which the steps and the simulator move.
+class StepLink implements GesNetworkLink {
+    constructor(readonly connection: GesNetworkConnection) {}
+
+    receive(): void {}
+
+    transmit(): void {}
+
+    release(): void {}
+}
+
 function run(input: JsonObject, recorded: Fixture): Json {
-    fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps");
+    if ("clientEnd" in input) fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps", "clientEnd");
+    else fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps");
     const script = recorded.script;
     // The C# adapter binds the server before the client; a server that fails to bind ends the case before the client.
     // An empty recording: the C# client failed before its server was created.
@@ -437,10 +482,29 @@ function run(input: JsonObject, recorded: Fixture): Json {
     if (recorded.layout === null) throw new Divergence("The recording holds no client layout.");
     let connection: GesNetworkConnection;
     let layout: GesSchemaLayout;
+    let end: GesNetworkClientEnd | undefined;
+    // The clock of a client end, which the advance steps set, and the attempts of its connector.
+    const clock = { elapsedMicroseconds: 0 };
+    let attempts = 0;
+    let reattach = (): void => {};
     try {
         layout = GesSchemaLayout.parse(recorded.layout);
         const network = GesBoundNetwork.fromLayout(layout, text(input["network"]));
-        connection = GesNetworkConnection.createClient(network, fromHex(text(input["token"])), 0, options(input["clientOptions"]));
+        const clientOptions = options(input["clientOptions"]);
+        const token = fromHex(text(input["token"]));
+        if ("clientEnd" in input) {
+            const raw = fields(input["clientEnd"], ...Object.keys(input["clientEnd"] as JsonObject).filter((key) => key === "reconnect"));
+            const policy = "reconnect" in raw ? reconnectPolicy(raw["reconnect"] as JsonObject) : undefined;
+            const connector = {
+                transport: clientOptions.transport,
+                connect: (target: GesNetworkConnection): GesNetworkLink => {
+                    if (attempts++ > 0) reattach();
+                    return new StepLink(target);
+                },
+            };
+            end = new GesNetworkClientEnd(network, connector, clientOptions, token, clock, policy);
+            connection = end.connection;
+        } else connection = GesNetworkConnection.createClient(network, token, 0, clientOptions);
     } catch (error) {
         if (error instanceof GesApiError) return setupError("invalidArgument");
         throw error;
@@ -450,6 +514,12 @@ function run(input: JsonObject, recorded: Fixture): Json {
     const server = new ReplayedServer(script.slice(1));
     const client = new Client(connection);
     const link = input["link"];
+    // Each later attempt of the client end connects to the next recorded server, with a new link over it.
+    reattach = () => {
+        server.next("server");
+        if (simulator !== undefined) simulator = new Simulator(client, server);
+        for (const packets of sent.values()) packets.length = 0;
+    };
     let simulator: Simulator | undefined;
     if (link !== null && typeof link === "object") {
         try {
@@ -466,6 +536,14 @@ function run(input: JsonObject, recorded: Fixture): Json {
 
     const trace: string[] = [];
     const sent = new Map<string, Uint8Array[]>([["client", []], ["server", []]]);
+    // A client end reports store events to the listeners of its caches, in event order.
+    if (end !== undefined)
+        for (const store of connection.network.stores)
+            if (store.side === "server") connection.store(store.type.name).listen((event) => trace.push(...storeLines("client", store.index, event)));
+    const handler = (next: GesNetworkEndEvent): void => {
+        const shownLine = endLine(next);
+        if (shownLine !== undefined) trace.push(shownLine);
+    };
     let now = 0;
     for (const raw of array(input["steps"])) {
         const step = raw as JsonObject;
@@ -473,9 +551,12 @@ function run(input: JsonObject, recorded: Fixture): Json {
         const name = step["side"] === "client" ? "client" : "server";
         const isClient = name === "client";
         try {
-            switch (action) {
+            if (end !== undefined && isClient && endStep(end, action, step, trace)) {
+                // The end served the step.
+            } else switch (action) {
                 case "advance":
                     now = integer(step["now"]);
+                    clock.elapsedMicroseconds = now;
                     if (simulator !== undefined) simulator.advance(now);
                     else {
                         connection.advance(now);
@@ -490,7 +571,15 @@ function run(input: JsonObject, recorded: Fixture): Json {
                     break;
                 case "close":
                     if (isClient) connection.close(text(step["detail"]));
-                    else server.act("close");
+                    else server.act("close", (entry) => (entry["reconnect"] === true) === (step["reconnect"] === true));
+                    break;
+                case "dropTransport":
+                    if (simulator !== undefined) simulator.dropTransport();
+                    else {
+                        connection.transportClosed();
+                        server.act("transportClosed");
+                    }
+                    for (const packets of sent.values()) packets.length = 0;
                     break;
                 case "send":
                 case "publish":
@@ -580,9 +669,11 @@ function run(input: JsonObject, recorded: Fixture): Json {
             trace.push(name + " error " + error.reason);
         }
         trace.push(...server.logged());
-        drainClient(connection, trace);
+        if (end !== undefined) end.poll(handler);
+        else drainClient(connection, trace);
         drainServer(server, trace);
     }
+    end?.release();
     const result = {
         status: "ok",
         network: {
@@ -601,7 +692,43 @@ function run(input: JsonObject, recorded: Fixture): Json {
     return result;
 }
 
-function send(trace: string[], name: string, action: string, side: GesNetworkConnection | ReplayedServer, step: JsonObject): void {
+// Serves a client step of a case with clientEnd through the end; false for the steps the connection serves.
+function endStep(end: GesNetworkClientEnd, action: string, step: JsonObject, trace: string[]): boolean {
+    switch (action) {
+        case "send":
+        case "publish":
+            send(trace, "client", action, end, step);
+            return true;
+        case "beginTick":
+            end.beginTick();
+            return true;
+        case "include":
+            end.include(integer(step["route"]));
+            return true;
+        case "endTick":
+            trace.push("client endTick " + end.endTick());
+            return true;
+        case "close":
+            end.close(text(step["detail"]));
+            return true;
+        default:
+            return false;
+    }
+}
+
+// The trace line of a client end's event, as the C# adapter writes it; undefined for received.
+function endLine(next: GesNetworkEndEvent): string | undefined {
+    const by = next.byPeer ? "peer" : "local";
+    switch (next.kind) {
+        case "received": return undefined;
+        case "reconnecting": return "client reconnecting " + next.attempt + " " + next.delayMicroseconds + " " + next.code + " " + by + ' "' + next.detail + '"';
+        case "reconnected": return "client reconnected " + (next.resumed ? "resumed" : "new") + " " + next.security;
+        case "disconnected": return line("client", { ...next, kind: "closed" });
+        default: return line("client", next);
+    }
+}
+
+function send(trace: string[], name: string, action: string, side: GesNetworkConnection | GesNetworkClientEnd | ReplayedServer, step: JsonObject): void {
     const route = integer(step["route"]);
     const bytes = payload(step["payload"]);
     const call = (): GesNetworkSendStatus =>

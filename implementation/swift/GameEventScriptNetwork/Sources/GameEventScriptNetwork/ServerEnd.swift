@@ -311,7 +311,17 @@ public final class GesNetworkServerEnd {
     /// Closes the connections of all clients.
     /// - Parameter detail: The detail sent to the clients.
     public func close(_ detail: String) {
-        for client in clients { client.link.connection.close(detail) }
+        close(detail, reconnect: false)
+    }
+
+    /// Closes the connections of all clients; with `reconnect` it closes them with `network.restarting` instead of
+    /// `network.closed`, so that client ends with a reconnect policy connect again (specs/Network.md#reconnecting), for
+    /// example to a restarted server.
+    /// - Parameters:
+    ///   - detail: The detail sent to the clients.
+    ///   - reconnect: Whether the clients should connect again.
+    public func close(_ detail: String, reconnect: Bool) {
+        for client in clients { try? client.link.connection.close(detail, reconnect: reconnect) }
         _ = after(.queued)
     }
 

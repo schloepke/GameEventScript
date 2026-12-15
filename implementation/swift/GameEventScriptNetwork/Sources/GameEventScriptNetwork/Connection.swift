@@ -112,8 +112,20 @@ public final class GesNetworkConnection {
     var stateUndo: [(link: GesNetworkStoreLink, id: GesNetworkStoreLink.Key, holding: (identity: GesHandle, version: GesHash32, encoded: [UInt8], answer: GesValue)?)] = []
     var sendingState = false
 
-    let token: [UInt8]
+    var token: [UInt8]
     var helloSent = false
+
+    // Reconnecting (specs/Network.md#reconnecting): whether the client end reconnects this connection, set once before the
+    // first transmission; whether the suspended connection has no transport, so it sends nothing, times nothing out and
+    // ignores the end of the transport until the end attaches the next one; and the drop that suspended it.
+    var reconnects = false
+    var detached = false
+    var dropCode = ""
+    var dropDetail = ""
+    var dropByPeer = false
+    // Receiver: the change requests sent and not yet answered, by the store index of their first operation, in send order.
+    // A new session after a reconnect answers them #unreachable.
+    var openChanges: [(store: Int, transaction: Int64)] = []
     var welcomePending = false
     var peerPacketLimit = GesNetworkWire.minimumPacketBytes
 
@@ -520,7 +532,7 @@ public final class GesNetworkConnection {
     /// transport also the repetition of the hello, loss
     /// detection or probe timeout; `Int64.max` once closed.
     public var nextDeadline: Int64 {
-        if state == .closed { return .max }
+        if state == .closed || detached { return .max }
         var deadline = timeout != 0 ? lastReceive + timeout : Int64.max
         if state == .connected && keepalive != 0 { deadline = min(deadline, lastSend + keepalive) }
         if ackDue { deadline = min(deadline, ackDeadline) }
@@ -547,7 +559,7 @@ public final class GesNetworkConnection {
         self.now = now
         frameUnits = Self.refill(frameUnits, framesPerSecond * Self.microsecondsPerSecond, elapsed, framesPerSecond)
         budgetUnits = budget == 0 ? budgetCapacity : Self.refill(budgetUnits, budgetCapacity, elapsed, budget)
-        if state != .closed && timeout != 0 && now - lastReceive >= timeout {
+        if state != .closed && !detached && timeout != 0 && now - lastReceive >= timeout {
             closeLocal(GesNetworkCodes.timeout, "", true)
         } else if datagram {
             advanceDatagram()
@@ -562,7 +574,7 @@ public final class GesNetworkConnection {
     /// - Returns: Whether the message is queued, and why not.
     public func send(route: Int, payload: UnsafeRawBufferPointer) -> GesNetworkSendStatus {
         if route < 0 || route >= routeCount || !localSends[route] || topics[route] != nil { return .invalidRoute }
-        if state != .connected { return .notConnected }
+        if !live { return .notConnected }
         // Bulk routes carry no state; on the others every refusal comes before the companion state is queued.
         if classes[route] == .bulk { return sendTransfer(route, payload) }
         if Int64(payload.count) > maxBytes[route] { return .messageTooLarge }
@@ -599,7 +611,7 @@ public final class GesNetworkConnection {
     public func publish(route: Int, payload: UnsafeRawBufferPointer) -> GesNetworkSendStatus {
         if route < 0 || route >= routeCount || !localSends[route] { return .invalidRoute }
         guard let topic = topics[route] else { return .invalidRoute }
-        if state != .connected { return .notConnected }
+        if !live { return .notConnected }
         if !topic.subscribed { return .notSubscribed }
         if Int64(payload.count) >= maxBytes[route] { return .messageTooLarge }
         if let slot = sendLatest[route] {
@@ -705,8 +717,21 @@ public final class GesNetworkConnection {
         if state != .closed { closeLocal(GesNetworkCodes.closed, detail, true) }
     }
 
+    /// Closes the connection as `close(_:)` does; with `reconnect` a server closes it with `network.restarting` instead,
+    /// which a client end with a reconnect policy answers by connecting again (specs/Network.md#reconnecting). Does
+    /// nothing once closed.
+    /// - Parameters:
+    ///   - detail: The reason the peer receives, shortened to 512 UTF-8 bytes.
+    ///   - reconnect: Whether the client should connect again; only a server asks for it.
+    /// - Throws: `GesApiError.invalidOperation` when `reconnect` is true on a client.
+    public func close(_ detail: String, reconnect: Bool) throws {
+        if reconnect && isClient { throw GesApiError.invalidOperation("Only a server asks its client to reconnect.") }
+        if state != .closed { closeLocal(reconnect ? GesNetworkCodes.restarting : GesNetworkCodes.closed, detail, true) }
+    }
+
     /// Reports that the transport ended; closes with `network.transportClosed` without sending anything.
     public func transportClosed() {
+        if detached { return }
         closePending = false
         if state != .closed { closeLocal(GesNetworkCodes.transportClosed, "", false) }
     }
@@ -821,14 +846,21 @@ public final class GesNetworkConnection {
     }
 
     func closeLocal(_ code: String, _ detail: String, _ sendPacket: Bool) {
+        if suspends(code) {
+            suspend(code, "", false)
+            return
+        }
+        // A connection without a transport closes without a packet.
+        let wasDetached = detached
         state = .closed
+        detached = false
         dropSending()
         forgetParty()
         notifyStoreWaiters()
         endStoreSubscriptions()
         var reported = ""
         if sendPacket {
-            closePending = true
+            closePending = !wasDetached
             closeCode = code
             closeDetail = GesNetworkWire.detailBytes(detail)
             reported = closeDetail.isEmpty ? "" : String(decoding: closeDetail, as: UTF8.self)

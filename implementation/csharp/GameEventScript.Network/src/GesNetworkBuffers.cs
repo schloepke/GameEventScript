@@ -297,8 +297,10 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         return relative >= 0 && relative < _count;
     }
 
+    // Drops every message; the serials continue, so a barrier below them stays open.
     internal void Clear()
     {
+        _firstSerial += _count;
         _head = _tail = _first = _count = 0;
         Written = 0;
         Started = false;
@@ -473,6 +475,13 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
         Lost.Clear();
     }
 
+    // Drops every message and restarts the numbering, as for a new session.
+    internal void Reset()
+    {
+        Clear();
+        NextId = Id = 0;
+    }
+
     // Drops the messages not yet started; a started one is completed. Returns whether a dropped one was a tick member.
     internal bool DropUnstarted()
     {
@@ -498,6 +507,14 @@ internal sealed class GesNetworkReassembly
     internal ushort NextId;
 
     internal ReadOnlySpan<byte> Message => _buffer.AsSpan(0, Received);
+
+    // Drops a partly received message; a new session also restarts the numbering.
+    internal void Reset(bool numbering)
+    {
+        Active = false;
+        Received = 0;
+        if (numbering) NextId = 0;
+    }
 
     internal void Start(uint channel, ushort id, uint total)
     {
@@ -666,6 +683,14 @@ internal sealed class GesNetworkOrderedReceive
         if (_retained + message.Capacity > _retention) message.FreeStorage();
         _retained += message.Capacity;
         _free.Push(message);
+    }
+
+    // Drops the messages being received; a new session also restarts the numbering.
+    internal void Reset(bool numbering)
+    {
+        for (var slot = 0; slot < Window; slot++)
+            if (_messages[slot] is { } message) Release(message);
+        if (numbering) NextId = 0;
     }
 
     // The next message to report when it is complete or cancelled; null otherwise.

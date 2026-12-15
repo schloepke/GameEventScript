@@ -33,7 +33,7 @@ extension GesNetworkConnection {
     // The deadlines only a datagram connection has.
     func datagramDeadline() -> Int64 {
         var deadline = Int64.max
-        if isClient && state == .hello && helloSent { deadline = helloNext }
+        if isClient && awaitsWelcome && helloSent { deadline = helloNext }
         if state != .connected { return deadline }
         deadline = min(deadline, lossTime)
         if probeDue { return min(deadline, now) }
@@ -41,7 +41,7 @@ extension GesNetworkConnection {
     }
 
     func advanceDatagram() {
-        if isClient && state == .hello && helloSent && now >= helloNext { helloSent = false }
+        if isClient && awaitsWelcome && helloSent && now >= helloNext { helloSent = false }
         if state != .connected { return }
         if now >= lossTime { detectLosses() }
         if !probeDue && now >= probeDeadline {
@@ -64,6 +64,44 @@ extension GesNetworkConnection {
         probeDue = false
         outstanding = 0
         lossTime = .max
+    }
+
+    // A reconnecting client's next transport: the packet records, round-trip and loss state, the received sequences and
+    // the hello repetition start anew.
+    func resetDatagramTransport() {
+        if !datagram { return }
+        receivedAny = false
+        newestSequence = 0
+        sequenceBits = 0
+        asksSinceSend = 0
+        for index in owed.indices { owed[index] = false }
+        for index in recordOutstanding.indices { recordOutstanding[index] = false }
+        fragmentTail = 0
+        fragmentRoom = 0
+        outstanding = 0
+        oldestOutstanding = 0
+        largestAcked = -1
+        variation = Self.initialVariation
+        latestSample = Self.initialRoundTrip
+        lossTime = .max
+        probeCount = 0
+        probeDue = false
+        lastAskSend = 0
+        helloWritten = false
+        helloNext = 0
+        helloInterval = Self.helloRepeatInterval
+        cookie = []
+    }
+
+    // A new session: the messages being received are dropped and their numbering restarts.
+    func resetDatagramSession() {
+        if !datagram { return }
+        orderedReliable!.reset(numbering: true)
+        orderedBulk!.reset(numbering: true)
+        for case let partial? in partialLatest {
+            partial.active = false
+            partial.hasReported = false
+        }
     }
 
     // MARK: Handshake
@@ -91,21 +129,21 @@ extension GesNetworkConnection {
             break
         case Wire.hello where !isClient && state == .connected:
             welcomePending = true
-        case Wire.retry where isClient && state == .hello && helloWritten:
+        case Wire.retry where isClient && awaitsWelcome && helloWritten:
             receiveRetry(packet)
         case Wire.retry where isClient:
             break
-        case Wire.welcome where isClient && state == .hello && helloWritten:
+        case Wire.welcome where isClient && awaitsWelcome && helloWritten:
             receiveWelcome(packet)
         case Wire.welcome where isClient && state == .connected:
             break
         case Wire.data where state == .connected && !encrypted:
             receiveDatagramData(packet)
-        case Wire.data where isClient && state == .hello:
+        case Wire.data where isClient && awaitsWelcome:
             break
         case Wire.sealed where state == .connected && encrypted:
             receiveSealed(packet)
-        case Wire.sealed where isClient && state == .hello:
+        case Wire.sealed where isClient && awaitsWelcome:
             break
         default:
             fail(GesNetworkCodes.malformed)

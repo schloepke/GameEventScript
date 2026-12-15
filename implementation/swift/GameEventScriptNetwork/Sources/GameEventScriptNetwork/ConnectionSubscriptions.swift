@@ -64,27 +64,33 @@ extension GesNetworkConnection {
         guard let store = network.findStore(typeName) else { return false }
         let link = storeLinks[store.index]
         if link.owner || !link.store.subscribed { return false }
-        return state != .connected && state != .closed || link.subscriptions[0] != nil
+        return state != .connected && state != .closed && state != .suspended || link.subscriptions[0] != nil
     }
 
     // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked.
     func sendSubscribe(_ target: GesSubscriptionTarget) -> Bool {
-        guard state == .connected, let store = network.findStore(target.typeName) else { return false }
+        guard live, let store = network.findStore(target.typeName) else { return false }
         let link = storeLinks[store.index]
         if link.owner { return false }
         let kind = target.kind == .store ? Link.storeTarget : target.kind == .root ? Link.rootTarget : Link.entryTarget
         // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
         if kind == Link.rootTarget && link.type.part == nil || kind == Link.entryTarget && target.handle!.hasPart != (link.type.part != nil) { return false }
         let number = subscriptionNumber + 1
+        if !writeSubscribe(store.index, number, target, strict: true) { return false }
+        subscriptionNumber = number
+        link.subscriptions[number] = (target, false)
+        return true
+    }
+
+    // Queues a subscribe frame; strict also applies the byte limit of the send queue.
+    func writeSubscribe(_ index: Int, _ number: UInt64, _ target: GesSubscriptionTarget, strict: Bool) -> Bool {
         storeFrame.clear()
         storeFrame.writeByte(Link.subscribe)
         storeFrame.writeVarint(number)
-        storeFrame.writeByte(kind)
+        storeFrame.writeByte(target.kind == .store ? Link.storeTarget : target.kind == .root ? Link.rootTarget : Link.entryTarget)
         if let handle = target.handle { GesEntryDelta.writeIdentity(storeFrame, handle) }
-        if !hasStoreRoom(storeFrame.length, true) { return false }
-        enqueueStoreFrame(store.index)
-        subscriptionNumber = number
-        link.subscriptions[number] = (target, false)
+        if !hasStoreRoom(storeFrame.length, strict) { return false }
+        enqueueStoreFrame(index)
         return true
     }
 
@@ -94,7 +100,7 @@ extension GesNetworkConnection {
         let link = storeLinks[store.index]
         guard let number = link.subscriptions.keys.sorted().first(where: { link.subscriptions[$0]!.target == target }) else { return }
         link.subscriptions.removeValue(forKey: number)
-        if state == .connected && !writeUnsubscribe(store.index, number) { _ = fail(GesNetworkCodes.queueFull) }
+        if live && !writeUnsubscribe(store.index, number) { _ = fail(GesNetworkCodes.queueFull) }
     }
 
     private func writeUnsubscribe(_ index: Int, _ number: UInt64) -> Bool {
@@ -225,7 +231,7 @@ extension GesNetworkConnection {
         return true
     }
 
-    private func releaseSubscriber(_ link: GesNetworkStoreLink, _ subscriber: (target: GesSubscriptionTarget, bytes: Int64)) {
+    func releaseSubscriber(_ link: GesNetworkStoreLink, _ subscriber: (target: GesSubscriptionTarget, bytes: Int64)) {
         subscriberCount -= 1
         subscribedBytes -= subscriber.bytes
         link.host?.releaseOwned(subscriber.target)
@@ -233,7 +239,7 @@ extension GesNetworkConnection {
 
     // Owner: pushes the changed entries of a store that the receiver's subscriptions cover as one pushed frame.
     func pushChanges(_ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
-        guard state == .connected, let store = network.findStore(typeName) else { return }
+        guard live, let store = network.findStore(typeName) else { return }
         let index = store.index
         let link = storeLinks[index]
         if !link.owner || link.binding == nil || link.subscribers.isEmpty { return }

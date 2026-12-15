@@ -181,6 +181,38 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         return trace;
     }
 
+    // The trace lines of a client end's store event, as the C# adapter writes them; null for another event. A client end
+    // receives no change or compensation requests.
+    internal static List<string>? EndEventLines(string name, GesNetworkEndEvent next)
+    {
+        var trace = new List<string>();
+        switch (next.Kind)
+        {
+            case GesNetworkEndEventKind.StoreUpdated:
+                trace.Add($"{name} store {next.Route}");
+                foreach (var change in next.Changes) trace.Add($"{name} storeChange {Camel(change.Kind.ToString())} {Identity(change.Handle)}");
+                foreach (var (label, handles) in new[] { ("cacheAdded", next.Added), ("cacheChanged", next.Changed) })
+                    foreach (var handle in handles) trace.Add($"{name} {label} {Identity(handle)}");
+                foreach (var removal in next.Removed) trace.Add($"{name} cacheRemoved {Identity(removal.Handle)} {Camel(removal.Reason.ToString())}");
+                foreach (var removal in next.Evicted) trace.Add($"{name} cacheEvicted {Identity(removal.Handle)}");
+                break;
+            case GesNetworkEndEventKind.SubscriptionRefused:
+                trace.Add($"{name} subscriptionRefused {next.Route} {TargetText(next.Subscription!)} {Camel(next.Refusal.ToString())}");
+                break;
+            case GesNetworkEndEventKind.ChangeAnswered:
+                var detail = next.Detail.Length == 0 ? "-" : next.Detail;
+                trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detail}{(next.Conflicts > 0 ? " " + next.Conflicts : "")}{GameEventScriptConformanceChangeOwner.IssuesText(next.Issues)}");
+                break;
+            case GesNetworkEndEventKind.CompensationAnswered:
+                trace.Add($"{name} compensationAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "compensated" : Camel(next.Reason.ToString()))}");
+                break;
+            default:
+                return null;
+        }
+
+        return trace;
+    }
+
     // The value JSON of the GES literals of a client's change steps, which a port without literal parsing reads: operands
     // as `parse` reads them, keys as `parse strict` does, or null for a key that is no data literal.
     internal static JsonObject Literals(JsonElement steps, bool strict)

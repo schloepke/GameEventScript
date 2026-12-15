@@ -262,6 +262,22 @@ class NetworkInputTests(unittest.TestCase):
             with self.subTest(case=case.metadata['networkApi']), self.assertRaises(InvalidDocument):
                 prepare(case)
 
+    def test_client_end_cases_reach_the_adapter(self):
+        request = prepare(self.cases['backoff'])
+        self.assertEqual({'reconnect': {'firstDelayMicroseconds': 1000, 'factorPercent': 300, 'maxDelayMicroseconds': 5000, 'jitterPercent': 0}},
+                         request['clientEnd'])
+        self.assertEqual({'action': 'dropTransport'}, request['steps'][3])
+        self.assertEqual({}, prepare(self.cases['without-policy'])['clientEnd'])
+        self.assertNotIn('clientEnd', prepare(self.cases['handshake-loopback']))
+        close = prepare(self.cases['restarting'])['steps'][3]
+        self.assertEqual({'action': 'close', 'side': 'server', 'detail': 'update', 'reconnect': True}, close)
+        for changes in ({'clientEnd': {'reconnect': {'delay': 1}}}, {'clientEnd': {'policy': {}}}, {'clientEnd': {'reconnect': {'resume': 1}}},
+                        {'clientEnd': {'reconnect': {'maxAttempts': '2'}}}, {'steps': [{'dropTransport': 'client'}]},
+                        {'steps': [{'close': {'side': 'client', 'detail': '', 'reconnect': True}}]},
+                        {'steps': [{'close': {'side': 'server', 'reconnect': 1}}]}):
+            with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
+                prepare(self.case('without-policy', **changes))
+
     def test_send_count_reaches_the_adapter(self):
         steps = prepare(self.cases['send-queue-message-limit'])['steps']
         self.assertEqual({'action': 'send', 'side': 'server', 'route': 0, 'payload': {'hex': ''}, 'count': 65537}, steps[3])

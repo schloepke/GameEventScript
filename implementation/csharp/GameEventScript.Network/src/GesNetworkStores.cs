@@ -48,8 +48,11 @@ internal sealed class GesNetworkStoreLink
         Owner = owner;
         FrameLimit = (int)frameLimit;
         Projection = ReferenceEquals(store.View.Declaration, store.Type.Resolved.State) ? null : store.View;
-        Cache = GesStore.Cache(store.Type, store.View.Declaration);
+        Cache = EmptyCache();
     }
+
+    // An empty cache of the store's view.
+    internal GesStore EmptyCache() => GesStore.Cache(Store.Type, Store.View.Declaration);
 
     internal GesNetworkStore Store { get; }
 

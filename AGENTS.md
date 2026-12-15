@@ -747,8 +747,8 @@ Network conformance replays server recordings from the C# fixture exporter
 (`scripts/prepare-schema-fixtures.py`); Markdown stays the oracle.
 `bash scripts/test-typescript.sh` builds, tests, runs the corpus, stages the npm packages
 (`scripts/stage-typescript-packages.py`, never publishes; manifests stay `private`) and gates
-bundle sizes min+gzip (runtime ≤ 30 KiB, runtime + network client ≤ 54 KiB, runtime + network client + encoder ≤ 60 KiB;
-runtime + encoder is printed). TypeScript CI runs it
+bundle sizes min+gzip (runtime ≤ 30 KiB, runtime + network client ≤ 56 KiB, runtime + network client + encoder ≤ 62 KiB;
+runtime + encoder is printed; the client gates grew by 2 KiB for reconnecting, which the client end drives). TypeScript CI runs it
 on Node 20 and 22. Public API: `specs/PublicApi.md#typescript`.
 
 ## CLI

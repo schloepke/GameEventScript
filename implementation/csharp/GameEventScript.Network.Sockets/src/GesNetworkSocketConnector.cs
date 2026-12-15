@@ -12,7 +12,8 @@ namespace GameEventScript.Network.Sockets;
 /// <summary>
 /// Opens the TCP, WebSocket or UDP transport of a client end. Opening runs in the background: the end's first poll
 /// starts it, packets wait for it, and a failure to open ends the transport, so the connection closes with
-/// <c>network.transportClosed</c>. One connector serves one client end.
+/// <c>network.transportClosed</c>. Each <see cref="Connect"/> opens a new transport, so a reconnecting client end
+/// connects anew on each attempt. One connector serves one client end.
 /// </summary>
 public sealed class GesNetworkSocketConnector : IGesNetworkConnector
 {

@@ -47,7 +47,7 @@ public sealed partial class GesNetworkConnection
     private readonly long[] _maxBytes;
     private readonly GesNetworkTopic?[] _topics;
 
-    private readonly byte[] _token = [];
+    private byte[] _token = [];
     private bool _helloSent;
     private bool _welcomePending;
     private int _peerPacketLimit = GesNetworkWire.MinimumPacketBytes;
@@ -337,7 +337,7 @@ public sealed partial class GesNetworkConnection
     {
         get
         {
-            if (State == GesNetworkState.Closed) return long.MaxValue;
+            if (State == GesNetworkState.Closed || _detached) return long.MaxValue;
             var deadline = _timeout != 0 ? _lastReceive + _timeout : long.MaxValue;
             if (State == GesNetworkState.Connected && _keepalive != 0) deadline = Math.Min(deadline, _lastSend + _keepalive);
             if (_ackDue) deadline = Math.Min(deadline, _ackDeadline);
@@ -364,7 +364,7 @@ public sealed partial class GesNetworkConnection
         _now = now;
         _frameUnits = Refill(_frameUnits, _framesPerSecond * MicrosecondsPerSecond, elapsed, _framesPerSecond);
         _budgetUnits = _budget == 0 ? BudgetCapacity : Refill(_budgetUnits, BudgetCapacity, elapsed, _budget);
-        if (State != GesNetworkState.Closed && _timeout != 0 && now - _lastReceive >= _timeout) CloseLocal(GesNetworkCodes.Timeout, string.Empty, true);
+        if (State != GesNetworkState.Closed && !_detached && _timeout != 0 && now - _lastReceive >= _timeout) CloseLocal(GesNetworkCodes.Timeout, string.Empty, true);
         else if (_datagram) AdvanceDatagram();
     }
 
@@ -379,7 +379,7 @@ public sealed partial class GesNetworkConnection
     public GesNetworkSendStatus Send(int route, ReadOnlySpan<byte> payload)
     {
         if ((uint)route >= (uint)_routeCount || !_localSends[route] || _topics[route] is not null) return GesNetworkSendStatus.InvalidRoute;
-        if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        if (!Live) return GesNetworkSendStatus.NotConnected;
         // Bulk routes carry no state; on the others every refusal comes before the companion state is queued.
         if (_classes[route] == GesNetworkClass.Bulk) return SendTransfer(route, payload);
 
@@ -408,7 +408,7 @@ public sealed partial class GesNetworkConnection
     public GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload)
     {
         if ((uint)route >= (uint)_routeCount || !_localSends[route] || _topics[route] is not { } topic) return GesNetworkSendStatus.InvalidRoute;
-        if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        if (!Live) return GesNetworkSendStatus.NotConnected;
         if (!topic.Subscribed) return GesNetworkSendStatus.NotSubscribed;
         if (payload.Length >= _maxBytes[route]) return GesNetworkSendStatus.MessageTooLarge;
         GesNetworkSendStatus status;
@@ -516,9 +516,24 @@ public sealed partial class GesNetworkConnection
         if (State != GesNetworkState.Closed) CloseLocal(GesNetworkCodes.Closed, detail ?? string.Empty, true);
     }
 
+    /// <summary>
+    /// Closes the connection as <see cref="Close(string)"/> does; with <paramref name="reconnect"/> a server closes it with
+    /// <c>network.restarting</c> instead, which a client end with a reconnect policy answers by connecting again
+    /// (specs/Network.md#reconnecting). Does nothing once closed.
+    /// </summary>
+    /// <param name="detail">The detail sent to the peer, shortened to 512 UTF-8 bytes.</param>
+    /// <param name="reconnect">Whether the client should connect again; only a server asks for it.</param>
+    /// <exception cref="InvalidOperationException"><paramref name="reconnect"/> is true on a client.</exception>
+    public void Close(string detail, bool reconnect)
+    {
+        if (reconnect && _client) throw new InvalidOperationException("Only a server asks its client to reconnect.");
+        if (State != GesNetworkState.Closed) CloseLocal(reconnect ? GesNetworkCodes.Restarting : GesNetworkCodes.Closed, detail ?? string.Empty, true);
+    }
+
     /// <summary>Reports the end of the transport: the connection closes with <c>network.transportClosed</c> unless it has closed already, and sends nothing more.</summary>
     public void TransportClosed()
     {
+        if (_detached) return;
         _closePending = false;
         if (State != GesNetworkState.Closed) CloseLocal(GesNetworkCodes.TransportClosed, string.Empty, false);
     }
@@ -597,7 +612,16 @@ public sealed partial class GesNetworkConnection
 
     private void CloseLocal(string code, string detail, bool sendPacket)
     {
+        if (Suspends(code))
+        {
+            Suspend(code, string.Empty, false);
+            return;
+        }
+
+        // A connection without a transport closes without a packet.
+        var detached = _detached;
         State = GesNetworkState.Closed;
+        _detached = false;
         DropSending();
         ForgetParty();
         NotifyStoreWaiters();
@@ -605,7 +629,7 @@ public sealed partial class GesNetworkConnection
         string reported = string.Empty;
         if (sendPacket)
         {
-            _closePending = true;
+            _closePending = !detached;
             _closeCode = code;
             _closeDetail = GesNetworkWire.DetailBytes(detail);
             reported = _closeDetail.Length == 0 ? string.Empty : System.Text.Encoding.UTF8.GetString(_closeDetail);

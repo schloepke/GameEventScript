@@ -34,7 +34,7 @@ extension GesNetworkConnection {
         }
         let code = code ?? GesNetworkCodes.transferCancelled
         if !Self.isValidCode(code) { throw GesApiError.invalidArgument("A code holds 1 to 64 characters from '!' to '~'.") }
-        if state != .connected || transferId < 0 || transferId > Int(UInt16.max) { return false }
+        if !live || transferId < 0 || transferId > Int(UInt16.max) { return false }
         var index = 0
         if !sendBulk.findTransfer(route, UInt16(transferId), &index) || index < (datagram ? sendBulk.cursor : sendBulk.written) { return false }
         cancelAt(route, UInt16(transferId), index, code)

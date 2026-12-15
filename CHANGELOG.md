@@ -11,6 +11,19 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Client ends reconnect (C# `GesNetworkReconnect`, Swift `GesNetworkReconnect`, TypeScript `GesNetworkReconnect`): a
+  client end created with a reconnect policy connects again when its established session loses the transport, times out
+  or the server closes it with the new code `network.restarting` (C# `GesNetworkServerEnd.Close(detail, reconnect: true)`,
+  Swift `close(_:reconnect:)`); every other close stays final. The policy holds the first delay, a growth factor in
+  percent, the largest delay, an attempt limit (0 for none) and a jitter of 0 to 20 % in whole microseconds; a test key
+  seed draws the jitter deterministically. The connection suspends meanwhile (state `suspended`): sends, publishes,
+  ticks, store and change requests queue within the usual limits, and the end reports `reconnecting` with attempt, delay
+  and the drop, then `reconnected` with the security, or the final `disconnected` after its last attempt; `close` stops
+  it, and `SetToken`/`setToken` sets the token of the next attempt. Every attempt is a new session for now: it drops
+  what the previous one queued, answers every open change request `#unreachable`, empties each cache with the new
+  removal reason `reset` and subscribes the store subscriptions again. The socket connectors open a new transport per
+  attempt; the in-process pair and the simulated network gain `DropTransport`/`dropTransport()` to test it.
+  Conformance: `network.reconnect` (C#, Swift, the TypeScript client replaying C# recordings). specs/Network.md#reconnecting.
 - Quantity unit `ch` (UnitId 49, portable name `character`, C# `GesQuantityUnit.UnitCharacter`, Swift `.character`,
   TypeScript `GesQuantityUnit.character`): the CSS character unit, a multiple of the advance width of the digit zero in
   the current font, for user-interface lengths beside `dp` and `em`. Like them it is a base unit of its own with no

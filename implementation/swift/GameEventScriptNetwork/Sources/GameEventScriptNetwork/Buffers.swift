@@ -307,7 +307,9 @@ final class GesNetworkSendQueue {
         return true
     }
 
+    // Drops every message; the serials continue, so a barrier below them stays open.
     func clear() {
+        firstSerial += Int64(count)
         head = 0
         tail = 0
         first = 0
@@ -483,6 +485,13 @@ final class GesNetworkLatestSlot {
         lost.clear()
     }
 
+    // Drops every message and restarts the numbering, as for a new session.
+    func reset() {
+        clear()
+        nextId = 0
+        id = 0
+    }
+
     // Drops the messages not yet started; a started one is completed. Returns whether a dropped one was a tick member.
     func dropUnstarted() -> Bool {
         var member = hasWaiting && waitingMember
@@ -518,6 +527,13 @@ final class GesNetworkReassembly {
     func withMessage<Result>(_ body: (UnsafeRawBufferPointer) -> Result) -> Result {
         let length = received
         return buffer.withUnsafeBytes { body(UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
+    }
+
+    // Drops a partly received message; a new session also restarts the numbering.
+    func reset(numbering: Bool) {
+        active = false
+        received = 0
+        if numbering { nextId = 0 }
     }
 
     func start(_ channel: UInt32, _ id: UInt16, _ total: UInt32) {
@@ -694,6 +710,14 @@ final class GesNetworkOrderedReceive {
         if retained + message.capacity > retention { message.freeStorage() }
         retained += message.capacity
         free.append(message)
+    }
+
+    // Drops the messages being received; a new session also restarts the numbering.
+    func reset(numbering: Bool) {
+        for slot in 0..<Self.window {
+            if let message = messages[slot] { release(message) }
+        }
+        if numbering { nextId = 0 }
     }
 
     // The next message to report when it is complete or cancelled; nil otherwise.

@@ -219,6 +219,8 @@ UNIT_UNIONS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/unitunions.g
 REACHED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/reached.gess"
 # Lists of exactly n elements whose tag, Boolean, number and text defaults fill every element of a model.
 FILLS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/fills.gess"
+# The model message of the message benchmark: a sensor contact of 16 fields carried by a message.
+SENSED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sensed.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
@@ -295,6 +297,8 @@ GOLDENS = (
     (REACHED_FIXTURE.parent, [REACHED_FIXTURE.name], ["--wire", "reached", "--values"], "swift", "ReachedWire", SWIFT_GENERATED / "ReachedWire.swift"),
     (FILLS_FIXTURE.parent, [FILLS_FIXTURE.name], ["--model", "fills", "--values"], "csharp", "GameEventScript.Tests.Generator.Fills.Model", CSHARP_GENERATED / "FillsModel.g.cs"),
     (FILLS_FIXTURE.parent, [FILLS_FIXTURE.name], ["--model", "fills", "--values"], "swift", "FillsModel", SWIFT_GENERATED / "FillsModel.swift"),
+    (SENSED_FIXTURE.parent, [SENSED_FIXTURE.name], ["--model", "sensed", "--values"], "csharp", "GameEventScript.Tests.Generator.Sensed.Model", CSHARP_GENERATED / "SensedModel.g.cs"),
+    (SENSED_FIXTURE.parent, [SENSED_FIXTURE.name], ["--model", "sensed", "--values"], "swift", "SensedModel", SWIFT_GENERATED / "SensedModel.swift"),
 )
 TYPESCRIPT_GENERATED = ROOT / "implementation/typescript/Generated"
 # The checked-in TypeScript code, which both CLIs must find current: (directory, files, selection, file).

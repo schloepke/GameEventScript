@@ -117,6 +117,12 @@ internal sealed class GesLazyRecord
         }
     }
 
+    // Makes a new Record charge the root of `parent`, as a projection of `parent` does; set once, before the Record is shared.
+    internal void ChargeTo(GesLazyRecord parent)
+    {
+        if (_parent is null && parent != this && !parent.IsDescendantOf(this)) _parent = parent;
+    }
+
     private bool IsDescendantOf(GesLazyRecord record)
     {
         for (var current = _parent; current is not null; current = current._parent)

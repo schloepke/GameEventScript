@@ -23,6 +23,13 @@ enum RecordForms {
         }
     }
 
+    // A lazy Record of the fields of an eager one, in its canonical order.
+    static func lazy(_ record: GesValue) -> GesValue {
+        let map = record.asMap!
+        // The fields come from a checked Record literal, so the shape and count are valid.
+        return try! .record(TransportSource(typeName: record.customTypeName!, keys: (0..<map.length).map { map.key(at: $0) }, values: (0..<map.length).map { map.value(at: $0) }, absent: []))
+    }
+
     // The entries in their given order, then the absent fields; each field's kind follows its value, as a generated source's
     // would follow its schema type.
     private final class TransportSource: GesRecordSource {

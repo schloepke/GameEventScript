@@ -214,7 +214,7 @@ extension GesVirtualMachine {
                 narrowed = handle.withView(handle.version, projection)
             } else {
                 let wider = try resolveHandleState(handle)
-                let state = wider.state.isNothing ? GesHandleState(state: .nothing, version: .nothing) : try GesHandleStates.narrow(binding.type, handle.withView(.nothing, projection), target, wider)
+                let state = wider.state.isNothing ? GesHandleState(state: .nothing, version: .nothing) : try narrowUncharged(binding.type, handle.withView(.nothing, projection), target, wider)
                 if !state.state.isNothing {
                     let version = !text.versioned ? GesValue.nothing : binding.type.version == .gesHash ? state.version : handle.version
                     let result = handle.withView(version, projection)
@@ -228,20 +228,50 @@ extension GesVirtualMachine {
         if let narrowed { setValue(destination, .handle(narrowed)) } else { setNothing(destination) }
     }
 
+    // A narrower view of a cached wider state, as the host derives it for itself: the projection and a content hash build
+    // maps without charging the handler, and a lazy result charges this host when a script builds its map.
+    func narrowUncharged(_ type: GesHandleType, _ handle: GesHandle, _ projection: GesSchema, _ wider: GesHandleState) throws -> GesHandleState {
+        let budget = handleContext?.budget
+        let running = budget?.suspendCharges() ?? false
+        defer { budget?.resumeCharges(running) }
+        let state = try GesHandleStates.narrow(type, handle, projection, wider, projectionPlans)
+        targetState(state)
+        return state
+    }
+
+    // A projection the host computes for a script, without charging the maps it builds.
+    private func projectUncharged(_ projection: GesResolvedDeclaration, _ state: GesValue) throws -> GesValue {
+        let budget = handleContext?.budget
+        let running = budget?.suspendCharges() ?? false
+        defer { budget?.resumeCharges(running) }
+        return try GesSchemaValues.project(projection, state, projectionPlans)
+    }
+
+    // A lazy state the invocation keeps charges this host's handler when a script builds its full map; a projected lazy
+    // state charges through the state it projects (specs/HostRuntime.md#lazy-records).
+    private func targetState(_ state: GesHandleState) {
+        guard let budget = handleContext?.budget else { return }
+        state.state.lazyRecord?.target(budget)
+        state.full.lazyRecord?.target(budget)
+    }
+
     // Reads a member of a handle: the meta members `@...` read the identity and the local view without a state read
-    // (specs/Language.md#meta-members), every other member reads the resolved state.
-    func readHandleMember(_ destination: Int, _ key: String, _ handle: GesHandle) throws {
+    // (specs/Language.md#meta-members), every other member reads the resolved state. A constant member name (`keyIndex` of
+    // the string pool) reads a lazy state by the field index the linked Program caches per name and shape; a dynamic one
+    // reads by name. Neither builds a lazy state's map (specs/HostRuntime.md#lazy-records).
+    func readHandleMember(_ destination: Int, _ key: String, _ handle: GesHandle, keyIndex: Int = -1) throws {
         if key.utf8.count > 1 && key.utf8.first == UInt8(ascii: "@") {
             try readHandleMetaMember(destination, key, handle)
             return
         }
 
         let state = try resolveHandleState(handle).state
-        if state.kind == .record, let field = state.asMap?.get(key) {
-            setValue(destination, field)
+        if keyIndex >= 0, let lazy = state.lazyRecord {
+            let index = linked!.memberIndex(UInt16(keyIndex), lazy.shape)
+            if index < 0 { setNothing(destination) } else { setValue(destination, lazy.readField(index)) }
             return
         }
-        setNothing(destination)
+        setValue(destination, state.borrowedMapEntry(key) ?? .nothing)
     }
 
     private func readHandleMetaMember(_ destination: Int, _ key: String, _ handle: GesHandle) throws {
@@ -378,7 +408,7 @@ extension GesVirtualMachine {
         }
 
         let wider = try resolveHandleState(handle)
-        setValue(destination, same || wider.state.isNothing ? wider.state : try GesSchemaValues.project(target.declaration, wider.state))
+        setValue(destination, same || wider.state.isNothing ? wider.state : try projectUncharged(target.declaration, wider.state))
         return true
     }
 
@@ -393,7 +423,7 @@ extension GesVirtualMachine {
                 if current.name == recordName {
                     let projected: GesValue
                     do {
-                        projected = try GesSchemaValues.project(target.declaration, value)
+                        projected = try projectUncharged(target.declaration, value)
                     } catch is GesWireError {
                         projected = .nothing
                     }
@@ -411,6 +441,10 @@ extension GesVirtualMachine {
     // of the invocation is reused, and a cached full state serves narrower views.
     func resolveHandleState(_ handle: GesHandle) throws -> GesHandleState {
         if handle === lastHandle { return lastHandleState }
+        // The host's own checks, hashes and projections of an answer build maps without charging the handler.
+        let budget = handleContext?.budget
+        let running = budget?.suspendCharges() ?? false
+        defer { budget?.resumeCharges(running) }
         let state = try resolveUncachedHandleState(handle)
         handleStateUsed = true
         lastHandle = handle
@@ -432,7 +466,8 @@ extension GesVirtualMachine {
             }
             projection = found
             if let wider = cachedFull(handle) {
-                let narrowed = try GesHandleStates.narrow(binding.type, handle, found, wider)
+                let narrowed = try GesHandleStates.narrow(binding.type, handle, found, wider, projectionPlans)
+                targetState(narrowed)
                 handleStateUsed = true
                 handleStates[key] = narrowed
                 return narrowed
@@ -467,6 +502,7 @@ extension GesVirtualMachine {
     func cacheHandleState(_ handle: GesHandle, _ resolved: GesHandleState, _ held: GesHandleCache.Entry? = nil) {
         handleStateUsed = true
         handleStates[GesHandleStateComparer(handle)] = resolved
+        targetState(resolved)
         if resolved.notVisible { handleContext?.recordHandleNotVisible(handle.description) }
         // A read without a version picks up the resolved one, so a later read of that version sees the same state; a
         // state the host holds is found through its object instead, without a handle for the version.
@@ -485,7 +521,12 @@ extension GesVirtualMachine {
     // Checks a batch call's answer and caches it for the invocation and the host.
     func cacheCheckedHandleState(_ binding: GesHandleBinding, _ call: GesHandleResolveCall) throws {
         let held = handleCache?.find(binding.type, call.handle, handleParty)
-        let state = try GesHandleStates.check(binding.type, call, modelChecks: modelChecks, held: held?.state)
+        // The check's own maps never charge the handler.
+        let budget = handleContext?.budget
+        let running = budget?.suspendCharges() ?? false
+        let checked = Result { try GesHandleStates.check(binding.type, call, modelChecks: modelChecks, held: held?.state) }
+        budget?.resumeCharges(running)
+        let state = try checked.get()
         cacheHandleState(call.handle, state, handleCache?.store(binding.type, call.handle, handleParty, state, held))
     }
 
@@ -548,6 +589,13 @@ extension GesVirtualMachine {
                 if holds { handleLists.append(items) }
             case .message:
                 for argument in value.messageValue!.arguments.values where argument.mayHoldHandle { pending.append(argument) }
+            // A lazy Record holds handles only in its handle and nested fields; they are read without building its map.
+            case .record where value.lazyRecord != nil:
+                let lazy = value.lazyRecord!
+                for (index, kind) in lazy.shape.fieldKinds.enumerated() where kind == .handle || kind == .nested {
+                    let field = lazy.readField(index)
+                    if field.mayHoldHandle { pending.append(field) }
+                }
             case .map, .record:
                 if let map = value.asMap {
                     for index in 0..<map.length where map.value(at: index).mayHoldHandle { pending.append(map.value(at: index)) }

@@ -47,7 +47,7 @@ struct AdapterHandles {
         for answer in try Validation.array(store.required("answers")) {
             try Validation.fields(answer, ["handle", "answer", "text", "version"])
             _ = try GesHandle(parsing: answer.text("handle"))
-            try Validation.require(["document", "record", "missing", "notVisible", "unchanged", "fail", "pending", "stalled"].contains(try answer.text("answer")))
+            try Validation.require(["document", "record", "model", "missing", "notVisible", "unchanged", "fail", "pending", "stalled"].contains(try answer.text("answer")))
         }
         for answer in try Validation.array(store.required("refAnswers")) {
             try Validation.fields(answer, ["ref", "answer", "version"])
@@ -99,7 +99,7 @@ struct AdapterHandles {
         let storesInput = try store.required("stores")
         var stores: [String: GesStore] = [:]
         if storesInput != .null { for read in try SchemaApiObservations.readStores(set, storesInput) { stores[read.type.name] = read } }
-        let shared = ScriptedAnswers(answers, refAnswers, lists)
+        let shared = ScriptedAnswers(answers, refAnswers, lists, set)
         let caches = Set(try Validation.strings(store.required("caches")))
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         held.handles = Set(try Validation.strings(store.required("held")).map { String(describing: try GesHandle(parsing: $0)) })
@@ -263,6 +263,22 @@ private struct StoreListKey: Hashable {
     let root: GesHandle?
 }
 
+// A model answer (specs/Conformance/MarkdownFormat.md#handle-setup): the literal is the state as the host keeps it, which
+// the host trusts, and the model's value is a lazy Record over a source of its fields, as a generated model's would be. A
+// model names its schema through its type, so the adapter sets the schema of the answer it gives; the host reads it when it
+// checks the answers of the resolve call, all of one handle type and view, before the resolver answers again.
+private struct ScriptedModel: GesModel {
+    nonisolated(unsafe) static var schema: (name: String, hash: UInt64) = ("", 0)
+    static var schemaName: String { schema.name }
+    static var schemaHash: UInt64 { schema.hash }
+
+    let record: GesValue
+
+    func toGesValue() -> GesValue { RecordForms.lazy(record) }
+
+    func toStoredValue() -> GesValue { record }
+}
+
 // The waiters of pending answers, kept until the next step reports them arrived.
 private final class ScriptedWaiters {
     var list: [any GesHandleWaiter] = []
@@ -289,12 +305,15 @@ private final class ScriptedAnswers {
     let answers: [GesHandle: [Input]]
     let refAnswers: [String: Input]
     let lists: [StoreListKey: [GesHandle]]
+    // The host's schemas, which name the schema hash of a model answer.
+    let schemas: GesSchemaSet
     var calls: [GesHandle: Int] = [:]
 
-    init(_ answers: [GesHandle: [Input]], _ refAnswers: [String: Input], _ lists: [StoreListKey: [GesHandle]]) {
+    init(_ answers: [GesHandle: [Input]], _ refAnswers: [String: Input], _ lists: [StoreListKey: [GesHandle]], _ schemas: GesSchemaSet) {
         self.answers = answers
         self.refAnswers = refAnswers
         self.lists = lists
+        self.schemas = schemas
     }
 }
 
@@ -381,7 +400,7 @@ private final class ScriptedResolver: GesHandleResolver {
         if try held(call) { return }
         let answer = try next(call.handle)
         if try ["pending", "stalled"].contains(answer.text("answer")) { throw ScriptedResolverError(description: "The case's pending answer for \(call.handle) is no state read.") }
-        try Self.answer(call, answer)
+        try Self.answer(call, answer, shared.schemas)
     }
 
     // Answers the current reads of held messages; a pending answer keeps the waiter until the next step, a stalled one
@@ -393,7 +412,7 @@ private final class ScriptedResolver: GesHandleResolver {
             let answer = try next(call.handle)
             let kind = try answer.text("answer")
             if kind != "pending" && kind != "stalled" {
-                try Self.answer(call, answer)
+                try Self.answer(call, answer, shared.schemas)
                 continue
             }
             try call.setPending()
@@ -415,7 +434,7 @@ private final class ScriptedResolver: GesHandleResolver {
         return list[min(count, list.count - 1)]
     }
 
-    private static func answer(_ call: GesHandleResolveCall, _ answer: Input) throws {
+    private static func answer(_ call: GesHandleResolveCall, _ answer: Input, _ schemas: GesSchemaSet) throws {
         let handle = call.handle
         let version = try answer.required("version")
         let passed = version == .null ? GesValue.nothing : try RuntimeValues.decode(version)
@@ -425,6 +444,12 @@ private final class ScriptedResolver: GesHandleResolver {
         case "record":
             guard let record = try GesValue(strictLiteral: answer.text("text")) else { throw ConformanceExecutionError.invalidInput("The record answer is no data literal.") }
             try call.setState(record, version: passed)
+        case "model":
+            guard let record = try GesValue(strictLiteral: answer.text("text")), let name = record.customTypeName else {
+                throw ConformanceExecutionError.invalidInput("The model answer is no Record literal.")
+            }
+            ScriptedModel.schema = (name, (try? schemas.schema(name).hash) ?? 0)
+            try call.setState(ScriptedModel(record: record), version: passed)
         case "missing":
             try call.setMissing()
         case "notVisible":

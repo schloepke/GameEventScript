@@ -315,7 +315,20 @@ public partial struct GesValue : IEquatable<GesValue>
         var shape = source.Shape ?? throw new ArgumentNullException(nameof(source), "A record source needs a shape.");
         var count = source.PresentFieldCount;
         if (count < 0 || count > shape.FieldCount) throw new ArgumentException("The present field count lies outside the shape.", nameof(source));
-        var lazy = new GesLazyRecord(source, shape, count);
+        return LazyRecord(new GesLazyRecord(source, shape, count));
+    }
+
+    // A lazy Record whose map the root of `parent` pays for, as a projection of `parent` does (specs/HostRuntime.md#lazy-records).
+    internal static GesValue GesRecord(IGesRecordSource source, GesLazyRecord parent)
+    {
+        var lazy = new GesLazyRecord(source, source.Shape, source.PresentFieldCount);
+        lazy.ChargeTo(parent);
+        return LazyRecord(lazy);
+    }
+
+    private static GesValue LazyRecord(GesLazyRecord lazy)
+    {
+        var count = lazy.Count;
         var value = new GesValue
         {
             Kind = Custom,

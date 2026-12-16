@@ -169,9 +169,12 @@ public sealed class GesHandleResolveBatch
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the batch.</exception>
     public GesHandleResolveCall this[int index] => (uint)index < (uint)_count ? _calls[index] : throw new ArgumentOutOfRangeException(nameof(index));
 
+    // The projection plans of the host that owns the batch, which its calls use (specs/HostRuntime.md#lazy-records).
+    internal GesProjectedRecordPlans? Projections { get; init; }
+
     internal GesHandleResolveCall Add(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party, GesValue heldVersion = default, GesValue partyValues = default)
     {
-        if (_count == _calls.Count) _calls.Add(new GesHandleResolveCall());
+        if (_count == _calls.Count) _calls.Add(new GesHandleResolveCall { Projections = Projections });
         var call = _calls[_count++];
         call.Begin(handle, handleType, projection, party, heldVersion, partyValues);
         return call;
@@ -190,6 +193,10 @@ public sealed class GesHandleResolveBatch
 /// </summary>
 public sealed class GesHandleResolveCall
 {
+    // The projection plans of the host that owns the call: with them, the check projects a lazy state lazily
+    // (specs/HostRuntime.md#lazy-records); without them it projects eagerly.
+    internal GesProjectedRecordPlans? Projections { get; init; }
+
     internal enum AnswerKind : byte
     {
         None,

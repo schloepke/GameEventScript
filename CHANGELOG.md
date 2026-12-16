@@ -11,6 +11,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Lazy handle states (specs/HostRuntime.md#model-answers): a resolver's model answer whose value is a lazy Record stays
+  lazy in the host. Scripts read a handle member by the field index each linked Program caches per name and shape, without
+  building the state (Swift no longer builds the full map on the first member read); an unfiltered projection of a lazy
+  state is a lazy Record over it; a state versioned by value is never built by the host. A script's whole-record use of
+  a lazy state costs one execution step per declared field, once per lazy Record and charged to the host that holds it,
+  while maps the host builds for itself (checks, `hash(#ges)`, projections, filter rules) cost nothing. Collecting the
+  Lists of handles a message holds reads only the handle and nested fields of lazy Records. Scripted conformance
+  resolvers answer `model` literals (capability `lazy-records`). Generated models still answer eagerly; their lazy
+  `ToGesValue()` follows.
 - Lazy message arguments (specs/Schemas.md#lazy-message-arguments): a generated model message or set passes each argument
   that holds a model record of a schema without computed fields as a lazy Record over a generated source
   (`<Schema>__Source`), a snapshot taken when the message is built, and binds its values to a signature and tags held

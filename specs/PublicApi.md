@@ -635,7 +635,10 @@ per declared field ([Host runtime](HostRuntime.md#lazy-records)). An external va
 change between handlers; a lazy Record never changes.
 
 Generated [model messages and sets](Schemas.md#lazy-message-arguments) pass their model record arguments as lazy Records
-over generated sources, and their readers take such a Record back without reading a map.
+over generated sources, and their readers take such a Record back without reading a map. A resolver's
+[model answer](HostRuntime.md#model-answers) whose value is a lazy Record stays lazy as the host's handle state, and the
+host's unfiltered projections of it are lazy Records over it; `GesSchemaValues.Project` (Swift `project(_:state:)`) still
+returns an eager Record.
 
 #### Free data
 

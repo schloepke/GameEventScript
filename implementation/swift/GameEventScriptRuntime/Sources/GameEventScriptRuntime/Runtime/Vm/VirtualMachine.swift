@@ -49,8 +49,18 @@ final class GesVirtualMachine {
     var transactionRow = -1
     // The first transaction id a repeated keyed block reports instead of committing; 0 outside a repeat.
     var transactionReplay: Int64 = 0
-    lazy var handleResolveCall = GesHandleResolveCall()
-    lazy var handleResolveBatch = GesHandleResolveBatch()
+    // The host's plans for projecting lazy states lazily (specs/HostRuntime.md#lazy-records), made at the first state read.
+    lazy var projectionPlans = GesProjectedRecordPlans()
+    lazy var handleResolveCall: GesHandleResolveCall = {
+        let call = GesHandleResolveCall()
+        call.projections = projectionPlans
+        return call
+    }()
+    lazy var handleResolveBatch: GesHandleResolveBatch = {
+        let batch = GesHandleResolveBatch()
+        batch.projections = projectionPlans
+        return batch
+    }()
     var handleBatchSeen: Set<GesHandleStateComparer> = []
     // The Lists of the message that hold handles, collected at the first uncached read of the invocation.
     @exclusivity(unchecked) var handleLists: [[GesValue]] = []

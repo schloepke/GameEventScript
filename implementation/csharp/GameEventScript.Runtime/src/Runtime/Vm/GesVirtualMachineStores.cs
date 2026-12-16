@@ -153,7 +153,7 @@ internal partial class GesVirtualMachine
         var states = _handleStates!;
         var view = handle.WithView(default, projection.Name);
         if (states.TryGetValue(view, out var known)) return known;
-        var narrowed = GesHandleStates.Narrow(binding.Type, view, projection, states[handle]);
+        var narrowed = NarrowUncharged(binding.Type, view, projection, states[handle]);
         states[view] = narrowed;
         return narrowed;
     }

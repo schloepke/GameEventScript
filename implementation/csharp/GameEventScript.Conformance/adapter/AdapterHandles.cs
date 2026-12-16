@@ -70,7 +70,7 @@ internal sealed class AdapterHandles
         {
             Fields(answer, "handle", "answer", "text", "version");
             _ = GesHandle.Parse(answer.GetProperty("handle").GetString()!);
-            if (answer.GetProperty("answer").GetString() is not ("document" or "record" or "missing" or "notVisible" or "unchanged" or "fail" or "pending" or "stalled")) throw new ArgumentException("Invalid handle answer.");
+            if (answer.GetProperty("answer").GetString() is not ("document" or "record" or "model" or "missing" or "notVisible" or "unchanged" or "fail" or "pending" or "stalled")) throw new ArgumentException("Invalid handle answer.");
         }
 
         foreach (var answer in store.GetProperty("refAnswers").EnumerateArray())
@@ -463,6 +463,12 @@ internal sealed class AdapterHandles
                     if (passed is { } recordVersion) call.SetState(record, recordVersion);
                     else call.SetState(record);
                     break;
+                case "model":
+                    var state = GesValue.ParseLiteralStrict(answer.GetProperty("text").GetString()!) ?? throw new ArgumentException("The model answer is no data literal.");
+                    var model = ScriptedModel.For(call.HandleType, state);
+                    if (passed is { } modelVersion) call.SetState(model, modelVersion);
+                    else call.SetState(model);
+                    break;
                 case "missing":
                     call.SetMissing();
                     break;
@@ -484,6 +490,26 @@ internal sealed class AdapterHandles
                 throw new InvalidOperationException("The case's resolver fails for " + handle + ".");
             return answer.GetProperty("answer").GetString() == "missing" ? default : RuntimeValues.Decode(answer.GetProperty("version"));
         }
+    }
+
+    // A model answer (specs/Conformance/MarkdownFormat.md#handle-setup): the literal is the state as the host keeps it, which
+    // the host trusts, and the model's value is a lazy Record over a source of its fields, as a generated model's would be.
+    private sealed class ScriptedModel(string name, ulong hash, GesValue record) : IGesModel
+    {
+        internal static ScriptedModel For(GesHandleType type, GesValue record)
+        {
+            var name = record.CustomTypeName ?? throw new ArgumentException("The model answer is no Record.");
+            var hash = name == type.StateName ? type.Resolved.State!.Public.Hash : type.FindProjection(name)?.Hash ?? 0;
+            return new ScriptedModel(name, hash, record);
+        }
+
+        public string SchemaName => name;
+
+        public ulong SchemaHash => hash;
+
+        public GesValue ToGesValue() => RecordForms.Lazy(record);
+
+        public GesValue ToStoredValue() => record;
     }
 
     // A writable source over the case's scripted answers: it keeps the states its host commits, which then answer reads in

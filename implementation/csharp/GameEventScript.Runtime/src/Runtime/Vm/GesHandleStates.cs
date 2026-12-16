@@ -191,7 +191,7 @@ internal static class GesHandleStates
             _ => CheckedRecord(type, projection, call.Record, symbol, true, out state),
         };
         var view = projection?.Declaration ?? type.Resolved.State!;
-        var projected = ReferenceEquals(delivered, view) ? state : Project(view, state, symbol);
+        var projected = ReferenceEquals(delivered, view) ? state : Project(view, state, symbol, call.Projections);
         var full = ReferenceEquals(delivered, type.Resolved.State) && projection is not null ? state : default;
         if (type.Version == GesHandleVersionKind.GesHash)
         {
@@ -212,11 +212,11 @@ internal static class GesHandleStates
 
     // The state of a narrower view derived from a cached wider state, with that view's version. A content hash the
     // handle carries must be the view's. An object outside a filtered view reads as nothing, without version.
-    internal static GesHandleState Narrow(GesHandleType type, GesHandle handle, GesSchema projection, GesHandleState wider)
+    internal static GesHandleState Narrow(GesHandleType type, GesHandle handle, GesSchema projection, GesHandleState wider, GesProjectedRecordPlans? plans = null)
     {
         if (wider.State.IsNothing) return new GesHandleState(default, wider.Version, wider.NotVisible);
         var symbol = new Symbol(handle);
-        var projected = Project(projection.Declaration, wider.State, symbol);
+        var projected = Project(projection.Declaration, wider.State, symbol, plans);
         if (projected.IsNothing) return default;
         if (type.Version != GesHandleVersionKind.GesHash) return new GesHandleState(projected, wider.Version);
         var version = Hash(type, projection.Declaration, projected);
@@ -232,11 +232,11 @@ internal static class GesHandleStates
         return GesValue.GesBytes(bytes);
     }
 
-    private static GesValue Project(GesResolvedDeclaration view, GesValue state, Symbol symbol)
+    private static GesValue Project(GesResolvedDeclaration view, GesValue state, Symbol symbol, GesProjectedRecordPlans? plans)
     {
         try
         {
-            return GesSchemaValues.Project(view, state);
+            return GesSchemaValues.Project(view, state, plans);
         }
         catch (GesWireException exception)
         {

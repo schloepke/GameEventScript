@@ -213,6 +213,17 @@ class ValueApiTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 requests([case])
 
+    def test_model_answers_declare_lazy_records(self):
+        # A scripted model answer gives a lazy Record, so its case needs lazy-records too.
+        suites = Path(__file__).resolve().parents[3] / 'conformance/suites'
+        case = copy.deepcopy(next(c for c in read_corpus([suites / 'runtime/lazy-handle-states.md']) if c.id.endswith('/model-versions')))
+        request = requests([case])['cases'][0]
+        self.assertIn('lazy-records', request['requires']['optional'])
+        self.assertEqual(['model', 'unchanged', 'model'], [answer['answer'] for answer in request['handles']['answers']])
+        case.metadata['requires'] = {}
+        with self.assertRaises(InvalidDocument):
+            requests([case])
+
     def test_record_forms_are_closed(self):
         case = next(c for c in self.cases if c.id.endswith('api.lazy-records/lazy-absent-fields'))
         for change in ({'form': 'eager'}, {'form': 'external'}, {'absent': 'range'}, {'absent': ['label']}, {'absent': ['range', 'range']}):

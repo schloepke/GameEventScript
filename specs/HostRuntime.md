@@ -500,6 +500,13 @@ hand follows the same form. A model of a wider schema is narrowed as a full stat
 follow the rules above. For a type `versioned by hash(#ges)` without a passed version the host computes the content
 hash of that value, a canonical encoding and a hash per answer; a resolver that knows the hash passes it instead.
 
+The model's value may be a [lazy Record](PublicApi.md#lazy-records); the host keeps it lazy
+([lazy Records](#lazy-records)). It reads a field of it for each member a script reads and never builds its full map for a
+version it compares by value (`revision`, `sha1`, `sha256`). An unfiltered projection of it, to the read projection or
+for `as :P`, is again a lazy Record over it; a filtered projection's rule reads the full state. The content hash of a
+`hash(#ges)` type, which the host computes when it takes the answer, builds the full map. A Record answer is checked and
+normalized like any Record, also when it is lazy.
+
 A host built with `WithModelChecks(true)` (Swift `withModelChecks(true)`) checks a model answer like a Record answer: it
 takes the model's `ToStoredValue()` and applies the schema rules, the defaults and the computed fields, so a resolver
 test sees the failures a Record answer would give. Model checks are off by default.
@@ -1526,16 +1533,21 @@ traversal, `[:keys]`, `[:values]`, storing and JSON, among others) builds its fu
 Record keeps the map for every later use.
 
 Each lazy Record is charged to the host that last received it, or the lazy Record holding it in a field, as a message
-argument. When an instruction of a script handler of that host builds the map, the build costs one execution step per
+argument, or that last kept it as a [handle state](#model-answers) a handler reads; a lazy Record the host projects from
+another one is charged with it. When an instruction of a script handler of that host builds the map, the build costs one execution step per
 field the Record's shape declares, absent fields included, charged after the instruction as if that many further
 instructions had run; this happens once per lazy Record. If the charge takes the handler beyond `MaxExecutionSteps`, the
 handler stops with that limit before its next instruction; exactly the limit is allowed, as for instructions. The charge
-also counts against the slice of `ExecuteFrame`. A map built while no script handler of that host executes, by native
-handlers, the API or the host itself, costs no step; so does a map built by another host than the one the Record was
+also counts against the slice of `ExecuteFrame`. Since the charge follows the Record, a state that the host holds across
+handlers and that a handler has built costs later handlers nothing. A projected lazy Record costs the fields of its own
+shape. A map the host builds for itself, for checking or hashing an answer, a projection or a filtered projection's rule,
+costs no step, also during a script instruction; so does a map built while no script handler of that host executes, by
+native handlers or the API; so does a map built by another host than the one the Record was
 charged to, such as for a lazy Record that only ever reached that host inside a List, Map or eager Record.
 
 Reading the handles a lazy Record holds, as the checks for refs and for internal handles do before a message is
-enqueued, reads only its handle fields and the fields its shape marks as nested, never its full map.
+enqueued and as the first state read of a handler does to find the Lists of handles it [batches](#handles), reads only its
+handle fields and the fields its shape marks as nested, never its full map.
 
 ### Memory
 

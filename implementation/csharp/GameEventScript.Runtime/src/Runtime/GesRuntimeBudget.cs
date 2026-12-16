@@ -41,6 +41,17 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
         Interrupted = true;
     }
 
+    // Maps the host builds for itself (checks, hashes, projections, a filter rule) never charge: the host suspends charging
+    // around them and resumes it with the returned state (specs/HostRuntime.md#lazy-records).
+    public bool SuspendCharges()
+    {
+        var running = _running;
+        _running = false;
+        return running;
+    }
+
+    public void ResumeCharges(bool running) => _running = running;
+
     // Applies the pending charge as executed steps of the slice; false when the handler must stop, because the budget is
     // exhausted or the charge exceeds MaxExecutionSteps.
     public bool ApplyCharge(ref int executedSteps, int reservedSteps, string detail)

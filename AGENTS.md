@@ -494,6 +494,13 @@ budget charges one step per declared field through the VM loop's single per-inst
 (C# `Interrupted`, Swift `interrupted`; specs/HostRuntime.md#lazy-records). Handle scans read
 only Handle and Nested fields.
 
+A lazy Record a model answer gives stays lazy as a handle state: the VM targets it at its host's budget when it enters the
+invocation cache, reads constant handle members by the same index cache, and suspends charging
+(`SuspendCharges`/`suspendCharges`) around the host's own checks, hashes and projections. Unfiltered projections of a lazy
+state are lazy Records over it (`GesProjectedRecordPlan`, Swift `ProjectedRecord.swift`), planned per host in the VM's
+`GesProjectedRecordPlans`, which its resolve calls carry, because schema declarations are shared between hosts on other
+threads. Scripted conformance resolvers answer `model` literals as lazy Records (`runtime/lazy-handle-states.md`).
+
 ## Conformance and verification
 
 The authoritative executable corpus lives under `conformance`. Markdown is the

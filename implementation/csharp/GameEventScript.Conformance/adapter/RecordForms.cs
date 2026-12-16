@@ -24,6 +24,21 @@ internal static class RecordForms
         return GesValue.GesRecord(new TransportSource(typeName, keys, values, absent));
     }
 
+    // A lazy Record of the fields of an eager one, in its canonical order.
+    internal static GesValue Lazy(GesValue record)
+    {
+        var map = record.AsMap()!;
+        var keys = new string[map.Length];
+        var values = new GesValue[map.Length];
+        for (var index = 0; index < map.Length; index++)
+        {
+            keys[index] = map.KeyAt(index);
+            values[index] = map.ValueAt(index);
+        }
+
+        return GesValue.GesRecord(new TransportSource(record.CustomTypeName!, keys, values, []));
+    }
+
     // The entries in their given order, then the absent fields; each field's kind follows its value, as a generated source's
     // would follow its schema type.
     private sealed class TransportSource : IGesRecordSource

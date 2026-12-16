@@ -125,7 +125,7 @@ extension GesVirtualMachine {
         let view = handle.withView(.nothing, projection.name)
         let key = GesHandleStateComparer(view)
         if let known = handleStates[key] { return known }
-        let narrowed = try GesHandleStates.narrow(binding.type, view, projection, handleStates[GesHandleStateComparer(handle)]!)
+        let narrowed = try narrowUncharged(binding.type, view, projection, handleStates[GesHandleStateComparer(handle)]!)
         handleStateUsed = true
         handleStates[key] = narrowed
         return narrowed

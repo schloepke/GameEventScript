@@ -1161,19 +1161,23 @@ public enum GesSchemaValues {
         return try project(projection.declaration, state)
     }
 
-    static func project(_ projection: GesResolvedDeclaration, _ state: GesValue) throws -> GesValue {
-        if state.asMap == nil { throw GesWireError(code: GesWireError.typeMismatch, path: "") }
+    /// With a host's plans, an unfiltered projection of a lazy Record is a lazy Record over it (specs/HostRuntime.md#lazy-records).
+    static func project(_ projection: GesResolvedDeclaration, _ state: GesValue, _ plans: GesProjectedRecordPlans? = nil) throws -> GesValue {
+        // A Record or Map, tested without building a lazy Record's map.
+        if state.kind != .record && state.kind != .map { throw GesWireError(code: GesWireError.typeMismatch, path: "") }
         if state.customTypeName == projection.name { return state }
         let source = projection.source!
         var state = state
         // A value of the source passes as it is; one of a schema further down first converts to the source.
         if source.isProjection && state.customTypeName != source.name {
-            state = try project(source, state)
+            state = try project(source, state, plans)
             if state.isNothing { return .nothing }
         } else if let name = state.customTypeName, name != source.name {
             throw GesWireError(code: GesWireError.typeMismatch, path: "")
         }
-        return passes(projection, state) ? try select(projection, state) : .nothing
+        if !passes(projection, state) { return .nothing }
+        if let plans, projection.filter == nil, let lazy = state.lazyRecord, let projected = try GesProjectedRecordPlan.project(projection, lazy, plans) { return projected }
+        return try select(projection, state)
     }
 
     /// Whether a value of a projection's immediate source passes the projection's rule

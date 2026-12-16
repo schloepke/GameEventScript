@@ -22,6 +22,10 @@ internal partial class GesVirtualMachine
     private GesHeldSnapshot? _heldSnapshot;
     private GesHandleResolveCall? _handleResolveCall;
     private GesHandleResolveBatch? _handleResolveBatch;
+    // The host's plans for projecting lazy states lazily (specs/HostRuntime.md#lazy-records), made at the first state read.
+    private GesProjectedRecordPlans? _projectionPlans;
+
+    private GesProjectedRecordPlans ProjectionPlans => _projectionPlans ??= new GesProjectedRecordPlans();
     private HashSet<GesHandle>? _handleBatchSeen;
     // The Lists of the message that hold handles, collected at the first uncached read of the invocation.
     private List<GesValueSlice>? _handleLists;
@@ -193,7 +197,7 @@ internal partial class GesVirtualMachine
         else
         {
             var wider = ResolveHandleState(handle);
-            var state = wider.State.IsNothing ? default : GesHandleStates.Narrow(binding!.Type, handle.WithView(default, projection), target, wider);
+            var state = wider.State.IsNothing ? default : NarrowUncharged(binding!.Type, handle.WithView(default, projection), target, wider);
             if (state.State.IsNothing) narrowed = null!;
             else
             {
@@ -214,9 +218,53 @@ internal partial class GesVirtualMachine
         SetValue(destinationRegister, in result);
     }
 
+    // A narrower view of a cached wider state, as the host derives it for itself: the projection and a content hash build
+    // maps without charging the handler, and a lazy result charges this host when a script builds its map.
+    private GesHandleState NarrowUncharged(GesHandleType type, GesHandle handle, GesSchema projection, in GesHandleState wider)
+    {
+        var budget = _budget;
+        var running = budget?.SuspendCharges() ?? false;
+        try
+        {
+            var state = GesHandleStates.Narrow(type, handle, projection, wider, ProjectionPlans);
+            TargetState(in state);
+            return state;
+        }
+        finally
+        {
+            budget?.ResumeCharges(running);
+        }
+    }
+
+    // A projection the host computes for a script, without charging the maps it builds.
+    private GesValue ProjectUncharged(GesResolvedDeclaration projection, in GesValue state)
+    {
+        var budget = _budget;
+        var running = budget?.SuspendCharges() ?? false;
+        try
+        {
+            return GesSchemaValues.Project(projection, state, ProjectionPlans);
+        }
+        finally
+        {
+            budget?.ResumeCharges(running);
+        }
+    }
+
+    // A lazy state the invocation keeps charges this host's handler when a script builds its full map; a projected lazy
+    // state charges through the state it projects (specs/HostRuntime.md#lazy-records).
+    private void TargetState(in GesHandleState state)
+    {
+        if (_budget is not { } budget) return;
+        if (state.State.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget);
+        if (state.Full.ObjectValue is GesCustomObject { Lazy: { } full }) full.Target(budget);
+    }
+
     // Reads a member of a handle: the meta members `@...` read the identity and the local view without a state read
-    // (specs/Language.md#meta-members), every other member reads the resolved state.
-    private void ReadHandleMember(ushort destinationRegister, string key, GesHandle handle)
+    // (specs/Language.md#meta-members), every other member reads the resolved state. A constant member name (`keyPointer`
+    // of the string pool) reads a lazy state by the field index the linked Program caches per name and shape; a dynamic
+    // one reads by name. Neither builds a lazy state's map (specs/HostRuntime.md#lazy-records).
+    private void ReadHandleMember(ushort destinationRegister, string key, GesHandle handle, int keyPointer = -1)
     {
         if (key.Length > 1 && key[0] == '@')
         {
@@ -225,10 +273,23 @@ internal partial class GesVirtualMachine
         }
 
         var state = ResolveHandleState(handle).State;
-        if (state.ObjectValue is GesCustomObject record && record.Get(key) is { } field)
+        if (state.ObjectValue is GesCustomObject record)
         {
-            SetValue(destinationRegister, in field);
-            return;
+            if (keyPointer >= 0 && record.Lazy is { } lazy)
+            {
+                var index = ActiveProgram!.MemberIndex((ushort)keyPointer, lazy.Shape);
+                if (index >= 0)
+                {
+                    var read = lazy.ReadField(index);
+                    SetValue(destinationRegister, in read);
+                    return;
+                }
+            }
+            else if (record.Get(key) is { } field)
+            {
+                SetValue(destinationRegister, in field);
+                return;
+            }
         }
 
         SetNothing(destinationRegister);
@@ -409,7 +470,7 @@ internal partial class GesVirtualMachine
         var wider = ResolveHandleState(handle);
         var state = string.Equals(handle.Projection, typeName, StringComparison.Ordinal) || wider.State.IsNothing
             ? wider.State
-            : GesSchemaValues.Project(target.Declaration, wider.State);
+            : ProjectUncharged(target.Declaration, wider.State);
         SetValue(destinationRegister, in state);
         return true;
     }
@@ -428,7 +489,7 @@ internal partial class GesVirtualMachine
                 GesValue projected;
                 try
                 {
-                    projected = GesSchemaValues.Project(target.Declaration, value);
+                    projected = ProjectUncharged(target.Declaration, value);
                 }
                 catch (GesWireException)
                 {
@@ -450,7 +511,19 @@ internal partial class GesVirtualMachine
     private GesHandleState ResolveHandleState(GesHandle handle)
     {
         if (ReferenceEquals(handle, _lastHandle)) return _lastState;
-        var state = ResolveHandleState1(handle);
+        // The host's own checks, hashes and projections of an answer build maps without charging the handler.
+        var budget = _budget;
+        var running = budget?.SuspendCharges() ?? false;
+        GesHandleState state;
+        try
+        {
+            state = ResolveHandleState1(handle);
+        }
+        finally
+        {
+            budget?.ResumeCharges(running);
+        }
+
         _lastHandle = handle;
         _lastState = state;
         return state;
@@ -470,7 +543,8 @@ internal partial class GesVirtualMachine
                 GesDiagnosticCodes.RuntimeInvalidHandleState, $"@{handle.TypeName} has no projection :{handle.Projection}.", Symbol: handle.ToString()));
             if (CachedFull(states, handle) is { } wider)
             {
-                var narrowed = GesHandleStates.Narrow(binding.Type, handle, projection, wider);
+                var narrowed = GesHandleStates.Narrow(binding.Type, handle, projection, wider, ProjectionPlans);
+                TargetState(in narrowed);
                 states[handle] = narrowed;
                 return narrowed;
             }
@@ -484,7 +558,7 @@ internal partial class GesVirtualMachine
 
         // The first read of the invocation passes the version of a state the host holds; an unchanged answer keeps it, and
         // the entry only moves up in use order.
-        var call = _handleResolveCall ??= new GesHandleResolveCall();
+        var call = _handleResolveCall ??= new GesHandleResolveCall { Projections = ProjectionPlans };
         var resolved = GesHandleStates.Resolve(binding, call, handle, projection, HandleParty, ModelChecks, held);
         var entry = held is not null && call.Unchanged ? HandleCache!.Touch(held) : HandleCache?.Store(binding.Type, handle, HandleParty, resolved, held);
         Cache(states, handle, in resolved, entry);
@@ -504,6 +578,7 @@ internal partial class GesVirtualMachine
     private void Cache(Dictionary<GesHandle, GesHandleState> states, GesHandle handle, in GesHandleState resolved, GesHandleCache.Entry? held = null)
     {
         states[handle] = resolved;
+        TargetState(in resolved);
         if (resolved.NotVisible) _handleContext?.RecordHandleNotVisible(handle.ToString());
         // A read without a version picks up the resolved one, so a later read of that version sees the same state; a
         // state the host holds is found through its object instead, without a handle for the version.
@@ -522,7 +597,19 @@ internal partial class GesVirtualMachine
     private void CacheChecked(Dictionary<GesHandle, GesHandleState> states, GesHandleBinding binding, GesHandleResolveCall call)
     {
         var held = HandleCache?.Find(binding.Type, call.Handle, HandleParty);
-        var state = held is null ? GesHandleStates.Check(binding.Type, call, ModelChecks) : GesHandleStates.Check(binding.Type, call, ModelChecks, held.State);
+        // The check's own maps never charge the handler.
+        var budget = _budget;
+        var running = budget?.SuspendCharges() ?? false;
+        GesHandleState state;
+        try
+        {
+            state = held is null ? GesHandleStates.Check(binding.Type, call, ModelChecks) : GesHandleStates.Check(binding.Type, call, ModelChecks, held.State);
+        }
+        finally
+        {
+            budget?.ResumeCharges(running);
+        }
+
         Cache(states, call.Handle, state, HandleCache?.Store(binding.Type, call.Handle, HandleParty, state, held));
     }
 
@@ -540,7 +627,7 @@ internal partial class GesVirtualMachine
                 found = list[index].ObjectValue is GesHandle element && element.Equals(handle) &&
                         (!handle.HasVersion || GesHandleStates.VersionEquals(element.Version, handle.Version));
             if (!found) continue;
-            var batch = _handleResolveBatch ??= new GesHandleResolveBatch();
+            var batch = _handleResolveBatch ??= new GesHandleResolveBatch { Projections = ProjectionPlans };
             var seen = _handleBatchSeen ??= new HashSet<GesHandle>(GesHandleStateComparer.Instance);
             try
             {
@@ -611,6 +698,19 @@ internal partial class GesVirtualMachine
                     for (var index = 0; index < inner.Arguments.Count; index++)
                         if (inner.Arguments.ValueAt(index).MayHoldHandle) pending.Push(inner.Arguments.ValueAt(index));
                     break;
+                // A lazy Record holds handles only in its Handle and Nested fields; they are read without building its map.
+                case GesBytecodeTypeKind.Custom when value.ObjectValue is GesCustomObject { Lazy: { } lazy }:
+                {
+                    var kinds = lazy.Shape.Kinds;
+                    for (var index = 0; index < kinds.Length; index++)
+                    {
+                        if (kinds[index] is not (GesRecordFieldKind.Handle or GesRecordFieldKind.Nested)) continue;
+                        var field = lazy.ReadField(index);
+                        if (field.MayHoldHandle) pending.Push(field);
+                    }
+
+                    break;
+                }
                 case GesBytecodeTypeKind.Map or GesBytecodeTypeKind.Custom when value.AsMap() is { } map:
                     for (var index = 0; index < map.Length; index++)
                         if (map.ValueAt(index).MayHoldHandle) pending.Push(map.ValueAt(index));

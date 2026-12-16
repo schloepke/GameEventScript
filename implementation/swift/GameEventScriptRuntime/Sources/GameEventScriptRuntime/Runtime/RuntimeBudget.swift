@@ -36,6 +36,16 @@ final class GesRuntimeBudget {
         interrupted = true
     }
 
+    // Maps the host builds for itself (checks, hashes, projections, a filter rule) never charge: the host suspends charging
+    // around them and resumes it with the returned state (specs/HostRuntime.md#lazy-records).
+    func suspendCharges() -> Bool {
+        let wasRunning = running
+        running = false
+        return wasRunning
+    }
+
+    func resumeCharges(_ wasRunning: Bool) { running = wasRunning }
+
     // Applies the pending charge as executed steps of the slice; false when the handler must stop, because the budget is
     // exhausted or the charge exceeds MaxExecutionSteps.
     func applyCharge(executed: inout Int, reserved: Int) -> Bool {

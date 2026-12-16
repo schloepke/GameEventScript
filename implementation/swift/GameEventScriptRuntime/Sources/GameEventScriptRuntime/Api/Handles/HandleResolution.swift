@@ -176,6 +176,8 @@ public protocol GesHandleWaiter: AnyObject {
 /// reuses the instance and its calls; they are valid only during the synchronous invocation.
 public final class GesHandleResolveBatch {
     private var calls: [GesHandleResolveCall] = []
+    // The projection plans of the host that owns the batch, which its calls use (specs/HostRuntime.md#lazy-records).
+    var projections: GesProjectedRecordPlans?
 
     /// The number of calls, at least one during an invocation.
     public private(set) var count = 0
@@ -203,7 +205,11 @@ public final class GesHandleResolveBatch {
     /// - Returns: The begun call.
     @_spi(Network)
     public func add(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int, heldVersion: GesValue = .nothing, partyValues: GesValue = .nothing) -> GesHandleResolveCall {
-        if count == calls.count { calls.append(GesHandleResolveCall()) }
+        if count == calls.count {
+            let call = GesHandleResolveCall()
+            call.projections = projections
+            calls.append(call)
+        }
         let call = calls[count]
         count += 1
         call.begin(handle, handleType, projection, party, heldVersion: heldVersion, partyValues: partyValues)
@@ -250,6 +256,9 @@ public final class GesHandleResolveCall {
     @exclusivity(unchecked) private(set) var text: String?
     @exclusivity(unchecked) private(set) var version = GesValue.nothing
     @exclusivity(unchecked) private var answeredModel: (any GesModel)?
+    // The projection plans of the host that owns the call: with them, the check projects a lazy state lazily
+    // (specs/HostRuntime.md#lazy-records); without them it projects eagerly.
+    var projections: GesProjectedRecordPlans?
 
     // The party values of a read without any: an empty Map, made once and immutable, so sharing it is safe.
     nonisolated(unsafe) private static let noPartyValues = GesValue.map(keys: [], values: [])

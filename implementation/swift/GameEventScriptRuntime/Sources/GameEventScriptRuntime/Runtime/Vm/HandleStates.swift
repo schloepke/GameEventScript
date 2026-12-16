@@ -168,7 +168,7 @@ public enum GesHandleStates {
             default: try checkedRecord(type, projection, call.record, symbol, derive: true)
             }
         let view = projection?.declaration ?? type.resolved.state!
-        let projected = delivered === view ? state : try project(view, state, symbol)
+        let projected = delivered === view ? state : try project(view, state, symbol, call.projections)
         let full = delivered === type.resolved.state && projection != nil ? state : .nothing
         if type.version == .gesHash {
             let computed = try hash(type, delivered, state)
@@ -190,10 +190,10 @@ public enum GesHandleStates {
 
     // The state of a narrower view derived from a cached wider state, with that view's version. A content hash the
     // handle carries must be the view's. An object outside a filtered view reads as nothing, without version.
-    static func narrow(_ type: GesHandleType, _ handle: GesHandle, _ projection: GesSchema, _ wider: GesHandleState) throws -> GesHandleState {
+    static func narrow(_ type: GesHandleType, _ handle: GesHandle, _ projection: GesSchema, _ wider: GesHandleState, _ plans: GesProjectedRecordPlans? = nil) throws -> GesHandleState {
         if wider.state.isNothing { return GesHandleState(state: .nothing, version: wider.version, notVisible: wider.notVisible) }
         let symbol = Symbol(handle: handle)
-        let projected = try project(projection.declaration, wider.state, symbol)
+        let projected = try project(projection.declaration, wider.state, symbol, plans)
         if projected.isNothing { return GesHandleState(state: .nothing, version: .nothing) }
         if type.version != .gesHash { return GesHandleState(state: projected, version: wider.version) }
         let version = try hash(type, projection.declaration, projected)
@@ -207,9 +207,9 @@ public enum GesHandleStates {
         GesValue.bytes(try GesSchemaValues.projectedHash(type, declaration, state).bytes)
     }
 
-    private static func project(_ view: GesResolvedDeclaration, _ state: GesValue, _ symbol: Symbol) throws -> GesValue {
+    private static func project(_ view: GesResolvedDeclaration, _ state: GesValue, _ symbol: Symbol, _ plans: GesProjectedRecordPlans?) throws -> GesValue {
         do {
-            return try GesSchemaValues.project(view, state)
+            return try GesSchemaValues.project(view, state, plans)
         } catch let error as GesWireError {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(view.name).", symbol, error)
         }

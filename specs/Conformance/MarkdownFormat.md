@@ -865,12 +865,16 @@ handles:
 | `listeners` | mapping of type names without `@` to `record` or `fail` | no | [store listeners](../HostRuntime.md#store-listeners) of owned types: `record` records each call as a `storeChanges` item, `fail` also throws; not for routed or cached types; only `scriptApi` cases |
 
 Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
-against the state schema), `record` (a data literal of the state record), `missing: true` (the object does not
+against the state schema), `record` (a data literal of the state record), `model` (a data literal of the state as the
+host keeps it, defaults and computed fields included; the adapter answers a [model](../HostRuntime.md#model-answers) of
+the schema the literal names, whose value is a [lazy Record](../PublicApi.md#lazy-records) of the literal's fields, each of
+the kind a `form: lazy` input Record gives it; a case with a `model` answer requires the optional capability
+`lazy-records`; Since: Unreleased), `missing: true` (the object does not
 exist), `notVisible: true` (the reading party may not see the object, `SetNotVisible`; Since: Unreleased),
 `unchanged: true` (the answer the asker holds is still current, [`SetUnchanged`](../HostRuntime.md#unchanged-answers);
 Since: Unreleased), `fail: true` (the resolver throws), `pending: true` (a cache answers a current read as pending and reports the arrival
-before the next step) and `stalled: true` (like `pending`, but the arrival is never reported). A `document` or `record`
-answer may pass a `version` in the [portable value shape](#portable-message-and-value-shape), a `:Number.int64` or
+before the next step) and `stalled: true` (like `pending`, but the arrival is never reported). A `document`, `record` or
+`model` answer may pass a `version` in the [portable value shape](#portable-message-and-value-shape), a `:Number.int64` or
 `:Bytes`; the other answers have none. The
 answers of one object are used in authored order, one per resolve call, and the last one repeats; a read of an
 object without an answer fails like `fail`.

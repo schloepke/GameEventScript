@@ -641,6 +641,15 @@ public struct GesValue: Hashable, CustomStringConvertible {
         return result
     }
 
+    // A lazy Record whose map the root of `parent` pays for, as a projection of `parent` does (specs/HostRuntime.md#lazy-records).
+    static func record(_ source: any GesRecordSource, chargingTo parent: GesLazyRecord) -> Self {
+        let lazy = GesLazyRecord(source: source, shape: source.shape, count: source.presentFieldCount)
+        lazy.chargeTo(parent)
+        var result = Self()
+        result.setLazyRecord(lazy)
+        return result
+    }
+
     /// The source of a lazy Record, otherwise nil.
     public var recordSource: (any GesRecordSource)? { lazyRecord?.source }
 

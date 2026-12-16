@@ -1316,20 +1316,26 @@ public static class GesSchemaValues
         return Project(projection.Declaration, state);
     }
 
-    internal static GesValue Project(GesResolvedDeclaration projection, GesValue state)
+    // With a host's plans, an unfiltered projection of a lazy Record is a lazy Record over it (specs/HostRuntime.md#lazy-records).
+    internal static GesValue Project(GesResolvedDeclaration projection, GesValue state, GesProjectedRecordPlans? plans = null)
     {
-        if (state.AsMap() is null) throw new GesWireException(GesWireException.TypeMismatch, "");
+        // A Record or Map, tested without building a lazy Record's map.
+        if (state.ObjectValue is not (GesValueMap or GesCustomObject)) throw new GesWireException(GesWireException.TypeMismatch, "");
         if (state.CustomTypeName == projection.Name) return state;
         var source = projection.Source!;
         // A value of the source passes as it is; one of a schema further down first converts to the source.
         if (source.IsProjection && state.CustomTypeName != source.Name)
         {
-            state = Project(source, state);
+            state = Project(source, state, plans);
             if (state.IsNothing) return default;
         }
         else if (state.CustomTypeName is { } name && name != source.Name)
             throw new GesWireException(GesWireException.TypeMismatch, "");
-        return Passes(projection, state) ? Select(projection, state) : default;
+        if (!Passes(projection, state)) return default;
+        if (plans is not null && projection.Filter is null && state.ObjectValue is GesCustomObject { Lazy: { } lazy } &&
+            GesProjectedRecordPlan.Project(projection, lazy, plans) is { } projected)
+            return projected;
+        return Select(projection, state);
     }
 
     // Whether a value of a projection's immediate source passes the projection's rule (specs/Schemas.md#filtered-projections);
@@ -1460,7 +1466,7 @@ public static class GesSchemaValues
         return GesValue.GesRecord(projection.Name, keys.ToArray(), values.ToArray());
     }
 
-    private static string FieldPath(GesResolvedField[] path, int count)
+    internal static string FieldPath(GesResolvedField[] path, int count)
     {
         var builder = new StringBuilder();
         for (var index = 0; index < count; index++)

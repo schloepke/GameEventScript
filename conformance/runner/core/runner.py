@@ -140,6 +140,8 @@ def case_request(case, fixtures):
     for form in sorted(record_forms([api, runtime], set())):
         if RECORD_FORMS[form] not in requirements['optional']:
             raise InvalidDocument(f'A {form} input Record requires the optional capability {RECORD_FORMS[form]}')
+    if handles is not None and any(item['answer'] == 'model' for item in handles['answers']) and 'lazy-records' not in requirements['optional']:
+        raise InvalidDocument('A model answer requires the optional capability lazy-records')
     if case.kind == 'messageApi' and 'derive' in api and 'message-derivation' not in requirements['optional']:
         raise InvalidDocument('A message derivation requires the optional capability message-derivation')
     if compile_options['binaryRoundTrip'] and 'program-binary' not in requirements['core']:

@@ -102,7 +102,7 @@ extension GesVirtualMachine {
                     } else {
                         let value = self.value(y)
                         // The meta members `@...` belong to handles only; no other value has them.
-                        if let handle = value.handleValue { try readHandleMember(d, key, handle) } else if key.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(key, sink: output(d)) }
+                        if let handle = value.handleValue { try readHandleMember(d, key, handle, keyIndex: Int(instruction.word1)) } else if key.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(key, sink: output(d)) }
                     }
                 case .indexAccess: value(y).index(Int64(instruction.word1), sink: output(d))
                 case .loadNothing: setNothing(d)

@@ -9,8 +9,9 @@ namespace GameEventScript.Runtime.Vm;
 
 internal partial class GesVirtualMachine
 {
-    // A constant member name: a lazy Record reads the field by the index its shape gives, which the linked Program resolves
-    // once per name and shape (specs/PublicApi.md#lazy-records); every other value reads by name.
+    // A constant member name: a lazy Record, and a handle whose state is one, reads the field by the index its shape gives,
+    // which the linked Program resolves once per name and shape (specs/PublicApi.md#lazy-records); every other value reads
+    // by name.
     private void ExecuteMemberAccess(ushort destinationRegister, ushort keyPointer, in GesValue obj)
     {
         if (obj.ObjectValue is GesCustomObject { Lazy: { } lazy })
@@ -23,6 +24,13 @@ internal partial class GesVirtualMachine
                 SetValue(destinationRegister, in field);
             }
 
+            return;
+        }
+
+        // A handle's state is read by index too when it is a lazy Record.
+        if (obj.ObjectValue is GesHandle handle)
+        {
+            ReadHandleMember(destinationRegister, FetchStringByPointer(keyPointer), handle, keyPointer);
             return;
         }
 

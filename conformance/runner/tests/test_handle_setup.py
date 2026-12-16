@@ -139,6 +139,13 @@ class HandleSetupTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
                 handle_setup.prepare(self.with_setup(case, **changes))
 
+    def test_model_answer(self):
+        case = self.with_setup(self.script, answers=[{'handle': '@Drone:7', 'model': ':Record("DroneState", [altitude: 1])'}])
+        self.assertEqual({'handle': '@Drone:7', 'answer': 'model', 'text': ':Record("DroneState", [altitude: 1])', 'version': None}, handle_setup.prepare(case)['answers'][0])
+        for raw in ({'handle': '@Drone:7', 'model': True}, {'handle': '@Drone:7', 'model': 'x', 'record': 'x'}):
+            with self.subTest(raw=raw), self.assertRaises(InvalidDocument):
+                handle_setup.prepare(self.with_setup(self.script, answers=[raw]))
+
     def test_stalled_answer(self):
         case = self.with_setup(self.script, answers=[{'handle': '@Drone:7', 'stalled': True}])
         self.assertEqual({'handle': '@Drone:7', 'answer': 'stalled', 'text': None, 'version': None}, handle_setup.prepare(case)['answers'][0])

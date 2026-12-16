@@ -17,8 +17,8 @@ final class GesLazyRecord: GesValue.Payload {
     private var builtMap: GesValueMap?
     // Kept fields; nil until read, Nothing for an absent field.
     private var cells: [GesValue?]?
-    // The lazy Record whose field holds this one; the root's target is charged for all of them. Weak, because the parent
-    // keeps this Record in its cells.
+    // The lazy Record whose field holds this one, or that this one projects; the root's target is charged for all of them.
+    // Weak, because the parent keeps this Record in its cells; a projected Record keeps its parent through its source.
     private weak var parent: GesLazyRecord?
     // The budget of the host that last delivered the root to a handler; the budget holds no value, so this forms no cycle.
     private var target: GesRuntimeBudget?
@@ -80,6 +80,11 @@ final class GesLazyRecord: GesValue.Payload {
         default:
             break
         }
+    }
+
+    // Makes a new Record charge the root of `parent`, as a projection of `parent` does; set once, before the Record is shared.
+    func chargeTo(_ parent: GesLazyRecord) {
+        if self.parent == nil && parent !== self && !parent.isDescendant(of: self) { self.parent = parent }
     }
 
     private func isDescendant(of record: GesLazyRecord) -> Bool {

@@ -220,11 +220,13 @@ internal static class ValueApiObservations
         }
         if (input.TryGetProperty("entries", out var entries) && !(type == ":Map" && entries.EnumerateArray().Any(entry => entry.TryGetProperty("handle", out _))))
         {
-            RuntimeValues.Fields(input, "type", "entries");
+            var formed = type != ":Map" && input.TryGetProperty("form", out _);
+            if (!formed) RuntimeValues.Fields(input, "type", "entries");
             if (type is null || !Regex.IsMatch(type, @"\A:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\z")) throw new ArgumentException("Invalid collection type.");
             foreach (var entry in entries.EnumerateArray()) RuntimeValues.Fields(entry, "key", "value");
             var keys = entries.EnumerateArray().Select(e => e.GetProperty("key").GetString() ?? throw new ArgumentException("Key required.")).ToArray();
             var values = entries.EnumerateArray().Select(e => Construct(e.GetProperty("value"))).ToArray();
+            if (formed) return RecordForms.Build(input, type[1..], keys, values);
             var result = type == ":Map" ? GesValue.GesMap(keys, values) : GesValue.GesRecord(type[1..], keys, values);
             if (mutate && keys.Length > 0) { keys[0] = "mutated"; values[0] = GesValue.GesNothing(); }
             return result;

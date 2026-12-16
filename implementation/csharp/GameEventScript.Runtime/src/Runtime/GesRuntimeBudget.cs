@@ -11,20 +11,58 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
     private long _executionSteps;
     private long _loopIterations;
     private bool _exhausted;
+    // Set while a script handler executes a slice: only then does building a lazy Record's map charge steps.
+    private bool _running;
+    // Steps charged for lazy Record maps since the last instruction (specs/HostRuntime.md#lazy-records).
+    private long _pendingSteps;
 
     public GesRuntimeLimits Limits { get; } = limits;
 
     public bool IsExhausted => _exhausted;
+
+    // Exhausted, or charged steps wait: the one field the VM loop tests before each instruction.
+    public bool Interrupted;
 
     public void Reset()
     {
         _executionSteps = 0;
         _loopIterations = 0;
         _exhausted = false;
+        _pendingSteps = 0;
+        Interrupted = false;
+    }
+
+    // Building the full map of a lazy Record during a slice charges one step per declared field; the VM applies the charge
+    // after the current instruction.
+    public void ChargeRecordFields(int fields)
+    {
+        if (!_running || fields <= 0) return;
+        _pendingSteps += fields;
+        Interrupted = true;
+    }
+
+    // Applies the pending charge as executed steps of the slice; false when the handler must stop, because the budget is
+    // exhausted or the charge exceeds MaxExecutionSteps.
+    public bool ApplyCharge(ref int executedSteps, int reservedSteps, string detail)
+    {
+        if (_exhausted) return false;
+        var charge = _pendingSteps;
+        _pendingSteps = 0;
+        Interrupted = false;
+        executedSteps = (int)Math.Min((long)executedSteps + charge, int.MaxValue);
+        var limit = Limits.MaxExecutionSteps;
+        if (limit > 0 && _executionSteps - reservedSteps + executedSteps > limit)
+        {
+            MarkExhausted("MaxExecutionSteps", detail, limit);
+            return false;
+        }
+
+        return true;
     }
 
     public int ReserveExecutionSlice(int requestedSteps, string detail)
     {
+        _running = true;
         if (_exhausted || requestedSteps <= 0) return 0;
         var limit = Limits.MaxExecutionSteps;
         if (limit <= 0) return requestedSteps;
@@ -42,8 +80,12 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
 
     public void CompleteExecutionSlice(int executedSteps, int reservedSteps, bool stillProcessing, string detail)
     {
+        _running = false;
+        _pendingSteps = 0;
+        if (!_exhausted) Interrupted = false;
         if (Limits.MaxExecutionSteps <= 0 || _exhausted) return;
-        if (executedSteps < reservedSteps) _executionSteps -= reservedSteps - executedSteps;
+        // A charge may take the slice beyond its reservation.
+        _executionSteps += executedSteps - reservedSteps;
         if (stillProcessing && _executionSteps >= Limits.MaxExecutionSteps)
             MarkExhausted("MaxExecutionSteps", detail, Limits.MaxExecutionSteps);
     }
@@ -120,6 +162,7 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
     private void MarkExhausted(string limitName, string detail, int limit)
     {
         _exhausted = true;
+        Interrupted = true;
         ReportLimit(limitName, detail, limit);
     }
 }

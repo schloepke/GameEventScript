@@ -1711,7 +1711,10 @@ This operation performs no CSV quoting, escaping or tabular interpretation.
 plain maps and map-backed custom values. Quantity checks require the exact unit
 and accept numeric, vector, or point values. Other built-in checks require the
 corresponding runtime kind; a custom check requires the exact declared or
-external type name. `nothing` is written without `:` in casts and checks.
+external type name. An external value never passes as a Record type the Program
+knows, a script record, the record of an internal store or a known schema type,
+even under the same name ([Schemas](Schemas.md#schema-types-in-scripts));
+*Since: Unreleased*. `nothing` is written without `:` in casts and checks.
 
 Custom record types are type references using the same `:name` syntax:
 

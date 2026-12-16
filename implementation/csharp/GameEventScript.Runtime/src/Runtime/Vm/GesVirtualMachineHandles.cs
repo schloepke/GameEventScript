@@ -225,7 +225,7 @@ internal partial class GesVirtualMachine
         }
 
         var state = ResolveHandleState(handle).State;
-        if (state.ObjectValue is GesCustomObject record && record.Map.Get(key) is { } field)
+        if (state.ObjectValue is GesCustomObject record && record.Get(key) is { } field)
         {
             SetValue(destinationRegister, in field);
             return;

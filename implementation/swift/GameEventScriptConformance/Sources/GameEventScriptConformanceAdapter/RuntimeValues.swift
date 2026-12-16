@@ -131,6 +131,7 @@ enum RuntimeValues {
             let nodes = node.values("entries")
             var keys = try nodes.map { try $0.text("key") }
             var values = try nodes.map { try decode($0.required("value")) }
+            if type != ":Map", let form = node["form"] { return try RecordForms.build(form, absent: node["absent"], typeName: String(type.dropFirst()), keys: keys, values: values) }
             let result = type == ":Map" ? GesValue.map(keys: keys, values: values) : GesValue.record(typeName: String(type.dropFirst()), keys: keys, values: values)
             if mutateSource && !keys.isEmpty {
                 keys[0] = "mutated"

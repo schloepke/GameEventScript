@@ -458,6 +458,13 @@ public enum GesHandleStates {
         case .message:
             for argument in value.messageValue!.arguments.values where childHolds(argument, internals, depth, &deep) { return true }
             return false
+        case .record where value.lazyRecord != nil:
+            // A lazy Record keeps its handles in its handle and nested fields, read through its source without its map.
+            let lazy = value.lazyRecord!
+            for (index, kind) in lazy.shape.fieldKinds.enumerated() where kind == .handle || kind == .nested {
+                if childHolds(lazy.readField(index), internals, depth, &deep) { return true }
+            }
+            return false
         case .map, .record:
             let map = value.asMap!
             for index in 0..<map.length where map.handleKey(at: index).map({ matches($0, internals) }) == true || childHolds(map.value(at: index), internals, depth, &deep) {

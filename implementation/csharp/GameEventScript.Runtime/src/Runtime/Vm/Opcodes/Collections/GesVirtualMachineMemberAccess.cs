@@ -9,6 +9,26 @@ namespace GameEventScript.Runtime.Vm;
 
 internal partial class GesVirtualMachine
 {
+    // A constant member name: a lazy Record reads the field by the index its shape gives, which the linked Program resolves
+    // once per name and shape (specs/PublicApi.md#lazy-records); every other value reads by name.
+    private void ExecuteMemberAccess(ushort destinationRegister, ushort keyPointer, in GesValue obj)
+    {
+        if (obj.ObjectValue is GesCustomObject { Lazy: { } lazy })
+        {
+            var index = ActiveProgram!.MemberIndex(keyPointer, lazy.Shape);
+            if (index < 0) SetNothing(destinationRegister);
+            else
+            {
+                var field = lazy.ReadField(index);
+                SetValue(destinationRegister, in field);
+            }
+
+            return;
+        }
+
+        ExecuteMemberAccess(destinationRegister, FetchStringByPointer(keyPointer), in obj);
+    }
+
     private void ExecuteMemberAccess(ushort destinationRegister, string key, in GesValue obj)
     {
         switch (obj.Kind)
@@ -23,7 +43,7 @@ internal partial class GesVirtualMachine
             case Map when obj.ObjectValue is GesValueMap map && map.Get(key) is { } value:
                 SetValue(destinationRegister, in value);
                 return;
-            case Custom when obj.ObjectValue is GesCustomObject customObject && customObject.Map.Get(key) is { } value:
+            case Custom when obj.ObjectValue is GesCustomObject customObject && customObject.Get(key) is { } value:
                 SetValue(destinationRegister, in value);
                 return;
             case Custom when obj.ObjectValue is GesExternalStorage externalValue && externalValue.ReadField(key) is { } value:

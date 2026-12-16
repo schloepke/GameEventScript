@@ -522,7 +522,10 @@ internal partial class GesVirtualMachine
     private bool IsCustomType(in GesValue value, string typeName)
     {
         if (typeName.Length > 1 && typeName[0] == '@') return IsHandleType(in value, typeName);
-        if (value.ObjectValue is GesExternalStorage externalValue) return string.Equals(externalValue.CustomTypeName, typeName, StringComparison.Ordinal);
+        // An external value passes only its own external type: a Record type the Program knows takes Records alone, also when
+        // the external definition carries its name (specs/Schemas.md#schema-types-in-scripts).
+        if (value.ObjectValue is GesExternalStorage externalValue)
+            return string.Equals(externalValue.CustomTypeName, typeName, StringComparison.Ordinal) && !ActiveProgram!.NamesRecordType(typeName);
         return value.Kind switch
         {
             Custom when value.ObjectValue is GesCustomObject customObject => string.Equals(customObject.TypeName, typeName, StringComparison.Ordinal),

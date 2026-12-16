@@ -33,7 +33,24 @@ def supported(case):
 CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 'document-api', 'schema-api', 'network-api',
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
-            'network-client-stores', 'network-server-end', 'network-resume', 'schema-values', 'schema-computed', 'change-bases'}
+            'network-client-stores', 'network-server-end', 'network-resume', 'schema-values', 'schema-computed', 'change-bases',
+            'lazy-records'}
+
+# The optional capability an input Record of each form needs.
+RECORD_FORMS = {'lazy': 'lazy-records', 'external': 'external-values'}
+
+
+def record_forms(node, found):
+    """The forms of the input Records anywhere in a prepared request."""
+    if isinstance(node, dict):
+        if isinstance(node.get('type'), str) and 'entries' in node and node.get('form') in RECORD_FORMS:
+            found.add(node['form'])
+        for item in node.values():
+            record_forms(item, found)
+    elif isinstance(node, list):
+        for item in node:
+            record_forms(item, found)
+    return found
 
 
 def encode(value):
@@ -120,6 +137,9 @@ def case_request(case, fixtures):
         if not isinstance(values, list) or any(not isinstance(v, str) or v not in allowed for v in values):
             raise InvalidDocument('Invalid capabilities')
         requirements[kind] = list(dict.fromkeys(implicit + values))
+    for form in sorted(record_forms([api, runtime], set())):
+        if RECORD_FORMS[form] not in requirements['optional']:
+            raise InvalidDocument(f'A {form} input Record requires the optional capability {RECORD_FORMS[form]}')
     if compile_options['binaryRoundTrip'] and 'program-binary' not in requirements['core']:
         requirements['core'].append('program-binary')
     result = {'id': case.id, 'kind': case.kind, 'sources': case.sources if binary is None or binary['compareCompiledRuntime'] else [],

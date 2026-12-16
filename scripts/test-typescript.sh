@@ -93,7 +93,7 @@ for kind in valueApi messageApi networkApi schemaApi; do
 import json
 import sys
 
-ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-client-stores', 'schema-api'}
+ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'network-datagram', 'network-encryption', 'network-client-stores', 'schema-api'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]

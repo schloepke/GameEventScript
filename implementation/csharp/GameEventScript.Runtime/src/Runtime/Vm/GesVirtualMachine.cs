@@ -142,6 +142,8 @@ internal partial class GesVirtualMachine
             RegisterFrameLength = 1;
             RegisterValues[0].SetMessage(message);
         }
+
+        TargetLazyArguments(message, context.RuntimeBudget);
         State = Processing;
         ProcessingMessage = message;
         return true;
@@ -182,6 +184,18 @@ internal partial class GesVirtualMachine
         _rootResult = default;
         Reset();
         return finished;
+    }
+
+    // The lazy Records among the arguments, and those their fields hold, charge this host's handler when they build their full
+    // map (specs/HostRuntime.md#lazy-records).
+    private static void TargetLazyArguments(GameEventScriptMessage message, GesRuntimeBudget budget)
+    {
+        var arguments = message.Arguments;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            ref readonly var argument = ref arguments.VmValueAt(i);
+            if (argument.Kind == GesBytecodeTypeKind.Custom && argument.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget);
+        }
     }
 
     private bool _captureRoot;

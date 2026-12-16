@@ -560,7 +560,7 @@ public final class GameEventScriptHost {
                 executingScript = true
                 defer { executingScript = false }
                 do {
-                    try vm!.begin(linked: next.instance!.linked, message: active!.message, matchArguments: next.matchArguments, entry: next.address, signature: next.dispatchSignature)
+                    try vm!.begin(linked: next.instance!.linked, message: active!.message, matchArguments: next.matchArguments, entry: next.address, signature: next.dispatchSignature, budget: context.budget)
                     vm!.seedHandleSnapshot(active!.snapshot, context: context)
                     scriptActive = true
                 } catch let fault as any GesFatalRuntimeError {

@@ -77,6 +77,72 @@ internal sealed class GesLinkedProgram
         RequiredRegisterCapacity = program.RequiredRegisterCount;
     }
 
+    private HashSet<string>? _recordTypeNames;
+
+    // Whether the Program knows a type name as a Record type: a script record it constructs, the state of an internal store
+    // or a schema type the host's handle types reach (specs/Schemas.md#schema-types-in-scripts). An external value never passes a
+    // hint, cast or test to such a type, even when its definition has that name.
+    internal bool NamesRecordType(string typeName) => (_recordTypeNames ??= RecordTypeNames()).Contains(typeName);
+
+    private HashSet<string> RecordTypeNames()
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var bind in RecordConstructors)
+            if (bind.Kind == Record) names.Add(FetchString(bind.Name));
+        // The host's handle types: the compiler knows the schema types of every handle type it is given, also of those the
+        // Program never names.
+        var bindings = new List<GesHandleBinding>();
+        if (HandleResolvers is not null) bindings.AddRange(HandleResolvers.Values);
+        if (HandleBindings is not null)
+            foreach (var binding in HandleBindings.Values)
+                if (binding is not null) bindings.Add(binding);
+        var pending = new Stack<GesResolvedDeclaration>();
+        foreach (var binding in bindings)
+        {
+            var type = binding.Type;
+            if (type.IsInternal)
+            {
+                names.Add(type.StateName);
+                continue;
+            }
+
+            if (type.Resolved.State is not { } state) continue;
+            pending.Push(state);
+            foreach (var projection in type.Projections) pending.Push(projection.Declaration);
+        }
+
+        var visited = new HashSet<GesResolvedDeclaration>();
+        while (pending.Count > 0)
+        {
+            var declaration = pending.Pop();
+            if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract || !visited.Add(declaration)) continue;
+            names.Add(declaration.Name);
+            foreach (var field in declaration.Fields)
+                foreach (var alternative in field.Alternatives) Reach(alternative, pending);
+        }
+
+        return names;
+
+        static void Reach(GesResolvedType type, Stack<GesResolvedDeclaration> pending)
+        {
+            if (type is { Kind: GesSchemaTypeKind.Reference, Reference: { } reference }) pending.Push(reference);
+            if (type.Element is { } element)
+                foreach (var alternative in element) Reach(alternative, pending);
+        }
+    }
+
+    // Per member name of the string pool: the last lazy Record shape read under that name and the field's index in it.
+    private (GesRecordShape? Shape, int Index)[]? _memberIndexes;
+
+    // The declared index of a member in a lazy Record's shape, -1 when the shape has no such field; resolved once per name
+    // and shape, like an inline cache, and then read without a name search.
+    internal int MemberIndex(ushort keyPointer, GesRecordShape shape)
+    {
+        ref var slot = ref (_memberIndexes ??= new (GesRecordShape?, int)[StringPool.Length])[keyPointer];
+        if (!ReferenceEquals(slot.Shape, shape)) slot = (shape, shape.IndexOf(StringPool[keyPointer]));
+        return slot.Index;
+    }
+
     private GesMapLayout?[]? _mapLayouts;
     private GesTypeReference?[]? _typeReferences;
 

@@ -77,9 +77,22 @@ def value(raw):
         return {'type': kind, 'message': message(raw['message'])}
     custom = isinstance(kind, str) and re.fullmatch(r':[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*', kind) and 'entries' in raw and kind != ':Map'
     if custom:
-        if set(raw) != {'type', 'entries'}:
+        # An input Record may name the form an adapter builds it in: `lazy` (a lazy Record whose source reads the entries
+        # on demand, with `absent` naming declared fields without a value) or `external` (an external value whose
+        # definition has the Record's type name and fields).
+        if set(raw) - {'form', 'absent'} != {'type', 'entries'} or raw.get('form', 'lazy') not in ('lazy', 'external') \
+                or ('absent' in raw and (raw.get('form') != 'lazy' or not isinstance(raw['absent'], list)
+                                         or not all(isinstance(name, str) for name in raw['absent']))):
             raise InvalidDocument('Invalid record fields')
-        return {'type': kind, 'entries': value({'type': ':Map', 'entries': raw['entries']})['entries']}
+        result = {'type': kind, 'entries': value({'type': ':Map', 'entries': raw['entries']})['entries']}
+        if 'form' in raw:
+            result['form'] = raw['form']
+        if 'absent' in raw:
+            names = [entry['key'] for entry in raw['entries']] + raw['absent']
+            if len(set(names)) != len(names):
+                raise InvalidDocument('An absent field repeats a field name')
+            result['absent'] = list(raw['absent'])
+        return result
 
     field = {':Nothing': None, ':Text': 'value', ':Boolean': 'value', ':Number.int64': 'value',
              ':List': 'items', ':Map': 'entries', ':Tag': 'value', ':Dice': 'rolls', ':Bytes': 'value',

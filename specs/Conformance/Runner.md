@@ -89,6 +89,8 @@ V1 defines these optional IDs:
 - `bytecode-snapshot`
 - `literal-parsing`: the public data literal parsing API (`ParseLiteral`, `ParseLiteralStrict`)
 - `external-values`: host-defined external values with field getters
+- `lazy-records`: [lazy Records](../PublicApi.md#lazy-records) built from record sources (input Records with
+  `form: lazy`)
 - `network-datagram`: network sessions over the datagram transport and its address validation
 - `network-encryption`: GES encryption of network sessions
 - `network-client-stores`: a client that owns network stores with objects: answers their requests, pushes their
@@ -103,12 +105,12 @@ V1 defines these optional IDs:
 - `change-bases`: [change bases](../HostRuntime.md#change-bases) computed from a generation layout instead of schema
   sources (`schemaApi` cases with `changeBase`)
 
-A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing` and
-`external-values`; its network client without datagrams, GES encryption and stores of its own omits
+A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
+`external-values` and `lazy-records`; its network client without datagrams, GES encryption and stores of its own omits
 `network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
 cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 
-> **Since: Unreleased** — `schema-values`, `schema-computed`
+> **Since: Unreleased** — `schema-values`, `schema-computed`, `lazy-records`
 
 An environment that advertises `schema-values` without `schema-api` answers the codec cases of `schemaApi`: those
 without an expected error that encode or decode their root, bind by default, use none of the inputs `encodeExternal`,

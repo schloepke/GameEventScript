@@ -11,6 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Lazy Records (specs/PublicApi.md#lazy-records): `GesValue.GesRecord(IGesRecordSource)` (Swift
+  `GesValue.record(_: any GesRecordSource)`) creates a Record whose fields an immutable source reads on demand, described
+  by a shared `GesRecordShape` with a `GesRecordFieldKind` per field; `RecordSource` (Swift `recordSource`) returns the
+  source. Scripts and APIs see the eager Record of the same fields. A script's field read finds the field by an index each
+  linked Program resolves once per name and shape and allocates nothing; a whole-record use builds the full map once and
+  costs the handler that builds it one execution step per declared field (specs/HostRuntime.md#lazy-records). Ref and
+  internal-handle checks read only handle and nested fields. In the 16-field `Sensed` benchmark, building and queueing a
+  lazy contact costs about 0.5 µs and 1.3 KB in C# (eager 0.85 µs, 2.6 KB) and reading all fields allocates nothing.
 - `--watch` (specs/Build.md#watching): `ges build --watch` and `ges launch --watch` keep running after the first build.
   Both CLIs poll the selected steps' input files, the build file and `build.local.gesd` every 250 ms (size and
   modification time, then SHA-256) and, 200 ms after the last change, build the steps that read a changed file and their
@@ -969,6 +977,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- An external value no longer passes as a Record type the Program knows, a script record, an internal store's record
+  or a schema type of its handle types, in `as`, `is` and parameter hints, even when its type has that name: such a cast
+  or hint gives `nothing` and `is` is false (specs/Schemas.md#schema-types-in-scripts).
 - `ges launch`: an argument ending in `.gesd` right after `--name` is the value of the launch's parameter `name` when
   another `.gesd` argument or `build.gesd` in the current directory gives the build file (`ges launch play --map
   arena.gesd`); after a flag, an unknown name, or without another build file it stays the build file as before.

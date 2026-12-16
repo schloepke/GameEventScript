@@ -7,12 +7,13 @@ import GameEventScriptRuntime
 import XCTest
 
 /// A game server's sensor message per detection: `Sensed(part, contact)` of conformance/fixtures/SchemaGeneration/sensed.gess,
-/// whose contact is a model of 16 fields, built by the generated `toMessage()` as an eager Record and, as a control, by a
-/// hand-written external value whose getters convert one field per read. Each message is built and queued, then delivered
-/// to a script handler that reads nothing, three fields, every field, or formats the whole contact as text (an external
-/// value's text is only its kind, so that row prices nothing). Per message, the allocations of build+queue and of
-/// delivery+handler are ratchets, apart from that row; times are printed, not asserted. This is the baseline of lazy model
-/// Records. Mirrors the C# tests (GesSensedMessageBenchmarkTests).
+/// whose contact is a model of 16 fields, built by the generated `toMessage()` as an eager Record, as a lazy Record over a
+/// hand-written source (the form phase D generates) and, as a control, by a hand-written external value whose getters
+/// convert one field per read. Each message is built and queued, then delivered to a script handler that reads nothing,
+/// three fields, every field, or formats the whole contact as text (an external value's text is only its kind, so that row
+/// prices nothing). Per message, the allocations of build+queue and of delivery+handler are ratchets, apart from that row; a
+/// lazy Record's field reads allocate nothing. Times are printed, not asserted. Mirrors the C# tests
+/// (GesSensedMessageBenchmarkTests).
 final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
     private static let warmupMessages = 5000
     private static let measuredMessages = 20000
@@ -20,6 +21,8 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
     // Upper bounds of the allocations per message. A benchmark that allocates less lowers its bound in the same change.
     private static let eagerBuildAllocations = 27.0
     private static let externalBuildAllocations = 11.0
+    private static let lazyBuildAllocations = 17.0
+    private static let lazyTextDeliveryAllocations = 24.0
     private static let eagerTextDeliveryAllocations = 22.0
     private static let externalReadThreeDeliveryAllocations = 1.0
     private static let externalReadAllDeliveryAllocations = 8.0
@@ -79,6 +82,7 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
 
     private enum Form: String {
         case eager = "Eager"
+        case lazy = "Lazy"
         case external = "External"
     }
 
@@ -98,15 +102,32 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
         }
     }
 
-    // Every field a script reads, of every contact: the eager Record and the external value give equal values.
-    func testScriptsReadTheSameFieldsFromBothForms() throws {
+    // Every field a script reads, of every contact: the eager Record, the lazy Record and the external value give equal values.
+    func testScriptsReadTheSameFieldsFromEveryForm() throws {
         let fields = Self.fieldNames.map { "\($0): contact.\($0)" }.joined(separator: ", ")
         let program = try GesProgramBuilder().addScript("module main\non Sensed(part, contact) { emit Out(sender: part, \(fields)) }").compile()
         for contact in try Self.contacts() {
             let eager = try run(program, SensedModel.Sensed(part: "radar", contact: contact).toMessage())
+            let lazy = try run(program, Self.lazyMessage("radar", contact))
             let external = try run(program, Self.externalMessage("radar", contact))
+            XCTAssertEqual(eager, lazy)
             XCTAssertEqual(eager, external)
             XCTAssertEqual(eager.arguments.getAsNumber(5), contact.bearing)
+        }
+    }
+
+    // The lazy contact is the eager Record of the same fields: equal, with the same hash, text and JSON.
+    func testTheLazyContactIsTheEagerRecord() throws {
+        for contact in try Self.contacts() {
+            let eager = SensedModel.Sensed(part: "radar", contact: contact).toMessage().arguments[1]
+            let lazy = Self.lazyMessage("radar", contact).arguments[1]
+            XCTAssertNotNil(lazy.recordSource)
+            XCTAssertNil(eager.recordSource)
+            XCTAssertEqual(eager.length, lazy.length)
+            XCTAssertEqual(eager.hashValue, lazy.hashValue)
+            XCTAssertEqual(eager, lazy)
+            XCTAssertEqual(eager.toText, lazy.toText)
+            XCTAssertEqual(try eager.json(), try lazy.json())
         }
     }
 
@@ -130,7 +151,7 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
             var keys: [String] = []
             // The first pass warms caches and code of every combination; the second one counts, as in the C# tests.
             for pass in 0..<2 {
-                for form in [Form.eager, .external] {
+                for form in [Form.eager, .lazy, .external] {
                     for (name, body) in Self.handlers {
                         let key = "\(form.rawValue) \(name)"
                         samples[key] = try measure(form, body)
@@ -147,8 +168,14 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
             print("Sensed(part, contact) per message (Swift):\n" + lines.joined(separator: "\n"))
             for (name, _) in Self.handlers {
                 XCTAssertLessThanOrEqual(samples["Eager \(name)"]!.buildAllocations, Self.eagerBuildAllocations, name)
+                XCTAssertLessThanOrEqual(samples["Lazy \(name)"]!.buildAllocations, Self.lazyBuildAllocations, name)
                 XCTAssertLessThanOrEqual(samples["External \(name)"]!.buildAllocations, Self.externalBuildAllocations, name)
             }
+            // A lazy contact reads its fields without allocating, and builds its full map once for the text.
+            XCTAssertEqual(samples["Lazy nothing"]!.deliveryAllocations, 0)
+            XCTAssertEqual(samples["Lazy 3 fields"]!.deliveryAllocations, 0)
+            XCTAssertEqual(samples["Lazy 16 fields"]!.deliveryAllocations, 0)
+            XCTAssertLessThanOrEqual(samples["Lazy as :Text"]!.deliveryAllocations, Self.lazyTextDeliveryAllocations)
             XCTAssertEqual(samples["Eager nothing"]!.deliveryAllocations, 0)
             XCTAssertEqual(samples["Eager 3 fields"]!.deliveryAllocations, 0)
             XCTAssertEqual(samples["Eager 16 fields"]!.deliveryAllocations, 0)
@@ -182,7 +209,13 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
             let contact = contacts[index]
             let start = ges_monotonic_nanoseconds()
             XCTAssertTrue(ges_allocation_begin())
-            _ = try host.receive(form == .eager ? SensedModel.Sensed(part: contact.part, contact: contact).toMessage() : Self.externalMessage(contact.part, contact))
+            let sent =
+                switch form {
+                case .eager: SensedModel.Sensed(part: contact.part, contact: contact).toMessage()
+                case .lazy: Self.lazyMessage(contact.part, contact)
+                case .external: Self.externalMessage(contact.part, contact)
+                }
+            _ = try host.receive(sent)
             let built = ges_allocation_end()
             let middle = ges_monotonic_nanoseconds()
             XCTAssertTrue(ges_allocation_begin())
@@ -211,6 +244,91 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
             deliveryAllocations: Double(delivery.allocations) / count,
             deliveryBytes: Double(delivery.bytes) / count
         )
+    }
+
+    // The message the generated toMessage() builds, with the contact as a lazy Record over the hand-written source.
+    static func lazyMessage(_ part: String, _ contact: SensedModel.SensorContact) -> GameEventScriptMessage {
+        let arguments: [(String, GesValue)] = [("part", .text(part)), ("contact", try! .record(ContactSource(contact)))]
+        return try! GameEventScriptMessage(name: "Sensed", arguments: arguments.map { try! GesMessageArgument(name: $0.0, value: $0.1) }, tags: [])
+    }
+
+    // A contact as a lazy Record source, as phase D will generate one: an immutable snapshot of the model's fields, taken
+    // when the message is built. Numbers and closed tags convert on each read; texts and the open tag are made once with
+    // the snapshot, and the Point and the handle, whose values allocate, are built with it, so reads allocate nothing. The
+    // shape is shared by every contact.
+    private final class ContactSource: GesRecordSource {
+        static let contactShape = try! GesRecordShape(
+            typeName: "SensorContact",
+            fieldNames: GeneratedSensedMessageBenchmarkTests.fieldNames,
+            fieldKinds: Array(repeating: .plain, count: 15) + [.handle]
+        )
+        // The values of the closed tags, made once.
+        nonisolated(unsafe) static let tags: [String: GesValue] = Dictionary(
+            uniqueKeysWithValues: ["proximity", "radar", "passive", "field", "ultrasonic", "lidar", "search", "tracking", "entered", "left", "moved"].map { ($0, try! GesValue.tag($0)) }
+        )
+
+        let presentFieldCount: Int
+        private let family: GesValue
+        private let klass: GesValue
+        private let part: GesValue
+        private let time: Double
+        private let bearing: Double
+        private let kind: GesValue
+        private let strength: Double
+        private let tracked: Bool
+        private let change: GesValue
+        private let range: Double?
+        private let position: GesValue
+        private let elevation: Double?
+        private let level: Double?
+        private let revision: Int64?
+        private let label: GesValue
+        private let target: GesValue
+
+        init(_ contact: SensedModel.SensorContact) {
+            family = Self.tags[contact.family.rawValue]!
+            klass = Self.tags[contact.class.rawValue]!
+            part = .text(contact.part)
+            time = contact.time
+            bearing = contact.bearing
+            kind = try! .tag(contact.kind)
+            strength = contact.strength
+            tracked = contact.tracked
+            change = contact.change.map { Self.tags[$0.rawValue]! } ?? .nothing
+            range = contact.range
+            position = contact.position.map { $0.value(unit: .meter) } ?? .nothing
+            elevation = contact.elevation
+            level = contact.level
+            revision = contact.revision.map { Int64($0) }
+            label = contact.label.map { .text($0) } ?? .nothing
+            target = contact.target.map { .handle($0.toHandle()) } ?? .nothing
+            let optional = [change.isNothing, range == nil, position.isNothing, elevation == nil, level == nil, revision == nil, label.isNothing, target.isNothing]
+            presentFieldCount = 8 + optional.filter { !$0 }.count
+        }
+
+        var shape: GesRecordShape { Self.contactShape }
+
+        func field(_ index: Int) -> GesValue {
+            switch index {
+            case 0: family
+            case 1: klass
+            case 2: part
+            case 3: .float(time, unit: .second)
+            case 4: .float(bearing, unit: .degree)
+            case 5: kind
+            case 6: .float(strength)
+            case 7: .boolean(tracked)
+            case 8: change
+            case 9: range.map { .float($0, unit: .meter) } ?? .nothing
+            case 10: position
+            case 11: elevation.map { .float($0, unit: .degree) } ?? .nothing
+            case 12: level.map { .float($0, unit: .decibel) } ?? .nothing
+            case 13: revision.map { .integer($0) } ?? .nothing
+            case 14: label
+            case 15: target
+            default: .nothing
+            }
+        }
     }
 
     // The message the generated toMessage() builds, with the contact as the hand-written external value.

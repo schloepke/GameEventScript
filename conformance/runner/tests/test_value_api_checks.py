@@ -201,3 +201,22 @@ class ValueApiTests(unittest.TestCase):
                     prepare(case)
         plain = next(c for c in self.cases if c.id.endswith('map-ordering-and-copy'))
         self.assertEqual([], requests([plain])['cases'][0]['requires']['optional'])
+
+    def test_record_forms_declare_their_capability(self):
+        # A lazy input Record needs lazy-records and an external one external-values, in value and script cases alike.
+        suites = Path(__file__).resolve().parents[3] / 'conformance/suites'
+        cases = read_corpus([suites / 'api/lazy-records.md', suites / 'runtime/lazy-records.md'])
+        for suffix, capability in (('/lazy-nested', 'lazy-records'), ('/lazy-like-eager', 'lazy-records'), ('/external-not-schema-type', 'external-values')):
+            case = copy.deepcopy(next(c for c in cases if c.id.endswith(suffix)))
+            self.assertIn(capability, requests([case])['cases'][0]['requires']['optional'])
+            case.metadata['requires'] = {}
+            with self.assertRaises(InvalidDocument):
+                requests([case])
+
+    def test_record_forms_are_closed(self):
+        case = next(c for c in self.cases if c.id.endswith('api.lazy-records/lazy-absent-fields'))
+        for change in ({'form': 'eager'}, {'form': 'external'}, {'absent': 'range'}, {'absent': ['label']}, {'absent': ['range', 'range']}):
+            changed = copy.deepcopy(case)
+            changed.metadata['valueApi']['value'].update(change)
+            with self.assertRaises(InvalidDocument):
+                prepare(changed)

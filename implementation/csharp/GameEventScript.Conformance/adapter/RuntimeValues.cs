@@ -70,10 +70,12 @@ internal static class RuntimeValues
         }
         if (type != ":Map" && type is not null && Regex.IsMatch(type, @"\A:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\z") && value.TryGetProperty("entries", out var recordEntries))
         {
-            Fields(value, "type", "entries");
+            var formed = value.TryGetProperty("form", out _);
+            if (!formed) Fields(value, "type", "entries");
             foreach (var entry in recordEntries.EnumerateArray()) Fields(entry, "key", "value");
-            return GesValue.GesRecord(type[1..], recordEntries.EnumerateArray().Select(item => item.GetProperty("key").GetString() ?? throw new ArgumentException("Record key required.")).ToArray(),
-                recordEntries.EnumerateArray().Select(item => Decode(item.GetProperty("value"))).ToArray());
+            var recordKeys = recordEntries.EnumerateArray().Select(item => item.GetProperty("key").GetString() ?? throw new ArgumentException("Record key required.")).ToArray();
+            var recordValues = recordEntries.EnumerateArray().Select(item => Decode(item.GetProperty("value"))).ToArray();
+            return formed ? RecordForms.Build(value, type[1..], recordKeys, recordValues) : GesValue.GesRecord(type[1..], recordKeys, recordValues);
         }
         if (type == ":Nothing") Fields(value, "type");
         else if (type is ":Quantity.int64" or ":Quantity.binary64") Fields(value, "type", "value", "unit");

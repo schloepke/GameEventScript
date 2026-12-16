@@ -39,7 +39,8 @@ internal partial class GesVirtualMachine
                 profiler?.PhaseStarting(GesProfilePhase.StateCheck);
                 if (State != Processing) break;
                 profiler?.PhaseStarting(GesProfilePhase.BudgetCheck);
-                if (context.RuntimeBudget.IsExhausted) break;
+                // Exhausted, or the last instruction built the full map of a lazy Record, whose charge counts as executed steps.
+                if (context.RuntimeBudget.Interrupted && !context.RuntimeBudget.ApplyCharge(ref opcodesExecuted, reservedSteps, executionLimitDetail)) break;
                 profiler?.PhaseStarting(GesProfilePhase.SliceCheck);
                 if (opcodesExecuted >= reservedSteps) break;
                 profiler?.PhaseStarting(GesProfilePhase.Fetch);
@@ -90,7 +91,7 @@ internal partial class GesVirtualMachine
                         else SetValue(instruction.DestinationRegister, in Register(instruction.XRegister));
                         break;
                     case MemberAccess:
-                        ExecuteMemberAccess(instruction.DestinationRegister, FetchStringByPointer(instruction.StringIndex), Register(instruction.YRegister));
+                        ExecuteMemberAccess(instruction.DestinationRegister, instruction.StringIndex, Register(instruction.YRegister));
                         break;
                     case IndexAccess:
                         ExecuteIndexAccess(instruction.DestinationRegister, instruction.Index, Register(instruction.YRegister));

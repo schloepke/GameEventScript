@@ -40,16 +40,36 @@ public sealed class GesSensedGeneratedCodeTests
 
     // Every field a script reads, of every contact: the eager Record and the external value give equal values.
     [TestMethod]
-    public void ScriptsReadTheSameFieldsFromBothForms()
+    public void ScriptsReadTheSameFieldsFromEveryForm()
     {
         var fields = string.Join(", ", GesSensedMessageBenchmarkTests.FieldNames.Select(name => $"{name}: contact.{name}"));
         var program = new GesProgramBuilder().AddScript($"module main\non Sensed(part, contact) {{ emit Out(sender: part, {fields}) }}").Compile();
         foreach (var contact in GesSensedMessageBenchmarkTests.Contacts())
         {
             var eager = Run(program, new Model.Sensed("radar", contact).ToMessage());
+            var lazy = Run(program, GesSensedMessageBenchmarkTests.LazyMessage("radar", contact));
             var external = Run(program, GesSensedMessageBenchmarkTests.ExternalMessage("radar", contact));
+            Assert.AreEqual(eager, lazy);
             Assert.AreEqual(eager, external);
             Assert.AreEqual(contact.Bearing, eager.Arguments.GetAsNumber(5));
+        }
+    }
+
+    // The lazy contact is the eager Record of the same fields: equal, with the same hash, text and JSON.
+    [TestMethod]
+    public void TheLazyContactIsTheEagerRecord()
+    {
+        foreach (var contact in GesSensedMessageBenchmarkTests.Contacts())
+        {
+            var eager = new Model.Sensed("radar", contact).ToMessage().Arguments.ValueAt(1);
+            var lazy = GesSensedMessageBenchmarkTests.LazyMessage("radar", contact).Arguments.ValueAt(1);
+            Assert.IsNotNull(lazy.RecordSource);
+            Assert.IsNull(eager.RecordSource);
+            Assert.AreEqual(eager.Length, lazy.Length);
+            Assert.AreEqual(eager.GetHashCode(), lazy.GetHashCode());
+            Assert.IsTrue(eager.Equals(lazy));
+            Assert.AreEqual(eager.ToString(), lazy.ToString());
+            Assert.AreEqual(eager.ToJson(), lazy.ToJson());
         }
     }
 

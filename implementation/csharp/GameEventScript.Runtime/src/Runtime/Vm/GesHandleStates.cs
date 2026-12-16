@@ -486,6 +486,16 @@ internal static class GesHandleStates
                     if (ChildHolds(arguments.ValueAt(index), internals, depth, deep)) return true;
                 return false;
             }
+            // A lazy Record is scanned through its source, without building its map: only its Handle and Nested fields can hold
+            // a handle (specs/HostRuntime.md#lazy-records).
+            case GesBytecodeTypeKind.Custom when value.ObjectValue is GesCustomObject { Lazy: { } lazy }:
+            {
+                var kinds = lazy.Shape.Kinds;
+                for (var index = 0; index < kinds.Length; index++)
+                    if (kinds[index] is GesRecordFieldKind.Handle or GesRecordFieldKind.Nested && ChildHolds(lazy.ReadField(index), internals, depth, deep))
+                        return true;
+                return false;
+            }
             case GesBytecodeTypeKind.Map or GesBytecodeTypeKind.Custom when value.AsMap() is { } map:
                 for (var index = 0; index < map.Length; index++)
                     if ((map.HandleKey(index) is { } key && Matches(key, internals)) || ChildHolds(map.ValueAt(index), internals, depth, deep)) return true;

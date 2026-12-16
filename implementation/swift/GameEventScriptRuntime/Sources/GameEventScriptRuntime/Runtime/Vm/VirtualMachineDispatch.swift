@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 extension GesVirtualMachine {
-    func begin(linked: GesLinkedProgram, message: GameEventScriptMessage, matchArguments: Bool, entry: Int, signature: String) throws {
+    func begin(linked: GesLinkedProgram, message: GameEventScriptMessage, matchArguments: Bool, entry: Int, signature: String, budget: GesRuntimeBudget) throws {
         if processing { throw GesRuntimeError(diagnostic: .init(phase: .runtime, code: "runtime.vmStateConflict")) }
         reset()
         self.linked = linked
@@ -14,7 +14,17 @@ extension GesVirtualMachine {
         frameLength = count
         // Arguments come from the queue unchecked: only values a handler builds count against MaxValueDepth.
         if matchArguments { for index in 0..<count { registers[index] = message.arguments[index] } } else { registers[0].setMessage(message) }
+        // The lazy Records among the arguments, and those their fields hold, charge this host's handler when they build their
+        // full map (specs/HostRuntime.md#lazy-records).
+        for index in 0..<message.arguments.count { message.arguments[index].lazyRecord?.target(budget) }
         processing = true
+    }
+
+    // Whether a value is of a custom type: a Record of that name, or an external value of that name unless the Program
+    // knows the name as a Record type (specs/Schemas.md#schema-types-in-scripts).
+    func isCustomType(_ value: GesValue, _ type: String) -> Bool {
+        guard value.customTypeName == type else { return false }
+        return value.kind == .record || !linked!.namesRecordType(type)
     }
 
     func runSlice(context: GesContext, budget: Int) -> Int {
@@ -45,7 +55,8 @@ extension GesVirtualMachine {
                 instrumentation.phaseStarting(.stateCheck)
                 if !processing { break }
                 instrumentation.phaseStarting(.budgetCheck)
-                if runtimeBudget.isExhausted { break }
+                // Exhausted, or the last instruction built the full map of a lazy Record, whose charge counts as executed steps.
+                if runtimeBudget.interrupted && !runtimeBudget.applyCharge(executed: &executed, reserved: reserved) { break }
                 instrumentation.phaseStarting(.sliceCheck)
                 if executed >= reserved { break }
                 instrumentation.phaseStarting(.fetch)
@@ -77,6 +88,13 @@ extension GesVirtualMachine {
                 case .move:
                     if instruction.modifiers & 0x40 != 0 { numericCopy(d, x) } else { move(d, x) }
                 case .memberAccess:
+                    // A lazy Record reads the field by the index its shape gives, which the linked Program resolves once
+                    // per name and shape (specs/PublicApi.md#lazy-records).
+                    if let lazy = registers[frameStart + y].lazyRecord {
+                        let index = program.unsafelyUnwrapped.memberIndex(instruction.word1, lazy.shape)
+                        if index < 0 { setNothing(d) } else { setValue(d, lazy.readField(index)) }
+                        break
+                    }
                     let key = text(instruction.word1)
                     // Map and Record fields are read in place; only the found entry is copied.
                     if let entry = registers[frameStart + y].borrowedMapEntry(key) {
@@ -241,7 +259,8 @@ extension GesVirtualMachine {
                 }
             } else if let handle = value.handleValue {
                 if try !tryCastHandleState(d, handle, type) { setNothing(d) }
-            } else if value.customTypeName == type {
+            } else if value.customTypeName == type && (value.kind == .record || !linked!.namesRecordType(type)) {
+                // An external value never passes as a Record type the Program knows (specs/Schemas.md#schema-types-in-scripts).
                 setValue(d, value)
             } else if let recordName = value.customTypeName, try tryProjectRecord(d, value, recordName, type) {
             } else if value.kind == .map, let binding = linked!.recordsByName[type] {
@@ -262,7 +281,7 @@ extension GesVirtualMachine {
         case .parseLiteral: try GesLiteralParser.evaluate(value(x), strict: instruction.modifiers & 64 != 0, context: context, state: self, destination: d)
         case .checkCustomType:
             let type = text(instruction.word2)
-            setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), type) : value(x).customTypeName == type)
+            setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), type) : isCustomType(value(x), type))
         case .transactionBegin: executeTransactionBegin(instruction)
         case .transactionArithmetic: try executeTransactionArithmetic(instruction)
         case .transactionStore: try executeTransactionStore(instruction)

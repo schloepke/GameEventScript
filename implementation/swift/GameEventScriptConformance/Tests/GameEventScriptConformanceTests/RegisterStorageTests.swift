@@ -103,7 +103,7 @@ final class RegisterStorageTests: XCTestCase {
             let state = GesVirtualMachine(maxRegisters: 512, maxCallDepth: 64)
             state.prepareCapacity(Int(program.requiredRegisterCount))
             let before = state.registers.count
-            try state.begin(linked: linked, message: .init(name: "Start"), matchArguments: true, entry: Int(entry), signature: "Start()")
+            try state.begin(linked: linked, message: .init(name: "Start"), matchArguments: true, entry: Int(entry), signature: "Start()", budget: context.budget)
             var slices = 0
             while state.processing && slices < 10000 {
                 _ = state.runSlice(context: context, budget: budget)

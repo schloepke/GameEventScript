@@ -962,7 +962,16 @@ Values use the existing portable conformance shape:
 | `:Bytes` | `value`: lowercase hexadecimal Text with two digits per byte |
 | `:Range.int64`, `:Range.binary64` | numeric strings `from`, `to`, `step`; the variant fixes all three storage kinds |
 | `:Message` | nested `message` |
-| any declared custom type | ordered `entries` sequence |
+| any declared custom type | ordered `entries` sequence; optional `form` (*Since: Unreleased*) |
+
+*Since: Unreleased:* An input Record may name its `form`. `form: lazy` makes the adapter build a
+[lazy Record](../PublicApi.md#lazy-records) over a source of the entries in their given order, followed by the
+declared but absent fields that the optional `absent` list names; each field's kind follows its value (a List, Map,
+Record or Message is nested, a handle a handle, Nothing, Boolean and numbers plain, everything else and every absent
+field cached). `form: external` makes it wrap the eager Record as an external value whose definition has the Record's
+type name and fields. A case whose input names a form declares `requires: { optional: [lazy-records] }` or
+`[external-values]` respectively, otherwise the document is invalid. Outputs never carry a form: a lazy Record reads
+back as its eager Record.
 
 The `.int64` and `.binary64` suffixes are exact conformance transport variants,
 not GES source type names. Source uses `:Number`, `:Quantity(unit)`, and `:Range`.

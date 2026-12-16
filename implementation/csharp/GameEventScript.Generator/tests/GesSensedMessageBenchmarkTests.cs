@@ -9,12 +9,13 @@ using Model = GameEventScript.Tests.Generator.Sensed.Model;
 namespace GameEventScript.Tests.Generator;
 
 // A game server's sensor message per detection: `Sensed(part, contact)` of conformance/fixtures/SchemaGeneration/sensed.gess,
-// whose contact is a model of 16 fields, built by the generated toMessage() as an eager Record and, as a control, by a
-// hand-written external value whose getters convert one field per read. Each message is built and queued, then delivered
-// to a script handler that reads nothing, three fields, every field, or formats the whole contact as text (an external
-// value's text is only its kind, so that row prices nothing). Per message, the bytes allocated by build+queue and by
-// delivery+handler are ratchets, apart from that row; times are printed, not asserted. This is the baseline of lazy model
-// Records. Mirrors the Swift tests (GeneratedSensedMessageBenchmarkTests).
+// whose contact is a model of 16 fields, built by the generated toMessage() as an eager Record, as a lazy Record over a
+// hand-written source (the form phase D generates) and, as a control, by a hand-written external value whose getters convert
+// one field per read. Each message is built and queued, then delivered to a script handler that reads nothing, three
+// fields, every field, or formats the whole contact as text (an external value's text is only its kind, so that row prices
+// nothing). Per message, the bytes allocated by build+queue and by delivery+handler are ratchets, apart from that row; a
+// lazy Record's field reads allocate nothing. Times are printed, not asserted. Mirrors the Swift tests
+// (GeneratedSensedMessageBenchmarkTests).
 [TestClass]
 [DoNotParallelize]
 public sealed class GesSensedMessageBenchmarkTests
@@ -27,6 +28,8 @@ public sealed class GesSensedMessageBenchmarkTests
     // a background collection may add once.
     private const double EagerBuildBytes = 2_640;
     private const double ExternalBuildBytes = 800;
+    private const double LazyBuildBytes = 1_260;
+    private const double LazyTextDeliveryBytes = 4_350;
     private const double NoBytes = 1;
     private const double EagerTextDeliveryBytes = 3_740;
     private const double ExternalReadAllDeliveryBytes = 128;
@@ -58,6 +61,7 @@ public sealed class GesSensedMessageBenchmarkTests
     private enum Form
     {
         Eager,
+        Lazy,
         External,
     }
 
@@ -73,7 +77,7 @@ public sealed class GesSensedMessageBenchmarkTests
         // The first pass lets tiered compilation settle the code of every combination; the second one counts.
         for (var pass = 0; pass < 2; pass++)
         {
-            foreach (var form in new[] { Form.Eager, Form.External })
+            foreach (var form in new[] { Form.Eager, Form.Lazy, Form.External })
             {
                 foreach (var (name, body) in Handlers) samples[(form, name)] = Measure(form, body);
             }
@@ -89,8 +93,15 @@ public sealed class GesSensedMessageBenchmarkTests
         foreach (var (name, _) in Handlers)
         {
             Assert.IsLessThanOrEqualTo(EagerBuildBytes, samples[(Form.Eager, name)].BuildBytes, name);
+            Assert.IsLessThanOrEqualTo(LazyBuildBytes, samples[(Form.Lazy, name)].BuildBytes, name);
             Assert.IsLessThanOrEqualTo(ExternalBuildBytes, samples[(Form.External, name)].BuildBytes, name);
         }
+
+        // A lazy contact reads its fields without allocating, and builds its full map once for the text.
+        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Lazy, "nothing")].DeliveryBytes);
+        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Lazy, "3 fields")].DeliveryBytes);
+        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Lazy, "16 fields")].DeliveryBytes);
+        Assert.IsLessThanOrEqualTo(LazyTextDeliveryBytes, samples[(Form.Lazy, "as :Text")].DeliveryBytes);
 
         Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Eager, "nothing")].DeliveryBytes);
         Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Eager, "3 fields")].DeliveryBytes);
@@ -121,7 +132,12 @@ public sealed class GesSensedMessageBenchmarkTests
             contact.Time = round * 0.01;
             var bytes = GC.GetAllocatedBytesForCurrentThread();
             var start = Stopwatch.GetTimestamp();
-            host.Receive(form == Form.Eager ? messages[index].ToMessage() : ExternalMessage(contact.Part, contact));
+            host.Receive(form switch
+            {
+                Form.Eager => messages[index].ToMessage(),
+                Form.Lazy => LazyMessage(contact.Part, contact),
+                _ => ExternalMessage(contact.Part, contact),
+            });
             var built = Stopwatch.GetTimestamp();
             var builtBytes = GC.GetAllocatedBytesForCurrentThread();
             host.RunToCompletion();
@@ -144,6 +160,97 @@ public sealed class GesSensedMessageBenchmarkTests
     }
 
     private static double Microseconds(long ticks) => ticks * 1_000_000.0 / Stopwatch.Frequency / MeasuredMessages;
+
+    // The message the generated toMessage() builds, with the contact as a lazy Record over the hand-written source.
+    internal static GameEventScriptMessage LazyMessage(string part, Model.SensorContact contact)
+    {
+        var arguments = new GesMessageArgument[2];
+        arguments[0] = new GesMessageArgument("part", GesValue.GesText(part));
+        arguments[1] = new GesMessageArgument("contact", GesValue.GesRecord(new ContactSource(contact)));
+        return GameEventScriptMessage.Create("Sensed", arguments, new List<string>(0));
+    }
+
+    // A contact as a lazy Record source, as phase D will generate one: an immutable snapshot of the model's fields, taken
+    // when the message is built. Numbers and closed tags convert on each read; texts and the open tag are checked once with
+    // the snapshot, and the Point and the handle, whose values allocate, are built with it, so reads allocate nothing. The
+    // shape is shared by every contact.
+    internal sealed class ContactSource : IGesRecordSource
+    {
+        private static readonly GesRecordShape ContactShape = new("SensorContact", FieldNames,
+        [
+            GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain,
+            GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain,
+            GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Handle,
+        ]);
+
+        private static readonly GesValue[] Families = [GesValue.GesTag("proximity"), GesValue.GesTag("radar"), GesValue.GesTag("passive"), GesValue.GesTag("field")];
+        private static readonly GesValue[] Classes = [GesValue.GesTag("ultrasonic"), GesValue.GesTag("lidar"), GesValue.GesTag("search"), GesValue.GesTag("tracking")];
+        private static readonly GesValue[] Changes = [GesValue.GesTag("entered"), GesValue.GesTag("left"), GesValue.GesTag("moved")];
+
+        private readonly Model.SensorFamily _family;
+        private readonly Model.SensorContact.ClassTag _class;
+        private readonly GesValue _part;
+        private readonly double _time;
+        private readonly double _bearing;
+        private readonly GesValue _kind;
+        private readonly double _strength;
+        private readonly bool _tracked;
+        private readonly Model.SensorContact.ChangeTag? _change;
+        private readonly double? _range;
+        private readonly GesValue? _position;
+        private readonly double? _elevation;
+        private readonly double? _level;
+        private readonly long? _revision;
+        private readonly GesValue? _label;
+        private readonly GesValue? _target;
+
+        internal ContactSource(Model.SensorContact contact)
+        {
+            _family = contact.Family;
+            _class = contact.Class;
+            _part = GesValue.GesText(contact.Part);
+            _time = contact.Time;
+            _bearing = contact.Bearing;
+            _kind = GesValue.GesTag(contact.Kind);
+            _strength = contact.Strength;
+            _tracked = contact.Tracked;
+            _change = contact.Change;
+            _range = contact.Range;
+            _position = contact.Position is { } position ? position.ToValue(GesQuantityUnit.UnitMeter) : null;
+            _elevation = contact.Elevation;
+            _level = contact.Level;
+            _revision = contact.Revision;
+            _label = contact.Label is { } label ? GesValue.GesText(label) : null;
+            _target = contact.Target is { } target ? GesValue.GesHandle(target.ToHandle()) : null;
+            PresentFieldCount = 8 + (_change is null ? 0 : 1) + (_range is null ? 0 : 1) + (_position is null ? 0 : 1) + (_elevation is null ? 0 : 1)
+                + (_level is null ? 0 : 1) + (_revision is null ? 0 : 1) + (_label is null ? 0 : 1) + (_target is null ? 0 : 1);
+        }
+
+        public GesRecordShape Shape => ContactShape;
+
+        public int PresentFieldCount { get; }
+
+        public GesValue Field(int index) => index switch
+        {
+            0 => Families[(int)_family],
+            1 => Classes[(int)_class],
+            2 => _part,
+            3 => GesValue.GesFloat(_time, GesQuantityUnit.UnitSecond),
+            4 => GesValue.GesFloat(_bearing, GesQuantityUnit.UnitDegree),
+            5 => _kind,
+            6 => GesValue.GesFloat(_strength),
+            7 => GesValue.GesBoolean(_tracked),
+            8 => _change is { } change ? Changes[(int)change] : default,
+            9 => _range is { } range ? GesValue.GesFloat(range, GesQuantityUnit.UnitMeter) : default,
+            10 => _position ?? default,
+            11 => _elevation is { } elevation ? GesValue.GesFloat(elevation, GesQuantityUnit.UnitDegree) : default,
+            12 => _level is { } level ? GesValue.GesFloat(level, GesQuantityUnit.UnitDecibel) : default,
+            13 => _revision is { } revision ? GesValue.GesInteger(revision) : default,
+            14 => _label ?? default,
+            15 => _target ?? default,
+            _ => default,
+        };
+    }
 
     // The message the generated toMessage() builds, with the contact as the hand-written external value.
     internal static GameEventScriptMessage ExternalMessage(string part, Model.SensorContact contact)

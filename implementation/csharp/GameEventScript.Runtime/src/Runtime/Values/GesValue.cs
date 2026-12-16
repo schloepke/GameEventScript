@@ -298,6 +298,35 @@ public partial struct GesValue : IEquatable<GesValue>
         return value;
     }
 
+    /// <summary>
+    /// Creates a lazy Record from an immutable source (specs/PublicApi.md#lazy-records): a Record of the source's type
+    /// and present fields that scripts and APIs cannot tell from an eager one. Its fields are read on demand: a field read
+    /// reads one field, and a use of the whole Record, such as equality, hashing, text, JSON, iteration, <see cref="AsMap"/>
+    /// or storing, builds the full map once. Creation reads only the <see cref="GesRecordFieldKind.Handle"/> and
+    /// <see cref="GesRecordFieldKind.Nested"/> fields.
+    /// </summary>
+    /// <param name="source">The immutable snapshot of the fields; see <see cref="IGesRecordSource"/> for its contract.</param>
+    /// <returns>The Record value, whose <see cref="RecordSource"/> is <paramref name="source"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> or its shape is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The present field count lies outside 0 and the shape's field count.</exception>
+    public static GesValue GesRecord(IGesRecordSource source)
+    {
+        _ = source ?? throw new ArgumentNullException(nameof(source));
+        var shape = source.Shape ?? throw new ArgumentNullException(nameof(source), "A record source needs a shape.");
+        var count = source.PresentFieldCount;
+        if (count < 0 || count > shape.FieldCount) throw new ArgumentException("The present field count lies outside the shape.", nameof(source));
+        var lazy = new GesLazyRecord(source, shape, count);
+        var value = new GesValue
+        {
+            Kind = Custom,
+            Flags = count > 0 ? StorageObjectFlag | HasValueFlag : StorageObjectFlag,
+            Unit = UnitNone,
+            IntegerValue = lazy.Word(),
+            ObjectValue = new GesCustomObject(lazy),
+        };
+        return value;
+    }
+
     private static void SplitEntries((string, GesValue)[] entries, out string[] keys, out GesValue[] values)
     {
         keys = new string[entries.Length];
@@ -617,7 +646,7 @@ public partial struct GesValue : IEquatable<GesValue>
         byte[] bytes => bytes.Length,
         GesValue[] list => list.Length,
         GesValueMap map => map.Length,
-        GesCustomObject record => record.Map.Length,
+        GesCustomObject record => record.Length,
         GesExternalStorage external => external.Definition.Fields.Count,
         GesIntegerRange range => range.Count,
         GesFloatRange range => range.Count,
@@ -668,8 +697,9 @@ public partial struct GesValue : IEquatable<GesValue>
         => ObjectValue is GesValue[] source ? new GesValueSlice(source) : GesValueSlice.Empty;
 
     /// <summary>
-    /// Returns the stored entries of a Map or the stored fields of a Record, otherwise <see langword="null"/>.
-    /// External field getters are not invoked; <see cref="MaterializedMap"/> reads them.
+    /// Returns the stored entries of a Map or the stored fields of a Record, otherwise <see langword="null"/>; a lazy
+    /// Record builds its full map on the first call and keeps it. External field getters are not invoked;
+    /// <see cref="MaterializedMap"/> reads them.
     /// </summary>
     /// <returns>The stored entries or fields.</returns>
     public readonly GesValueMap? AsMap() => ObjectValue switch
@@ -706,9 +736,16 @@ public partial struct GesValue : IEquatable<GesValue>
     public readonly IGesExternalValue? ExternalValue => (ObjectValue as GesExternalStorage)?.Value;
 
     /// <summary>
+    /// Gets the source of a lazy Record, otherwise <see langword="null"/>, also after the Record built its full map; the
+    /// fastest way back to the data a source holds (specs/PublicApi.md#lazy-records).
+    /// </summary>
+    public readonly IGesRecordSource? RecordSource => (ObjectValue as GesCustomObject)?.Lazy?.Source;
+
+    /// <summary>
     /// Reads a member by name: the field of a Record, the entry of a Map, or the coordinate <c>x</c>, <c>y</c> or
     /// <c>z</c> of a Vector or Point. A missing name and every other value, including an external value, give
-    /// Nothing; external field getters are not invoked, and a stored Nothing reads like a missing name.
+    /// Nothing; external field getters are not invoked, a lazy Record reads only that field, and a stored Nothing reads
+    /// like a missing name.
     /// </summary>
     /// <param name="name">The member name.</param>
     /// <returns>The member value, or Nothing.</returns>
@@ -721,7 +758,7 @@ public partial struct GesValue : IEquatable<GesValue>
             return ObjectValue switch
             {
                 GesValueMap map => map.Get(name) ?? default,
-                GesCustomObject customObject => customObject.Map.Get(name) ?? default,
+                GesCustomObject customObject => customObject.Get(name) ?? default,
                 GesSpatialValue spatial when spatial.GetComponent(name) is { } component => GesFloat(component, Unit),
                 _ => default
             };

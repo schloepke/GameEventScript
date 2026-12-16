@@ -516,7 +516,7 @@ struct or another compact representation. Public factory operations create:
   copy-on-write array);
 - immutable List and Map;
 - Handler signature and Message;
-- immutable Record by type name and ordered fields;
+- immutable Record by type name and ordered fields, or [lazily from a record source](#lazy-records) (*Since: Unreleased*);
 - [handles](#handle-api) (*Since: Unreleased*);
 - External values through the external-type boundary.
 
@@ -560,6 +560,37 @@ Text key, and `Get(handle)` and `ContainsKey(handle)` look one up by type and id
 keys, GesValue[] values)` (Swift `GesValue.map(keyValues:values:)`) creates a Map whose keys are Text or handle values;
 another key kind or a length mismatch is an `ArgumentException` (Swift `GesApiError.invalidArgument`), and the last
 entry of an equal key wins. A handle key keeps the version it was created with; equal keys compare without it.
+
+#### Lazy records
+
+> **Since: Unreleased**
+
+A lazy Record is a Record whose fields an embedding's record source reads on demand, so that a message built from a
+model costs no map and a handler that reads a few fields reads only those. `GesValue.GesRecord(IGesRecordSource source)`
+(Swift `GesValue.record(_ source: any GesRecordSource) throws(GesApiError)`) creates one; `RecordSource` (Swift
+`recordSource`) returns the source of a lazy Record and null for every other value.
+
+| Type | Contract |
+| --- | --- |
+| `GesRecordShape` | Type name and fields in declared order, each with a `GesRecordFieldKind`; created once per type and shared by its sources. `FieldNames`, `FieldKinds`, `FieldCount` and `IndexOf(name)` (Swift `index(of:)`, nil when missing; C# -1). Repeated names or lists of different length are an `ArgumentException` (Swift `GesApiError.invalidArgument`). |
+| `GesRecordFieldKind` | `Plain`: never a container or handle, read on every access; `Cached`: never a container or handle, read once and kept; `Handle`: a handle or absent, read at creation and on every access; `Nested`: any value, read and kept at creation. |
+| `IGesRecordSource` (Swift `GesRecordSource`, a class protocol) | `Shape`, `PresentFieldCount` and `Field(index)`, which gives the declared field's value or Nothing when it is absent. |
+
+A source is an immutable snapshot taken when the value is created: it gives the same value for an index on every call,
+never fails, never wraps a mutable model and agrees with its shape and present field count. The runtime trusts it like
+the values of an eager Record; building the full map of a source that breaks this contract fails with an
+`InvalidOperationException` (Swift traps). Creation reads only the `Handle` and `Nested` fields, so a lazy Record knows its
+nesting depth and whether it holds a handle like an eager one; a present field count outside the shape is an
+`ArgumentException` (Swift `GesApiError.invalidArgument`).
+
+Scripts and APIs cannot tell a lazy Record from the eager Record of its present fields: equality, hashing, text, JSON,
+`AsMap`, traversal, storing and every check give the same results. A member read (`value["name"]`, a script's
+`contact.bearing`) reads one field; the script read finds it by an index each linked Program resolves once per member name
+and shape, without a name search, and reads it without allocating when the source does not. `Length` is the present field
+count. A whole-record use builds the full map once and keeps it, and `Cached` and `Nested` fields keep their values; under
+the host's serial model this needs no lock. When a script handler builds the map, the handler pays one execution step
+per declared field ([Host runtime](HostRuntime.md#lazy-records)). An external value is the alternative whose fields may
+change between handlers; a lazy Record never changes.
 
 #### Free data
 

@@ -1235,7 +1235,9 @@ element or a Map value. A script names a known schema type like a script record:
 another type, a Number or any other value, with two conversions casts to schema types always make: a handle cast to its
 state schema or to a projection of its view gives that state ([Language](Language.md#handles)), and a Record of a
 projection's source cast to the projection gives the projected Record ([Language](Language.md#projections)). `is` tests
-the Record's type. The validator knows the type's fields, stored and computed, with their script types, and checks a
+the Record's type. Only Records pass: an external value whose type has the name of a known schema type gives `nothing`
+for the hint and the cast and fails `is`, as the name of a script record or of an internal store's record does
+([Language](Language.md#type-checks)). The validator knows the type's fields, stored and computed, with their script types, and checks a
 field read as for a script record; a handle field reads as its handle type as source writes it, such as
 `@Ship(:ShipView)`, when the program declares that type. A field whose type has several alternatives, no script type name
 or names an undeclared handle type reads as unknown.

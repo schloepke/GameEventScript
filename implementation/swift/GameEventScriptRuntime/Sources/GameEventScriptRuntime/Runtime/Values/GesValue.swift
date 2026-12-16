@@ -140,6 +140,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
     private static let hasValueFlag: UInt8 = 4
     private static let numericFlag: UInt8 = 8
     private static let objectFlag: UInt8 = 16
+    // A Record whose payload is a GesLazyRecord rather than its fields (specs/PublicApi.md#lazy-records).
+    private static let lazyFlag: UInt8 = 32
     private static let iteratorFlag: UInt8 = 64
     private static let builderFlag: UInt8 = 128
     // These shared payloads contain only immutable empty data, never host values or VM objects.
@@ -369,6 +371,15 @@ public struct GesValue: Hashable, CustomStringConvertible {
         setObject(.record, GesValueObject(GesRecordPayload(name: typeName, fields: fields)), hasValue: fields.length != 0)
         numericBits = UInt64(bitPattern: Self.containerDepth(fields.values, handleKeys: !fields.handleStorage.isEmpty))
     }
+
+    mutating func setLazyRecord(_ lazy: GesLazyRecord) {
+        setObject(.record, lazy, hasValue: lazy.count != 0)
+        flags |= Self.lazyFlag
+        numericBits = lazy.word()
+    }
+
+    // The lazy form of a Record, also after its map is built, otherwise nil.
+    var lazyRecord: GesLazyRecord? { storageKind == .record && flags & Self.lazyFlag != 0 ? unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self) : nil }
 
     mutating func setIntegerRange(from: Int64, to: Int64, step: Int64 = 1) {
         let range = GesIntegerRange(from: from, to: to, step: step)
@@ -613,6 +624,26 @@ public struct GesValue: Hashable, CustomStringConvertible {
         return result
     }
 
+    /// Creates a lazy Record from an immutable source (specs/PublicApi.md#lazy-records): a Record of the source's type and
+    /// present fields that scripts and APIs cannot tell from an eager one. Its fields are read on demand: a field read
+    /// reads one field, and a use of the whole Record, such as equality, hashing, text, JSON, iteration, `asMap` or
+    /// storing, builds the full map once. Creation reads only the `.handle` and `.nested` fields.
+    ///
+    /// - Parameter source: The immutable snapshot of the fields; see `GesRecordSource` for its contract.
+    /// - Returns: The Record value, whose `recordSource` is `source`.
+    /// - Throws: `GesApiError.invalidArgument` when the present field count lies outside 0 and the shape's field count.
+    public static func record(_ source: any GesRecordSource) throws(GesApiError) -> Self {
+        let shape = source.shape
+        let count = source.presentFieldCount
+        guard count >= 0 && count <= shape.fieldCount else { throw .invalidArgument("The present field count lies outside the shape.") }
+        var result = Self()
+        result.setLazyRecord(GesLazyRecord(source: source, shape: shape, count: count))
+        return result
+    }
+
+    /// The source of a lazy Record, otherwise nil.
+    public var recordSource: (any GesRecordSource)? { lazyRecord?.source }
+
     /// Creates an exact lazy Int64 range; a zero step or incompatible direction yields the canonical empty range.
     public static func integerRange(from: Int64, to: Int64, step: Int64 = 1) -> Self {
         var result = Self()
@@ -731,7 +762,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .list: listValue!.count
         case .dice: diceRolls!.count
         case .bytes: bytesValue!.count
-        case .map, .record: asMap!.length
+        case .map: asMap!.length
+        case .record: lazyRecord?.count ?? asMap!.length
         case .external: externalStorage!.definition.fields.count
         case .integerRange: Int(min(integerRangeValue!.count, Int64(Int32.max)))
         case .floatRange: Int(min(floatRangeValue!.count, Int64(Int32.max)))
@@ -772,16 +804,18 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .map:
             return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { $0.value.get(key) ?? .nothing }
         case .record:
+            if flags & Self.lazyFlag != 0 { return unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self).field(named: key) }
             return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesRecordPayload>.self))._withUnsafeGuaranteedRef { $0.value.fields.get(key) ?? .nothing }
         default: return nil
         }
     }
 
-    /// Stored Map or Record fields, otherwise nil; does not invoke external field getters.
+    /// Stored Map or Record fields, otherwise nil; does not invoke external field getters. A lazy Record builds its full
+    /// map on the first call and keeps it.
     public var asMap: GesValueMap? {
         switch kind {
         case .map: payload(GesValueMap.self)
-        case .record: payload(GesRecordPayload.self).fields
+        case .record: flags & Self.lazyFlag != 0 ? unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self).map : payload(GesRecordPayload.self).fields
         default: nil
         }
     }
@@ -790,6 +824,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// or Point. A missing name and every other value, including an external value, give Nothing; external field
     /// getters are not invoked, and a stored Nothing reads like a missing name.
     public subscript(name: String) -> GesValue {
+        if let lazy = lazyRecord { return lazy.field(named: name) }
         if let map = asMap { return map.get(name) ?? .nothing }
         guard let spatial = spatialValue else { return .nothing }
         switch name {
@@ -810,7 +845,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// Declared Record or external type name, otherwise nil.
     public var customTypeName: String? {
         switch kind {
-        case .record: payload(GesRecordPayload.self).name
+        case .record: flags & Self.lazyFlag != 0 ? unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self).shape.typeName : payload(GesRecordPayload.self).name
         case .external: externalStorage!.definition.name
         default: nil
         }

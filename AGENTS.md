@@ -478,6 +478,17 @@ declarative compiler catalog, a separate host runtime registry, and portable
 implementations remain in `CSharpBridge`.
 The runtime keeps no external field values, because they may change between handlers: a
 field read runs one getter, materializing runs all of them, and `AsMap` runs none.
+An external value never passes `as`, `is` or a parameter hint of a Record type the Program
+knows (script record, internal store record, schema type of its handle types).
+
+Lazy Records (`GesValue.GesRecord(IGesRecordSource)`, Swift `GesValue.record(_:)`) wrap an
+immutable source snapshot behind a shared `GesRecordShape` and are otherwise ordinary Records
+(specs/PublicApi.md#lazy-records). A script member read uses the field index that
+`GesLinkedProgram` caches per string constant and shape, without bytecode changes; a
+whole-record use builds and keeps the full map, and when a script handler builds it the host's
+budget charges one step per declared field through the VM loop's single per-instruction check
+(C# `Interrupted`, Swift `interrupted`; specs/HostRuntime.md#lazy-records). Handle scans read
+only Handle and Nested fields.
 
 ## Conformance and verification
 

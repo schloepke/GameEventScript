@@ -1408,6 +1408,18 @@ struct GameEventScript.Api.GesReadOnlyArray`1
   property System.Int32 Count { get }
   property System.Int32 Length { get }
   property T Item { get }
+enum GameEventScript.Api.GesRecordFieldKind
+  enum-field Plain = 0
+  enum-field Cached = 1
+  enum-field Handle = 2
+  enum-field Nested = 3
+sealed class GameEventScript.Api.GesRecordShape
+  ctor GesRecordShape(System.String typeName, System.Collections.Generic.IReadOnlyList<System.String> fieldNames, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesRecordFieldKind> fieldKinds)
+  method System.Int32 IndexOf(System.String fieldName)
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesRecordFieldKind> FieldKinds { get }
+  property System.Collections.Generic.IReadOnlyList<System.String> FieldNames { get }
+  property System.Int32 FieldCount { get }
+  property System.String TypeName { get }
 sealed class GameEventScript.Api.GesRuntimeLimits
   ctor GesRuntimeLimits()
   property GameEventScript.Api.GesRuntimeLimits Default { get }
@@ -2073,6 +2085,10 @@ interface GameEventScript.Api.IGesProgramProfiler
   method System.Void PhaseStarting(GameEventScript.Api.GesProfilePhase phase)
 interface GameEventScript.Api.IGesPublishSink
   method System.Boolean Publish(GameEventScript.Api.GameEventScriptMessage message)
+interface GameEventScript.Api.IGesRecordSource
+  method GameEventScript.Runtime.Values.GesValue Field(System.Int32 index)
+  property GameEventScript.Api.GesRecordShape Shape { get }
+  property System.Int32 PresentFieldCount { get }
 interface GameEventScript.Api.IGesRuntimeObserver
   method System.Void CompensationFailed(System.Int64 id, System.Int32 part, GameEventScript.Api.GesTransactionReason reason)
   method System.Void DispatchCompleted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
@@ -2701,6 +2717,7 @@ struct GameEventScript.Runtime.Values.GesValue
   method static GameEventScript.Runtime.Values.GesValue GesPoint(System.Double x, System.Double y, System.Double z, GameEventScript.Api.GesQuantityUnit unit)
   method static GameEventScript.Runtime.Values.GesValue GesRange(System.Double from, System.Double to, System.Double step)
   method static GameEventScript.Runtime.Values.GesValue GesRange(System.Int64 from, System.Int64 to, System.Int64 step)
+  method static GameEventScript.Runtime.Values.GesValue GesRecord(GameEventScript.Api.IGesRecordSource source)
   method static GameEventScript.Runtime.Values.GesValue GesRecord(System.String typeName, System.String[] keys, GameEventScript.Runtime.Values.GesValue[] values)
   method static GameEventScript.Runtime.Values.GesValue GesRecord(System.String typeName, System.ValueTuple<System.String, GameEventScript.Runtime.Values.GesValue>[] fields)
   method static GameEventScript.Runtime.Values.GesValue GesTag(System.String tag)
@@ -2718,6 +2735,7 @@ struct GameEventScript.Runtime.Values.GesValue
   property GameEventScript.Api.GesQuantityUnit ValueUnit { get }
   property GameEventScript.Api.GesTypeReference TypeReference { get }
   property GameEventScript.Api.IGesExternalValue ExternalValue { get }
+  property GameEventScript.Api.IGesRecordSource RecordSource { get }
   property GameEventScript.Runtime.Values.GesValue Item { get }
   property System.Boolean HasUnit { get }
   property System.Boolean HasValue { get }

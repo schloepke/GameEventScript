@@ -1515,6 +1515,28 @@ of a 512 KB thread, and also stays within the nesting bounds of `parse` and of
 the JSON codec. Each container records its depth when it is built, so the check
 costs no walk of its items.
 
+### Lazy records
+
+> **Since: Unreleased**
+
+A [lazy Record](PublicApi.md#lazy-records) is a Record whose fields its embedding's source reads on demand. Every
+instruction of a script handler is one execution step of `MaxExecutionSteps`. Reading a field, testing the type, `type of`,
+`[:count]` and a cast to the Record's own type build no map and cost no step beyond their instruction. A use of the whole Record (equality with another Record of its type, hashing, a conversion to Text or Map,
+traversal, `[:keys]`, `[:values]`, storing and JSON, among others) builds its full map once; the
+Record keeps the map for every later use.
+
+Each lazy Record is charged to the host that last received it, or the lazy Record holding it in a field, as a message
+argument. When an instruction of a script handler of that host builds the map, the build costs one execution step per
+field the Record's shape declares, absent fields included, charged after the instruction as if that many further
+instructions had run; this happens once per lazy Record. If the charge takes the handler beyond `MaxExecutionSteps`, the
+handler stops with that limit before its next instruction; exactly the limit is allowed, as for instructions. The charge
+also counts against the slice of `ExecuteFrame`. A map built while no script handler of that host executes, by native
+handlers, the API or the host itself, costs no step; so does a map built by another host than the one the Record was
+charged to, such as for a lazy Record that only ever reached that host inside a List, Map or eager Record.
+
+Reading the handles a lazy Record holds, as the checks for refs and for internal handles do before a message is
+enqueued, reads only its handle fields and the fields its shape marks as nested, never its full map.
+
 ### Memory
 
 Runtime limits bound the work, the nesting and the collection sizes of one

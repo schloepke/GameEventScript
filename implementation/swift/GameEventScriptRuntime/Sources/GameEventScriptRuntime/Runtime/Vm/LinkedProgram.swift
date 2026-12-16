@@ -59,6 +59,62 @@ final class GesLinkedProgram {
         return reference
     }
 
+    // Per string constant, the declared index of that member name in the last lazy Record shape read with it: an inline
+    // cache, so a member read of a lazy Record finds its field without a name search (specs/PublicApi.md#lazy-records).
+    @exclusivity(unchecked) private var memberIndexes: [(shape: GesRecordShape?, index: Int)] = []
+
+    /// The declared index of the member name `key` in `shape`, or -1 when the shape has no such field.
+    @inline(__always)
+    func memberIndex(_ key: UInt16, _ shape: GesRecordShape) -> Int {
+        let slot = Int(key)
+        if memberIndexes.isEmpty { memberIndexes = .init(repeating: (nil, -1), count: program.stringConstants.count) }
+        if memberIndexes[slot].shape !== shape { memberIndexes[slot] = (shape, shape.index(of: program.stringConstants[slot]) ?? -1) }
+        return memberIndexes[slot].index
+    }
+
+    private var recordTypeNames: Set<String>?
+
+    // Whether the Program knows a type name as a Record type: a script record it constructs, the state of an internal store
+    // or a schema type the host's handle types reach (specs/Schemas.md#schema-types-in-scripts). An external value never
+    // passes as such a type.
+    func namesRecordType(_ typeName: String) -> Bool {
+        if recordTypeNames == nil { recordTypeNames = collectRecordTypeNames() }
+        return recordTypeNames!.contains(typeName)
+    }
+
+    private func collectRecordTypeNames() -> Set<String> {
+        var names = Set(recordsByName.keys)
+        // The host's handle types: the compiler knows the schema types of every handle type it is given, also of those the
+        // Program never names.
+        var bindings = handleResolvers.map { Array($0.values) } ?? []
+        for case let binding? in handleBindings?.values ?? [:].values { bindings.append(binding) }
+        var pending: [GesResolvedDeclaration] = []
+        for binding in bindings {
+            let type = binding.type
+            if type.isInternal {
+                names.insert(type.stateName)
+                continue
+            }
+            guard let state = type.resolved?.state else { continue }
+            pending.append(state)
+            for projection in type.projections { pending.append(projection.declaration) }
+        }
+        var visited = Set<ObjectIdentifier>()
+        while let declaration = pending.popLast() {
+            guard declaration.kind == .schema, !declaration.isAbstract, visited.insert(ObjectIdentifier(declaration)).inserted else { continue }
+            names.insert(declaration.name)
+            for field in declaration.fields {
+                for alternative in field.alternatives { Self.reach(alternative, &pending) }
+            }
+        }
+        return names
+    }
+
+    private static func reach(_ type: GesResolvedType, _ pending: inout [GesResolvedDeclaration]) {
+        if type.kind == .reference, let reference = type.reference { pending.append(reference) }
+        for alternative in type.element ?? [] { reach(alternative, &pending) }
+    }
+
     /// Canonical key order of a constant map-literal key list, computed on first use.
     func mapLayout(_ list: UInt16) -> GesMapLayout {
         if let layout = mapLayouts[Int(list)] { return layout }

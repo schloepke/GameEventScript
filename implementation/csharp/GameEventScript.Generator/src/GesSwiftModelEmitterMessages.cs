@@ -149,21 +149,26 @@ internal static partial class GesSwiftModelEmitter
         code.Close();
     }
 
-    // The values enum's conversion of a model message to and from a GES message.
-    private static void MessageValues(GesSchemaPlanner.Code code, GesModelType type, List<GesModelPlanField> fields, string helper, string support)
+    // The values enum's conversion of a model message to and from a GES message. The message binds its values to a signature
+    // and tags checked once, and passes each record argument as a lazy Record (specs/Schemas.md#lazy-message-arguments).
+    private static void MessageValues(GesSchemaPlanner.Code code, GesModelType type, List<GesModelPlanField> fields, string helper, string support, HashSet<string> lazy)
     {
         var arguments = fields.FindAll(field => !field.Tag);
         var tags = fields.FindAll(field => field.Tag);
         var name = GesSchemaPlanner.Literal(type.Declared, true);
-        var encoded = arguments.ConvertAll(field => $"({GesSchemaPlanner.Literal(field.Field.Unlabeled ? "_" : field.Field.Name, true)}, {Encode(field.Value, type.Name, "record." + Member(field.Base), helper, support, plain: true)})");
+        var encoded = arguments.ConvertAll(field => Argument(field, type.Name, "record", helper, support, lazy));
+        code.Blank();
+        Signature(code, type, arguments.ConvertAll(field => field.Field.Unlabeled ? "_" : field.Field.Name));
+        foreach (var tag in tags)
+            code.Line($"static let {type.Name}__Tag{GesSchemaPlanner.Pascal(tag.Field.Name)} = try! GesMessageTags([{GesSchemaPlanner.Literal(tag.Field.Name, true)}])");
         code.Blank();
         code.Open($"static func message(_ record: {type.Name}) -> GameEventScriptMessage {{");
-        if (tags.Count == 0) code.Line($"message({name}, [{string.Join(", ", encoded)}], [])");
+        if (tags.Count == 0) code.Line($"{type.Name}__Signature.makeMessage([{string.Join(", ", encoded)}], tags: .empty)!");
         else
         {
-            code.Line("var tags: [String] = []");
-            foreach (var tag in tags) code.Line($"if record.{Member(tag.Base)} {{ tags.append({GesSchemaPlanner.Literal(tag.Field.Name, true)}) }}");
-            code.Line($"return message({name}, [{string.Join(", ", encoded)}], tags)");
+            code.Line("var tags = GesMessageTags.empty");
+            foreach (var tag in tags) code.Line($"if record.{Member(tag.Base)} {{ tags = addTag(tags, {type.Name}__Tag{GesSchemaPlanner.Pascal(tag.Field.Name)}) }}");
+            code.Line($"return {type.Name}__Signature.makeMessage([{string.Join(", ", encoded)}], tags: tags)!");
         }
 
         code.Close();
@@ -186,16 +191,103 @@ internal static partial class GesSwiftModelEmitter
         code.Close();
     }
 
+    // The signature of a model message or set envelope, checked once.
+    private static void Signature(GesSchemaPlanner.Code code, GesModelType type, List<string> labels)
+        => code.Line($"static let {type.Name}__Signature = try! GesMessageSignature(name: {GesSchemaPlanner.Literal(type.Declared, true)}, parameters: [{string.Join(", ", labels.ConvertAll(label => GesSchemaPlanner.Literal(label, true)))}])");
+
+    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a copy of it.
+    private static string Argument(GesModelPlanField field, string owner, string holder, string helper, string support, HashSet<string> lazy)
+    {
+        var expression = holder + "." + Member(field.Base);
+        if (field.Value.Kind != GesModelKind.Schema || !lazy.Contains(field.Value.Model.Schema)) return Encode(field.Value, owner, expression, helper, support, plain: true);
+        var source = field.Value.Model.Schema + "__Source";
+        return field.Value.Nullable ? $"{support}.present({expression}, {{ try! .record({source}($0)) }})" : $"try! .record({source}({expression}))";
+    }
+
+    // The source of a schema's lazy Records: a copy of a record taken when a message is built, which reading the message back
+    // gives as it is. Booleans, numbers and closed tags convert on each read; every other field converts once with the copy.
+    // The shape is made once for the schema.
+    private static void Source(GesSchemaPlanner.Code code, GesModelType type, List<GesModelPlanField> fields, string reference, string source, string helper, string support)
+    {
+        var kinds = fields.ConvertAll(field => "." + GesSchemaPlanner.Camel(GesModelPlanner.SourceKindName(field.Value)));
+        code.Line("// A lazy Record of the schema that a message passes: a copy of the record taken when the message is built, whose");
+        code.Line("// Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.");
+        code.Open($"final class {source}: GesRecordSource {{");
+        code.Line($"static let recordShape = try! GesRecordShape(typeName: {GesSchemaPlanner.Literal(type.Declared, true)}, fieldNames: {helper}.{type.Name}Fields, fieldKinds: [{string.Join(", ", kinds)}])");
+        code.Blank();
+        code.Line($"let record: {reference}");
+        code.Line("let presentFieldCount: Int");
+        for (var index = 0; index < fields.Count; index++)
+            if (GesModelPlanner.SourceKind(fields[index].Value) != GesModelPlanner.SourceField.Scalar) code.Line($"let value{index.ToString(CultureInfo.InvariantCulture)}: GesValue");
+        code.Blank();
+        code.Open($"init(_ record: {reference}) {{");
+        code.Line("self.record = record");
+        var required = 0;
+        var present = new List<string>();
+        for (var index = 0; index < fields.Count; index++)
+        {
+            var field = fields[index];
+            var at = index.ToString(CultureInfo.InvariantCulture);
+            var member = "record." + Member(field.Base);
+            if (GesModelPlanner.SourceKind(field.Value) == GesModelPlanner.SourceField.Scalar)
+            {
+                if (field.Value.Nullable) present.Add($"if {member} != nil {{ count += 1 }}");
+                else required++;
+            }
+            else
+            {
+                code.Line($"value{at} = {Encode(field.Value, type.Name, member, helper, support, plain: true)}");
+                present.Add($"if !value{at}.isNothing {{ count += 1 }}");
+            }
+        }
+
+        if (present.Count == 0) code.Line($"presentFieldCount = {required.ToString(CultureInfo.InvariantCulture)}");
+        else
+        {
+            code.Line($"var count = {required.ToString(CultureInfo.InvariantCulture)}");
+            foreach (var line in present) code.Line(line);
+            code.Line("presentFieldCount = count");
+        }
+
+        code.Close();
+        code.Blank();
+        code.Line("var shape: GesRecordShape { Self.recordShape }");
+        code.Blank();
+        code.Open("func field(_ index: Int) -> GesValue {");
+        code.Line("switch index {");
+        for (var index = 0; index < fields.Count; index++)
+        {
+            var at = index.ToString(CultureInfo.InvariantCulture);
+            code.Line(GesModelPlanner.SourceKind(fields[index].Value) == GesModelPlanner.SourceField.Scalar
+                ? $"case {at}: {Encode(fields[index].Value, type.Name, "record." + Member(fields[index].Base), helper, support, plain: true)}"
+                : $"case {at}: value{at}");
+        }
+
+        code.Line("default: .nothing");
+        code.Line("}");
+        code.Close();
+        code.Close();
+        code.Blank();
+    }
+
     // The value of the argument at an index, checked for its label; the arguments before `count` are the ones to read.
     private static string Argument(GesModelPlanField field, int index, string count)
         => $"try argument(arguments, {index.ToString(CultureInfo.InvariantCulture)}, {count}, {GesSchemaPlanner.Literal(field.Field.Unlabeled ? "_" : field.Field.Name, true)}, fieldPath(path, {GesSchemaPlanner.Literal(field.Field.Name, true)}))";
 
     // The values enum's conversion of a model set to and from the GES message it carries or its envelope.
-    private static void SetValues(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, List<GesModelPlanField> fields, string helper, string support)
+    private static void SetValues(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, List<GesModelPlanField> fields, string helper, string support, HashSet<string> lazy)
     {
         var name = GesSchemaPlanner.Literal(type.Declared, true);
         // Without parameters nothing precedes these functions in the type's section.
-        if (fields.Count > 0) code.Blank();
+        if (fields.Count > 0)
+        {
+            code.Blank();
+            var labels = fields.ConvertAll(field => field.Field.Unlabeled ? "_" : field.Field.Name);
+            labels.Add("message");
+            Signature(code, type, labels);
+            code.Blank();
+        }
+
         code.Open($"static func message(_ value: {type.Name}.Case) -> GameEventScriptMessage {{");
         code.Line("switch value {");
         foreach (var member in type.Members) code.Line($"case .{Member(member)}(let held): return message(held)");
@@ -206,9 +298,9 @@ internal static partial class GesSwiftModelEmitter
         if (fields.Count == 0) code.Line("message(set.message)");
         else
         {
-            var encoded = fields.ConvertAll(field => $"({GesSchemaPlanner.Literal(field.Field.Unlabeled ? "_" : field.Field.Name, true)}, {Encode(field.Value, type.Name, "set." + Member(field.Base), helper, support, plain: true)})");
-            encoded.Add("(\"message\", .message(message(set.message)))");
-            code.Line($"message({name}, [{string.Join(", ", encoded)}], [])");
+            var encoded = fields.ConvertAll(field => Argument(field, type.Name, "set", helper, support, lazy));
+            encoded.Add(".message(message(set.message))");
+            code.Line($"{type.Name}__Signature.makeMessage([{string.Join(", ", encoded)}], tags: .empty)!");
         }
 
         code.Close();
@@ -247,17 +339,21 @@ internal static partial class GesSwiftModelEmitter
 
     // The helpers of the values enum that model messages and sets use. Names compare by their UTF-8 bytes, as GES compares
     // text by Unicode scalars rather than by canonical equivalence.
-    private static void MessageHelpers(GesSchemaPlanner.Code code)
+    private static void MessageHelpers(GesSchemaPlanner.Code code, bool tags)
     {
         code.Blank();
         code.Line("static func same(_ name: String, _ expected: String) -> Bool { name.utf8.elementsEqual(expected.utf8) }");
         code.Blank();
         code.Line("static func hasTag(_ message: GameEventScriptMessage, _ tag: String) -> Bool { message.tags.contains { same($0, tag) } }");
-        code.Blank();
-        code.Line("// A GES message of generated values, whose names, labels and tags are valid by construction.");
-        code.Open("static func message(_ name: String, _ arguments: [(String, GesValue)], _ tags: [String]) -> GameEventScriptMessage {");
-        code.Line("try! GameEventScriptMessage(name: name, arguments: arguments.map { try! GesMessageArgument(name: $0.0, value: $0.1) }, tags: tags)");
-        code.Close();
+        if (tags)
+        {
+            code.Blank();
+            code.Line("// The tags of a message with one more of its declared tags, each checked once.");
+            code.Open("static func addTag(_ tags: GesMessageTags, _ tag: GesMessageTags) -> GesMessageTags {");
+            code.Line("tags.isEmpty ? tag : try! GesMessageTags(Array(tags) + Array(tag))");
+            code.Close();
+        }
+
         code.Blank();
         code.Line("// The value of the argument at an index with its declared label; only the arguments before `count` take part.");
         code.Open("static func argument(_ arguments: GesMessageArguments, _ index: Int, _ count: Int, _ label: String, _ path: String) throws(GesWireError) -> GesValue {");

@@ -978,7 +978,7 @@ extension RolesBound {
             func field(_ name: String) throws -> GesValue? {
                 switch name {
                 case "mass": .float(record.mass, unit: .kilogram)
-                case "hull": __GesModels50c3c3e7054686ea.tag(record.hull.rawValue)
+                case "hull": __GesModels50c3c3e7054686ea.tag(record.hull)
                 case "burden": GesComputed.gesValue(GesComputed.read(record.burden), .kilogram)
                 case "fields": .map(keys: Self.names, values: [try field("mass")!, try field("hull")!])
                 default: nil
@@ -1022,8 +1022,8 @@ extension RolesBound {
                 case "range": .float(record.range, unit: .meter)
                 case "reach": .float(record.reach, unit: .meter)
                 case "contacts": .list(record.contacts.map { .integer(Int64($0), unit: .none) })
-                case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) })
-                case "lead": __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) })
+                case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) })
+                case "lead": __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "active": .boolean(record.active)
                 case "fields": .map(keys: Self.names, values: [try field("range")!, try field("reach")!, try field("contacts")!, try field("side")!, try field("lead")!, try field("active")!])
                 default: nil
@@ -1076,7 +1076,7 @@ extension RolesBound {
                 case "health": .percentage(record.health)
                 case "speed": .float(record.speed, unit: .none)
                 case "heading": .float(record.heading, unit: .degree)
-                case "mood": __GesModels50c3c3e7054686ea.tag(record.mood.rawValue)
+                case "mood": __GesModels50c3c3e7054686ea.tag(record.mood)
                 case "team": __GesModels50c3c3e7054686ea.tag(record.team)
                 case "position": record.position.value(unit: .meter)
                 case "velocity": record.velocity.value(unit: .meter)
@@ -1092,7 +1092,7 @@ extension RolesBound {
                 case "chunks": .list(record.chunks.map { .bytes($0) })
                 case "status": GesTypes.value(record.status)
                 case "ranks": .list(record.ranks.map { GesTypes.value($0) })
-                case "hints": .list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0.rawValue) })
+                case "hints": .list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0) })
                 case "fit": GesComputed.gesValue(GesComputed.read(record.fit), .none)
                 case "pace": GesComputed.gesValue(GesComputed.read(record.pace), .meterPerSecond)
                 case "traced": GesComputed.gesValue(GesComputed.read(record.traced), .none)
@@ -1143,7 +1143,7 @@ extension RolesBound {
         static func value(_ value: BotView.FacingAlternative) -> GesValue {
             switch value {
             case .quantity(let alternative): .float(alternative, unit: .degree)
-            case .tag(let alternative): __GesModels50c3c3e7054686ea.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModels50c3c3e7054686ea.tag(alternative)
             }
         }
 
@@ -1195,9 +1195,9 @@ extension RolesBound {
             func field(_ name: String) throws -> GesValue? {
                 switch name {
                 case "label": __GesModels50c3c3e7054686ea.present(record.label, { .text($0) })
-                case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) })
+                case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "weight": __GesModels50c3c3e7054686ea.present(record.weight, { .float($0, unit: .kilogram) })
-                case "grade": __GesModels50c3c3e7054686ea.present(record.grade, { __GesModels50c3c3e7054686ea.tag($0.rawValue) })
+                case "grade": __GesModels50c3c3e7054686ea.present(record.grade, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "fields": .map(keys: Self.names, values: [try field("label")!, try field("side")!, try field("weight")!, try field("grade")!])
                 default: nil
                 }
@@ -1241,9 +1241,9 @@ extension RolesBound {
                 switch name {
                 case "slot": .integer(Int64(record.slot), unit: .none)
                 case "label": .text(record.label)
-                case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) })
+                case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "weight": .float(record.weight, unit: .kilogram)
-                case "grade": __GesModels50c3c3e7054686ea.tag(record.grade.rawValue)
+                case "grade": __GesModels50c3c3e7054686ea.tag(record.grade)
                 case "fields": .map(keys: Self.names, values: [try field("slot")!, try field("label")!, try field("side")!, try field("weight")!, try field("grade")!])
                 default: nil
                 }
@@ -1367,7 +1367,7 @@ extension RolesBound {
             func field(_ name: String) throws -> GesValue? {
                 switch name {
                 case "title": .text(record.title)
-                case "status": __GesModels50c3c3e7054686ea.tag(record.status.rawValue)
+                case "status": __GesModels50c3c3e7054686ea.tag(record.status)
                 case "load": .float(record.load, unit: .watt)
                 case "spot": record.spot.value(unit: .meter)
                 case "note": __GesModels50c3c3e7054686ea.present(record.note, { .text($0) })
@@ -1441,8 +1441,8 @@ extension RolesBound {
                 case "range": .float(record.range, unit: .meter)
                 case "reach": .float(record.reach, unit: .meter)
                 case "contacts": .list(record.contacts.map { .integer(Int64($0), unit: .none) })
-                case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) })
-                case "lead": __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) })
+                case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) })
+                case "lead": __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "active": .boolean(record.active)
                 case "strength": .percentage(record.strength)
                 case "depth": GesComputed.gesValue(GesComputed.read(record.depth), .meter)
@@ -1493,7 +1493,7 @@ extension RolesBound {
             func field(_ name: String) throws -> GesValue? {
                 switch name {
                 case "gain": .percentage(record.gain)
-                case "mode": __GesModels50c3c3e7054686ea.tag(record.mode.rawValue)
+                case "mode": __GesModels50c3c3e7054686ea.tag(record.mode)
                 case "limit": .float(record.limit, unit: .meter)
                 case "cap": .float(record.cap, unit: .meter)
                 case "fields": .map(keys: Self.names, values: [try field("gain")!, try field("mode")!, try field("limit")!, try field("cap")!])
@@ -1652,7 +1652,7 @@ extension RolesBound {
             values.append(.percentage(record.health))
             values.append(.float(record.speed, unit: .none))
             values.append(.float(record.heading, unit: .degree))
-            values.append(__GesModels50c3c3e7054686ea.tag(record.mood.rawValue))
+            values.append(__GesModels50c3c3e7054686ea.tag(record.mood))
             values.append(__GesModels50c3c3e7054686ea.tag(record.team))
             values.append(record.position.value(unit: .meter))
             values.append(record.velocity.value(unit: .meter))
@@ -1668,7 +1668,7 @@ extension RolesBound {
             values.append(.list(record.chunks.map { .bytes($0) }))
             values.append(__GesModelValues50c3c3e7054686ea.value(record.status))
             values.append(.list(record.ranks.map { __GesModelValues50c3c3e7054686ea.value($0) }))
-            values.append(.list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0.rawValue) }))
+            values.append(.list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0) }))
             if stored { return present("BotView", BotViewFields, values, BotViewAbsentable) }
             values.append(GesComputed.gesValue(GesComputed.read(record.fit), .none))
             values.append(GesComputed.gesValue(GesComputed.read(record.pace), .meterPerSecond))
@@ -1760,7 +1760,7 @@ extension RolesBound {
         static func value(_ value: BotView.FacingAlternative) -> GesValue {
             switch value {
             case .quantity(let alternative): .float(alternative, unit: .degree)
-            case .tag(let alternative): __GesModels50c3c3e7054686ea.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModels50c3c3e7054686ea.tag(alternative)
             }
         }
 
@@ -1802,9 +1802,9 @@ extension RolesBound {
         static func value(_ record: GearPreset, stored: Bool) -> GesValue {
             present("GearPreset", GearPresetFields, [
                 __GesModels50c3c3e7054686ea.present(record.label, { .text($0) }),
-                __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
+                __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }),
                 __GesModels50c3c3e7054686ea.present(record.weight, { .float($0, unit: .kilogram) }),
-                __GesModels50c3c3e7054686ea.present(record.grade, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
+                __GesModels50c3c3e7054686ea.present(record.grade, { __GesModels50c3c3e7054686ea.tag($0) }),
             ], GearPresetAbsentable)
         }
 
@@ -1840,9 +1840,9 @@ extension RolesBound {
             present("GearView", GearViewFields, [
                 .integer(Int64(record.slot), unit: .none),
                 .text(record.label),
-                __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
+                __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }),
                 .float(record.weight, unit: .kilogram),
-                __GesModels50c3c3e7054686ea.tag(record.grade.rawValue),
+                __GesModels50c3c3e7054686ea.tag(record.grade),
             ], GearViewAbsentable)
         }
 
@@ -1930,7 +1930,7 @@ extension RolesBound {
         static func value(_ record: Panel_Report, stored: Bool) -> GesValue {
             present("Panel_Report", Panel_ReportFields, [
                 .text(record.title),
-                __GesModels50c3c3e7054686ea.tag(record.status.rawValue),
+                __GesModels50c3c3e7054686ea.tag(record.status),
                 .float(record.load, unit: .watt),
                 record.spot.value(unit: .meter),
                 __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
@@ -2007,8 +2007,8 @@ extension RolesBound {
             values.append(.float(record.range, unit: .meter))
             values.append(.float(record.reach, unit: .meter))
             values.append(.list(record.contacts.map { .integer(Int64($0), unit: .none) }))
-            values.append(__GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }))
-            values.append(__GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }))
+            values.append(__GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }))
+            values.append(__GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) }))
             values.append(.boolean(record.active))
             values.append(.percentage(record.strength))
             if stored { return present("RadarEcho", RadarEchoFields, values, RadarEchoAbsentable) }
@@ -2062,8 +2062,8 @@ extension RolesBound {
                 .float(record.range, unit: .meter),
                 .float(record.reach, unit: .meter),
                 .list(record.contacts.map { .integer(Int64($0), unit: .none) }),
-                __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
-                __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
+                __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }),
+                __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) }),
                 .boolean(record.active),
             ], RadarViewAbsentable)
         }
@@ -2148,7 +2148,7 @@ extension RolesBound {
         static func value(_ record: Tuning, stored: Bool) -> GesValue {
             .record(typeName: "Tuning", keys: TuningFields, values: [
                 .percentage(record.gain),
-                __GesModels50c3c3e7054686ea.tag(record.mode.rawValue),
+                __GesModels50c3c3e7054686ea.tag(record.mode),
                 .float(record.limit, unit: .meter),
                 .float(record.cap, unit: .meter),
             ])
@@ -2258,7 +2258,7 @@ extension RolesBound {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 2 : 3)
             values.append(.float(record.mass, unit: .kilogram))
-            values.append(__GesModels50c3c3e7054686ea.tag(record.hull.rawValue))
+            values.append(__GesModels50c3c3e7054686ea.tag(record.hull))
             if stored { return .record(typeName: "World_Body", keys: World_BodyFields, values: values) }
             values.append(GesComputed.gesValue(GesComputed.read(record.burden), .kilogram))
             return .record(typeName: "World_Body", keys: World_BodyKeys, values: values)
@@ -2404,6 +2404,79 @@ extension RolesBound {
         static func dice(_ value: GesValue) -> [Int]? { value.diceRolls?.map { Int($0) } }
 
         static func dice(_ rolls: [Int]) -> GesValue { rolls.allSatisfy { $0 > 0 && $0 <= Int(Int32.max) } ? .dice(rolls.map { Int32($0) }) : .nothing }
+
+        nonisolated(unsafe) static let BotViewMoodTagTags: [GesValue] = [try! GesValue.tag("calm"), try! GesValue.tag("angry")]
+
+        static func tag(_ value: BotView.MoodTag) -> GesValue {
+            switch value {
+            case .calm: BotViewMoodTagTags[0]
+            case .angry: BotViewMoodTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let BotViewFacingTagTagTags: [GesValue] = [try! GesValue.tag("north"), try! GesValue.tag("south")]
+
+        static func tag(_ value: BotView.FacingTagTag) -> GesValue {
+            switch value {
+            case .north: BotViewFacingTagTagTags[0]
+            case .south: BotViewFacingTagTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let SideTags: [GesValue] = [try! GesValue.tag("left"), try! GesValue.tag("right")]
+
+        static func tag(_ value: Side) -> GesValue {
+            switch value {
+            case .left: SideTags[0]
+            case .right: SideTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let GearPresetGradeTagTags: [GesValue] = [try! GesValue.tag("low"), try! GesValue.tag("high")]
+
+        static func tag(_ value: GearPreset.GradeTag) -> GesValue {
+            switch value {
+            case .low: GearPresetGradeTagTags[0]
+            case .high: GearPresetGradeTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let GearViewGradeTagTags: [GesValue] = [try! GesValue.tag("low"), try! GesValue.tag("high")]
+
+        static func tag(_ value: GearView.GradeTag) -> GesValue {
+            switch value {
+            case .low: GearViewGradeTagTags[0]
+            case .high: GearViewGradeTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let Panel_ReportStatusTagTags: [GesValue] = [try! GesValue.tag("ok"), try! GesValue.tag("warn"), try! GesValue.tag("fail")]
+
+        static func tag(_ value: Panel_Report.StatusTag) -> GesValue {
+            switch value {
+            case .ok: Panel_ReportStatusTagTags[0]
+            case .warn: Panel_ReportStatusTagTags[1]
+            case .fail: Panel_ReportStatusTagTags[2]
+            }
+        }
+
+        nonisolated(unsafe) static let TuningModeTagTags: [GesValue] = [try! GesValue.tag("soft"), try! GesValue.tag("hard")]
+
+        static func tag(_ value: Tuning.ModeTag) -> GesValue {
+            switch value {
+            case .soft: TuningModeTagTags[0]
+            case .hard: TuningModeTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let World_BodyHullTagTags: [GesValue] = [try! GesValue.tag("light"), try! GesValue.tag("heavy")]
+
+        static func tag(_ value: World_Body.HullTag) -> GesValue {
+            switch value {
+            case .light: World_BodyHullTagTags[0]
+            case .heavy: World_BodyHullTagTags[1]
+            }
+        }
     }
 
     /// The rules of computed fields that plain binary64 and Boolean code does not have.

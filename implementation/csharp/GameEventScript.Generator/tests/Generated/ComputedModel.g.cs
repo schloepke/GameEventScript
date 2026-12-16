@@ -727,9 +727,9 @@ namespace GameEventScript.Tests.Generator.Computed.Model
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Card record, bool stored)
         {
             var values = new GesValue[stored ? 6 : 14];
-            values[0] = __GesModels523e80aa57589bd3.Tag(Name(record.Kind));
-            values[1] = record.Rank is { } value1_0 ? __GesModels523e80aa57589bd3.Tag(Name(value1_0)) : GesValue.GesNothing();
-            values[2] = record.Team is { } value2_0 ? __GesModels523e80aa57589bd3.Tag(Name(value2_0)) : GesValue.GesNothing();
+            values[0] = __GesModels523e80aa57589bd3.Tag(record.Kind);
+            values[1] = record.Rank is { } value1_0 ? __GesModels523e80aa57589bd3.Tag(value1_0) : GesValue.GesNothing();
+            values[2] = record.Team is { } value2_0 ? __GesModels523e80aa57589bd3.Tag(value2_0) : GesValue.GesNothing();
             values[3] = record.Owner.ToValue(false);
             values[4] = record.Viewer is { } value4_0 ? value4_0.ToValue(true) : GesValue.GesNothing();
             values[5] = GesValue.GesBoolean(record.IsPublic);
@@ -778,14 +778,6 @@ namespace GameEventScript.Tests.Generator.Computed.Model
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Computed.Model.Card.KindTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Computed.Model.Card.KindTag.Minion => "minion",
-            global::GameEventScript.Tests.Generator.Computed.Model.Card.KindTag.Boss => "boss",
-            global::GameEventScript.Tests.Generator.Computed.Model.Card.KindTag.Elite => "elite",
-            _ => ""
-        };
-
         private static bool DecodeCardKindTag(in GesValue value, out global::GameEventScript.Tests.Generator.Computed.Model.Card.KindTag result)
         {
             result = default;
@@ -799,14 +791,6 @@ namespace GameEventScript.Tests.Generator.Computed.Model
             }
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Computed.Model.Rank value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Computed.Model.Rank.Private => "private",
-            global::GameEventScript.Tests.Generator.Computed.Model.Rank.Public => "public",
-            global::GameEventScript.Tests.Generator.Computed.Model.Rank.Boss => "boss",
-            _ => ""
-        };
-
         private static bool DecodeRank(in GesValue value, out global::GameEventScript.Tests.Generator.Computed.Model.Rank result)
         {
             result = default;
@@ -819,14 +803,6 @@ namespace GameEventScript.Tests.Generator.Computed.Model
                 default: return false;
             }
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Computed.Model.Card.TeamTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Computed.Model.Card.TeamTag.Red => "red",
-            global::GameEventScript.Tests.Generator.Computed.Model.Card.TeamTag.Blue => "blue",
-            global::GameEventScript.Tests.Generator.Computed.Model.Card.TeamTag.Boss => "boss",
-            _ => ""
-        };
 
         private static bool DecodeCardTeamTag(in GesValue value, out global::GameEventScript.Tests.Generator.Computed.Model.Card.TeamTag result)
         {
@@ -959,7 +935,7 @@ namespace GameEventScript.Tests.Generator.Computed.Model
         {
             var values = new GesValue[stored ? 4 : 5];
             values[0] = GesValue.GesInteger(record.Ticks, GesQuantityUnit.UnitNone);
-            values[1] = __GesModels523e80aa57589bd3.Tag(Name(record.Kind));
+            values[1] = __GesModels523e80aa57589bd3.Tag(record.Kind);
             values[2] = record.Owner.ToValue(false);
             values[3] = record.Viewer is { } value3_0 ? value3_0.ToValue(false) : GesValue.GesNothing();
             if (stored) return Present("Tally", TallyFields, values, TallyAbsentable);
@@ -993,14 +969,6 @@ namespace GameEventScript.Tests.Generator.Computed.Model
             result = new global::GameEventScript.Tests.Generator.Computed.Model.Tally(field0, field1, field2, field3);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Computed.Model.Tally.KindTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Computed.Model.Tally.KindTag.Minion => "minion",
-            global::GameEventScript.Tests.Generator.Computed.Model.Tally.KindTag.Boss => "boss",
-            global::GameEventScript.Tests.Generator.Computed.Model.Tally.KindTag.Elite => "elite",
-            _ => ""
-        };
 
         private static bool DecodeTallyKindTag(in GesValue value, out global::GameEventScript.Tests.Generator.Computed.Model.Tally.KindTag result)
         {
@@ -1259,6 +1227,22 @@ namespace GameEventScript.Tests.Generator.Computed.Model
                 if (roll <= 0) return GesValue.GesNothing();
             return GesValue.GesDice(rolls.ToArray());
         }
+
+        private static readonly GesValue[] CardKindTagTags = { GesValue.GesTag("minion"), GesValue.GesTag("boss"), GesValue.GesTag("elite") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Computed.Model.Card.KindTag value) => (uint)value < 3u ? CardKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] RankTags = { GesValue.GesTag("private"), GesValue.GesTag("public"), GesValue.GesTag("boss") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Computed.Model.Rank value) => (uint)value < 3u ? RankTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] CardTeamTagTags = { GesValue.GesTag("red"), GesValue.GesTag("blue"), GesValue.GesTag("boss") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Computed.Model.Card.TeamTag value) => (uint)value < 3u ? CardTeamTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] TallyKindTagTags = { GesValue.GesTag("minion"), GesValue.GesTag("boss"), GesValue.GesTag("elite") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Computed.Model.Tally.KindTag value) => (uint)value < 3u ? TallyKindTagTags[(int)value] : GesValue.GesNothing();
     }
 
     /// <summary>The rules of computed fields that plain binary64 and Boolean code does not have.</summary>

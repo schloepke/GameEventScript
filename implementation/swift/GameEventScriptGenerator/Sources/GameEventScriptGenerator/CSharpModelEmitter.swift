@@ -145,7 +145,7 @@ enum GesCSharpModelEmitter {
         let typeValues = GesModelPlanner.usesTypeValues(layout)
         document.units.append(
             GesCodeUnit(owner: "") { code in
-                supportType(&code, support, conversions: conversions, geometry: geometry, data: data, handleMaps: handleMaps, typeValues: typeValues)
+                supportType(&code, support, conversions: conversions, geometry: geometry, data: data, handleMaps: handleMaps, typeValues: typeValues, closedTags: GesModelPlanner.closedTags(layout), qualifier: qualifier)
             }
         )
         if layout.types.contains(where: { !$0.derived.isEmpty }) {
@@ -992,7 +992,17 @@ enum GesCSharpModelEmitter {
 
     // Equality and hashing helpers of the file, named after its header so that two generated files can share a namespace, and
     // the conversions that the script bindings and the plain values share.
-    private static func supportType(_ code: inout Code, _ name: String, conversions: Bool, geometry: Bool, data: Bool, handleMaps: Bool, typeValues: Bool) {
+    private static func supportType(
+        _ code: inout Code,
+        _ name: String,
+        conversions: Bool,
+        geometry: Bool,
+        data: Bool,
+        handleMaps: Bool,
+        typeValues: Bool,
+        closedTags: [(owner: String, value: GesModelPlanValue)],
+        qualifier: String
+    ) {
         code.line("/// <summary>Value equality of lists and numbers\(conversions ? " and GES value conversions" : "") for the models of this file.</summary>")
         code.line("internal static class \(name)")
         code.open("{")
@@ -1078,7 +1088,22 @@ enum GesCSharpModelEmitter {
         }
 
         if handleMaps { handleHelpers(&code, conversions) }
+        if conversions { tagTables(&code, closedTags, qualifier) }
         code.close()
+    }
+
+    // One checked Tag value per case of each closed Tag, made once, so that converting a case checks no name and allocates
+    // nothing; a value outside the enum converts to nothing.
+    private static func tagTables(_ code: inout Code, _ closedTags: [(owner: String, value: GesModelPlanValue)], _ qualifier: String) {
+        for (owner, value) in closedTags {
+            let name = nested(value, qualifier, owner)
+            let table = GesModelPlanner.conversionName(owner, value) + "Tags"
+            let tags = value.model.tags
+            code.blank()
+            code.line("private static readonly GesValue[] \(table) = { \(tags.map { "GesValue.GesTag(\(literal($0)))" }.joined(separator: ", ")) };")
+            code.blank()
+            code.line("internal static GesValue Tag(\(name) value) => (uint)value < \(tags.count)u ? \(table)[(int)value] : GesValue.GesNothing();")
+        }
     }
 
     private static func unitName(_ unit: String) -> String { "GesQuantityUnit.Unit" + GesSchemaPlanner.pascal(unit) }
@@ -1137,7 +1162,7 @@ enum GesCSharpModelEmitter {
         case .number: return "GesValue.GesFloat(\(expression), \(unitName(value.model.unit)))"
         case .text: return "GesValue.GesText(\(expression))"
         case .bytes: return "GesValue.GesBytes(\(expression))"
-        case .tag where value.closedTag: return "\(support).Tag(Name(\(expression)))"
+        case .tag where value.closedTag: return "\(support).Tag(\(expression))"
         case .tag: return "\(support).Tag(\(expression))"
         case .list: return "\(support).List(\(expression), x\(depth) => \(encode(value.element!, owner, "x\(depth)", qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)))"
         case .dice: return "\(support).Dice(\(expression))"
@@ -1155,7 +1180,7 @@ enum GesCSharpModelEmitter {
     }
 
     // A condition that converts a GES value into the `out` target, false when it does not convert.
-    private static func decode(
+    static func decode(
         _ value: GesModelPlanValue,
         _ owner: String,
         _ expression: String,
@@ -1256,10 +1281,12 @@ enum GesCSharpModelEmitter {
         code.line("internal static class \(name)")
         code.open("{")
         var emitted: Set<String> = []
+        let lazy = GesModelPlanner.lazyRecords(layout)
         for (typeIndex, type) in layout.types.enumerated() {
             let fields = GesModelPlanner.fields(type)
             let record = (type.space ?? qualifier) + type.name
             let names = type.name + "Fields"
+            let source: String? = lazy.contains(type.name) ? type.name + "__Source" : nil
             let typeLiteral = literal(type.declared)
             if typeIndex > 0 { code.blank() }
             code.line("private static readonly string[] \(names) = { \(fields.map { literal($0.field.name) }.joined(separator: ", ")) };")
@@ -1307,8 +1334,10 @@ enum GesCSharpModelEmitter {
                 code.close()
                 code.blank()
             }
+            if let source { sourceType(&code, type, fields, record, source, qualifier, support) }
             code.line("internal static \(record) Read\(type.name)(in GesValue value, string path\(carried.isEmpty ? "" : ", \(record).Case message"))")
             code.open("{")
+            if let source { code.line("if (value.RecordSource is \(source) source && Decode\(type.name)(source, out var held)) return held;") }
             code.line("var fields = RecordFields(value, \(typeLiteral), \(names)) ?? throw Failure(value, path);")
             let fits = packedFits(type, fields)
             for index in GesModelPlanner.readOrder(fields) {
@@ -1337,12 +1366,13 @@ enum GesCSharpModelEmitter {
                 code.line("return record;")
             }
             code.close()
-            if type.kind == .message { messageValues(&code, type, fields, record, qualifier, support) }
-            if type.kind == .messages { setValues(&code, layout, type, fields, record, qualifier, support) }
+            if type.kind == .message { messageValues(&code, type, fields, record, qualifier, support, lazy) }
+            if type.kind == .messages { setValues(&code, layout, type, fields, record, qualifier, support, lazy) }
             if schema {
                 code.blank()
                 code.line("private static bool Decode\(type.name)(in GesValue value, out \(record) result)")
                 code.open("{")
+                if let source { code.line("if (value.RecordSource is \(source) source && Decode\(type.name)(source, out result)) return true;") }
                 code.line(type.packed == nil ? "result = null!;" : "result = default;")
                 code.line("var fields = RecordFields(value, \(typeLiteral), \(names));")
                 var conditions = ["fields is null"]
@@ -1357,6 +1387,7 @@ enum GesCSharpModelEmitter {
                 for index in GesModelPlanner.kept(fields) { code.line("result.\(fields[index].base) = field\(index);") }
                 code.line("return true;")
                 code.close()
+                if let source { sourceDecoder(&code, type, fields, record, source, qualifier, support) }
             }
             for conversion in type.conversions {
                 let paths = conversion.paths.map { path in "new[] { " + path.map { literal($0) }.joined(separator: ", ") + " }" }
@@ -1444,7 +1475,7 @@ enum GesCSharpModelEmitter {
         code.close()
         code.blank()
         code.line("private static T? ReadOptional<T>(in GesValue value, string path, Reader<T> read) where T : class => value.IsNothing ? null : read(value, path);")
-        if layout.types.contains(where: { $0.kind != .schema }) { messageHelpers(&code) }
+        if layout.types.contains(where: { $0.kind != .schema }) { messageHelpers(&code, layout.types.contains { !$0.tags.isEmpty }) }
         if layout.types.contains(where: { $0.packed != nil }) {
             code.line("private static T? ReadOptionalValue<T>(in GesValue value, string path, Reader<T> read) where T : struct => value.IsNothing ? null : read(value, path);")
         }
@@ -1649,12 +1680,6 @@ enum GesCSharpModelEmitter {
         let decoder = "Decode" + GesModelPlanner.conversionName(owner, value)
         code.blank()
         if value.closedTag {
-            code.line("private static string Name(\(name) value) => value switch")
-            code.open("{")
-            for tag in value.model.tags { code.line("\(name).\(GesSchemaPlanner.pascal(tag)) => \(literal(tag)),") }
-            code.line("_ => \"\"")
-            code.close("};")
-            code.blank()
             code.line("private static bool \(decoder)(in GesValue value, out \(name) result)")
             code.open("{")
             code.line("result = default;")

@@ -170,8 +170,8 @@ namespace GameEventScript.Tests.Generator.Fills.Model
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Fills.Model.Gear record, bool stored)
         {
             var values = new GesValue[7];
-            values[0] = __GesModels18c87126382f0aed.List(record.Weapons, x0 => __GesModels18c87126382f0aed.Tag(Name(x0)));
-            values[1] = __GesModels18c87126382f0aed.List(record.Ranks, x0 => __GesModels18c87126382f0aed.Tag(Name(x0)));
+            values[0] = __GesModels18c87126382f0aed.List(record.Weapons, x0 => __GesModels18c87126382f0aed.Tag(x0));
+            values[1] = __GesModels18c87126382f0aed.List(record.Ranks, x0 => __GesModels18c87126382f0aed.Tag(x0));
             values[2] = __GesModels18c87126382f0aed.List(record.Marks, x0 => __GesModels18c87126382f0aed.Tag(x0));
             values[3] = __GesModels18c87126382f0aed.List(record.Flags, x0 => GesValue.GesBoolean(x0));
             values[4] = __GesModels18c87126382f0aed.List(record.Levels, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
@@ -183,9 +183,9 @@ namespace GameEventScript.Tests.Generator.Fills.Model
         internal static global::GameEventScript.Tests.Generator.Fills.Model.Gear ReadGear(in GesValue value, string path)
         {
             var fields = RecordFields(value, "Gear", GearFields) ?? throw Failure(value, path);
-            var value0 = fields.Get("weapons") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag.None)), x0 => __GesModels18c87126382f0aed.Tag(Name(x0)));
+            var value0 = fields.Get("weapons") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag.None)), x0 => __GesModels18c87126382f0aed.Tag(x0));
             var field0 = ReadList(value0, Path(path, "weapons"), (in GesValue x0, string p0) => DecodeGearWeaponsItemTag(x0, out var y0) ? y0 : throw Failure(x0, p0));
-            var value1 = fields.Get("ranks") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Rank>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Rank>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Rank.Guest)), x0 => __GesModels18c87126382f0aed.Tag(Name(x0)));
+            var value1 = fields.Get("ranks") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Rank>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Rank>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Rank.Guest)), x0 => __GesModels18c87126382f0aed.Tag(x0));
             var field1 = ReadList(value1, Path(path, "ranks"), (in GesValue x0, string p0) => DecodeRank(x0, out var y0) ? y0 : throw Failure(x0, p0));
             var value2 = fields.Get("marks") ?? __GesModels18c87126382f0aed.List(new List<string>(global::System.Linq.Enumerable.Select<int, string>(global::System.Linq.Enumerable.Range(0, 2), _ => "mark")), x0 => __GesModels18c87126382f0aed.Tag(x0));
             var field2 = ReadList(value2, Path(path, "marks"), (in GesValue x0, string p0) => __GesModels18c87126382f0aed.Tag(x0, out var y0) ? y0 : throw Failure(x0, p0));
@@ -205,8 +205,8 @@ namespace GameEventScript.Tests.Generator.Fills.Model
             result = null!;
             var fields = RecordFields(value, "Gear", GearFields);
             if (fields is null
-                || !__GesModels18c87126382f0aed.List(fields.Get("weapons") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag.None)), x0 => __GesModels18c87126382f0aed.Tag(Name(x0))), (in GesValue x0, out global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag y0) => DecodeGearWeaponsItemTag(x0, out y0), out var field0)
-                || !__GesModels18c87126382f0aed.List(fields.Get("ranks") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Rank>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Rank>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Rank.Guest)), x0 => __GesModels18c87126382f0aed.Tag(Name(x0))), (in GesValue x0, out global::GameEventScript.Tests.Generator.Fills.Model.Rank y0) => DecodeRank(x0, out y0), out var field1)
+                || !__GesModels18c87126382f0aed.List(fields.Get("weapons") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag.None)), x0 => __GesModels18c87126382f0aed.Tag(x0)), (in GesValue x0, out global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag y0) => DecodeGearWeaponsItemTag(x0, out y0), out var field0)
+                || !__GesModels18c87126382f0aed.List(fields.Get("ranks") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Rank>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Rank>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Rank.Guest)), x0 => __GesModels18c87126382f0aed.Tag(x0)), (in GesValue x0, out global::GameEventScript.Tests.Generator.Fills.Model.Rank y0) => DecodeRank(x0, out y0), out var field1)
                 || !__GesModels18c87126382f0aed.List(fields.Get("marks") ?? __GesModels18c87126382f0aed.List(new List<string>(global::System.Linq.Enumerable.Select<int, string>(global::System.Linq.Enumerable.Range(0, 2), _ => "mark")), x0 => __GesModels18c87126382f0aed.Tag(x0)), (in GesValue x0, out string y0) => __GesModels18c87126382f0aed.Tag(x0, out y0), out var field2)
                 || !__GesModels18c87126382f0aed.List(fields.Get("flags") ?? __GesModels18c87126382f0aed.List(new List<bool>(global::System.Linq.Enumerable.Select<int, bool>(global::System.Linq.Enumerable.Range(0, 3), _ => true)), x0 => GesValue.GesBoolean(x0)), (in GesValue x0, out bool y0) => __GesModels18c87126382f0aed.Boolean(x0, out y0), out var field3)
                 || !__GesModels18c87126382f0aed.List(fields.Get("levels") ?? __GesModels18c87126382f0aed.List(new List<long>(global::System.Linq.Enumerable.Select<int, long>(global::System.Linq.Enumerable.Range(0, 2), _ => 3)), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone)), (in GesValue x0, out long y0) => __GesModels18c87126382f0aed.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field4)
@@ -215,13 +215,6 @@ namespace GameEventScript.Tests.Generator.Fills.Model
             result = new global::GameEventScript.Tests.Generator.Fills.Model.Gear(field0, field1, field2, field3, field4, field5, field6);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag.None => "none",
-            global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag.Sword => "sword",
-            _ => ""
-        };
 
         private static bool DecodeGearWeaponsItemTag(in GesValue value, out global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag result)
         {
@@ -234,13 +227,6 @@ namespace GameEventScript.Tests.Generator.Fills.Model
                 default: return false;
             }
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Fills.Model.Rank value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Fills.Model.Rank.Guest => "guest",
-            global::GameEventScript.Tests.Generator.Fills.Model.Rank.Member => "member",
-            _ => ""
-        };
 
         private static bool DecodeRank(in GesValue value, out global::GameEventScript.Tests.Generator.Fills.Model.Rank result)
         {
@@ -480,5 +466,13 @@ namespace GameEventScript.Tests.Generator.Fills.Model
                 if (roll <= 0) return GesValue.GesNothing();
             return GesValue.GesDice(rolls.ToArray());
         }
+
+        private static readonly GesValue[] GearWeaponsItemTagTags = { GesValue.GesTag("none"), GesValue.GesTag("sword") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag value) => (uint)value < 2u ? GearWeaponsItemTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] RankTags = { GesValue.GesTag("guest"), GesValue.GesTag("member") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Fills.Model.Rank value) => (uint)value < 2u ? RankTags[(int)value] : GesValue.GesNothing();
     }
 }

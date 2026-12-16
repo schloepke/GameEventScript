@@ -286,7 +286,7 @@ extension SharedData {
                 (stored ? record.look.toStoredValue() : record.look.toGesValue()),
                 (stored ? record.weather.toStoredValue() : record.weather.toGesValue()),
                 record.map.toValue(versioned: false),
-                __GesModels754ed198cfd97068.tag(record.rain.rawValue),
+                __GesModels754ed198cfd97068.tag(record.rain),
                 .list(record.shapes.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
                 __GesModels754ed198cfd97068.present(record.footprint, { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
                 __GesModelValues754ed198cfd97068.value(record.course),
@@ -332,7 +332,7 @@ extension SharedData {
         static func value(_ value: SharedView.Heading) -> GesValue {
             switch value {
             case .quantity(let alternative): .float(alternative, unit: .degree)
-            case .tag(let alternative): __GesModels754ed198cfd97068.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModels754ed198cfd97068.tag(alternative)
             }
         }
 
@@ -631,6 +631,25 @@ extension SharedData {
         static func dice(_ value: GesValue) -> [Int]? { value.diceRolls?.map { Int($0) } }
 
         static func dice(_ rolls: [Int]) -> GesValue { rolls.allSatisfy { $0 > 0 && $0 <= Int(Int32.max) } ? .dice(rolls.map { Int32($0) }) : .nothing }
+
+        nonisolated(unsafe) static let BodyShapeKindTagTags: [GesValue] = [try! GesValue.tag("box"), try! GesValue.tag("sphere")]
+
+        static func tag(_ value: SharedView.BodyShape.KindTag) -> GesValue {
+            switch value {
+            case .box: BodyShapeKindTagTags[0]
+            case .sphere: BodyShapeKindTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let PrecipitationTags: [GesValue] = [try! GesValue.tag("rain"), try! GesValue.tag("snow"), try! GesValue.tag("hail")]
+
+        static func tag(_ value: SharedView.Precipitation) -> GesValue {
+            switch value {
+            case .rain: PrecipitationTags[0]
+            case .snow: PrecipitationTags[1]
+            case .hail: PrecipitationTags[2]
+            }
+        }
     }
 
     /// The rules of computed fields that plain binary64 and Boolean code does not have.

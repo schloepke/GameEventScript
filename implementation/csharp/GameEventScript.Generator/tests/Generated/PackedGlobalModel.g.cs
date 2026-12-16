@@ -905,7 +905,7 @@ internal static class __GesModelValuesccffb4914c9f4f34
         var values = new GesValue[5];
         values[0] = GesValue.GesInteger(record.Level, GesQuantityUnit.UnitNone);
         values[1] = GesValue.GesBoolean(record.Open);
-        values[2] = __GesModelsccffb4914c9f4f34.Tag(Name(record.Kind));
+        values[2] = __GesModelsccffb4914c9f4f34.Tag(record.Kind);
         values[3] = GesValue.GesPercentage(record.Slope);
         values[4] = Value(record.Marks);
         return GesValue.GesRecord("Cell", CellFields, values);
@@ -946,14 +946,6 @@ internal static class __GesModelValuesccffb4914c9f4f34
         result = new global::Cell(field0, field1, field2, field3, field4);
         return true;
     }
-
-    private static string Name(global::Cell.KindTag value) => value switch
-    {
-        global::Cell.KindTag.Rock => "rock",
-        global::Cell.KindTag.Sand => "sand",
-        global::Cell.KindTag.Water => "water",
-        _ => ""
-    };
 
     private static bool DecodeCellKindTag(in GesValue value, out global::Cell.KindTag result)
     {
@@ -1108,7 +1100,7 @@ internal static class __GesModelValuesccffb4914c9f4f34
         values[0] = GesValue.GesInteger(record.Delta, GesQuantityUnit.UnitNone);
         values[1] = GesValue.GesInteger(record.Gear, GesQuantityUnit.UnitNone);
         values[2] = GesValue.GesFloat(record.Lift, GesQuantityUnit.UnitMeter);
-        values[3] = __GesModelsccffb4914c9f4f34.Tag(Name(record.Kind));
+        values[3] = __GesModelsccffb4914c9f4f34.Tag(record.Kind);
         return GesValue.GesRecord("Offset", OffsetFields, values);
     }
 
@@ -1144,14 +1136,6 @@ internal static class __GesModelValuesccffb4914c9f4f34
         result = new global::Offset(field0, field1, field2, field3);
         return true;
     }
-
-    private static string Name(global::Offset.KindTag value) => value switch
-    {
-        global::Offset.KindTag.Low => "low",
-        global::Offset.KindTag.Mid => "mid",
-        global::Offset.KindTag.High => "high",
-        _ => ""
-    };
 
     private static bool DecodeOffsetKindTag(in GesValue value, out global::Offset.KindTag result)
     {
@@ -1442,4 +1426,12 @@ internal static class __GesModelsccffb4914c9f4f34
             if (roll <= 0) return GesValue.GesNothing();
         return GesValue.GesDice(rolls.ToArray());
     }
+
+    private static readonly GesValue[] CellKindTagTags = { GesValue.GesTag("rock"), GesValue.GesTag("sand"), GesValue.GesTag("water") };
+
+    internal static GesValue Tag(global::Cell.KindTag value) => (uint)value < 3u ? CellKindTagTags[(int)value] : GesValue.GesNothing();
+
+    private static readonly GesValue[] OffsetKindTagTags = { GesValue.GesTag("low"), GesValue.GesTag("mid"), GesValue.GesTag("high") };
+
+    internal static GesValue Tag(global::Offset.KindTag value) => (uint)value < 3u ? OffsetKindTagTags[(int)value] : GesValue.GesNothing();
 }

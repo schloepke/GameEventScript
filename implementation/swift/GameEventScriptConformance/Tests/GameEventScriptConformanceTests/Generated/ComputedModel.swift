@@ -460,9 +460,9 @@ extension ComputedModel {
         static func value(_ record: Card, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 6 : 14)
-            values.append(__GesModels523e80aa57589bd3.tag(record.kind.rawValue))
-            values.append(__GesModels523e80aa57589bd3.present(record.rank, { __GesModels523e80aa57589bd3.tag($0.rawValue) }))
-            values.append(__GesModels523e80aa57589bd3.present(record.team, { __GesModels523e80aa57589bd3.tag($0.rawValue) }))
+            values.append(__GesModels523e80aa57589bd3.tag(record.kind))
+            values.append(__GesModels523e80aa57589bd3.present(record.rank, { __GesModels523e80aa57589bd3.tag($0) }))
+            values.append(__GesModels523e80aa57589bd3.present(record.team, { __GesModels523e80aa57589bd3.tag($0) }))
             values.append(record.owner.toValue(versioned: false))
             values.append(__GesModels523e80aa57589bd3.present(record.viewer, { $0.toValue(versioned: true) }))
             values.append(.boolean(record.isPublic))
@@ -626,7 +626,7 @@ extension ComputedModel {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 4 : 5)
             values.append(.integer(Int64(record.ticks), unit: .none))
-            values.append(__GesModels523e80aa57589bd3.tag(record.kind.rawValue))
+            values.append(__GesModels523e80aa57589bd3.tag(record.kind))
             values.append(record.owner.toValue(versioned: false))
             values.append(__GesModels523e80aa57589bd3.present(record.viewer, { $0.toValue(versioned: false) }))
             if stored { return present("Tally", TallyFields, values, TallyAbsentable) }
@@ -780,6 +780,46 @@ extension ComputedModel {
         static func dice(_ value: GesValue) -> [Int]? { value.diceRolls?.map { Int($0) } }
 
         static func dice(_ rolls: [Int]) -> GesValue { rolls.allSatisfy { $0 > 0 && $0 <= Int(Int32.max) } ? .dice(rolls.map { Int32($0) }) : .nothing }
+
+        nonisolated(unsafe) static let CardKindTagTags: [GesValue] = [try! GesValue.tag("minion"), try! GesValue.tag("boss"), try! GesValue.tag("elite")]
+
+        static func tag(_ value: Card.KindTag) -> GesValue {
+            switch value {
+            case .minion: CardKindTagTags[0]
+            case .boss: CardKindTagTags[1]
+            case .elite: CardKindTagTags[2]
+            }
+        }
+
+        nonisolated(unsafe) static let RankTags: [GesValue] = [try! GesValue.tag("private"), try! GesValue.tag("public"), try! GesValue.tag("boss")]
+
+        static func tag(_ value: Rank) -> GesValue {
+            switch value {
+            case .`private`: RankTags[0]
+            case .`public`: RankTags[1]
+            case .boss: RankTags[2]
+            }
+        }
+
+        nonisolated(unsafe) static let CardTeamTagTags: [GesValue] = [try! GesValue.tag("red"), try! GesValue.tag("blue"), try! GesValue.tag("boss")]
+
+        static func tag(_ value: Card.TeamTag) -> GesValue {
+            switch value {
+            case .red: CardTeamTagTags[0]
+            case .blue: CardTeamTagTags[1]
+            case .boss: CardTeamTagTags[2]
+            }
+        }
+
+        nonisolated(unsafe) static let TallyKindTagTags: [GesValue] = [try! GesValue.tag("minion"), try! GesValue.tag("boss"), try! GesValue.tag("elite")]
+
+        static func tag(_ value: Tally.KindTag) -> GesValue {
+            switch value {
+            case .minion: TallyKindTagTags[0]
+            case .boss: TallyKindTagTags[1]
+            case .elite: TallyKindTagTags[2]
+            }
+        }
     }
 
     /// The rules of computed fields that plain binary64 and Boolean code does not have.

@@ -178,7 +178,7 @@ final class SchemaSetTests: XCTestCase {
             XCTAssertTrue(generated.contains(csharp ? "public sealed class Shield " : "struct Shield:"))
             XCTAssertTrue(generated.contains(csharp ? "public sealed class Shield : Case" : "case shield(ShieldMessage)"))
             XCTAssertTrue(generated.contains(csharp ? "public Shield(global::Game.ShieldMessage value)" : "case move(MoveMessage)"))
-            XCTAssertTrue(generated.contains(csharp ? "GameEventScriptMessage.Create(\"Shield\"" : "message(\"Shield\""))
+            XCTAssertTrue(generated.contains(csharp ? "GesMessageSignature.Create(\"Shield\"" : "GesMessageSignature(name: \"Shield\""))
             XCTAssertFalse(generated.contains("\"ShieldMessage\""))
             XCTAssertFalse(generated.contains(csharp ? "class ActionsMessage" : "struct ActionsMessage"))
             // Split output names a declaration's file after its generated type and finds the source of a message by its declared name.

@@ -306,8 +306,10 @@ extension SensedModel {
             return Sensed(part: field0, contact: field1)
         }
 
+        static let Sensed__Signature = try! GesMessageSignature(name: "Sensed", parameters: ["part", "contact"])
+
         static func message(_ record: Sensed) -> GameEventScriptMessage {
-            message("Sensed", [("part", .text(record.part)), ("contact", record.contact.toGesValue())], [])
+            Sensed__Signature.makeMessage([.text(record.part), try! .record(SensorContact__Source(record.contact))], tags: .empty)!
         }
 
         static func readSensedMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Sensed {
@@ -344,15 +346,15 @@ extension SensedModel {
 
         static func value(_ record: SensorContact, stored: Bool) -> GesValue {
             present("SensorContact", SensorContactFields, [
-                __GesModelsea1004d0a4a4b37b.tag(record.family.rawValue),
-                __GesModelsea1004d0a4a4b37b.tag(record.`class`.rawValue),
+                __GesModelsea1004d0a4a4b37b.tag(record.family),
+                __GesModelsea1004d0a4a4b37b.tag(record.`class`),
                 .text(record.part),
                 .float(record.time, unit: .second),
                 .float(record.bearing, unit: .degree),
                 __GesModelsea1004d0a4a4b37b.tag(record.kind),
                 .float(record.strength, unit: .none),
                 .boolean(record.tracked),
-                __GesModelsea1004d0a4a4b37b.present(record.change, { __GesModelsea1004d0a4a4b37b.tag($0.rawValue) }),
+                __GesModelsea1004d0a4a4b37b.present(record.change, { __GesModelsea1004d0a4a4b37b.tag($0) }),
                 __GesModelsea1004d0a4a4b37b.present(record.range, { .float($0, unit: .meter) }),
                 __GesModelsea1004d0a4a4b37b.present(record.position, { $0.value(unit: .meter) }),
                 __GesModelsea1004d0a4a4b37b.present(record.elevation, { .float($0, unit: .degree) }),
@@ -363,7 +365,67 @@ extension SensedModel {
             ], SensorContactAbsentable)
         }
 
+        // A lazy Record of the schema that a message passes: a copy of the record taken when the message is built, whose
+        // Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class SensorContact__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "SensorContact", fieldNames: __GesModelValuesea1004d0a4a4b37b.SensorContactFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .handle])
+
+            let record: SensorContact
+            let presentFieldCount: Int
+            let value2: GesValue
+            let value5: GesValue
+            let value10: GesValue
+            let value14: GesValue
+            let value15: GesValue
+
+            init(_ record: SensorContact) {
+                self.record = record
+                value2 = .text(record.part)
+                value5 = __GesModelsea1004d0a4a4b37b.tag(record.kind)
+                value10 = __GesModelsea1004d0a4a4b37b.present(record.position, { $0.value(unit: .meter) })
+                value14 = __GesModelsea1004d0a4a4b37b.present(record.label, { .text($0) })
+                value15 = __GesModelsea1004d0a4a4b37b.present(record.target, { $0.toValue(versioned: false) })
+                var count = 6
+                if !value2.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if record.change != nil { count += 1 }
+                if record.range != nil { count += 1 }
+                if !value10.isNothing { count += 1 }
+                if record.elevation != nil { count += 1 }
+                if record.level != nil { count += 1 }
+                if record.revision != nil { count += 1 }
+                if !value14.isNothing { count += 1 }
+                if !value15.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: __GesModelsea1004d0a4a4b37b.tag(record.family)
+                case 1: __GesModelsea1004d0a4a4b37b.tag(record.`class`)
+                case 2: value2
+                case 3: .float(record.time, unit: .second)
+                case 4: .float(record.bearing, unit: .degree)
+                case 5: value5
+                case 6: .float(record.strength, unit: .none)
+                case 7: .boolean(record.tracked)
+                case 8: __GesModelsea1004d0a4a4b37b.present(record.change, { __GesModelsea1004d0a4a4b37b.tag($0) })
+                case 9: __GesModelsea1004d0a4a4b37b.present(record.range, { .float($0, unit: .meter) })
+                case 10: value10
+                case 11: __GesModelsea1004d0a4a4b37b.present(record.elevation, { .float($0, unit: .degree) })
+                case 12: __GesModelsea1004d0a4a4b37b.present(record.level, { .float($0, unit: .decibel) })
+                case 13: __GesModelsea1004d0a4a4b37b.present(record.revision, { .integer(Int64($0), unit: .none) })
+                case 14: value14
+                case 15: value15
+                default: .nothing
+                }
+            }
+        }
+
         static func readSensorContact(_ value: GesValue, _ path: String) throws(GesWireError) -> SensorContact {
+            if let source = value.recordSource as? SensorContact__Source { return source.record }
             guard let fields = recordFields(value, "SensorContact", SensorContactFields) else { throw failure(value, path) }
             let value0 = try required(fields, "family", path)
             guard let field0 = __GesModelsea1004d0a4a4b37b.tag(value0).flatMap(SensorFamily.init(rawValue:)) else { throw failure(value0, fieldPath(path, "family")) }
@@ -401,6 +463,7 @@ extension SensedModel {
         }
 
         static func decodeSensorContact(_ value: GesValue) -> SensorContact? {
+            if let source = value.recordSource as? SensorContact__Source { return source.record }
             guard
                 let fields = recordFields(value, "SensorContact", SensorContactFields),
                 let field0 = __GesModelsea1004d0a4a4b37b.tag(fields.get("family") ?? .nothing).flatMap(SensorFamily.init(rawValue:)),
@@ -426,11 +489,6 @@ extension SensedModel {
         static func same(_ name: String, _ expected: String) -> Bool { name.utf8.elementsEqual(expected.utf8) }
 
         static func hasTag(_ message: GameEventScriptMessage, _ tag: String) -> Bool { message.tags.contains { same($0, tag) } }
-
-        // A GES message of generated values, whose names, labels and tags are valid by construction.
-        static func message(_ name: String, _ arguments: [(String, GesValue)], _ tags: [String]) -> GameEventScriptMessage {
-            try! GameEventScriptMessage(name: name, arguments: arguments.map { try! GesMessageArgument(name: $0.0, value: $0.1) }, tags: tags)
-        }
 
         // The value of the argument at an index with its declared label; only the arguments before `count` take part.
         static func argument(_ arguments: GesMessageArguments, _ index: Int, _ count: Int, _ label: String, _ path: String) throws(GesWireError) -> GesValue {
@@ -611,5 +669,37 @@ extension SensedModel {
         static func dice(_ value: GesValue) -> [Int]? { value.diceRolls?.map { Int($0) } }
 
         static func dice(_ rolls: [Int]) -> GesValue { rolls.allSatisfy { $0 > 0 && $0 <= Int(Int32.max) } ? .dice(rolls.map { Int32($0) }) : .nothing }
+
+        nonisolated(unsafe) static let SensorFamilyTags: [GesValue] = [try! GesValue.tag("proximity"), try! GesValue.tag("radar"), try! GesValue.tag("passive"), try! GesValue.tag("field")]
+
+        static func tag(_ value: SensorFamily) -> GesValue {
+            switch value {
+            case .proximity: SensorFamilyTags[0]
+            case .radar: SensorFamilyTags[1]
+            case .passive: SensorFamilyTags[2]
+            case .field: SensorFamilyTags[3]
+            }
+        }
+
+        nonisolated(unsafe) static let SensorContactClassTagTags: [GesValue] = [try! GesValue.tag("ultrasonic"), try! GesValue.tag("lidar"), try! GesValue.tag("search"), try! GesValue.tag("tracking")]
+
+        static func tag(_ value: SensorContact.ClassTag) -> GesValue {
+            switch value {
+            case .ultrasonic: SensorContactClassTagTags[0]
+            case .lidar: SensorContactClassTagTags[1]
+            case .search: SensorContactClassTagTags[2]
+            case .tracking: SensorContactClassTagTags[3]
+            }
+        }
+
+        nonisolated(unsafe) static let SensorContactChangeTagTags: [GesValue] = [try! GesValue.tag("entered"), try! GesValue.tag("left"), try! GesValue.tag("moved")]
+
+        static func tag(_ value: SensorContact.ChangeTag) -> GesValue {
+            switch value {
+            case .entered: SensorContactChangeTagTags[0]
+            case .left: SensorContactChangeTagTags[1]
+            case .moved: SensorContactChangeTagTags[2]
+            }
+        }
     }
 }

@@ -1876,7 +1876,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             values[3] = GesValue.GesPercentage(record.Health);
             values[4] = GesValue.GesFloat(record.Speed, GesQuantityUnit.UnitNone);
             values[5] = GesValue.GesFloat(record.Heading, GesQuantityUnit.UnitDegree);
-            values[6] = __GesModels50c3c3e7054686ea.Tag(Name(record.Mood));
+            values[6] = __GesModels50c3c3e7054686ea.Tag(record.Mood);
             values[7] = __GesModels50c3c3e7054686ea.Tag(record.Team);
             values[8] = record.Position.ToValue(GesQuantityUnit.UnitMeter);
             values[9] = record.Velocity.ToValue(GesQuantityUnit.UnitMeter);
@@ -1892,7 +1892,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             values[19] = __GesModels50c3c3e7054686ea.List(record.Chunks, x0 => GesValue.GesBytes(x0));
             values[20] = Value(record.Status);
             values[21] = __GesModels50c3c3e7054686ea.List(record.Ranks, x0 => Value(x0));
-            values[22] = __GesModels50c3c3e7054686ea.List(record.Hints, x0 => __GesModels50c3c3e7054686ea.Tag(Name(x0)));
+            values[22] = __GesModels50c3c3e7054686ea.List(record.Hints, x0 => __GesModels50c3c3e7054686ea.Tag(x0));
             if (stored) return Present("BotView", BotViewFields, values, BotViewAbsentable);
             values[23] = GesComputed.ToGesValue(GesComputed.Read(record.Fit), GesQuantityUnit.UnitNone);
             values[24] = GesComputed.ToGesValue(GesComputed.Read(record.Pace), GesQuantityUnit.UnitMeterPerSecond);
@@ -1984,13 +1984,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Roles.Model.BotView.MoodTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Roles.Model.BotView.MoodTag.Calm => "calm",
-            global::GameEventScript.Tests.Generator.Roles.Model.BotView.MoodTag.Angry => "angry",
-            _ => ""
-        };
-
         private static bool DecodeBotViewMoodTag(in GesValue value, out global::GameEventScript.Tests.Generator.Roles.Model.BotView.MoodTag result)
         {
             result = default;
@@ -2006,7 +1999,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         private static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingAlternative value) => value switch
         {
             global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingAlternative.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitDegree),
-            global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingAlternative.Tag alternative => __GesModels50c3c3e7054686ea.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingAlternative.Tag alternative => __GesModels50c3c3e7054686ea.Tag(alternative.Value),
             _ => GesValue.GesNothing()
         };
 
@@ -2027,13 +2020,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             result = null!;
             return false;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingTagTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingTagTag.North => "north",
-            global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingTagTag.South => "south",
-            _ => ""
-        };
 
         private static bool DecodeBotViewFacingTagTag(in GesValue value, out global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingTagTag result)
         {
@@ -2094,13 +2080,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             return valid;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Roles.Model.Side value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Roles.Model.Side.Left => "left",
-            global::GameEventScript.Tests.Generator.Roles.Model.Side.Right => "right",
-            _ => ""
-        };
-
         private static bool DecodeSide(in GesValue value, out global::GameEventScript.Tests.Generator.Roles.Model.Side result)
         {
             result = default;
@@ -2121,9 +2100,9 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         {
             var values = new GesValue[4];
             values[0] = record.Label is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
-            values[1] = record.Side is { } value1_0 ? __GesModels50c3c3e7054686ea.Tag(Name(value1_0)) : GesValue.GesNothing();
+            values[1] = record.Side is { } value1_0 ? __GesModels50c3c3e7054686ea.Tag(value1_0) : GesValue.GesNothing();
             values[2] = record.Weight is { } value2_0 ? GesValue.GesFloat(value2_0, GesQuantityUnit.UnitKilogram) : GesValue.GesNothing();
-            values[3] = record.Grade is { } value3_0 ? __GesModels50c3c3e7054686ea.Tag(Name(value3_0)) : GesValue.GesNothing();
+            values[3] = record.Grade is { } value3_0 ? __GesModels50c3c3e7054686ea.Tag(value3_0) : GesValue.GesNothing();
             return Present("GearPreset", GearPresetFields, values, GearPresetAbsentable);
         }
 
@@ -2154,13 +2133,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Roles.Model.GearPreset.GradeTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Roles.Model.GearPreset.GradeTag.Low => "low",
-            global::GameEventScript.Tests.Generator.Roles.Model.GearPreset.GradeTag.High => "high",
-            _ => ""
-        };
-
         private static bool DecodeGearPresetGradeTag(in GesValue value, out global::GameEventScript.Tests.Generator.Roles.Model.GearPreset.GradeTag result)
         {
             result = default;
@@ -2182,9 +2154,9 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             var values = new GesValue[5];
             values[0] = GesValue.GesInteger(record.Slot, GesQuantityUnit.UnitNone);
             values[1] = GesValue.GesText(record.Label);
-            values[2] = record.Side is { } value2_0 ? __GesModels50c3c3e7054686ea.Tag(Name(value2_0)) : GesValue.GesNothing();
+            values[2] = record.Side is { } value2_0 ? __GesModels50c3c3e7054686ea.Tag(value2_0) : GesValue.GesNothing();
             values[3] = GesValue.GesFloat(record.Weight, GesQuantityUnit.UnitKilogram);
-            values[4] = __GesModels50c3c3e7054686ea.Tag(Name(record.Grade));
+            values[4] = __GesModels50c3c3e7054686ea.Tag(record.Grade);
             return Present("GearView", GearViewFields, values, GearViewAbsentable);
         }
 
@@ -2217,13 +2189,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             result = new global::GameEventScript.Tests.Generator.Roles.Model.GearView(field0, field1, field2, field3, field4);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Roles.Model.GearView.GradeTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Roles.Model.GearView.GradeTag.Low => "low",
-            global::GameEventScript.Tests.Generator.Roles.Model.GearView.GradeTag.High => "high",
-            _ => ""
-        };
 
         private static bool DecodeGearViewGradeTag(in GesValue value, out global::GameEventScript.Tests.Generator.Roles.Model.GearView.GradeTag result)
         {
@@ -2303,7 +2268,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         {
             var values = new GesValue[8];
             values[0] = GesValue.GesText(record.Title);
-            values[1] = __GesModels50c3c3e7054686ea.Tag(Name(record.Status));
+            values[1] = __GesModels50c3c3e7054686ea.Tag(record.Status);
             values[2] = GesValue.GesFloat(record.Load, GesQuantityUnit.UnitWatt);
             values[3] = record.Spot.ToValue(GesQuantityUnit.UnitMeter);
             values[4] = record.Note is { } value4_0 ? GesValue.GesText(value4_0) : GesValue.GesNothing();
@@ -2351,14 +2316,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             result = new global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report(field0, field1, field2, field3, field4, field5, field6, field7);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report.StatusTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report.StatusTag.Ok => "ok",
-            global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report.StatusTag.Warn => "warn",
-            global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report.StatusTag.Fail => "fail",
-            _ => ""
-        };
 
         private static bool DecodePanel_ReportStatusTag(in GesValue value, out global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report.StatusTag result)
         {
@@ -2419,8 +2376,8 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             values[0] = GesValue.GesFloat(record.Range, GesQuantityUnit.UnitMeter);
             values[1] = GesValue.GesFloat(record.Reach, GesQuantityUnit.UnitMeter);
             values[2] = __GesModels50c3c3e7054686ea.List(record.Contacts, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[3] = record.Side is { } value3_0 ? __GesModels50c3c3e7054686ea.Tag(Name(value3_0)) : GesValue.GesNothing();
-            values[4] = record.Lead is { } value4_0 ? __GesModels50c3c3e7054686ea.Tag(Name(value4_0)) : GesValue.GesNothing();
+            values[3] = record.Side is { } value3_0 ? __GesModels50c3c3e7054686ea.Tag(value3_0) : GesValue.GesNothing();
+            values[4] = record.Lead is { } value4_0 ? __GesModels50c3c3e7054686ea.Tag(value4_0) : GesValue.GesNothing();
             values[5] = GesValue.GesBoolean(record.Active);
             values[6] = GesValue.GesPercentage(record.Strength);
             if (stored) return Present("RadarEcho", RadarEchoFields, values, RadarEchoAbsentable);
@@ -2477,8 +2434,8 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             values[0] = GesValue.GesFloat(record.Range, GesQuantityUnit.UnitMeter);
             values[1] = GesValue.GesFloat(record.Reach, GesQuantityUnit.UnitMeter);
             values[2] = __GesModels50c3c3e7054686ea.List(record.Contacts, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[3] = record.Side is { } value3_0 ? __GesModels50c3c3e7054686ea.Tag(Name(value3_0)) : GesValue.GesNothing();
-            values[4] = record.Lead is { } value4_0 ? __GesModels50c3c3e7054686ea.Tag(Name(value4_0)) : GesValue.GesNothing();
+            values[3] = record.Side is { } value3_0 ? __GesModels50c3c3e7054686ea.Tag(value3_0) : GesValue.GesNothing();
+            values[4] = record.Lead is { } value4_0 ? __GesModels50c3c3e7054686ea.Tag(value4_0) : GesValue.GesNothing();
             values[5] = GesValue.GesBoolean(record.Active);
             return Present("RadarView", RadarViewFields, values, RadarViewAbsentable);
         }
@@ -2570,7 +2527,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         {
             var values = new GesValue[4];
             values[0] = GesValue.GesPercentage(record.Gain);
-            values[1] = __GesModels50c3c3e7054686ea.Tag(Name(record.Mode));
+            values[1] = __GesModels50c3c3e7054686ea.Tag(record.Mode);
             values[2] = GesValue.GesFloat(record.Limit, GesQuantityUnit.UnitMeter);
             values[3] = GesValue.GesFloat(record.Cap, GesQuantityUnit.UnitMeter);
             return GesValue.GesRecord("Tuning", TuningFields, values);
@@ -2602,13 +2559,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             result = new global::GameEventScript.Tests.Generator.Roles.Model.Tuning(field0, field1, field2, field3);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Roles.Model.Tuning.ModeTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Roles.Model.Tuning.ModeTag.Soft => "soft",
-            global::GameEventScript.Tests.Generator.Roles.Model.Tuning.ModeTag.Hard => "hard",
-            _ => ""
-        };
 
         private static bool DecodeTuningModeTag(in GesValue value, out global::GameEventScript.Tests.Generator.Roles.Model.Tuning.ModeTag result)
         {
@@ -2705,7 +2655,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         {
             var values = new GesValue[stored ? 2 : 3];
             values[0] = GesValue.GesFloat(record.Mass, GesQuantityUnit.UnitKilogram);
-            values[1] = __GesModels50c3c3e7054686ea.Tag(Name(record.Hull));
+            values[1] = __GesModels50c3c3e7054686ea.Tag(record.Hull);
             if (stored) return GesValue.GesRecord("World_Body", World_BodyFields, values);
             values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Burden), GesQuantityUnit.UnitKilogram);
             return GesValue.GesRecord("World_Body", new[] { "mass", "hull", "burden" }, values);
@@ -2731,13 +2681,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             result = new global::GameEventScript.Tests.Generator.Roles.Model.World_Body(field0, field1);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Roles.Model.World_Body.HullTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Roles.Model.World_Body.HullTag.Light => "light",
-            global::GameEventScript.Tests.Generator.Roles.Model.World_Body.HullTag.Heavy => "heavy",
-            _ => ""
-        };
 
         private static bool DecodeWorld_BodyHullTag(in GesValue value, out global::GameEventScript.Tests.Generator.Roles.Model.World_Body.HullTag result)
         {
@@ -2995,6 +2938,38 @@ namespace GameEventScript.Tests.Generator.Roles.Model
                 if (roll <= 0) return GesValue.GesNothing();
             return GesValue.GesDice(rolls.ToArray());
         }
+
+        private static readonly GesValue[] BotViewMoodTagTags = { GesValue.GesTag("calm"), GesValue.GesTag("angry") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Roles.Model.BotView.MoodTag value) => (uint)value < 2u ? BotViewMoodTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] BotViewFacingTagTagTags = { GesValue.GesTag("north"), GesValue.GesTag("south") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Roles.Model.BotView.FacingTagTag value) => (uint)value < 2u ? BotViewFacingTagTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] SideTags = { GesValue.GesTag("left"), GesValue.GesTag("right") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Roles.Model.Side value) => (uint)value < 2u ? SideTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GearPresetGradeTagTags = { GesValue.GesTag("low"), GesValue.GesTag("high") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Roles.Model.GearPreset.GradeTag value) => (uint)value < 2u ? GearPresetGradeTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GearViewGradeTagTags = { GesValue.GesTag("low"), GesValue.GesTag("high") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Roles.Model.GearView.GradeTag value) => (uint)value < 2u ? GearViewGradeTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] Panel_ReportStatusTagTags = { GesValue.GesTag("ok"), GesValue.GesTag("warn"), GesValue.GesTag("fail") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report.StatusTag value) => (uint)value < 3u ? Panel_ReportStatusTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] TuningModeTagTags = { GesValue.GesTag("soft"), GesValue.GesTag("hard") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Roles.Model.Tuning.ModeTag value) => (uint)value < 2u ? TuningModeTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] World_BodyHullTagTags = { GesValue.GesTag("light"), GesValue.GesTag("heavy") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Roles.Model.World_Body.HullTag value) => (uint)value < 2u ? World_BodyHullTagTags[(int)value] : GesValue.GesNothing();
     }
 
     /// <summary>The rules of computed fields that plain binary64 and Boolean code does not have.</summary>

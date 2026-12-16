@@ -634,6 +634,9 @@ the host's serial model this needs no lock. When a script handler builds the map
 per declared field ([Host runtime](HostRuntime.md#lazy-records)). An external value is the alternative whose fields may
 change between handlers; a lazy Record never changes.
 
+Generated [model messages and sets](Schemas.md#lazy-message-arguments) pass their model record arguments as lazy Records
+over generated sources, and their readers take such a Record back without reading a map.
+
 #### Free data
 
 > **Since: Unreleased**

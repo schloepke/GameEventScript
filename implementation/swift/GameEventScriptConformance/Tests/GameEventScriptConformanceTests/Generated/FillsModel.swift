@@ -85,8 +85,8 @@ extension FillsModel {
 
         static func value(_ record: Gear, stored: Bool) -> GesValue {
             .record(typeName: "Gear", keys: GearFields, values: [
-                .list(record.weapons.map { __GesModels18c87126382f0aed.tag($0.rawValue) }),
-                .list(record.ranks.map { __GesModels18c87126382f0aed.tag($0.rawValue) }),
+                .list(record.weapons.map { __GesModels18c87126382f0aed.tag($0) }),
+                .list(record.ranks.map { __GesModels18c87126382f0aed.tag($0) }),
                 .list(record.marks.map { __GesModels18c87126382f0aed.tag($0) }),
                 .list(record.flags.map { .boolean($0) }),
                 .list(record.levels.map { .integer(Int64($0), unit: .none) }),
@@ -97,9 +97,9 @@ extension FillsModel {
 
         static func readGear(_ value: GesValue, _ path: String) throws(GesWireError) -> Gear {
             guard let fields = recordFields(value, "Gear", GearFields) else { throw failure(value, path) }
-            let value0 = fields.get("weapons") ?? .list((0..<2).map { _ -> Gear.WeaponsItemTag in .none }.map { __GesModels18c87126382f0aed.tag($0.rawValue) })
+            let value0 = fields.get("weapons") ?? .list((0..<2).map { _ -> Gear.WeaponsItemTag in .none }.map { __GesModels18c87126382f0aed.tag($0) })
             let field0 = try readList(value0, fieldPath(path, "weapons")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels18c87126382f0aed.tag(x0).flatMap(Gear.WeaponsItemTag.init(rawValue:)), x0, p0) }
-            let value1 = fields.get("ranks") ?? .list((0..<2).map { _ -> Rank in .guest }.map { __GesModels18c87126382f0aed.tag($0.rawValue) })
+            let value1 = fields.get("ranks") ?? .list((0..<2).map { _ -> Rank in .guest }.map { __GesModels18c87126382f0aed.tag($0) })
             let field1 = try readList(value1, fieldPath(path, "ranks")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels18c87126382f0aed.tag(x0).flatMap(Rank.init(rawValue:)), x0, p0) }
             let value2 = fields.get("marks") ?? .list((0..<2).map { _ -> String in "mark" }.map { __GesModels18c87126382f0aed.tag($0) })
             let field2 = try readList(value2, fieldPath(path, "marks")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels18c87126382f0aed.tag(x0), x0, p0) }
@@ -117,8 +117,8 @@ extension FillsModel {
         static func decodeGear(_ value: GesValue) -> Gear? {
             guard
                 let fields = recordFields(value, "Gear", GearFields),
-                let field0 = __GesModels18c87126382f0aed.list(fields.get("weapons") ?? .list((0..<2).map { _ -> Gear.WeaponsItemTag in .none }.map { __GesModels18c87126382f0aed.tag($0.rawValue) }), { __GesModels18c87126382f0aed.tag($0).flatMap(Gear.WeaponsItemTag.init(rawValue:)) }),
-                let field1 = __GesModels18c87126382f0aed.list(fields.get("ranks") ?? .list((0..<2).map { _ -> Rank in .guest }.map { __GesModels18c87126382f0aed.tag($0.rawValue) }), { __GesModels18c87126382f0aed.tag($0).flatMap(Rank.init(rawValue:)) }),
+                let field0 = __GesModels18c87126382f0aed.list(fields.get("weapons") ?? .list((0..<2).map { _ -> Gear.WeaponsItemTag in .none }.map { __GesModels18c87126382f0aed.tag($0) }), { __GesModels18c87126382f0aed.tag($0).flatMap(Gear.WeaponsItemTag.init(rawValue:)) }),
+                let field1 = __GesModels18c87126382f0aed.list(fields.get("ranks") ?? .list((0..<2).map { _ -> Rank in .guest }.map { __GesModels18c87126382f0aed.tag($0) }), { __GesModels18c87126382f0aed.tag($0).flatMap(Rank.init(rawValue:)) }),
                 let field2 = __GesModels18c87126382f0aed.list(fields.get("marks") ?? .list((0..<2).map { _ -> String in "mark" }.map { __GesModels18c87126382f0aed.tag($0) }), { __GesModels18c87126382f0aed.tag($0) }),
                 let field3 = __GesModels18c87126382f0aed.list(fields.get("flags") ?? .list((0..<3).map { _ -> Bool in true }.map { .boolean($0) }), { __GesModels18c87126382f0aed.boolean($0) }),
                 let field4 = __GesModels18c87126382f0aed.list(fields.get("levels") ?? .list((0..<2).map { _ -> Int in 3 }.map { .integer(Int64($0), unit: .none) }), { __GesModels18c87126382f0aed.integer($0, .none) }),
@@ -229,5 +229,23 @@ extension FillsModel {
         static func dice(_ value: GesValue) -> [Int]? { value.diceRolls?.map { Int($0) } }
 
         static func dice(_ rolls: [Int]) -> GesValue { rolls.allSatisfy { $0 > 0 && $0 <= Int(Int32.max) } ? .dice(rolls.map { Int32($0) }) : .nothing }
+
+        nonisolated(unsafe) static let GearWeaponsItemTagTags: [GesValue] = [try! GesValue.tag("none"), try! GesValue.tag("sword")]
+
+        static func tag(_ value: Gear.WeaponsItemTag) -> GesValue {
+            switch value {
+            case .none: GearWeaponsItemTagTags[0]
+            case .sword: GearWeaponsItemTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let RankTags: [GesValue] = [try! GesValue.tag("guest"), try! GesValue.tag("member")]
+
+        static func tag(_ value: Rank) -> GesValue {
+            switch value {
+            case .guest: RankTags[0]
+            case .member: RankTags[1]
+            }
+        }
     }
 }

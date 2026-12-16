@@ -711,6 +711,8 @@ namespace GameEventScript.Tests.Generator.Sets.Model
             return new global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands(message, field0, field1);
         }
 
+        private static readonly GesMessageSignature DroneCommands__Signature = GesMessageSignature.Create("DroneCommands", new[] { "ids", "urgent", "message" });
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands set)
         {
             var carried = set.Message switch
@@ -719,11 +721,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
                 global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands.Case.Stop held => Message(held.Value),
                 _ => throw new global::System.ArgumentException("The set carries no message.", nameof(set))
             };
-            var arguments = new GesMessageArgument[3];
-            arguments[0] = new GesMessageArgument("ids", __GesModelsd234d2ef86ec3341.List(set.Ids, x0 => x0.ToGesValue()));
-            arguments[1] = new GesMessageArgument("urgent", set.Urgent is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing());
-            arguments[2] = new GesMessageArgument("message", GesValue.GesMessage(carried));
-            return GameEventScriptMessage.Create("DroneCommands", arguments, global::System.Array.Empty<string>());
+            return DroneCommands__Signature.CreateMessage(new GesValue[] { __GesModelsd234d2ef86ec3341.List(set.Ids, x0 => x0.ToGesValue()), set.Urgent is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing(), GesValue.GesMessage(carried) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands ReadDroneCommandsMessage(GameEventScriptMessage message, string path)
@@ -800,12 +798,11 @@ namespace GameEventScript.Tests.Generator.Sets.Model
             return new global::GameEventScript.Tests.Generator.Sets.Model.Land(field0);
         }
 
+        private static readonly GesMessageSignature Land__Signature = GesMessageSignature.Create("Land", new[] { "slow" });
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Sets.Model.Land record)
         {
-            var arguments = new GesMessageArgument[1];
-            arguments[0] = new GesMessageArgument("slow", GesValue.GesBoolean(record.Slow));
-            var tags = new List<string>(0);
-            return GameEventScriptMessage.Create("Land", arguments, tags);
+            return Land__Signature.CreateMessage(new GesValue[] { GesValue.GesBoolean(record.Slow) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Sets.Model.Land ReadLandMessage(GameEventScriptMessage message, string path)
@@ -830,6 +827,8 @@ namespace GameEventScript.Tests.Generator.Sets.Model
             return new global::GameEventScript.Tests.Generator.Sets.Model.Landing(message, field0);
         }
 
+        private static readonly GesMessageSignature Landing__Signature = GesMessageSignature.Create("Landing", new[] { "meta", "message" });
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Sets.Model.Landing set)
         {
             var carried = set.Message switch
@@ -838,10 +837,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
                 global::GameEventScript.Tests.Generator.Sets.Model.Landing.Case.Land held => Message(held.Value),
                 _ => throw new global::System.ArgumentException("The set carries no message.", nameof(set))
             };
-            var arguments = new GesMessageArgument[2];
-            arguments[0] = new GesMessageArgument("meta", set.Meta.ToValue());
-            arguments[1] = new GesMessageArgument("message", GesValue.GesMessage(carried));
-            return GameEventScriptMessage.Create("Landing", arguments, global::System.Array.Empty<string>());
+            return Landing__Signature.CreateMessage(new GesValue[] { set.Meta.ToValue(), GesValue.GesMessage(carried) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Sets.Model.Landing ReadLandingMessage(GameEventScriptMessage message, string path)
@@ -892,14 +888,14 @@ namespace GameEventScript.Tests.Generator.Sets.Model
             return new global::GameEventScript.Tests.Generator.Sets.Model.MoveTo(field0, field1, field2);
         }
 
+        private static readonly GesMessageSignature MoveTo__Signature = GesMessageSignature.Create("MoveTo", new[] { "target", "_" });
+        private static readonly GesMessageTags MoveTo__TagFast = GesMessageTags.Create("fast");
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Sets.Model.MoveTo record)
         {
-            var arguments = new GesMessageArgument[2];
-            arguments[0] = new GesMessageArgument("target", record.Target.ToValue(GesQuantityUnit.UnitMeter));
-            arguments[1] = new GesMessageArgument("_", record.Note is { } value1_0 ? GesValue.GesText(value1_0) : GesValue.GesNothing());
-            var tags = new List<string>(1);
-            if (record.Fast) tags.Add("fast");
-            return GameEventScriptMessage.Create("MoveTo", arguments, tags);
+            var tags = GesMessageTags.Empty;
+            if (record.Fast) tags = AddTag(tags, MoveTo__TagFast);
+            return MoveTo__Signature.CreateMessage(new GesValue[] { record.Target.ToValue(GesQuantityUnit.UnitMeter), record.Note is { } value1_0 ? GesValue.GesText(value1_0) : GesValue.GesNothing() }, tags)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Sets.Model.MoveTo ReadMoveToMessage(GameEventScriptMessage message, string path)
@@ -927,11 +923,11 @@ namespace GameEventScript.Tests.Generator.Sets.Model
             return new global::GameEventScript.Tests.Generator.Sets.Model.Stop();
         }
 
+        private static readonly GesMessageSignature Stop__Signature = GesMessageSignature.Create("Stop", global::System.Array.Empty<string>());
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Sets.Model.Stop record)
         {
-            var arguments = new GesMessageArgument[0];
-            var tags = new List<string>(0);
-            return GameEventScriptMessage.Create("Stop", arguments, tags);
+            return Stop__Signature.CreateMessage(global::System.Array.Empty<GesValue>(), GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Sets.Model.Stop ReadStopMessage(GameEventScriptMessage message, string path)
@@ -979,6 +975,15 @@ namespace GameEventScript.Tests.Generator.Sets.Model
             foreach (var candidate in message.Tags)
                 if (candidate == tag) return true;
             return false;
+        }
+
+        // The tags of a message with one more of its declared tags, each checked once.
+        private static GesMessageTags AddTag(GesMessageTags tags, GesMessageTags tag)
+        {
+            if (tags.Count == 0) return tag;
+            var merged = new List<string>(tags);
+            merged.AddRange(tag);
+            return GesMessageTags.Create(merged);
         }
     }
 

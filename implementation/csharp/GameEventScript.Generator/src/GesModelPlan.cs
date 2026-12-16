@@ -125,6 +125,69 @@ internal static partial class GesModelPlanner
     internal static string ConversionName(string owner, GesModelPlanValue value)
         => value.TagSet.Length > 0 ? value.TagSet : value.InUnion ? value.Holder.Replace(".", "") + value.Nested : owner + value.Nested;
 
+    // The closed Tags of the types, once per enum by their conversion name, each with the type that holds it: generated values
+    // take their tags from one table of checked values per enum instead of checking a name per conversion.
+    internal static List<(string Owner, GesModelPlanValue Value)> ClosedTags(GesModelLayout layout)
+    {
+        var tags = new List<(string, GesModelPlanValue)>();
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var type in layout.Types)
+            foreach (var field in Fields(type)) ClosedTags(type.Name, field.Value, tags, seen);
+        return tags;
+    }
+
+    private static void ClosedTags(string owner, GesModelPlanValue value, List<(string, GesModelPlanValue)> tags, HashSet<string> seen)
+    {
+        if (value.ClosedTag && seen.Add(ConversionName(owner, value))) tags.Add((owner, value));
+        if (value.Element is not null) ClosedTags(owner, value.Element, tags, seen);
+        foreach (var alternative in value.Alternatives) ClosedTags(owner, alternative, tags, seen);
+    }
+
+    // The schemas whose records the model messages and sets pass as lazy Records (specs/Schemas.md#lazy-message-arguments):
+    // those an argument or parameter holds directly. A schema with computed fields stays an eager Record, whose computed
+    // fields may hold nothing, which a lazy Record leaves out.
+    internal static HashSet<string> LazyRecords(GesModelLayout layout)
+    {
+        var lazy = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var type in layout.Types)
+        {
+            if (type.Kind == GesSchemaKind.Schema) continue;
+            foreach (var field in Fields(type))
+                if (!field.Tag && field.Value.Kind == GesModelKind.Schema && layout.Type(field.Value.Model.Schema) is { Kind: GesSchemaKind.Schema, Computed.Length: 0 } record)
+                    lazy.Add(record.Name);
+        }
+
+        return lazy;
+    }
+
+    // How a lazy Record's source gives a field: a Boolean, Number or closed Tag converts on each read from the snapshot's
+    // native value (Scalar); every other value converts once with the snapshot and is held, as a plain value, a handle, or a
+    // value that may hold others (Nested).
+    internal enum SourceField
+    {
+        Scalar,
+        Plain,
+        Handle,
+        Nested,
+    }
+
+    internal static SourceField SourceKind(GesModelPlanValue value) => value.Kind switch
+    {
+        GesModelKind.Boolean or GesModelKind.Number => SourceField.Scalar,
+        GesModelKind.Tag when value.ClosedTag => SourceField.Scalar,
+        GesModelKind.Tag or GesModelKind.Text or GesModelKind.Bytes or GesModelKind.Dice or GesModelKind.Point or GesModelKind.Vector => SourceField.Plain,
+        GesModelKind.Handle => SourceField.Handle,
+        _ => SourceField.Nested,
+    };
+
+    // The runtime's field kind of a source field.
+    internal static string SourceKindName(GesModelPlanValue value) => SourceKind(value) switch
+    {
+        SourceField.Handle => "Handle",
+        SourceField.Nested => "Nested",
+        _ => "Plain",
+    };
+
     // The translator of a model layout's computed fields: paths read the fields of model types, with optional chaining
     // through optional fields, and a computed field through its property or exact value.
     internal static GesComputedEmitter Computed(GesModelLayout layout, string helper, bool swift)

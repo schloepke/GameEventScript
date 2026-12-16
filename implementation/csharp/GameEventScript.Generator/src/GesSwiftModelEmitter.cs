@@ -93,7 +93,7 @@ internal static partial class GesSwiftModelEmitter
         if (schemaSet?.Declared is { } setName)
             document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, layout.Builtin, [], networks: false)));
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
-        if (options.Bindings || valued) document.Units.Add(new GesCodeUnit("", code => Support(code, support, handleMaps)));
+        if (options.Bindings || valued) document.Units.Add(new GesCodeUnit("", code => Support(code, support, handleMaps, GesModelPlanner.ClosedTags(layout))));
         if (layout.Types.Exists(type => type.Derived.Length > 0))
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
@@ -706,7 +706,7 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Number => $".float({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Text => $".text({expression})",
             GesModelKind.Bytes => $".bytes({expression})",
-            GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression}.rawValue)",
+            GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression})",
             GesModelKind.Tag => $"{support}.tag({expression})",
             GesModelKind.List => $".list({expression}.map {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain, stored: stored)} }})",
             GesModelKind.Dice => $"{support}.dice({expression})",
@@ -1017,10 +1017,12 @@ internal static partial class GesSwiftModelEmitter
         code.Open($"enum {name} {{");
         var first = true;
         var emitted = new HashSet<string>(StringComparer.Ordinal);
+        var lazy = GesModelPlanner.LazyRecords(layout);
         foreach (var type in layout.Types)
         {
             var fields = GesModelPlanner.Fields(type);
             var names = type.Name + "Fields";
+            var source = lazy.Contains(type.Name) ? type.Name + "__Source" : null;
             var typeLiteral = GesSchemaPlanner.Literal(type.Declared, true);
             // The type in the namespace of another generation that declares it.
             var reference = type.Space + type.Name;
@@ -1095,9 +1097,11 @@ internal static partial class GesSwiftModelEmitter
                 code.Blank();
             }
 
+            if (source is not null) Source(code, type, fields, reference, source, name, support);
             if (!set || fields.Count > 0)
             {
                 code.Open($"static func read{type.Name}(_ value: GesValue, _ path: String{(set ? $", _ message: {type.Name}.Case" : "")}) throws(GesWireError) -> {reference} {{");
+                if (source is not null) code.Line($"if let source = value.recordSource as? {source} {{ return source.record }}");
                 if (fields.Count == 0)
                 {
                     code.Line($"guard recordFields(value, {typeLiteral}, {names}) != nil else {{ throw failure(value, path) }}");
@@ -1128,12 +1132,13 @@ internal static partial class GesSwiftModelEmitter
                 code.Close();
             }
 
-            if (type.Kind == GesSchemaKind.Message) MessageValues(code, type, fields, name, support);
-            if (set) SetValues(code, layout, type, fields, name, support);
+            if (type.Kind == GesSchemaKind.Message) MessageValues(code, type, fields, name, support, lazy);
+            if (set) SetValues(code, layout, type, fields, name, support, lazy);
             if (schema)
             {
                 code.Blank();
                 code.Open($"static func decode{type.Name}(_ value: GesValue) -> {reference}? {{");
+                if (source is not null) code.Line($"if let source = value.recordSource as? {source} {{ return source.record }}");
                 if (fields.Count == 0) code.Line($"guard recordFields(value, {typeLiteral}, {names}) != nil else {{ return nil }}");
                 else
                 {
@@ -1180,7 +1185,7 @@ internal static partial class GesSwiftModelEmitter
             code.Close();
         }
 
-        if (layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema)) MessageHelpers(code);
+        if (layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema)) MessageHelpers(code, layout.Types.Exists(type => type.Tags.Count > 0));
 
         if (layout.Types.Exists(type => GesModelPlanner.Absentable(type, GesModelPlanner.Fields(type)).Count > 0))
         {
@@ -1250,14 +1255,33 @@ internal static partial class GesSwiftModelEmitter
 
     // The conversions that the script bindings and the plain values share, named after the header so that two generated
     // files can share a module.
-    private static void Support(GesSchemaPlanner.Code code, string name, bool handleMaps)
+    private static void Support(GesSchemaPlanner.Code code, string name, bool handleMaps, List<(string Owner, GesModelPlanValue Value)> closedTags)
     {
         code.Blank();
         code.Line("/// The GES value conversions of the models of this file.");
         code.Open($"enum {name} {{");
         Helpers(code);
         if (handleMaps) HandleHelpers(code);
+        TagTables(code, closedTags);
         code.Close();
+    }
+
+    // One checked Tag value per case of each closed Tag, made once, so that converting a case checks no name.
+    private static void TagTables(GesSchemaPlanner.Code code, List<(string Owner, GesModelPlanValue Value)> closedTags)
+    {
+        foreach (var (owner, value) in closedTags)
+        {
+            var table = GesModelPlanner.ConversionName(owner, value) + "Tags";
+            var tags = value.Model.Tags;
+            code.Blank();
+            code.Line($"nonisolated(unsafe) static let {table}: [GesValue] = [{string.Join(", ", tags.ConvertAll(tag => $"try! GesValue.tag({GesSchemaPlanner.Literal(tag, true)})"))}]");
+            code.Blank();
+            code.Open($"static func tag(_ value: {NestedReference(value, owner)}) -> GesValue {{");
+            code.Line("switch value {");
+            for (var index = 0; index < tags.Count; index++) code.Line($"case .{Name(tags[index])}: {table}[{index.ToString(CultureInfo.InvariantCulture)}]");
+            code.Line("}");
+            code.Close();
+        }
     }
 
     private static void Helpers(GesSchemaPlanner.Code code)

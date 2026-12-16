@@ -907,7 +907,7 @@ namespace GameEventScript.Tests.Generator.Packed.Model
             var values = new GesValue[5];
             values[0] = GesValue.GesInteger(record.Level, GesQuantityUnit.UnitNone);
             values[1] = GesValue.GesBoolean(record.Open);
-            values[2] = __GesModelsccffb4914c9f4f34.Tag(Name(record.Kind));
+            values[2] = __GesModelsccffb4914c9f4f34.Tag(record.Kind);
             values[3] = GesValue.GesPercentage(record.Slope);
             values[4] = Value(record.Marks);
             return GesValue.GesRecord("Cell", CellFields, values);
@@ -948,14 +948,6 @@ namespace GameEventScript.Tests.Generator.Packed.Model
             result = new global::GameEventScript.Tests.Generator.Packed.Model.Cell(field0, field1, field2, field3, field4);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Packed.Model.Cell.KindTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Packed.Model.Cell.KindTag.Rock => "rock",
-            global::GameEventScript.Tests.Generator.Packed.Model.Cell.KindTag.Sand => "sand",
-            global::GameEventScript.Tests.Generator.Packed.Model.Cell.KindTag.Water => "water",
-            _ => ""
-        };
 
         private static bool DecodeCellKindTag(in GesValue value, out global::GameEventScript.Tests.Generator.Packed.Model.Cell.KindTag result)
         {
@@ -1110,7 +1102,7 @@ namespace GameEventScript.Tests.Generator.Packed.Model
             values[0] = GesValue.GesInteger(record.Delta, GesQuantityUnit.UnitNone);
             values[1] = GesValue.GesInteger(record.Gear, GesQuantityUnit.UnitNone);
             values[2] = GesValue.GesFloat(record.Lift, GesQuantityUnit.UnitMeter);
-            values[3] = __GesModelsccffb4914c9f4f34.Tag(Name(record.Kind));
+            values[3] = __GesModelsccffb4914c9f4f34.Tag(record.Kind);
             return GesValue.GesRecord("Offset", OffsetFields, values);
         }
 
@@ -1146,14 +1138,6 @@ namespace GameEventScript.Tests.Generator.Packed.Model
             result = new global::GameEventScript.Tests.Generator.Packed.Model.Offset(field0, field1, field2, field3);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Packed.Model.Offset.KindTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Packed.Model.Offset.KindTag.Low => "low",
-            global::GameEventScript.Tests.Generator.Packed.Model.Offset.KindTag.Mid => "mid",
-            global::GameEventScript.Tests.Generator.Packed.Model.Offset.KindTag.High => "high",
-            _ => ""
-        };
 
         private static bool DecodeOffsetKindTag(in GesValue value, out global::GameEventScript.Tests.Generator.Packed.Model.Offset.KindTag result)
         {
@@ -1444,5 +1428,13 @@ namespace GameEventScript.Tests.Generator.Packed.Model
                 if (roll <= 0) return GesValue.GesNothing();
             return GesValue.GesDice(rolls.ToArray());
         }
+
+        private static readonly GesValue[] CellKindTagTags = { GesValue.GesTag("rock"), GesValue.GesTag("sand"), GesValue.GesTag("water") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Packed.Model.Cell.KindTag value) => (uint)value < 3u ? CellKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] OffsetKindTagTags = { GesValue.GesTag("low"), GesValue.GesTag("mid"), GesValue.GesTag("high") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Packed.Model.Offset.KindTag value) => (uint)value < 3u ? OffsetKindTagTags[(int)value] : GesValue.GesNothing();
     }
 }

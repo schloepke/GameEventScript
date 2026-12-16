@@ -133,22 +133,26 @@ extension GesSwiftModelEmitter {
         code.close()
     }
 
-    // The values enum's conversion of a model message to and from a GES message.
-    static func messageValues(_ code: inout Code, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String) {
+    // The values enum's conversion of a model message to and from a GES message. The message binds its values to a signature
+    // and tags checked once, and passes each record argument as a lazy Record (specs/Schemas.md#lazy-message-arguments).
+    static func messageValues(_ code: inout Code, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String, _ lazy: Set<String>) {
         let arguments = fields.filter { !$0.tag }
         let tags = fields.filter(\.tag)
         let name = literal(type.declared)
-        let encoded = arguments.map { field in
-            "(\(literal(field.field.unlabeled ? "_" : field.field.name)), \(encode(field.value, type.name, "record." + member(field.base), helper, support, plain: true)))"
+        let encoded = arguments.map { argument($0, type.name, "record", helper, support, lazy) }
+        code.blank()
+        signature(&code, type, arguments.map { $0.field.unlabeled ? "_" : $0.field.name })
+        for tag in tags {
+            code.line("static let \(type.name)__Tag\(GesSchemaPlanner.pascal(tag.field.name)) = try! GesMessageTags([\(literal(tag.field.name))])")
         }
         code.blank()
         code.open("static func message(_ record: \(type.name)) -> GameEventScriptMessage {")
         if tags.isEmpty {
-            code.line("message(\(name), [\(encoded.joined(separator: ", "))], [])")
+            code.line("\(type.name)__Signature.makeMessage([\(encoded.joined(separator: ", "))], tags: .empty)!")
         } else {
-            code.line("var tags: [String] = []")
-            for tag in tags { code.line("if record.\(member(tag.base)) { tags.append(\(literal(tag.field.name))) }") }
-            code.line("return message(\(name), [\(encoded.joined(separator: ", "))], tags)")
+            code.line("var tags = GesMessageTags.empty")
+            for tag in tags { code.line("if record.\(member(tag.base)) { tags = addTag(tags, \(type.name)__Tag\(GesSchemaPlanner.pascal(tag.field.name))) }") }
+            code.line("return \(type.name)__Signature.makeMessage([\(encoded.joined(separator: ", "))], tags: tags)!")
         }
         code.close()
         code.blank()
@@ -173,16 +177,89 @@ extension GesSwiftModelEmitter {
         code.close()
     }
 
+    // The signature of a model message or set envelope, checked once.
+    private static func signature(_ code: inout Code, _ type: GesModelType, _ labels: [String]) {
+        code.line("static let \(type.name)__Signature = try! GesMessageSignature(name: \(literal(type.declared)), parameters: [\(labels.map { literal($0) }.joined(separator: ", "))])")
+    }
+
+    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a copy of it.
+    private static func argument(_ field: GesModelPlanField, _ owner: String, _ holder: String, _ helper: String, _ support: String, _ lazy: Set<String>) -> String {
+        let expression = holder + "." + member(field.base)
+        guard field.value.kind == .schema, lazy.contains(field.value.model.schema) else {
+            return encode(field.value, owner, expression, helper, support, plain: true)
+        }
+        let source = field.value.model.schema + "__Source"
+        return field.value.nullable ? "\(support).present(\(expression), { try! .record(\(source)($0)) })" : "try! .record(\(source)(\(expression)))"
+    }
+
+    // The source of a schema's lazy Records: a copy of a record taken when a message is built, which reading the message back
+    // gives as it is. Booleans, numbers and closed tags convert on each read; every other field converts once with the copy.
+    // The shape is made once for the schema.
+    static func sourceType(_ code: inout Code, _ type: GesModelType, _ fields: [GesModelPlanField], _ reference: String, _ source: String, _ helper: String, _ support: String) {
+        let kinds = fields.map { "." + GesSchemaPlanner.camel(GesModelPlanner.sourceKindName($0.value)) }
+        code.line("// A lazy Record of the schema that a message passes: a copy of the record taken when the message is built, whose")
+        code.line("// Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.")
+        code.open("final class \(source): GesRecordSource {")
+        code.line("static let recordShape = try! GesRecordShape(typeName: \(literal(type.declared)), fieldNames: \(helper).\(type.name)Fields, fieldKinds: [\(kinds.joined(separator: ", "))])")
+        code.blank()
+        code.line("let record: \(reference)")
+        code.line("let presentFieldCount: Int")
+        for (index, field) in fields.enumerated() where GesModelPlanner.sourceKind(field.value) != .scalar { code.line("let value\(index): GesValue") }
+        code.blank()
+        code.open("init(_ record: \(reference)) {")
+        code.line("self.record = record")
+        var required = 0
+        var present: [String] = []
+        for (index, field) in fields.enumerated() {
+            let fieldMember = "record." + member(field.base)
+            if GesModelPlanner.sourceKind(field.value) == .scalar {
+                if field.value.nullable { present.append("if \(fieldMember) != nil { count += 1 }") } else { required += 1 }
+            } else {
+                code.line("value\(index) = \(encode(field.value, type.name, fieldMember, helper, support, plain: true))")
+                present.append("if !value\(index).isNothing { count += 1 }")
+            }
+        }
+        if present.isEmpty {
+            code.line("presentFieldCount = \(required)")
+        } else {
+            code.line("var count = \(required)")
+            for line in present { code.line(line) }
+            code.line("presentFieldCount = count")
+        }
+        code.close()
+        code.blank()
+        code.line("var shape: GesRecordShape { Self.recordShape }")
+        code.blank()
+        code.open("func field(_ index: Int) -> GesValue {")
+        code.line("switch index {")
+        for (index, field) in fields.enumerated() {
+            code.line(
+                GesModelPlanner.sourceKind(field.value) == .scalar
+                    ? "case \(index): \(encode(field.value, type.name, "record." + member(field.base), helper, support, plain: true))"
+                    : "case \(index): value\(index)"
+            )
+        }
+        code.line("default: .nothing")
+        code.line("}")
+        code.close()
+        code.close()
+        code.blank()
+    }
+
     // The value of the argument at an index, checked for its label; the arguments before `count` are the ones to read.
     private static func argument(_ field: GesModelPlanField, _ index: Int, _ count: String) -> String {
         "try argument(arguments, \(index), \(count), \(literal(field.field.unlabeled ? "_" : field.field.name)), fieldPath(path, \(literal(field.field.name))))"
     }
 
     // The values enum's conversion of a model set to and from the GES message it carries or its envelope.
-    static func setValues(_ code: inout Code, _ layout: GesModelLayout, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String) {
+    static func setValues(_ code: inout Code, _ layout: GesModelLayout, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String, _ lazy: Set<String>) {
         let name = literal(type.declared)
         // Without parameters nothing precedes these functions in the type's section.
-        if !fields.isEmpty { code.blank() }
+        if !fields.isEmpty {
+            code.blank()
+            signature(&code, type, fields.map { $0.field.unlabeled ? "_" : $0.field.name } + ["message"])
+            code.blank()
+        }
         code.open("static func message(_ value: \(type.name).Case) -> GameEventScriptMessage {")
         code.line("switch value {")
         for member in type.members { code.line("case .\(Self.member(member))(let held): return message(held)") }
@@ -193,11 +270,9 @@ extension GesSwiftModelEmitter {
         if fields.isEmpty {
             code.line("message(set.message)")
         } else {
-            var encoded = fields.map { field in
-                "(\(literal(field.field.unlabeled ? "_" : field.field.name)), \(encode(field.value, type.name, "set." + member(field.base), helper, support, plain: true)))"
-            }
-            encoded.append("(\"message\", .message(message(set.message)))")
-            code.line("message(\(name), [\(encoded.joined(separator: ", "))], [])")
+            var encoded = fields.map { argument($0, type.name, "set", helper, support, lazy) }
+            encoded.append(".message(message(set.message))")
+            code.line("\(type.name)__Signature.makeMessage([\(encoded.joined(separator: ", "))], tags: .empty)!")
         }
         code.close()
         code.blank()
@@ -237,16 +312,18 @@ extension GesSwiftModelEmitter {
 
     // The helpers of the values enum that model messages and sets use. Names compare by their UTF-8 bytes, as GES compares
     // text by Unicode scalars rather than by canonical equivalence.
-    static func messageHelpers(_ code: inout Code) {
+    static func messageHelpers(_ code: inout Code, _ tags: Bool) {
         code.blank()
         code.line("static func same(_ name: String, _ expected: String) -> Bool { name.utf8.elementsEqual(expected.utf8) }")
         code.blank()
         code.line("static func hasTag(_ message: GameEventScriptMessage, _ tag: String) -> Bool { message.tags.contains { same($0, tag) } }")
-        code.blank()
-        code.line("// A GES message of generated values, whose names, labels and tags are valid by construction.")
-        code.open("static func message(_ name: String, _ arguments: [(String, GesValue)], _ tags: [String]) -> GameEventScriptMessage {")
-        code.line("try! GameEventScriptMessage(name: name, arguments: arguments.map { try! GesMessageArgument(name: $0.0, value: $0.1) }, tags: tags)")
-        code.close()
+        if tags {
+            code.blank()
+            code.line("// The tags of a message with one more of its declared tags, each checked once.")
+            code.open("static func addTag(_ tags: GesMessageTags, _ tag: GesMessageTags) -> GesMessageTags {")
+            code.line("tags.isEmpty ? tag : try! GesMessageTags(Array(tags) + Array(tag))")
+            code.close()
+        }
         code.blank()
         code.line("// The value of the argument at an index with its declared label; only the arguments before `count` take part.")
         code.open(

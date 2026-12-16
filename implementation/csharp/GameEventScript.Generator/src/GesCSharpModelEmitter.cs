@@ -110,7 +110,7 @@ internal static partial class GesCSharpModelEmitter
         var data = GesModelPlanner.UsesData(layout);
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         var typeValues = GesModelPlanner.UsesTypeValues(layout);
-        document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, handleMaps, typeValues)));
+        document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, handleMaps, typeValues, GesModelPlanner.ClosedTags(layout), qualifier)));
         if (layout.Types.Exists(type => type.Derived.Length > 0))
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
@@ -988,7 +988,8 @@ internal static partial class GesCSharpModelEmitter
 
     // Equality and hashing helpers of the file, named after its header so that two generated files can share a namespace, and
     // the conversions that the script bindings and the plain values share.
-    private static void Support(GesSchemaPlanner.Code code, string name, bool conversions, bool geometry, bool data, bool handleMaps, bool typeValues)
+    private static void Support(GesSchemaPlanner.Code code, string name, bool conversions, bool geometry, bool data, bool handleMaps, bool typeValues,
+        List<(string Owner, GesModelPlanValue Value)> closedTags, string qualifier)
     {
         code.Line($"/// <summary>Value equality of lists and numbers{(conversions ? " and GES value conversions" : "")} for the models of this file.</summary>");
         code.Line($"internal static class {name}");
@@ -1080,7 +1081,24 @@ internal static partial class GesCSharpModelEmitter
         }
 
         if (handleMaps) HandleHelpers(code, conversions);
+        if (conversions) TagTables(code, closedTags, qualifier);
         code.Close();
+    }
+
+    // One checked Tag value per case of each closed Tag, made once, so that converting a case checks no name and allocates
+    // nothing; a value outside the enum converts to nothing.
+    private static void TagTables(GesSchemaPlanner.Code code, List<(string Owner, GesModelPlanValue Value)> closedTags, string qualifier)
+    {
+        foreach (var (owner, value) in closedTags)
+        {
+            var name = Nested(value, qualifier, owner);
+            var table = GesModelPlanner.ConversionName(owner, value) + "Tags";
+            var tags = value.Model.Tags;
+            code.Blank();
+            code.Line($"private static readonly GesValue[] {table} = {{ {string.Join(", ", tags.ConvertAll(tag => $"GesValue.GesTag({GesSchemaPlanner.Literal(tag, false)})"))} }};");
+            code.Blank();
+            code.Line($"internal static GesValue Tag({name} value) => (uint)value < {Depth(tags.Count)}u ? {table}[(int)value] : GesValue.GesNothing();");
+        }
     }
 
     private static string UnitName(string unit) => "GesQuantityUnit.Unit" + GesSchemaPlanner.Pascal(unit);
@@ -1111,7 +1129,7 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Number => $"GesValue.GesFloat({expression}, {UnitName(value.Model.Unit)})",
             GesModelKind.Text => $"GesValue.GesText({expression})",
             GesModelKind.Bytes => $"GesValue.GesBytes({expression})",
-            GesModelKind.Tag when value.ClosedTag => $"{support}.Tag(Name({expression}))",
+            GesModelKind.Tag when value.ClosedTag => $"{support}.Tag({expression})",
             GesModelKind.Tag => $"{support}.Tag({expression})",
             GesModelKind.List => $"{support}.List({expression}, x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)})",
             GesModelKind.Dice => $"{support}.Dice({expression})",
@@ -1230,11 +1248,13 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         var first = true;
         var emitted = new HashSet<string>(System.StringComparer.Ordinal);
+        var lazy = GesModelPlanner.LazyRecords(layout);
         foreach (var type in layout.Types)
         {
             var fields = GesModelPlanner.Fields(type);
             var record = (type.Space ?? qualifier) + type.Name;
             var names = type.Name + "Fields";
+            var source = lazy.Contains(type.Name) ? type.Name + "__Source" : null;
             if (!first) code.Blank();
             first = false;
             code.Line($"private static readonly string[] {names} = {{ {string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false)))} }};");
@@ -1292,8 +1312,10 @@ internal static partial class GesCSharpModelEmitter
                 code.Blank();
             }
 
+            if (source is not null) Source(code, type, fields, record, source, qualifier, support);
             code.Line($"internal static {record} Read{type.Name}(in GesValue value, string path{(carried.Length > 0 ? $", {record}.Case message" : "")})");
             code.Open("{");
+            if (source is not null) code.Line($"if (value.RecordSource is {source} source && Decode{type.Name}(source, out var held)) return held;");
             code.Line($"var fields = RecordFields(value, {GesSchemaPlanner.Literal(type.Declared, false)}, {names}) ?? throw Failure(value, path);");
             var fits = PackedFits(type, fields);
             foreach (var index in GesModelPlanner.ReadOrder(fields))
@@ -1319,13 +1341,14 @@ internal static partial class GesCSharpModelEmitter
                 code.Line("return record;");
             }
             code.Close();
-            if (type.Kind == GesSchemaKind.Message) MessageValues(code, type, fields, record, qualifier, support);
-            if (type.Kind == GesSchemaKind.Messages) SetValues(code, layout, type, fields, record, qualifier, support);
+            if (type.Kind == GesSchemaKind.Message) MessageValues(code, type, fields, record, qualifier, support, lazy);
+            if (type.Kind == GesSchemaKind.Messages) SetValues(code, layout, type, fields, record, qualifier, support, lazy);
             if (schema)
             {
                 code.Blank();
                 code.Line($"private static bool Decode{type.Name}(in GesValue value, out {record} result)");
                 code.Open("{");
+                if (source is not null) code.Line($"if (value.RecordSource is {source} source && Decode{type.Name}(source, out result)) return true;");
                 code.Line(type.Packed is null ? "result = null!;" : "result = default;");
                 code.Line($"var fields = RecordFields(value, {GesSchemaPlanner.Literal(type.Declared, false)}, {names});");
                 var conditions = new List<string> { "fields is null" };
@@ -1341,6 +1364,7 @@ internal static partial class GesCSharpModelEmitter
                 foreach (var index in GesModelPlanner.Kept(fields)) code.Line($"result.{fields[index].Base} = field{Depth(index)};");
                 code.Line("return true;");
                 code.Close();
+                if (source is not null) SourceDecoder(code, type, fields, record, source, qualifier, support);
             }
 
             foreach (var conversion in type.Conversions)
@@ -1429,7 +1453,7 @@ internal static partial class GesCSharpModelEmitter
         code.Close();
         code.Blank();
         code.Line("private static T? ReadOptional<T>(in GesValue value, string path, Reader<T> read) where T : class => value.IsNothing ? null : read(value, path);");
-        if (layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema)) MessageHelpers(code);
+        if (layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema)) MessageHelpers(code, layout.Types.Exists(type => type.Tags.Count > 0));
         if (layout.Types.Exists(type => type.Packed is not null))
             code.Line("private static T? ReadOptionalValue<T>(in GesValue value, string path, Reader<T> read) where T : struct => value.IsNothing ? null : read(value, path);");
         code.Close();
@@ -1648,12 +1672,6 @@ internal static partial class GesCSharpModelEmitter
         code.Blank();
         if (value.ClosedTag)
         {
-            code.Line($"private static string Name({name} value) => value switch");
-            code.Open("{");
-            foreach (var tag in value.Model.Tags) code.Line($"{name}.{GesSchemaPlanner.Pascal(tag)} => {GesSchemaPlanner.Literal(tag, false)},");
-            code.Line("_ => \"\"");
-            code.Close("};");
-            code.Blank();
             code.Line($"private static bool {decoder}(in GesValue value, out {name} result)");
             code.Open("{");
             code.Line("result = default;");

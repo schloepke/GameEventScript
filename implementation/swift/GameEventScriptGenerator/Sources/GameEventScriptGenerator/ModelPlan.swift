@@ -113,6 +113,64 @@ enum GesModelPlanner {
         return value.inUnion ? String(value.holder.filter { $0 != "." }) + value.nested : owner + value.nested
     }
 
+    // The closed Tags of the types, once per enum by their conversion name, each with the type that holds it: generated values
+    // take their tags from one table of checked values per enum instead of checking a name per conversion.
+    static func closedTags(_ layout: GesModelLayout) -> [(owner: String, value: GesModelPlanValue)] {
+        var tags: [(owner: String, value: GesModelPlanValue)] = []
+        var seen = Set<String>()
+
+        func visit(_ owner: String, _ value: GesModelPlanValue) {
+            if value.closedTag && seen.insert(conversionName(owner, value)).inserted { tags.append((owner, value)) }
+            if let element = value.element { visit(owner, element) }
+            for alternative in value.alternatives { visit(owner, alternative) }
+        }
+
+        for type in layout.types {
+            for field in fields(type) { visit(type.name, field.value) }
+        }
+        return tags
+    }
+
+    // The schemas whose records the model messages and sets pass as lazy Records (specs/Schemas.md#lazy-message-arguments):
+    // those an argument or parameter holds directly. A schema with computed fields stays an eager Record, whose computed
+    // fields may hold nothing, which a lazy Record leaves out.
+    static func lazyRecords(_ layout: GesModelLayout) -> Set<String> {
+        var lazy = Set<String>()
+        for type in layout.types where type.kind != .schema {
+            for field in fields(type) where !field.tag && field.value.kind == .schema {
+                let record = layout.type(field.value.model.schema)
+                if record.kind == .schema && record.computed.isEmpty { lazy.insert(record.name) }
+            }
+        }
+        return lazy
+    }
+
+    // How a lazy Record's source gives a field: a Boolean, Number or closed Tag converts on each read from the snapshot's
+    // native value (scalar); every other value converts once with the snapshot and is held, as a plain value, a handle, or a
+    // value that may hold others (nested).
+    enum SourceField {
+        case scalar, plain, handle, nested
+    }
+
+    static func sourceKind(_ value: GesModelPlanValue) -> SourceField {
+        switch value.kind {
+        case .boolean, .number: .scalar
+        case .tag where value.closedTag: .scalar
+        case .tag, .text, .bytes, .dice, .point, .vector: .plain
+        case .handle: .handle
+        default: .nested
+        }
+    }
+
+    // The runtime's field kind of a source field.
+    static func sourceKindName(_ value: GesModelPlanValue) -> String {
+        switch sourceKind(value) {
+        case .handle: "Handle"
+        case .nested: "Nested"
+        default: "Plain"
+        }
+    }
+
     static func fields(_ type: GesModelType) -> [GesModelPlanField] {
         var fields = type.fields.map { field in
             let pascal = GesSchemaPlanner.pascal(field.name)

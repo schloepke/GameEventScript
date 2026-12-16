@@ -111,7 +111,7 @@ enum GesSwiftModelEmitter {
             document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeSwift(&code, setName, access, layout.sources, builtin: layout.isBuiltin, [], networks: false) })
         }
         let handleMaps = GesModelPlanner.usesHandleMaps(layout)
-        if options.bindings || valued { document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, handleMaps) }) }
+        if options.bindings || valued { document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, handleMaps, GesModelPlanner.closedTags(layout)) }) }
         if layout.types.contains(where: { !$0.derived.isEmpty }) {
             let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.derived) })
             let math = GesComputedEmitter.usesMath(layout.types.map(\.derived))
@@ -732,7 +732,7 @@ enum GesSwiftModelEmitter {
         case .number: return ".float(\(expression), unit: \(unit(value.model.unit)))"
         case .text: return ".text(\(expression))"
         case .bytes: return ".bytes(\(expression))"
-        case .tag where value.closedTag: return "\(support).tag(\(expression).rawValue)"
+        case .tag where value.closedTag: return "\(support).tag(\(expression))"
         case .tag: return "\(support).tag(\(expression))"
         case .list: return ".list(\(expression).map { \(encode(value.element!, owner, "$0", helper, support, plain: plain, stored: stored)) })"
         case .dice: return "\(support).dice(\(expression))"
@@ -1022,9 +1022,11 @@ enum GesSwiftModelEmitter {
         code.line("/// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.")
         code.open("enum \(name) {")
         var emitted: Set<String> = []
+        let lazy = GesModelPlanner.lazyRecords(layout)
         for (typeIndex, type) in layout.types.enumerated() {
             let fields = GesModelPlanner.fields(type)
             let names = type.name + "Fields"
+            let source: String? = lazy.contains(type.name) ? type.name + "__Source" : nil
             let typeLiteral = literal(type.declared)
             // The type in the namespace of another generation that declares it.
             let reference = (type.space ?? "") + type.name
@@ -1087,8 +1089,10 @@ enum GesSwiftModelEmitter {
                 code.close()
                 code.blank()
             }
+            if let source { sourceType(&code, type, fields, reference, source, name, support) }
             if !set || !fields.isEmpty {
                 code.open("static func read\(type.name)(_ value: GesValue, _ path: String\(set ? ", _ message: \(type.name).Case" : "")) throws(GesWireError) -> \(reference) {")
+                if let source { code.line("if let source = value.recordSource as? \(source) { return source.record }") }
                 if fields.isEmpty {
                     code.line("guard recordFields(value, \(typeLiteral), \(names)) != nil else { throw failure(value, path) }")
                     code.line("return \(reference)()")
@@ -1114,11 +1118,12 @@ enum GesSwiftModelEmitter {
                 }
                 code.close()
             }
-            if type.kind == .message { messageValues(&code, type, fields, name, support) }
-            if set { setValues(&code, layout, type, fields, name, support) }
+            if type.kind == .message { messageValues(&code, type, fields, name, support, lazy) }
+            if set { setValues(&code, layout, type, fields, name, support, lazy) }
             if schema {
                 code.blank()
                 code.open("static func decode\(type.name)(_ value: GesValue) -> \(reference)? {")
+                if let source { code.line("if let source = value.recordSource as? \(source) { return source.record }") }
                 if fields.isEmpty {
                     code.line("guard recordFields(value, \(typeLiteral), \(names)) != nil else { return nil }")
                 } else {
@@ -1159,7 +1164,7 @@ enum GesSwiftModelEmitter {
             code.line("return .record(typeName: name, keys: names, values: values)")
             code.close()
         }
-        if layout.types.contains(where: { $0.kind != .schema }) { messageHelpers(&code) }
+        if layout.types.contains(where: { $0.kind != .schema }) { messageHelpers(&code, layout.types.contains { !$0.tags.isEmpty }) }
         if layout.types.contains(where: { !GesModelPlanner.absentable($0, GesModelPlanner.fields($0)).isEmpty }) {
             code.blank()
             code.line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.")
@@ -1226,13 +1231,30 @@ enum GesSwiftModelEmitter {
 
     // The conversions that the script bindings and the plain values share, named after the header so that two generated
     // files can share a module.
-    private static func supportType(_ code: inout Code, _ name: String, _ handleMaps: Bool) {
+    private static func supportType(_ code: inout Code, _ name: String, _ handleMaps: Bool, _ closedTags: [(owner: String, value: GesModelPlanValue)]) {
         code.blank()
         code.line("/// The GES value conversions of the models of this file.")
         code.open("enum \(name) {")
         helpers(&code)
         if handleMaps { handleHelpers(&code) }
+        tagTables(&code, closedTags)
         code.close()
+    }
+
+    // One checked Tag value per case of each closed Tag, made once, so that converting a case checks no name.
+    private static func tagTables(_ code: inout Code, _ closedTags: [(owner: String, value: GesModelPlanValue)]) {
+        for (owner, value) in closedTags {
+            let table = GesModelPlanner.conversionName(owner, value) + "Tags"
+            let tags = value.model.tags
+            code.blank()
+            code.line("nonisolated(unsafe) static let \(table): [GesValue] = [\(tags.map { "try! GesValue.tag(\(literal($0)))" }.joined(separator: ", "))]")
+            code.blank()
+            code.open("static func tag(_ value: \(nestedReference(value, owner))) -> GesValue {")
+            code.line("switch value {")
+            for (index, tag) in tags.enumerated() { code.line("case .\(name(tag)): \(table)[\(index)]") }
+            code.line("}")
+            code.close()
+        }
     }
 
     private static func helpers(_ code: inout Code) {

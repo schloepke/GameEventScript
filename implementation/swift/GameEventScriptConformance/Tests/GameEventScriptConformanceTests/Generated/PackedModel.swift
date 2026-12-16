@@ -550,7 +550,7 @@ extension PackedModel {
             .record(typeName: "Cell", keys: CellFields, values: [
                 .integer(Int64(record.level), unit: .none),
                 .boolean(record.`open`),
-                __GesModelsccffb4914c9f4f34.tag(record.kind.rawValue),
+                __GesModelsccffb4914c9f4f34.tag(record.kind),
                 .percentage(record.slope),
                 __GesModelValuesccffb4914c9f4f34.value(record.marks),
             ])
@@ -700,7 +700,7 @@ extension PackedModel {
                 .integer(Int64(record.delta), unit: .none),
                 .integer(Int64(record.gear), unit: .none),
                 .float(record.lift, unit: .meter),
-                __GesModelsccffb4914c9f4f34.tag(record.kind.rawValue),
+                __GesModelsccffb4914c9f4f34.tag(record.kind),
             ])
         }
 
@@ -880,5 +880,25 @@ extension PackedModel {
         static func dice(_ value: GesValue) -> [Int]? { value.diceRolls?.map { Int($0) } }
 
         static func dice(_ rolls: [Int]) -> GesValue { rolls.allSatisfy { $0 > 0 && $0 <= Int(Int32.max) } ? .dice(rolls.map { Int32($0) }) : .nothing }
+
+        nonisolated(unsafe) static let CellKindTagTags: [GesValue] = [try! GesValue.tag("rock"), try! GesValue.tag("sand"), try! GesValue.tag("water")]
+
+        static func tag(_ value: Cell.KindTag) -> GesValue {
+            switch value {
+            case .rock: CellKindTagTags[0]
+            case .sand: CellKindTagTags[1]
+            case .water: CellKindTagTags[2]
+            }
+        }
+
+        nonisolated(unsafe) static let OffsetKindTagTags: [GesValue] = [try! GesValue.tag("low"), try! GesValue.tag("mid"), try! GesValue.tag("high")]
+
+        static func tag(_ value: Offset.KindTag) -> GesValue {
+            switch value {
+            case .low: OffsetKindTagTags[0]
+            case .mid: OffsetKindTagTags[1]
+            case .high: OffsetKindTagTags[2]
+            }
+        }
     }
 }

@@ -452,13 +452,6 @@ namespace GameEventScript.Tests.Generator.Shared.Data
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Shared.View.BodyShape.KindTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Shared.View.BodyShape.KindTag.Box => "box",
-            global::GameEventScript.Tests.Generator.Shared.View.BodyShape.KindTag.Sphere => "sphere",
-            _ => ""
-        };
-
         private static bool DecodeBodyShapeKindTag(in GesValue value, out global::GameEventScript.Tests.Generator.Shared.View.BodyShape.KindTag result)
         {
             result = default;
@@ -513,7 +506,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
             values[1] = (stored ? record.Look.ToStoredValue() : record.Look.ToGesValue());
             values[2] = (stored ? record.Weather.ToStoredValue() : record.Weather.ToGesValue());
             values[3] = record.Map.ToValue(false);
-            values[4] = __GesModels267c3d14c9b7d8b1.Tag(Name(record.Rain));
+            values[4] = __GesModels267c3d14c9b7d8b1.Tag(record.Rain);
             values[5] = __GesModels267c3d14c9b7d8b1.List(record.Shapes, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
             values[6] = record.Footprint is { } value6_0 ? (stored ? value6_0.ToStoredValue() : value6_0.ToGesValue()) : GesValue.GesNothing();
             values[7] = Value(record.Course);
@@ -559,14 +552,6 @@ namespace GameEventScript.Tests.Generator.Shared.Data
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Shared.View.Precipitation value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Shared.View.Precipitation.Rain => "rain",
-            global::GameEventScript.Tests.Generator.Shared.View.Precipitation.Snow => "snow",
-            global::GameEventScript.Tests.Generator.Shared.View.Precipitation.Hail => "hail",
-            _ => ""
-        };
-
         private static bool DecodePrecipitation(in GesValue value, out global::GameEventScript.Tests.Generator.Shared.View.Precipitation result)
         {
             result = default;
@@ -583,7 +568,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
         private static GesValue Value(global::GameEventScript.Tests.Generator.Shared.View.Heading value) => value switch
         {
             global::GameEventScript.Tests.Generator.Shared.View.Heading.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitDegree),
-            global::GameEventScript.Tests.Generator.Shared.View.Heading.Tag alternative => __GesModels267c3d14c9b7d8b1.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Shared.View.Heading.Tag alternative => __GesModels267c3d14c9b7d8b1.Tag(alternative.Value),
             _ => GesValue.GesNothing()
         };
 
@@ -1039,6 +1024,14 @@ namespace GameEventScript.Tests.Generator.Shared.Data
                 if (roll <= 0) return GesValue.GesNothing();
             return GesValue.GesDice(rolls.ToArray());
         }
+
+        private static readonly GesValue[] BodyShapeKindTagTags = { GesValue.GesTag("box"), GesValue.GesTag("sphere") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Shared.View.BodyShape.KindTag value) => (uint)value < 2u ? BodyShapeKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] PrecipitationTags = { GesValue.GesTag("rain"), GesValue.GesTag("snow"), GesValue.GesTag("hail") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Shared.View.Precipitation value) => (uint)value < 3u ? PrecipitationTags[(int)value] : GesValue.GesNothing();
     }
 
     /// <summary>The rules of computed fields that plain binary64 and Boolean code does not have.</summary>

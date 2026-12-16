@@ -9,13 +9,14 @@ using Model = GameEventScript.Tests.Generator.Sensed.Model;
 namespace GameEventScript.Tests.Generator;
 
 // A game server's sensor message per detection: `Sensed(part, contact)` of conformance/fixtures/SchemaGeneration/sensed.gess,
-// whose contact is a model of 16 fields, built by the generated toMessage() as an eager Record, as a lazy Record over a
-// hand-written source (the form phase D generates), as that lazy Record bound to a held signature without checks (the message
-// construction phase D generates) and, as a control, by a hand-written external value whose getters convert one field per read. Each message is built and queued, then delivered to a script handler that reads nothing, three
-// fields, every field, or formats the whole contact as text (an external value's text is only its kind, so that row prices
-// nothing). Per message, the bytes allocated by build+queue and by delivery+handler are ratchets, apart from that row; a
-// lazy Record's field reads allocate nothing. Times are printed, not asserted. Mirrors the Swift tests
-// (GeneratedSensedMessageBenchmarkTests).
+// whose contact is a model of 16 fields, built as an eager Record with a checked message (the code generated before lazy
+// message arguments, written out by hand), by the generated toMessage() as a lazy Record bound to a held signature, by the
+// hand-written source and message that the generated code follows (a control the generated code must match) and, as a
+// control, by a hand-written external value whose getters convert one field per read. Each message is built and queued,
+// then delivered to a script handler that reads nothing, three fields, every field, or formats the whole contact as text
+// (an external value's text is only its kind, so that row prices nothing). Per message, the bytes allocated by build+queue
+// and by delivery+handler are ratchets, apart from that row; a lazy Record's field reads allocate nothing. Times are
+// printed, not asserted. Mirrors the Swift tests (GeneratedSensedMessageBenchmarkTests).
 [TestClass]
 [DoNotParallelize]
 public sealed class GesSensedMessageBenchmarkTests
@@ -28,7 +29,7 @@ public sealed class GesSensedMessageBenchmarkTests
     // a background collection may add once.
     private const double EagerBuildBytes = 2_640;
     private const double ExternalBuildBytes = 800;
-    private const double LazyBuildBytes = 1_260;
+    private const double GeneratedBuildBytes = 765;
     private const double PreparedBuildBytes = 790;
     private const double LazyTextDeliveryBytes = 4_350;
     private const double NoBytes = 1;
@@ -62,7 +63,7 @@ public sealed class GesSensedMessageBenchmarkTests
     private enum Form
     {
         Eager,
-        Lazy,
+        Generated,
         Prepared,
         External,
     }
@@ -79,7 +80,7 @@ public sealed class GesSensedMessageBenchmarkTests
         // The first pass lets tiered compilation settle the code of every combination; the second one counts.
         for (var pass = 0; pass < 2; pass++)
         {
-            foreach (var form in new[] { Form.Eager, Form.Lazy, Form.Prepared, Form.External })
+            foreach (var form in new[] { Form.Eager, Form.Generated, Form.Prepared, Form.External })
             {
                 foreach (var (name, body) in Handlers) samples[(form, name)] = Measure(form, body);
             }
@@ -87,7 +88,7 @@ public sealed class GesSensedMessageBenchmarkTests
 
         foreach (var ((form, name), sample) in samples)
         {
-            lines.Add($"{form,-8} {name,-9}: build+queue {sample.BuildMicroseconds:0.000} µs, {sample.BuildBytes:0.0} bytes; "
+            lines.Add($"{form,-9} {name,-9}: build+queue {sample.BuildMicroseconds:0.000} µs, {sample.BuildBytes:0.0} bytes; "
                 + $"delivery+handler {sample.DeliveryMicroseconds:0.000} µs, {sample.DeliveryBytes:0.0} bytes");
         }
 
@@ -95,16 +96,16 @@ public sealed class GesSensedMessageBenchmarkTests
         foreach (var (name, _) in Handlers)
         {
             Assert.IsLessThanOrEqualTo(EagerBuildBytes, samples[(Form.Eager, name)].BuildBytes, name);
-            Assert.IsLessThanOrEqualTo(LazyBuildBytes, samples[(Form.Lazy, name)].BuildBytes, name);
+            Assert.IsLessThanOrEqualTo(GeneratedBuildBytes, samples[(Form.Generated, name)].BuildBytes, name);
             Assert.IsLessThanOrEqualTo(PreparedBuildBytes, samples[(Form.Prepared, name)].BuildBytes, name);
             Assert.IsLessThanOrEqualTo(ExternalBuildBytes, samples[(Form.External, name)].BuildBytes, name);
         }
 
         // A lazy contact reads its fields without allocating, and builds its full map once for the text.
-        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Lazy, "nothing")].DeliveryBytes);
-        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Lazy, "3 fields")].DeliveryBytes);
-        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Lazy, "16 fields")].DeliveryBytes);
-        Assert.IsLessThanOrEqualTo(LazyTextDeliveryBytes, samples[(Form.Lazy, "as :Text")].DeliveryBytes);
+        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Generated, "nothing")].DeliveryBytes);
+        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Generated, "3 fields")].DeliveryBytes);
+        Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Generated, "16 fields")].DeliveryBytes);
+        Assert.IsLessThanOrEqualTo(LazyTextDeliveryBytes, samples[(Form.Generated, "as :Text")].DeliveryBytes);
         Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Prepared, "nothing")].DeliveryBytes);
         Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Prepared, "3 fields")].DeliveryBytes);
         Assert.IsLessThanOrEqualTo(NoBytes, samples[(Form.Prepared, "16 fields")].DeliveryBytes);
@@ -141,8 +142,8 @@ public sealed class GesSensedMessageBenchmarkTests
             var start = Stopwatch.GetTimestamp();
             host.Receive(form switch
             {
-                Form.Eager => messages[index].ToMessage(),
-                Form.Lazy => LazyMessage(contact.Part, contact),
+                Form.Eager => EagerMessage(contact.Part, contact),
+                Form.Generated => messages[index].ToMessage(),
                 Form.Prepared => PreparedMessage(contact.Part, contact),
                 _ => ExternalMessage(contact.Part, contact),
             });
@@ -169,25 +170,25 @@ public sealed class GesSensedMessageBenchmarkTests
 
     private static double Microseconds(long ticks) => ticks * 1_000_000.0 / Stopwatch.Frequency / MeasuredMessages;
 
-    // The message the generated toMessage() builds, with the contact as a lazy Record over the hand-written source.
-    internal static GameEventScriptMessage LazyMessage(string part, Model.SensorContact contact)
+    // The message toMessage() built before lazy message arguments: the contact as an eager Record, the message checked.
+    internal static GameEventScriptMessage EagerMessage(string part, Model.SensorContact contact)
     {
         var arguments = new GesMessageArgument[2];
         arguments[0] = new GesMessageArgument("part", GesValue.GesText(part));
-        arguments[1] = new GesMessageArgument("contact", GesValue.GesRecord(new ContactSource(contact)));
+        arguments[1] = new GesMessageArgument("contact", contact.ToGesValue());
         return GameEventScriptMessage.Create("Sensed", arguments, new List<string>(0));
     }
 
-    // The generated message type's signature, checked once for every message (phase D holds it in the generated type).
+    // The message type's signature, checked once for every message, as the generated code holds it.
     private static readonly GesMessageSignature SensedSignature = GesMessageSignature.Create("Sensed", ["part", "contact"]);
 
-    // The message phase D generates: the lazy contact bound to the held signature with checked (here no) tags, so no name, label
-    // or tag is checked per message.
+    // The message the generated code follows: the lazy contact bound to the held signature with checked (here no) tags, so no
+    // name, label or tag is checked per message.
     internal static GameEventScriptMessage PreparedMessage(string part, Model.SensorContact contact)
         => SensedSignature.CreateMessage(new[] { GesValue.GesText(part), GesValue.GesRecord(new ContactSource(contact)) }, GesMessageTags.Empty)!;
 
-    // A contact as a lazy Record source, as phase D will generate one: an immutable snapshot of the model's fields, taken
-    // when the message is built. Numbers and closed tags convert on each read; texts and the open tag are checked once with
+    // A contact as a hand-written lazy Record source, which the generated source follows: an immutable snapshot of the
+    // model's fields, taken when the message is built. Numbers and closed tags convert on each read; texts and the open tag are checked once with
     // the snapshot, and the Point and the handle, whose values allocate, are built with it, so reads allocate nothing. The
     // shape is shared by every contact.
     internal sealed class ContactSource : IGesRecordSource

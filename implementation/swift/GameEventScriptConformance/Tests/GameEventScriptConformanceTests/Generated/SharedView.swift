@@ -389,7 +389,7 @@ extension SharedView {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 4 : 5)
             values.append(.text(record.name))
-            values.append(__GesModels0c83352c4a70fef2.tag(record.kind.rawValue))
+            values.append(__GesModels0c83352c4a70fef2.tag(record.kind))
             values.append(.float(record.size, unit: .meter))
             values.append(__GesModelValues0c83352c4a70fef2.value(record.extent))
             if stored { return .record(typeName: "BodyShape", keys: BodyShapeFields, values: values) }
@@ -516,7 +516,7 @@ extension SharedView {
 
         static func value(_ record: Weather, stored: Bool) -> GesValue {
             present("Weather", WeatherFields, [
-                __GesModels0c83352c4a70fef2.present(record.precipitation, { __GesModels0c83352c4a70fef2.tag($0.rawValue) }),
+                __GesModels0c83352c4a70fef2.present(record.precipitation, { __GesModels0c83352c4a70fef2.tag($0) }),
                 .float(record.wind, unit: .meterPerSecond),
                 .list(record.gusts.map { .float($0, unit: .meterPerSecond) }),
                 __GesModels0c83352c4a70fef2.present(record.heading, { __GesModelValues0c83352c4a70fef2.value($0) }),
@@ -550,7 +550,7 @@ extension SharedView {
         static func value(_ value: Heading) -> GesValue {
             switch value {
             case .quantity(let alternative): .float(alternative, unit: .degree)
-            case .tag(let alternative): __GesModels0c83352c4a70fef2.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModels0c83352c4a70fef2.tag(alternative)
             }
         }
 
@@ -682,6 +682,25 @@ extension SharedView {
         static func dice(_ value: GesValue) -> [Int]? { value.diceRolls?.map { Int($0) } }
 
         static func dice(_ rolls: [Int]) -> GesValue { rolls.allSatisfy { $0 > 0 && $0 <= Int(Int32.max) } ? .dice(rolls.map { Int32($0) }) : .nothing }
+
+        nonisolated(unsafe) static let BodyShapeKindTagTags: [GesValue] = [try! GesValue.tag("box"), try! GesValue.tag("sphere")]
+
+        static func tag(_ value: BodyShape.KindTag) -> GesValue {
+            switch value {
+            case .box: BodyShapeKindTagTags[0]
+            case .sphere: BodyShapeKindTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let PrecipitationTags: [GesValue] = [try! GesValue.tag("rain"), try! GesValue.tag("snow"), try! GesValue.tag("hail")]
+
+        static func tag(_ value: Precipitation) -> GesValue {
+            switch value {
+            case .rain: PrecipitationTags[0]
+            case .snow: PrecipitationTags[1]
+            case .hail: PrecipitationTags[2]
+            }
+        }
     }
 
     /// The rules of computed fields that plain binary64 and Boolean code does not have.

@@ -1565,14 +1565,11 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             return new global::GameEventScript.Tests.Generator.Unions.Model.Cruise(field0, field1, field2);
         }
 
+        private static readonly GesMessageSignature Cruise__Signature = GesMessageSignature.Create("Cruise", new[] { "speed", "reach", "other" });
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Unions.Model.Cruise record)
         {
-            var arguments = new GesMessageArgument[3];
-            arguments[0] = new GesMessageArgument("speed", Value(record.Speed));
-            arguments[1] = new GesMessageArgument("reach", record.Reach is { } value1_0 ? Value(value1_0) : GesValue.GesNothing());
-            arguments[2] = new GesMessageArgument("other", Value(record.Other));
-            var tags = new List<string>(0);
-            return GameEventScriptMessage.Create("Cruise", arguments, tags);
+            return Cruise__Signature.CreateMessage(new GesValue[] { Value(record.Speed), record.Reach is { } value1_0 ? Value(value1_0) : GesValue.GesNothing(), Value(record.Other) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Unions.Model.Cruise ReadCruiseMessage(GameEventScriptMessage message, string path)
@@ -1597,7 +1594,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         {
             global::GameEventScript.Tests.Generator.Unions.Model.Speed.Percentage alternative => GesValue.GesPercentage(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Speed.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeterPerSecond),
-            global::GameEventScript.Tests.Generator.Unions.Model.Speed.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Unions.Model.Speed.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             _ => GesValue.GesNothing()
         };
 
@@ -1625,15 +1622,6 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             return false;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Unions.Model.DriveSpeed value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Unions.Model.DriveSpeed.Max => "max",
-            global::GameEventScript.Tests.Generator.Unions.Model.DriveSpeed.Stop => "stop",
-            global::GameEventScript.Tests.Generator.Unions.Model.DriveSpeed.Reverse => "reverse",
-            global::GameEventScript.Tests.Generator.Unions.Model.DriveSpeed.FullReverse => "fullReverse",
-            _ => ""
-        };
-
         private static bool DecodeDriveSpeed(in GesValue value, out global::GameEventScript.Tests.Generator.Unions.Model.DriveSpeed result)
         {
             result = default;
@@ -1653,7 +1641,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeter),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Percentage alternative => GesValue.GesPercentage(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Bound alternative => (stored ? alternative.Value.ToStoredValue() : alternative.Value.ToGesValue()),
-            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Mode alternative => __GesModelsb26a808bdb3d5314.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Mode alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.List alternative => __GesModelsb26a808bdb3d5314.List(alternative.Value, x0 => Value(x0)),
             _ => GesValue.GesNothing()
         };
@@ -1694,13 +1682,6 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             return false;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachModeTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachModeTag.Near => "near",
-            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachModeTag.Far => "far",
-            _ => ""
-        };
-
         private static bool DecodeCruiseReachModeTag(in GesValue value, out global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachModeTag result)
         {
             result = default;
@@ -1717,7 +1698,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         {
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachListItemAlternative.Percentage alternative => GesValue.GesPercentage(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachListItemAlternative.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeterPerSecond),
-            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachListItemAlternative.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachListItemAlternative.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachListItemAlternative.Text alternative => GesValue.GesText(alternative.Value),
             _ => GesValue.GesNothing()
         };
@@ -1756,7 +1737,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         {
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.OtherAlternative.Percentage alternative => GesValue.GesPercentage(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.OtherAlternative.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeterPerSecond),
-            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.OtherAlternative.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.OtherAlternative.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.OtherAlternative.Text alternative => GesValue.GesText(alternative.Value),
             _ => GesValue.GesNothing()
         };
@@ -1807,15 +1788,11 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             return new global::GameEventScript.Tests.Generator.Unions.Model.Head(field0, field1, field2, field3);
         }
 
+        private static readonly GesMessageSignature Head__Signature = GesMessageSignature.Create("Head", new[] { "bearing", "speed", "turnSpeed", "restoreSpeed" });
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Unions.Model.Head record)
         {
-            var arguments = new GesMessageArgument[4];
-            arguments[0] = new GesMessageArgument("bearing", Value(record.Bearing));
-            arguments[1] = new GesMessageArgument("speed", record.Speed is { } value1_0 ? Value(value1_0) : GesValue.GesNothing());
-            arguments[2] = new GesMessageArgument("turnSpeed", record.TurnSpeed is { } value2_0 ? Value(value2_0) : GesValue.GesNothing());
-            arguments[3] = new GesMessageArgument("restoreSpeed", record.RestoreSpeed is { } value3_0 ? GesValue.GesBoolean(value3_0) : GesValue.GesNothing());
-            var tags = new List<string>(0);
-            return GameEventScriptMessage.Create("Head", arguments, tags);
+            return Head__Signature.CreateMessage(new GesValue[] { Value(record.Bearing), record.Speed is { } value1_0 ? Value(value1_0) : GesValue.GesNothing(), record.TurnSpeed is { } value2_0 ? Value(value2_0) : GesValue.GesNothing(), record.RestoreSpeed is { } value3_0 ? GesValue.GesBoolean(value3_0) : GesValue.GesNothing() }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Unions.Model.Head ReadHeadMessage(GameEventScriptMessage message, string path)
@@ -1878,14 +1855,11 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             return new global::GameEventScript.Tests.Generator.Unions.Model.Patrol(field0, field1, field2);
         }
 
+        private static readonly GesMessageSignature Patrol__Signature = GesMessageSignature.Create("Patrol", new[] { "legs", "reach", "course" });
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Unions.Model.Patrol record)
         {
-            var arguments = new GesMessageArgument[3];
-            arguments[0] = new GesMessageArgument("legs", __GesModelsb26a808bdb3d5314.List(record.Legs, x0 => Value(x0)));
-            arguments[1] = new GesMessageArgument("reach", Value(record.Reach));
-            arguments[2] = new GesMessageArgument("course", Value(record.Course));
-            var tags = new List<string>(0);
-            return GameEventScriptMessage.Create("Patrol", arguments, tags);
+            return Patrol__Signature.CreateMessage(new GesValue[] { __GesModelsb26a808bdb3d5314.List(record.Legs, x0 => Value(x0)), Value(record.Reach), Value(record.Course) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Unions.Model.Patrol ReadPatrolMessage(GameEventScriptMessage message, string path)
@@ -1911,7 +1885,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeter),
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.Percentage alternative => GesValue.GesPercentage(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.Bound alternative => (stored ? alternative.Value.ToStoredValue() : alternative.Value.ToGesValue()),
-            global::GameEventScript.Tests.Generator.Unions.Model.Reach.Mode alternative => __GesModelsb26a808bdb3d5314.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Unions.Model.Reach.Mode alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.List alternative => __GesModelsb26a808bdb3d5314.List(alternative.Value, x0 => Value(x0)),
             _ => GesValue.GesNothing()
         };
@@ -1952,13 +1926,6 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             return false;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Unions.Model.Reach.ModeTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Unions.Model.Reach.ModeTag.Near => "near",
-            global::GameEventScript.Tests.Generator.Unions.Model.Reach.ModeTag.Far => "far",
-            _ => ""
-        };
-
         private static bool DecodeReachModeTag(in GesValue value, out global::GameEventScript.Tests.Generator.Unions.Model.Reach.ModeTag result)
         {
             result = default;
@@ -1975,7 +1942,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         {
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.ListItemAlternative.Percentage alternative => GesValue.GesPercentage(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.ListItemAlternative.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeterPerSecond),
-            global::GameEventScript.Tests.Generator.Unions.Model.Reach.ListItemAlternative.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Unions.Model.Reach.ListItemAlternative.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.ListItemAlternative.Text alternative => GesValue.GesText(alternative.Value),
             _ => GesValue.GesNothing()
         };
@@ -2014,7 +1981,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         {
             global::GameEventScript.Tests.Generator.Unions.Model.Course.Percentage alternative => GesValue.GesPercentage(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Course.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeterPerSecond),
-            global::GameEventScript.Tests.Generator.Unions.Model.Course.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(Name(alternative.Value)),
+            global::GameEventScript.Tests.Generator.Unions.Model.Course.Tag alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Course.Boolean alternative => GesValue.GesBoolean(alternative.Value),
             _ => GesValue.GesNothing()
         };
@@ -2325,5 +2292,17 @@ namespace GameEventScript.Tests.Generator.Unions.Model
                 if (roll <= 0) return GesValue.GesNothing();
             return GesValue.GesDice(rolls.ToArray());
         }
+
+        private static readonly GesValue[] DriveSpeedTags = { GesValue.GesTag("max"), GesValue.GesTag("stop"), GesValue.GesTag("reverse"), GesValue.GesTag("fullReverse") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Unions.Model.DriveSpeed value) => (uint)value < 4u ? DriveSpeedTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] CruiseReachModeTagTags = { GesValue.GesTag("near"), GesValue.GesTag("far") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachModeTag value) => (uint)value < 2u ? CruiseReachModeTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] ReachModeTagTags = { GesValue.GesTag("near"), GesValue.GesTag("far") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Unions.Model.Reach.ModeTag value) => (uint)value < 2u ? ReachModeTagTags[(int)value] : GesValue.GesNothing();
     }
 }

@@ -275,6 +275,8 @@ extension SetsModel {
             return DroneCommands(ids: field0, urgent: field1, message)
         }
 
+        static let DroneCommands__Signature = try! GesMessageSignature(name: "DroneCommands", parameters: ["ids", "urgent", "message"])
+
         static func message(_ value: DroneCommands.Case) -> GameEventScriptMessage {
             switch value {
             case .moveTo(let held): return message(held)
@@ -283,7 +285,7 @@ extension SetsModel {
         }
 
         static func message(_ set: DroneCommands) -> GameEventScriptMessage {
-            message("DroneCommands", [("ids", .list(set.ids.map { $0.toGesValue() })), ("urgent", __GesModelsd234d2ef86ec3341.present(set.urgent, { .boolean($0) })), ("message", .message(message(set.message)))], [])
+            DroneCommands__Signature.makeMessage([.list(set.ids.map { $0.toGesValue() }), __GesModelsd234d2ef86ec3341.present(set.urgent, { .boolean($0) }), .message(message(set.message))], tags: .empty)!
         }
 
         static func readDroneCommandsMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> DroneCommands {
@@ -340,8 +342,10 @@ extension SetsModel {
             return Land(slow: field0)
         }
 
+        static let Land__Signature = try! GesMessageSignature(name: "Land", parameters: ["slow"])
+
         static func message(_ record: Land) -> GameEventScriptMessage {
-            message("Land", [("slow", .boolean(record.slow))], [])
+            Land__Signature.makeMessage([.boolean(record.slow)], tags: .empty)!
         }
 
         static func readLandMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Land {
@@ -362,6 +366,8 @@ extension SetsModel {
             return Landing(meta: field0, message)
         }
 
+        static let Landing__Signature = try! GesMessageSignature(name: "Landing", parameters: ["meta", "message"])
+
         static func message(_ value: Landing.Case) -> GameEventScriptMessage {
             switch value {
             case .moveTo(let held): return message(held)
@@ -370,7 +376,7 @@ extension SetsModel {
         }
 
         static func message(_ set: Landing) -> GameEventScriptMessage {
-            message("Landing", [("meta", set.meta.toValue()), ("message", .message(message(set.message)))], [])
+            Landing__Signature.makeMessage([set.meta.toValue(), .message(message(set.message))], tags: .empty)!
         }
 
         static func readLandingMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Landing {
@@ -408,10 +414,13 @@ extension SetsModel {
             return MoveTo(target: field0, note: field1, fast: field2)
         }
 
+        static let MoveTo__Signature = try! GesMessageSignature(name: "MoveTo", parameters: ["target", "_"])
+        static let MoveTo__TagFast = try! GesMessageTags(["fast"])
+
         static func message(_ record: MoveTo) -> GameEventScriptMessage {
-            var tags: [String] = []
-            if record.fast { tags.append("fast") }
-            return message("MoveTo", [("target", record.target.value(unit: .meter)), ("_", __GesModelsd234d2ef86ec3341.present(record.note, { .text($0) }))], tags)
+            var tags = GesMessageTags.empty
+            if record.fast { tags = addTag(tags, MoveTo__TagFast) }
+            return MoveTo__Signature.makeMessage([record.target.value(unit: .meter), __GesModelsd234d2ef86ec3341.present(record.note, { .text($0) })], tags: tags)!
         }
 
         static func readMoveToMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> MoveTo {
@@ -430,8 +439,10 @@ extension SetsModel {
             return Stop()
         }
 
+        static let Stop__Signature = try! GesMessageSignature(name: "Stop", parameters: [])
+
         static func message(_ record: Stop) -> GameEventScriptMessage {
-            message("Stop", [], [])
+            Stop__Signature.makeMessage([], tags: .empty)!
         }
 
         static func readStopMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Stop {
@@ -447,9 +458,9 @@ extension SetsModel {
 
         static func hasTag(_ message: GameEventScriptMessage, _ tag: String) -> Bool { message.tags.contains { same($0, tag) } }
 
-        // A GES message of generated values, whose names, labels and tags are valid by construction.
-        static func message(_ name: String, _ arguments: [(String, GesValue)], _ tags: [String]) -> GameEventScriptMessage {
-            try! GameEventScriptMessage(name: name, arguments: arguments.map { try! GesMessageArgument(name: $0.0, value: $0.1) }, tags: tags)
+        // The tags of a message with one more of its declared tags, each checked once.
+        static func addTag(_ tags: GesMessageTags, _ tag: GesMessageTags) -> GesMessageTags {
+            tags.isEmpty ? tag : try! GesMessageTags(Array(tags) + Array(tag))
         }
 
         // The value of the argument at an index with its declared label; only the arguments before `count` take part.

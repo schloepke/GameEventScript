@@ -399,8 +399,10 @@ extension UnionsModel {
             return Cruise(speed: field0, reach: field1, other: field2)
         }
 
+        static let Cruise__Signature = try! GesMessageSignature(name: "Cruise", parameters: ["speed", "reach", "other"])
+
         static func message(_ record: Cruise) -> GameEventScriptMessage {
-            message("Cruise", [("speed", __GesModelValuesb26a808bdb3d5314.value(record.speed)), ("reach", __GesModelsb26a808bdb3d5314.present(record.reach, { __GesModelValuesb26a808bdb3d5314.value($0) })), ("other", __GesModelValuesb26a808bdb3d5314.value(record.other))], [])
+            Cruise__Signature.makeMessage([__GesModelValuesb26a808bdb3d5314.value(record.speed), __GesModelsb26a808bdb3d5314.present(record.reach, { __GesModelValuesb26a808bdb3d5314.value($0) }), __GesModelValuesb26a808bdb3d5314.value(record.other)], tags: .empty)!
         }
 
         static func readCruiseMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Cruise {
@@ -416,7 +418,7 @@ extension UnionsModel {
             switch value {
             case .percentage(let alternative): .percentage(alternative)
             case .quantity(let alternative): .float(alternative, unit: .meterPerSecond)
-            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             }
         }
 
@@ -432,7 +434,7 @@ extension UnionsModel {
             case .quantity(let alternative): .float(alternative, unit: .meter)
             case .percentage(let alternative): .percentage(alternative)
             case .bound(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .mode(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative.rawValue)
+            case .mode(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             case .list(let alternative): .list(alternative.map { __GesModelValuesb26a808bdb3d5314.value($0) })
             }
         }
@@ -450,7 +452,7 @@ extension UnionsModel {
             switch value {
             case .percentage(let alternative): .percentage(alternative)
             case .quantity(let alternative): .float(alternative, unit: .meterPerSecond)
-            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             case .text(let alternative): .text(alternative)
             }
         }
@@ -467,7 +469,7 @@ extension UnionsModel {
             switch value {
             case .percentage(let alternative): .percentage(alternative)
             case .quantity(let alternative): .float(alternative, unit: .meterPerSecond)
-            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             case .text(let alternative): .text(alternative)
             }
         }
@@ -495,8 +497,10 @@ extension UnionsModel {
             return Head(bearing: field0, speed: field1, turnSpeed: field2, restoreSpeed: field3)
         }
 
+        static let Head__Signature = try! GesMessageSignature(name: "Head", parameters: ["bearing", "speed", "turnSpeed", "restoreSpeed"])
+
         static func message(_ record: Head) -> GameEventScriptMessage {
-            message("Head", [("bearing", __GesModelValuesb26a808bdb3d5314.value(record.bearing)), ("speed", __GesModelsb26a808bdb3d5314.present(record.speed, { __GesModelValuesb26a808bdb3d5314.value($0) })), ("turnSpeed", __GesModelsb26a808bdb3d5314.present(record.turnSpeed, { __GesModelValuesb26a808bdb3d5314.value($0) })), ("restoreSpeed", __GesModelsb26a808bdb3d5314.present(record.restoreSpeed, { .boolean($0) }))], [])
+            Head__Signature.makeMessage([__GesModelValuesb26a808bdb3d5314.value(record.bearing), __GesModelsb26a808bdb3d5314.present(record.speed, { __GesModelValuesb26a808bdb3d5314.value($0) }), __GesModelsb26a808bdb3d5314.present(record.turnSpeed, { __GesModelValuesb26a808bdb3d5314.value($0) }), __GesModelsb26a808bdb3d5314.present(record.restoreSpeed, { .boolean($0) })], tags: .empty)!
         }
 
         static func readHeadMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Head {
@@ -534,8 +538,10 @@ extension UnionsModel {
             return Patrol(legs: field0, reach: field1, course: field2)
         }
 
+        static let Patrol__Signature = try! GesMessageSignature(name: "Patrol", parameters: ["legs", "reach", "course"])
+
         static func message(_ record: Patrol) -> GameEventScriptMessage {
-            message("Patrol", [("legs", .list(record.legs.map { __GesModelValuesb26a808bdb3d5314.value($0) })), ("reach", __GesModelValuesb26a808bdb3d5314.value(record.reach)), ("course", __GesModelValuesb26a808bdb3d5314.value(record.course))], [])
+            Patrol__Signature.makeMessage([.list(record.legs.map { __GesModelValuesb26a808bdb3d5314.value($0) }), __GesModelValuesb26a808bdb3d5314.value(record.reach), __GesModelValuesb26a808bdb3d5314.value(record.course)], tags: .empty)!
         }
 
         static func readPatrolMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Patrol {
@@ -552,7 +558,7 @@ extension UnionsModel {
             case .quantity(let alternative): .float(alternative, unit: .meter)
             case .percentage(let alternative): .percentage(alternative)
             case .bound(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .mode(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative.rawValue)
+            case .mode(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             case .list(let alternative): .list(alternative.map { __GesModelValuesb26a808bdb3d5314.value($0) })
             }
         }
@@ -570,7 +576,7 @@ extension UnionsModel {
             switch value {
             case .percentage(let alternative): .percentage(alternative)
             case .quantity(let alternative): .float(alternative, unit: .meterPerSecond)
-            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             case .text(let alternative): .text(alternative)
             }
         }
@@ -587,7 +593,7 @@ extension UnionsModel {
             switch value {
             case .percentage(let alternative): .percentage(alternative)
             case .quantity(let alternative): .float(alternative, unit: .meterPerSecond)
-            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative.rawValue)
+            case .tag(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             case .boolean(let alternative): .boolean(alternative)
             }
         }
@@ -603,11 +609,6 @@ extension UnionsModel {
         static func same(_ name: String, _ expected: String) -> Bool { name.utf8.elementsEqual(expected.utf8) }
 
         static func hasTag(_ message: GameEventScriptMessage, _ tag: String) -> Bool { message.tags.contains { same($0, tag) } }
-
-        // A GES message of generated values, whose names, labels and tags are valid by construction.
-        static func message(_ name: String, _ arguments: [(String, GesValue)], _ tags: [String]) -> GameEventScriptMessage {
-            try! GameEventScriptMessage(name: name, arguments: arguments.map { try! GesMessageArgument(name: $0.0, value: $0.1) }, tags: tags)
-        }
 
         // The value of the argument at an index with its declared label; only the arguments before `count` take part.
         static func argument(_ arguments: GesMessageArguments, _ index: Int, _ count: Int, _ label: String, _ path: String) throws(GesWireError) -> GesValue {
@@ -763,5 +764,34 @@ extension UnionsModel {
         static func dice(_ value: GesValue) -> [Int]? { value.diceRolls?.map { Int($0) } }
 
         static func dice(_ rolls: [Int]) -> GesValue { rolls.allSatisfy { $0 > 0 && $0 <= Int(Int32.max) } ? .dice(rolls.map { Int32($0) }) : .nothing }
+
+        nonisolated(unsafe) static let DriveSpeedTags: [GesValue] = [try! GesValue.tag("max"), try! GesValue.tag("stop"), try! GesValue.tag("reverse"), try! GesValue.tag("fullReverse")]
+
+        static func tag(_ value: DriveSpeed) -> GesValue {
+            switch value {
+            case .max: DriveSpeedTags[0]
+            case .stop: DriveSpeedTags[1]
+            case .reverse: DriveSpeedTags[2]
+            case .fullReverse: DriveSpeedTags[3]
+            }
+        }
+
+        nonisolated(unsafe) static let CruiseReachModeTagTags: [GesValue] = [try! GesValue.tag("near"), try! GesValue.tag("far")]
+
+        static func tag(_ value: Cruise.ReachModeTag) -> GesValue {
+            switch value {
+            case .near: CruiseReachModeTagTags[0]
+            case .far: CruiseReachModeTagTags[1]
+            }
+        }
+
+        nonisolated(unsafe) static let ReachModeTagTags: [GesValue] = [try! GesValue.tag("near"), try! GesValue.tag("far")]
+
+        static func tag(_ value: Reach.ModeTag) -> GesValue {
+            switch value {
+            case .near: ReachModeTagTags[0]
+            case .far: ReachModeTagTags[1]
+            }
+        }
     }
 }

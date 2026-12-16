@@ -711,16 +711,16 @@ enum GesSchemaPlanner {
         "GesExternalTypeFieldDefinition", "GesExternalTypeParameterDefinition", "GesExternalTypeRegistry", "GesExternalValue",
         "GesHandle", "GesHandleAuthority", "GesHandleEnumeration", "GesHandleError", "GesHandleException",
         "GesHandleResolveBatch", "GesHandleResolveCall", "GesHandleResolver", "GesHandleType", "GesHandlerSet", "GesHash20",
-        "GesHash32", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageSignature", "GesModel",
+        "GesHash32", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageSignature", "GesMessageTags", "GesModel",
         "GesNetworkCache", "GesNetworkClientEnd", "GesNetworkConnection", "GesNetworkConnector", "GesNetworkEndEvent",
         "GesNetworkEndEventKind", "GesNetworkOptions", "GesNetworkSecurity", "GesNetworkSendStatus", "GesNetworkServerEnd",
-        "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",
+        "GesPoint", "GesPoly", "GesQuantityUnit", "GesRecordFieldKind", "GesRecordShape", "GesRecordSource", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",
         "GesSchemaParameters", "GesSchemaSet", "GesSchemaSource", "GesSchemaValues", "GesSourceLocation", "GesStore",
         "GesStoreEntry", "GesStoreError", "GesStoreException", "GesStoreFiles", "GesStoreRemoval", "GesStoreRoot",
         "GesStoreSource", "GesStoreSourceRoot", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
         "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "IGesExternalTypeCatalog",
         "IGesExternalTypeConstructor", "IGesExternalTypeRegistry", "IGesExternalValue", "IGesHandleResolver", "IGesHandleWaiter",
-        "IGesModel", "IGesNetworkEndHandler", "IGesStoreFiles", "IGesStoreSource",
+        "IGesModel", "IGesNetworkEndHandler", "IGesRecordSource", "IGesStoreFiles", "IGesStoreSource",
     ]
 
     private static func isRuntimeName(_ name: String) -> Bool { runtimeNames.contains(name) }

@@ -11,6 +11,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Lazy message arguments (specs/Schemas.md#lazy-message-arguments): a generated model message or set passes each argument
+  that holds a model record of a schema without computed fields as a lazy Record over a generated source
+  (`<Schema>__Source`), a snapshot taken when the message is built, and binds its values to a signature and tags held
+  once (`GesMessageSignature.CreateMessage`, Swift `makeMessage`); closed tags convert through one checked Tag value per
+  case. `init(message:)` and `FromMessage` take such a Record back without reading a map (Swift returns the held copy,
+  C# a new model of the snapshot). Messages equal, hash and serialize as before. Building and queueing the 16-field
+  `Sensed` message now costs about 0.45 µs and 760 bytes in C# (eager before: 0.9 µs, 2,636 bytes) and 0.8 µs and 9.5
+  allocations in Swift (3.75 µs, 23.5); reading all fields still allocates nothing. Generated code now needs the
+  runtime of this release; regenerate checked-in models.
 - Message derivation (specs/PublicApi.md#message-derivation): `GesMessageTags` holds delivery tags checked once
   (`GesMessageTags.Create(tags)`, `GesMessageTags.Of(message)`; Swift `GesMessageTags(_:)`, `GesMessageTags(of:)`);
   `message.WithTags(GesMessageTags)` merges them without checking again, `message.WithLeadingArgument(name, value, tags)`

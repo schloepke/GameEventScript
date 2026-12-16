@@ -161,7 +161,7 @@ public sealed class GesSchemaSetGenerateTests
             StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "public sealed class Shield " : "struct Shield:");
             StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "public sealed class Shield : Case" : "case shield(ShieldMessage)");
             StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "public Shield(global::Game.ShieldMessage value)" : "case move(MoveMessage)");
-            StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "GameEventScriptMessage.Create(\"Shield\"" : "message(\"Shield\"");
+            StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "GesMessageSignature.Create(\"Shield\"" : "GesMessageSignature(name: \"Shield\"");
             Assert.DoesNotContain("\"ShieldMessage\"", code);
             Assert.DoesNotContain(language == GesSchemaLanguage.CSharp ? "class ActionsMessage" : "struct ActionsMessage", code);
 

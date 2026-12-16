@@ -153,9 +153,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[11];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
             values[5] = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, stored));
             values[6] = record.Exclude is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
@@ -214,12 +214,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Compile.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Compile.KindTag.Compile => "compile",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_CompileKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Compile.KindTag result)
         {
             result = default;
@@ -230,14 +224,6 @@ namespace GameEventScript.Tool.Build
                 default: return false;
             }
         }
-
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_System value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_System.Macos => "macos",
-            global::GameEventScript.Tool.Build.GesBuild_System.Linux => "linux",
-            global::GameEventScript.Tool.Build.GesBuild_System.Windows => "windows",
-            _ => ""
-        };
 
         private static bool DecodeGesBuild_System(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_System result)
         {
@@ -285,9 +271,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[9];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, stored));
             values[5] = record.Exclude is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
             values[6] = record.Base is { } value6_0 ? GesValue.GesText(value6_0) : GesValue.GesNothing();
@@ -338,12 +324,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Copy.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Copy.KindTag.Copy => "copy",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_CopyKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Copy.KindTag result)
         {
             result = default;
@@ -392,9 +372,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[8];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
             values[5] = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, stored));
             values[6] = record.Exclude is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
@@ -441,12 +421,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Documents.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Documents.KindTag.Documents => "documents",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_DocumentsKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Documents.KindTag result)
         {
             result = default;
@@ -466,9 +440,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[9];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = __GesModels93ea4b826a97615a.Tag(record.Set);
             values[5] = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, stored));
             values[6] = record.Exclude is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
@@ -519,12 +493,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Export.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Export.KindTag.Export => "export",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_ExportKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Export.KindTag result)
         {
             result = default;
@@ -544,24 +512,24 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[27];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = __GesModels93ea4b826a97615a.Tag(record.Set);
             values[5] = record.Roots is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
             values[6] = record.AllRoots is { } value6_0 ? GesValue.GesBoolean(value6_0) : GesValue.GesNothing();
             values[7] = record.Wire is { } value7_0 ? GesValue.GesText(value7_0) : GesValue.GesNothing();
             values[8] = record.Model is { } value8_0 ? GesValue.GesText(value8_0) : GesValue.GesNothing();
-            values[9] = __GesModels93ea4b826a97615a.Tag(Name(record.Language));
+            values[9] = __GesModels93ea4b826a97615a.Tag(record.Language);
             values[10] = record.Namespace is { } value10_0 ? GesValue.GesText(value10_0) : GesValue.GesNothing();
-            values[11] = record.Access is { } value11_0 ? __GesModels93ea4b826a97615a.Tag(Name(value11_0)) : GesValue.GesNothing();
+            values[11] = record.Access is { } value11_0 ? __GesModels93ea4b826a97615a.Tag(value11_0) : GesValue.GesNothing();
             values[12] = record.Values is { } value12_0 ? GesValue.GesBoolean(value12_0) : GesValue.GesNothing();
             values[13] = record.Documents is { } value13_0 ? GesValue.GesBoolean(value13_0) : GesValue.GesNothing();
             values[14] = record.Stores is { } value14_0 ? GesValue.GesBoolean(value14_0) : GesValue.GesNothing();
             values[15] = record.Bindings is { } value15_0 ? GesValue.GesBoolean(value15_0) : GesValue.GesNothing();
             values[16] = record.CheckedExclusivity is { } value16_0 ? GesValue.GesBoolean(value16_0) : GesValue.GesNothing();
             values[17] = record.MessageSuffix is { } value17_0 ? GesValue.GesText(value17_0) : GesValue.GesNothing();
-            values[18] = record.Split is { } value18_0 ? __GesModels93ea4b826a97615a.Tag(Name(value18_0)) : GesValue.GesNothing();
+            values[18] = record.Split is { } value18_0 ? __GesModels93ea4b826a97615a.Tag(value18_0) : GesValue.GesNothing();
             values[19] = record.SchemaSet is { } value19_0 ? GesValue.GesText(value19_0) : GesValue.GesNothing();
             values[20] = record.UseSchemas is { } value20_0 ? __GesModels93ea4b826a97615a.Tag(value20_0) : GesValue.GesNothing();
             values[21] = record.UseModels is { } value21_0 ? __GesModels93ea4b826a97615a.List(value21_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
@@ -669,12 +637,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Generate.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Generate.KindTag.Generate => "generate",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_GenerateKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Generate.KindTag result)
         {
             result = default;
@@ -685,14 +647,6 @@ namespace GameEventScript.Tool.Build
                 default: return false;
             }
         }
-
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Language value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Language.Csharp => "csharp",
-            global::GameEventScript.Tool.Build.GesBuild_Language.Swift => "swift",
-            global::GameEventScript.Tool.Build.GesBuild_Language.Typescript => "typescript",
-            _ => ""
-        };
 
         private static bool DecodeGesBuild_Language(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Language result)
         {
@@ -707,13 +661,6 @@ namespace GameEventScript.Tool.Build
             }
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Access value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Access.Public => "public",
-            global::GameEventScript.Tool.Build.GesBuild_Access.Internal => "internal",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_Access(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Access result)
         {
             result = default;
@@ -725,13 +672,6 @@ namespace GameEventScript.Tool.Build
                 default: return false;
             }
         }
-
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Split value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Split.Schema => "schema",
-            global::GameEventScript.Tool.Build.GesBuild_Split.File => "file",
-            _ => ""
-        };
 
         private static bool DecodeGesBuild_Split(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Split result)
         {
@@ -752,14 +692,14 @@ namespace GameEventScript.Tool.Build
         internal static GesValue Value(global::GameEventScript.Tool.Build.GesBuild_GenerateDefaults record, bool stored)
         {
             var values = new GesValue[8];
-            values[0] = record.Access is { } value0_0 ? __GesModels93ea4b826a97615a.Tag(Name(value0_0)) : GesValue.GesNothing();
+            values[0] = record.Access is { } value0_0 ? __GesModels93ea4b826a97615a.Tag(value0_0) : GesValue.GesNothing();
             values[1] = record.Values is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing();
             values[2] = record.Documents is { } value2_0 ? GesValue.GesBoolean(value2_0) : GesValue.GesNothing();
             values[3] = record.Stores is { } value3_0 ? GesValue.GesBoolean(value3_0) : GesValue.GesNothing();
             values[4] = record.Bindings is { } value4_0 ? GesValue.GesBoolean(value4_0) : GesValue.GesNothing();
             values[5] = record.CheckedExclusivity is { } value5_0 ? GesValue.GesBoolean(value5_0) : GesValue.GesNothing();
             values[6] = record.MessageSuffix is { } value6_0 ? GesValue.GesText(value6_0) : GesValue.GesNothing();
-            values[7] = record.Split is { } value7_0 ? __GesModels93ea4b826a97615a.Tag(Name(value7_0)) : GesValue.GesNothing();
+            values[7] = record.Split is { } value7_0 ? __GesModels93ea4b826a97615a.Tag(value7_0) : GesValue.GesNothing();
             return Present("GesBuild_GenerateDefaults", GesBuild_GenerateDefaultsFields, values, GesBuild_GenerateDefaultsAbsentable);
         }
 
@@ -810,9 +750,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[7];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = __GesModels93ea4b826a97615a.Tag(record.Set);
             values[5] = GesValue.GesText(record.Root);
             values[6] = GesValue.GesText(record.Output);
@@ -855,12 +795,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Hash.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Hash.KindTag.Hash => "hash",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_HashKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Hash.KindTag result)
         {
             result = default;
@@ -880,7 +814,7 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[5];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.Build is { } value2_0 ? __GesModels93ea4b826a97615a.Tag(value2_0) : GesValue.GesNothing();
             values[3] = record.Parameters is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => (stored ? x1.ToStoredValue() : x1.ToGesValue())) : GesValue.GesNothing();
             values[4] = __GesModels93ea4b826a97615a.List(record.Processes, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
@@ -917,12 +851,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Launch.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Launch.KindTag.Launch => "launch",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_LaunchKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Launch.KindTag result)
         {
             result = default;
@@ -942,7 +870,7 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[4];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.Default is { } value2_0 ? GesValue.GesText(value2_0) : GesValue.GesNothing();
             values[3] = record.Value is { } value3_0 ? GesValue.GesText(value3_0) : GesValue.GesNothing();
             return Present("GesBuild_LaunchParameter", GesBuild_LaunchParameterFields, values, GesBuild_LaunchParameterAbsentable);
@@ -975,13 +903,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_LaunchParameter.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_LaunchParameter.KindTag.Parameter => "parameter",
-            global::GameEventScript.Tool.Build.GesBuild_LaunchParameter.KindTag.Flag => "flag",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_LaunchParameterKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_LaunchParameter.KindTag result)
         {
             result = default;
@@ -1002,9 +923,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[10];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = __GesModels93ea4b826a97615a.Tag(record.Set);
             values[5] = record.Roots is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
             values[6] = record.AllRoots is { } value6_0 ? GesValue.GesBoolean(value6_0) : GesValue.GesNothing();
@@ -1058,12 +979,6 @@ namespace GameEventScript.Tool.Build
             result = new global::GameEventScript.Tool.Build.GesBuild_Layout(field0, field1, field2, field3, field4, field5, field6, field7, field8, field9);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Layout.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Layout.KindTag.Layout => "layout",
-            _ => ""
-        };
 
         private static bool DecodeGesBuild_LayoutKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Layout.KindTag result)
         {
@@ -1140,12 +1055,12 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[9];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = GesValue.GesText(record.Program);
             values[3] = record.Arguments is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
             values[4] = record.Directory is { } value4_0 ? GesValue.GesText(value4_0) : GesValue.GesNothing();
             values[5] = record.Environment is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
-            values[6] = record.Systems is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[6] = record.Systems is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[7] = GesValue.GesBoolean(record.Rest);
             values[8] = record.Restart is { } value8_0 ? __GesModels93ea4b826a97615a.List(value8_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             return Present("GesBuild_Process", GesBuild_ProcessFields, values, GesBuild_ProcessAbsentable);
@@ -1193,12 +1108,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Process.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Process.KindTag.Process => "process",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_ProcessKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Process.KindTag result)
         {
             result = default;
@@ -1218,9 +1127,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[11];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = GesValue.GesText(record.Program);
             values[5] = record.Arguments is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
             values[6] = record.Directory is { } value6_0 ? GesValue.GesText(value6_0) : GesValue.GesNothing();
@@ -1279,12 +1188,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Run.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Run.KindTag.Run => "run",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_RunKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Run.KindTag result)
         {
             result = default;
@@ -1304,9 +1207,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[5];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = __GesModels93ea4b826a97615a.Tag(record.Set);
             return Present("GesBuild_Schemas", GesBuild_SchemasFields, values, GesBuild_SchemasAbsentable);
         }
@@ -1341,12 +1244,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Schemas.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Schemas.KindTag.Schemas => "schemas",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_SchemasKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Schemas.KindTag result)
         {
             result = default;
@@ -1366,9 +1263,9 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[8];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.After is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
-            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(Name(x1))) : GesValue.GesNothing();
+            values[3] = record.Systems is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = record.Set is { } value4_0 ? __GesModels93ea4b826a97615a.Tag(value4_0) : GesValue.GesNothing();
             values[5] = __GesModels93ea4b826a97615a.List(record.Files, x0 => Value(x0, stored));
             values[6] = record.Exclude is { } value6_0 ? __GesModels93ea4b826a97615a.List(value6_0, x1 => GesValue.GesText(x1)) : GesValue.GesNothing();
@@ -1415,12 +1312,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Scripts.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Scripts.KindTag.Scripts => "scripts",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_ScriptsKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Scripts.KindTag result)
         {
             result = default;
@@ -1440,7 +1331,7 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[5];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.Files is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
             values[3] = record.With is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[4] = record.Parameters is { } value4_0 ? value4_0.ToValue() : GesValue.GesNothing();
@@ -1477,12 +1368,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Set.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Set.KindTag.Set => "set",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_SetKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Set.KindTag result)
         {
             result = default;
@@ -1502,7 +1387,7 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[4];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.Includes is { } value2_0 ? __GesModels93ea4b826a97615a.List(value2_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             values[3] = record.Members is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => __GesModels93ea4b826a97615a.Tag(x1)) : GesValue.GesNothing();
             return Present("GesBuild_Target", GesBuild_TargetFields, values, GesBuild_TargetAbsentable);
@@ -1535,12 +1420,6 @@ namespace GameEventScript.Tool.Build
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Target.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Target.KindTag.Target => "target",
-            _ => ""
-        };
-
         private static bool DecodeGesBuild_TargetKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Target.KindTag result)
         {
             result = default;
@@ -1560,7 +1439,7 @@ namespace GameEventScript.Tool.Build
         {
             var values = new GesValue[7];
             values[0] = __GesModels93ea4b826a97615a.Tag(record.Name);
-            values[1] = __GesModels93ea4b826a97615a.Tag(Name(record.Kind));
+            values[1] = __GesModels93ea4b826a97615a.Tag(record.Kind);
             values[2] = record.Environment is { } value2_0 ? GesValue.GesText(value2_0) : GesValue.GesNothing();
             values[3] = record.Default is { } value3_0 ? GesValue.GesText(value3_0) : GesValue.GesNothing();
             values[4] = record.Macos is { } value4_0 ? GesValue.GesText(value4_0) : GesValue.GesNothing();
@@ -1604,12 +1483,6 @@ namespace GameEventScript.Tool.Build
             result = new global::GameEventScript.Tool.Build.GesBuild_Variable(field0, field1, field2, field3, field4, field5, field6);
             return true;
         }
-
-        private static string Name(global::GameEventScript.Tool.Build.GesBuild_Variable.KindTag value) => value switch
-        {
-            global::GameEventScript.Tool.Build.GesBuild_Variable.KindTag.Variable => "variable",
-            _ => ""
-        };
 
         private static bool DecodeGesBuild_VariableKindTag(in GesValue value, out global::GameEventScript.Tool.Build.GesBuild_Variable.KindTag result)
         {
@@ -2243,5 +2116,85 @@ namespace GameEventScript.Tool.Build
         internal static bool Map(in GesValue value, out GesDataMap result) => Read(GesDataMap.FromValue(value), out result);
 
         internal static bool Values(in GesValue value, out GesDataList result) => Read(GesDataList.FromValue(value), out result);
+
+        private static readonly GesValue[] GesBuild_CompileKindTagTags = { GesValue.GesTag("compile") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Compile.KindTag value) => (uint)value < 1u ? GesBuild_CompileKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_SystemTags = { GesValue.GesTag("macos"), GesValue.GesTag("linux"), GesValue.GesTag("windows") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_System value) => (uint)value < 3u ? GesBuild_SystemTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_CopyKindTagTags = { GesValue.GesTag("copy") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Copy.KindTag value) => (uint)value < 1u ? GesBuild_CopyKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_DocumentsKindTagTags = { GesValue.GesTag("documents") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Documents.KindTag value) => (uint)value < 1u ? GesBuild_DocumentsKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_ExportKindTagTags = { GesValue.GesTag("export") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Export.KindTag value) => (uint)value < 1u ? GesBuild_ExportKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_GenerateKindTagTags = { GesValue.GesTag("generate") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Generate.KindTag value) => (uint)value < 1u ? GesBuild_GenerateKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_LanguageTags = { GesValue.GesTag("csharp"), GesValue.GesTag("swift"), GesValue.GesTag("typescript") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Language value) => (uint)value < 3u ? GesBuild_LanguageTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_AccessTags = { GesValue.GesTag("public"), GesValue.GesTag("internal") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Access value) => (uint)value < 2u ? GesBuild_AccessTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_SplitTags = { GesValue.GesTag("schema"), GesValue.GesTag("file") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Split value) => (uint)value < 2u ? GesBuild_SplitTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_HashKindTagTags = { GesValue.GesTag("hash") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Hash.KindTag value) => (uint)value < 1u ? GesBuild_HashKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_LaunchKindTagTags = { GesValue.GesTag("launch") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Launch.KindTag value) => (uint)value < 1u ? GesBuild_LaunchKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_LaunchParameterKindTagTags = { GesValue.GesTag("parameter"), GesValue.GesTag("flag") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_LaunchParameter.KindTag value) => (uint)value < 2u ? GesBuild_LaunchParameterKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_LayoutKindTagTags = { GesValue.GesTag("layout") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Layout.KindTag value) => (uint)value < 1u ? GesBuild_LayoutKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_ProcessKindTagTags = { GesValue.GesTag("process") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Process.KindTag value) => (uint)value < 1u ? GesBuild_ProcessKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_RunKindTagTags = { GesValue.GesTag("run") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Run.KindTag value) => (uint)value < 1u ? GesBuild_RunKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_SchemasKindTagTags = { GesValue.GesTag("schemas") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Schemas.KindTag value) => (uint)value < 1u ? GesBuild_SchemasKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_ScriptsKindTagTags = { GesValue.GesTag("scripts") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Scripts.KindTag value) => (uint)value < 1u ? GesBuild_ScriptsKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_SetKindTagTags = { GesValue.GesTag("set") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Set.KindTag value) => (uint)value < 1u ? GesBuild_SetKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_TargetKindTagTags = { GesValue.GesTag("target") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Target.KindTag value) => (uint)value < 1u ? GesBuild_TargetKindTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] GesBuild_VariableKindTagTags = { GesValue.GesTag("variable") };
+
+        internal static GesValue Tag(global::GameEventScript.Tool.Build.GesBuild_Variable.KindTag value) => (uint)value < 1u ? GesBuild_VariableKindTagTags[(int)value] : GesValue.GesNothing();
     }
 }

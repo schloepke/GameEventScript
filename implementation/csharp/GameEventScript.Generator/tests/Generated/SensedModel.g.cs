@@ -562,13 +562,11 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
             return new global::GameEventScript.Tests.Generator.Sensed.Model.Sensed(field0, field1);
         }
 
+        private static readonly GesMessageSignature Sensed__Signature = GesMessageSignature.Create("Sensed", new[] { "part", "contact" });
+
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Sensed.Model.Sensed record)
         {
-            var arguments = new GesMessageArgument[2];
-            arguments[0] = new GesMessageArgument("part", GesValue.GesText(record.Part));
-            arguments[1] = new GesMessageArgument("contact", record.Contact.ToGesValue());
-            var tags = new List<string>(0);
-            return GameEventScriptMessage.Create("Sensed", arguments, tags);
+            return Sensed__Signature.CreateMessage(new GesValue[] { GesValue.GesText(record.Part), GesValue.GesRecord(new SensorContact__Source(record.Contact)) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Sensed.Model.Sensed ReadSensedMessage(GameEventScriptMessage message, string path)
@@ -627,15 +625,15 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact record, bool stored)
         {
             var values = new GesValue[16];
-            values[0] = __GesModelsea1004d0a4a4b37b.Tag(Name(record.Family));
-            values[1] = __GesModelsea1004d0a4a4b37b.Tag(Name(record.Class));
+            values[0] = __GesModelsea1004d0a4a4b37b.Tag(record.Family);
+            values[1] = __GesModelsea1004d0a4a4b37b.Tag(record.Class);
             values[2] = GesValue.GesText(record.Part);
             values[3] = GesValue.GesFloat(record.Time, GesQuantityUnit.UnitSecond);
             values[4] = GesValue.GesFloat(record.Bearing, GesQuantityUnit.UnitDegree);
             values[5] = __GesModelsea1004d0a4a4b37b.Tag(record.Kind);
             values[6] = GesValue.GesFloat(record.Strength, GesQuantityUnit.UnitNone);
             values[7] = GesValue.GesBoolean(record.Tracked);
-            values[8] = record.Change is { } value8_0 ? __GesModelsea1004d0a4a4b37b.Tag(Name(value8_0)) : GesValue.GesNothing();
+            values[8] = record.Change is { } value8_0 ? __GesModelsea1004d0a4a4b37b.Tag(value8_0) : GesValue.GesNothing();
             values[9] = record.Range is { } value9_0 ? GesValue.GesFloat(value9_0, GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
             values[10] = record.Position is { } value10_0 ? value10_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
             values[11] = record.Elevation is { } value11_0 ? GesValue.GesFloat(value11_0, GesQuantityUnit.UnitDegree) : GesValue.GesNothing();
@@ -646,8 +644,79 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
             return Present("SensorContact", SensorContactFields, values, SensorContactAbsentable);
         }
 
+        // A lazy Record of the schema that a message passes: a snapshot of the record taken when the message is built, whose
+        // Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class SensorContact__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("SensorContact", SensorContactFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Handle });
+
+            internal readonly global::GameEventScript.Tests.Generator.Sensed.Model.SensorFamily Field0;
+            internal readonly global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ClassTag Field1;
+            internal readonly GesValue Value2;
+            internal readonly double Field3;
+            internal readonly double Field4;
+            internal readonly GesValue Value5;
+            internal readonly double Field6;
+            internal readonly bool Field7;
+            internal readonly global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ChangeTag? Field8;
+            internal readonly double? Field9;
+            internal readonly GesValue Value10;
+            internal readonly double? Field11;
+            internal readonly double? Field12;
+            internal readonly long? Field13;
+            internal readonly GesValue Value14;
+            internal readonly GesValue Value15;
+
+            internal SensorContact__Source(global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact record)
+            {
+                Field0 = record.Family;
+                Field1 = record.Class;
+                Value2 = GesValue.GesText(record.Part);
+                Field3 = record.Time;
+                Field4 = record.Bearing;
+                Value5 = __GesModelsea1004d0a4a4b37b.Tag(record.Kind);
+                Field6 = record.Strength;
+                Field7 = record.Tracked;
+                Field8 = record.Change;
+                Field9 = record.Range;
+                Value10 = record.Position is { } value10_0 ? value10_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+                Field11 = record.Elevation;
+                Field12 = record.Level;
+                Field13 = record.Revision;
+                Value14 = record.Label is { } value14_0 ? GesValue.GesText(value14_0) : GesValue.GesNothing();
+                Value15 = record.Target is { } value15_0 ? value15_0.ToValue(false) : GesValue.GesNothing();
+                PresentFieldCount = 6 + (Value2.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Field8.HasValue ? 1 : 0) + (Field9.HasValue ? 1 : 0) + (Value10.IsNothing ? 0 : 1) + (Field11.HasValue ? 1 : 0) + (Field12.HasValue ? 1 : 0) + (Field13.HasValue ? 1 : 0) + (Value14.IsNothing ? 0 : 1) + (Value15.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => __GesModelsea1004d0a4a4b37b.Tag(Field0),
+                1 => __GesModelsea1004d0a4a4b37b.Tag(Field1),
+                2 => Value2,
+                3 => GesValue.GesFloat(Field3, GesQuantityUnit.UnitSecond),
+                4 => GesValue.GesFloat(Field4, GesQuantityUnit.UnitDegree),
+                5 => Value5,
+                6 => GesValue.GesFloat(Field6, GesQuantityUnit.UnitNone),
+                7 => GesValue.GesBoolean(Field7),
+                8 => Field8 is { } v8_0 ? __GesModelsea1004d0a4a4b37b.Tag(v8_0) : GesValue.GesNothing(),
+                9 => Field9 is { } v9_0 ? GesValue.GesFloat(v9_0, GesQuantityUnit.UnitMeter) : GesValue.GesNothing(),
+                10 => Value10,
+                11 => Field11 is { } v11_0 ? GesValue.GesFloat(v11_0, GesQuantityUnit.UnitDegree) : GesValue.GesNothing(),
+                12 => Field12 is { } v12_0 ? GesValue.GesFloat(v12_0, GesQuantityUnit.UnitDecibel) : GesValue.GesNothing(),
+                13 => Field13 is { } v13_0 ? GesValue.GesInteger(v13_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing(),
+                14 => Value14,
+                15 => Value15,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact ReadSensorContact(in GesValue value, string path)
         {
+            if (value.RecordSource is SensorContact__Source source && DecodeSensorContact(source, out var held)) return held;
             var fields = RecordFields(value, "SensorContact", SensorContactFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "family", path);
             if (!DecodeSensorFamily(value0, out var field0)) throw Failure(value0, Path(path, "family"));
@@ -686,6 +755,7 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
 
         private static bool DecodeSensorContact(in GesValue value, out global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact result)
         {
+            if (value.RecordSource is SensorContact__Source source && DecodeSensorContact(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "SensorContact", SensorContactFields);
             if (fields is null
@@ -709,14 +779,17 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
             return true;
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Sensed.Model.SensorFamily value) => value switch
+        private static bool DecodeSensorContact(SensorContact__Source source, out global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact result)
         {
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorFamily.Proximity => "proximity",
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorFamily.Radar => "radar",
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorFamily.Passive => "passive",
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorFamily.Field => "field",
-            _ => ""
-        };
+            result = null!;
+            if (!__GesModelsea1004d0a4a4b37b.Text(source.Value2, out var field2)
+                || !__GesModelsea1004d0a4a4b37b.Tag(source.Value5, out var field5)
+                || !__GesModelsea1004d0a4a4b37b.OptionalValue(source.Value10, (in GesValue x0, out GesPoint y0) => __GesModelsea1004d0a4a4b37b.Point(x0, GesQuantityUnit.UnitMeter, out y0), out var field10)
+                || !__GesModelsea1004d0a4a4b37b.OptionalObject(source.Value14, (in GesValue x0, out string y0) => __GesModelsea1004d0a4a4b37b.Text(x0, out y0), out var field14)
+                || !__GesModelsea1004d0a4a4b37b.OptionalValue(source.Value15, (in GesValue x0, out global::GameEventScript.Tests.Generator.Sensed.Model.TargetHandle y0) => global::GameEventScript.Tests.Generator.Sensed.Model.TargetHandle.Read(x0, false, out y0), out var field15)) return false;
+            result = new global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact(source.Field0, source.Field1, field2, source.Field3, source.Field4, field5, source.Field6, source.Field7, source.Field8, source.Field9, field10, source.Field11, source.Field12, source.Field13, field14, field15);
+            return true;
+        }
 
         private static bool DecodeSensorFamily(in GesValue value, out global::GameEventScript.Tests.Generator.Sensed.Model.SensorFamily result)
         {
@@ -732,15 +805,6 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
             }
         }
 
-        private static string Name(global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ClassTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ClassTag.Ultrasonic => "ultrasonic",
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ClassTag.Lidar => "lidar",
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ClassTag.Search => "search",
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ClassTag.Tracking => "tracking",
-            _ => ""
-        };
-
         private static bool DecodeSensorContactClassTag(in GesValue value, out global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ClassTag result)
         {
             result = default;
@@ -754,14 +818,6 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
                 default: return false;
             }
         }
-
-        private static string Name(global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ChangeTag value) => value switch
-        {
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ChangeTag.Entered => "entered",
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ChangeTag.Left => "left",
-            global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ChangeTag.Moved => "moved",
-            _ => ""
-        };
 
         private static bool DecodeSensorContactChangeTag(in GesValue value, out global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ChangeTag result)
         {
@@ -1076,5 +1132,17 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
                 if (roll <= 0) return GesValue.GesNothing();
             return GesValue.GesDice(rolls.ToArray());
         }
+
+        private static readonly GesValue[] SensorFamilyTags = { GesValue.GesTag("proximity"), GesValue.GesTag("radar"), GesValue.GesTag("passive"), GesValue.GesTag("field") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Sensed.Model.SensorFamily value) => (uint)value < 4u ? SensorFamilyTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] SensorContactClassTagTags = { GesValue.GesTag("ultrasonic"), GesValue.GesTag("lidar"), GesValue.GesTag("search"), GesValue.GesTag("tracking") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ClassTag value) => (uint)value < 4u ? SensorContactClassTagTags[(int)value] : GesValue.GesNothing();
+
+        private static readonly GesValue[] SensorContactChangeTagTags = { GesValue.GesTag("entered"), GesValue.GesTag("left"), GesValue.GesTag("moved") };
+
+        internal static GesValue Tag(global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact.ChangeTag value) => (uint)value < 3u ? SensorContactChangeTagTags[(int)value] : GesValue.GesNothing();
     }
 }

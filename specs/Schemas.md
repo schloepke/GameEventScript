@@ -3589,6 +3589,31 @@ it reaches, which every model set of the generation shares. Neither reads nor wr
   `--message-suffix` where a message is involved, or putting the roots that reach them into different model groups,
   generated into different namespaces. The [model layout](#model-layout) lists both under their declared names.
 
+### Lazy message arguments
+
+> **Since: Unreleased**
+
+A model message or set passes each argument or parameter that holds a model record directly, not inside a List, Map or
+union, as a [lazy Record](PublicApi.md#lazy-records) when that record's schema has no [computed fields](#computed-fields);
+the generated message is equal to, hashes, prints and converts to JSON like the message with the eager Record of the same
+fields, and scripts read the same values from it. A record with computed fields stays an eager Record, whose absent
+computed fields are Nothing entries that a lazy Record leaves out.
+
+- **Source.** Per such schema the values code declares one source type (`<Schema>__Source`, C# a private sealed class, Swift
+  a final class) with one shape for all its records. Creating the message takes a snapshot: C# copies the mutable model's
+  fields, Swift holds a copy of the struct, so changing the model afterwards changes neither the message nor a record read
+  back from it. Booleans, Numbers and closed Tags convert on each read from the snapshot's native value (`Plain`); Text,
+  Bytes, Dice, open Tags, Points and Vectors convert once with the snapshot and are read as held (`Plain`); handles are
+  `Handle` and every other value, including nested records, Lists, Maps, unions and geometry, converts once with the
+  snapshot as `Nested`. Generated sources use no `Cached` field, so reading a field allocates nothing.
+- **Reading back.** `init(message:)` and `FromMessage` (and every read of the record's value in the same file) take a lazy
+  Record of their own source without reading a map: Swift returns the held copy, C# builds a new model of the snapshot's
+  fields. Every other Record of the schema, eager or lazy, reads as before.
+- **Prepared messages.** Each model message and set envelope holds its signature (C# `static readonly
+  GesMessageSignature`, Swift `static let`) and its tags as checked `GesMessageTags`, so building a message checks no
+  name, label or tag. Each case of a closed Tag converts to one Tag value checked once per enum; a C# value outside its
+  enum converts to Nothing, so a required field holding one is absent in the message.
+
 ### Model documents
 
 > **Since: 0.5.0**

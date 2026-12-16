@@ -143,17 +143,22 @@ internal static partial class GesModelPlanner
         foreach (var alternative in value.Alternatives) ClosedTags(owner, alternative, tags, seen);
     }
 
-    // The schemas whose records the model messages and sets pass as lazy Records (specs/Schemas.md#lazy-message-arguments):
-    // those an argument or parameter holds directly. A schema with computed fields stays an eager Record, whose computed
-    // fields may hold nothing, which a lazy Record leaves out.
+    // The schemas whose records the generated values give as lazy Records (specs/Schemas.md#lazy-model-values): every record
+    // schema that this generation declares, whose ToGesValue gives one, and each schema of another generation that an argument or
+    // parameter holds directly and that has no computed fields, which this generation could not evaluate.
     internal static HashSet<string> LazyRecords(GesModelLayout layout)
     {
         var lazy = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var type in layout.Types)
         {
-            if (type.Kind == GesSchemaKind.Schema) continue;
+            if (type.Kind == GesSchemaKind.Schema)
+            {
+                if (!type.Shared) lazy.Add(type.Name);
+                continue;
+            }
+
             foreach (var field in Fields(type))
-                if (!field.Tag && field.Value.Kind == GesModelKind.Schema && layout.Type(field.Value.Model.Schema) is { Kind: GesSchemaKind.Schema, Computed.Length: 0 } record)
+                if (!field.Tag && field.Value.Kind == GesModelKind.Schema && layout.Type(field.Value.Model.Schema) is { Kind: GesSchemaKind.Schema, Shared: true, Computed.Length: 0 } record)
                     lazy.Add(record.Name);
         }
 
@@ -187,6 +192,11 @@ internal static partial class GesModelPlanner
         SourceField.Nested => "Nested",
         _ => "Plain",
     };
+
+    // The runtime's field kind of a computed field that a lazy Record's source evaluates and holds with its snapshot: a Box,
+    // Disc or Poly may hold others, every other result is plain.
+    internal static string ComputedKindName(GesResolvedComputed field)
+        => field.Type is GesComputedType.Box or GesComputedType.Disc or GesComputedType.Poly ? "Nested" : "Plain";
 
     // The translator of a model layout's computed fields: paths read the fields of model types, with optional chaining
     // through optional fields, and a computed field through its property or exact value.
@@ -336,6 +346,21 @@ internal static partial class GesModelPlanner
             if (fields[index].Field.Optional && !fields[index].Tag) indexes.Add(index);
         return indexes;
     }
+
+    // The indexes of a schema's fields that may give nothing although the schema keeps them in its GES value as a Nothing entry,
+    // which a lazy Record cannot hold: a record whose such field gives nothing converts to the eager Record.
+    internal static List<int> NothingEntries(GesModelType type, List<GesModelPlanField> fields)
+    {
+        var indexes = new List<int>();
+        var absentable = Absentable(type, fields);
+        for (var index = 0; index < fields.Count; index++)
+            if (fields[index].Value.Nullable && !absentable.Contains(index)) indexes.Add(index);
+        return indexes;
+    }
+
+    // Whether a schema's ToGesValue checks its lazy Record's snapshot before it gives it: a computed field or a field that may
+    // keep a Nothing entry may need the eager Record.
+    internal static bool ChecksLazy(GesModelType type) => type.Computed.Length > 0 || NothingEntries(type, Fields(type)).Count > 0;
 
     private static void Within(GesModelPlanValue value, (string? Space, string Holder)? within)
     {

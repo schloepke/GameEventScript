@@ -125,9 +125,10 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         /// <returns>The record, or null for another value.</returns>
         public static Reach? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ReachValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues8946028ff0621cf2.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8946028ff0621cf2.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -286,9 +287,10 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         /// <returns>The record, or null for another value.</returns>
         public static Zone? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ZoneValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues8946028ff0621cf2.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8946028ff0621cf2.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -537,8 +539,58 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
             return Present("Reach", ReachFields, values, ReachAbsentable);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record)
+        {
+            var source = new Reach__Source(record);
+            return source.Complete ? GesValue.GesRecord(source) : Value(record, false);
+        }
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Reach__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Reach", ReachFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+            internal readonly GesValue Value4;
+            internal readonly GesValue Value5;
+
+            internal Reach__Source(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record)
+            {
+                Value0 = record.Zone.ToValue(GesQuantityUnit.UnitMeter);
+                Value1 = record.Free is { } value1_0 ? value1_0.ToValue(GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+                Value2 = record.Aura.ToValue(GesQuantityUnit.UnitMeter);
+                Value3 = record.Mark.ToValue(GesQuantityUnit.UnitMeter);
+                Value4 = record.Pick is { } value4_0 ? value4_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+                Value5 = __GesModels8946028ff0621cf2.List(record.Rings, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1);
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            internal bool Complete => !Value4.IsNothing;
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                4 => Value4,
+                5 => Value5,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Geometry.Model.Reach ReadReach(in GesValue value, string path)
         {
+            if (value.RecordSource is Reach__Source source && DecodeReach(source, out var held)) return held;
             var fields = RecordFields(value, "Reach", ReachFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "zone", path);
             if (!__GesModels8946028ff0621cf2.Disc(value0, GesQuantityUnit.UnitMeter, out var field0)) throw Failure(value0, Path(path, "zone"));
@@ -557,6 +609,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         private static bool DecodeReach(in GesValue value, out global::GameEventScript.Tests.Generator.Geometry.Model.Reach result)
         {
+            if (value.RecordSource is Reach__Source source && DecodeReach(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Reach", ReachFields);
             if (fields is null
@@ -566,6 +619,19 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
                 || !__GesModels8946028ff0621cf2.Disc(__GesModels8946028ff0621cf2.Field(fields, "mark"), GesQuantityUnit.UnitMeter, out var field3)
                 || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "pick"), (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitMeter, out y0), out var field4)
                 || !__GesModels8946028ff0621cf2.List(__GesModels8946028ff0621cf2.Field(fields, "rings"), (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitMeter, out y0), out var field5)) return false;
+            result = new global::GameEventScript.Tests.Generator.Geometry.Model.Reach(field0, field1, field2, field3, field4, field5);
+            return true;
+        }
+
+        private static bool DecodeReach(Reach__Source source, out global::GameEventScript.Tests.Generator.Geometry.Model.Reach result)
+        {
+            result = null!;
+            if (!__GesModels8946028ff0621cf2.Disc(source.Value0, GesQuantityUnit.UnitMeter, out var field0)
+                || !__GesModels8946028ff0621cf2.OptionalValue(source.Value1, (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitNone, out y0), out var field1)
+                || !__GesModels8946028ff0621cf2.Disc(source.Value2, GesQuantityUnit.UnitMeter, out var field2)
+                || !__GesModels8946028ff0621cf2.Disc(source.Value3, GesQuantityUnit.UnitMeter, out var field3)
+                || !__GesModels8946028ff0621cf2.OptionalValue(source.Value4, (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitMeter, out y0), out var field4)
+                || !__GesModels8946028ff0621cf2.List(source.Value5, (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitMeter, out y0), out var field5)) return false;
             result = new global::GameEventScript.Tests.Generator.Geometry.Model.Reach(field0, field1, field2, field3, field4, field5);
             return true;
         }
@@ -587,8 +653,61 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
             return Present("Zone", ZoneFields, values, ZoneAbsentable);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record)
+        {
+            var source = new Zone__Source(record);
+            return source.Complete ? GesValue.GesRecord(source) : Value(record, false);
+        }
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Zone__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Zone", ZoneFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly long Field0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+            internal readonly GesValue Value4;
+            internal readonly GesValue Value5;
+            internal readonly GesValue Value6;
+
+            internal Zone__Source(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record)
+            {
+                Field0 = record.Id;
+                Value1 = record.Area.ToValue(GesQuantityUnit.UnitMeter);
+                Value2 = record.Bounds is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+                Value3 = record.Outline.ToValue(GesQuantityUnit.UnitMeter);
+                Value4 = record.Free.ToValue(GesQuantityUnit.UnitNone);
+                Value5 = record.Pick is { } value5_0 ? value5_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+                Value6 = __GesModels8946028ff0621cf2.List(record.Rings, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
+                PresentFieldCount = 1 + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1);
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            internal bool Complete => !Value5.IsNothing;
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => GesValue.GesInteger(Field0, GesQuantityUnit.UnitNone),
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                4 => Value4,
+                5 => Value5,
+                6 => Value6,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Geometry.Model.Zone ReadZone(in GesValue value, string path)
         {
+            if (value.RecordSource is Zone__Source source && DecodeZone(source, out var held)) return held;
             var fields = RecordFields(value, "Zone", ZoneFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "id", path);
             if (!__GesModels8946028ff0621cf2.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "id"));
@@ -609,6 +728,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         private static bool DecodeZone(in GesValue value, out global::GameEventScript.Tests.Generator.Geometry.Model.Zone result)
         {
+            if (value.RecordSource is Zone__Source source && DecodeZone(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Zone", ZoneFields);
             if (fields is null
@@ -620,6 +740,19 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
                 || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "pick"), (in GesValue x0, out GesBox y0) => __GesModels8946028ff0621cf2.Box(x0, GesQuantityUnit.UnitMeter, out y0), out var field5)
                 || !__GesModels8946028ff0621cf2.List(__GesModels8946028ff0621cf2.Field(fields, "rings"), (in GesValue x0, out GesPoly y0) => __GesModels8946028ff0621cf2.Poly(x0, GesQuantityUnit.UnitMeter, out y0), out var field6)) return false;
             result = new global::GameEventScript.Tests.Generator.Geometry.Model.Zone(field0, field1, field2, field3, field4, field5, field6);
+            return true;
+        }
+
+        private static bool DecodeZone(Zone__Source source, out global::GameEventScript.Tests.Generator.Geometry.Model.Zone result)
+        {
+            result = null!;
+            if (!__GesModels8946028ff0621cf2.Box(source.Value1, GesQuantityUnit.UnitMeter, out var field1)
+                || !__GesModels8946028ff0621cf2.OptionalValue(source.Value2, (in GesValue x0, out GesBox y0) => __GesModels8946028ff0621cf2.Box(x0, GesQuantityUnit.UnitNone, out y0), out var field2)
+                || !__GesModels8946028ff0621cf2.Poly(source.Value3, GesQuantityUnit.UnitMeter, out var field3)
+                || !__GesModels8946028ff0621cf2.Poly(source.Value4, GesQuantityUnit.UnitNone, out var field4)
+                || !__GesModels8946028ff0621cf2.OptionalValue(source.Value5, (in GesValue x0, out GesBox y0) => __GesModels8946028ff0621cf2.Box(x0, GesQuantityUnit.UnitMeter, out y0), out var field5)
+                || !__GesModels8946028ff0621cf2.List(source.Value6, (in GesValue x0, out GesPoly y0) => __GesModels8946028ff0621cf2.Poly(x0, GesQuantityUnit.UnitMeter, out y0), out var field6)) return false;
+            result = new global::GameEventScript.Tests.Generator.Geometry.Model.Zone(source.Field0, field1, field2, field3, field4, field5, field6);
             return true;
         }
 

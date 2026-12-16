@@ -134,9 +134,10 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         /// <returns>The record, or null for another value.</returns>
         public static Program? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ProgramValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesde0f9d8828ecec6c.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -336,9 +337,10 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         /// <returns>The record, or null for another value.</returns>
         public static Scene? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.SceneValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesde0f9d8828ecec6c.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -607,8 +609,54 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             return Present("Program", ProgramFields, values, ProgramAbsentable);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.FreeData.Model.Program record) => GesValue.GesRecord(new Program__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Program__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Program", ProgramFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+            internal readonly GesValue Value4;
+            internal readonly GesValue Value5;
+            internal readonly GesValue Value6;
+
+            internal Program__Source(global::GameEventScript.Tests.Generator.FreeData.Model.Program record)
+            {
+                Value0 = GesValue.GesText(record.Script);
+                Value1 = record.Extra is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
+                Value2 = __GesModelsde0f9d8828ecec6c.List(record.Layers, x0 => x0.ToValue());
+                Value3 = Value(record.Pick);
+                Value4 = record.Data.ToValue();
+                Value5 = record.Args.ToValue();
+                Value6 = __GesModelsde0f9d8828ecec6c.List(record.Steps, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                4 => Value4,
+                5 => Value5,
+                6 => Value6,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.FreeData.Model.Program ReadProgram(in GesValue value, string path)
         {
+            if (value.RecordSource is Program__Source source && DecodeProgram(source, out var held)) return held;
             var fields = RecordFields(value, "Program", ProgramFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "script", path);
             if (!__GesModelsde0f9d8828ecec6c.Text(value0, out var field0)) throw Failure(value0, Path(path, "script"));
@@ -629,6 +677,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         private static bool DecodeProgram(in GesValue value, out global::GameEventScript.Tests.Generator.FreeData.Model.Program result)
         {
+            if (value.RecordSource is Program__Source source && DecodeProgram(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Program", ProgramFields);
             if (fields is null
@@ -639,6 +688,20 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
                 || !__GesModelsde0f9d8828ecec6c.Map(fields.Get("data") ?? GesDataMap.Empty.ToValue(), out var field4)
                 || !__GesModelsde0f9d8828ecec6c.Values(fields.Get("args") ?? GesDataList.Empty.ToValue(), out var field5)
                 || !__GesModelsde0f9d8828ecec6c.List(fields.Get("steps") ?? GesValue.GesList(global::System.Array.Empty<GesValue>()), (in GesValue x0, out long y0) => __GesModelsde0f9d8828ecec6c.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field6)) return false;
+            result = new global::GameEventScript.Tests.Generator.FreeData.Model.Program(field0, field1, field2, field3, field4, field5, field6);
+            return true;
+        }
+
+        private static bool DecodeProgram(Program__Source source, out global::GameEventScript.Tests.Generator.FreeData.Model.Program result)
+        {
+            result = null!;
+            if (!__GesModelsde0f9d8828ecec6c.Text(source.Value0, out var field0)
+                || !__GesModelsde0f9d8828ecec6c.OptionalValue(source.Value1, (in GesValue x0, out GesDataMap y0) => __GesModelsde0f9d8828ecec6c.Map(x0, out y0), out var field1)
+                || !__GesModelsde0f9d8828ecec6c.List(source.Value2, (in GesValue x0, out GesDataMap y0) => __GesModelsde0f9d8828ecec6c.Map(x0, out y0), out var field2)
+                || !DecodeProgramPickAlternative(source.Value3, out var field3)
+                || !__GesModelsde0f9d8828ecec6c.Map(source.Value4, out var field4)
+                || !__GesModelsde0f9d8828ecec6c.Values(source.Value5, out var field5)
+                || !__GesModelsde0f9d8828ecec6c.List(source.Value6, (in GesValue x0, out long y0) => __GesModelsde0f9d8828ecec6c.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field6)) return false;
             result = new global::GameEventScript.Tests.Generator.FreeData.Model.Program(field0, field1, field2, field3, field4, field5, field6);
             return true;
         }
@@ -677,12 +740,46 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             var values = new GesValue[3];
             values[0] = GesValue.GesText(record.Name);
             values[1] = record.Notes is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-            values[2] = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
+            values[2] = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => Value(x0, stored));
             return Present("Scene", SceneFields, values, SceneAbsentable);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.FreeData.Model.Scene record) => GesValue.GesRecord(new Scene__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Scene__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Scene", SceneFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+
+            internal Scene__Source(global::GameEventScript.Tests.Generator.FreeData.Model.Scene record)
+            {
+                Value0 = GesValue.GesText(record.Name);
+                Value1 = record.Notes is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
+                Value2 = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => Value(x0, false));
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.FreeData.Model.Scene ReadScene(in GesValue value, string path)
         {
+            if (value.RecordSource is Scene__Source source && DecodeScene(source, out var held)) return held;
             var fields = RecordFields(value, "Scene", SceneFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "name", path);
             if (!__GesModelsde0f9d8828ecec6c.Text(value0, out var field0)) throw Failure(value0, Path(path, "name"));
@@ -695,12 +792,23 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         private static bool DecodeScene(in GesValue value, out global::GameEventScript.Tests.Generator.FreeData.Model.Scene result)
         {
+            if (value.RecordSource is Scene__Source source && DecodeScene(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Scene", SceneFields);
             if (fields is null
                 || !__GesModelsde0f9d8828ecec6c.Text(__GesModelsde0f9d8828ecec6c.Field(fields, "name"), out var field0)
                 || !__GesModelsde0f9d8828ecec6c.OptionalValue(__GesModelsde0f9d8828ecec6c.Field(fields, "notes"), (in GesValue x0, out GesDataList y0) => __GesModelsde0f9d8828ecec6c.Values(x0, out y0), out var field1)
                 || !__GesModelsde0f9d8828ecec6c.List(fields.Get("programs") ?? GesValue.GesList(global::System.Array.Empty<GesValue>()), (in GesValue x0, out global::GameEventScript.Tests.Generator.FreeData.Model.Program y0) => DecodeProgram(x0, out y0), out var field2)) return false;
+            result = new global::GameEventScript.Tests.Generator.FreeData.Model.Scene(field0, field1, field2);
+            return true;
+        }
+
+        private static bool DecodeScene(Scene__Source source, out global::GameEventScript.Tests.Generator.FreeData.Model.Scene result)
+        {
+            result = null!;
+            if (!__GesModelsde0f9d8828ecec6c.Text(source.Value0, out var field0)
+                || !__GesModelsde0f9d8828ecec6c.OptionalValue(source.Value1, (in GesValue x0, out GesDataList y0) => __GesModelsde0f9d8828ecec6c.Values(x0, out y0), out var field1)
+                || !__GesModelsde0f9d8828ecec6c.List(source.Value2, (in GesValue x0, out global::GameEventScript.Tests.Generator.FreeData.Model.Program y0) => DecodeProgram(x0, out y0), out var field2)) return false;
             result = new global::GameEventScript.Tests.Generator.FreeData.Model.Scene(field0, field1, field2);
             return true;
         }

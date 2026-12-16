@@ -88,9 +88,10 @@ namespace GameEventScript.Tests.Generator.Shared.Data
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Body? left, Body? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues267c3d14c9b7d8b1.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues267c3d14c9b7d8b1.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -171,9 +172,10 @@ namespace GameEventScript.Tests.Generator.Shared.Data
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(BodyLook? left, BodyLook? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues267c3d14c9b7d8b1.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues267c3d14c9b7d8b1.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -314,9 +316,10 @@ namespace GameEventScript.Tests.Generator.Shared.Data
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Entity? left, Entity? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues267c3d14c9b7d8b1.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues267c3d14c9b7d8b1.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -363,13 +366,44 @@ namespace GameEventScript.Tests.Generator.Shared.Data
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Shared.Data.Body record, bool stored)
         {
             var values = new GesValue[2];
-            values[0] = (stored ? record.Shape.ToStoredValue() : record.Shape.ToGesValue());
+            values[0] = Value(record.Shape, stored);
             values[1] = GesValue.GesFloat(record.Mass, GesQuantityUnit.UnitKilogram);
             return GesValue.GesRecord("Body", BodyFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Shared.Data.Body record) => GesValue.GesRecord(new Body__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Body__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Body", BodyFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Plain });
+
+            internal readonly GesValue Value0;
+            internal readonly double Field1;
+
+            internal Body__Source(global::GameEventScript.Tests.Generator.Shared.Data.Body record)
+            {
+                Value0 = Value(record.Shape, false);
+                Field1 = record.Mass;
+                PresentFieldCount = 1 + (Value0.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => GesValue.GesFloat(Field1, GesQuantityUnit.UnitKilogram),
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Shared.Data.Body ReadBody(in GesValue value, string path)
         {
+            if (value.RecordSource is Body__Source source && DecodeBody(source, out var held)) return held;
             var fields = RecordFields(value, "Body", BodyFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "shape", path);
             var field0 = ReadBodyShape(value0, Path(path, "shape"));
@@ -380,6 +414,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
 
         private static bool DecodeBody(in GesValue value, out global::GameEventScript.Tests.Generator.Shared.Data.Body result)
         {
+            if (value.RecordSource is Body__Source source && DecodeBody(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Body", BodyFields);
             if (fields is null
@@ -389,17 +424,53 @@ namespace GameEventScript.Tests.Generator.Shared.Data
             return true;
         }
 
+        private static bool DecodeBody(Body__Source source, out global::GameEventScript.Tests.Generator.Shared.Data.Body result)
+        {
+            result = null!;
+            if (!DecodeBodyShape(source.Value0, out var field0)) return false;
+            result = new global::GameEventScript.Tests.Generator.Shared.Data.Body(field0, source.Field1);
+            return true;
+        }
+
         private static readonly string[] BodyLookFields = { "shape" };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Shared.Data.BodyLook record, bool stored)
         {
             var values = new GesValue[1];
-            values[0] = (stored ? record.Shape.ToStoredValue() : record.Shape.ToGesValue());
+            values[0] = Value(record.Shape, stored);
             return GesValue.GesRecord("BodyLook", BodyLookFields, values);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Shared.Data.BodyLook record) => GesValue.GesRecord(new BodyLook__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class BodyLook__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("BodyLook", BodyLookFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+
+            internal BodyLook__Source(global::GameEventScript.Tests.Generator.Shared.Data.BodyLook record)
+            {
+                Value0 = Value(record.Shape, false);
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.Shared.Data.BodyLook ReadBodyLook(in GesValue value, string path)
         {
+            if (value.RecordSource is BodyLook__Source source && DecodeBodyLook(source, out var held)) return held;
             var fields = RecordFields(value, "BodyLook", BodyLookFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "shape", path);
             var field0 = ReadBodyShape(value0, Path(path, "shape"));
@@ -408,10 +479,19 @@ namespace GameEventScript.Tests.Generator.Shared.Data
 
         private static bool DecodeBodyLook(in GesValue value, out global::GameEventScript.Tests.Generator.Shared.Data.BodyLook result)
         {
+            if (value.RecordSource is BodyLook__Source source && DecodeBodyLook(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "BodyLook", BodyLookFields);
             if (fields is null
                 || !DecodeBodyShape(__GesModels267c3d14c9b7d8b1.Field(fields, "shape"), out var field0)) return false;
+            result = new global::GameEventScript.Tests.Generator.Shared.Data.BodyLook(field0);
+            return true;
+        }
+
+        private static bool DecodeBodyLook(BodyLook__Source source, out global::GameEventScript.Tests.Generator.Shared.Data.BodyLook result)
+        {
+            result = null!;
+            if (!DecodeBodyShape(source.Value0, out var field0)) return false;
             result = new global::GameEventScript.Tests.Generator.Shared.Data.BodyLook(field0);
             return true;
         }
@@ -502,19 +582,68 @@ namespace GameEventScript.Tests.Generator.Shared.Data
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Shared.Data.Entity record, bool stored)
         {
             var values = new GesValue[8];
-            values[0] = (stored ? record.Body.ToStoredValue() : record.Body.ToGesValue());
-            values[1] = (stored ? record.Look.ToStoredValue() : record.Look.ToGesValue());
-            values[2] = (stored ? record.Weather.ToStoredValue() : record.Weather.ToGesValue());
+            values[0] = Value(record.Body, stored);
+            values[1] = Value(record.Look, stored);
+            values[2] = Value(record.Weather, stored);
             values[3] = record.Map.ToValue(false);
             values[4] = __GesModels267c3d14c9b7d8b1.Tag(record.Rain);
-            values[5] = __GesModels267c3d14c9b7d8b1.List(record.Shapes, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
-            values[6] = record.Footprint is { } value6_0 ? (stored ? value6_0.ToStoredValue() : value6_0.ToGesValue()) : GesValue.GesNothing();
+            values[5] = __GesModels267c3d14c9b7d8b1.List(record.Shapes, x0 => Value(x0, stored));
+            values[6] = record.Footprint is { } value6_0 ? Value(value6_0, stored) : GesValue.GesNothing();
             values[7] = Value(record.Course);
             return Present("Entity", EntityFields, values, EntityAbsentable);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Shared.Data.Entity record) => GesValue.GesRecord(new Entity__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Entity__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Entity", EntityFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Handle, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+            internal readonly global::GameEventScript.Tests.Generator.Shared.View.Precipitation Field4;
+            internal readonly GesValue Value5;
+            internal readonly GesValue Value6;
+            internal readonly GesValue Value7;
+
+            internal Entity__Source(global::GameEventScript.Tests.Generator.Shared.Data.Entity record)
+            {
+                Value0 = Value(record.Body, false);
+                Value1 = Value(record.Look, false);
+                Value2 = Value(record.Weather, false);
+                Value3 = record.Map.ToValue(false);
+                Field4 = record.Rain;
+                Value5 = __GesModels267c3d14c9b7d8b1.List(record.Shapes, x0 => Value(x0, false));
+                Value6 = record.Footprint is { } value6_0 ? Value(value6_0, false) : GesValue.GesNothing();
+                Value7 = Value(record.Course);
+                PresentFieldCount = 1 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1) + (Value7.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                4 => __GesModels267c3d14c9b7d8b1.Tag(Field4),
+                5 => Value5,
+                6 => Value6,
+                7 => Value7,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Shared.Data.Entity ReadEntity(in GesValue value, string path)
         {
+            if (value.RecordSource is Entity__Source source && DecodeEntity(source, out var held)) return held;
             var fields = RecordFields(value, "Entity", EntityFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "body", path);
             var field0 = ReadBody(value0, Path(path, "body"));
@@ -537,6 +666,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
 
         private static bool DecodeEntity(in GesValue value, out global::GameEventScript.Tests.Generator.Shared.Data.Entity result)
         {
+            if (value.RecordSource is Entity__Source source && DecodeEntity(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Entity", EntityFields);
             if (fields is null
@@ -549,6 +679,20 @@ namespace GameEventScript.Tests.Generator.Shared.Data
                 || !__GesModels267c3d14c9b7d8b1.OptionalObject(__GesModels267c3d14c9b7d8b1.Field(fields, "footprint"), (in GesValue x0, out global::GameEventScript.Tests.Generator.Shared.View.Footprint y0) => DecodeFootprint(x0, out y0), out var field6)
                 || !DecodeHeading(__GesModels267c3d14c9b7d8b1.Field(fields, "course"), out var field7)) return false;
             result = new global::GameEventScript.Tests.Generator.Shared.Data.Entity(field0, field1, field2, field3, field4, field5, field6, field7);
+            return true;
+        }
+
+        private static bool DecodeEntity(Entity__Source source, out global::GameEventScript.Tests.Generator.Shared.Data.Entity result)
+        {
+            result = null!;
+            if (!DecodeBody(source.Value0, out var field0)
+                || !DecodeBodyLook(source.Value1, out var field1)
+                || !DecodeWeather(source.Value2, out var field2)
+                || !global::GameEventScript.Tests.Generator.Shared.View.MapHandle.Read(source.Value3, false, out var field3)
+                || !__GesModels267c3d14c9b7d8b1.List(source.Value5, (in GesValue x0, out global::GameEventScript.Tests.Generator.Shared.View.BodyShape y0) => DecodeBodyShape(x0, out y0), out var field5)
+                || !__GesModels267c3d14c9b7d8b1.OptionalObject(source.Value6, (in GesValue x0, out global::GameEventScript.Tests.Generator.Shared.View.Footprint y0) => DecodeFootprint(x0, out y0), out var field6)
+                || !DecodeHeading(source.Value7, out var field7)) return false;
+            result = new global::GameEventScript.Tests.Generator.Shared.Data.Entity(field0, field1, field2, field3, source.Field4, field5, field6, field7);
             return true;
         }
 

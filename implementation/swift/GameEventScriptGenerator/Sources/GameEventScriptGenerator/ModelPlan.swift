@@ -131,15 +131,19 @@ enum GesModelPlanner {
         return tags
     }
 
-    // The schemas whose records the model messages and sets pass as lazy Records (specs/Schemas.md#lazy-message-arguments):
-    // those an argument or parameter holds directly. A schema with computed fields stays an eager Record, whose computed
-    // fields may hold nothing, which a lazy Record leaves out.
+    // The schemas whose records the generated values give as lazy Records (specs/Schemas.md#lazy-model-values): every record
+    // schema that this generation declares, whose toGesValue gives one, and each schema of another generation that an argument or
+    // parameter holds directly and that has no computed fields, which this generation could not evaluate.
     static func lazyRecords(_ layout: GesModelLayout) -> Set<String> {
         var lazy = Set<String>()
-        for type in layout.types where type.kind != .schema {
+        for type in layout.types {
+            if type.kind == .schema {
+                if !type.shared { lazy.insert(type.name) }
+                continue
+            }
             for field in fields(type) where !field.tag && field.value.kind == .schema {
                 let record = layout.type(field.value.model.schema)
-                if record.kind == .schema && record.computed.isEmpty { lazy.insert(record.name) }
+                if record.kind == .schema && record.shared && record.computed.isEmpty { lazy.insert(record.name) }
             }
         }
         return lazy
@@ -167,6 +171,15 @@ enum GesModelPlanner {
         switch sourceKind(value) {
         case .handle: "Handle"
         case .nested: "Nested"
+        default: "Plain"
+        }
+    }
+
+    // The runtime's field kind of a computed field that a lazy Record's source evaluates and holds with its snapshot: a Box,
+    // Disc or Poly may hold others, every other result is plain.
+    static func computedKindName(_ field: GesSchemaComputedFieldInfo) -> String {
+        switch field.kind {
+        case .box, .disc, .poly: "Nested"
         default: "Plain"
         }
     }
@@ -200,6 +213,17 @@ enum GesModelPlanner {
         guard type.kind == .schema else { return [] }
         return fields.indices.filter { fields[$0].field.optional && !fields[$0].tag }
     }
+
+    // The indexes of a schema's fields that may give nothing although the schema keeps them in its GES value as a Nothing entry,
+    // which a lazy Record cannot hold: a record whose such field gives nothing converts to the eager Record.
+    static func nothingEntries(_ type: GesModelType, _ fields: [GesModelPlanField]) -> [Int] {
+        let absentable = absentable(type, fields)
+        return fields.indices.filter { fields[$0].value.nullable && !absentable.contains($0) }
+    }
+
+    // Whether a schema's toGesValue checks its lazy Record's snapshot before it gives it: a computed field or a field that may
+    // keep a Nothing entry may need the eager Record.
+    static func checksLazy(_ type: GesModelType) -> Bool { !type.computed.isEmpty || !nothingEntries(type, fields(type)).isEmpty }
 
     private static func within(_ value: GesModelPlanValue, _ within: (space: String?, holder: String)?) {
         guard let within else { return }

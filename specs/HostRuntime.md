@@ -500,8 +500,9 @@ hand follows the same form. A model of a wider schema is narrowed as a full stat
 follow the rules above. For a type `versioned by hash(#ges)` without a passed version the host computes the content
 hash of that value, a canonical encoding and a hash per answer; a resolver that knows the hash passes it instead.
 
-The model's value may be a [lazy Record](PublicApi.md#lazy-records); the host keeps it lazy
-([lazy Records](#lazy-records)). It reads a field of it for each member a script reads and never builds its full map for a
+The model's value may be a [lazy Record](PublicApi.md#lazy-records), as a generated model's is
+([lazy model values](Schemas.md#lazy-model-values)): a snapshot of the model taken when the host calls `ToGesValue()`,
+which later changes of the model do not change. The host keeps it lazy ([lazy Records](#lazy-records)). It reads a field of it for each member a script reads and never builds its full map for a
 version it compares by value (`revision`, `sha1`, `sha256`). An unfiltered projection of it, to the read projection or
 for `as :P`, is again a lazy Record over it; a filtered projection's rule reads the full state. The content hash of a
 `hash(#ges)` type, which the host computes when it takes the answer, builds the full map. A Record answer is checked and

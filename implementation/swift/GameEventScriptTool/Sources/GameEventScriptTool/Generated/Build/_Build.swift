@@ -18,16 +18,68 @@ extension Build {
 
         static func value(_ record: GesBuild, stored: Bool) -> GesValue {
             present("GesBuild", GesBuildFields, [
-                __GesModels14944b1632c0cea1.present(record.variables, { .list($0.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }) }),
-                __GesModels14944b1632c0cea1.present(record.sets, { .list($0.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }) }),
-                __GesModels14944b1632c0cea1.present(record.defaults, { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                __GesModels14944b1632c0cea1.present(record.variables, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
+                __GesModels14944b1632c0cea1.present(record.sets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
+                __GesModels14944b1632c0cea1.present(record.defaults, { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
                 .list(record.steps.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
-                __GesModels14944b1632c0cea1.present(record.targets, { .list($0.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }) }),
-                __GesModels14944b1632c0cea1.present(record.launches, { .list($0.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }) }),
+                __GesModels14944b1632c0cea1.present(record.targets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
+                __GesModels14944b1632c0cea1.present(record.launches, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
             ], GesBuildAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild) -> GesValue {
+            try! .record(GesBuild__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild", fieldNames: __GesModelValues14944b1632c0cea1.GesBuildFields, fieldKinds: [.nested, .nested, .nested, .nested, .nested, .nested])
+
+            let record: GesBuild
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+
+            init(_ record: GesBuild) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.present(record.variables, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
+                value1 = __GesModels14944b1632c0cea1.present(record.sets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
+                value2 = __GesModels14944b1632c0cea1.present(record.defaults, { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value3 = .list(record.steps.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value4 = __GesModels14944b1632c0cea1.present(record.targets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
+                value5 = __GesModels14944b1632c0cea1.present(record.launches, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild {
+            if let source = value.recordSource as? GesBuild__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild", GesBuildFields) else { throw failure(value, path) }
             let value0 = fields.get("variables") ?? .nothing
             let field0 = try readOptional(value0, fieldPath(path, "variables")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try readGesBuild_Variable(x1, p1) } }
@@ -45,6 +97,7 @@ extension Build {
         }
 
         static func decodeGesBuild(_ value: GesValue) -> GesBuild? {
+            if let source = value.recordSource as? GesBuild__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild", GesBuildFields),
                 let field0 = __GesModels14944b1632c0cea1.optional(fields.get("variables") ?? .nothing, { __GesModels14944b1632c0cea1.list($0, { __GesModelValues14944b1632c0cea1.decodeGesBuild_Variable($0) }) }),
@@ -59,16 +112,16 @@ extension Build {
 
         static func value(_ value: GesBuild_Step, stored: Bool = false) -> GesValue {
             switch value {
-            case .gesBuild_Generate(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Layout(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Hash(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Schemas(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Documents(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Scripts(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Compile(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Export(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Run(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
-            case .gesBuild_Copy(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
+            case .gesBuild_Generate(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Layout(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Hash(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Schemas(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Documents(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Scripts(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Compile(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Export(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Run(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
+            case .gesBuild_Copy(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
             }
         }
 
@@ -106,7 +159,70 @@ extension Build {
             ], GesBuild_CompileAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Compile) -> GesValue {
+            try! .record(GesBuild_Compile__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Compile__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Compile", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_CompileFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .nested, .plain, .plain, .plain, .plain])
+
+            let record: GesBuild_Compile
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+            let value9: GesValue
+            let value10: GesValue
+
+            init(_ record: GesBuild_Compile) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) })
+                value5 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value6 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
+                value9 = __GesModels14944b1632c0cea1.present(record.output, { .text($0) })
+                value10 = __GesModels14944b1632c0cea1.present(record.folder, { .text($0) })
+                var count = 3
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                if !value9.isNothing { count += 1 }
+                if !value10.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                case 7: .boolean(record.together)
+                case 8: .boolean(record.debug)
+                case 9: value9
+                case 10: value10
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Compile(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Compile {
+            if let source = value.recordSource as? GesBuild_Compile__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Compile", GesBuild_CompileFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -134,6 +250,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Compile(_ value: GesValue) -> GesBuild_Compile? {
+            if let source = value.recordSource as? GesBuild_Compile__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Compile", GesBuild_CompileFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -154,7 +271,7 @@ extension Build {
         static func value(_ value: GesBuild_Input, stored: Bool = false) -> GesValue {
             switch value {
             case .text(let alternative): .text(alternative)
-            case .gesBuild_Optional(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
+            case .gesBuild_Optional(let alternative): __GesModelValues14944b1632c0cea1.value(alternative, stored: stored)
             }
         }
 
@@ -182,7 +299,65 @@ extension Build {
             ], GesBuild_CopyAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Copy) -> GesValue {
+            try! .record(GesBuild_Copy__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Copy__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Copy", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_CopyFields, fieldKinds: [.plain, .plain, .nested, .nested, .nested, .nested, .plain, .plain, .plain])
+
+            let record: GesBuild_Copy
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+            let value7: GesValue
+
+            init(_ record: GesBuild_Copy) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value5 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
+                value6 = __GesModels14944b1632c0cea1.present(record.base, { .text($0) })
+                value7 = .text(record.folder)
+                var count = 2
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                if !value7.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                case 7: value7
+                case 8: .boolean(record.clean)
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Copy(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Copy {
+            if let source = value.recordSource as? GesBuild_Copy__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Copy", GesBuild_CopyFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -206,6 +381,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Copy(_ value: GesValue) -> GesBuild_Copy? {
+            if let source = value.recordSource as? GesBuild_Copy__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Copy", GesBuild_CopyFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -227,11 +403,43 @@ extension Build {
 
         static func value(_ record: GesBuild_Defaults, stored: Bool) -> GesValue {
             present("GesBuild_Defaults", GesBuild_DefaultsFields, [
-                __GesModels14944b1632c0cea1.present(record.generate, { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                __GesModels14944b1632c0cea1.present(record.generate, { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
             ], GesBuild_DefaultsAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Defaults) -> GesValue {
+            try! .record(GesBuild_Defaults__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Defaults__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Defaults", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_DefaultsFields, fieldKinds: [.nested])
+
+            let record: GesBuild_Defaults
+            let presentFieldCount: Int
+            let value0: GesValue
+
+            init(_ record: GesBuild_Defaults) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.present(record.generate, { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Defaults(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Defaults {
+            if let source = value.recordSource as? GesBuild_Defaults__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Defaults", GesBuild_DefaultsFields) else { throw failure(value, path) }
             let value0 = fields.get("generate") ?? .nothing
             let field0 = try readOptional(value0, fieldPath(path, "generate")) { (x0: GesValue, p0: String) throws(GesWireError) in try readGesBuild_GenerateDefaults(x0, p0) }
@@ -239,6 +447,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Defaults(_ value: GesValue) -> GesBuild_Defaults? {
+            if let source = value.recordSource as? GesBuild_Defaults__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Defaults", GesBuild_DefaultsFields),
                 let field0 = __GesModels14944b1632c0cea1.optional(fields.get("generate") ?? .nothing, { __GesModelValues14944b1632c0cea1.decodeGesBuild_GenerateDefaults($0) })
@@ -263,7 +472,64 @@ extension Build {
             ], GesBuild_DocumentsAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Documents) -> GesValue {
+            try! .record(GesBuild_Documents__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Documents__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Documents", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_DocumentsFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .nested, .nested])
+
+            let record: GesBuild_Documents
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+            let value7: GesValue
+
+            init(_ record: GesBuild_Documents) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) })
+                value5 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value6 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
+                value7 = __GesModels14944b1632c0cea1.present(record.stores, { .list($0.map { .text($0) }) })
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                if !value7.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                case 7: value7
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Documents(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Documents {
+            if let source = value.recordSource as? GesBuild_Documents__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Documents", GesBuild_DocumentsFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -285,6 +551,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Documents(_ value: GesValue) -> GesBuild_Documents? {
+            if let source = value.recordSource as? GesBuild_Documents__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Documents", GesBuild_DocumentsFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -317,7 +584,68 @@ extension Build {
             ], GesBuild_ExportAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Export) -> GesValue {
+            try! .record(GesBuild_Export__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Export__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Export", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_ExportFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .nested, .nested, .plain])
+
+            let record: GesBuild_Export
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+            let value7: GesValue
+            let value8: GesValue
+
+            init(_ record: GesBuild_Export) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.tag(record.set)
+                value5 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value6 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
+                value7 = __GesModels14944b1632c0cea1.present(record.stores, { .list($0.map { .text($0) }) })
+                value8 = .text(record.output)
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                if !value7.isNothing { count += 1 }
+                if !value8.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                case 7: value7
+                case 8: value8
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Export(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Export {
+            if let source = value.recordSource as? GesBuild_Export__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Export", GesBuild_ExportFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -341,6 +669,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Export(_ value: GesValue) -> GesBuild_Export? {
+            if let source = value.recordSource as? GesBuild_Export__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Export", GesBuild_ExportFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -392,7 +721,121 @@ extension Build {
             ], GesBuild_GenerateAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Generate) -> GesValue {
+            try! .record(GesBuild_Generate__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Generate__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Generate", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_GenerateFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .nested, .plain, .plain, .nested, .plain, .plain])
+
+            let record: GesBuild_Generate
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value7: GesValue
+            let value8: GesValue
+            let value10: GesValue
+            let value17: GesValue
+            let value19: GesValue
+            let value20: GesValue
+            let value21: GesValue
+            let value22: GesValue
+            let value23: GesValue
+            let value24: GesValue
+            let value25: GesValue
+            let value26: GesValue
+
+            init(_ record: GesBuild_Generate) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.tag(record.set)
+                value5 = __GesModels14944b1632c0cea1.present(record.roots, { .list($0.map { .text($0) }) })
+                value7 = __GesModels14944b1632c0cea1.present(record.wire, { .text($0) })
+                value8 = __GesModels14944b1632c0cea1.present(record.model, { .text($0) })
+                value10 = __GesModels14944b1632c0cea1.present(record.namespace, { .text($0) })
+                value17 = __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) })
+                value19 = __GesModels14944b1632c0cea1.present(record.schemaSet, { .text($0) })
+                value20 = __GesModels14944b1632c0cea1.present(record.useSchemas, { __GesModels14944b1632c0cea1.tag($0) })
+                value21 = __GesModels14944b1632c0cea1.present(record.useModels, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value22 = __GesModels14944b1632c0cea1.present(record.models, { .text($0) })
+                value23 = __GesModels14944b1632c0cea1.present(record.extendNamespace, { .text($0) })
+                value24 = __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) })
+                value25 = __GesModels14944b1632c0cea1.present(record.output, { .text($0) })
+                value26 = __GesModels14944b1632c0cea1.present(record.folder, { .text($0) })
+                var count = 2
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if record.allRoots != nil { count += 1 }
+                if !value7.isNothing { count += 1 }
+                if !value8.isNothing { count += 1 }
+                if !value10.isNothing { count += 1 }
+                if record.access != nil { count += 1 }
+                if record.values != nil { count += 1 }
+                if record.documents != nil { count += 1 }
+                if record.stores != nil { count += 1 }
+                if record.bindings != nil { count += 1 }
+                if record.checkedExclusivity != nil { count += 1 }
+                if !value17.isNothing { count += 1 }
+                if record.split != nil { count += 1 }
+                if !value19.isNothing { count += 1 }
+                if !value20.isNothing { count += 1 }
+                if !value21.isNothing { count += 1 }
+                if !value22.isNothing { count += 1 }
+                if !value23.isNothing { count += 1 }
+                if !value24.isNothing { count += 1 }
+                if !value25.isNothing { count += 1 }
+                if !value26.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: __GesModels14944b1632c0cea1.present(record.allRoots, { .boolean($0) })
+                case 7: value7
+                case 8: value8
+                case 9: __GesModels14944b1632c0cea1.tag(record.language)
+                case 10: value10
+                case 11: __GesModels14944b1632c0cea1.present(record.access, { __GesModels14944b1632c0cea1.tag($0) })
+                case 12: __GesModels14944b1632c0cea1.present(record.values, { .boolean($0) })
+                case 13: __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) })
+                case 14: __GesModels14944b1632c0cea1.present(record.stores, { .boolean($0) })
+                case 15: __GesModels14944b1632c0cea1.present(record.bindings, { .boolean($0) })
+                case 16: __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) })
+                case 17: value17
+                case 18: __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) })
+                case 19: value19
+                case 20: value20
+                case 21: value21
+                case 22: value22
+                case 23: value23
+                case 24: value24
+                case 25: value25
+                case 26: value26
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Generate(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Generate {
+            if let source = value.recordSource as? GesBuild_Generate__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Generate", GesBuild_GenerateFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -452,6 +895,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Generate(_ value: GesValue) -> GesBuild_Generate? {
+            if let source = value.recordSource as? GesBuild_Generate__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Generate", GesBuild_GenerateFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -502,7 +946,53 @@ extension Build {
             ], GesBuild_GenerateDefaultsAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_GenerateDefaults) -> GesValue {
+            try! .record(GesBuild_GenerateDefaults__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_GenerateDefaults__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_GenerateDefaults", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_GenerateDefaultsFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain])
+
+            let record: GesBuild_GenerateDefaults
+            let presentFieldCount: Int
+            let value6: GesValue
+
+            init(_ record: GesBuild_GenerateDefaults) {
+                self.record = record
+                value6 = __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) })
+                var count = 0
+                if record.access != nil { count += 1 }
+                if record.values != nil { count += 1 }
+                if record.documents != nil { count += 1 }
+                if record.stores != nil { count += 1 }
+                if record.bindings != nil { count += 1 }
+                if record.checkedExclusivity != nil { count += 1 }
+                if !value6.isNothing { count += 1 }
+                if record.split != nil { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: __GesModels14944b1632c0cea1.present(record.access, { __GesModels14944b1632c0cea1.tag($0) })
+                case 1: __GesModels14944b1632c0cea1.present(record.values, { .boolean($0) })
+                case 2: __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) })
+                case 3: __GesModels14944b1632c0cea1.present(record.stores, { .boolean($0) })
+                case 4: __GesModels14944b1632c0cea1.present(record.bindings, { .boolean($0) })
+                case 5: __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) })
+                case 6: value6
+                case 7: __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) })
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_GenerateDefaults(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_GenerateDefaults {
+            if let source = value.recordSource as? GesBuild_GenerateDefaults__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_GenerateDefaults", GesBuild_GenerateDefaultsFields) else { throw failure(value, path) }
             let value0 = fields.get("access") ?? .nothing
             guard let field0 = __GesModels14944b1632c0cea1.optional(value0, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Access.init(rawValue:)) }) else { throw failure(value0, fieldPath(path, "access")) }
@@ -524,6 +1014,7 @@ extension Build {
         }
 
         static func decodeGesBuild_GenerateDefaults(_ value: GesValue) -> GesBuild_GenerateDefaults? {
+            if let source = value.recordSource as? GesBuild_GenerateDefaults__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_GenerateDefaults", GesBuild_GenerateDefaultsFields),
                 let field0 = __GesModels14944b1632c0cea1.optional(fields.get("access") ?? .nothing, { __GesModels14944b1632c0cea1.tag($0).flatMap(GesBuild_Access.init(rawValue:)) }),
@@ -554,7 +1045,60 @@ extension Build {
             ], GesBuild_HashAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Hash) -> GesValue {
+            try! .record(GesBuild_Hash__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Hash__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Hash", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_HashFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .plain, .plain])
+
+            let record: GesBuild_Hash
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+
+            init(_ record: GesBuild_Hash) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.tag(record.set)
+                value5 = .text(record.root)
+                value6 = .text(record.output)
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Hash(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Hash {
+            if let source = value.recordSource as? GesBuild_Hash__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Hash", GesBuild_HashFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -574,6 +1118,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Hash(_ value: GesValue) -> GesBuild_Hash? {
+            if let source = value.recordSource as? GesBuild_Hash__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Hash", GesBuild_HashFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -596,12 +1141,57 @@ extension Build {
                 __GesModels14944b1632c0cea1.tag(record.name),
                 __GesModels14944b1632c0cea1.tag(record.kind),
                 __GesModels14944b1632c0cea1.present(record.build, { __GesModels14944b1632c0cea1.tag($0) }),
-                __GesModels14944b1632c0cea1.present(record.parameters, { .list($0.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }) }),
-                .list(record.processes.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                __GesModels14944b1632c0cea1.present(record.parameters, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
+                .list(record.processes.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
             ], GesBuild_LaunchAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Launch) -> GesValue {
+            try! .record(GesBuild_Launch__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Launch__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Launch", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_LaunchFields, fieldKinds: [.plain, .plain, .plain, .nested, .nested])
+
+            let record: GesBuild_Launch
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+
+            init(_ record: GesBuild_Launch) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.build, { __GesModels14944b1632c0cea1.tag($0) })
+                value3 = __GesModels14944b1632c0cea1.present(record.parameters, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
+                value4 = .list(record.processes.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Launch(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Launch {
+            if let source = value.recordSource as? GesBuild_Launch__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Launch", GesBuild_LaunchFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -617,6 +1207,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Launch(_ value: GesValue) -> GesBuild_Launch? {
+            if let source = value.recordSource as? GesBuild_Launch__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Launch", GesBuild_LaunchFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -641,7 +1232,48 @@ extension Build {
             ], GesBuild_LaunchParameterAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_LaunchParameter) -> GesValue {
+            try! .record(GesBuild_LaunchParameter__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_LaunchParameter__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_LaunchParameter", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_LaunchParameterFields, fieldKinds: [.plain, .plain, .plain, .plain])
+
+            let record: GesBuild_LaunchParameter
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+
+            init(_ record: GesBuild_LaunchParameter) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.`default`, { .text($0) })
+                value3 = __GesModels14944b1632c0cea1.present(record.value, { .text($0) })
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_LaunchParameter(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_LaunchParameter {
+            if let source = value.recordSource as? GesBuild_LaunchParameter__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_LaunchParameter", GesBuild_LaunchParameterFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -655,6 +1287,7 @@ extension Build {
         }
 
         static func decodeGesBuild_LaunchParameter(_ value: GesValue) -> GesBuild_LaunchParameter? {
+            if let source = value.recordSource as? GesBuild_LaunchParameter__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_LaunchParameter", GesBuild_LaunchParameterFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -684,7 +1317,70 @@ extension Build {
             ], GesBuild_LayoutAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Layout) -> GesValue {
+            try! .record(GesBuild_Layout__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Layout__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Layout", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_LayoutFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .plain, .plain, .plain, .plain])
+
+            let record: GesBuild_Layout
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value7: GesValue
+            let value8: GesValue
+            let value9: GesValue
+
+            init(_ record: GesBuild_Layout) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.tag(record.set)
+                value5 = __GesModels14944b1632c0cea1.present(record.roots, { .list($0.map { .text($0) }) })
+                value7 = __GesModels14944b1632c0cea1.present(record.wire, { .text($0) })
+                value8 = __GesModels14944b1632c0cea1.present(record.model, { .text($0) })
+                value9 = .text(record.output)
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if record.allRoots != nil { count += 1 }
+                if !value7.isNothing { count += 1 }
+                if !value8.isNothing { count += 1 }
+                if !value9.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: __GesModels14944b1632c0cea1.present(record.allRoots, { .boolean($0) })
+                case 7: value7
+                case 8: value8
+                case 9: value9
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Layout(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Layout {
+            if let source = value.recordSource as? GesBuild_Layout__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Layout", GesBuild_LayoutFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -710,6 +1406,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Layout(_ value: GesValue) -> GesBuild_Layout? {
+            if let source = value.recordSource as? GesBuild_Layout__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Layout", GesBuild_LayoutFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -736,7 +1433,39 @@ extension Build {
             ], GesBuild_LocalAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Local) -> GesValue {
+            try! .record(GesBuild_Local__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Local__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Local", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_LocalFields, fieldKinds: [.nested])
+
+            let record: GesBuild_Local
+            let presentFieldCount: Int
+            let value0: GesValue
+
+            init(_ record: GesBuild_Local) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.present(record.variables, { $0.toValue() })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Local(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Local {
+            if let source = value.recordSource as? GesBuild_Local__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Local", GesBuild_LocalFields) else { throw failure(value, path) }
             let value0 = fields.get("variables") ?? .nothing
             guard let field0 = __GesModels14944b1632c0cea1.optional(value0, { GesDataMap(value: $0) }) else { throw failure(value0, fieldPath(path, "variables")) }
@@ -744,6 +1473,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Local(_ value: GesValue) -> GesBuild_Local? {
+            if let source = value.recordSource as? GesBuild_Local__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Local", GesBuild_LocalFields),
                 let field0 = __GesModels14944b1632c0cea1.optional(fields.get("variables") ?? .nothing, { GesDataMap(value: $0) })
@@ -759,7 +1489,39 @@ extension Build {
             ])
         }
 
+        static func lazyValue(_ record: GesBuild_Optional) -> GesValue {
+            try! .record(GesBuild_Optional__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Optional__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Optional", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_OptionalFields, fieldKinds: [.plain])
+
+            let record: GesBuild_Optional
+            let presentFieldCount: Int
+            let value0: GesValue
+
+            init(_ record: GesBuild_Optional) {
+                self.record = record
+                value0 = .text(record.optional)
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Optional(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Optional {
+            if let source = value.recordSource as? GesBuild_Optional__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Optional", GesBuild_OptionalFields) else { throw failure(value, path) }
             let value0 = try required(fields, "optional", path)
             guard let field0 = __GesModels14944b1632c0cea1.text(value0) else { throw failure(value0, fieldPath(path, "optional")) }
@@ -767,6 +1529,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Optional(_ value: GesValue) -> GesBuild_Optional? {
+            if let source = value.recordSource as? GesBuild_Optional__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Optional", GesBuild_OptionalFields),
                 let field0 = __GesModels14944b1632c0cea1.text(fields.get("optional") ?? .nothing)
@@ -792,7 +1555,65 @@ extension Build {
             ], GesBuild_ProcessAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Process) -> GesValue {
+            try! .record(GesBuild_Process__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Process__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Process", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_ProcessFields, fieldKinds: [.plain, .plain, .plain, .nested, .plain, .nested, .nested, .plain, .nested])
+
+            let record: GesBuild_Process
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+            let value8: GesValue
+
+            init(_ record: GesBuild_Process) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = .text(record.program)
+                value3 = __GesModels14944b1632c0cea1.present(record.arguments, { .list($0.map { .text($0) }) })
+                value4 = __GesModels14944b1632c0cea1.present(record.directory, { .text($0) })
+                value5 = __GesModels14944b1632c0cea1.present(record.environment, { .list($0.map { .text($0) }) })
+                value6 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value8 = __GesModels14944b1632c0cea1.present(record.restart, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                var count = 2
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                if !value8.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                case 7: .boolean(record.rest)
+                case 8: value8
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Process(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Process {
+            if let source = value.recordSource as? GesBuild_Process__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Process", GesBuild_ProcessFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -816,6 +1637,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Process(_ value: GesValue) -> GesBuild_Process? {
+            if let source = value.recordSource as? GesBuild_Process__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Process", GesBuild_ProcessFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -851,7 +1673,73 @@ extension Build {
             ], GesBuild_RunAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Run) -> GesValue {
+            try! .record(GesBuild_Run__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Run__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Run", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_RunFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .plain, .nested, .nested, .nested, .plain])
+
+            let record: GesBuild_Run
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+            let value7: GesValue
+            let value8: GesValue
+            let value9: GesValue
+
+            init(_ record: GesBuild_Run) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = .text(record.program)
+                value5 = __GesModels14944b1632c0cea1.present(record.arguments, { .list($0.map { .text($0) }) })
+                value6 = __GesModels14944b1632c0cea1.present(record.directory, { .text($0) })
+                value7 = __GesModels14944b1632c0cea1.present(record.environment, { .list($0.map { .text($0) }) })
+                value8 = __GesModels14944b1632c0cea1.present(record.inputs, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
+                value9 = __GesModels14944b1632c0cea1.present(record.outputs, { .list($0.map { .text($0) }) })
+                var count = 2
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                if !value7.isNothing { count += 1 }
+                if !value8.isNothing { count += 1 }
+                if !value9.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                case 7: value7
+                case 8: value8
+                case 9: value9
+                case 10: .boolean(record.checks)
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Run(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Run {
+            if let source = value.recordSource as? GesBuild_Run__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Run", GesBuild_RunFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -879,6 +1767,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Run(_ value: GesValue) -> GesBuild_Run? {
+            if let source = value.recordSource as? GesBuild_Run__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Run", GesBuild_RunFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -910,7 +1799,52 @@ extension Build {
             ], GesBuild_SchemasAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Schemas) -> GesValue {
+            try! .record(GesBuild_Schemas__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Schemas__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Schemas", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_SchemasFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain])
+
+            let record: GesBuild_Schemas
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+
+            init(_ record: GesBuild_Schemas) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.tag(record.set)
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Schemas(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Schemas {
+            if let source = value.recordSource as? GesBuild_Schemas__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Schemas", GesBuild_SchemasFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -926,6 +1860,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Schemas(_ value: GesValue) -> GesBuild_Schemas? {
+            if let source = value.recordSource as? GesBuild_Schemas__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Schemas", GesBuild_SchemasFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -954,7 +1889,61 @@ extension Build {
             ], GesBuild_ScriptsAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Scripts) -> GesValue {
+            try! .record(GesBuild_Scripts__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Scripts__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Scripts", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_ScriptsFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain, .nested, .nested, .plain])
+
+            let record: GesBuild_Scripts
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+
+            init(_ record: GesBuild_Scripts) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) })
+                value5 = .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value6 = __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) })
+                var count = 2
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                case 7: .boolean(record.together)
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Scripts(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Scripts {
+            if let source = value.recordSource as? GesBuild_Scripts__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Scripts", GesBuild_ScriptsFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -976,6 +1965,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Scripts(_ value: GesValue) -> GesBuild_Scripts? {
+            if let source = value.recordSource as? GesBuild_Scripts__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Scripts", GesBuild_ScriptsFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -1004,7 +1994,52 @@ extension Build {
             ], GesBuild_SetAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Set) -> GesValue {
+            try! .record(GesBuild_Set__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Set__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Set", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_SetFields, fieldKinds: [.plain, .plain, .nested, .nested, .nested])
+
+            let record: GesBuild_Set
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+
+            init(_ record: GesBuild_Set) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.files, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.with, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value4 = __GesModels14944b1632c0cea1.present(record.parameters, { $0.toValue() })
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Set(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Set {
+            if let source = value.recordSource as? GesBuild_Set__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Set", GesBuild_SetFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -1020,6 +2055,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Set(_ value: GesValue) -> GesBuild_Set? {
+            if let source = value.recordSource as? GesBuild_Set__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Set", GesBuild_SetFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -1044,7 +2080,48 @@ extension Build {
             ], GesBuild_TargetAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Target) -> GesValue {
+            try! .record(GesBuild_Target__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Target__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Target", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_TargetFields, fieldKinds: [.plain, .plain, .nested, .nested])
+
+            let record: GesBuild_Target
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+
+            init(_ record: GesBuild_Target) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.includes, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                value3 = __GesModels14944b1632c0cea1.present(record.members, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) })
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Target(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Target {
+            if let source = value.recordSource as? GesBuild_Target__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Target", GesBuild_TargetFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -1058,6 +2135,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Target(_ value: GesValue) -> GesBuild_Target? {
+            if let source = value.recordSource as? GesBuild_Target__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Target", GesBuild_TargetFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),
@@ -1084,7 +2162,60 @@ extension Build {
             ], GesBuild_VariableAbsentable)
         }
 
+        static func lazyValue(_ record: GesBuild_Variable) -> GesValue {
+            try! .record(GesBuild_Variable__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class GesBuild_Variable__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "GesBuild_Variable", fieldNames: __GesModelValues14944b1632c0cea1.GesBuild_VariableFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain])
+
+            let record: GesBuild_Variable
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+
+            init(_ record: GesBuild_Variable) {
+                self.record = record
+                value0 = __GesModels14944b1632c0cea1.tag(record.name)
+                value2 = __GesModels14944b1632c0cea1.present(record.environment, { .text($0) })
+                value3 = __GesModels14944b1632c0cea1.present(record.`default`, { .text($0) })
+                value4 = __GesModels14944b1632c0cea1.present(record.macos, { .text($0) })
+                value5 = __GesModels14944b1632c0cea1.present(record.linux, { .text($0) })
+                value6 = __GesModels14944b1632c0cea1.present(record.windows, { .text($0) })
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: __GesModels14944b1632c0cea1.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                default: .nothing
+                }
+            }
+        }
+
         static func readGesBuild_Variable(_ value: GesValue, _ path: String) throws(GesWireError) -> GesBuild_Variable {
+            if let source = value.recordSource as? GesBuild_Variable__Source { return source.record }
             guard let fields = recordFields(value, "GesBuild_Variable", GesBuild_VariableFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels14944b1632c0cea1.tag(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -1104,6 +2235,7 @@ extension Build {
         }
 
         static func decodeGesBuild_Variable(_ value: GesValue) -> GesBuild_Variable? {
+            if let source = value.recordSource as? GesBuild_Variable__Source { return source.record }
             guard
                 let fields = recordFields(value, "GesBuild_Variable", GesBuild_VariableFields),
                 let field0 = __GesModels14944b1632c0cea1.tag(fields.get("name") ?? .nothing),

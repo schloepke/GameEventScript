@@ -45,8 +45,8 @@ extension SpatialModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -236,8 +236,8 @@ extension SpatialModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -277,8 +277,8 @@ extension SpatialModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -492,7 +492,37 @@ extension SpatialModel {
             ])
         }
 
+        static func lazyValue(_ record: Arena) -> GesValue {
+            try! .record(Arena__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Arena__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Arena", fieldNames: __GesModelValues8e3847bedb6a3e80.ArenaFields, fieldKinds: [.plain, .plain, .plain])
+
+            let record: Arena
+            let presentFieldCount: Int
+
+            init(_ record: Arena) {
+                self.record = record
+                presentFieldCount = 3
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .integer(Int64(record.columns), unit: .none)
+                case 1: .integer(Int64(record.rows), unit: .none)
+                case 2: .float(record.spacing, unit: .meter)
+                default: .nothing
+                }
+            }
+        }
+
         static func readArena(_ value: GesValue, _ path: String) throws(GesWireError) -> Arena {
+            if let source = value.recordSource as? Arena__Source { return source.record }
             guard let fields = recordFields(value, "Arena", ArenaFields) else { throw failure(value, path) }
             let value0 = try required(fields, "columns", path)
             guard let field0 = __GesModels8e3847bedb6a3e80.integer(value0, .none) else { throw failure(value0, fieldPath(path, "columns")) }
@@ -504,6 +534,7 @@ extension SpatialModel {
         }
 
         static func decodeArena(_ value: GesValue) -> Arena? {
+            if let source = value.recordSource as? Arena__Source { return source.record }
             guard
                 let fields = recordFields(value, "Arena", ArenaFields),
                 let field0 = __GesModels8e3847bedb6a3e80.integer(fields.get("columns") ?? .nothing, .none),
@@ -522,11 +553,11 @@ extension SpatialModel {
         static func value(_ record: Ground, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 5 : 25)
-            values.append((stored ? record.arena.toStoredValue() : record.arena.toGesValue()))
+            values.append(__GesModelValues8e3847bedb6a3e80.value(record.arena, stored: stored))
             values.append(record.origin.value(unit: .meter))
             values.append(__GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) }))
             values.append(.list(record.marks.map { $0.value(unit: .meter) }))
-            values.append(.list(record.posts.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }))
+            values.append(.list(record.posts.map { __GesModelValues8e3847bedb6a3e80.value($0, stored: stored) }))
             if stored { return present("Ground", GroundFields, values, GroundAbsentable) }
             values.append(GesComputed.gesValue(record.__size(), .meter))
             values.append(GesComputed.gesValue(record.__bounds(), .meter))
@@ -551,7 +582,120 @@ extension SpatialModel {
             return present("Ground", GroundKeys, values, GroundAbsentable)
         }
 
+        static func lazyValue(_ record: Ground) -> GesValue {
+            let source = Ground__Source(record)
+            guard source.complete else { return value(record, stored: false) }
+            return try! .record(source)
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
+        final class Ground__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Ground", fieldNames: __GesModelValues8e3847bedb6a3e80.GroundKeys, fieldKinds: [.nested, .plain, .plain, .nested, .nested, .plain, .nested, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .nested, .nested, .nested, .plain, .nested, .nested, .nested, .plain, .plain])
+
+            let record: Ground
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            private let computed0: GesValue
+            private let computed1: GesValue
+            private let computed2: GesValue
+            private let computed3: GesValue
+            private let computed4: GesValue
+            private let computed5: GesValue
+            private let computed6: GesValue
+            private let computed7: GesValue
+            private let computed8: GesValue
+            private let computed9: GesValue
+            private let computed10: GesValue
+            private let computed11: GesValue
+            private let computed12: GesValue
+            private let computed13: GesValue
+            private let computed14: GesValue
+            private let computed15: GesValue
+            private let computed16: GesValue
+            private let computed17: GesValue
+            private let computed18: GesValue
+            private let computed19: GesValue
+
+            init(_ record: Ground) {
+                self.record = record
+                value0 = __GesModelValues8e3847bedb6a3e80.value(record.arena, stored: false)
+                value1 = record.origin.value(unit: .meter)
+                value2 = __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) })
+                value3 = .list(record.marks.map { $0.value(unit: .meter) })
+                value4 = .list(record.posts.map { __GesModelValues8e3847bedb6a3e80.value($0, stored: false) })
+                computed0 = GesComputed.gesValue(record.__size(), .meter)
+                computed1 = GesComputed.gesValue(record.__bounds(), .meter)
+                computed2 = GesComputed.gesValue(record.__middle(), .meter)
+                computed3 = GesComputed.gesValue(record.__area(), .squareMeter)
+                computed4 = GesComputed.gesValue(record.__diagonal(), .meter)
+                computed5 = GesComputed.gesValue(record.__shifted(), .meter)
+                computed6 = GesComputed.gesValue(record.__moved(), .meter)
+                computed7 = GesComputed.gesValue(record.__drifting(), .none)
+                computed8 = GesComputed.gesValue(record.__half(), .meter)
+                computed9 = GesComputed.gesValue(record.__back(), .meter)
+                computed10 = GesComputed.gesValue(record.__span(), .meter)
+                computed11 = GesComputed.gesValue(record.__around(), .meter)
+                computed12 = GesComputed.gesValue(record.__zone(), .meter)
+                computed13 = GesComputed.gesValue(record.__ring(), .meter)
+                computed14 = GesComputed.gesValue(record.__reach(), .meter)
+                computed15 = GesComputed.gesValue(record.__outline(), .meter)
+                computed16 = GesComputed.gesValue(record.__path(), .meter)
+                computed17 = GesComputed.gesValue(record.__fence(), .meter)
+                computed18 = GesComputed.gesValue(record.__corners(), .none)
+                computed19 = GesComputed.gesValue(record.__pick(), .meter)
+                var count = 20
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            var complete: Bool { !computed0.isNothing && !computed1.isNothing && !computed2.isNothing && !computed3.isNothing && !computed4.isNothing && !computed5.isNothing && !computed6.isNothing && !computed7.isNothing && !computed8.isNothing && !computed9.isNothing && !computed10.isNothing && !computed11.isNothing && !computed12.isNothing && !computed13.isNothing && !computed14.isNothing && !computed15.isNothing && !computed16.isNothing && !computed17.isNothing && !computed18.isNothing && !computed19.isNothing }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: computed0
+                case 6: computed1
+                case 7: computed2
+                case 8: computed3
+                case 9: computed4
+                case 10: computed5
+                case 11: computed6
+                case 12: computed7
+                case 13: computed8
+                case 14: computed9
+                case 15: computed10
+                case 16: computed11
+                case 17: computed12
+                case 18: computed13
+                case 19: computed14
+                case 20: computed15
+                case 21: computed16
+                case 22: computed17
+                case 23: computed18
+                case 24: computed19
+                default: .nothing
+                }
+            }
+        }
+
         static func readGround(_ value: GesValue, _ path: String) throws(GesWireError) -> Ground {
+            if let source = value.recordSource as? Ground__Source { return source.record }
             guard let fields = recordFields(value, "Ground", GroundFields) else { throw failure(value, path) }
             let value0 = try required(fields, "arena", path)
             let field0 = try readArena(value0, fieldPath(path, "arena"))
@@ -567,6 +711,7 @@ extension SpatialModel {
         }
 
         static func decodeGround(_ value: GesValue) -> Ground? {
+            if let source = value.recordSource as? Ground__Source { return source.record }
             guard
                 let fields = recordFields(value, "Ground", GroundFields),
                 let field0 = __GesModelValues8e3847bedb6a3e80.decodeArena(fields.get("arena") ?? .nothing),
@@ -587,7 +732,36 @@ extension SpatialModel {
             ])
         }
 
+        static func lazyValue(_ record: Post) -> GesValue {
+            try! .record(Post__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Post__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Post", fieldNames: __GesModelValues8e3847bedb6a3e80.PostFields, fieldKinds: [.plain, .plain])
+
+            let record: Post
+            let presentFieldCount: Int
+
+            init(_ record: Post) {
+                self.record = record
+                presentFieldCount = 2
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .float(record.x, unit: .meter)
+                case 1: .float(record.y, unit: .meter)
+                default: .nothing
+                }
+            }
+        }
+
         static func readPost(_ value: GesValue, _ path: String) throws(GesWireError) -> Post {
+            if let source = value.recordSource as? Post__Source { return source.record }
             guard let fields = recordFields(value, "Post", PostFields) else { throw failure(value, path) }
             let value0 = try required(fields, "x", path)
             guard let field0 = __GesModels8e3847bedb6a3e80.number(value0, .meter) else { throw failure(value0, fieldPath(path, "x")) }
@@ -597,6 +771,7 @@ extension SpatialModel {
         }
 
         static func decodePost(_ value: GesValue) -> Post? {
+            if let source = value.recordSource as? Post__Source { return source.record }
             guard
                 let fields = recordFields(value, "Post", PostFields),
                 let field0 = __GesModels8e3847bedb6a3e80.number(fields.get("x") ?? .nothing, .meter),

@@ -114,9 +114,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild? left, GesBuild? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -292,9 +293,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Compile? left, GesBuild_Compile? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -438,9 +440,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Copy? left, GesBuild_Copy? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -527,9 +530,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Defaults? left, GesBuild_Defaults? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -659,9 +663,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Documents? left, GesBuild_Documents? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -805,9 +810,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Export? left, GesBuild_Export? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1076,9 +1082,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Generate? left, GesBuild_Generate? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1214,9 +1221,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_GenerateDefaults? left, GesBuild_GenerateDefaults? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1338,9 +1346,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Hash? left, GesBuild_Hash? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1456,9 +1465,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Launch? left, GesBuild_Launch? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1566,9 +1576,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_LaunchParameter? left, GesBuild_LaunchParameter? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1720,9 +1731,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Layout? left, GesBuild_Layout? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1809,9 +1821,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Local? left, GesBuild_Local? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1916,9 +1929,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Optional? left, GesBuild_Optional? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -2054,9 +2068,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Process? left, GesBuild_Process? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -2213,9 +2228,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Run? left, GesBuild_Run? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -2330,9 +2346,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Schemas? left, GesBuild_Schemas? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -2469,9 +2486,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Scripts? left, GesBuild_Scripts? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -2586,9 +2604,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Set? left, GesBuild_Set? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -2696,9 +2715,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Target? left, GesBuild_Target? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -2827,9 +2847,10 @@ namespace GameEventScript.Tool.Build
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(GesBuild_Variable? left, GesBuild_Variable? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues93ea4b826a97615a.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>

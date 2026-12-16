@@ -39,8 +39,8 @@ extension UnitUnionsModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValuesf12b81afa0e5a7c8.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValuesf12b81afa0e5a7c8.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -98,7 +98,56 @@ extension UnitUnionsModel {
             ])
         }
 
+        static func lazyValue(_ record: UI_Panel) -> GesValue {
+            let source = UI_Panel__Source(record)
+            guard source.complete else { return value(record, stored: false) }
+            return try! .record(source)
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class UI_Panel__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "UI_Panel", fieldNames: __GesModelValuesf12b81afa0e5a7c8.UI_PanelFields, fieldKinds: [.nested, .nested, .nested, .nested])
+
+            let record: UI_Panel
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+            let value3: GesValue
+
+            init(_ record: UI_Panel) {
+                self.record = record
+                value0 = __GesModelValuesf12b81afa0e5a7c8.value(record.width)
+                value1 = __GesModelValuesf12b81afa0e5a7c8.value(record.gap)
+                value2 = __GesModelsf12b81afa0e5a7c8.present(record.inset, { __GesModelValuesf12b81afa0e5a7c8.value($0) })
+                value3 = .list(record.sizes.map { __GesModelValuesf12b81afa0e5a7c8.value($0) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            var complete: Bool { !value2.isNothing }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                case 3: value3
+                default: .nothing
+                }
+            }
+        }
+
         static func readUI_Panel(_ value: GesValue, _ path: String) throws(GesWireError) -> UI_Panel {
+            if let source = value.recordSource as? UI_Panel__Source { return source.record }
             guard let fields = recordFields(value, "UI_Panel", UI_PanelFields) else { throw failure(value, path) }
             let value0 = try required(fields, "width", path)
             guard let field0 = __GesModelValuesf12b81afa0e5a7c8.decodeUI_Size(value0) else { throw failure(value0, fieldPath(path, "width")) }
@@ -112,6 +161,7 @@ extension UnitUnionsModel {
         }
 
         static func decodeUI_Panel(_ value: GesValue) -> UI_Panel? {
+            if let source = value.recordSource as? UI_Panel__Source { return source.record }
             guard
                 let fields = recordFields(value, "UI_Panel", UI_PanelFields),
                 let field0 = __GesModelValuesf12b81afa0e5a7c8.decodeUI_Size(fields.get("width") ?? .nothing),

@@ -265,9 +265,10 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(DroneId? left, DroneId? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValuesd234d2ef86ec3341.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesd234d2ef86ec3341.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -721,7 +722,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
                 global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands.Case.Stop held => Message(held.Value),
                 _ => throw new global::System.ArgumentException("The set carries no message.", nameof(set))
             };
-            return DroneCommands__Signature.CreateMessage(new GesValue[] { __GesModelsd234d2ef86ec3341.List(set.Ids, x0 => x0.ToGesValue()), set.Urgent is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing(), GesValue.GesMessage(carried) }, GesMessageTags.Empty)!;
+            return DroneCommands__Signature.CreateMessage(new GesValue[] { __GesModelsd234d2ef86ec3341.List(set.Ids, x0 => Value(x0, false)), set.Urgent is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing(), GesValue.GesMessage(carried) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands ReadDroneCommandsMessage(GameEventScriptMessage message, string path)
@@ -770,8 +771,36 @@ namespace GameEventScript.Tests.Generator.Sets.Model
             return GesValue.GesRecord("DroneId", DroneIdFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Sets.Model.DroneId record) => GesValue.GesRecord(new DroneId__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class DroneId__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("DroneId", DroneIdFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain });
+
+            internal readonly long Field0;
+
+            internal DroneId__Source(global::GameEventScript.Tests.Generator.Sets.Model.DroneId record)
+            {
+                Field0 = record.Id;
+                PresentFieldCount = 1;
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => GesValue.GesInteger(Field0, GesQuantityUnit.UnitNone),
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Sets.Model.DroneId ReadDroneId(in GesValue value, string path)
         {
+            if (value.RecordSource is DroneId__Source source && DecodeDroneId(source, out var held)) return held;
             var fields = RecordFields(value, "DroneId", DroneIdFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "id", path);
             if (!__GesModelsd234d2ef86ec3341.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "id"));
@@ -780,11 +809,19 @@ namespace GameEventScript.Tests.Generator.Sets.Model
 
         private static bool DecodeDroneId(in GesValue value, out global::GameEventScript.Tests.Generator.Sets.Model.DroneId result)
         {
+            if (value.RecordSource is DroneId__Source source && DecodeDroneId(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "DroneId", DroneIdFields);
             if (fields is null
                 || !__GesModelsd234d2ef86ec3341.Integer(__GesModelsd234d2ef86ec3341.Field(fields, "id"), GesQuantityUnit.UnitNone, out var field0)) return false;
             result = new global::GameEventScript.Tests.Generator.Sets.Model.DroneId(field0);
+            return true;
+        }
+
+        private static bool DecodeDroneId(DroneId__Source source, out global::GameEventScript.Tests.Generator.Sets.Model.DroneId result)
+        {
+            result = null!;
+            result = new global::GameEventScript.Tests.Generator.Sets.Model.DroneId(source.Field0);
             return true;
         }
 

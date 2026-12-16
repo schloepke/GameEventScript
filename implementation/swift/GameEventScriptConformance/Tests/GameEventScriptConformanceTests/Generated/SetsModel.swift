@@ -97,8 +97,8 @@ extension SetsModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValuesd234d2ef86ec3341.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValuesd234d2ef86ec3341.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -285,7 +285,7 @@ extension SetsModel {
         }
 
         static func message(_ set: DroneCommands) -> GameEventScriptMessage {
-            DroneCommands__Signature.makeMessage([.list(set.ids.map { $0.toGesValue() }), __GesModelsd234d2ef86ec3341.present(set.urgent, { .boolean($0) }), .message(message(set.message))], tags: .empty)!
+            DroneCommands__Signature.makeMessage([.list(set.ids.map { __GesModelValuesd234d2ef86ec3341.value($0, stored: false) }), __GesModelsd234d2ef86ec3341.present(set.urgent, { .boolean($0) }), .message(message(set.message))], tags: .empty)!
         }
 
         static func readDroneCommandsMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> DroneCommands {
@@ -318,7 +318,35 @@ extension SetsModel {
             ])
         }
 
+        static func lazyValue(_ record: DroneId) -> GesValue {
+            try! .record(DroneId__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class DroneId__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "DroneId", fieldNames: __GesModelValuesd234d2ef86ec3341.DroneIdFields, fieldKinds: [.plain])
+
+            let record: DroneId
+            let presentFieldCount: Int
+
+            init(_ record: DroneId) {
+                self.record = record
+                presentFieldCount = 1
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .integer(Int64(record.id), unit: .none)
+                default: .nothing
+                }
+            }
+        }
+
         static func readDroneId(_ value: GesValue, _ path: String) throws(GesWireError) -> DroneId {
+            if let source = value.recordSource as? DroneId__Source { return source.record }
             guard let fields = recordFields(value, "DroneId", DroneIdFields) else { throw failure(value, path) }
             let value0 = try required(fields, "id", path)
             guard let field0 = __GesModelsd234d2ef86ec3341.integer(value0, .none) else { throw failure(value0, fieldPath(path, "id")) }
@@ -326,6 +354,7 @@ extension SetsModel {
         }
 
         static func decodeDroneId(_ value: GesValue) -> DroneId? {
+            if let source = value.recordSource as? DroneId__Source { return source.record }
             guard
                 let fields = recordFields(value, "DroneId", DroneIdFields),
                 let field0 = __GesModelsd234d2ef86ec3341.integer(fields.get("id") ?? .nothing, .none)

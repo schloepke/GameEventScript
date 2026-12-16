@@ -252,9 +252,10 @@ extension GesCSharpModelEmitter {
     }
 
     // The values class's conversion of a model message to and from a GES message. The message binds its values to a signature
-    // and tags checked once, and passes each record argument as a lazy Record (specs/Schemas.md#lazy-message-arguments).
+    // and tags checked once, and passes each record argument as a lazy Record (specs/Schemas.md#lazy-model-values).
     static func messageValues(
         _ code: inout Code,
+        _ layout: GesModelLayout,
         _ type: GesModelType,
         _ fields: [GesModelPlanField],
         _ record: String,
@@ -272,7 +273,7 @@ extension GesCSharpModelEmitter {
         code.blank()
         code.line("internal static GameEventScriptMessage Message(\(record) record)")
         code.open("{")
-        let values = arguments.enumerated().map { argument($1, type.name, "record", $0, qualifier, support, lazy) }
+        let values = arguments.enumerated().map { argument($1, type.name, "record", $0, qualifier, support, lazy, layout) }
         if tags.isEmpty {
             code.line("return \(type.name)__Signature.CreateMessage(\(valueArray(values)), GesMessageTags.Empty)!;")
         } else {
@@ -315,7 +316,8 @@ extension GesCSharpModelEmitter {
         values.isEmpty ? "global::System.Array.Empty<GesValue>()" : "new GesValue[] { \(values.joined(separator: ", ")) }"
     }
 
-    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a snapshot of it.
+    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a snapshot of it, through the
+    // schema's LazyValue when a computed field or a Nothing entry may need the eager Record.
     private static func argument(
         _ field: GesModelPlanField,
         _ owner: String,
@@ -323,29 +325,64 @@ extension GesCSharpModelEmitter {
         _ index: Int,
         _ qualifier: String,
         _ support: String,
-        _ lazy: Set<String>
+        _ lazy: Set<String>,
+        _ layout: GesModelLayout
     ) -> String {
         let expression = holder + "." + field.base
         guard field.value.kind == .schema, lazy.contains(field.value.model.schema) else {
-            return encode(field.value, owner, expression, qualifier, support, plain: true, pattern: "value\(index)_")
+            return encode(field.value, owner, expression, qualifier, support, plain: true, pattern: "value\(index)_", stored: "false")
         }
-        let source = field.value.model.schema + "__Source"
         let held = "value\(index)_0"
-        return field.value.nullable
-            ? "\(expression) is { } \(held) ? GesValue.GesRecord(new \(source)(\(held))) : GesValue.GesNothing()"
-            : "GesValue.GesRecord(new \(source)(\(expression)))"
+        let checks = GesModelPlanner.checksLazy(layout.type(field.value.model.schema))
+
+        func record(_ record: String) -> String {
+            checks ? "LazyValue(\(record))" : "GesValue.GesRecord(new \(field.value.model.schema)__Source(\(record)))"
+        }
+
+        return field.value.nullable ? "\(expression) is { } \(held) ? \(record(held)) : GesValue.GesNothing()" : record(expression)
     }
 
-    // The source of a schema's lazy Records: an immutable snapshot of a record taken when a message is built, never the mutable
-    // record itself. Booleans, numbers and closed tags keep their native values and convert on each read; every other field
-    // converts once with the snapshot. The shape is made once for the schema.
-    static func sourceType(_ code: inout Code, _ type: GesModelType, _ fields: [GesModelPlanField], _ record: String, _ source: String, _ qualifier: String, _ support: String) {
-        let kinds = fields.map { "GesRecordFieldKind." + GesModelPlanner.sourceKindName($0.value) }
-        code.line("// A lazy Record of the schema that a message passes: a snapshot of the record taken when the message is built, whose")
-        code.line("// Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.")
+    // The value that a record's ToGesValue gives: a lazy Record over a snapshot of the record, or, when a computed field gives
+    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold.
+    static func lazyValue(_ code: inout Code, _ type: GesModelType, _ record: String, _ source: String) {
+        guard GesModelPlanner.checksLazy(type) else {
+            code.line("internal static GesValue LazyValue(\(record) record) => GesValue.GesRecord(new \(source)(record));")
+            code.blank()
+            return
+        }
+        code.line("internal static GesValue LazyValue(\(record) record)")
+        code.open("{")
+        code.line("var source = new \(source)(record);")
+        code.line("return source.Complete ? GesValue.GesRecord(source) : Value(record, false);")
+        code.close()
+        code.blank()
+    }
+
+    // The source of a schema's lazy Records: an immutable snapshot of a record taken when its value or a message is built, never
+    // the mutable record itself. Booleans, numbers and closed tags keep their native values and convert on each read; every
+    // other field converts once with the snapshot, and the computed fields are evaluated once with it. The shape is made once
+    // for the schema.
+    static func sourceType(
+        _ code: inout Code,
+        _ type: GesModelType,
+        _ fields: [GesModelPlanField],
+        _ record: String,
+        _ source: String,
+        _ keys: String,
+        _ qualifier: String,
+        _ support: String,
+        _ computed: GesComputedEmitter
+    ) {
+        let kinds = fields.map { "GesRecordFieldKind." + GesModelPlanner.sourceKindName($0.value) } + type.computed.map { "GesRecordFieldKind." + GesModelPlanner.computedKindName($0) }
+        code.line("// A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,")
+        code.line(
+            type.computed.isEmpty
+                ? "// numbers and closed tags convert on each read and whose other fields convert once with it."
+                : "// numbers and closed tags convert on each read and whose other fields and computed fields convert once with it."
+        )
         code.line("private sealed class \(source) : IGesRecordSource")
         code.open("{")
-        code.line("private static readonly GesRecordShape RecordShape = new GesRecordShape(\(literal(type.declared)), \(type.name)Fields, new GesRecordFieldKind[] { \(kinds.joined(separator: ", ")) });")
+        code.line("private static readonly GesRecordShape RecordShape = new GesRecordShape(\(literal(type.declared)), \(keys), new GesRecordFieldKind[] { \(kinds.joined(separator: ", ")) });")
         code.blank()
         for (index, field) in fields.enumerated() {
             code.line(
@@ -354,24 +391,38 @@ extension GesCSharpModelEmitter {
                     : "internal readonly GesValue Value\(index);"
             )
         }
-        if !fields.isEmpty { code.blank() }
+        for index in type.computed.indices { code.line("private readonly GesValue Computed\(index);") }
+        if fields.count + type.computed.count > 0 { code.blank() }
         code.line("internal \(source)(\(record) record)")
         code.open("{")
-        var required = 0
+        var required = type.computed.count
         var present: [String] = []
         for (index, field) in fields.enumerated() {
             if GesModelPlanner.sourceKind(field.value) == .scalar {
                 code.line("Field\(index) = record.\(field.base);")
                 if field.value.nullable { present.append("(Field\(index).HasValue ? 1 : 0)") } else { required += 1 }
             } else {
-                code.line("Value\(index) = \(encode(field.value, type.name, "record." + field.base, qualifier, support, plain: true, pattern: "value\(index)_"));")
+                code.line("Value\(index) = \(encode(field.value, type.name, "record." + field.base, qualifier, support, plain: true, pattern: "value\(index)_", stored: "false"));")
                 present.append("(Value\(index).IsNothing ? 0 : 1)")
             }
+        }
+        for (index, field) in type.computed.enumerated() {
+            let unit = unitName(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")
+            code.line("Computed\(index) = \(computed.helper).ToGesValue(\(computed.valueOf("record", type.name, field)), \(unit));")
         }
         present.insert(String(required), at: 0)
         code.line("PresentFieldCount = \(present.joined(separator: " + "));")
         code.close()
         code.blank()
+        if GesModelPlanner.checksLazy(type) {
+            let entries = GesModelPlanner.nothingEntries(type, fields).map {
+                GesModelPlanner.sourceKind(fields[$0].value) == .scalar ? "Field\($0).HasValue" : "!Value\($0).IsNothing"
+            }
+            let complete = entries + type.computed.indices.map { "!Computed\($0).IsNothing" }
+            code.line("// Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.")
+            code.line("internal bool Complete => \(complete.joined(separator: " && "));")
+            code.blank()
+        }
         code.line("public GesRecordShape Shape => RecordShape;")
         code.blank()
         code.line("public int PresentFieldCount { get; }")
@@ -385,6 +436,7 @@ extension GesCSharpModelEmitter {
                     : "\(index) => Value\(index),"
             )
         }
+        for index in type.computed.indices { code.line("\(fields.count + index) => Computed\(index),") }
         code.line("_ => GesValue.GesNothing(),")
         code.close("};")
         code.close()
@@ -453,7 +505,7 @@ extension GesCSharpModelEmitter {
         if fields.isEmpty {
             code.line("return carried;")
         } else {
-            let values = fields.enumerated().map { argument($1, type.name, "set", $0, qualifier, support, lazy) } + ["GesValue.GesMessage(carried)"]
+            let values = fields.enumerated().map { argument($1, type.name, "set", $0, qualifier, support, lazy, layout) } + ["GesValue.GesMessage(carried)"]
             code.line("return \(type.name)__Signature.CreateMessage(\(valueArray(values)), GesMessageTags.Empty)!;")
         }
         code.close()

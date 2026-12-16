@@ -408,9 +408,10 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(SensorContact? left, SensorContact? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValuesea1004d0a4a4b37b.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesea1004d0a4a4b37b.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -644,8 +645,10 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
             return Present("SensorContact", SensorContactFields, values, SensorContactAbsentable);
         }
 
-        // A lazy Record of the schema that a message passes: a snapshot of the record taken when the message is built, whose
-        // Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Sensed.Model.SensorContact record) => GesValue.GesRecord(new SensorContact__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
         private sealed class SensorContact__Source : IGesRecordSource
         {
             private static readonly GesRecordShape RecordShape = new GesRecordShape("SensorContact", SensorContactFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Handle });

@@ -18,9 +18,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   a lazy state costs one execution step per declared field, once per lazy Record and charged to the host that holds it,
   while maps the host builds for itself (checks, `hash(#ges)`, projections, filter rules) cost nothing. Collecting the
   Lists of handles a message holds reads only the handle and nested fields of lazy Records. Scripted conformance
-  resolvers answer `model` literals (capability `lazy-records`). Generated models still answer eagerly; their lazy
-  `ToGesValue()` follows.
-- Lazy message arguments (specs/Schemas.md#lazy-message-arguments): a generated model message or set passes each argument
+  resolvers answer `model` literals (capability `lazy-records`).
+- Lazy model values (specs/Schemas.md#lazy-model-values): the generated `ToGesValue()` (Swift `toGesValue()`) of every
+  model type of a schema gives a lazy Record over its generated source, a snapshot of the model taken when it is called
+  (C# copies the fields, Swift the struct), so a resolver's model answer stays lazy as a handle state and a script that
+  reads one or two fields converts only those. Computed fields are evaluated with the snapshot; a record whose computed
+  field or `:Nothing` union alternative gives `nothing` gives the eager Record, which keeps that entry. Message arguments
+  of schemas with computed fields are now lazy by the same rule; nested records, `ToStoredValue()` and every other value
+  stay eager. A handle state read with a new revision per tick now costs 312 instead of 1,672 bytes in C# (0.67 instead
+  of 1.39 µs for one field) and 4 instead of 12 allocations in Swift (2.3 instead of 6.8 µs). Regenerate checked-in models.
+- Lazy message arguments (specs/Schemas.md#lazy-model-values): a generated model message or set passes each argument
   that holds a model record of a schema without computed fields as a lazy Record over a generated source
   (`<Schema>__Source`), a snapshot taken when the message is built, and binds its values to a signature and tags held
   once (`GesMessageSignature.CreateMessage`, Swift `makeMessage`); closed tags convert through one checked Tag value per

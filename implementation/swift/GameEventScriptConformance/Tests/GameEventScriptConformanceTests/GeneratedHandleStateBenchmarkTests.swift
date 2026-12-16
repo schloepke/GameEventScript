@@ -13,28 +13,29 @@ import XCTest
 /// text, read a field through the unfiltered projection `:ScannerSweep`, read the scanner state through the part view, read
 /// a computed field of the heat state or a field of the definition versioned by `hash(#ges)`; 64 handlers of one tick read
 /// nothing or one field, so the 63 later ones find the state answered unchanged. Per tick the allocations of the delivery
-/// are ratchets; times are printed, not asserted. This measures the eager model answers that lazy handle states
-/// (artifacts/design/lazy-handle-states-draft.md, phase A) start from. Mirrors the C# tests (GesHandleStateBenchmarkTests).
+/// are ratchets; times are printed, not asserted. Phase A measured the eager model answers here, phase C the lazy ones of the
+/// generated models (artifacts/design/lazy-handle-states-draft.md). Mirrors the C# tests (GesHandleStateBenchmarkTests).
 final class GeneratedHandleStateBenchmarkTests: XCTestCase {
     private static let warmupTicks = 2000
     private static let measuredTicks = 10000
     private static let handlerCount = 64
 
     // Upper bounds of the allocations per tick by each row. A benchmark that allocates less lowers its bound in the same
-    // change. Every read of a state with a new version converts the whole model to a Record (phase A: eager model answers),
-    // whatever the handler reads of it.
+    // change. Every state with a new version is a lazy Record over a copy of the model (phase C: lazy model answers), which a
+    // read of a few fields does not build; the eager answers of phase A allocated 12 times for one field, 30.4 as text, 25
+    // for the projection field, 10 for the computed field and 145 for the hash(#ges) field.
     private static let bounds: [String: Double] = [
         "nothing": 0,
-        "1 field": 12,
-        "2 fields": 12,
-        "19 fields": 12,
-        "as :Text": 32,
-        "projection field": 25,
-        "part → scanner field": 12,
-        "computed field": 10,
-        "hash(#ges) field": 148,
+        "1 field": 4,
+        "2 fields": 4,
+        "19 fields": 4,
+        "as :Text": 26,
+        "projection field": 11,
+        "part → scanner field": 4,
+        "computed field": 3,
+        "hash(#ges) field": 144,
         "64 handlers, nothing": 0,
-        "64 handlers, 1 field": 12,
+        "64 handlers, 1 field": 4,
     ]
 
     static let scannerFields = [

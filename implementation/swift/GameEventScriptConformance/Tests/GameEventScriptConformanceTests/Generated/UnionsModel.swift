@@ -31,8 +31,8 @@ extension UnionsModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValuesb26a808bdb3d5314.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValuesb26a808bdb3d5314.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -345,7 +345,36 @@ extension UnionsModel {
             ])
         }
 
+        static func lazyValue(_ record: Bound) -> GesValue {
+            try! .record(Bound__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Bound__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Bound", fieldNames: __GesModelValuesb26a808bdb3d5314.BoundFields, fieldKinds: [.plain, .plain])
+
+            let record: Bound
+            let presentFieldCount: Int
+
+            init(_ record: Bound) {
+                self.record = record
+                presentFieldCount = 2
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .integer(Int64(record.low), unit: .none)
+                case 1: .integer(Int64(record.high), unit: .none)
+                default: .nothing
+                }
+            }
+        }
+
         static func readBound(_ value: GesValue, _ path: String) throws(GesWireError) -> Bound {
+            if let source = value.recordSource as? Bound__Source { return source.record }
             guard let fields = recordFields(value, "Bound", BoundFields) else { throw failure(value, path) }
             let value0 = try required(fields, "low", path)
             guard let field0 = __GesModelsb26a808bdb3d5314.integer(value0, .none) else { throw failure(value0, fieldPath(path, "low")) }
@@ -355,6 +384,7 @@ extension UnionsModel {
         }
 
         static func decodeBound(_ value: GesValue) -> Bound? {
+            if let source = value.recordSource as? Bound__Source { return source.record }
             guard
                 let fields = recordFields(value, "Bound", BoundFields),
                 let field0 = __GesModelsb26a808bdb3d5314.integer(fields.get("low") ?? .nothing, .none),
@@ -402,7 +432,7 @@ extension UnionsModel {
         static let Cruise__Signature = try! GesMessageSignature(name: "Cruise", parameters: ["speed", "reach", "other"])
 
         static func message(_ record: Cruise) -> GameEventScriptMessage {
-            Cruise__Signature.makeMessage([__GesModelValuesb26a808bdb3d5314.value(record.speed), __GesModelsb26a808bdb3d5314.present(record.reach, { __GesModelValuesb26a808bdb3d5314.value($0) }), __GesModelValuesb26a808bdb3d5314.value(record.other)], tags: .empty)!
+            Cruise__Signature.makeMessage([__GesModelValuesb26a808bdb3d5314.value(record.speed), __GesModelsb26a808bdb3d5314.present(record.reach, { __GesModelValuesb26a808bdb3d5314.value($0, stored: false) }), __GesModelValuesb26a808bdb3d5314.value(record.other)], tags: .empty)!
         }
 
         static func readCruiseMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Cruise {
@@ -433,7 +463,7 @@ extension UnionsModel {
             switch value {
             case .quantity(let alternative): .float(alternative, unit: .meter)
             case .percentage(let alternative): .percentage(alternative)
-            case .bound(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
+            case .bound(let alternative): __GesModelValuesb26a808bdb3d5314.value(alternative, stored: stored)
             case .mode(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             case .list(let alternative): .list(alternative.map { __GesModelValuesb26a808bdb3d5314.value($0) })
             }
@@ -541,7 +571,7 @@ extension UnionsModel {
         static let Patrol__Signature = try! GesMessageSignature(name: "Patrol", parameters: ["legs", "reach", "course"])
 
         static func message(_ record: Patrol) -> GameEventScriptMessage {
-            Patrol__Signature.makeMessage([.list(record.legs.map { __GesModelValuesb26a808bdb3d5314.value($0) }), __GesModelValuesb26a808bdb3d5314.value(record.reach), __GesModelValuesb26a808bdb3d5314.value(record.course)], tags: .empty)!
+            Patrol__Signature.makeMessage([.list(record.legs.map { __GesModelValuesb26a808bdb3d5314.value($0) }), __GesModelValuesb26a808bdb3d5314.value(record.reach, stored: false), __GesModelValuesb26a808bdb3d5314.value(record.course)], tags: .empty)!
         }
 
         static func readPatrolMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Patrol {
@@ -557,7 +587,7 @@ extension UnionsModel {
             switch value {
             case .quantity(let alternative): .float(alternative, unit: .meter)
             case .percentage(let alternative): .percentage(alternative)
-            case .bound(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
+            case .bound(let alternative): __GesModelValuesb26a808bdb3d5314.value(alternative, stored: stored)
             case .mode(let alternative): __GesModelsb26a808bdb3d5314.tag(alternative)
             case .list(let alternative): .list(alternative.map { __GesModelValuesb26a808bdb3d5314.value($0) })
             }

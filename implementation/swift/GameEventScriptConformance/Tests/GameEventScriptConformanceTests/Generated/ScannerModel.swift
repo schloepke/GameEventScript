@@ -49,8 +49,8 @@ extension ScannerModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -93,8 +93,8 @@ extension ScannerModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -221,8 +221,8 @@ extension ScannerModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -321,8 +321,8 @@ extension ScannerModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -357,8 +357,8 @@ extension ScannerModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues28d100524ec1ac72.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -2220,7 +2220,49 @@ extension ScannerModel {
             return .record(typeName: "HeatState", keys: HeatStateKeys, values: values)
         }
 
+        static func lazyValue(_ record: HeatState) -> GesValue {
+            let source = HeatState__Source(record)
+            guard source.complete else { return value(record, stored: false) }
+            return try! .record(source)
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
+        final class HeatState__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "HeatState", fieldNames: __GesModelValues28d100524ec1ac72.HeatStateKeys, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain])
+
+            let record: HeatState
+            let presentFieldCount: Int
+            private let computed0: GesValue
+            private let computed1: GesValue
+
+            init(_ record: HeatState) {
+                self.record = record
+                computed0 = GesComputed.gesValue(GesComputed.read(record.margin), .kelvin)
+                computed1 = GesComputed.gesValue(GesComputed.read(record.overheated), .none)
+                presentFieldCount = 6
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            var complete: Bool { !computed0.isNothing && !computed1.isNothing }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .float(record.temperature, unit: .kelvin)
+                case 1: .float(record.limit, unit: .kelvin)
+                case 2: .float(record.ambient, unit: .kelvin)
+                case 3: .float(record.flow, unit: .watt)
+                case 4: computed0
+                case 5: computed1
+                default: .nothing
+                }
+            }
+        }
+
         static func readHeatState(_ value: GesValue, _ path: String) throws(GesWireError) -> HeatState {
+            if let source = value.recordSource as? HeatState__Source { return source.record }
             guard let fields = recordFields(value, "HeatState", HeatStateFields) else { throw failure(value, path) }
             let value0 = fields.get("temperature") ?? .float(290, unit: .kelvin)
             guard let field0 = __GesModels28d100524ec1ac72.number(value0, .kelvin) else { throw failure(value0, fieldPath(path, "temperature")) }
@@ -2234,6 +2276,7 @@ extension ScannerModel {
         }
 
         static func decodeHeatState(_ value: GesValue) -> HeatState? {
+            if let source = value.recordSource as? HeatState__Source { return source.record }
             guard
                 let fields = recordFields(value, "HeatState", HeatStateFields),
                 let field0 = __GesModels28d100524ec1ac72.number(fields.get("temperature") ?? .float(290, unit: .kelvin), .kelvin),
@@ -2256,7 +2299,43 @@ extension ScannerModel {
             ])
         }
 
+        static func lazyValue(_ record: PartDefinition) -> GesValue {
+            try! .record(PartDefinition__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class PartDefinition__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "PartDefinition", fieldNames: __GesModelValues28d100524ec1ac72.PartDefinitionFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain])
+
+            let record: PartDefinition
+            let presentFieldCount: Int
+            let value0: GesValue
+
+            init(_ record: PartDefinition) {
+                self.record = record
+                value0 = .text(record.name)
+                var count = 4
+                if !value0.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: .float(record.mass, unit: .kilogram)
+                case 2: .float(record.range, unit: .meter)
+                case 3: .integer(Int64(record.cost), unit: .none)
+                case 4: .integer(Int64(record.slots), unit: .none)
+                default: .nothing
+                }
+            }
+        }
+
         static func readPartDefinition(_ value: GesValue, _ path: String) throws(GesWireError) -> PartDefinition {
+            if let source = value.recordSource as? PartDefinition__Source { return source.record }
             guard let fields = recordFields(value, "PartDefinition", PartDefinitionFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels28d100524ec1ac72.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -2272,6 +2351,7 @@ extension ScannerModel {
         }
 
         static func decodePartDefinition(_ value: GesValue) -> PartDefinition? {
+            if let source = value.recordSource as? PartDefinition__Source { return source.record }
             guard
                 let fields = recordFields(value, "PartDefinition", PartDefinitionFields),
                 let field0 = __GesModels28d100524ec1ac72.text(fields.get("name") ?? .nothing),
@@ -2318,7 +2398,134 @@ extension ScannerModel {
             ], PartViewAbsentable)
         }
 
+        static func lazyValue(_ record: PartView) -> GesValue {
+            try! .record(PartView__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class PartView__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "PartView", fieldNames: __GesModelValues28d100524ec1ac72.PartViewFields, fieldKinds: [.plain, .plain, .plain, .plain, .nested, .plain, .plain, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle])
+
+            let record: PartView
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value7: GesValue
+            let value8: GesValue
+            let value9: GesValue
+            let value10: GesValue
+            let value11: GesValue
+            let value12: GesValue
+            let value13: GesValue
+            let value14: GesValue
+            let value15: GesValue
+            let value16: GesValue
+            let value17: GesValue
+            let value18: GesValue
+            let value19: GesValue
+            let value20: GesValue
+            let value21: GesValue
+            let value22: GesValue
+            let value23: GesValue
+            let value24: GesValue
+            let value25: GesValue
+
+            init(_ record: PartView) {
+                self.record = record
+                value0 = .text(record.key)
+                value1 = __GesModels28d100524ec1ac72.present(record.name, { .text($0) })
+                value2 = __GesModels28d100524ec1ac72.tag(record.kind)
+                value3 = __GesModels28d100524ec1ac72.present(record.mount, { __GesModels28d100524ec1ac72.tag($0) })
+                value4 = .list(record.groups.map { __GesModels28d100524ec1ac72.tag($0) })
+                value7 = __GesModels28d100524ec1ac72.present(record.heat, { $0.toValue(versioned: false) })
+                value8 = __GesModels28d100524ec1ac72.present(record.scanner, { $0.toValue(versioned: false) })
+                value9 = __GesModels28d100524ec1ac72.present(record.wear, { $0.toValue(versioned: false) })
+                value10 = __GesModels28d100524ec1ac72.present(record.drain, { $0.toValue(versioned: false) })
+                value11 = __GesModels28d100524ec1ac72.present(record.supply, { $0.toValue(versioned: false) })
+                value12 = __GesModels28d100524ec1ac72.present(record.battery, { $0.toValue(versioned: false) })
+                value13 = __GesModels28d100524ec1ac72.present(record.weapon, { $0.toValue(versioned: false) })
+                value14 = __GesModels28d100524ec1ac72.present(record.turret, { $0.toValue(versioned: false) })
+                value15 = __GesModels28d100524ec1ac72.present(record.shield, { $0.toValue(versioned: false) })
+                value16 = __GesModels28d100524ec1ac72.present(record.proximity, { $0.toValue(versioned: false) })
+                value17 = __GesModels28d100524ec1ac72.present(record.listener, { $0.toValue(versioned: false) })
+                value18 = __GesModels28d100524ec1ac72.present(record.controller, { $0.toValue(versioned: false) })
+                value19 = __GesModels28d100524ec1ac72.present(record.journal, { $0.toValue(versioned: false) })
+                value20 = __GesModels28d100524ec1ac72.present(record.readings, { $0.toValue(versioned: false) })
+                value21 = __GesModels28d100524ec1ac72.present(record.contacts, { $0.toValue(versioned: false) })
+                value22 = __GesModels28d100524ec1ac72.present(record.signals, { $0.toValue(versioned: false) })
+                value23 = __GesModels28d100524ec1ac72.present(record.queue, { $0.toValue(versioned: false) })
+                value24 = __GesModels28d100524ec1ac72.present(record.aim, { $0.toValue(versioned: false) })
+                value25 = record.definition.toValue(versioned: false)
+                var count = 1
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if record.facing != nil { count += 1 }
+                if !value7.isNothing { count += 1 }
+                if !value8.isNothing { count += 1 }
+                if !value9.isNothing { count += 1 }
+                if !value10.isNothing { count += 1 }
+                if !value11.isNothing { count += 1 }
+                if !value12.isNothing { count += 1 }
+                if !value13.isNothing { count += 1 }
+                if !value14.isNothing { count += 1 }
+                if !value15.isNothing { count += 1 }
+                if !value16.isNothing { count += 1 }
+                if !value17.isNothing { count += 1 }
+                if !value18.isNothing { count += 1 }
+                if !value19.isNothing { count += 1 }
+                if !value20.isNothing { count += 1 }
+                if !value21.isNothing { count += 1 }
+                if !value22.isNothing { count += 1 }
+                if !value23.isNothing { count += 1 }
+                if !value24.isNothing { count += 1 }
+                if !value25.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: .boolean(record.primary)
+                case 6: __GesModels28d100524ec1ac72.present(record.facing, { .float($0, unit: .degree) })
+                case 7: value7
+                case 8: value8
+                case 9: value9
+                case 10: value10
+                case 11: value11
+                case 12: value12
+                case 13: value13
+                case 14: value14
+                case 15: value15
+                case 16: value16
+                case 17: value17
+                case 18: value18
+                case 19: value19
+                case 20: value20
+                case 21: value21
+                case 22: value22
+                case 23: value23
+                case 24: value24
+                case 25: value25
+                default: .nothing
+                }
+            }
+        }
+
         static func readPartView(_ value: GesValue, _ path: String) throws(GesWireError) -> PartView {
+            if let source = value.recordSource as? PartView__Source { return source.record }
             guard let fields = recordFields(value, "PartView", PartViewFields) else { throw failure(value, path) }
             let value0 = try required(fields, "key", path)
             guard let field0 = __GesModels28d100524ec1ac72.text(value0) else { throw failure(value0, fieldPath(path, "key")) }
@@ -2376,6 +2583,7 @@ extension ScannerModel {
         }
 
         static func decodePartView(_ value: GesValue) -> PartView? {
+            if let source = value.recordSource as? PartView__Source { return source.record }
             guard
                 let fields = recordFields(value, "PartView", PartViewFields),
                 let field0 = __GesModels28d100524ec1ac72.text(fields.get("key") ?? .nothing),
@@ -2434,7 +2642,57 @@ extension ScannerModel {
             ])
         }
 
+        static func lazyValue(_ record: ScannerState) -> GesValue {
+            try! .record(ScannerState__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class ScannerState__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "ScannerState", fieldNames: __GesModelValues28d100524ec1ac72.ScannerStateFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain])
+
+            let record: ScannerState
+            let presentFieldCount: Int
+            let value16: GesValue
+
+            init(_ record: ScannerState) {
+                self.record = record
+                value16 = record.origin.value(unit: .meter)
+                var count = 18
+                if !value16.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .float(record.bearing, unit: .degree)
+                case 1: .float(record.angle, unit: .degree)
+                case 2: .float(record.distance, unit: .meter)
+                case 3: .integer(Int64(record.revision), unit: .none)
+                case 4: .integer(Int64(record.sweep), unit: .none)
+                case 5: .integer(Int64(record.found), unit: .none)
+                case 6: .float(record.time, unit: .second)
+                case 7: .float(record.rotor, unit: .degree)
+                case 8: .boolean(record.placed)
+                case 9: .float(record.travel, unit: .degree)
+                case 10: .boolean(record.clockwise)
+                case 11: .float(record.phase, unit: .degree)
+                case 12: .float(record.arc, unit: .degree)
+                case 13: .integer(Int64(record.window), unit: .none)
+                case 14: .boolean(record.blind)
+                case 15: .integer(Int64(record.seed), unit: .none)
+                case 16: value16
+                case 17: .boolean(record.located)
+                case 18: __GesModels28d100524ec1ac72.tag(record.pause)
+                default: .nothing
+                }
+            }
+        }
+
         static func readScannerState(_ value: GesValue, _ path: String) throws(GesWireError) -> ScannerState {
+            if let source = value.recordSource as? ScannerState__Source { return source.record }
             guard let fields = recordFields(value, "ScannerState", ScannerStateFields) else { throw failure(value, path) }
             let value0 = fields.get("bearing") ?? .float(0, unit: .degree)
             guard let field0 = __GesModels28d100524ec1ac72.number(value0, .degree) else { throw failure(value0, fieldPath(path, "bearing")) }
@@ -2478,6 +2736,7 @@ extension ScannerModel {
         }
 
         static func decodeScannerState(_ value: GesValue) -> ScannerState? {
+            if let source = value.recordSource as? ScannerState__Source { return source.record }
             guard
                 let fields = recordFields(value, "ScannerState", ScannerStateFields),
                 let field0 = __GesModels28d100524ec1ac72.number(fields.get("bearing") ?? .float(0, unit: .degree), .degree),
@@ -2513,7 +2772,41 @@ extension ScannerModel {
             ])
         }
 
+        static func lazyValue(_ record: ScannerSweep) -> GesValue {
+            try! .record(ScannerSweep__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class ScannerSweep__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "ScannerSweep", fieldNames: __GesModelValues28d100524ec1ac72.ScannerSweepFields, fieldKinds: [.plain, .plain, .plain])
+
+            let record: ScannerSweep
+            let presentFieldCount: Int
+            let value2: GesValue
+
+            init(_ record: ScannerSweep) {
+                self.record = record
+                value2 = record.origin.value(unit: .meter)
+                var count = 2
+                if !value2.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .float(record.bearing, unit: .degree)
+                case 1: .float(record.angle, unit: .degree)
+                case 2: value2
+                default: .nothing
+                }
+            }
+        }
+
         static func readScannerSweep(_ value: GesValue, _ path: String) throws(GesWireError) -> ScannerSweep {
+            if let source = value.recordSource as? ScannerSweep__Source { return source.record }
             guard let fields = recordFields(value, "ScannerSweep", ScannerSweepFields) else { throw failure(value, path) }
             let value0 = fields.get("bearing") ?? .float(0, unit: .degree)
             guard let field0 = __GesModels28d100524ec1ac72.number(value0, .degree) else { throw failure(value0, fieldPath(path, "bearing")) }
@@ -2525,6 +2818,7 @@ extension ScannerModel {
         }
 
         static func decodeScannerSweep(_ value: GesValue) -> ScannerSweep? {
+            if let source = value.recordSource as? ScannerSweep__Source { return source.record }
             guard
                 let fields = recordFields(value, "ScannerSweep", ScannerSweepFields),
                 let field0 = __GesModels28d100524ec1ac72.number(fields.get("bearing") ?? .float(0, unit: .degree), .degree),

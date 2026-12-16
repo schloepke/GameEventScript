@@ -61,8 +61,8 @@ extension FreeDataModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -136,8 +136,8 @@ extension FreeDataModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -334,7 +334,63 @@ extension FreeDataModel {
             ], ProgramAbsentable)
         }
 
+        static func lazyValue(_ record: Program) -> GesValue {
+            try! .record(Program__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Program__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Program", fieldNames: __GesModelValuesde0f9d8828ecec6c.ProgramFields, fieldKinds: [.plain, .nested, .nested, .nested, .nested, .nested, .nested])
+
+            let record: Program
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+
+            init(_ record: Program) {
+                self.record = record
+                value0 = .text(record.script)
+                value1 = __GesModelsde0f9d8828ecec6c.present(record.extra, { $0.toValue() })
+                value2 = .list(record.layers.map { $0.toValue() })
+                value3 = __GesModelValuesde0f9d8828ecec6c.value(record.pick)
+                value4 = record.data.toValue()
+                value5 = record.args.toValue()
+                value6 = .list(record.steps.map { .integer(Int64($0), unit: .none) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                default: .nothing
+                }
+            }
+        }
+
         static func readProgram(_ value: GesValue, _ path: String) throws(GesWireError) -> Program {
+            if let source = value.recordSource as? Program__Source { return source.record }
             guard let fields = recordFields(value, "Program", ProgramFields) else { throw failure(value, path) }
             let value0 = try required(fields, "script", path)
             guard let field0 = __GesModelsde0f9d8828ecec6c.text(value0) else { throw failure(value0, fieldPath(path, "script")) }
@@ -354,6 +410,7 @@ extension FreeDataModel {
         }
 
         static func decodeProgram(_ value: GesValue) -> Program? {
+            if let source = value.recordSource as? Program__Source { return source.record }
             guard
                 let fields = recordFields(value, "Program", ProgramFields),
                 let field0 = __GesModelsde0f9d8828ecec6c.text(fields.get("script") ?? .nothing),
@@ -388,11 +445,51 @@ extension FreeDataModel {
             present("Scene", SceneFields, [
                 .text(record.name),
                 __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() }),
-                .list(record.programs.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                .list(record.programs.map { __GesModelValuesde0f9d8828ecec6c.value($0, stored: stored) }),
             ], SceneAbsentable)
         }
 
+        static func lazyValue(_ record: Scene) -> GesValue {
+            try! .record(Scene__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Scene__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Scene", fieldNames: __GesModelValuesde0f9d8828ecec6c.SceneFields, fieldKinds: [.plain, .nested, .nested])
+
+            let record: Scene
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+
+            init(_ record: Scene) {
+                self.record = record
+                value0 = .text(record.name)
+                value1 = __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() })
+                value2 = .list(record.programs.map { __GesModelValuesde0f9d8828ecec6c.value($0, stored: false) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                default: .nothing
+                }
+            }
+        }
+
         static func readScene(_ value: GesValue, _ path: String) throws(GesWireError) -> Scene {
+            if let source = value.recordSource as? Scene__Source { return source.record }
             guard let fields = recordFields(value, "Scene", SceneFields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModelsde0f9d8828ecec6c.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
@@ -404,6 +501,7 @@ extension FreeDataModel {
         }
 
         static func decodeScene(_ value: GesValue) -> Scene? {
+            if let source = value.recordSource as? Scene__Source { return source.record }
             guard
                 let fields = recordFields(value, "Scene", SceneFields),
                 let field0 = __GesModelsde0f9d8828ecec6c.text(fields.get("name") ?? .nothing),

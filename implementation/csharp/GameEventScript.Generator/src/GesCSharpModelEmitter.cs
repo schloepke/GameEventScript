@@ -373,9 +373,10 @@ internal static partial class GesCSharpModelEmitter
         if (values is not null)
         {
             code.Blank();
-            code.Line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record.</summary>");
+            code.Line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record:");
+            code.Line("/// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>");
             code.Line("/// <returns>The Record, with the computed fields at every depth.</returns>");
-            code.Line($"public GesValue ToGesValue() => {values}.Value(this, false);");
+            code.Line($"public GesValue ToGesValue() => {values}.LazyValue(this);");
             code.Blank();
             StoredValue(code, values);
             code.Blank();
@@ -623,10 +624,10 @@ internal static partial class GesCSharpModelEmitter
         if (values is not null)
         {
             code.Blank();
-            code.Line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record;");
-            code.Line("/// a List of many packed records is faster through their words.</summary>");
+            code.Line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record:");
+            code.Line("/// a lazy Record over a copy of the record; a List of many packed records is faster through their words.</summary>");
             code.Line("/// <returns>The Record, with the computed fields at every depth.</returns>");
-            code.Line($"public GesValue ToGesValue() => {values}.Value(this, false);");
+            code.Line($"public GesValue ToGesValue() => {values}.LazyValue(this);");
             code.Blank();
             StoredValue(code, values);
             code.Blank();
@@ -1140,7 +1141,8 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.TypeValue => $"GesValue.GesType({expression})",
             GesModelKind.Handler => $"GesValue.GesHandler({expression})",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.ToValue({UnitName(value.Model.Unit)})",
-            GesModelKind.Schema when plain && stored is not null => $"({stored} ? {expression}.ToStoredValue() : {expression}.ToGesValue())",
+            // The values class gives a nested record as its eager Record, not as a lazy one.
+            GesModelKind.Schema when plain && stored is not null => $"Value({expression}, {stored})",
             GesModelKind.Schema => plain ? $"{expression}.ToGesValue()" : $"{expression}.ToExternalValue()",
             _ when plain && stored is not null && value.HoldsSchema => $"Value({expression}, {stored})",
             _ => $"Value({expression})"
@@ -1259,6 +1261,17 @@ internal static partial class GesCSharpModelEmitter
             first = false;
             code.Line($"private static readonly string[] {names} = {{ {string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false)))} }};");
             code.Blank();
+            // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
+            var keys = names;
+            if (type.Computed.Length > 0 && !type.Shared)
+            {
+                keys = type.Name + "Keys";
+                var keyNames = fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false));
+                foreach (var field in type.Computed) keyNames.Add(GesSchemaPlanner.Literal(field.Name, false));
+                code.Line($"private static readonly string[] {keys} = {{ {string.Join(", ", keyNames)} }};");
+                code.Blank();
+            }
+
             Defaults(code, layout, fields, type.Name + "Defaults", type.Name, qualifier, support);
             var schema = type.Kind == GesSchemaKind.Schema;
             // A set reads its parameters with the message it carries, which its constructor takes first.
@@ -1274,9 +1287,9 @@ internal static partial class GesCSharpModelEmitter
                 // One statement per field, so that the pattern variables of optional fields stay apart.
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
                 var absentable = GesModelPlanner.Absentable(type, fields);
-                string Record(string keys) => absentable.Count == 0
-                    ? $"GesValue.GesRecord({GesSchemaPlanner.Literal(type.Declared, false)}, {keys}, values)"
-                    : $"Present({GesSchemaPlanner.Literal(type.Declared, false)}, {keys}, values, {type.Name}Absentable)";
+                string Record(string keyList) => absentable.Count == 0
+                    ? $"GesValue.GesRecord({GesSchemaPlanner.Literal(type.Declared, false)}, {keyList}, values)"
+                    : $"Present({GesSchemaPlanner.Literal(type.Declared, false)}, {keyList}, values, {type.Name}Absentable)";
                 if (absentable.Count > 0)
                 {
                     code.Line($"private static readonly int[] {type.Name}Absentable = {{ {string.Join(", ", absentable.ConvertAll(index => index.ToString(CultureInfo.InvariantCulture)))} }};");
@@ -1291,7 +1304,6 @@ internal static partial class GesCSharpModelEmitter
                 for (var index = 0; index < fields.Count; index++)
                     code.Line($"values[{Depth(index)}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_", stored: "stored")};");
 
-                // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
                 if (type.Computed.Length == 0) code.Line($"return {Record(names)};");
                 else
                 {
@@ -1303,16 +1315,15 @@ internal static partial class GesCSharpModelEmitter
                         code.Line($"values[{Depth(fields.Count + index)}] = {computed.HelperName}.ToGesValue({computed.ValueOf("record", type.Name, field)}, {unit});");
                     }
 
-                    var keyNames = fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false));
-                    foreach (var field in type.Computed) keyNames.Add(GesSchemaPlanner.Literal(field.Name, false));
-                    code.Line($"return {Record($"new[] {{ {string.Join(", ", keyNames)} }}")};");
+                    code.Line($"return {Record(keys)};");
                 }
 
                 code.Close();
                 code.Blank();
+                if (source is not null) Lazy(code, type, record, source);
             }
 
-            if (source is not null) Source(code, type, fields, record, source, qualifier, support);
+            if (source is not null) Source(code, type, fields, record, source, keys, qualifier, support, computed);
             code.Line($"internal static {record} Read{type.Name}(in GesValue value, string path{(carried.Length > 0 ? $", {record}.Case message" : "")})");
             code.Open("{");
             if (source is not null) code.Line($"if (value.RecordSource is {source} source && Decode{type.Name}(source, out var held)) return held;");
@@ -1341,7 +1352,7 @@ internal static partial class GesCSharpModelEmitter
                 code.Line("return record;");
             }
             code.Close();
-            if (type.Kind == GesSchemaKind.Message) MessageValues(code, type, fields, record, qualifier, support, lazy);
+            if (type.Kind == GesSchemaKind.Message) MessageValues(code, layout, type, fields, record, qualifier, support, lazy);
             if (type.Kind == GesSchemaKind.Messages) SetValues(code, layout, type, fields, record, qualifier, support, lazy);
             if (schema)
             {

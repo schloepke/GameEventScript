@@ -389,9 +389,10 @@ enum GesCSharpModelEmitter {
         }
         if let values {
             code.blank()
-            code.line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record.</summary>")
+            code.line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record:")
+            code.line("/// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>")
             code.line("/// <returns>The Record, with the computed fields at every depth.</returns>")
-            code.line("public GesValue ToGesValue() => \(values).Value(this, false);")
+            code.line("public GesValue ToGesValue() => \(values).LazyValue(this);")
             code.blank()
             storedValue(&code, values)
             code.blank()
@@ -615,10 +616,10 @@ enum GesCSharpModelEmitter {
         }
         if let values {
             code.blank()
-            code.line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record;")
-            code.line("/// a List of many packed records is faster through their words.</summary>")
+            code.line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record:")
+            code.line("/// a lazy Record over a copy of the record; a List of many packed records is faster through their words.</summary>")
             code.line("/// <returns>The Record, with the computed fields at every depth.</returns>")
-            code.line("public GesValue ToGesValue() => \(values).Value(this, false);")
+            code.line("public GesValue ToGesValue() => \(values).LazyValue(this);")
             code.blank()
             storedValue(&code, values)
             code.blank()
@@ -1106,7 +1107,7 @@ enum GesCSharpModelEmitter {
         }
     }
 
-    private static func unitName(_ unit: String) -> String { "GesQuantityUnit.Unit" + GesSchemaPlanner.pascal(unit) }
+    static func unitName(_ unit: String) -> String { "GesQuantityUnit.Unit" + GesSchemaPlanner.pascal(unit) }
 
     /// A computed field reads like a field of its type; scripts cannot set it.
     private static func computedDefinition(_ field: GesSchemaComputedFieldInfo) -> String {
@@ -1173,7 +1174,8 @@ enum GesCSharpModelEmitter {
         case .typeValue: return "GesValue.GesType(\(expression))"
         case .handler: return "GesValue.GesHandler(\(expression))"
         case .point, .vector, .box, .poly, .disc: return "\(expression).ToValue(\(unitName(value.model.unit)))"
-        case .schema where plain && stored != nil: return "(\(stored!) ? \(expression).ToStoredValue() : \(expression).ToGesValue())"
+        // The values class gives a nested record as its eager Record, not as a lazy one.
+        case .schema where plain && stored != nil: return "Value(\(expression), \(stored!))"
         case .schema: return plain ? "\(expression).ToGesValue()" : "\(expression).ToExternalValue()"
         case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "Value(\(expression), \(stored!))" : "Value(\(expression))"
         }
@@ -1291,6 +1293,14 @@ enum GesCSharpModelEmitter {
             if typeIndex > 0 { code.blank() }
             code.line("private static readonly string[] \(names) = { \(fields.map { literal($0.field.name) }.joined(separator: ", ")) };")
             code.blank()
+            // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
+            var keys = names
+            if !type.computed.isEmpty && !type.shared {
+                keys = type.name + "Keys"
+                let keyNames = fields.map { literal($0.field.name) } + type.computed.map { literal($0.name) }
+                code.line("private static readonly string[] \(keys) = { \(keyNames.joined(separator: ", ")) };")
+                code.blank()
+            }
             defaults(&code, layout, fields, type.name + "Defaults", type.name, qualifier, support)
             let schema = type.kind == .schema
             // A set reads its parameters with the message it carries, which its constructor takes first.
@@ -1319,7 +1329,6 @@ enum GesCSharpModelEmitter {
                     code.line("values[\(index)] = \(encode(field.value, type.name, "record." + field.base, qualifier, support, plain: true, pattern: "value\(index)_", stored: "stored"));")
                 }
 
-                // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
                 if type.computed.isEmpty {
                     code.line("return \(recordValue(names));")
                 } else {
@@ -1328,13 +1337,13 @@ enum GesCSharpModelEmitter {
                         let unit = unitName(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")
                         code.line("values[\(fields.count + index)] = \(computed.helper).ToGesValue(\(computed.valueOf("record", type.name, field)), \(unit));")
                     }
-                    let keyNames = fields.map { literal($0.field.name) } + type.computed.map { literal($0.name) }
-                    code.line("return \(recordValue("new[] { \(keyNames.joined(separator: ", ")) }"));")
+                    code.line("return \(recordValue(keys));")
                 }
                 code.close()
                 code.blank()
+                if let source { lazyValue(&code, type, record, source) }
             }
-            if let source { sourceType(&code, type, fields, record, source, qualifier, support) }
+            if let source { sourceType(&code, type, fields, record, source, keys, qualifier, support, computed) }
             code.line("internal static \(record) Read\(type.name)(in GesValue value, string path\(carried.isEmpty ? "" : ", \(record).Case message"))")
             code.open("{")
             if let source { code.line("if (value.RecordSource is \(source) source && Decode\(type.name)(source, out var held)) return held;") }
@@ -1366,7 +1375,7 @@ enum GesCSharpModelEmitter {
                 code.line("return record;")
             }
             code.close()
-            if type.kind == .message { messageValues(&code, type, fields, record, qualifier, support, lazy) }
+            if type.kind == .message { messageValues(&code, layout, type, fields, record, qualifier, support, lazy) }
             if type.kind == .messages { setValues(&code, layout, type, fields, record, qualifier, support, lazy) }
             if schema {
                 code.blank()

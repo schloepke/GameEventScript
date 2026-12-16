@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Generator) import GameEventScriptRuntime
+
 // The Swift model messages and model message sets: a message is a struct of its arguments and a Boolean per tag, a set holds
 // its parameters and the carried message as a case of its members, and both convert to and from GES messages.
 extension GesSwiftModelEmitter {
@@ -134,12 +136,12 @@ extension GesSwiftModelEmitter {
     }
 
     // The values enum's conversion of a model message to and from a GES message. The message binds its values to a signature
-    // and tags checked once, and passes each record argument as a lazy Record (specs/Schemas.md#lazy-message-arguments).
-    static func messageValues(_ code: inout Code, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String, _ lazy: Set<String>) {
+    // and tags checked once, and passes each record argument as a lazy Record (specs/Schemas.md#lazy-model-values).
+    static func messageValues(_ code: inout Code, _ layout: GesModelLayout, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String, _ lazy: Set<String>) {
         let arguments = fields.filter { !$0.tag }
         let tags = fields.filter(\.tag)
         let name = literal(type.declared)
-        let encoded = arguments.map { argument($0, type.name, "record", helper, support, lazy) }
+        let encoded = arguments.map { argument($0, type.name, "record", helper, support, lazy, layout) }
         code.blank()
         signature(&code, type, arguments.map { $0.field.unlabeled ? "_" : $0.field.name })
         for tag in tags {
@@ -182,42 +184,87 @@ extension GesSwiftModelEmitter {
         code.line("static let \(type.name)__Signature = try! GesMessageSignature(name: \(literal(type.declared)), parameters: [\(labels.map { literal($0) }.joined(separator: ", "))])")
     }
 
-    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a copy of it.
-    private static func argument(_ field: GesModelPlanField, _ owner: String, _ holder: String, _ helper: String, _ support: String, _ lazy: Set<String>) -> String {
+    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a copy of it, through the schema's
+    // lazyValue when a computed field or a Nothing entry may need the eager Record.
+    private static func argument(
+        _ field: GesModelPlanField,
+        _ owner: String,
+        _ holder: String,
+        _ helper: String,
+        _ support: String,
+        _ lazy: Set<String>,
+        _ layout: GesModelLayout
+    ) -> String {
         let expression = holder + "." + member(field.base)
         guard field.value.kind == .schema, lazy.contains(field.value.model.schema) else {
-            return encode(field.value, owner, expression, helper, support, plain: true)
+            return encode(field.value, owner, expression, helper, support, plain: true, stored: "false")
         }
-        let source = field.value.model.schema + "__Source"
-        return field.value.nullable ? "\(support).present(\(expression), { try! .record(\(source)($0)) })" : "try! .record(\(source)(\(expression)))"
+        let checks = GesModelPlanner.checksLazy(layout.type(field.value.model.schema))
+
+        func record(_ record: String) -> String { checks ? "lazyValue(\(record))" : "try! .record(\(field.value.model.schema)__Source(\(record)))" }
+
+        return field.value.nullable ? "\(support).present(\(expression), { \(record("$0")) })" : record(expression)
     }
 
-    // The source of a schema's lazy Records: a copy of a record taken when a message is built, which reading the message back
-    // gives as it is. Booleans, numbers and closed tags convert on each read; every other field converts once with the copy.
-    // The shape is made once for the schema.
-    static func sourceType(_ code: inout Code, _ type: GesModelType, _ fields: [GesModelPlanField], _ reference: String, _ source: String, _ helper: String, _ support: String) {
-        let kinds = fields.map { "." + GesSchemaPlanner.camel(GesModelPlanner.sourceKindName($0.value)) }
-        code.line("// A lazy Record of the schema that a message passes: a copy of the record taken when the message is built, whose")
-        code.line("// Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.")
+    // The value that a record's toGesValue gives: a lazy Record over a copy of the record, or, when a computed field gives
+    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold.
+    static func lazyValue(_ code: inout Code, _ type: GesModelType, _ reference: String, _ source: String) {
+        code.open("static func lazyValue(_ record: \(reference)) -> GesValue {")
+        if GesModelPlanner.checksLazy(type) {
+            code.line("let source = \(source)(record)")
+            code.line("guard source.complete else { return value(record, stored: false) }")
+            code.line("return try! .record(source)")
+        } else {
+            code.line("try! .record(\(source)(record))")
+        }
+        code.close()
+        code.blank()
+    }
+
+    // The source of a schema's lazy Records: a copy of a record taken when its value or a message is built, which reading it
+    // back gives as it is. Booleans, numbers and closed tags convert on each read; every other field converts once with the
+    // copy, and the computed fields are evaluated once with it. The shape is made once for the schema.
+    static func sourceType(
+        _ code: inout Code,
+        _ type: GesModelType,
+        _ fields: [GesModelPlanField],
+        _ reference: String,
+        _ source: String,
+        _ keys: String,
+        _ helper: String,
+        _ support: String,
+        _ computed: GesComputedEmitter
+    ) {
+        let kinds = fields.map { "." + GesSchemaPlanner.camel(GesModelPlanner.sourceKindName($0.value)) } + type.computed.map { "." + GesSchemaPlanner.camel(GesModelPlanner.computedKindName($0)) }
+        code.line("// A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,")
+        code.line(
+            type.computed.isEmpty
+                ? "// numbers and closed tags convert on each read and whose other fields convert once with it."
+                : "// numbers and closed tags convert on each read and whose other fields and computed fields convert once with it."
+        )
         code.open("final class \(source): GesRecordSource {")
-        code.line("static let recordShape = try! GesRecordShape(typeName: \(literal(type.declared)), fieldNames: \(helper).\(type.name)Fields, fieldKinds: [\(kinds.joined(separator: ", "))])")
+        code.line("static let recordShape = try! GesRecordShape(typeName: \(literal(type.declared)), fieldNames: \(helper).\(keys), fieldKinds: [\(kinds.joined(separator: ", "))])")
         code.blank()
         code.line("let record: \(reference)")
         code.line("let presentFieldCount: Int")
         for (index, field) in fields.enumerated() where GesModelPlanner.sourceKind(field.value) != .scalar { code.line("let value\(index): GesValue") }
+        for index in type.computed.indices { code.line("private let computed\(index): GesValue") }
         code.blank()
         code.open("init(_ record: \(reference)) {")
         code.line("self.record = record")
-        var required = 0
+        var required = type.computed.count
         var present: [String] = []
         for (index, field) in fields.enumerated() {
             let fieldMember = "record." + member(field.base)
             if GesModelPlanner.sourceKind(field.value) == .scalar {
                 if field.value.nullable { present.append("if \(fieldMember) != nil { count += 1 }") } else { required += 1 }
             } else {
-                code.line("value\(index) = \(encode(field.value, type.name, fieldMember, helper, support, plain: true))")
+                code.line("value\(index) = \(encode(field.value, type.name, fieldMember, helper, support, plain: true, stored: "false"))")
                 present.append("if !value\(index).isNothing { count += 1 }")
             }
+        }
+        for (index, field) in type.computed.enumerated() {
+            code.line("computed\(index) = \(computed.helper).gesValue(\(computed.valueOf("record", type.name, field)), .\(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none"))")
         }
         if present.isEmpty {
             code.line("presentFieldCount = \(required)")
@@ -228,6 +275,15 @@ extension GesSwiftModelEmitter {
         }
         code.close()
         code.blank()
+        if GesModelPlanner.checksLazy(type) {
+            let entries = GesModelPlanner.nothingEntries(type, fields).map {
+                GesModelPlanner.sourceKind(fields[$0].value) == .scalar ? "record.\(member(fields[$0].base)) != nil" : "!value\($0).isNothing"
+            }
+            let complete = entries + type.computed.indices.map { "!computed\($0).isNothing" }
+            code.line("// Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.")
+            code.line("var complete: Bool { \(complete.joined(separator: " && ")) }")
+            code.blank()
+        }
         code.line("var shape: GesRecordShape { Self.recordShape }")
         code.blank()
         code.open("func field(_ index: Int) -> GesValue {")
@@ -239,6 +295,7 @@ extension GesSwiftModelEmitter {
                     : "case \(index): value\(index)"
             )
         }
+        for index in type.computed.indices { code.line("case \(fields.count + index): computed\(index)") }
         code.line("default: .nothing")
         code.line("}")
         code.close()
@@ -270,7 +327,7 @@ extension GesSwiftModelEmitter {
         if fields.isEmpty {
             code.line("message(set.message)")
         } else {
-            var encoded = fields.map { argument($0, type.name, "set", helper, support, lazy) }
+            var encoded = fields.map { argument($0, type.name, "set", helper, support, lazy, layout) }
             encoded.append(".message(message(set.message))")
             code.line("\(type.name)__Signature.makeMessage([\(encoded.joined(separator: ", "))], tags: .empty)!")
         }

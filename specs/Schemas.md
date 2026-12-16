@@ -3525,6 +3525,7 @@ for a record of its schema, so that wire records and models meet there, also whe
   field instead, at every depth, as the host keeps a [state](HostRuntime.md#model-answers); a union's `:Nothing`
   alternative and a computed field that gives `nothing` stay. Wire records keep the entry `nothing`, as decoding gives it,
   and reading takes either form.
+- *Since: Unreleased —* A model gives that Record as a [lazy Record](#lazy-model-values) over a snapshot of its fields.
 - Reading takes a Record of the schema's name, whose other fields are ignored, or a Map whose keys are all fields of it,
   and converts strictly as the [script bindings](#script-bindings) do. It fails with the codes of the
   [value path](#value-path), and a field it leaves out takes its [default](#defaults): a required field without a key or default is `wire.missingField`, `nothing` where a value is required
@@ -3589,30 +3590,38 @@ it reaches, which every model set of the generation shares. Neither reads nor wr
   `--message-suffix` where a message is involved, or putting the roots that reach them into different model groups,
   generated into different namespaces. The [model layout](#model-layout) lists both under their declared names.
 
-### Lazy message arguments
+### Lazy model values
 
 > **Since: Unreleased**
 
-A model message or set passes each argument or parameter that holds a model record directly, not inside a List, Map or
-union, as a [lazy Record](PublicApi.md#lazy-records) when that record's schema has no [computed fields](#computed-fields);
-the generated message is equal to, hashes, prints and converts to JSON like the message with the eager Record of the same
-fields, and scripts read the same values from it. A record with computed fields stays an eager Record, whose absent
-computed fields are Nothing entries that a lazy Record leaves out.
+The [value](#model-types) that a model type of a schema gives (Swift `toGesValue()`, C# `ToGesValue()`) is a
+[lazy Record](PublicApi.md#lazy-records), and a model message or set passes each argument or parameter that holds a model
+record directly, not inside a List, Map or union, as one too. A lazy Record is equal to, hashes, prints, converts to JSON
+and to a Map like the eager Record of the same fields, and scripts read the same values from it, so a resolver that
+answers a model ([model answers](HostRuntime.md#model-answers)) gives the host a state whose fields are converted only
+when a script reads them. `toStoredValue()` (C# `ToStoredValue()`), nested records inside fields and every other value stay
+eager.
 
-- **Source.** Per such schema the values code declares one source type (`<Schema>__Source`, C# a private sealed class, Swift
-  a final class) with one shape for all its records. Creating the message takes a snapshot: C# copies the mutable model's
-  fields, Swift holds a copy of the struct, so changing the model afterwards changes neither the message nor a record read
-  back from it. Booleans, Numbers and closed Tags convert on each read from the snapshot's native value (`Plain`); Text,
-  Bytes, Dice, open Tags, Points and Vectors convert once with the snapshot and are read as held (`Plain`); handles are
-  `Handle` and every other value, including nested records, Lists, Maps, unions and geometry, converts once with the
-  snapshot as `Nested`. Generated sources use no `Cached` field, so reading a field allocates nothing.
-- **Reading back.** `init(message:)` and `FromMessage` (and every read of the record's value in the same file) take a lazy
-  Record of their own source without reading a map: Swift returns the held copy, C# builds a new model of the snapshot's
-  fields. Every other Record of the schema, eager or lazy, reads as before.
+- **Source.** Per model type of a schema the values code declares one source type (`<Schema>__Source`, C# a private
+  sealed class, Swift a final class) with one shape for all its records; a schema that another generation declares has one
+  only where an argument or parameter holds it and it has no computed fields. Taking the value or creating the message
+  takes a snapshot: C# copies the mutable model's fields, Swift holds a copy of the struct, so changing the model afterwards
+  changes neither the value nor a record read back from it; a resolver's model answer is taken when the host takes the
+  answer. Booleans, Numbers and closed Tags convert on each read from the snapshot's native value (`Plain`); Text, Bytes,
+  Dice, open Tags, Points and Vectors convert once with the snapshot and are read as held (`Plain`); handles are `Handle`
+  and every other value, including nested records as eager Records, Lists, Maps, unions and geometry, converts once with
+  the snapshot as `Nested`. Generated sources use no `Cached` field, so reading a field allocates nothing.
+- **Computed fields** are evaluated once with the snapshot and held after the stored fields, a Box, Poly or Disc as
+  `Nested` and every other result as `Plain`. A lazy Record cannot hold a Nothing entry, so a record of which a computed
+  field, or a field that its value keeps as `nothing` (a union's `:Nothing` alternative of a required field), gives
+  `nothing` gives the eager Record instead, as a value and as a message argument.
+- **Reading back.** `init(gesValue:)`, `init(message:)`, `FromGesValue`, `FromMessage` and every read of the record's
+  value in the same file take a lazy Record of their own source without reading a map: Swift returns the held copy, C#
+  builds a new model of the snapshot's fields. Every other Record of the schema, eager or lazy, reads as before.
 - **Prepared messages.** Each model message and set envelope holds its signature (C# `static readonly
   GesMessageSignature`, Swift `static let`) and its tags as checked `GesMessageTags`, so building a message checks no
   name, label or tag. Each case of a closed Tag converts to one Tag value checked once per enum; a C# value outside its
-  enum converts to Nothing, so a required field holding one is absent in the message.
+  enum converts to Nothing, so a required field holding one is absent in the value or message.
 
 ### Model documents
 

@@ -86,9 +86,10 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Bound? left, Bound? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValuesb26a808bdb3d5314.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesb26a808bdb3d5314.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1490,8 +1491,39 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             return GesValue.GesRecord("Bound", BoundFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Unions.Model.Bound record) => GesValue.GesRecord(new Bound__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Bound__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Bound", BoundFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
+
+            internal readonly long Field0;
+            internal readonly long Field1;
+
+            internal Bound__Source(global::GameEventScript.Tests.Generator.Unions.Model.Bound record)
+            {
+                Field0 = record.Low;
+                Field1 = record.High;
+                PresentFieldCount = 2;
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => GesValue.GesInteger(Field0, GesQuantityUnit.UnitNone),
+                1 => GesValue.GesInteger(Field1, GesQuantityUnit.UnitNone),
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Unions.Model.Bound ReadBound(in GesValue value, string path)
         {
+            if (value.RecordSource is Bound__Source source && DecodeBound(source, out var held)) return held;
             var fields = RecordFields(value, "Bound", BoundFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "low", path);
             if (!__GesModelsb26a808bdb3d5314.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "low"));
@@ -1502,12 +1534,20 @@ namespace GameEventScript.Tests.Generator.Unions.Model
 
         private static bool DecodeBound(in GesValue value, out global::GameEventScript.Tests.Generator.Unions.Model.Bound result)
         {
+            if (value.RecordSource is Bound__Source source && DecodeBound(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Bound", BoundFields);
             if (fields is null
                 || !__GesModelsb26a808bdb3d5314.Integer(__GesModelsb26a808bdb3d5314.Field(fields, "low"), GesQuantityUnit.UnitNone, out var field0)
                 || !__GesModelsb26a808bdb3d5314.Integer(__GesModelsb26a808bdb3d5314.Field(fields, "high"), GesQuantityUnit.UnitNone, out var field1)) return false;
             result = new global::GameEventScript.Tests.Generator.Unions.Model.Bound(field0, field1);
+            return true;
+        }
+
+        private static bool DecodeBound(Bound__Source source, out global::GameEventScript.Tests.Generator.Unions.Model.Bound result)
+        {
+            result = null!;
+            result = new global::GameEventScript.Tests.Generator.Unions.Model.Bound(source.Field0, source.Field1);
             return true;
         }
 
@@ -1569,7 +1609,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
 
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Unions.Model.Cruise record)
         {
-            return Cruise__Signature.CreateMessage(new GesValue[] { Value(record.Speed), record.Reach is { } value1_0 ? Value(value1_0) : GesValue.GesNothing(), Value(record.Other) }, GesMessageTags.Empty)!;
+            return Cruise__Signature.CreateMessage(new GesValue[] { Value(record.Speed), record.Reach is { } value1_0 ? Value(value1_0, false) : GesValue.GesNothing(), Value(record.Other) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Unions.Model.Cruise ReadCruiseMessage(GameEventScriptMessage message, string path)
@@ -1640,7 +1680,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         {
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeter),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Percentage alternative => GesValue.GesPercentage(alternative.Value),
-            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Bound alternative => (stored ? alternative.Value.ToStoredValue() : alternative.Value.ToGesValue()),
+            global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Bound alternative => Value(alternative.Value, stored),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.Mode alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Cruise.ReachAlternative.List alternative => __GesModelsb26a808bdb3d5314.List(alternative.Value, x0 => Value(x0)),
             _ => GesValue.GesNothing()
@@ -1859,7 +1899,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
 
         internal static GameEventScriptMessage Message(global::GameEventScript.Tests.Generator.Unions.Model.Patrol record)
         {
-            return Patrol__Signature.CreateMessage(new GesValue[] { __GesModelsb26a808bdb3d5314.List(record.Legs, x0 => Value(x0)), Value(record.Reach), Value(record.Course) }, GesMessageTags.Empty)!;
+            return Patrol__Signature.CreateMessage(new GesValue[] { __GesModelsb26a808bdb3d5314.List(record.Legs, x0 => Value(x0)), Value(record.Reach, false), Value(record.Course) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Unions.Model.Patrol ReadPatrolMessage(GameEventScriptMessage message, string path)
@@ -1884,7 +1924,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         {
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.Quantity alternative => GesValue.GesFloat(alternative.Value, GesQuantityUnit.UnitMeter),
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.Percentage alternative => GesValue.GesPercentage(alternative.Value),
-            global::GameEventScript.Tests.Generator.Unions.Model.Reach.Bound alternative => (stored ? alternative.Value.ToStoredValue() : alternative.Value.ToGesValue()),
+            global::GameEventScript.Tests.Generator.Unions.Model.Reach.Bound alternative => Value(alternative.Value, stored),
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.Mode alternative => __GesModelsb26a808bdb3d5314.Tag(alternative.Value),
             global::GameEventScript.Tests.Generator.Unions.Model.Reach.List alternative => __GesModelsb26a808bdb3d5314.List(alternative.Value, x0 => Value(x0)),
             _ => GesValue.GesNothing()

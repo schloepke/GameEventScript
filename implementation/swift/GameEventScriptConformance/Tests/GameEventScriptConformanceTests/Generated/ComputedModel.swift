@@ -86,8 +86,8 @@ extension ComputedModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues523e80aa57589bd3.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues523e80aa57589bd3.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -137,8 +137,8 @@ extension ComputedModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues523e80aa57589bd3.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues523e80aa57589bd3.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -278,8 +278,8 @@ extension ComputedModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues523e80aa57589bd3.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues523e80aa57589bd3.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -324,8 +324,8 @@ extension ComputedModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues523e80aa57589bd3.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues523e80aa57589bd3.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -478,7 +478,78 @@ extension ComputedModel {
             return present("Card", CardKeys, values, CardAbsentable)
         }
 
+        static func lazyValue(_ record: Card) -> GesValue {
+            let source = Card__Source(record)
+            guard source.complete else { return value(record, stored: false) }
+            return try! .record(source)
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
+        final class Card__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Card", fieldNames: __GesModelValues523e80aa57589bd3.CardKeys, fieldKinds: [.plain, .plain, .plain, .handle, .handle, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain])
+
+            let record: Card
+            let presentFieldCount: Int
+            let value3: GesValue
+            let value4: GesValue
+            private let computed0: GesValue
+            private let computed1: GesValue
+            private let computed2: GesValue
+            private let computed3: GesValue
+            private let computed4: GesValue
+            private let computed5: GesValue
+            private let computed6: GesValue
+            private let computed7: GesValue
+
+            init(_ record: Card) {
+                self.record = record
+                value3 = record.owner.toValue(versioned: false)
+                value4 = __GesModels523e80aa57589bd3.present(record.viewer, { $0.toValue(versioned: true) })
+                computed0 = GesComputed.gesValue(GesComputed.read(record.boss), .none)
+                computed1 = GesComputed.gesValue(GesComputed.read(record.notBoss), .none)
+                computed2 = GesComputed.gesValue(GesComputed.read(record.sameTeam), .none)
+                computed3 = GesComputed.gesValue(GesComputed.read(record.own), .none)
+                computed4 = GesComputed.gesValue(GesComputed.read(record.visible), .none)
+                computed5 = GesComputed.gesValue(GesComputed.read(record.hidden), .none)
+                computed6 = GesComputed.gesValue(GesComputed.read(record.ranked), .none)
+                computed7 = GesComputed.gesValue(GesComputed.read(record.guarded), .none)
+                var count = 10
+                if record.rank != nil { count += 1 }
+                if record.team != nil { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            var complete: Bool { !computed0.isNothing && !computed1.isNothing && !computed2.isNothing && !computed3.isNothing && !computed4.isNothing && !computed5.isNothing && !computed6.isNothing && !computed7.isNothing }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: __GesModels523e80aa57589bd3.tag(record.kind)
+                case 1: __GesModels523e80aa57589bd3.present(record.rank, { __GesModels523e80aa57589bd3.tag($0) })
+                case 2: __GesModels523e80aa57589bd3.present(record.team, { __GesModels523e80aa57589bd3.tag($0) })
+                case 3: value3
+                case 4: value4
+                case 5: .boolean(record.isPublic)
+                case 6: computed0
+                case 7: computed1
+                case 8: computed2
+                case 9: computed3
+                case 10: computed4
+                case 11: computed5
+                case 12: computed6
+                case 13: computed7
+                default: .nothing
+                }
+            }
+        }
+
         static func readCard(_ value: GesValue, _ path: String) throws(GesWireError) -> Card {
+            if let source = value.recordSource as? Card__Source { return source.record }
             guard let fields = recordFields(value, "Card", CardFields) else { throw failure(value, path) }
             let value0 = try required(fields, "kind", path)
             guard let field0 = __GesModels523e80aa57589bd3.tag(value0).flatMap(Card.KindTag.init(rawValue:)) else { throw failure(value0, fieldPath(path, "kind")) }
@@ -496,6 +567,7 @@ extension ComputedModel {
         }
 
         static func decodeCard(_ value: GesValue) -> Card? {
+            if let source = value.recordSource as? Card__Source { return source.record }
             guard
                 let fields = recordFields(value, "Card", CardFields),
                 let field0 = __GesModels523e80aa57589bd3.tag(fields.get("kind") ?? .nothing).flatMap(Card.KindTag.init(rawValue:)),
@@ -521,7 +593,43 @@ extension ComputedModel {
             return .record(typeName: "Cell", keys: CellKeys, values: values)
         }
 
+        static func lazyValue(_ record: Cell) -> GesValue {
+            let source = Cell__Source(record)
+            guard source.complete else { return value(record, stored: false) }
+            return try! .record(source)
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
+        final class Cell__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Cell", fieldNames: __GesModelValues523e80aa57589bd3.CellKeys, fieldKinds: [.plain, .plain])
+
+            let record: Cell
+            let presentFieldCount: Int
+            private let computed0: GesValue
+
+            init(_ record: Cell) {
+                self.record = record
+                computed0 = GesComputed.gesValue(GesComputed.read(record.peak), .watt)
+                presentFieldCount = 2
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            var complete: Bool { !computed0.isNothing }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .float(record.draw, unit: .watt)
+                case 1: computed0
+                default: .nothing
+                }
+            }
+        }
+
         static func readCell(_ value: GesValue, _ path: String) throws(GesWireError) -> Cell {
+            if let source = value.recordSource as? Cell__Source { return source.record }
             guard let fields = recordFields(value, "Cell", CellFields) else { throw failure(value, path) }
             let value0 = try required(fields, "draw", path)
             guard let field0 = __GesModels523e80aa57589bd3.number(value0, .watt) else { throw failure(value0, fieldPath(path, "draw")) }
@@ -529,6 +637,7 @@ extension ComputedModel {
         }
 
         static func decodeCell(_ value: GesValue) -> Cell? {
+            if let source = value.recordSource as? Cell__Source { return source.record }
             guard
                 let fields = recordFields(value, "Cell", CellFields),
                 let field0 = __GesModels523e80aa57589bd3.number(fields.get("draw") ?? .nothing, .watt)
@@ -549,7 +658,7 @@ extension ComputedModel {
             values.append(.float(record.duration, unit: .second))
             values.append(.percentage(record.boost))
             values.append(__GesModels523e80aa57589bd3.present(record.trim, { .float($0, unit: .none) }))
-            values.append(.list(record.cells.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }))
+            values.append(.list(record.cells.map { __GesModelValues523e80aa57589bd3.value($0, stored: stored) }))
             values.append(.integer(Int64(record.ticks), unit: .none))
             values.append(.float(record.span, unit: .meter))
             values.append(.float(record.heading, unit: .degree))
@@ -577,7 +686,110 @@ extension ComputedModel {
             return present("Reactor", ReactorKeys, values, ReactorAbsentable)
         }
 
+        static func lazyValue(_ record: Reactor) -> GesValue {
+            let source = Reactor__Source(record)
+            guard source.complete else { return value(record, stored: false) }
+            return try! .record(source)
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
+        final class Reactor__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Reactor", fieldNames: __GesModelValues523e80aa57589bd3.ReactorKeys, fieldKinds: [.plain, .plain, .plain, .plain, .nested, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain])
+
+            let record: Reactor
+            let presentFieldCount: Int
+            let value4: GesValue
+            private let computed0: GesValue
+            private let computed1: GesValue
+            private let computed2: GesValue
+            private let computed3: GesValue
+            private let computed4: GesValue
+            private let computed5: GesValue
+            private let computed6: GesValue
+            private let computed7: GesValue
+            private let computed8: GesValue
+            private let computed9: GesValue
+            private let computed10: GesValue
+            private let computed11: GesValue
+            private let computed12: GesValue
+            private let computed13: GesValue
+            private let computed14: GesValue
+            private let computed15: GesValue
+            private let computed16: GesValue
+            private let computed17: GesValue
+            private let computed18: GesValue
+
+            init(_ record: Reactor) {
+                self.record = record
+                value4 = .list(record.cells.map { __GesModelValues523e80aa57589bd3.value($0, stored: false) })
+                computed0 = GesComputed.gesValue(GesComputed.read(record.power), .watt)
+                computed1 = GesComputed.gesValue(GesComputed.read(record.boosted), .watt)
+                computed2 = GesComputed.gesValue(GesComputed.read(record.level), .none)
+                computed3 = GesComputed.gesValue(GesComputed.read(record.trimmed), .none)
+                computed4 = GesComputed.gesValue(GesComputed.read(record.marked), .none)
+                computed5 = GesComputed.gesValue(GesComputed.read(record.load), .watt)
+                computed6 = GesComputed.gesValue(GesComputed.read(record.cellCount), .none)
+                computed7 = GesComputed.gesValue(GesComputed.read(record.steady), .none)
+                computed8 = GesComputed.gesValue(GesComputed.read(record.balanced), .none)
+                computed9 = GesComputed.gesValue(record.__doubled(), .none)
+                computed10 = GesComputed.gesValue(GesComputed.read(record.area), .squareMeter)
+                computed11 = GesComputed.gesValue(GesComputed.read(record.side), .meter)
+                computed12 = GesComputed.gesValue(GesComputed.read(record.reach), .meter)
+                computed13 = GesComputed.gesValue(GesComputed.read(record.lean), .none)
+                computed14 = GesComputed.gesValue(GesComputed.read(record.half), .none)
+                computed15 = GesComputed.gesValue(record.__settled(), .none)
+                computed16 = GesComputed.gesValue(GesComputed.read(record.fallen), .none)
+                computed17 = GesComputed.gesValue(record.__stretched(), .none)
+                computed18 = GesComputed.gesValue(record.__paired(), .none)
+                var count = 26
+                if record.trim != nil { count += 1 }
+                if !value4.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            var complete: Bool { !computed0.isNothing && !computed1.isNothing && !computed2.isNothing && !computed3.isNothing && !computed4.isNothing && !computed5.isNothing && !computed6.isNothing && !computed7.isNothing && !computed8.isNothing && !computed9.isNothing && !computed10.isNothing && !computed11.isNothing && !computed12.isNothing && !computed13.isNothing && !computed14.isNothing && !computed15.isNothing && !computed16.isNothing && !computed17.isNothing && !computed18.isNothing }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .float(record.energy, unit: .joule)
+                case 1: .float(record.duration, unit: .second)
+                case 2: .percentage(record.boost)
+                case 3: __GesModels523e80aa57589bd3.present(record.trim, { .float($0, unit: .none) })
+                case 4: value4
+                case 5: .integer(Int64(record.ticks), unit: .none)
+                case 6: .float(record.span, unit: .meter)
+                case 7: .float(record.heading, unit: .degree)
+                case 8: .float(record.length, unit: .none)
+                case 9: computed0
+                case 10: computed1
+                case 11: computed2
+                case 12: computed3
+                case 13: computed4
+                case 14: computed5
+                case 15: computed6
+                case 16: computed7
+                case 17: computed8
+                case 18: computed9
+                case 19: computed10
+                case 20: computed11
+                case 21: computed12
+                case 22: computed13
+                case 23: computed14
+                case 24: computed15
+                case 25: computed16
+                case 26: computed17
+                case 27: computed18
+                default: .nothing
+                }
+            }
+        }
+
         static func readReactor(_ value: GesValue, _ path: String) throws(GesWireError) -> Reactor {
+            if let source = value.recordSource as? Reactor__Source { return source.record }
             guard let fields = recordFields(value, "Reactor", ReactorFields) else { throw failure(value, path) }
             let value0 = try required(fields, "energy", path)
             guard let field0 = __GesModels523e80aa57589bd3.number(value0, .joule) else { throw failure(value0, fieldPath(path, "energy")) }
@@ -601,6 +813,7 @@ extension ComputedModel {
         }
 
         static func decodeReactor(_ value: GesValue) -> Reactor? {
+            if let source = value.recordSource as? Reactor__Source { return source.record }
             guard
                 let fields = recordFields(value, "Reactor", ReactorFields),
                 let field0 = __GesModels523e80aa57589bd3.number(fields.get("energy") ?? .nothing, .joule),
@@ -634,7 +847,53 @@ extension ComputedModel {
             return present("Tally", TallyKeys, values, TallyAbsentable)
         }
 
+        static func lazyValue(_ record: Tally) -> GesValue {
+            let source = Tally__Source(record)
+            guard source.complete else { return value(record, stored: false) }
+            return try! .record(source)
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
+        final class Tally__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Tally", fieldNames: __GesModelValues523e80aa57589bd3.TallyKeys, fieldKinds: [.plain, .plain, .handle, .handle, .plain])
+
+            let record: Tally
+            let presentFieldCount: Int
+            let value2: GesValue
+            let value3: GesValue
+            private let computed0: GesValue
+
+            init(_ record: Tally) {
+                self.record = record
+                value2 = record.owner.toValue(versioned: false)
+                value3 = __GesModels523e80aa57589bd3.present(record.viewer, { $0.toValue(versioned: false) })
+                computed0 = GesComputed.gesValue(record.__big(), .none)
+                var count = 3
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            var complete: Bool { !computed0.isNothing }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .integer(Int64(record.ticks), unit: .none)
+                case 1: __GesModels523e80aa57589bd3.tag(record.kind)
+                case 2: value2
+                case 3: value3
+                case 4: computed0
+                default: .nothing
+                }
+            }
+        }
+
         static func readTally(_ value: GesValue, _ path: String) throws(GesWireError) -> Tally {
+            if let source = value.recordSource as? Tally__Source { return source.record }
             guard let fields = recordFields(value, "Tally", TallyFields) else { throw failure(value, path) }
             let value0 = try required(fields, "ticks", path)
             guard let field0 = __GesModels523e80aa57589bd3.integer(value0, .none) else { throw failure(value0, fieldPath(path, "ticks")) }
@@ -648,6 +907,7 @@ extension ComputedModel {
         }
 
         static func decodeTally(_ value: GesValue) -> Tally? {
+            if let source = value.recordSource as? Tally__Source { return source.record }
             guard
                 let fields = recordFields(value, "Tally", TallyFields),
                 let field0 = __GesModels523e80aa57589bd3.integer(fields.get("ticks") ?? .nothing, .none),

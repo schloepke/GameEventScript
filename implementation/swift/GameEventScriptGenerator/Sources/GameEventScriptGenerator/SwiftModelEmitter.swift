@@ -301,8 +301,8 @@ enum GesSwiftModelEmitter {
         if let values {
             code.blank()
             code.line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the")
-            code.line("/// computed fields at every depth.")
-            code.line("\(access)func toGesValue() -> GesValue { \(values).value(self, stored: false) }")
+            code.line("/// computed fields at every depth: a lazy Record over a copy of the record taken now.")
+            code.line("\(access)func toGesValue() -> GesValue { \(values).lazyValue(self) }")
             code.blank()
             storedValue(&code, values, access)
             code.blank()
@@ -498,8 +498,9 @@ enum GesSwiftModelEmitter {
         if let values {
             code.blank()
             code.line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many")
-            code.line("/// packed records is faster through their words. It holds the computed fields at every depth.")
-            code.line("\(access)func toGesValue() -> GesValue { \(values).value(self, stored: false) }")
+            code.line("/// packed records is faster through their words. It holds the computed fields at every depth: a lazy Record over a")
+            code.line("/// copy of the record taken now.")
+            code.line("\(access)func toGesValue() -> GesValue { \(values).lazyValue(self) }")
             code.blank()
             storedValue(&code, values, access)
             code.blank()
@@ -741,7 +742,8 @@ enum GesSwiftModelEmitter {
         case .handler: return ".handler(\(expression))"
         case .handlerSet: return "\(expression).toValue()"
         case .point, .vector, .box, .poly, .disc: return "\(expression).value(unit: \(unit(value.model.unit)))"
-        case .schema where plain && stored != nil: return "(\(stored!) ? \(expression).toStoredValue() : \(expression).toGesValue())"
+        // The values enum gives a nested record as its eager Record, not as a lazy one.
+        case .schema where plain && stored != nil: return "\(helper).value(\(expression), stored: \(stored!))"
         case .schema: return plain ? "\(expression).toGesValue()" : "\(expression).externalValue()"
         case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "\(helper).value(\(expression), stored: \(stored!))" : "\(helper).value(\(expression))"
         case .handle: return "\(expression).toValue(versioned: \(value.model.versioned ? "true" : "false"))"
@@ -1088,8 +1090,9 @@ enum GesSwiftModelEmitter {
                 }
                 code.close()
                 code.blank()
+                if let source { lazyValue(&code, type, reference, source) }
             }
-            if let source { sourceType(&code, type, fields, reference, source, name, support) }
+            if let source { sourceType(&code, type, fields, reference, source, keys, name, support, computed) }
             if !set || !fields.isEmpty {
                 code.open("static func read\(type.name)(_ value: GesValue, _ path: String\(set ? ", _ message: \(type.name).Case" : "")) throws(GesWireError) -> \(reference) {")
                 if let source { code.line("if let source = value.recordSource as? \(source) { return source.record }") }
@@ -1118,7 +1121,7 @@ enum GesSwiftModelEmitter {
                 }
                 code.close()
             }
-            if type.kind == .message { messageValues(&code, type, fields, name, support, lazy) }
+            if type.kind == .message { messageValues(&code, layout, type, fields, name, support, lazy) }
             if set { setValues(&code, layout, type, fields, name, support, lazy) }
             if schema {
                 code.blank()

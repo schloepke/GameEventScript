@@ -258,8 +258,8 @@ internal static partial class GesCSharpModelEmitter
     }
 
     // The values class's conversion of a model message to and from a GES message. The message binds its values to a signature
-    // and tags checked once, and passes each record argument as a lazy Record (specs/Schemas.md#lazy-message-arguments).
-    private static void MessageValues(GesSchemaPlanner.Code code, GesModelType type, List<GesModelPlanField> fields, string record, string qualifier, string support, HashSet<string> lazy)
+    // and tags checked once, and passes each record argument as a lazy Record (specs/Schemas.md#lazy-model-values).
+    private static void MessageValues(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, List<GesModelPlanField> fields, string record, string qualifier, string support, HashSet<string> lazy)
     {
         var arguments = fields.FindAll(field => !field.Tag);
         var tags = fields.FindAll(field => field.Tag);
@@ -271,7 +271,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"internal static GameEventScriptMessage Message({record} record)");
         code.Open("{");
         var values = new List<string>();
-        for (var index = 0; index < arguments.Count; index++) values.Add(Argument(arguments[index], type.Name, "record", index, qualifier, support, lazy));
+        for (var index = 0; index < arguments.Count; index++) values.Add(Argument(arguments[index], type.Name, "record", index, qualifier, support, lazy, layout));
         if (tags.Count == 0) code.Line($"return {type.Name}__Signature.CreateMessage({Values(values)}, GesMessageTags.Empty)!;");
         else
         {
@@ -314,39 +314,67 @@ internal static partial class GesCSharpModelEmitter
     private static string Values(List<string> values)
         => values.Count == 0 ? "global::System.Array.Empty<GesValue>()" : $"new GesValue[] {{ {string.Join(", ", values)} }}";
 
-    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a snapshot of it.
-    private static string Argument(GesModelPlanField field, string owner, string holder, int index, string qualifier, string support, HashSet<string> lazy)
+    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a snapshot of it, through the
+    // schema's LazyValue when a computed field or a Nothing entry may need the eager Record.
+    private static string Argument(GesModelPlanField field, string owner, string holder, int index, string qualifier, string support, HashSet<string> lazy, GesModelLayout layout)
     {
         var expression = holder + "." + field.Base;
         if (field.Value.Kind != GesModelKind.Schema || !lazy.Contains(field.Value.Model.Schema))
-            return Encode(field.Value, owner, expression, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_");
-        var source = field.Value.Model.Schema + "__Source";
+            return Encode(field.Value, owner, expression, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_", stored: "false");
         var held = "value" + Depth(index) + "_0";
+        string Record(string record) => GesModelPlanner.ChecksLazy(layout.Type(field.Value.Model.Schema))
+            ? $"LazyValue({record})"
+            : $"GesValue.GesRecord(new {field.Value.Model.Schema}__Source({record}))";
         return field.Value.Nullable
-            ? $"{expression} is {{ }} {held} ? GesValue.GesRecord(new {source}({held})) : GesValue.GesNothing()"
-            : $"GesValue.GesRecord(new {source}({expression}))";
+            ? $"{expression} is {{ }} {held} ? {Record(held)} : GesValue.GesNothing()"
+            : Record(expression);
     }
 
-    // The source of a schema's lazy Records: an immutable snapshot of a record taken when a message is built, never the mutable
-    // record itself. Booleans, numbers and closed tags keep their native values and convert on each read; every other field
-    // converts once with the snapshot. The shape is made once for the schema.
-    private static void Source(GesSchemaPlanner.Code code, GesModelType type, List<GesModelPlanField> fields, string record, string source, string qualifier, string support)
+    // The value that a record's ToGesValue gives: a lazy Record over a snapshot of the record, or, when a computed field gives
+    // nothing, the eager Record, which keeps that field as a Nothing entry that a lazy Record cannot hold.
+    private static void Lazy(GesSchemaPlanner.Code code, GesModelType type, string record, string source)
+    {
+        if (!GesModelPlanner.ChecksLazy(type))
+        {
+            code.Line($"internal static GesValue LazyValue({record} record) => GesValue.GesRecord(new {source}(record));");
+            code.Blank();
+            return;
+        }
+
+        code.Line($"internal static GesValue LazyValue({record} record)");
+        code.Open("{");
+        code.Line($"var source = new {source}(record);");
+        code.Line("return source.Complete ? GesValue.GesRecord(source) : Value(record, false);");
+        code.Close();
+        code.Blank();
+    }
+
+    // The source of a schema's lazy Records: an immutable snapshot of a record taken when its value or a message is built, never
+    // the mutable record itself. Booleans, numbers and closed tags keep their native values and convert on each read; every
+    // other field converts once with the snapshot, and the computed fields are evaluated once with it. The shape is made once
+    // for the schema.
+    private static void Source(GesSchemaPlanner.Code code, GesModelType type, List<GesModelPlanField> fields, string record, string source, string keys, string qualifier, string support,
+        GesComputedEmitter computed)
     {
         var kinds = fields.ConvertAll(field => "GesRecordFieldKind." + GesModelPlanner.SourceKindName(field.Value));
-        code.Line("// A lazy Record of the schema that a message passes: a snapshot of the record taken when the message is built, whose");
-        code.Line("// Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.");
+        foreach (var field in type.Computed) kinds.Add("GesRecordFieldKind." + GesModelPlanner.ComputedKindName(field));
+        code.Line("// A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,");
+        code.Line(type.Computed.Length == 0
+            ? "// numbers and closed tags convert on each read and whose other fields convert once with it."
+            : "// numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.");
         code.Line($"private sealed class {source} : IGesRecordSource");
         code.Open("{");
-        code.Line($"private static readonly GesRecordShape RecordShape = new GesRecordShape({GesSchemaPlanner.Literal(type.Declared, false)}, {type.Name}Fields, new GesRecordFieldKind[] {{ {string.Join(", ", kinds)} }});");
+        code.Line($"private static readonly GesRecordShape RecordShape = new GesRecordShape({GesSchemaPlanner.Literal(type.Declared, false)}, {keys}, new GesRecordFieldKind[] {{ {string.Join(", ", kinds)} }});");
         code.Blank();
         for (var index = 0; index < fields.Count; index++)
             code.Line(GesModelPlanner.SourceKind(fields[index].Value) == GesModelPlanner.SourceField.Scalar
                 ? $"internal readonly {Type(fields[index].Value, qualifier, type.Name)} Field{Depth(index)};"
                 : $"internal readonly GesValue Value{Depth(index)};");
-        if (fields.Count > 0) code.Blank();
+        for (var index = 0; index < type.Computed.Length; index++) code.Line($"private readonly GesValue Computed{Depth(index)};");
+        if (fields.Count + type.Computed.Length > 0) code.Blank();
         code.Line($"internal {source}({record} record)");
         code.Open("{");
-        var required = 0;
+        var required = type.Computed.Length;
         var present = new List<string>();
         for (var index = 0; index < fields.Count; index++)
         {
@@ -360,15 +388,33 @@ internal static partial class GesCSharpModelEmitter
             }
             else
             {
-                code.Line($"Value{at} = {Encode(field.Value, type.Name, "record." + field.Base, qualifier, support, plain: true, pattern: "value" + at + "_")};");
+                code.Line($"Value{at} = {Encode(field.Value, type.Name, "record." + field.Base, qualifier, support, plain: true, pattern: "value" + at + "_", stored: "false")};");
                 present.Add($"(Value{at}.IsNothing ? 0 : 1)");
             }
+        }
+
+        for (var index = 0; index < type.Computed.Length; index++)
+        {
+            var field = type.Computed[index];
+            var unit = UnitName(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none");
+            code.Line($"Computed{Depth(index)} = {computed.HelperName}.ToGesValue({computed.ValueOf("record", type.Name, field)}, {unit});");
         }
 
         present.Insert(0, Depth(required));
         code.Line($"PresentFieldCount = {string.Join(" + ", present)};");
         code.Close();
         code.Blank();
+        if (GesModelPlanner.ChecksLazy(type))
+        {
+            code.Line("// Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.");
+            var complete = new List<string>();
+            foreach (var index in GesModelPlanner.NothingEntries(type, fields))
+                complete.Add(GesModelPlanner.SourceKind(fields[index].Value) == GesModelPlanner.SourceField.Scalar ? $"Field{Depth(index)}.HasValue" : $"!Value{Depth(index)}.IsNothing");
+            for (var index = 0; index < type.Computed.Length; index++) complete.Add($"!Computed{Depth(index)}.IsNothing");
+            code.Line($"internal bool Complete => {string.Join(" && ", complete)};");
+            code.Blank();
+        }
+
         code.Line("public GesRecordShape Shape => RecordShape;");
         code.Blank();
         code.Line("public int PresentFieldCount { get; }");
@@ -383,6 +429,7 @@ internal static partial class GesCSharpModelEmitter
                 : $"{at} => Value{at},");
         }
 
+        for (var index = 0; index < type.Computed.Length; index++) code.Line($"{Depth(fields.Count + index)} => Computed{Depth(index)},");
         code.Line("_ => GesValue.GesNothing(),");
         code.Close("};");
         code.Close();
@@ -455,7 +502,7 @@ internal static partial class GesCSharpModelEmitter
         else
         {
             var values = new List<string>();
-            for (var index = 0; index < fields.Count; index++) values.Add(Argument(fields[index], type.Name, "set", index, qualifier, support, lazy));
+            for (var index = 0; index < fields.Count; index++) values.Add(Argument(fields[index], type.Name, "set", index, qualifier, support, lazy, layout));
             values.Add("GesValue.GesMessage(carried)");
             code.Line($"return {type.Name}__Signature.CreateMessage({Values(values)}, GesMessageTags.Empty)!;");
         }

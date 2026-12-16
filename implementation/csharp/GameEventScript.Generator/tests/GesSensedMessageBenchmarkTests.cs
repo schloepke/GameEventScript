@@ -170,12 +170,13 @@ public sealed class GesSensedMessageBenchmarkTests
 
     private static double Microseconds(long ticks) => ticks * 1_000_000.0 / Stopwatch.Frequency / MeasuredMessages;
 
-    // The message toMessage() built before lazy message arguments: the contact as an eager Record, the message checked.
+    // The message toMessage() built before lazy message arguments: the contact as an eager Record, the message checked. The
+    // generated values class still builds the eager Record, which ToGesValue gave before it gave a lazy one.
     internal static GameEventScriptMessage EagerMessage(string part, Model.SensorContact contact)
     {
         var arguments = new GesMessageArgument[2];
         arguments[0] = new GesMessageArgument("part", GesValue.GesText(part));
-        arguments[1] = new GesMessageArgument("contact", contact.ToGesValue());
+        arguments[1] = new GesMessageArgument("contact", Model.__GesModelValuesea1004d0a4a4b37b.Value(contact, false));
         return GameEventScriptMessage.Create("Sensed", arguments, new List<string>(0));
     }
 

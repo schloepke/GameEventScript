@@ -51,8 +51,8 @@ extension FillsModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValues18c87126382f0aed.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues18c87126382f0aed.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -95,7 +95,63 @@ extension FillsModel {
             ])
         }
 
+        static func lazyValue(_ record: Gear) -> GesValue {
+            try! .record(Gear__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Gear__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Gear", fieldNames: __GesModelValues18c87126382f0aed.GearFields, fieldKinds: [.nested, .nested, .nested, .nested, .nested, .nested, .nested])
+
+            let record: Gear
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            let value5: GesValue
+            let value6: GesValue
+
+            init(_ record: Gear) {
+                self.record = record
+                value0 = .list(record.weapons.map { __GesModels18c87126382f0aed.tag($0) })
+                value1 = .list(record.ranks.map { __GesModels18c87126382f0aed.tag($0) })
+                value2 = .list(record.marks.map { __GesModels18c87126382f0aed.tag($0) })
+                value3 = .list(record.flags.map { .boolean($0) })
+                value4 = .list(record.levels.map { .integer(Int64($0), unit: .none) })
+                value5 = .list(record.scales.map { .float($0, unit: .none) })
+                value6 = .list(record.names.map { .text($0) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                if !value5.isNothing { count += 1 }
+                if !value6.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: value5
+                case 6: value6
+                default: .nothing
+                }
+            }
+        }
+
         static func readGear(_ value: GesValue, _ path: String) throws(GesWireError) -> Gear {
+            if let source = value.recordSource as? Gear__Source { return source.record }
             guard let fields = recordFields(value, "Gear", GearFields) else { throw failure(value, path) }
             let value0 = fields.get("weapons") ?? .list((0..<2).map { _ -> Gear.WeaponsItemTag in .none }.map { __GesModels18c87126382f0aed.tag($0) })
             let field0 = try readList(value0, fieldPath(path, "weapons")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels18c87126382f0aed.tag(x0).flatMap(Gear.WeaponsItemTag.init(rawValue:)), x0, p0) }
@@ -115,6 +171,7 @@ extension FillsModel {
         }
 
         static func decodeGear(_ value: GesValue) -> Gear? {
+            if let source = value.recordSource as? Gear__Source { return source.record }
             guard
                 let fields = recordFields(value, "Gear", GearFields),
                 let field0 = __GesModels18c87126382f0aed.list(fields.get("weapons") ?? .list((0..<2).map { _ -> Gear.WeaponsItemTag in .none }.map { __GesModels18c87126382f0aed.tag($0) }), { __GesModels18c87126382f0aed.tag($0).flatMap(Gear.WeaponsItemTag.init(rawValue:)) }),

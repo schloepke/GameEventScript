@@ -128,9 +128,10 @@ namespace GameEventScript.Tests.Generator.Fills.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Gear? left, Gear? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues18c87126382f0aed.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues18c87126382f0aed.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -180,8 +181,54 @@ namespace GameEventScript.Tests.Generator.Fills.Model
             return GesValue.GesRecord("Gear", GearFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Fills.Model.Gear record) => GesValue.GesRecord(new Gear__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Gear__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Gear", GearFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+            internal readonly GesValue Value4;
+            internal readonly GesValue Value5;
+            internal readonly GesValue Value6;
+
+            internal Gear__Source(global::GameEventScript.Tests.Generator.Fills.Model.Gear record)
+            {
+                Value0 = __GesModels18c87126382f0aed.List(record.Weapons, x0 => __GesModels18c87126382f0aed.Tag(x0));
+                Value1 = __GesModels18c87126382f0aed.List(record.Ranks, x0 => __GesModels18c87126382f0aed.Tag(x0));
+                Value2 = __GesModels18c87126382f0aed.List(record.Marks, x0 => __GesModels18c87126382f0aed.Tag(x0));
+                Value3 = __GesModels18c87126382f0aed.List(record.Flags, x0 => GesValue.GesBoolean(x0));
+                Value4 = __GesModels18c87126382f0aed.List(record.Levels, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+                Value5 = __GesModels18c87126382f0aed.List(record.Scales, x0 => GesValue.GesFloat(x0, GesQuantityUnit.UnitNone));
+                Value6 = __GesModels18c87126382f0aed.List(record.Names, x0 => GesValue.GesText(x0));
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                4 => Value4,
+                5 => Value5,
+                6 => Value6,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Fills.Model.Gear ReadGear(in GesValue value, string path)
         {
+            if (value.RecordSource is Gear__Source source && DecodeGear(source, out var held)) return held;
             var fields = RecordFields(value, "Gear", GearFields) ?? throw Failure(value, path);
             var value0 = fields.Get("weapons") ?? __GesModels18c87126382f0aed.List(new List<global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Select<int, global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag>(global::System.Linq.Enumerable.Range(0, 2), _ => global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag.None)), x0 => __GesModels18c87126382f0aed.Tag(x0));
             var field0 = ReadList(value0, Path(path, "weapons"), (in GesValue x0, string p0) => DecodeGearWeaponsItemTag(x0, out var y0) ? y0 : throw Failure(x0, p0));
@@ -202,6 +249,7 @@ namespace GameEventScript.Tests.Generator.Fills.Model
 
         private static bool DecodeGear(in GesValue value, out global::GameEventScript.Tests.Generator.Fills.Model.Gear result)
         {
+            if (value.RecordSource is Gear__Source source && DecodeGear(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Gear", GearFields);
             if (fields is null
@@ -212,6 +260,20 @@ namespace GameEventScript.Tests.Generator.Fills.Model
                 || !__GesModels18c87126382f0aed.List(fields.Get("levels") ?? __GesModels18c87126382f0aed.List(new List<long>(global::System.Linq.Enumerable.Select<int, long>(global::System.Linq.Enumerable.Range(0, 2), _ => 3)), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone)), (in GesValue x0, out long y0) => __GesModels18c87126382f0aed.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field4)
                 || !__GesModels18c87126382f0aed.List(fields.Get("scales") ?? __GesModels18c87126382f0aed.List(new List<double>(global::System.Linq.Enumerable.Select<int, double>(global::System.Linq.Enumerable.Range(0, 2), _ => 0.5)), x0 => GesValue.GesFloat(x0, GesQuantityUnit.UnitNone)), (in GesValue x0, out double y0) => __GesModels18c87126382f0aed.Number(x0, GesQuantityUnit.UnitNone, out y0), out var field5)
                 || !__GesModels18c87126382f0aed.List(fields.Get("names") ?? __GesModels18c87126382f0aed.List(new List<string>(global::System.Linq.Enumerable.Select<int, string>(global::System.Linq.Enumerable.Range(0, 2), _ => "-")), x0 => GesValue.GesText(x0)), (in GesValue x0, out string y0) => __GesModels18c87126382f0aed.Text(x0, out y0), out var field6)) return false;
+            result = new global::GameEventScript.Tests.Generator.Fills.Model.Gear(field0, field1, field2, field3, field4, field5, field6);
+            return true;
+        }
+
+        private static bool DecodeGear(Gear__Source source, out global::GameEventScript.Tests.Generator.Fills.Model.Gear result)
+        {
+            result = null!;
+            if (!__GesModels18c87126382f0aed.List(source.Value0, (in GesValue x0, out global::GameEventScript.Tests.Generator.Fills.Model.Gear.WeaponsItemTag y0) => DecodeGearWeaponsItemTag(x0, out y0), out var field0)
+                || !__GesModels18c87126382f0aed.List(source.Value1, (in GesValue x0, out global::GameEventScript.Tests.Generator.Fills.Model.Rank y0) => DecodeRank(x0, out y0), out var field1)
+                || !__GesModels18c87126382f0aed.List(source.Value2, (in GesValue x0, out string y0) => __GesModels18c87126382f0aed.Tag(x0, out y0), out var field2)
+                || !__GesModels18c87126382f0aed.List(source.Value3, (in GesValue x0, out bool y0) => __GesModels18c87126382f0aed.Boolean(x0, out y0), out var field3)
+                || !__GesModels18c87126382f0aed.List(source.Value4, (in GesValue x0, out long y0) => __GesModels18c87126382f0aed.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field4)
+                || !__GesModels18c87126382f0aed.List(source.Value5, (in GesValue x0, out double y0) => __GesModels18c87126382f0aed.Number(x0, GesQuantityUnit.UnitNone, out y0), out var field5)
+                || !__GesModels18c87126382f0aed.List(source.Value6, (in GesValue x0, out string y0) => __GesModels18c87126382f0aed.Text(x0, out y0), out var field6)) return false;
             result = new global::GameEventScript.Tests.Generator.Fills.Model.Gear(field0, field1, field2, field3, field4, field5, field6);
             return true;
         }

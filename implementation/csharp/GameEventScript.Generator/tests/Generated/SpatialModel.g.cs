@@ -103,9 +103,10 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         /// <returns>The record, or null for another value.</returns>
         public static Arena? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ArenaValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -369,9 +370,10 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         /// <returns>The record, or null for another value.</returns>
         public static Ground? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.GroundValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -467,9 +469,10 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         /// <returns>The record, or null for another value.</returns>
         public static Post? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.PostValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -756,8 +759,42 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
             return GesValue.GesRecord("Arena", ArenaFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Spatial.Model.Arena record) => GesValue.GesRecord(new Arena__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Arena__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Arena", ArenaFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
+
+            internal readonly long Field0;
+            internal readonly long Field1;
+            internal readonly double Field2;
+
+            internal Arena__Source(global::GameEventScript.Tests.Generator.Spatial.Model.Arena record)
+            {
+                Field0 = record.Columns;
+                Field1 = record.Rows;
+                Field2 = record.Spacing;
+                PresentFieldCount = 3;
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => GesValue.GesInteger(Field0, GesQuantityUnit.UnitNone),
+                1 => GesValue.GesInteger(Field1, GesQuantityUnit.UnitNone),
+                2 => GesValue.GesFloat(Field2, GesQuantityUnit.UnitMeter),
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Spatial.Model.Arena ReadArena(in GesValue value, string path)
         {
+            if (value.RecordSource is Arena__Source source && DecodeArena(source, out var held)) return held;
             var fields = RecordFields(value, "Arena", ArenaFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "columns", path);
             if (!__GesModels8e3847bedb6a3e80.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "columns"));
@@ -770,6 +807,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         private static bool DecodeArena(in GesValue value, out global::GameEventScript.Tests.Generator.Spatial.Model.Arena result)
         {
+            if (value.RecordSource is Arena__Source source && DecodeArena(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Arena", ArenaFields);
             if (fields is null
@@ -780,18 +818,27 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
             return true;
         }
 
+        private static bool DecodeArena(Arena__Source source, out global::GameEventScript.Tests.Generator.Spatial.Model.Arena result)
+        {
+            result = null!;
+            result = new global::GameEventScript.Tests.Generator.Spatial.Model.Arena(source.Field0, source.Field1, source.Field2);
+            return true;
+        }
+
         private static readonly string[] GroundFields = { "arena", "origin", "drift", "marks", "posts" };
+
+        private static readonly string[] GroundKeys = { "arena", "origin", "drift", "marks", "posts", "size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick" };
 
         private static readonly int[] GroundAbsentable = { 2 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record, bool stored)
         {
             var values = new GesValue[stored ? 5 : 25];
-            values[0] = (stored ? record.Arena.ToStoredValue() : record.Arena.ToGesValue());
+            values[0] = Value(record.Arena, stored);
             values[1] = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
             values[2] = record.Drift is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
             values[3] = __GesModels8e3847bedb6a3e80.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-            values[4] = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
+            values[4] = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => Value(x0, stored));
             if (stored) return Present("Ground", GroundFields, values, GroundAbsentable);
             values[5] = GesComputed.ToGesValue(record.__Size(), GesQuantityUnit.UnitMeter);
             values[6] = GesComputed.ToGesValue(record.__Bounds(), GesQuantityUnit.UnitMeter);
@@ -813,11 +860,118 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
             values[22] = GesComputed.ToGesValue(record.__Fence(), GesQuantityUnit.UnitMeter);
             values[23] = GesComputed.ToGesValue(record.__Corners(), GesQuantityUnit.UnitNone);
             values[24] = GesComputed.ToGesValue(record.__Pick(), GesQuantityUnit.UnitMeter);
-            return Present("Ground", new[] { "arena", "origin", "drift", "marks", "posts", "size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick" }, values, GroundAbsentable);
+            return Present("Ground", GroundKeys, values, GroundAbsentable);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record)
+        {
+            var source = new Ground__Source(record);
+            return source.Complete ? GesValue.GesRecord(source) : Value(record, false);
+        }
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
+        private sealed class Ground__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Ground", GroundKeys, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+            internal readonly GesValue Value4;
+            private readonly GesValue Computed0;
+            private readonly GesValue Computed1;
+            private readonly GesValue Computed2;
+            private readonly GesValue Computed3;
+            private readonly GesValue Computed4;
+            private readonly GesValue Computed5;
+            private readonly GesValue Computed6;
+            private readonly GesValue Computed7;
+            private readonly GesValue Computed8;
+            private readonly GesValue Computed9;
+            private readonly GesValue Computed10;
+            private readonly GesValue Computed11;
+            private readonly GesValue Computed12;
+            private readonly GesValue Computed13;
+            private readonly GesValue Computed14;
+            private readonly GesValue Computed15;
+            private readonly GesValue Computed16;
+            private readonly GesValue Computed17;
+            private readonly GesValue Computed18;
+            private readonly GesValue Computed19;
+
+            internal Ground__Source(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record)
+            {
+                Value0 = Value(record.Arena, false);
+                Value1 = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
+                Value2 = record.Drift is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+                Value3 = __GesModels8e3847bedb6a3e80.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
+                Value4 = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => Value(x0, false));
+                Computed0 = GesComputed.ToGesValue(record.__Size(), GesQuantityUnit.UnitMeter);
+                Computed1 = GesComputed.ToGesValue(record.__Bounds(), GesQuantityUnit.UnitMeter);
+                Computed2 = GesComputed.ToGesValue(record.__Middle(), GesQuantityUnit.UnitMeter);
+                Computed3 = GesComputed.ToGesValue(record.__Area(), GesQuantityUnit.UnitSquareMeter);
+                Computed4 = GesComputed.ToGesValue(record.__Diagonal(), GesQuantityUnit.UnitMeter);
+                Computed5 = GesComputed.ToGesValue(record.__Shifted(), GesQuantityUnit.UnitMeter);
+                Computed6 = GesComputed.ToGesValue(record.__Moved(), GesQuantityUnit.UnitMeter);
+                Computed7 = GesComputed.ToGesValue(record.__Drifting(), GesQuantityUnit.UnitNone);
+                Computed8 = GesComputed.ToGesValue(record.__Half(), GesQuantityUnit.UnitMeter);
+                Computed9 = GesComputed.ToGesValue(record.__Back(), GesQuantityUnit.UnitMeter);
+                Computed10 = GesComputed.ToGesValue(record.__Span(), GesQuantityUnit.UnitMeter);
+                Computed11 = GesComputed.ToGesValue(record.__Around(), GesQuantityUnit.UnitMeter);
+                Computed12 = GesComputed.ToGesValue(record.__Zone(), GesQuantityUnit.UnitMeter);
+                Computed13 = GesComputed.ToGesValue(record.__Ring(), GesQuantityUnit.UnitMeter);
+                Computed14 = GesComputed.ToGesValue(record.__Reach(), GesQuantityUnit.UnitMeter);
+                Computed15 = GesComputed.ToGesValue(record.__Outline(), GesQuantityUnit.UnitMeter);
+                Computed16 = GesComputed.ToGesValue(record.__Path(), GesQuantityUnit.UnitMeter);
+                Computed17 = GesComputed.ToGesValue(record.__Fence(), GesQuantityUnit.UnitMeter);
+                Computed18 = GesComputed.ToGesValue(record.__Corners(), GesQuantityUnit.UnitNone);
+                Computed19 = GesComputed.ToGesValue(record.__Pick(), GesQuantityUnit.UnitMeter);
+                PresentFieldCount = 20 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1);
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            internal bool Complete => !Computed0.IsNothing && !Computed1.IsNothing && !Computed2.IsNothing && !Computed3.IsNothing && !Computed4.IsNothing && !Computed5.IsNothing && !Computed6.IsNothing && !Computed7.IsNothing && !Computed8.IsNothing && !Computed9.IsNothing && !Computed10.IsNothing && !Computed11.IsNothing && !Computed12.IsNothing && !Computed13.IsNothing && !Computed14.IsNothing && !Computed15.IsNothing && !Computed16.IsNothing && !Computed17.IsNothing && !Computed18.IsNothing && !Computed19.IsNothing;
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                4 => Value4,
+                5 => Computed0,
+                6 => Computed1,
+                7 => Computed2,
+                8 => Computed3,
+                9 => Computed4,
+                10 => Computed5,
+                11 => Computed6,
+                12 => Computed7,
+                13 => Computed8,
+                14 => Computed9,
+                15 => Computed10,
+                16 => Computed11,
+                17 => Computed12,
+                18 => Computed13,
+                19 => Computed14,
+                20 => Computed15,
+                21 => Computed16,
+                22 => Computed17,
+                23 => Computed18,
+                24 => Computed19,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.Spatial.Model.Ground ReadGround(in GesValue value, string path)
         {
+            if (value.RecordSource is Ground__Source source && DecodeGround(source, out var held)) return held;
             var fields = RecordFields(value, "Ground", GroundFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "arena", path);
             var field0 = ReadArena(value0, Path(path, "arena"));
@@ -834,6 +988,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         private static bool DecodeGround(in GesValue value, out global::GameEventScript.Tests.Generator.Spatial.Model.Ground result)
         {
+            if (value.RecordSource is Ground__Source source && DecodeGround(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Ground", GroundFields);
             if (fields is null
@@ -842,6 +997,18 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
                 || !__GesModels8e3847bedb6a3e80.OptionalValue(__GesModels8e3847bedb6a3e80.Field(fields, "drift"), (in GesValue x0, out GesVector y0) => __GesModels8e3847bedb6a3e80.Vector(x0, GesQuantityUnit.UnitMeter, out y0), out var field2)
                 || !__GesModels8e3847bedb6a3e80.List(__GesModels8e3847bedb6a3e80.Field(fields, "marks"), (in GesValue x0, out GesPoint y0) => __GesModels8e3847bedb6a3e80.Point(x0, GesQuantityUnit.UnitMeter, out y0), out var field3)
                 || !__GesModels8e3847bedb6a3e80.List(__GesModels8e3847bedb6a3e80.Field(fields, "posts"), (in GesValue x0, out global::GameEventScript.Tests.Generator.Spatial.Model.Post y0) => DecodePost(x0, out y0), out var field4)) return false;
+            result = new global::GameEventScript.Tests.Generator.Spatial.Model.Ground(field0, field1, field2, field3, field4);
+            return true;
+        }
+
+        private static bool DecodeGround(Ground__Source source, out global::GameEventScript.Tests.Generator.Spatial.Model.Ground result)
+        {
+            result = null!;
+            if (!DecodeArena(source.Value0, out var field0)
+                || !__GesModels8e3847bedb6a3e80.Point(source.Value1, GesQuantityUnit.UnitMeter, out var field1)
+                || !__GesModels8e3847bedb6a3e80.OptionalValue(source.Value2, (in GesValue x0, out GesVector y0) => __GesModels8e3847bedb6a3e80.Vector(x0, GesQuantityUnit.UnitMeter, out y0), out var field2)
+                || !__GesModels8e3847bedb6a3e80.List(source.Value3, (in GesValue x0, out GesPoint y0) => __GesModels8e3847bedb6a3e80.Point(x0, GesQuantityUnit.UnitMeter, out y0), out var field3)
+                || !__GesModels8e3847bedb6a3e80.List(source.Value4, (in GesValue x0, out global::GameEventScript.Tests.Generator.Spatial.Model.Post y0) => DecodePost(x0, out y0), out var field4)) return false;
             result = new global::GameEventScript.Tests.Generator.Spatial.Model.Ground(field0, field1, field2, field3, field4);
             return true;
         }
@@ -856,8 +1023,39 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
             return GesValue.GesRecord("Post", PostFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Spatial.Model.Post record) => GesValue.GesRecord(new Post__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Post__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Post", PostFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Plain });
+
+            internal readonly double Field0;
+            internal readonly double Field1;
+
+            internal Post__Source(global::GameEventScript.Tests.Generator.Spatial.Model.Post record)
+            {
+                Field0 = record.X;
+                Field1 = record.Y;
+                PresentFieldCount = 2;
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => GesValue.GesFloat(Field0, GesQuantityUnit.UnitMeter),
+                1 => GesValue.GesFloat(Field1, GesQuantityUnit.UnitMeter),
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Spatial.Model.Post ReadPost(in GesValue value, string path)
         {
+            if (value.RecordSource is Post__Source source && DecodePost(source, out var held)) return held;
             var fields = RecordFields(value, "Post", PostFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "x", path);
             if (!__GesModels8e3847bedb6a3e80.Number(value0, GesQuantityUnit.UnitMeter, out var field0)) throw Failure(value0, Path(path, "x"));
@@ -868,12 +1066,20 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         private static bool DecodePost(in GesValue value, out global::GameEventScript.Tests.Generator.Spatial.Model.Post result)
         {
+            if (value.RecordSource is Post__Source source && DecodePost(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Post", PostFields);
             if (fields is null
                 || !__GesModels8e3847bedb6a3e80.Number(__GesModels8e3847bedb6a3e80.Field(fields, "x"), GesQuantityUnit.UnitMeter, out var field0)
                 || !__GesModels8e3847bedb6a3e80.Number(__GesModels8e3847bedb6a3e80.Field(fields, "y"), GesQuantityUnit.UnitMeter, out var field1)) return false;
             result = new global::GameEventScript.Tests.Generator.Spatial.Model.Post(field0, field1);
+            return true;
+        }
+
+        private static bool DecodePost(Post__Source source, out global::GameEventScript.Tests.Generator.Spatial.Model.Post result)
+        {
+            result = null!;
+            result = new global::GameEventScript.Tests.Generator.Spatial.Model.Post(source.Field0, source.Field1);
             return true;
         }
 

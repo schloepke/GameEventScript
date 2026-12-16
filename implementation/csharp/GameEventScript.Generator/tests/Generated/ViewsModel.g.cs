@@ -96,9 +96,10 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <returns>The record, or null for another value.</returns>
         public static UI_Argument? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_ArgumentValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -208,9 +209,10 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <returns>The record, or null for another value.</returns>
         public static UI_Binding? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_BindingValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -352,9 +354,10 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <returns>The record, or null for another value.</returns>
         public static UI_Node? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_NodeValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -457,9 +460,10 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <returns>The record, or null for another value.</returns>
         public static UI_Variable? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_VariableValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -570,9 +574,10 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <returns>The record, or null for another value.</returns>
         public static UI_View? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_ViewValue held ? held.Record : null;
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues4f315fed5fcced65.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -1073,8 +1078,39 @@ namespace GameEventScript.Tests.Generator.Views.Model
             return GesValue.GesRecord("UI_Argument", UI_ArgumentFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Argument record) => GesValue.GesRecord(new UI_Argument__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class UI_Argument__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("UI_Argument", UI_ArgumentFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+
+            internal UI_Argument__Source(global::GameEventScript.Tests.Generator.Views.Model.UI_Argument record)
+            {
+                Value0 = GesValue.GesText(record.Name);
+                Value1 = record.Value.ToValue();
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Views.Model.UI_Argument ReadUI_Argument(in GesValue value, string path)
         {
+            if (value.RecordSource is UI_Argument__Source source && DecodeUI_Argument(source, out var held)) return held;
             var fields = RecordFields(value, "UI_Argument", UI_ArgumentFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "name", path);
             if (!__GesModels4f315fed5fcced65.Text(value0, out var field0)) throw Failure(value0, Path(path, "name"));
@@ -1085,11 +1121,21 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static bool DecodeUI_Argument(in GesValue value, out global::GameEventScript.Tests.Generator.Views.Model.UI_Argument result)
         {
+            if (value.RecordSource is UI_Argument__Source source && DecodeUI_Argument(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "UI_Argument", UI_ArgumentFields);
             if (fields is null
                 || !__GesModels4f315fed5fcced65.Text(__GesModels4f315fed5fcced65.Field(fields, "name"), out var field0)
                 || !__GesModels4f315fed5fcced65.Data(__GesModels4f315fed5fcced65.Field(fields, "value"), out var field1)) return false;
+            result = new global::GameEventScript.Tests.Generator.Views.Model.UI_Argument(field0, field1);
+            return true;
+        }
+
+        private static bool DecodeUI_Argument(UI_Argument__Source source, out global::GameEventScript.Tests.Generator.Views.Model.UI_Argument result)
+        {
+            result = null!;
+            if (!__GesModels4f315fed5fcced65.Text(source.Value0, out var field0)
+                || !__GesModels4f315fed5fcced65.Data(source.Value1, out var field1)) return false;
             result = new global::GameEventScript.Tests.Generator.Views.Model.UI_Argument(field0, field1);
             return true;
         }
@@ -1106,8 +1152,45 @@ namespace GameEventScript.Tests.Generator.Views.Model
             return GesValue.GesRecord("UI_Binding", UI_BindingFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Binding record) => GesValue.GesRecord(new UI_Binding__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class UI_Binding__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("UI_Binding", UI_BindingFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+
+            internal UI_Binding__Source(global::GameEventScript.Tests.Generator.Views.Model.UI_Binding record)
+            {
+                Value0 = GesValue.GesType(record.Kind);
+                Value1 = GesValue.GesHandler(record.Event);
+                Value2 = record.Events.ToValue();
+                Value3 = record.Held.ToValue();
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Views.Model.UI_Binding ReadUI_Binding(in GesValue value, string path)
         {
+            if (value.RecordSource is UI_Binding__Source source && DecodeUI_Binding(source, out var held)) return held;
             var fields = RecordFields(value, "UI_Binding", UI_BindingFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "kind", path);
             if (!__GesModels4f315fed5fcced65.Type(value0, out var field0)) throw Failure(value0, Path(path, "kind"));
@@ -1122,6 +1205,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static bool DecodeUI_Binding(in GesValue value, out global::GameEventScript.Tests.Generator.Views.Model.UI_Binding result)
         {
+            if (value.RecordSource is UI_Binding__Source source && DecodeUI_Binding(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "UI_Binding", UI_BindingFields);
             if (fields is null
@@ -1129,6 +1213,17 @@ namespace GameEventScript.Tests.Generator.Views.Model
                 || !__GesModels4f315fed5fcced65.Handler(__GesModels4f315fed5fcced65.Field(fields, "event"), out var field1)
                 || !__GesModels4f315fed5fcced65.HandlerSet(__GesModels4f315fed5fcced65.Field(fields, "events"), out var field2)
                 || !__GesModels4f315fed5fcced65.Data(__GesModels4f315fed5fcced65.Field(fields, "held"), out var field3)) return false;
+            result = new global::GameEventScript.Tests.Generator.Views.Model.UI_Binding(field0, field1, field2, field3);
+            return true;
+        }
+
+        private static bool DecodeUI_Binding(UI_Binding__Source source, out global::GameEventScript.Tests.Generator.Views.Model.UI_Binding result)
+        {
+            result = null!;
+            if (!__GesModels4f315fed5fcced65.Type(source.Value0, out var field0)
+                || !__GesModels4f315fed5fcced65.Handler(source.Value1, out var field1)
+                || !__GesModels4f315fed5fcced65.HandlerSet(source.Value2, out var field2)
+                || !__GesModels4f315fed5fcced65.Data(source.Value3, out var field3)) return false;
             result = new global::GameEventScript.Tests.Generator.Views.Model.UI_Binding(field0, field1, field2, field3);
             return true;
         }
@@ -1143,13 +1238,53 @@ namespace GameEventScript.Tests.Generator.Views.Model
             values[0] = record.Path is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
             values[1] = record.Initial is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
             values[2] = record.Send is { } value2_0 ? GesValue.GesHandler(value2_0) : GesValue.GesNothing();
-            values[3] = record.Arguments is { } value3_0 ? __GesModels4f315fed5fcced65.List(value3_0, x1 => (stored ? x1.ToStoredValue() : x1.ToGesValue())) : GesValue.GesNothing();
-            values[4] = record.Children is { } value4_0 ? __GesModels4f315fed5fcced65.List(value4_0, x1 => (stored ? x1.ToStoredValue() : x1.ToGesValue())) : GesValue.GesNothing();
+            values[3] = record.Arguments is { } value3_0 ? __GesModels4f315fed5fcced65.List(value3_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
+            values[4] = record.Children is { } value4_0 ? __GesModels4f315fed5fcced65.List(value4_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
             return Present("UI_Node", UI_NodeFields, values, UI_NodeAbsentable);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Node record) => GesValue.GesRecord(new UI_Node__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class UI_Node__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("UI_Node", UI_NodeFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+            internal readonly GesValue Value4;
+
+            internal UI_Node__Source(global::GameEventScript.Tests.Generator.Views.Model.UI_Node record)
+            {
+                Value0 = record.Path is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
+                Value1 = record.Initial is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
+                Value2 = record.Send is { } value2_0 ? GesValue.GesHandler(value2_0) : GesValue.GesNothing();
+                Value3 = record.Arguments is { } value3_0 ? __GesModels4f315fed5fcced65.List(value3_0, x1 => Value(x1, false)) : GesValue.GesNothing();
+                Value4 = record.Children is { } value4_0 ? __GesModels4f315fed5fcced65.List(value4_0, x1 => Value(x1, false)) : GesValue.GesNothing();
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                4 => Value4,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.Views.Model.UI_Node ReadUI_Node(in GesValue value, string path)
         {
+            if (value.RecordSource is UI_Node__Source source && DecodeUI_Node(source, out var held)) return held;
             var fields = RecordFields(value, "UI_Node", UI_NodeFields) ?? throw Failure(value, path);
             var value0 = __GesModels4f315fed5fcced65.Field(fields, "path");
             if (!__GesModels4f315fed5fcced65.OptionalObject(value0, (in GesValue x0, out string y0) => __GesModels4f315fed5fcced65.Text(x0, out y0), out var field0)) throw Failure(value0, Path(path, "path"));
@@ -1166,6 +1301,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static bool DecodeUI_Node(in GesValue value, out global::GameEventScript.Tests.Generator.Views.Model.UI_Node result)
         {
+            if (value.RecordSource is UI_Node__Source source && DecodeUI_Node(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "UI_Node", UI_NodeFields);
             if (fields is null
@@ -1174,6 +1310,18 @@ namespace GameEventScript.Tests.Generator.Views.Model
                 || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "send"), (in GesValue x0, out GesMessageSignature y0) => __GesModels4f315fed5fcced65.Handler(x0, out y0), out var field2)
                 || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "arguments"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Argument> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Argument y1) => DecodeUI_Argument(x1, out y1), out y0), out var field3)
                 || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "children"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Node> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Node y1) => DecodeUI_Node(x1, out y1), out y0), out var field4)) return false;
+            result = new global::GameEventScript.Tests.Generator.Views.Model.UI_Node(field0, field1, field2, field3, field4);
+            return true;
+        }
+
+        private static bool DecodeUI_Node(UI_Node__Source source, out global::GameEventScript.Tests.Generator.Views.Model.UI_Node result)
+        {
+            result = null!;
+            if (!__GesModels4f315fed5fcced65.OptionalObject(source.Value0, (in GesValue x0, out string y0) => __GesModels4f315fed5fcced65.Text(x0, out y0), out var field0)
+                || !__GesModels4f315fed5fcced65.OptionalValue(source.Value1, (in GesValue x0, out GesDataValue y0) => __GesModels4f315fed5fcced65.Data(x0, out y0), out var field1)
+                || !__GesModels4f315fed5fcced65.OptionalObject(source.Value2, (in GesValue x0, out GesMessageSignature y0) => __GesModels4f315fed5fcced65.Handler(x0, out y0), out var field2)
+                || !__GesModels4f315fed5fcced65.OptionalObject(source.Value3, (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Argument> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Argument y1) => DecodeUI_Argument(x1, out y1), out y0), out var field3)
+                || !__GesModels4f315fed5fcced65.OptionalObject(source.Value4, (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Node> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Node y1) => DecodeUI_Node(x1, out y1), out y0), out var field4)) return false;
             result = new global::GameEventScript.Tests.Generator.Views.Model.UI_Node(field0, field1, field2, field3, field4);
             return true;
         }
@@ -1191,8 +1339,42 @@ namespace GameEventScript.Tests.Generator.Views.Model
             return Present("UI_Variable", UI_VariableFields, values, UI_VariableAbsentable);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Variable record) => GesValue.GesRecord(new UI_Variable__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class UI_Variable__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("UI_Variable", UI_VariableFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+
+            internal UI_Variable__Source(global::GameEventScript.Tests.Generator.Views.Model.UI_Variable record)
+            {
+                Value0 = GesValue.GesText(record.Name);
+                Value1 = GesValue.GesType(record.Type);
+                Value2 = record.Initial is { } value2_0 ? value2_0.ToValue() : GesValue.GesNothing();
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Views.Model.UI_Variable ReadUI_Variable(in GesValue value, string path)
         {
+            if (value.RecordSource is UI_Variable__Source source && DecodeUI_Variable(source, out var held)) return held;
             var fields = RecordFields(value, "UI_Variable", UI_VariableFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "name", path);
             if (!__GesModels4f315fed5fcced65.Text(value0, out var field0)) throw Failure(value0, Path(path, "name"));
@@ -1205,12 +1387,23 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static bool DecodeUI_Variable(in GesValue value, out global::GameEventScript.Tests.Generator.Views.Model.UI_Variable result)
         {
+            if (value.RecordSource is UI_Variable__Source source && DecodeUI_Variable(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "UI_Variable", UI_VariableFields);
             if (fields is null
                 || !__GesModels4f315fed5fcced65.Text(__GesModels4f315fed5fcced65.Field(fields, "name"), out var field0)
                 || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "type"), out var field1)
                 || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "initial"), (in GesValue x0, out GesDataValue y0) => __GesModels4f315fed5fcced65.Data(x0, out y0), out var field2)) return false;
+            result = new global::GameEventScript.Tests.Generator.Views.Model.UI_Variable(field0, field1, field2);
+            return true;
+        }
+
+        private static bool DecodeUI_Variable(UI_Variable__Source source, out global::GameEventScript.Tests.Generator.Views.Model.UI_Variable result)
+        {
+            result = null!;
+            if (!__GesModels4f315fed5fcced65.Text(source.Value0, out var field0)
+                || !__GesModels4f315fed5fcced65.Type(source.Value1, out var field1)
+                || !__GesModels4f315fed5fcced65.OptionalValue(source.Value2, (in GesValue x0, out GesDataValue y0) => __GesModels4f315fed5fcced65.Data(x0, out y0), out var field2)) return false;
             result = new global::GameEventScript.Tests.Generator.Views.Model.UI_Variable(field0, field1, field2);
             return true;
         }
@@ -1224,13 +1417,50 @@ namespace GameEventScript.Tests.Generator.Views.Model
             var values = new GesValue[4];
             values[0] = GesValue.GesType(record.Source);
             values[1] = record.Actions is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-            values[2] = record.State is { } value2_0 ? __GesModels4f315fed5fcced65.List(value2_0, x1 => (stored ? x1.ToStoredValue() : x1.ToGesValue())) : GesValue.GesNothing();
-            values[3] = (stored ? record.Body.ToStoredValue() : record.Body.ToGesValue());
+            values[2] = record.State is { } value2_0 ? __GesModels4f315fed5fcced65.List(value2_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
+            values[3] = Value(record.Body, stored);
             return Present("UI_View", UI_ViewFields, values, UI_ViewAbsentable);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_View record) => GesValue.GesRecord(new UI_View__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class UI_View__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("UI_View", UI_ViewFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+
+            internal UI_View__Source(global::GameEventScript.Tests.Generator.Views.Model.UI_View record)
+            {
+                Value0 = GesValue.GesType(record.Source);
+                Value1 = record.Actions is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
+                Value2 = record.State is { } value2_0 ? __GesModels4f315fed5fcced65.List(value2_0, x1 => Value(x1, false)) : GesValue.GesNothing();
+                Value3 = Value(record.Body, false);
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.Views.Model.UI_View ReadUI_View(in GesValue value, string path)
         {
+            if (value.RecordSource is UI_View__Source source && DecodeUI_View(source, out var held)) return held;
             var fields = RecordFields(value, "UI_View", UI_ViewFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "source", path);
             if (!__GesModels4f315fed5fcced65.Type(value0, out var field0)) throw Failure(value0, Path(path, "source"));
@@ -1245,6 +1475,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static bool DecodeUI_View(in GesValue value, out global::GameEventScript.Tests.Generator.Views.Model.UI_View result)
         {
+            if (value.RecordSource is UI_View__Source source && DecodeUI_View(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "UI_View", UI_ViewFields);
             if (fields is null
@@ -1252,6 +1483,17 @@ namespace GameEventScript.Tests.Generator.Views.Model
                 || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "actions"), (in GesValue x0, out GesHandlerSet y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var field1)
                 || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "state"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Variable> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Variable y1) => DecodeUI_Variable(x1, out y1), out y0), out var field2)
                 || !DecodeUI_Node(__GesModels4f315fed5fcced65.Field(fields, "body"), out var field3)) return false;
+            result = new global::GameEventScript.Tests.Generator.Views.Model.UI_View(field0, field1, field2, field3);
+            return true;
+        }
+
+        private static bool DecodeUI_View(UI_View__Source source, out global::GameEventScript.Tests.Generator.Views.Model.UI_View result)
+        {
+            result = null!;
+            if (!__GesModels4f315fed5fcced65.Type(source.Value0, out var field0)
+                || !__GesModels4f315fed5fcced65.OptionalValue(source.Value1, (in GesValue x0, out GesHandlerSet y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var field1)
+                || !__GesModels4f315fed5fcced65.OptionalObject(source.Value2, (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Variable> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Variable y1) => DecodeUI_Variable(x1, out y1), out y0), out var field2)
+                || !DecodeUI_Node(source.Value3, out var field3)) return false;
             result = new global::GameEventScript.Tests.Generator.Views.Model.UI_View(field0, field1, field2, field3);
             return true;
         }

@@ -297,8 +297,8 @@ internal static partial class GesSwiftModelEmitter
         {
             code.Blank();
             code.Line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the");
-            code.Line("/// computed fields at every depth.");
-            code.Line($"{access}func toGesValue() -> GesValue {{ {values}.value(self, stored: false) }}");
+            code.Line("/// computed fields at every depth: a lazy Record over a copy of the record taken now.");
+            code.Line($"{access}func toGesValue() -> GesValue {{ {values}.lazyValue(self) }}");
             code.Blank();
             StoredValue(code, values, access);
             code.Blank();
@@ -501,8 +501,9 @@ internal static partial class GesSwiftModelEmitter
         {
             code.Blank();
             code.Line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many");
-            code.Line("/// packed records is faster through their words. It holds the computed fields at every depth.");
-            code.Line($"{access}func toGesValue() -> GesValue {{ {values}.value(self, stored: false) }}");
+            code.Line("/// packed records is faster through their words. It holds the computed fields at every depth: a lazy Record over a");
+            code.Line("/// copy of the record taken now.");
+            code.Line($"{access}func toGesValue() -> GesValue {{ {values}.lazyValue(self) }}");
             code.Blank();
             StoredValue(code, values, access);
             code.Blank();
@@ -714,7 +715,8 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.TypeValue => $".type({expression})",
             GesModelKind.Handler => $".handler({expression})",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.value(unit: {Unit(value.Model.Unit)})",
-            GesModelKind.Schema when plain && stored is not null => $"({stored} ? {expression}.toStoredValue() : {expression}.toGesValue())",
+            // The values enum gives a nested record as its eager Record, not as a lazy one.
+            GesModelKind.Schema when plain && stored is not null => $"{helper}.value({expression}, stored: {stored})",
             GesModelKind.Schema => plain ? $"{expression}.toGesValue()" : $"{expression}.externalValue()",
             GesModelKind.Handle => $"{expression}.toValue(versioned: {(value.Model.Versioned ? "true" : "false")})",
             GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ $0.toValue(versioned: false) }}, {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain, stored: stored)} }})",
@@ -1095,9 +1097,10 @@ internal static partial class GesSwiftModelEmitter
 
                 code.Close();
                 code.Blank();
+                if (source is not null) Lazy(code, type, reference, source);
             }
 
-            if (source is not null) Source(code, type, fields, reference, source, name, support);
+            if (source is not null) Source(code, type, fields, reference, source, keys, name, support, computed);
             if (!set || fields.Count > 0)
             {
                 code.Open($"static func read{type.Name}(_ value: GesValue, _ path: String{(set ? $", _ message: {type.Name}.Case" : "")}) throws(GesWireError) -> {reference} {{");
@@ -1132,7 +1135,7 @@ internal static partial class GesSwiftModelEmitter
                 code.Close();
             }
 
-            if (type.Kind == GesSchemaKind.Message) MessageValues(code, type, fields, name, support, lazy);
+            if (type.Kind == GesSchemaKind.Message) MessageValues(code, layout, type, fields, name, support, lazy);
             if (set) SetValues(code, layout, type, fields, name, support, lazy);
             if (schema)
             {

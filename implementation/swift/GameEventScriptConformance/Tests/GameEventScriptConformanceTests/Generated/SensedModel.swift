@@ -167,8 +167,8 @@ extension SensedModel {
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
-        /// computed fields at every depth.
-        func toGesValue() -> GesValue { __GesModelValuesea1004d0a4a4b37b.value(self, stored: false) }
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValuesea1004d0a4a4b37b.lazyValue(self) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -365,8 +365,12 @@ extension SensedModel {
             ], SensorContactAbsentable)
         }
 
-        // A lazy Record of the schema that a message passes: a copy of the record taken when the message is built, whose
-        // Booleans, numbers and closed tags convert on each read and whose other fields convert once with it.
+        static func lazyValue(_ record: SensorContact) -> GesValue {
+            try! .record(SensorContact__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class SensorContact__Source: GesRecordSource {
             static let recordShape = try! GesRecordShape(typeName: "SensorContact", fieldNames: __GesModelValuesea1004d0a4a4b37b.SensorContactFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .handle])
 

@@ -15,8 +15,8 @@ namespace GameEventScript.Tests.Generator;
 // as text, read a field through the unfiltered projection `:ScannerSweep`, read the scanner state through the part view,
 // read a computed field of the heat state or a field of the definition versioned by `hash(#ges)`; 64 handlers of one tick
 // read nothing or one field, so the 63 later ones find the state answered unchanged. Per tick the bytes the delivery
-// allocates are ratchets; times are printed, not asserted. This measures the eager model answers that lazy handle states
-// (artifacts/design/lazy-handle-states-draft.md, phase A) start from. Mirrors the Swift tests
+// allocates are ratchets; times are printed, not asserted. Phase A measured the eager model answers here, phase C the lazy
+// ones of the generated models (artifacts/design/lazy-handle-states-draft.md). Mirrors the Swift tests
 // (GeneratedHandleStateBenchmarkTests).
 [TestClass]
 [DoNotParallelize]
@@ -28,21 +28,23 @@ public sealed class GesHandleStateBenchmarkTests
 
     // Upper bounds of the bytes allocated per tick by each row. A benchmark that allocates less lowers its bound in the same
     // change. A bound of one byte means no allocation per tick: it leaves room only for the rest of an allocation context that
-    // a background collection may add once. Every read of a state with a new version converts the whole model to a Record
-    // (phase A: eager model answers), whatever the handler reads of it.
+    // a background collection may add once. Every state with a new version is a lazy Record over a snapshot of the model
+    // (phase C: lazy model answers), which a read of a few fields does not build; the eager answers of phase A allocated
+    // 1 672 bytes for one field, 6 721 as text, 3 064 for the projection field, 712 for the computed field and 10 512 for the
+    // hash(#ges) field.
     private static readonly Dictionary<string, double> Bounds = new()
     {
         ["nothing"] = 1,
-        ["1 field"] = 1_720,
-        ["2 fields"] = 1_720,
-        ["19 fields"] = 1_720,
-        ["as :Text"] = 7_000,
-        ["projection field"] = 3_160,
-        ["part → scanner field"] = 1_720,
-        ["computed field"] = 740,
-        ["hash(#ges) field"] = 10_900,
+        ["1 field"] = 330,
+        ["2 fields"] = 330,
+        ["19 fields"] = 330,
+        ["as :Text"] = 6_200,
+        ["projection field"] = 1_200,
+        ["part → scanner field"] = 330,
+        ["computed field"] = 240,
+        ["hash(#ges) field"] = 10_700,
         ["64 handlers, nothing"] = 1,
-        ["64 handlers, 1 field"] = 1_720,
+        ["64 handlers, 1 field"] = 330,
     };
 
     internal static readonly string[] ScannerFields =

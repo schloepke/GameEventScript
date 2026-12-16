@@ -289,7 +289,8 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
 
     // The message toMessage() built before lazy message arguments: the contact as an eager Record, the message checked.
     static func eagerMessage(_ part: String, _ contact: SensedModel.SensorContact) -> GameEventScriptMessage {
-        let arguments: [(String, GesValue)] = [("part", .text(part)), ("contact", contact.toGesValue())]
+        // The generated values enum still builds the eager Record, which toGesValue() gave before it gave a lazy one.
+        let arguments: [(String, GesValue)] = [("part", .text(part)), ("contact", SensedModel.__GesModelValuesea1004d0a4a4b37b.value(contact, stored: false))]
         return try! GameEventScriptMessage(name: "Sensed", arguments: arguments.map { try! GesMessageArgument(name: $0.0, value: $0.1) }, tags: [])
     }
 

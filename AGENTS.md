@@ -501,6 +501,12 @@ state are lazy Records over it (`GesProjectedRecordPlan`, Swift `ProjectedRecord
 `GesProjectedRecordPlans`, which its resolve calls carry, because schema declarations are shared between hosts on other
 threads. Scripted conformance resolvers answer `model` literals as lazy Records (`runtime/lazy-handle-states.md`).
 
+Generated models give their values as lazy Records (specs/Schemas.md#lazy-model-values): every model schema of a `--values`
+generation has a `<Schema>__Source` snapshot, `ToGesValue()`/`toGesValue()` calls the values code's `LazyValue`/`lazyValue`,
+which evaluates computed fields once and gives the eager `Value(record, false)` when a computed field or a kept `:Nothing`
+entry gives nothing (`GesModelPlanner.ChecksLazy`); nested records and `ToStoredValue()` stay eager. Both generator ports emit
+it for both languages; `GesLazyModelValueTests`/`GeneratedLazyModelValueTests` compare lazy with eager.
+
 ## Conformance and verification
 
 The authoritative executable corpus lives under `conformance`. Markdown is the

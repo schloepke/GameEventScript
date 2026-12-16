@@ -103,9 +103,10 @@ namespace GameEventScript.Tests.Generator.UnitUnions.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(UI_Panel? left, UI_Panel? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValuesf12b81afa0e5a7c8.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesf12b81afa0e5a7c8.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -438,8 +439,52 @@ namespace GameEventScript.Tests.Generator.UnitUnions.Model
             return GesValue.GesRecord("UI_Panel", UI_PanelFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel record)
+        {
+            var source = new UI_Panel__Source(record);
+            return source.Complete ? GesValue.GesRecord(source) : Value(record, false);
+        }
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class UI_Panel__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("UI_Panel", UI_PanelFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+
+            internal UI_Panel__Source(global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel record)
+            {
+                Value0 = Value(record.Width);
+                Value1 = Value(record.Gap);
+                Value2 = record.Inset is { } value2_0 ? Value(value2_0) : GesValue.GesNothing();
+                Value3 = __GesModelsf12b81afa0e5a7c8.List(record.Sizes, x0 => Value(x0));
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1);
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            internal bool Complete => !Value2.IsNothing;
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel ReadUI_Panel(in GesValue value, string path)
         {
+            if (value.RecordSource is UI_Panel__Source source && DecodeUI_Panel(source, out var held)) return held;
             var fields = RecordFields(value, "UI_Panel", UI_PanelFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "width", path);
             if (!DecodeUI_Size(value0, out var field0)) throw Failure(value0, Path(path, "width"));
@@ -454,6 +499,7 @@ namespace GameEventScript.Tests.Generator.UnitUnions.Model
 
         private static bool DecodeUI_Panel(in GesValue value, out global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel result)
         {
+            if (value.RecordSource is UI_Panel__Source source && DecodeUI_Panel(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "UI_Panel", UI_PanelFields);
             if (fields is null
@@ -461,6 +507,17 @@ namespace GameEventScript.Tests.Generator.UnitUnions.Model
                 || !DecodeUI_PanelGapAlternative(__GesModelsf12b81afa0e5a7c8.Field(fields, "gap"), out var field1)
                 || !__GesModelsf12b81afa0e5a7c8.OptionalObject(__GesModelsf12b81afa0e5a7c8.Field(fields, "inset"), (in GesValue x0, out global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel.InsetAlternative y0) => DecodeUI_PanelInsetAlternative(x0, out y0), out var field2)
                 || !__GesModelsf12b81afa0e5a7c8.List(__GesModelsf12b81afa0e5a7c8.Field(fields, "sizes"), (in GesValue x0, out global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel.SizesItemAlternative y0) => DecodeUI_PanelSizesItemAlternative(x0, out y0), out var field3)) return false;
+            result = new global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel(field0, field1, field2, field3);
+            return true;
+        }
+
+        private static bool DecodeUI_Panel(UI_Panel__Source source, out global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel result)
+        {
+            result = null!;
+            if (!DecodeUI_Size(source.Value0, out var field0)
+                || !DecodeUI_PanelGapAlternative(source.Value1, out var field1)
+                || !__GesModelsf12b81afa0e5a7c8.OptionalObject(source.Value2, (in GesValue x0, out global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel.InsetAlternative y0) => DecodeUI_PanelInsetAlternative(x0, out y0), out var field2)
+                || !__GesModelsf12b81afa0e5a7c8.List(source.Value3, (in GesValue x0, out global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel.SizesItemAlternative y0) => DecodeUI_PanelSizesItemAlternative(x0, out y0), out var field3)) return false;
             result = new global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel(field0, field1, field2, field3);
             return true;
         }

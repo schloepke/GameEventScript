@@ -87,9 +87,10 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Bind? left, Bind? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -177,9 +178,10 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Crew? left, Crew? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -345,9 +347,10 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Leaf? left, Leaf? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -452,9 +455,10 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Loadout? left, Loadout? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -542,9 +546,10 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Node? left, Node? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -632,9 +637,10 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <returns>Whether they differ.</returns>
         public static bool operator !=(Unit? left, Unit? right) => !(left == right);
 
-        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
+        /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
+        /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -667,12 +673,43 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         {
             var values = new GesValue[2];
             values[0] = GesValue.GesText(record.Name);
-            values[1] = __GesModels11c860af28a25901.List(record.Units, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
+            values[1] = __GesModels11c860af28a25901.List(record.Units, x0 => Value(x0, stored));
             return GesValue.GesRecord("Bind", BindFields, values);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Bind record) => GesValue.GesRecord(new Bind__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Bind__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Bind", BindFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+
+            internal Bind__Source(global::GameEventScript.Tests.Generator.Tree.Model.Bind record)
+            {
+                Value0 = GesValue.GesText(record.Name);
+                Value1 = __GesModels11c860af28a25901.List(record.Units, x0 => Value(x0, false));
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.Tree.Model.Bind ReadBind(in GesValue value, string path)
         {
+            if (value.RecordSource is Bind__Source source && DecodeBind(source, out var held)) return held;
             var fields = RecordFields(value, "Bind", BindFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "name", path);
             if (!__GesModels11c860af28a25901.Text(value0, out var field0)) throw Failure(value0, Path(path, "name"));
@@ -683,11 +720,21 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static bool DecodeBind(in GesValue value, out global::GameEventScript.Tests.Generator.Tree.Model.Bind result)
         {
+            if (value.RecordSource is Bind__Source source && DecodeBind(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Bind", BindFields);
             if (fields is null
                 || !__GesModels11c860af28a25901.Text(__GesModels11c860af28a25901.Field(fields, "name"), out var field0)
                 || !__GesModels11c860af28a25901.List(__GesModels11c860af28a25901.Field(fields, "units"), (in GesValue x0, out global::GameEventScript.Tests.Generator.Tree.Model.Bind y0) => DecodeBind(x0, out y0), out var field1)) return false;
+            result = new global::GameEventScript.Tests.Generator.Tree.Model.Bind(field0, field1);
+            return true;
+        }
+
+        private static bool DecodeBind(Bind__Source source, out global::GameEventScript.Tests.Generator.Tree.Model.Bind result)
+        {
+            result = null!;
+            if (!__GesModels11c860af28a25901.Text(source.Value0, out var field0)
+                || !__GesModels11c860af28a25901.List(source.Value1, (in GesValue x0, out global::GameEventScript.Tests.Generator.Tree.Model.Bind y0) => DecodeBind(x0, out y0), out var field1)) return false;
             result = new global::GameEventScript.Tests.Generator.Tree.Model.Bind(field0, field1);
             return true;
         }
@@ -702,8 +749,39 @@ namespace GameEventScript.Tests.Generator.Tree.Model
             return GesValue.GesRecord("Crew", CrewFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Crew record) => GesValue.GesRecord(new Crew__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Crew__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Crew", CrewFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+
+            internal Crew__Source(global::GameEventScript.Tests.Generator.Tree.Model.Crew record)
+            {
+                Value0 = GesValue.GesText(record.Name);
+                Value1 = __GesModels11c860af28a25901.List(record.Units, x0 => Value(x0, false));
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Tree.Model.Crew ReadCrew(in GesValue value, string path)
         {
+            if (value.RecordSource is Crew__Source source && DecodeCrew(source, out var held)) return held;
             var fields = RecordFields(value, "Crew", CrewFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "name", path);
             if (!__GesModels11c860af28a25901.Text(value0, out var field0)) throw Failure(value0, Path(path, "name"));
@@ -714,6 +792,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static bool DecodeCrew(in GesValue value, out global::GameEventScript.Tests.Generator.Tree.Model.Crew result)
         {
+            if (value.RecordSource is Crew__Source source && DecodeCrew(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Crew", CrewFields);
             if (fields is null
@@ -723,10 +802,19 @@ namespace GameEventScript.Tests.Generator.Tree.Model
             return true;
         }
 
+        private static bool DecodeCrew(Crew__Source source, out global::GameEventScript.Tests.Generator.Tree.Model.Crew result)
+        {
+            result = null!;
+            if (!__GesModels11c860af28a25901.Text(source.Value0, out var field0)
+                || !__GesModels11c860af28a25901.List(source.Value1, (in GesValue x0, out global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative y0) => DecodeCrewUnitsItemAlternative(x0, out y0), out var field1)) return false;
+            result = new global::GameEventScript.Tests.Generator.Tree.Model.Crew(field0, field1);
+            return true;
+        }
+
         private static GesValue Value(global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative value, bool stored = false) => value switch
         {
             global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative.Id alternative => GesValue.GesText(alternative.Value),
-            global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative.Crew alternative => (stored ? alternative.Value.ToStoredValue() : alternative.Value.ToGesValue()),
+            global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative.Crew alternative => Value(alternative.Value, stored),
             _ => GesValue.GesNothing()
         };
 
@@ -754,13 +842,47 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         {
             var values = new GesValue[3];
             values[0] = GesValue.GesText(record.Tag);
-            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
+            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, stored));
             values[2] = GesValue.GesText(record.Name);
             return GesValue.GesRecord("Leaf", LeafFields, values);
         }
 
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Leaf record) => GesValue.GesRecord(new Leaf__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Leaf__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Leaf", LeafFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested, GesRecordFieldKind.Plain });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+
+            internal Leaf__Source(global::GameEventScript.Tests.Generator.Tree.Model.Leaf record)
+            {
+                Value0 = GesValue.GesText(record.Tag);
+                Value1 = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, false));
+                Value2 = GesValue.GesText(record.Name);
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                _ => GesValue.GesNothing(),
+            };
+        }
+
         internal static global::GameEventScript.Tests.Generator.Tree.Model.Leaf ReadLeaf(in GesValue value, string path)
         {
+            if (value.RecordSource is Leaf__Source source && DecodeLeaf(source, out var held)) return held;
             var fields = RecordFields(value, "Leaf", LeafFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "tag", path);
             if (!__GesModels11c860af28a25901.Text(value0, out var field0)) throw Failure(value0, Path(path, "tag"));
@@ -773,6 +895,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static bool DecodeLeaf(in GesValue value, out global::GameEventScript.Tests.Generator.Tree.Model.Leaf result)
         {
+            if (value.RecordSource is Leaf__Source source && DecodeLeaf(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Leaf", LeafFields);
             if (fields is null
@@ -783,20 +906,67 @@ namespace GameEventScript.Tests.Generator.Tree.Model
             return true;
         }
 
+        private static bool DecodeLeaf(Leaf__Source source, out global::GameEventScript.Tests.Generator.Tree.Model.Leaf result)
+        {
+            result = null!;
+            if (!__GesModels11c860af28a25901.Text(source.Value0, out var field0)
+                || !__GesModels11c860af28a25901.List(source.Value1, (in GesValue x0, out global::GameEventScript.Tests.Generator.Tree.Model.Node y0) => DecodeNode(x0, out y0), out var field1)
+                || !__GesModels11c860af28a25901.Text(source.Value2, out var field2)) return false;
+            result = new global::GameEventScript.Tests.Generator.Tree.Model.Leaf(field0, field1, field2);
+            return true;
+        }
+
         private static readonly string[] LoadoutFields = { "root", "team", "leaf", "crew" };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Tree.Model.Loadout record, bool stored)
         {
             var values = new GesValue[4];
-            values[0] = (stored ? record.Root.ToStoredValue() : record.Root.ToGesValue());
-            values[1] = (stored ? record.Team.ToStoredValue() : record.Team.ToGesValue());
-            values[2] = (stored ? record.Leaf.ToStoredValue() : record.Leaf.ToGesValue());
-            values[3] = (stored ? record.Crew.ToStoredValue() : record.Crew.ToGesValue());
+            values[0] = Value(record.Root, stored);
+            values[1] = Value(record.Team, stored);
+            values[2] = Value(record.Leaf, stored);
+            values[3] = Value(record.Crew, stored);
             return GesValue.GesRecord("Loadout", LoadoutFields, values);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Loadout record) => GesValue.GesRecord(new Loadout__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Loadout__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Loadout", LoadoutFields, new GesRecordFieldKind[] { GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+            internal readonly GesValue Value2;
+            internal readonly GesValue Value3;
+
+            internal Loadout__Source(global::GameEventScript.Tests.Generator.Tree.Model.Loadout record)
+            {
+                Value0 = Value(record.Root, false);
+                Value1 = Value(record.Team, false);
+                Value2 = Value(record.Leaf, false);
+                Value3 = Value(record.Crew, false);
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                2 => Value2,
+                3 => Value3,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.Tree.Model.Loadout ReadLoadout(in GesValue value, string path)
         {
+            if (value.RecordSource is Loadout__Source source && DecodeLoadout(source, out var held)) return held;
             var fields = RecordFields(value, "Loadout", LoadoutFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "root", path);
             var field0 = ReadBind(value0, Path(path, "root"));
@@ -811,6 +981,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static bool DecodeLoadout(in GesValue value, out global::GameEventScript.Tests.Generator.Tree.Model.Loadout result)
         {
+            if (value.RecordSource is Loadout__Source source && DecodeLoadout(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Loadout", LoadoutFields);
             if (fields is null
@@ -822,18 +993,60 @@ namespace GameEventScript.Tests.Generator.Tree.Model
             return true;
         }
 
+        private static bool DecodeLoadout(Loadout__Source source, out global::GameEventScript.Tests.Generator.Tree.Model.Loadout result)
+        {
+            result = null!;
+            if (!DecodeBind(source.Value0, out var field0)
+                || !DecodeUnit(source.Value1, out var field1)
+                || !DecodeLeaf(source.Value2, out var field2)
+                || !DecodeCrew(source.Value3, out var field3)) return false;
+            result = new global::GameEventScript.Tests.Generator.Tree.Model.Loadout(field0, field1, field2, field3);
+            return true;
+        }
+
         private static readonly string[] NodeFields = { "tag", "kids" };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Tree.Model.Node record, bool stored)
         {
             var values = new GesValue[2];
             values[0] = GesValue.GesText(record.Tag);
-            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
+            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, stored));
             return GesValue.GesRecord("Node", NodeFields, values);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Node record) => GesValue.GesRecord(new Node__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Node__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Node", NodeFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested });
+
+            internal readonly GesValue Value0;
+            internal readonly GesValue Value1;
+
+            internal Node__Source(global::GameEventScript.Tests.Generator.Tree.Model.Node record)
+            {
+                Value0 = GesValue.GesText(record.Tag);
+                Value1 = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, false));
+                PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => Value0,
+                1 => Value1,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.Tree.Model.Node ReadNode(in GesValue value, string path)
         {
+            if (value.RecordSource is Node__Source source && DecodeNode(source, out var held)) return held;
             var fields = RecordFields(value, "Node", NodeFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "tag", path);
             if (!__GesModels11c860af28a25901.Text(value0, out var field0)) throw Failure(value0, Path(path, "tag"));
@@ -844,11 +1057,21 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static bool DecodeNode(in GesValue value, out global::GameEventScript.Tests.Generator.Tree.Model.Node result)
         {
+            if (value.RecordSource is Node__Source source && DecodeNode(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Node", NodeFields);
             if (fields is null
                 || !__GesModels11c860af28a25901.Text(__GesModels11c860af28a25901.Field(fields, "tag"), out var field0)
                 || !__GesModels11c860af28a25901.List(__GesModels11c860af28a25901.Field(fields, "kids"), (in GesValue x0, out global::GameEventScript.Tests.Generator.Tree.Model.Node y0) => DecodeNode(x0, out y0), out var field1)) return false;
+            result = new global::GameEventScript.Tests.Generator.Tree.Model.Node(field0, field1);
+            return true;
+        }
+
+        private static bool DecodeNode(Node__Source source, out global::GameEventScript.Tests.Generator.Tree.Model.Node result)
+        {
+            result = null!;
+            if (!__GesModels11c860af28a25901.Text(source.Value0, out var field0)
+                || !__GesModels11c860af28a25901.List(source.Value1, (in GesValue x0, out global::GameEventScript.Tests.Generator.Tree.Model.Node y0) => DecodeNode(x0, out y0), out var field1)) return false;
             result = new global::GameEventScript.Tests.Generator.Tree.Model.Node(field0, field1);
             return true;
         }
@@ -859,12 +1082,43 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         {
             var values = new GesValue[2];
             values[0] = GesValue.GesInteger(record.Id, GesQuantityUnit.UnitNone);
-            values[1] = __GesModels11c860af28a25901.List(record.Units, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
+            values[1] = __GesModels11c860af28a25901.List(record.Units, x0 => Value(x0, stored));
             return GesValue.GesRecord("Unit", UnitFields, values);
+        }
+
+        internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Unit record) => GesValue.GesRecord(new Unit__Source(record));
+
+        // A lazy Record of the schema: a snapshot of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        private sealed class Unit__Source : IGesRecordSource
+        {
+            private static readonly GesRecordShape RecordShape = new GesRecordShape("Unit", UnitFields, new GesRecordFieldKind[] { GesRecordFieldKind.Plain, GesRecordFieldKind.Nested });
+
+            internal readonly long Field0;
+            internal readonly GesValue Value1;
+
+            internal Unit__Source(global::GameEventScript.Tests.Generator.Tree.Model.Unit record)
+            {
+                Field0 = record.Id;
+                Value1 = __GesModels11c860af28a25901.List(record.Units, x0 => Value(x0, false));
+                PresentFieldCount = 1 + (Value1.IsNothing ? 0 : 1);
+            }
+
+            public GesRecordShape Shape => RecordShape;
+
+            public int PresentFieldCount { get; }
+
+            public GesValue Field(int index) => index switch
+            {
+                0 => GesValue.GesInteger(Field0, GesQuantityUnit.UnitNone),
+                1 => Value1,
+                _ => GesValue.GesNothing(),
+            };
         }
 
         internal static global::GameEventScript.Tests.Generator.Tree.Model.Unit ReadUnit(in GesValue value, string path)
         {
+            if (value.RecordSource is Unit__Source source && DecodeUnit(source, out var held)) return held;
             var fields = RecordFields(value, "Unit", UnitFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "id", path);
             if (!__GesModels11c860af28a25901.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "id"));
@@ -875,12 +1129,21 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static bool DecodeUnit(in GesValue value, out global::GameEventScript.Tests.Generator.Tree.Model.Unit result)
         {
+            if (value.RecordSource is Unit__Source source && DecodeUnit(source, out result)) return true;
             result = null!;
             var fields = RecordFields(value, "Unit", UnitFields);
             if (fields is null
                 || !__GesModels11c860af28a25901.Integer(__GesModels11c860af28a25901.Field(fields, "id"), GesQuantityUnit.UnitNone, out var field0)
                 || !__GesModels11c860af28a25901.List(__GesModels11c860af28a25901.Field(fields, "units"), (in GesValue x0, out global::GameEventScript.Tests.Generator.Tree.Model.Unit y0) => DecodeUnit(x0, out y0), out var field1)) return false;
             result = new global::GameEventScript.Tests.Generator.Tree.Model.Unit(field0, field1);
+            return true;
+        }
+
+        private static bool DecodeUnit(Unit__Source source, out global::GameEventScript.Tests.Generator.Tree.Model.Unit result)
+        {
+            result = null!;
+            if (!__GesModels11c860af28a25901.List(source.Value1, (in GesValue x0, out global::GameEventScript.Tests.Generator.Tree.Model.Unit y0) => DecodeUnit(x0, out y0), out var field1)) return false;
+            result = new global::GameEventScript.Tests.Generator.Tree.Model.Unit(source.Field0, field1);
             return true;
         }
 

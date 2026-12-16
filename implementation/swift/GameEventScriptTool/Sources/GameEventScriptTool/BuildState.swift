@@ -4,6 +4,10 @@
 import Foundation
 @_spi(Compiler) import GameEventScriptRuntime
 
+#if canImport(CommonCrypto)
+    import CommonCrypto
+#endif
+
 // The state of incremental builds (specs/Build.md#incremental-builds): the key of each step's last successful run, kept as
 // canonical JSON in .ges-build/state.json beside the build file. A state this version cannot read counts as empty.
 final class BuildState {
@@ -11,8 +15,83 @@ final class BuildState {
 
     private static let version = 1
 
-    // The CLI as its keys name it: a new version builds every step again.
-    static let tool = "ges \(ToolBuildInfo.version) (Swift)"
+    // The CLI as its keys name it: its version and an identity of its executable, computed once when a key first needs it, so
+    // that a new version and a rebuilt CLI with the same version build every step again. Nil, so that every step runs, when
+    // the executable cannot be read. Tests replace it; the CLI only reads it, from one thread.
+    nonisolated(unsafe) static var tool: String? = identify()
+
+    // The version and the SHA-256 of the executable, or on Linux the build ID its linker derived from its content: the
+    // system's SHA-256 and the build ID keep Debug builds, whose Runtime digest is slow, from spending seconds on each build.
+    private static func identify() -> String? {
+        guard let path = executablePath() else { return nil }
+        #if os(Linux)
+            if let id = buildId(path) { return "ges \(ToolBuildInfo.version) (Swift) build " + hex(id) }
+        #endif
+        guard let data = FileManager.default.contents(atPath: path) else { return nil }
+        #if canImport(CommonCrypto)
+            var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+            data.withUnsafeBytes { _ = CC_SHA256($0.baseAddress, CC_LONG($0.count), &digest) }
+            return "ges \(ToolBuildInfo.version) (Swift) " + hex(digest)
+        #else
+            return "ges \(ToolBuildInfo.version) (Swift) " + contentHash(Array(data))
+        #endif
+    }
+
+    #if os(Linux)
+        // The GNU build ID of an ELF64 executable, which the linker derives from its content; nil without one.
+        static func buildId(_ path: String) -> [UInt8]? {
+            guard let file = FileHandle(forReadingAtPath: path) else { return nil }
+            defer { try? file.close() }
+
+            func read(_ offset: UInt64, _ count: Int) -> [UInt8]? {
+                guard (try? file.seek(toOffset: offset)) != nil, let data = try? file.read(upToCount: count), data.count == count else { return nil }
+                return Array(data)
+            }
+
+            func word(_ bytes: [UInt8], _ at: Int, _ size: Int) -> Int {
+                var value = 0
+                for index in (0..<size).reversed() { value = value << 8 | Int(bytes[at + index]) }
+                return value
+            }
+
+            // ELF64, little endian; the program header table and the note segments it lists.
+            guard let header = read(0, 64), header[0..<6] == [0x7F, 0x45, 0x4C, 0x46, 2, 1] else { return nil }
+            let entrySize = word(header, 0x36, 2)
+            let count = word(header, 0x38, 2)
+            guard entrySize >= 56, let table = read(UInt64(word(header, 0x20, 8)), entrySize * count) else { return nil }
+            for index in 0..<count where word(table, index * entrySize, 4) == 4 {
+                let size = word(table, index * entrySize + 32, 8)
+                guard size <= 1 << 16, let notes = read(UInt64(word(table, index * entrySize + 8, 8)), size) else { continue }
+                var at = 0
+                while at + 12 <= size {
+                    let nameSize = word(notes, at, 4)
+                    let descriptorSize = word(notes, at + 4, 4)
+                    let descriptor = at + 12 + ((nameSize + 3) & ~3)
+                    guard descriptor + descriptorSize <= size else { break }
+                    if word(notes, at + 8, 4) == 3, nameSize == 4, notes[at + 12..<at + 16] == [0x47, 0x4E, 0x55, 0], descriptorSize > 0 {
+                        return Array(notes[descriptor..<descriptor + descriptorSize])
+                    }
+                    at = descriptor + ((descriptorSize + 3) & ~3)
+                }
+            }
+            return nil
+        }
+    #endif
+
+    // The path of the running executable.
+    private static func executablePath() -> String? {
+        #if canImport(Darwin)
+            var size: UInt32 = 0
+            _ = _NSGetExecutablePath(nil, &size)
+            var buffer = [CChar](repeating: 0, count: Int(size) + 1)
+            guard _NSGetExecutablePath(&buffer, &size) == 0 else { return nil }
+            return buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+        #elseif os(Linux)
+            return "/proc/self/exe"
+        #else
+            return nil
+        #endif
+    }
 
     private let folder: String
     private let display: String

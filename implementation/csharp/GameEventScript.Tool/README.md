@@ -836,9 +836,9 @@ shell, in its `directory` with its `environment` entries, and prints each output
 stream the program wrote it to; another exit code than 0 fails it. A `copy` step copies files into a folder, keeping
 their permissions and writing only what changed, and with `clean` removes what no copy into that folder copies. Paths
 in the file are relative to it and printed relative to the current directory. A step writes a file only when its
-content changes. A step whose arguments, input files and output files are unchanged since its last successful run
-prints `<kind> <name>: up to date.` instead of running, and the summary counts it (`0 steps done, 10 up to date`); the
-keys live in `.ges-build/state.json` beside the build file, which carries its own `.gitignore`. A key holds the inputs
+content changes. A step whose arguments, input files and output files, and the CLI itself, are unchanged since its last
+successful run prints `<kind> <name>: up to date.` instead of running, and the summary counts it (`0 steps done, 10 up
+to date`); the keys live in `.ges-build/state.json` beside the build file, which carries its own `.gitignore`. A key holds the inputs
 as they were before the step ran, so an input saved while it runs runs it again; each record rereads the state and
 changes only its step, so concurrent builds of one file keep each other's steps. A `run` step runs every
 time unless it declares `inputs`; `--force` runs every step; `--check` and `--plan` ignore the keys

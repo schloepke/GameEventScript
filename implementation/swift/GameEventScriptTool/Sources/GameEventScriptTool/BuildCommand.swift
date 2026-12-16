@@ -744,10 +744,11 @@ final class BuildContext {
     // paths relative to the build file, and each of its input and output files with its content hash. keyStart takes the
     // arguments and inputs before the step runs, keyEnd adds the outputs as they are then, so that the key a run records holds
     // the inputs it read. Nil, so that the step runs, for a run step without inputs, an entry that matches nothing and a file
-    // that cannot be read.
+    // that cannot be read, and for a CLI that cannot read its own executable.
     private func keyStart(_ step: BuildFile.Step) -> KeyParts? {
+        guard let tool = BuildState.tool else { return nil }
         var key = KeyParts(step: step)
-        key.parts = ["ges build key 1", BuildState.tool, step.kind, step.name]
+        key.parts = ["ges build key 1", tool, step.kind, step.name]
         var inputs = Swift.Set<String>()
         switch step.model {
         case .gesBuild_Run:

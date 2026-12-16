@@ -252,8 +252,12 @@ temporary folder and exits with code 130 without a message.
 prints `<kind> <name>: up to date.` and counts as done for the steps that depend on it. A step's key is a SHA-256 digest
 over
 
-- the CLI and its version as `--version` prints them, so that every new version, and each of the two CLIs, builds with
-  keys of its own;
+- the CLI, its version as `--version` prints it, and an identity of the program files it runs from: the SHA-256 digest
+  of each GameEventScript assembly of `dotnet ges` (of its executable when it is a native build), and of the `ges`
+  executable, which on Linux may be the build ID its linker derived from the content. So every new version, each of the
+  two CLIs and a rebuilt CLI with an unchanged version (a local development build) build with keys of their own. The
+  CLI computes the identity once, when the first key needs it; a CLI that cannot read its own files computes no keys,
+  and every step runs;
 - the step's kind, name and resolved arguments, with its parameters (also those of `--param`) and variables (also those
   of `--set`): for a CLI step the arguments of the commands it runs, as `--plan` prints them but with paths relative to
   the build file, and the files they write; for a `run` step its program, arguments, directory and `environment`

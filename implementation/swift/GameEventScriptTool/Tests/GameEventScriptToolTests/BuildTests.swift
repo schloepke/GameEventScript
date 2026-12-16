@@ -234,6 +234,45 @@ final class BuildTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: statePath, encoding: .utf8), state)
     }
 
+    // Another CLI, also one with the same version, runs every step again, and a CLI whose identity is unknown runs every step
+    // and forgets its key. The build runs in process, with the identity injected.
+    func testAnotherCliRunsEveryStepAgain() throws {
+        _ = try tool.file("World.gess", "schema :Pose as { x: :Number between 0 and 10 step 1 }\n")
+        _ = try tool.file(
+            "build.gesd",
+            header + "sets: [set #world, files: ['World.gess']]\nsteps: [layout #types, set: world, allRoots: true, output: 'out/types.json']\n"
+        )
+        let saved = BuildState.tool
+        defer { BuildState.tool = saved }
+        let statePath = tool.directory.appendingPathComponent(".ges-build/state.json").path
+
+        func build(_ identity: String?) -> String {
+            BuildState.tool = identity
+            let result = tool.run(["build"])
+            XCTAssertEqual(result.code, 0, result.error)
+            return result.output
+        }
+
+        XCTAssertFalse(build("ges test 1").contains("up to date"))
+        XCTAssertTrue(build("ges test 1").contains("layout types: up to date."))
+        let recorded = try String(contentsOfFile: statePath, encoding: .utf8)
+        XCTAssertFalse(build("ges test 2").contains("up to date"))
+        XCTAssertNotEqual(try String(contentsOfFile: statePath, encoding: .utf8), recorded)
+        XCTAssertTrue(build("ges test 2").contains("layout types: up to date."))
+
+        // Without an identity every step runs and the state forgets it.
+        XCTAssertFalse(build(nil).contains("up to date"))
+        XCTAssertFalse(build(nil).contains("up to date"))
+        XCTAssertEqual(try String(contentsOfFile: statePath, encoding: .utf8), "{\"steps\":{},\"version\":1}\n")
+    }
+
+    #if os(Linux)
+        func testBuildIdsComeFromElfNotes() throws {
+            XCTAssertEqual(BuildState.buildId("/proc/self/exe")?.isEmpty, false, "Swift links Linux executables with a build ID.")
+            XCTAssertNil(BuildState.buildId(try tool.file("plain.txt", "no ELF file\n")))
+        }
+    #endif
+
     func testChangesRunTheirStepsAgain() throws {
         _ = try tool.file("World.gess", "parameter width: :Quantity(m)\nschema :Pose as { x: :Quantity(m) between 0m and width step 1m }\n")
         _ = try tool.file("bots/scout.ges", bot("scout"))

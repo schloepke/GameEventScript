@@ -29,8 +29,43 @@ internal sealed class BuildState
         _declared = new HashSet<string>(steps, StringComparer.Ordinal);
     }
 
-    // The CLI as its keys name it: a new version builds every step again.
-    internal static string Tool { get; } = "dotnet ges " + typeof(BuildState).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+    private static Lazy<string?> _tool = new(Identify);
+
+    // The CLI as its keys name it: its version and the SHA-256 of its program files, computed once when a key first needs it,
+    // so that a new version and a rebuilt CLI with the same version build every step again. Null, so that every step runs,
+    // when the files cannot be read.
+    internal static string? Tool => _tool.Value;
+
+    // Replaces the CLI as its keys name it for tests; null stands for a CLI that cannot read its own files.
+    internal static void UseTool(string? tool) => _tool = new Lazy<string?>(tool);
+
+    // Restores the computed identity after UseTool.
+    internal static void ResetTool() => _tool = new Lazy<string?>(Identify);
+
+    // The version and a digest over the name and content hash of each GameEventScript assembly beside the tool, or of the
+    // executable of a native (NativeAOT) tool that has none.
+    private static string? Identify()
+    {
+        try
+        {
+            var files = Directory.GetFiles(AppContext.BaseDirectory, "GameEventScript.*.dll").ToList();
+            if (files.Count == 0 && Environment.ProcessPath is { } executable) files.Add(executable);
+            if (files.Count == 0) return null;
+            files.Sort(StringComparer.Ordinal);
+            var parts = new List<string>();
+            foreach (var file in files)
+            {
+                using var stream = File.OpenRead(file);
+                parts.AddRange([Path.GetFileName(file), Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant()]);
+            }
+            return "dotnet ges " + typeof(BuildState).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion + " " + Digest(parts);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A CLI that cannot read its own files builds every step.
+            return null;
+        }
+    }
 
     // Reads the state of a build file's directory, which must be in canonical form; the entries of steps the file does not
     // declare are dropped.

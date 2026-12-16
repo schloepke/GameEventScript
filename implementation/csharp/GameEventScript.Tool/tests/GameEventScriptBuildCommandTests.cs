@@ -262,6 +262,58 @@ public sealed class GameEventScriptBuildCommandTests
         Assert.AreEqual(state, File.ReadAllText(Path.Combine(_directory, ".ges-build", "state.json")));
     }
 
+    /// <summary>Verifies that another CLI, also one with the same version, runs every step again, and that a CLI whose identity
+    /// is unknown runs every step and forgets its key. The build runs in process, with the identity injected.</summary>
+    [TestMethod]
+    [DoNotParallelize]
+    public void AnotherCliRunsEveryStepAgain()
+    {
+        Write("World.gess", "schema :Pose as { x: :Number between 0 and 10 step 1 }\n");
+        Write("build.gesd", Header + """
+            sets: [set #world, files: ['World.gess']]
+            steps: [layout #types, set: world, allRoots: true, output: 'out/types.json']
+            """);
+        var path = Path.Combine(_directory, "build.gesd");
+        var state = Path.Combine(_directory, ".ges-build", "state.json");
+        var output = Console.Out;
+        var error = Console.Error;
+        try
+        {
+            string Build(string? tool, bool computed = false)
+            {
+                if (computed) BuildState.ResetTool();
+                else BuildState.UseTool(tool);
+                var captured = new StringWriter();
+                Console.SetOut(captured);
+                Console.SetError(captured);
+                Assert.AreEqual(0, BuildCommand.Run([path]), captured.ToString());
+                return captured.ToString();
+            }
+
+            Assert.IsFalse(Build("dotnet ges test 1").Contains("up to date", StringComparison.Ordinal));
+            StringAssert.Contains(Build("dotnet ges test 1"), "layout types: up to date.");
+            var recorded = File.ReadAllText(state);
+            Assert.IsFalse(Build("dotnet ges test 2").Contains("up to date", StringComparison.Ordinal));
+            Assert.AreNotEqual(recorded, File.ReadAllText(state));
+            StringAssert.Contains(Build("dotnet ges test 2"), "layout types: up to date.");
+
+            // Without an identity every step runs and the state forgets it.
+            Assert.IsFalse(Build(null).Contains("up to date", StringComparison.Ordinal));
+            Assert.IsFalse(Build(null).Contains("up to date", StringComparison.Ordinal));
+            Assert.AreEqual("{\"steps\":{},\"version\":1}\n", File.ReadAllText(state));
+
+            // The identity the CLI computes from its own files stays the same within a process.
+            Assert.IsFalse(Build(null, computed: true).Contains("up to date", StringComparison.Ordinal));
+            StringAssert.Contains(Build(null, computed: true), "layout types: up to date.");
+        }
+        finally
+        {
+            BuildState.ResetTool();
+            Console.SetOut(output);
+            Console.SetError(error);
+        }
+    }
+
     /// <summary>Verifies that a changed input, a hand-edited or deleted output and changed parameters or variables run the steps
     /// they concern again, and only those.</summary>
     [TestMethod]

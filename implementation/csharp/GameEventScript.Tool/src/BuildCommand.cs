@@ -846,13 +846,14 @@ and a changed build file is read again, an invalid one leaving the previous in u
         // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with
         // the paths relative to the build file, and each of its input and output files with its content hash. KeyStart takes the
         // arguments and inputs before the step runs, KeyEnd adds the outputs as they are then, so that the key a run records
-        // holds the inputs it read. Null, so that the step runs, for a run step without inputs, an entry that matches nothing
-        // and a file that cannot be read.
+        // holds the inputs it read. Null, so that the step runs, for a run step without inputs, an entry that matches nothing,
+        // a file that cannot be read and a CLI whose own files cannot be read.
         private KeyParts? KeyStart(BuildFile.Step step)
         {
+            if (BuildState.Tool is not { } tool) return null;
             var key = new KeyParts(step);
             var parts = key.Parts;
-            parts.AddRange(["ges build key 1", BuildState.Tool, step.Kind, step.Name]);
+            parts.AddRange(["ges build key 1", tool, step.Kind, step.Name]);
             var inputs = new SortedSet<string>(StringComparer.Ordinal);
             try
             {

@@ -62,9 +62,10 @@ Built target default: 0 steps done, 2 up to date (0.0 s).
 ```
 
 Edit a schema and the steps that read it run again; edit or delete a generated file by hand and its step writes it
-again; a file you save while its step runs makes that step run again the next time. `ges build --force` runs every
-step anyway. The CLI keeps what it needs in `.ges-build/` beside the build file, which carries its own `.gitignore`;
-two builds of the same file at once keep each other's records.
+again; a file you save while its step runs makes that step run again the next time, and so does every step after you
+update or rebuild the CLI. `ges build --force` runs every step anyway. The CLI keeps what it needs in `.ges-build/`
+beside the build file, which carries its own `.gitignore`; two builds of the same file at once keep each other's
+records.
 
 Three options help around the build:
 

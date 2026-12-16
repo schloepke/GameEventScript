@@ -52,10 +52,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   process. `--watch` with `--check` or `--plan` (build) or with `--plan` or `--no-build` (launch) is a usage error.
 - Incremental builds (specs/Build.md#incremental-builds): `ges build`, and `ges launch` when it builds, skip a step whose
   key is unchanged since its last successful run and print `<kind> <name>: up to date.`; the summary counts them
-  (`Built target dist: 2 steps done, 8 up to date (0.3 s).`). A key is a SHA-256 over the CLI and its version, the step's
-  resolved arguments with parameters and variables, and its input and output files with their contents and permissions
-  (set sources, `files`, a `run` step's `inputs` and `outputs`, generated folders by their manifest, copy sources and
-  destinations), so a changed source, a hand-edited or deleted output or another `--param`/`--set` runs the step again.
+  (`Built target dist: 2 steps done, 8 up to date (0.3 s).`). A key is a SHA-256 over the CLI, its version and its
+  program files, the step's resolved arguments with parameters and variables, and its input and output files with their
+  contents and permissions (set sources, `files`, a `run` step's `inputs` and `outputs`, generated folders by their
+  manifest, copy sources and destinations), so a changed source, a hand-edited or deleted output or another `--param`/`--set` runs the step again.
   A `run` step without `inputs` always runs. The keys live in canonical JSON in `.ges-build/state.json` beside the
   build file (with its own `.gitignore`), written atomically after each step; a failed step forgets its key, and a
   damaged or unknown state builds everything. `--force` (build and launch) runs every step; `--check` and `--plan` ignore
@@ -1090,6 +1090,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (`x.gesd was taken as the build file, so --name has no value; write --name=x.gesd if it is the value.`); and
   `--watch` expands its entries again only when a directory of a watched file changed and at least every 2 s, stating
   the known files at the other polls instead of expanding every pattern four times a second.
+- `ges build` and `ges launch` (specs/Build.md#incremental-builds), in both CLIs: a step's key now also holds an identity
+  of the CLI's own program files (the SHA-256 of the `dotnet ges` assemblies or of the `ges` executable, on Linux its
+  build ID), so a rebuilt or reinstalled development CLI, whose version stays `development` or the same number, runs
+  the steps again instead of reporting them up to date until `--force`; a CLI that cannot read its own files runs every
+  step.
 - `ges document check` rejected the references of a state document beside the store of its type, such as a loadout
   `:Schema(:Composition)` with `[use: @chassis.rover.basic]` checked together with `:Store(@Composition)`, with
   `document.invalidHandle`: it checked the document against its schema alone, which reads no references. Both CLIs now

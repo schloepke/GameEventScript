@@ -1,0 +1,104 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the handle state benchmark: the states a game server's resolver answers as models, per tick with a new
+// revision. A scanner state of 19 fields (quantities, integers, Booleans, a point and a closed tag) and an unfiltered
+// projection of it, a heat state with computed fields, a part definition versioned by its content hash, and a part view
+// of an entity with texts, tags, a list, a quantity and 19 handles, all but one optional, which the resolver answers
+// once and then as unchanged. The states are keyed by the entity with the part's number; since only a type with an id
+// has projections, the projection is read through a second handle type of the scanner state with an id of its own.
+tags :SensorPause as (#none, #destroyed, #shutdown, #booting, #standby, #off, #energy, #dropout)
+
+handle @Entity with id :Number integer between 0 and 65535 versioned by revision
+
+model(scanner) schema :ScannerState as {
+  bearing: :Quantity(°) default 0°
+  angle: :Quantity(°) default 360°
+  distance: :Quantity(m) default 0m
+  revision: :Number integer default 0
+  sweep: :Number integer default 0
+  found: :Number integer default 0
+  time: :Quantity(s) default 0s
+  rotor: :Quantity(°) default 0°
+  placed: :Boolean default false
+  travel: :Quantity(°) default 0°
+  clockwise: :Boolean default true
+  phase: :Quantity(°) default 0°
+  arc: :Quantity(°) default 0°
+  window: :Number integer default -1
+  blind: :Boolean default false
+  seed: :Number integer default 0
+  origin: :Point(m)
+  located: :Boolean default false
+  pause: :SensorPause default #none
+}
+handle @Scanner of :ScannerState keyed by @Entity with part :Number integer between 0 and 63 versioned by revision
+
+handle @Sensor of :ScannerState with id :Number integer between 0 and 65535 versioned by revision
+
+model(scanner) projection :ScannerSweep of :ScannerState as { bearing, angle, origin }
+
+model(scanner) schema :HeatState as {
+  temperature: :Quantity(K) default 290K
+  limit: :Quantity(K) default 400K
+  ambient: :Quantity(K) default 290K
+  flow: :Quantity(W) default 0W
+  margin: :Quantity(K) computed by limit - temperature
+  overheated: :Boolean computed by temperature > limit
+}
+handle @Heat of :HeatState keyed by @Entity with part :Number integer between 0 and 63 versioned by revision
+
+model(scanner) schema :PartDefinition as {
+  name: :Text max 64
+  mass: :Quantity(kg)
+  range: :Quantity(m)
+  cost: :Number integer
+  slots: :Number integer between 0 and 16
+}
+handle @Definition of :PartDefinition with id :Text max 64 versioned by hash(#ges)
+
+handle @Wear keyed by @Entity with part :Number integer between 0 and 63
+handle @Drain keyed by @Entity with part :Number integer between 0 and 63
+handle @Supply keyed by @Entity with part :Number integer between 0 and 63
+handle @Battery keyed by @Entity with part :Number integer between 0 and 63
+handle @Weapon keyed by @Entity with part :Number integer between 0 and 63
+handle @Turret keyed by @Entity with part :Number integer between 0 and 63
+handle @Shield keyed by @Entity with part :Number integer between 0 and 63
+handle @Proximity keyed by @Entity with part :Number integer between 0 and 63
+handle @Listener keyed by @Entity with part :Number integer between 0 and 63
+handle @Controller keyed by @Entity with part :Number integer between 0 and 63
+handle @Journal keyed by @Entity with part :Number integer between 0 and 63
+handle @Readings keyed by @Entity with part :Number integer between 0 and 63
+handle @Contacts keyed by @Entity with part :Number integer between 0 and 63
+handle @Signals keyed by @Entity with part :Number integer between 0 and 63
+handle @Queue keyed by @Entity with part :Number integer between 0 and 63
+handle @Aim keyed by @Entity with part :Number integer between 0 and 63
+
+model(scanner) schema :PartView as {
+  key: :Text max 32
+  name: :Text max 32 optional
+  kind: :Tag max 32
+  mount: :Tag max 32 optional
+  groups: :List(:Tag max 32) max 8 default []
+  primary: :Boolean default false
+  facing: :Quantity(°) optional
+  heat: @Heat optional
+  scanner: @Scanner optional
+  wear: @Wear optional
+  drain: @Drain optional
+  supply: @Supply optional
+  battery: @Battery optional
+  weapon: @Weapon optional
+  turret: @Turret optional
+  shield: @Shield optional
+  proximity: @Proximity optional
+  listener: @Listener optional
+  controller: @Controller optional
+  journal: @Journal optional
+  readings: @Readings optional
+  contacts: @Contacts optional
+  signals: @Signals optional
+  queue: @Queue optional
+  aim: @Aim optional
+  definition: @Definition
+}
+handle @Part of :PartView keyed by @Entity with part :Number integer between 0 and 63 versioned by revision

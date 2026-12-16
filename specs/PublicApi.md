@@ -474,6 +474,7 @@ defined by [Host runtime](HostRuntime.md).
 | `CreateSignatureId(name, parameters)` | Returns canonical `Name(label,...)` from normalized content. |
 | `Matches(message)` | True exactly when normalized name and complete signature ID are equal ordinally. Message tags and values are ignored. |
 | `CreateMessage(values)` | Binds values in parameter order. Returns absence when arity does not match, the signature is Empty or it names a system endpoint. |
+| `CreateMessage(values, tags)` | The same binding with [checked tags](#message-tags) (absent means none), without checking the name, labels or tags again (*Since: Unreleased*, [message derivation](#message-derivation)). |
 | `WithArguments(values...)` | Same binding, but invalid arity or a system endpoint is a synchronous argument error. |
 
 Signature equality and hashing use canonical signature content. `Empty` is a
@@ -500,6 +501,47 @@ has been enqueued: its delivery tags and argument labels remain unchanged.
 Message equality compares signature, argument values in order, and normalized
 tags in order. Hashing must preserve the equal-values-have-equal-hash invariant.
 Human formatting is diagnostic only and must not be parsed as transport.
+
+### Message tags
+
+> **Since: Unreleased**
+
+`MessageTags` (C# `GesMessageTags`, Swift `GesMessageTags`) holds checked delivery
+tags: normalized, unique and in first-occurrence order, immutable and reusable for
+any number of messages. It is the only way to hand tags to an operation that does
+not check them again, so no unchecked tag can reach a message.
+
+| Operation | Contract |
+| --- | --- |
+| `Create(tags)` (Swift `init(_:)`) | Normalizes and checks the tags as `WithTags(tags)` does: a leading `#` and surrounding ASCII whitespace are removed, empty tags are skipped and a repeated tag keeps its first occurrence. An invalid tag is a synchronous argument error (Swift `GesMessageError.invalidTag`). No remaining tag yields `Empty`. |
+| `Of(message)` (Swift `init(of:)`) | Takes a message's tags, which are already checked, without checking or copying them. |
+| `Empty` | The tags without any tag. |
+| `Count`, indexed access, iteration | The normalized tag names without `#`, in order. |
+
+Equality and hashing compare the tag names in order, as message equality compares
+tags.
+
+### Message derivation
+
+> **Since: Unreleased**
+
+A message can be derived from checked parts so that only what is new is checked.
+Every derived message equals, hashes, formats and serializes exactly like the
+message `Message.Create(name, arguments, tags)` creates with the same content, and
+argument values are stored as given: a [lazy Record](#lazy-records) argument stays
+lazy.
+
+| Operation | Contract |
+| --- | --- |
+| `Message.WithTags(MessageTags)` | Merges checked tags into the message's tags in first-occurrence order without checking them again; a message without tags shares them. Returns the message itself when every tag is already present. |
+| `Message.WithLeadingArgument(name, value, tags?)` | A message with one more argument in front of the existing ones and, when given, checked tags merged as by `WithTags(MessageTags)`. Only the new label is checked: it is normalized as a `MessageArgument` label (absent or empty means the positional `_`), and a named label must differ from every existing label, while `_` may repeat. An invalid label is a synchronous argument error (Swift `GesMessageError.invalidParameterName`), a repeated named label too (Swift `GesMessageError.duplicateArgumentName`). The signature ID becomes `Name(label,` followed by the old labels. |
+| `MessageSignature.CreateMessage(values, MessageTags)` (Swift `makeMessage(_:tags:)`) | Binds values to a held signature with checked tags; see [MessageSignature](#messagesignature). |
+
+C# declares `WithLeadingArgument(string? name, in GesValue value, GesMessageTags? tags = null)`;
+Swift declares `withLeadingArgument(name:value:tags:)` with the default `.empty`.
+A signature and tags held for the life of a program, as generated message types
+hold them, make a message cost only its values: no name, label or tag is checked
+or normalized per message.
 
 ### Value
 
@@ -2169,7 +2211,7 @@ values are `bigint`, binary64 numbers `number`; times are microseconds as `numbe
 | Concept | `@gameeventscript/runtime` | `@gameeventscript/network` |
 | --- | --- | --- |
 | values | `GesValue` with static factories (`GesValue.integer(5n)`), `equals` and `hashCode`; `GesValueMap`, `GesHandle`, `GesTypeReference` (a List type has `kind` `list`, `element`, `max` and `isExact`), `GesHandlerSet`, geometry `GesVector`, `GesPoint`, `GesBox`, `GesDisc`, `GesPoly`, ranges `GesIntegerRange`, `GesFloatRange`, the data-only `GesSeries`; `GesQuantityUnit`, `GesQuantityUnits` | |
-| messages | `GameEventScriptMessage(name, arguments, tags)`, `GesMessageArgument`, `GesMessageArguments`, `GesMessageSignature` | |
+| messages | `GameEventScriptMessage(name, arguments, tags)`, `GesMessageArgument`, `GesMessageArguments`, `GesMessageSignature`; no [message derivation](#message-derivation), as a client receives messages decoded | |
 | JSON | `GameEventScriptMessage.toJson()`/`fromJson(text)`, `GesValue.toJson()`/`fromJson(text)` ([message/value JSON V1](MessageFormat.md)); `GesValueJson.read(text)` and `decode(node)` for documents that embed value objects | |
 | schema wire | `GesBitWriter`, `GesBitReader` (binary64 fields through `writeBinary64`/`readBinary64` as `number`), `GesWireRules`, `GesSchemaDelta`, `GesSchemaValues`; `GesSchemaLayout` reads the [generation layout](Schemas.md#generation-layout) or the [model layout](Schemas.md#model-layout), binds `GesBoundSchema` of schemas, messages and message sets and adds computed fields with `withComputedFields(value)` | `GesBoundNetwork.fromLayout`/`fromLayoutText` with `routes` and `stores` |
 | schema values | `GesSchemaValues.decode(schema, bytes)` turns a full record into a Record, a message into a `GameEventScriptMessage` value and a message set into the Message of its member (with the set's parameters, a Message of the set's name with the argument `message`); entry point `@gameeventscript/runtime/encode`: `GesSchemaEncoder.encode(schema, value)` and `encodeInto(schema, value, buffer)` | |
@@ -2236,7 +2278,7 @@ duplicated as a second source of truth here.
 | Builder, CompileOptions, CompileException | Compiler API |
 | Program, all segment/entry/view types, instruction and ID types | Program and bytecode data API |
 | BinaryFormat constants, Reader, read options/limits/retention, Writer, Validator, format error, Dumper | Program codec, validation, and dump API |
-| Message, MessageArgument(s), MessageSignature | Message and value API |
+| Message, MessageArgument(s), MessageSignature, MessageTags | Message and value API |
 | Value, ValueSlice, ValueArguments, ValueMap, integer/float range | Message and value API |
 | HostBuilder, RuntimeLimits, Host, StartResult/State, Instance, Subscription | Host construction and lifecycle API |
 | Context, NativeMessageHandler, PublishSink/Result, Observer, ExecutionResult/State | Context, messaging, and execution results |

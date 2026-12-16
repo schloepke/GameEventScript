@@ -46,6 +46,8 @@ sealed class GameEventScript.Api.GameEventScriptHost
   property System.Int64? IdleDurationMicroseconds { get }
   property System.Int64? NextMessageDelay { get }
 sealed class GameEventScript.Api.GameEventScriptMessage
+  method GameEventScript.Api.GameEventScriptMessage WithLeadingArgument(System.String name, GameEventScript.Runtime.Values.GesValue& value, GameEventScript.Api.GesMessageTags tags)
+  method GameEventScript.Api.GameEventScriptMessage WithTags(GameEventScript.Api.GesMessageTags tags)
   method GameEventScript.Api.GameEventScriptMessage WithTags(System.Collections.Generic.IEnumerable<System.String> tags)
   method GameEventScript.Api.GameEventScriptMessage WithTags(System.String[] tags)
   method System.Boolean Equals(GameEventScript.Api.GameEventScriptMessage other)
@@ -1134,6 +1136,7 @@ sealed class GameEventScript.Api.GesMessageSignature
   field static GameEventScript.Api.GesMessageSignature Empty
   field static System.String UnlabeledParameterName
   method GameEventScript.Api.GameEventScriptMessage CreateMessage(System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments)
+  method GameEventScript.Api.GameEventScriptMessage CreateMessage(System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments, GameEventScript.Api.GesMessageTags tags)
   method GameEventScript.Api.GameEventScriptMessage WithArguments(GameEventScript.Runtime.Values.GesValue[] arguments)
   method System.Boolean Equals(GameEventScript.Api.GesMessageSignature other)
   method System.Boolean Equals(System.Object obj)
@@ -1146,6 +1149,18 @@ sealed class GameEventScript.Api.GesMessageSignature
   property System.Collections.Generic.IReadOnlyList<System.String> Parameters { get }
   property System.String Name { get }
   property System.String SignatureId { get }
+sealed class GameEventScript.Api.GesMessageTags
+  method System.Boolean Equals(GameEventScript.Api.GesMessageTags other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Collections.Generic.IEnumerator<System.String> GetEnumerator()
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesMessageTags Create(System.Collections.Generic.IEnumerable<System.String> tags)
+  method static GameEventScript.Api.GesMessageTags Create(System.String[] tags)
+  method static GameEventScript.Api.GesMessageTags Of(GameEventScript.Api.GameEventScriptMessage message)
+  property GameEventScript.Api.GesMessageTags Empty { get }
+  property System.Int32 Count { get }
+  property System.String Item { get }
 sealed class GameEventScript.Api.GesNetwork
   method GameEventScript.Api.GesBoundNetwork Bind(GameEventScript.Api.GesSchemaParameters parameters)
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesHandleType> Subscriptions { get }

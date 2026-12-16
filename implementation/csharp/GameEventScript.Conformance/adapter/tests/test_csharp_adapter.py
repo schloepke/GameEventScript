@@ -250,12 +250,19 @@ class AdapterTests(unittest.TestCase):
 
     def test_message_api_construction_and_identity_controls(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'messageApi' and supported(c) and 'compareConformanceMessage' not in c.metadata['messageApi'] and 'json' not in c.metadata['messageApi'] and 'roundTripJson' not in c.metadata['messageApi']]
-        self.assertEqual(29, len(cases))
+        self.assertEqual(48, len(cases))
         observed = execute(self.command, requests(cases))
-        self.assertEqual(29, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(48, verify(cases, observed)['summary']['passed'])
         case = next(c for c in cases if c.id.endswith('message-equality'))
         observed['observations'][case.id]['message']['messageHashEquals'] = False
         self.assertEqual(1, verify(cases, observed)['summary']['failed'])
+        derived = next(c for c in cases if c.id.endswith('/leading-argument'))
+        observed['observations'][derived.id]['message']['derivedTags'].reverse()
+        self.assertEqual(2, verify(cases, observed)['summary']['failed'])
+        request = requests([derived])
+        request['cases'][0]['api']['derive']['other'] = True
+        with self.assertRaises(InvalidDocument):
+            execute(self.command, request)
         before = requests([case])
         case.expected['message']['messageEquals'] = False
         self.assertEqual(before, requests([case]))

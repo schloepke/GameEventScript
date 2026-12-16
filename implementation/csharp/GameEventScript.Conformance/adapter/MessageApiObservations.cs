@@ -9,7 +9,7 @@ internal static class MessageApiObservations
 {
     internal static void Validate(JsonElement input)
     {
-        var allowed = new[] { "signature", "message", "compareSignature", "compareMessage", "compareHandler", "createArguments", "json", "roundTripJson", "includeNormalized" };
+        var allowed = new[] { "signature", "message", "compareSignature", "compareMessage", "compareHandler", "createArguments", "json", "roundTripJson", "includeNormalized", "derive" };
         if (input.ValueKind != JsonValueKind.Object || input.EnumerateObject().Any(p => !allowed.Contains(p.Name))) throw new ArgumentException("Invalid message API fields.");
         if (input.TryGetProperty("json", out var json)) RequireText(json);
         if (input.TryGetProperty("roundTripJson", out var roundTrip)) _ = roundTrip.GetBoolean();
@@ -25,6 +25,82 @@ internal static class MessageApiObservations
         }
         if (input.TryGetProperty("createArguments", out var args))
             foreach (var value in args.EnumerateArray()) _ = ValueApiObservations.Construct(value);
+        if (input.TryGetProperty("derive", out var derive)) ValidateDerivation(derive);
+    }
+
+    private static void ValidateDerivation(JsonElement input)
+    {
+        if (input.ValueKind != JsonValueKind.Object || input.EnumerateObject().Any(p => p.Name is not ("tags" or "leading" or "arguments"))) throw new ArgumentException("Invalid derivation fields.");
+        if (input.TryGetProperty("tags", out var tags)) foreach (var tag in tags.EnumerateArray()) RequireText(tag);
+        var leading = input.TryGetProperty("leading", out var argument);
+        var arguments = input.TryGetProperty("arguments", out var values);
+        if (leading && arguments) throw new ArgumentException("A derivation adds a leading argument or binds arguments.");
+        if (!leading && !arguments && !input.TryGetProperty("tags", out _)) throw new ArgumentException("A derivation of tags alone requires tags.");
+        if (leading)
+        {
+            RuntimeValues.Fields(argument, "name", "value");
+            RequireText(argument.GetProperty("name"));
+            _ = ValueApiObservations.Construct(argument.GetProperty("value"));
+        }
+        if (arguments) foreach (var value in values.EnumerateArray()) _ = ValueApiObservations.Construct(value);
+    }
+
+    // Creates the checked tags first, then derives: a leading argument, values bound to the signature, or the tags merged in.
+    private static void Derive(JsonElement input, GesMessageSignature signature, GameEventScriptMessage message, JsonElement? compare, Dictionary<string, object?> result)
+    {
+        GesMessageTags? tags = null;
+        if (input.TryGetProperty("tags", out var names))
+        {
+            try { tags = GesMessageTags.Create(names.EnumerateArray().Select(t => t.GetString()!).ToArray()); }
+            catch (ArgumentException)
+            {
+                result["derivedError"] = "invalidTag";
+                return;
+            }
+        }
+
+        GameEventScriptMessage? derived;
+        if (input.TryGetProperty("leading", out var leading))
+        {
+            var label = leading.GetProperty("name").GetString();
+            // Classify through the public normalizer, never through exception text: an invalid label or a duplicate one.
+            try { _ = GesMessageSignature.NormalizeParameterName(label); }
+            catch (ArgumentException)
+            {
+                result["derivedError"] = "invalidArgument";
+                return;
+            }
+            try { derived = message.WithLeadingArgument(label, ValueApiObservations.Construct(leading.GetProperty("value")), tags); }
+            catch (ArgumentException)
+            {
+                result["derivedError"] = "duplicateArgumentName";
+                return;
+            }
+        }
+        else if (input.TryGetProperty("arguments", out var values))
+        {
+            derived = signature.CreateMessage(values.EnumerateArray().Select(v => ValueApiObservations.Construct(v)).ToArray(), tags);
+        }
+        else
+        {
+            derived = message.WithTags(tags!);
+        }
+
+        if (derived is null)
+        {
+            result["derivedError"] = "noMessage";
+            return;
+        }
+
+        result["derivedSignatureId"] = derived.SignatureId;
+        result["derivedTags"] = derived.Tags.ToArray();
+        if (compare is { } other)
+        {
+            var ordinary = Message(other);
+            result["derivedEquals"] = derived.Equals(ordinary);
+            result["derivedHashEquals"] = derived.GetHashCode() == ordinary.GetHashCode();
+            result["derivedJsonEquals"] = derived.ToJson() == ordinary.ToJson();
+        }
     }
 
     private static void ValidateSignature(JsonElement input)
@@ -125,6 +201,7 @@ internal static class MessageApiObservations
             result["handlerHashEquals"] = left.GetHashCode() == right.GetHashCode();
         }
         if (input.TryGetProperty("createArguments", out var args)) result["createdMessageSignatureId"] = signature.CreateMessage(args.EnumerateArray().Select(v => ValueApiObservations.Construct(v)).ToArray())?.SignatureId ?? "<null>";
+        if (input.TryGetProperty("derive", out var derive)) Derive(derive, signature, message, input.TryGetProperty("compareMessage", out var compare) ? compare : null, result);
         return new { status = "ok", message = result };
     }
 

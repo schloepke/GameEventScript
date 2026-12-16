@@ -73,6 +73,23 @@ public sealed class GesSensedGeneratedCodeTests
         }
     }
 
+    // The message bound to a held signature is the message the generated toMessage() builds: equal, with the same hash, text
+    // and JSON.
+    [TestMethod]
+    public void ThePreparedMessageIsTheGeneratedMessage()
+    {
+        foreach (var contact in GesSensedMessageBenchmarkTests.Contacts())
+        {
+            var eager = new Model.Sensed("radar", contact).ToMessage();
+            var prepared = GesSensedMessageBenchmarkTests.PreparedMessage("radar", contact);
+            Assert.IsNotNull(prepared.Arguments.ValueAt(1).RecordSource);
+            Assert.AreEqual(eager, prepared);
+            Assert.AreEqual(eager.GetHashCode(), prepared.GetHashCode());
+            Assert.AreEqual(eager.ToString(), prepared.ToString());
+            Assert.AreEqual(eager.ToJson(), prepared.ToJson());
+        }
+    }
+
     private static GameEventScriptMessage Run(GameEventScriptProgram program, GameEventScriptMessage message)
     {
         var host = GameEventScriptHost.CreateBuilder().Build();

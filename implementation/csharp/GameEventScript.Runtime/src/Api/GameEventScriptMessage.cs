@@ -199,7 +199,87 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
     /// <returns>A message copy with the merged tags.</returns>
     public GameEventScriptMessage WithTags(params string[] tags) => WithTags((IEnumerable<string>?)tags);
 
+    /// <summary>
+    /// Creates a message with already checked delivery tags merged into the existing tags in first-occurrence order. The tags are
+    /// not checked again; only repeated tags are skipped.
+    /// </summary>
+    /// <param name="tags">The checked tags to add.</param>
+    /// <returns>A message with the merged tags; this message itself when every tag is already present.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="tags"/> is <see langword="null"/>.</exception>
+    public GameEventScriptMessage WithTags(GesMessageTags tags)
+    {
+        if (tags is null) throw new ArgumentNullException(nameof(tags));
+        var merged = MergeCheckedTags(Tags, tags);
+        return ReferenceEquals(merged, Tags) ? this : new GameEventScriptMessage(Name, Arguments, SignatureId, merged);
+    }
+
+    /// <summary>
+    /// Creates a message with one more argument in front of the existing ones and, optionally, checked delivery tags merged in, as
+    /// <see cref="WithTags(GesMessageTags)"/> merges them. Only the new label is checked: it is normalized like the label of a
+    /// <see cref="GesMessageArgument"/>, and a named label must differ from every existing label (the positional label <c>_</c> may
+    /// repeat). The value is stored as given; the existing labels, values and tags are reused without checking them again. The
+    /// result equals, hashes and serializes exactly like the message created with the same name, arguments and tags.
+    /// </summary>
+    /// <param name="name">The label of the new first argument, or <see langword="null"/> for a positional argument.</param>
+    /// <param name="value">The value of the new first argument.</param>
+    /// <param name="tags">Checked tags to merge in, or <see langword="null"/> to keep the tags.</param>
+    /// <returns>The derived message, for example <c>Sensed(bot, part, contact)</c> from <c>Sensed(part, contact)</c>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not valid Unicode, not a portable lowercase argument label, or a
+    /// named label the message already has.</exception>
+    public GameEventScriptMessage WithLeadingArgument(string? name, in GesValue value, GesMessageTags? tags = null)
+    {
+        var label = GesMessageSignature.NormalizeParameterName(name);
+        var labels = Arguments.SignatureLabels;
+        var count = labels.Count;
+        if (!string.Equals(label, GesMessageSignature.UnlabeledParameterName, StringComparison.Ordinal))
+        {
+            for (var index = 0; index < count; index++)
+            {
+                if (string.Equals(labels[index], label, StringComparison.Ordinal))
+                {
+                    throw new ArgumentException($"Message argument name '{label}' occurs more than once after normalization.", nameof(name));
+                }
+            }
+        }
+
+        var names = new string[count + 1];
+        names[0] = label;
+        for (var index = 0; index < count; index++)
+        {
+            names[index + 1] = labels[index];
+        }
+
+        var values = new GesValue[count + 1];
+        values[0] = value;
+        Arguments.CopyValuesTo(values, 1);
+        var arguments = GesMessageArguments.CreatePrecomputed(GesReadOnlyArray<string>.FromOwnedArray(names), values);
+        var merged = tags is null ? Tags : MergeCheckedTags(Tags, tags);
+        return new GameEventScriptMessage(Name, arguments, LeadingSignatureId(SignatureId, Name.Length, label, count), merged);
+    }
+
+    // Name(label,rest) from Name(rest): the new label after the parenthesis, then the old labels and the closing parenthesis.
+    private static string LeadingSignatureId(string signatureId, int nameLength, string label, int count)
+    {
+        var separator = count == 0 ? 0 : 1;
+        return string.Create(signatureId.Length + label.Length + separator, (signatureId, nameLength, label, separator), static (span, state) =>
+        {
+            var (id, length, text, comma) = state;
+            id.AsSpan(0, length + 1).CopyTo(span);
+            text.AsSpan().CopyTo(span.Slice(length + 1));
+            var rest = length + 1 + text.Length;
+            if (comma == 1) span[rest] = ',';
+            id.AsSpan(length + 1).CopyTo(span.Slice(rest + comma));
+        });
+    }
+
     internal GameEventScriptMessage WithNormalizedTags(IReadOnlyList<string>? tags) => new(Name, Arguments, SignatureId, MergeNormalizedTags(Tags, tags));
+
+    // Checked tags are shared, not copied, when the message has none of its own.
+    internal static IReadOnlyList<string> MergeCheckedTags(IReadOnlyList<string> existingTags, GesMessageTags tags)
+    {
+        if (tags.Count == 0) return existingTags;
+        return existingTags.Count == 0 ? tags.List : MergeNormalizedTags(existingTags, tags.List);
+    }
 
     private GameEventScriptMessage(string name, GesMessageArguments? arguments = null, IEnumerable<string>? tags = null)
     {
@@ -234,6 +314,9 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
 
     internal static GameEventScriptMessage CreatePrecomputed(string normalizedName, GesMessageArguments arguments, string signatureId, IEnumerable<string>? tags = null)
         => new(normalizedName, arguments, signatureId, NormalizeTags(tags));
+
+    internal static GameEventScriptMessage CreatePrecomputedWithCheckedTags(string normalizedName, GesMessageArguments arguments, string signatureId, GesMessageTags? tags)
+        => new(normalizedName, arguments, signatureId, tags is null || tags.Count == 0 ? null : tags.List);
 
     internal static GameEventScriptMessage CreatePrecomputedWithNormalizedTags(string normalizedName, GesMessageArguments arguments, string signatureId, string[]? tags = null)
         => new(normalizedName, arguments, signatureId, FreezeTags(tags ?? []));

@@ -11,6 +11,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Message derivation (specs/PublicApi.md#message-derivation): `GesMessageTags` holds delivery tags checked once
+  (`GesMessageTags.Create(tags)`, `GesMessageTags.Of(message)`; Swift `GesMessageTags(_:)`, `GesMessageTags(of:)`);
+  `message.WithTags(GesMessageTags)` merges them without checking again, `message.WithLeadingArgument(name, value, tags)`
+  (Swift `withLeadingArgument(name:value:tags:)`) puts one argument in front and checks only its label, and
+  `GesMessageSignature.CreateMessage(values, tags)` (Swift `makeMessage(_:tags:)`) binds values to a held signature with
+  checked tags. Derived messages equal, hash and serialize like messages created the ordinary way, and lazy Record
+  arguments stay lazy. Deriving a delivery from a two-argument message allocates 352 bytes in C# (712 through
+  `Create`) and 4 allocations in Swift (9); building the 16-field `Sensed` message from a held signature costs 0.31 µs
+  and 784 bytes in C# (lazy through `Create` 0.39 µs, 1,256 bytes) and 0.85 µs and 10.5 allocations in Swift (1.45 µs,
+  16.5).
 - Lazy Records (specs/PublicApi.md#lazy-records): `GesValue.GesRecord(IGesRecordSource)` (Swift
   `GesValue.record(_: any GesRecordSource)`) creates a Record whose fields an immutable source reads on demand, described
   by a shared `GesRecordShape` with a `GesRecordFieldKind` per field; `RecordSource` (Swift `recordSource`) returns the

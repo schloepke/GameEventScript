@@ -34,7 +34,7 @@ CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
             'network-client-stores', 'network-server-end', 'network-resume', 'schema-values', 'schema-computed', 'change-bases',
-            'lazy-records'}
+            'lazy-records', 'message-derivation'}
 
 # The optional capability an input Record of each form needs.
 RECORD_FORMS = {'lazy': 'lazy-records', 'external': 'external-values'}
@@ -140,6 +140,8 @@ def case_request(case, fixtures):
     for form in sorted(record_forms([api, runtime], set())):
         if RECORD_FORMS[form] not in requirements['optional']:
             raise InvalidDocument(f'A {form} input Record requires the optional capability {RECORD_FORMS[form]}')
+    if case.kind == 'messageApi' and 'derive' in api and 'message-derivation' not in requirements['optional']:
+        raise InvalidDocument('A message derivation requires the optional capability message-derivation')
     if compile_options['binaryRoundTrip'] and 'program-binary' not in requirements['core']:
         requirements['core'].append('program-binary')
     result = {'id': case.id, 'kind': case.kind, 'sources': case.sources if binary is None or binary['compareCompiledRuntime'] else [],

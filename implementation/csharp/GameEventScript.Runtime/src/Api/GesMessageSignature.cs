@@ -170,21 +170,37 @@ public sealed class GesMessageSignature : IEquatable<GesMessageSignature>
     /// </summary>
     /// <param name="arguments">The ordered argument values to bind to the signature parameters.</param>
     /// <returns>The created message when the argument count matches; otherwise <c>null</c>, also for a system endpoint.</returns>
-    public GameEventScriptMessage? CreateMessage(IReadOnlyList<GesValue> arguments)
+    public GameEventScriptMessage? CreateMessage(IReadOnlyList<GesValue> arguments) => CreateMessage(arguments, null);
+
+    /// <summary>
+    /// Creates a message with already checked delivery tags by binding ordered values to this signature's parameter names. Neither
+    /// the name, the labels nor the tags are checked again, so a signature and tags held for the life of a program, as generated
+    /// message types hold them, make each message cost only the copy of its values. The result equals, hashes and serializes
+    /// exactly like the message created with the same name, arguments and tags. Copies the values so later changes to the supplied
+    /// collection cannot modify the message.
+    /// </summary>
+    /// <param name="arguments">The ordered argument values to bind to the signature parameters; each is stored as given.</param>
+    /// <param name="tags">The checked delivery tags, or <see langword="null"/> for none.</param>
+    /// <returns>The created message when the argument count matches; otherwise <c>null</c>, also for <see cref="Empty"/> and a system
+    /// endpoint.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="arguments"/> is <see langword="null"/>.</exception>
+    public GameEventScriptMessage? CreateMessage(IReadOnlyList<GesValue> arguments, GesMessageTags? tags)
     {
+        if (arguments is null) throw new ArgumentNullException(nameof(arguments));
         if (Name.Length == 0 || _isSystemEndpoint) return null;
         if (arguments.Count != Parameters.Count) return null;
         if (arguments.Count == 0)
         {
-            return GameEventScriptMessage.CreatePrecomputed(Name, GesMessageArguments.Empty, SignatureId);
+            return GameEventScriptMessage.CreatePrecomputedWithCheckedTags(Name, GesMessageArguments.Empty, SignatureId, tags);
         }
+
         var values = new GesValue[arguments.Count];
-        for (var index = 0; index < arguments.Count; index++)
+        for (var index = 0; index < values.Length; index++)
         {
             values[index] = arguments[index];
         }
 
-        return GameEventScriptMessage.CreatePrecomputed(Name, GesMessageArguments.CreatePrecomputed(Parameters, values), SignatureId);
+        return GameEventScriptMessage.CreatePrecomputedWithCheckedTags(Name, GesMessageArguments.CreatePrecomputed(Parameters, values), SignatureId, tags);
     }
 
     internal GameEventScriptMessage? CreateMessageFromOwnedValues(GesValue[] arguments)

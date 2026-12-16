@@ -470,6 +470,10 @@ signatures may name them, but no Message can be constructed with those names and
 Program validator rejects outbound bindings and message shapes with them, so sending
 needs no check.
 Lowercase names in source are variables or calls of functions and predicates.
+`GesMessageTags` holds delivery tags checked once; `WithTags(GesMessageTags)`, `WithLeadingArgument` and
+`GesMessageSignature.CreateMessage(values, tags)` (Swift `makeMessage(_:tags:)`) derive messages without checking
+again what is already checked, and give exactly the ordinary message (specs/PublicApi.md#message-derivation;
+`conformance/suites/api/message-derivation.md`, capability `message-derivation`, which the TypeScript client omits).
 
 Portable native handlers implement `IGesNativeMessageHandler`.
 Extensions receive the host's `GesContext`. External types use a

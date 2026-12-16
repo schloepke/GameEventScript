@@ -152,6 +152,40 @@ enum ApiObservations {
         }
     }
 
+    // Creates the checked tags first, then derives: a leading argument, values bound to the signature, or the tags merged in.
+    private static func derived(_ input: Input, _ signature: GesMessageSignature, _ message: GameEventScriptMessage, _ compare: Input?, into result: inout [String: Any]) throws {
+        var tags = GesMessageTags.empty
+        if let names = input["tags"] {
+            do { tags = try GesMessageTags(names.arrayValue?.compactMap(\.stringValue) ?? []) } catch GesMessageError.invalidTag {
+                result["derivedError"] = "invalidTag"
+                return
+            }
+        }
+        let derived: GameEventScriptMessage?
+        if let leading = input["leading"] {
+            do { derived = try message.withLeadingArgument(name: leading.text("name"), value: RuntimeValues.decode(leading.required("value")), tags: tags) } catch let error as GesMessageError {
+                result["derivedError"] = error == .duplicateArgumentName ? "duplicateArgumentName" : "invalidArgument"
+                return
+            }
+        } else if input["arguments"] != nil {
+            derived = signature.makeMessage(try input.values("arguments").map { try RuntimeValues.decode($0) }, tags: tags)
+        } else {
+            derived = message.withTags(tags)
+        }
+        guard let derived else {
+            result["derivedError"] = "noMessage"
+            return
+        }
+        result["derivedSignatureId"] = derived.signatureId
+        result["derivedTags"] = derived.tags
+        if let compare {
+            let ordinary = try RuntimeValues.decodeMessage(compare)
+            result["derivedEquals"] = derived == ordinary
+            result["derivedHashEquals"] = derived.hashValue == ordinary.hashValue
+            result["derivedJsonEquals"] = try derived.json() == ordinary.json()
+        }
+    }
+
     static func message(_ input: Input) throws -> [String: Any] {
         func failure(_ code: String) -> [String: Any] { ["status": "ok", "message": ["error": code]] }
 
@@ -184,6 +218,7 @@ enum ApiObservations {
                 result["handlerHashEquals"] = left.hashValue == right.hashValue
             }
             if input["createArguments"] != nil { result["createdMessageSignatureId"] = try signature.makeMessage(input.values("createArguments").map { try RuntimeValues.decode($0) })?.signatureId ?? "<null>" }
+            if let derive = input["derive"] { try derived(derive, signature, message, input["compareMessage"], into: &result) }
             return ["status": "ok", "message": result]
         } catch let error as GesMessageFormatError { return failure(error.code) } catch let error as GesMessageError {
             switch error {

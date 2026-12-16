@@ -91,6 +91,8 @@ V1 defines these optional IDs:
 - `external-values`: host-defined external values with field getters
 - `lazy-records`: [lazy Records](../PublicApi.md#lazy-records) built from record sources (input Records with
   `form: lazy`)
+- `message-derivation`: [message derivation](../PublicApi.md#message-derivation) from checked tags, leading
+  arguments and held signatures (`messageApi` cases with `derive`)
 - `network-datagram`: network sessions over the datagram transport and its address validation
 - `network-encryption`: GES encryption of network sessions
 - `network-client-stores`: a client that owns network stores with objects: answers their requests, pushes their
@@ -106,11 +108,11 @@ V1 defines these optional IDs:
   sources (`schemaApi` cases with `changeBase`)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
-`external-values` and `lazy-records`; its network client without datagrams, GES encryption and stores of its own omits
+`external-values`, `lazy-records` and `message-derivation`; its network client without datagrams, GES encryption and stores of its own omits
 `network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
 cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 
-> **Since: Unreleased** — `schema-values`, `schema-computed`, `lazy-records`
+> **Since: Unreleased** — `schema-values`, `schema-computed`, `lazy-records`, `message-derivation`
 
 An environment that advertises `schema-values` without `schema-api` answers the codec cases of `schemaApi`: those
 without an expected error that encode or decode their root, bind by default, use none of the inputs `encodeExternal`,

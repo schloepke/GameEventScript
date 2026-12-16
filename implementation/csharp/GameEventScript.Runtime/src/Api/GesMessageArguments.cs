@@ -385,6 +385,8 @@ public sealed class GesMessageArguments : IReadOnlyCollection<GesMessageArgument
 
     internal ref readonly GesValue VmValueAt(int index) => ref _values[index];
 
+    internal void CopyValuesTo(GesValue[] destination, int offset) => Array.Copy(_values, 0, destination, offset, _values.Length);
+
     private static long ToIntegerSaturated(double number) => GesNumber.ToIntegerSaturated(number);
 
     private static GesMessageArguments CreateOrderedCore(string[] names, GesValue[] values)

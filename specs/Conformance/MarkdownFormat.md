@@ -1101,6 +1101,32 @@ containers and at infinity. A false expectation is a negative conformance
 comparison test, not a request to treat a failed case as passing. This pair is
 unavailable with an `error` expectation.
 
+> **Since: Unreleased** — `derive`
+
+`messageApi.derive` derives a message from checked parts
+([message derivation](../PublicApi.md#message-derivation)) and requires the
+optional capability `message-derivation`:
+
+```yaml
+  derive:
+    tags: ["#radio", urgent]
+    leading: { name: bot, value: { type: ":Number.int64", value: "7" } }
+    arguments: [{ type: ":Text", value: "nose" }]
+```
+
+The adapter first creates the checked tags of `tags` (absent means none). With
+`leading` it adds that argument in front of `message`'s arguments; with
+`arguments` it binds those values to `signature`; with neither, `tags` is required
+and merged into `message`. `leading` and `arguments` exclude each other. The
+expectation then holds `derivedSignatureId` and `derivedTags` (the derived
+message's signature ID and tags in order) and, against `compareMessage`,
+`derivedEquals`, `derivedHashEquals` and `derivedJsonEquals` (equal product JSON
+text). A failing derivation is `derivedError` alone: `invalidTag` (tag creation),
+`invalidArgument` (an invalid leading label), `duplicateArgumentName` (a leading
+label the message has) or `noMessage` (no message bound, as for a wrong number of
+values or a system endpoint). Derived results require `derive`; the comparisons
+require `compareMessage`.
+
 ### `valueApi`
 
 Requires `value-api` and no GES source. `valueApi.value` is constructed through

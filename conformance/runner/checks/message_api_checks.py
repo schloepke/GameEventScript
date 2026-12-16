@@ -10,6 +10,11 @@ from checks import numeric_checks
 BOOLS = {'conformanceEquals', 'matches', 'signatureEquals', 'signatureHashEquals', 'messageEquals', 'messageHashEquals', 'handlerEquals', 'handlerHashEquals'}
 TEXTS = {'name', 'signatureId', 'messageSignatureId', 'createdMessageSignatureId', 'json'}
 ERRORS = {'invalidArgumentsShape', 'invalidMessage', 'duplicateArgumentName', 'invalidArgument', 'message.invalidJson', 'message.invalidValue', 'message.unsupportedVersion', 'message.unsupportedSeries', 'message.resourceLimit'}
+# Derivation from checked tags (capability message-derivation): the derived message's identity, tags and, against
+# compareMessage, its equality, hash and JSON; or the error of the derivation alone.
+DERIVED_SUCCESS = {'derivedSignatureId', 'derivedTags'}
+DERIVED_COMPARISON = {'derivedEquals', 'derivedHashEquals', 'derivedJsonEquals'}
+DERIVED_ERRORS = {'invalidTag', 'invalidArgument', 'duplicateArgumentName', 'noMessage'}
 PAIRS = {'compareSignature': {'signatureEquals', 'signatureHashEquals'}, 'compareMessage': {'messageEquals', 'messageHashEquals'}, 'compareHandler': {'handlerEquals', 'handlerHashEquals'}, 'createArguments': {'createdMessageSignatureId'}}
 
 
@@ -41,12 +46,34 @@ def message(raw):
     return {'name': raw['name'], 'args': args, 'tags': tags}
 
 
+def derive(raw):
+    closed(raw, {'tags', 'leading', 'arguments'}, 'message derivation')
+    tags = raw.get('tags')
+    if tags is not None and (not isinstance(tags, list) or any(not isinstance(t, str) for t in tags)):
+        raise InvalidDocument('Derivation tags must be text')
+    result = {} if tags is None else {'tags': tags}
+    if 'leading' in raw and 'arguments' in raw:
+        raise InvalidDocument('A derivation adds a leading argument or binds arguments, not both')
+    if 'leading' in raw:
+        closed(raw['leading'], {'name', 'value'}, 'leading argument')
+        if not isinstance(raw['leading'].get('name'), str):
+            raise InvalidDocument('Leading argument label must be text')
+        result['leading'] = {'name': raw['leading']['name'], 'value': input_value(raw['leading'].get('value'))}
+    elif 'arguments' in raw:
+        if not isinstance(raw['arguments'], list):
+            raise InvalidDocument('Expected derivation arguments')
+        result['arguments'] = [input_value(v) for v in raw['arguments']]
+    elif tags is None:
+        raise InvalidDocument('A derivation of tags alone requires tags')
+    return result
+
+
 def prepare(case):
     if case.sources or case.steps or case.assembler is not None:
         raise InvalidDocument('Message API requires no source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('messageApi')
-    closed(raw, {'signature', 'message', 'compareConformanceMessage', 'json', 'roundTripJson'} | PAIRS.keys(), 'message API input')
+    closed(raw, {'signature', 'message', 'compareConformanceMessage', 'json', 'roundTripJson', 'derive'} | PAIRS.keys(), 'message API input')
     result = {'signature': signature(raw.get('signature')), 'message': message(raw.get('message'))}
     if 'json' in raw:
         if not isinstance(raw['json'], str):
@@ -57,6 +84,8 @@ def prepare(case):
             raise InvalidDocument('JSON roundtrip flag must be Boolean')
         result['roundTripJson'] = raw['roundTripJson']
     json_mode = 'json' in raw or 'roundTripJson' in raw
+    if 'derive' in raw:
+        result['derive'] = derive(raw['derive'])
     for key in PAIRS:
         if key in raw:
             if key == 'createArguments':
@@ -67,8 +96,15 @@ def prepare(case):
                 result[key] = message(raw[key]) if key == 'compareMessage' else signature(raw[key])
     closed(case.expected, {'gesBlock', 'message'}, 'message API expectation')
     expected = case.expected.get('message')
-    closed(expected, BOOLS | TEXTS | {'argumentCount', 'error'}, 'message result')
+    closed(expected, BOOLS | TEXTS | {'argumentCount', 'error', 'derivedError'} | DERIVED_SUCCESS | DERIVED_COMPARISON, 'message result')
     validate_result(expected)
+    derived = (DERIVED_SUCCESS | DERIVED_COMPARISON | {'derivedError'}) & expected.keys()
+    if derived and 'derive' not in raw:
+        raise InvalidDocument('Derived results require a derivation')
+    if 'derivedError' in expected and derived != {'derivedError'}:
+        raise InvalidDocument('A derivation error cannot coexist with derived results')
+    if DERIVED_COMPARISON & expected.keys() and 'compareMessage' not in raw:
+        raise InvalidDocument('Derived comparison requires compareMessage')
     if 'json' in expected and not json_mode:
         raise InvalidDocument('JSON serialization requires an explicit JSON operation')
     if json_mode and 'compareConformanceMessage' in raw:
@@ -101,6 +137,12 @@ def validate_result(raw):
             raise InvalidDocument('Invalid argument count')
         if k == 'error' and v not in ERRORS:
             raise InvalidDocument('Invalid message error')
+        if k in DERIVED_COMPARISON and type(v) is not bool or k == 'derivedSignatureId' and not isinstance(v, str):
+            raise InvalidDocument('Invalid derived result type')
+        if k == 'derivedTags' and (not isinstance(v, list) or any(not isinstance(t, str) for t in v)):
+            raise InvalidDocument('Derived tags must be text')
+        if k == 'derivedError' and v not in DERIVED_ERRORS:
+            raise InvalidDocument('Invalid derivation error')
 
 
 def compare(case, observed):
@@ -119,6 +161,8 @@ def compare(case, observed):
     for key, outputs in PAIRS.items():
         if key in case.metadata['messageApi']:
             fields |= outputs
+    if 'derive' in case.metadata['messageApi']:
+        fields |= {'derivedError'} if 'derivedError' in actual else DERIVED_SUCCESS | (DERIVED_COMPARISON if 'compareMessage' in case.metadata['messageApi'] else set())
     closed(actual, fields | {'error'}, 'message observation')
     if set(actual) not in (fields, {'error'}):
         raise InvalidDocument('Incomplete message observation')

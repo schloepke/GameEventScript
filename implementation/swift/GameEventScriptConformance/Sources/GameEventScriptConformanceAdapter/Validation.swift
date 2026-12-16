@@ -138,7 +138,7 @@ enum Validation {
                     try require(api["mutateSourceAfterCreate"]?.boolValue != nil)
                     for key in ["value", "equalTo", "notEqualTo"] where api[key] != .null { try value(api.required(key)) }
                 default:
-                    try self.fields(api, ["signature", "message"], optional: ["compareSignature", "compareMessage", "compareHandler", "createArguments", "json", "roundTripJson", "includeNormalized"])
+                    try self.fields(api, ["signature", "message"], optional: ["compareSignature", "compareMessage", "compareHandler", "createArguments", "json", "roundTripJson", "includeNormalized", "derive"])
                     for key in ["signature", "compareSignature", "compareHandler"] {
                         if let sig = api[key] {
                             try self.fields(sig, ["name", "parameters"])
@@ -148,6 +148,18 @@ enum Validation {
                     }
                     for key in ["message", "compareMessage"] { if let msg = api[key] { try message(msg, allowObject: true) } }
                     if let arguments = api["createArguments"] { for v in try array(arguments) { try value(v) } }
+                    if let derive = api["derive"] {
+                        try self.fields(derive, [], optional: ["tags", "leading", "arguments"])
+                        if let tags = derive["tags"] { _ = try strings(tags) }
+                        try require(derive["leading"] == nil || derive["arguments"] == nil)
+                        try require(derive["leading"] != nil || derive["arguments"] != nil || derive["tags"] != nil)
+                        if let leading = derive["leading"] {
+                            try self.fields(leading, ["name", "value"])
+                            try require(leading["name"]?.stringValue != nil)
+                            try value(leading.required("value"))
+                        }
+                        if let arguments = derive["arguments"] { for v in try array(arguments) { try value(v) } }
+                    }
                     for key in ["roundTripJson", "includeNormalized"] { if let flag = api[key] { try require(flag.boolValue != nil) } }
                     if let json = api["json"] { try require(json.stringValue != nil) }
                 }

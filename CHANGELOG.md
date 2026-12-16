@@ -1049,6 +1049,17 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- `ges build` and `ges launch` (specs/Build.md#incremental-builds, #watching, #stopping, #command-line), in both CLIs:
+  a step's recorded key now holds its inputs as they were before it ran, so an input edited while the step runs (also
+  by the step itself) runs it again in the next build or `--watch` round instead of counting as up to date; a state
+  with one damaged entry counts as empty as a whole instead of keeping the entries before it; each record reads
+  `.ges-build/state.json` again and changes only its step's entry, so builds of one build file running at the same time
+  keep each other's steps (the last writer wins per step); a launched process that ended and whose process group was
+  seen empty is never signalled again, so a reused process id of another group receives no SIGINT, SIGTERM or SIGKILL;
+  when the one `.gesd` argument after a parameter `--name` becomes the build file, the usage error now says so
+  (`x.gesd was taken as the build file, so --name has no value; write --name=x.gesd if it is the value.`); and
+  `--watch` expands its entries again only when a directory of a watched file changed and at least every 2 s, stating
+  the known files at the other polls instead of expanding every pattern four times a second.
 - `ges document check` rejected the references of a state document beside the store of its type, such as a loadout
   `:Schema(:Composition)` with `[use: @chassis.rover.basic]` checked together with `:Store(@Composition)`, with
   `document.invalidHandle`: it checked the document against its schema alone, which reads no references. Both CLIs now

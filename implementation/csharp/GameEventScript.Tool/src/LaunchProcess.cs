@@ -19,10 +19,15 @@ internal sealed class LaunchProcess
     internal const int Terminate = 15;
     internal const int Kill = 9;
 
+    // How often the group of an ended process is checked until it is empty.
+    private static readonly TimeSpan GroupPoll = TimeSpan.FromMilliseconds(50);
+
     private readonly int _pid;
     private readonly Process? _process;
     private readonly Thread[] _pumps;
     private readonly ManualResetEventSlim _ended = new();
+    private readonly object _gate = new();
+    private bool _finished;
 
     private LaunchProcess(string name, int pid, Process? process, Thread[] pumps)
     {
@@ -35,6 +40,16 @@ internal sealed class LaunchProcess
     internal string Name { get; }
 
     internal bool Ended => _ended.IsSet;
+
+    // Whether the process has ended and its group was seen empty: its id may then belong to another process group, so it is
+    // never signalled again.
+    internal bool Finished
+    {
+        get
+        {
+            lock (_gate) return _finished;
+        }
+    }
 
     // The exit code, or 0 when a signal ended the process.
     internal int ExitCode { get; private set; }
@@ -98,7 +113,10 @@ internal sealed class LaunchProcess
         {
             launched.Wait();
             launched._ended.Set();
+            launched.Probe();
             ended(launched);
+            // Watches the group of an ended process until it is empty, from when on its id is no longer signalled.
+            while (!launched.Probe()) Thread.Sleep(GroupPoll);
         }).Start();
         return launched;
 
@@ -128,13 +146,25 @@ internal sealed class LaunchProcess
         else Signal = status & 0x7f;
     }
 
-    // Sends a signal to the process group. Windows has no signals: Kill stops the process tree, the others do nothing,
-    // since Ctrl-C reaches every process of the console by itself.
+    // Whether the process has finished: it has ended and, on macOS and Linux, no process of its group runs any more. Before it
+    // has, a process of its group still runs or the process is not yet reaped, so no other process group can have its id.
+    private bool Probe()
+    {
+        lock (_gate)
+        {
+            if (!_finished && Ended && (_process is not null || Native.kill(-_pid, 0) != 0)) _finished = true;
+            return _finished;
+        }
+    }
+
+    // Sends a signal to the process group, unless the process has finished. Windows has no signals: Kill stops the process
+    // tree, the others do nothing, since Ctrl-C reaches every process of the console by itself.
     internal void Send(int signal)
     {
         if (_process is null)
         {
-            Native.kill(-_pid, signal);
+            lock (_gate)
+                if (!_finished) Native.kill(-_pid, signal);
             return;
         }
         if (signal != Kill) return;
@@ -148,8 +178,8 @@ internal sealed class LaunchProcess
         }
     }
 
-    // Whether the process or, on macOS and Linux, a process of its group still runs.
-    internal bool Running => _process is null ? Native.kill(-_pid, 0) == 0 : !Ended;
+    // Whether the process or, on macOS and Linux, a process of its group still runs; never once the process has finished.
+    internal bool Running => _process is null ? !Probe() : !Ended;
 
     // Waits until the process's output has ended, at most until the deadline; whether it has.
     internal bool WaitForOutput(DateTime deadline)

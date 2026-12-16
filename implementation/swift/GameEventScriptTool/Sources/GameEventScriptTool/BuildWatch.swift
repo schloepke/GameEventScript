@@ -6,10 +6,13 @@ import TerminalSupport
 
 // The watch of `ges build --watch` and `ges launch --watch` (specs/Build.md#watching): polls the input files of the selected
 // steps and the build file every 250 ms, comparing size and modification time and, when they differ, the content hash, and
-// reports a change once 200 ms passed without another. Polling behaves alike on every system and needs no file-system events.
+// reports a change once 200 ms passed without another. The entries are expanded again when a directory of a watched file
+// changed and at least every 2 s, so that a poll mostly reads only file attributes. Polling behaves alike on every system
+// and needs no file-system events.
 final class BuildWatch {
     static let interval: TimeInterval = 0.25
     static let settle: TimeInterval = 0.2
+    static let rescan: TimeInterval = 2
 
     // The key of the build file and build.local.gesd among the watched steps.
     private static let buildFileKey = -1
@@ -32,6 +35,9 @@ final class BuildWatch {
     private let scan: () -> [Int: Swift.Set<String>]
     private var files: [String: Entry] = [:]
     private var inputs: [Int: Swift.Set<String>] = [:]
+    // The modification times of the directories that hold a watched file, up to the build file's, at the last expansion.
+    private var directories: [String: Double] = [:]
+    private var scanned: TimeInterval = 0
     private var started = false
     private var pending: Change?
     private var last: TimeInterval = 0
@@ -79,9 +85,20 @@ final class BuildWatch {
         }
     }
 
-    // Compares the watched files with the last poll and makes them the baseline; the change, or nil when there is none.
+    // Compares the watched files with the last poll and makes them the baseline; the change, or nil when there is none. The
+    // entries are expanded again at the start, when a directory of a watched file changed and when the last expansion is
+    // rescan old; otherwise the files of the last one are compared.
     private func poll() -> Change? {
-        let scanned = scan()
+        var scanned = inputs
+        if !started || Self.now - self.scanned >= Self.rescan || directoriesChanged() {
+            // The times are taken before the expansion, so that a file added meanwhile is found now or by the next poll.
+            var times: [String: Double] = [:]
+            for paths in inputs.values { for path in paths { addDirectories(&times, path) } }
+            self.scanned = Self.now
+            scanned = scan()
+            for paths in scanned.values { for path in paths { addDirectories(&times, path) } }
+            directories = times
+        }
         var current: [String: Entry] = [:]
         var changed = Swift.Set<String>()
         for paths in scanned.values {
@@ -105,6 +122,28 @@ final class BuildWatch {
             if key == Self.buildFileKey { buildFile = true } else { steps.insert(key) }
         }
         return Change(files: changed, steps: steps, buildFile: buildFile)
+    }
+
+    // Adds the directories of a watched file, up to the build file's, with their modification times.
+    private func addDirectories(_ times: inout [String: Double], _ path: String) {
+        var rest = Substring(path)
+        while true {
+            let slash = rest.lastIndex(of: "/")
+            let directory = slash.map { String(rest[..<$0]) } ?? "."
+            if times[directory] != nil { return }
+            times[directory] = directoryTime(directory)
+            guard let slash else { return }
+            rest = rest[..<slash]
+        }
+    }
+
+    // Whether a directory of a watched file changed since the last expansion: a file was added, removed or renamed in it.
+    private func directoriesChanged() -> Bool { directories.contains { directoryTime($0.key) != $0.value } }
+
+    // A directory's modification time, or -1 when it does not exist or cannot be read.
+    private func directoryTime(_ directory: String) -> Double {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: BuildGlob.join(self.directory, directory)) else { return -1 }
+        return (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
     }
 
     // A file's size, modification time and content hash, the hash taken again only when size or time differ from before; a

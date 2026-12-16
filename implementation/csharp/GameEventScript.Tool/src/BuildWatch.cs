@@ -9,11 +9,14 @@ namespace GameEventScript.Tool;
 
 // The watch of `ges build --watch` and `ges launch --watch` (specs/Build.md#watching): polls the input files of the selected
 // steps and the build file every 250 ms, comparing size and modification time and, when they differ, the content hash, and
-// reports a change once 200 ms passed without another. Polling behaves alike on every system and needs no file-system events.
+// reports a change once 200 ms passed without another. The entries are expanded again when a directory of a watched file
+// changed and at least every 2 s, so that a poll mostly reads only file attributes. Polling behaves alike on every system
+// and needs no file-system events.
 internal sealed class BuildWatch
 {
     internal static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(250);
     internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(200);
+    internal static readonly TimeSpan Rescan = TimeSpan.FromSeconds(2);
 
     // What waiting yields besides a change: SIGINT or SIGTERM to the CLI, or the event of a launched process.
     internal const int InterruptEvent = -2;
@@ -32,6 +35,9 @@ internal sealed class BuildWatch
     private readonly Func<Dictionary<int, SortedSet<string>>> _scan;
     private Dictionary<string, Entry> _files = new(StringComparer.Ordinal);
     private Dictionary<int, SortedSet<string>> _inputs = [];
+    // The modification times of the directories that hold a watched file, up to the build file's, at the last expansion.
+    private Dictionary<string, long> _directories = new(StringComparer.Ordinal);
+    private DateTime _scanned;
     private bool _started;
     private Change? _pending;
     private DateTime _last;
@@ -79,10 +85,22 @@ internal sealed class BuildWatch
         }
     }
 
-    // Compares the watched files with the last poll and makes them the baseline; the change, or null when there is none.
+    // Compares the watched files with the last poll and makes them the baseline; the change, or null when there is none. The
+    // entries are expanded again at the start, when a directory of a watched file changed and when the last expansion is
+    // Rescan old; otherwise the files of the last one are compared.
     private Change? Poll()
     {
-        var inputs = _scan();
+        var inputs = _inputs;
+        if (!_started || DateTime.UtcNow - _scanned >= Rescan || DirectoriesChanged())
+        {
+            // The times are taken before the expansion, so that a file added meanwhile is found now or by the next poll.
+            var directories = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var path in _inputs.Values.SelectMany(paths => paths)) AddDirectories(directories, path);
+            _scanned = DateTime.UtcNow;
+            inputs = _scan();
+            foreach (var path in inputs.Values.SelectMany(paths => paths)) AddDirectories(directories, path);
+            _directories = directories;
+        }
         var files = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var changed = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var path in inputs.Values.SelectMany(paths => paths))
@@ -110,6 +128,42 @@ internal sealed class BuildWatch
             else steps.Add(key);
         }
         return new Change(changed, steps, buildFile);
+    }
+
+    // Adds the directories of a watched file, up to the build file's, with their modification times.
+    private void AddDirectories(Dictionary<string, long> directories, string path)
+    {
+        var slash = path.LastIndexOf('/');
+        while (true)
+        {
+            var directory = slash < 0 ? "." : path[..slash];
+            if (directories.ContainsKey(directory)) return;
+            directories[directory] = DirectoryTime(directory);
+            if (slash < 0) return;
+            slash = directory.LastIndexOf('/');
+        }
+    }
+
+    // Whether a directory of a watched file changed since the last expansion: a file was added, removed or renamed in it.
+    private bool DirectoriesChanged()
+    {
+        foreach (var (directory, time) in _directories)
+            if (DirectoryTime(directory) != time) return true;
+        return false;
+    }
+
+    // A directory's modification time, or -1 when it does not exist or cannot be read.
+    private long DirectoryTime(string directory)
+    {
+        try
+        {
+            var info = new DirectoryInfo(directory == "." ? _directory : Path.Combine(_directory, directory));
+            return info.Exists ? info.LastWriteTimeUtc.Ticks : -1;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return -1;
+        }
     }
 
     // A file's size, modification time and content hash, the hash taken again only when size or time differ from before; a

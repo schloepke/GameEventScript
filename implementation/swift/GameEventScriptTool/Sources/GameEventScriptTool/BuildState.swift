@@ -17,12 +17,14 @@ final class BuildState {
     private let folder: String
     private let display: String
     private let io: ToolIO
+    private let declared: [String]
     private var keys: [String: String] = [:]
     private var warned = false
 
-    private init(folder: String, display: String, io: ToolIO) {
+    private init(folder: String, display: String, steps: [String], io: ToolIO) {
         self.folder = folder
         self.display = display
+        self.declared = steps
         self.io = io
     }
 
@@ -30,24 +32,28 @@ final class BuildState {
     // declare are dropped.
     static func read(_ directory: String, _ current: String, _ steps: [String], _ io: ToolIO) -> BuildState {
         let folder = BuildGlob.join(directory, folderName)
-        let path = folder + "/state.json"
-        let state = BuildState(folder: folder, display: BuildGlob.relative(current, path), io: io)
-        guard let data = FileManager.default.contents(atPath: path),
+        let state = BuildState(folder: folder, display: BuildGlob.relative(current, folder + "/state.json"), steps: steps, io: io)
+        state.keys = state.declaredOnly(load(folder) ?? [:])
+        return state
+    }
+
+    // The keys of a state file in canonical form, or nil when it is missing, cannot be read or is in another form.
+    private static func load(_ folder: String) -> [String: String]? {
+        guard let data = FileManager.default.contents(atPath: folder + "/state.json"),
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let entries = root["steps"] as? [String: Any]
-        else { return state }
+        else { return nil }
         var keys: [String: String] = [:]
         for (name, value) in entries {
-            guard let key = value as? String, isDigest(key) else { return state }
+            guard let key = value as? String, isDigest(key) else { return nil }
             keys[name] = key
         }
-        state.keys = keys
-        if Array(state.json().utf8) != Array(data) {
-            state.keys = [:]
-            return state
-        }
-        state.keys = state.keys.filter { entry in steps.contains { BuildGlob.same($0, entry.key) } }
-        return state
+        return Array(json(keys).utf8) == Array(data) ? keys : nil
+    }
+
+    // The entries of the steps the build file declares.
+    private func declaredOnly(_ keys: [String: String]) -> [String: String] {
+        keys.filter { entry in declared.contains { BuildGlob.same($0, entry.key) } }
     }
 
     private static func isDigest(_ text: String) -> Bool {
@@ -57,14 +63,17 @@ final class BuildState {
     // Whether a step's last successful run had this key.
     func isCurrent(_ step: String, _ key: String?) -> Bool { key != nil && keys[step] == key }
 
-    // Records a step's key, or forgets the step without one, and writes the state when it changed.
+    // Records a step's key, or forgets the step without one, and writes the state when it changed. The state on disk is read
+    // again first, so that builds of one build file running at the same time keep each other's steps: the last writer wins per
+    // step.
     func record(_ step: String, _ key: String?) {
         if keys[step] == key { return }
+        if let stored = Self.load(folder) { keys = declaredOnly(stored) }
         keys[step] = key
         do {
             let ignore = folder + "/.gitignore"
             if !FileManager.default.fileExists(atPath: ignore) { try ToolFiles.write(Data("*\n".utf8), to: ignore) }
-            try ToolFiles.write(Data(json().utf8), to: folder + "/state.json")
+            try ToolFiles.write(Data(Self.json(keys).utf8), to: folder + "/state.json")
         } catch {
             if warned { return }
             warned = true
@@ -73,9 +82,9 @@ final class BuildState {
     }
 
     // The canonical JSON: keys in ordinal order, no spaces, a final line break.
-    private func json() -> String {
-        let entries = Self.sorted(Swift.Set(keys.keys)).map { "\"\(Self.escape($0))\":\"\(keys[$0]!)\"" }
-        return "{\"steps\":{" + entries.joined(separator: ",") + "},\"version\":\(Self.version)}\n"
+    private static func json(_ keys: [String: String]) -> String {
+        let entries = sorted(Swift.Set(keys.keys)).map { "\"\(escape($0))\":\"\(keys[$0]!)\"" }
+        return "{\"steps\":{" + entries.joined(separator: ",") + "},\"version\":\(version)}\n"
     }
 
     private static func escape(_ text: String) -> String {

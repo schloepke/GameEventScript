@@ -838,7 +838,9 @@ their permissions and writing only what changed, and with `clean` removes what n
 in the file are relative to it and printed relative to the current directory. A step writes a file only when its
 content changes. A step whose arguments, input files and output files are unchanged since its last successful run
 prints `<kind> <name>: up to date.` instead of running, and the summary counts it (`0 steps done, 10 up to date`); the
-keys live in `.ges-build/state.json` beside the build file, which carries its own `.gitignore`. A `run` step runs every
+keys live in `.ges-build/state.json` beside the build file, which carries its own `.gitignore`. A key holds the inputs
+as they were before the step ran, so an input saved while it runs runs it again; each record rereads the state and
+changes only its step, so concurrent builds of one file keep each other's steps. A `run` step runs every
 time unless it declares `inputs`; `--force` runs every step; `--check` and `--plan` ignore the keys
 ([Incremental builds](../../../specs/Build.md#incremental-builds)).
 
@@ -861,7 +863,8 @@ name=value` comes first, then the variable's environment variable, the gitignore
 a failed or outdated build ends with `error build.stepFailed` on stderr. Exit codes: `0` success, `1` document,
 validation or step errors, `2` usage errors, unknown targets, wrong `--param` values and `--set` of undeclared
 variables, `130` after Ctrl-C, which also kills the running program. `--watch` keeps running after the build: every
-250 ms it compares the steps' input files and the build file, and 200 ms after the last change it builds the changed
+250 ms it compares the steps' input files and the build file (expanding the file lists again when a directory of a
+watched file changed and at least every 2 s), and 200 ms after the last change it builds the changed
 steps and those that depend on them again (`watch: src/a.txt changed, rebuilding.`, `watch: waiting for changes.`); a
 failed build keeps watching, a changed build file is read again, and one with errors leaves the previous in use; only
 Ctrl-C ends it, with `130`. It does not go with `--check` or `--plan`. Both CLIs print the same

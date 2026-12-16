@@ -18,13 +18,15 @@ internal sealed class BuildState
 
     private readonly string _folder;
     private readonly string _display;
-    private readonly SortedDictionary<string, string> _keys = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _declared;
+    private SortedDictionary<string, string> _keys = new(StringComparer.Ordinal);
     private bool _warned;
 
-    private BuildState(string folder, string display)
+    private BuildState(string folder, string display, IEnumerable<string> steps)
     {
         _folder = folder;
         _display = display;
+        _declared = new HashSet<string>(steps, StringComparer.Ordinal);
     }
 
     // The CLI as its keys name it: a new version builds every step again.
@@ -35,33 +37,37 @@ internal sealed class BuildState
     internal static BuildState Read(string directory, string current, IEnumerable<string> steps)
     {
         var folder = Path.Combine(directory, FolderName);
-        var state = new BuildState(folder, BuildGlob.Relative(current, Path.Combine(folder, "state.json")));
-        var declared = new HashSet<string>(steps, StringComparer.Ordinal);
+        var state = new BuildState(folder, BuildGlob.Relative(current, Path.Combine(folder, "state.json")), steps);
+        if (Load(folder) is { } keys)
+            foreach (var (name, key) in keys)
+                if (state._declared.Contains(name)) state._keys[name] = key;
+        return state;
+    }
+
+    // The keys of a state file in canonical form, or null when it is missing, cannot be read or is in another form.
+    private static SortedDictionary<string, string>? Load(string folder)
+    {
+        var keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
         try
         {
             var path = Path.Combine(folder, "state.json");
-            if (!File.Exists(path)) return state;
+            if (!File.Exists(path)) return null;
             var bytes = File.ReadAllBytes(path);
             using var document = JsonDocument.Parse(bytes);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("steps", out var entries) || entries.ValueKind != JsonValueKind.Object) return state;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("steps", out var entries) || entries.ValueKind != JsonValueKind.Object) return null;
             foreach (var entry in entries.EnumerateObject())
             {
-                if (entry.Value.ValueKind != JsonValueKind.String || !IsDigest(entry.Value.GetString()!)) return state;
-                state._keys[entry.Name] = entry.Value.GetString()!;
+                if (entry.Value.ValueKind != JsonValueKind.String || !IsDigest(entry.Value.GetString()!)) return null;
+                keys[entry.Name] = entry.Value.GetString()!;
             }
-            if (!bytes.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(state.Json())))
-            {
-                state._keys.Clear();
-                return state;
-            }
-            foreach (var name in state._keys.Keys.Where(name => !declared.Contains(name)).ToList()) state._keys.Remove(name);
+            return bytes.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(Json(keys))) ? keys : null;
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
         {
             // An unreadable state builds every step.
+            return null;
         }
-        return state;
     }
 
     private static bool IsDigest(string text) => text.Length == 64 && text.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
@@ -69,17 +75,26 @@ internal sealed class BuildState
     // Whether a step's last successful run had this key.
     internal bool IsCurrent(string step, string? key) => key is not null && _keys.TryGetValue(step, out var recorded) && recorded == key;
 
-    // Records a step's key, or forgets the step without one, and writes the state when it changed.
+    // Records a step's key, or forgets the step without one, and writes the state when it changed. The state on disk is read
+    // again first, so that builds of one build file running at the same time keep each other's steps: the last writer wins per
+    // step.
     internal void Record(string step, string? key)
     {
-        if (key is null ? !_keys.Remove(step) : _keys.TryGetValue(step, out var recorded) && recorded == key) return;
-        if (key is not null) _keys[step] = key;
+        if (key is null ? !_keys.ContainsKey(step) : _keys.TryGetValue(step, out var recorded) && recorded == key) return;
+        if (Load(_folder) is { } stored)
+        {
+            _keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (name, value) in stored)
+                if (_declared.Contains(name)) _keys[name] = value;
+        }
+        if (key is null) _keys.Remove(step);
+        else _keys[step] = key;
         try
         {
             Directory.CreateDirectory(_folder);
             var ignore = Path.Combine(_folder, ".gitignore");
             if (!File.Exists(ignore)) ToolFileOutput.Write(ignore, "*\n"u8.ToArray());
-            ToolFileOutput.Write(Path.Combine(_folder, "state.json"), Encoding.UTF8.GetBytes(Json()));
+            ToolFileOutput.Write(Path.Combine(_folder, "state.json"), Encoding.UTF8.GetBytes(Json(_keys)));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -90,11 +105,11 @@ internal sealed class BuildState
     }
 
     // The canonical JSON: keys in ordinal order, no spaces, a final line break.
-    private string Json()
+    private static string Json(SortedDictionary<string, string> keys)
     {
         var json = new StringBuilder("{\"steps\":{");
         var first = true;
-        foreach (var (name, key) in _keys)
+        foreach (var (name, key) in keys)
         {
             if (!first) json.Append(',');
             first = false;

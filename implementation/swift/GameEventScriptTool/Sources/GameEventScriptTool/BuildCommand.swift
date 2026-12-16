@@ -613,7 +613,9 @@ final class BuildContext {
                 skipped += 1
                 continue
             }
-            if let state, !force, state.isCurrent(step.name, key(step)) {
+            // The key's inputs as they are before the step runs, so that an input changed while it runs runs it again.
+            let start = state == nil ? nil : keyStart(step)
+            if let state, !force, state.isCurrent(step.name, keyEnd(start)) {
                 io.line("\(step.title): up to date.")
                 outcomes[index] = .done
                 upToDate += 1
@@ -628,7 +630,7 @@ final class BuildContext {
             }
             outcomes[index] = outcome
             if changed != nil && outcome == .done && wroteChanges(step, before) { changed!.insert(step.name) }
-            state?.record(step.name, outcome == .done ? key(step) : nil)
+            state?.record(step.name, outcome == .done ? keyEnd(start) : nil)
             switch outcome {
             case .done: done += 1
             case .outdated: outdated.append(step.title)
@@ -723,41 +725,57 @@ final class BuildContext {
         return false
     }
 
-    // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with the
-    // paths relative to the build file, and each of its input and output files with its content hash. Nil, so that the step
-    // runs, for a run step without inputs, an entry that matches nothing and a file that cannot be read.
-    private func key(_ step: BuildFile.Step) -> String? {
-        var parts = ["ges build key 1", BuildState.tool, step.kind, step.name]
-        var inputs = Swift.Set<String>()
+    // The part of a step's key that the step's run does not change: the parts up to its input files with their content hashes,
+    // and what names its output files.
+    private struct KeyParts {
+        let step: BuildFile.Step
+        var parts: [String] = []
+        // The output files known before the run.
         var outputs = Swift.Set<String>()
-        var surplus: [String] = []
+        // The entries with wildcards of a run step's outputs, expanded after the run.
+        var patterns: [String] = []
+        // A generate step's folder, whose files count as they are after the run.
+        var generated: String?
+        // The files of a copy step with clean, whose surplus counts as it is after the run.
+        var cleaned: [(source: String, target: String)]?
+    }
+
+    // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with the
+    // paths relative to the build file, and each of its input and output files with its content hash. keyStart takes the
+    // arguments and inputs before the step runs, keyEnd adds the outputs as they are then, so that the key a run records holds
+    // the inputs it read. Nil, so that the step runs, for a run step without inputs, an entry that matches nothing and a file
+    // that cannot be read.
+    private func keyStart(_ step: BuildFile.Step) -> KeyParts? {
+        var key = KeyParts(step: step)
+        key.parts = ["ges build key 1", BuildState.tool, step.kind, step.name]
+        var inputs = Swift.Set<String>()
         switch step.model {
         case .gesBuild_Run:
             if step.files.isEmpty { return nil }
             let (files, errors) = expand(step.files, [])
             if !errors.isEmpty { return nil }
-            parts += ["program", step.program.value, "directory", step.workingDirectory ?? "."]
-            for argument in step.arguments { parts += ["argument", argument.value] }
-            for entry in step.environment { parts += ["environment", entry.value] }
+            key.parts += ["program", step.program.value, "directory", step.workingDirectory ?? "."]
+            for argument in step.arguments { key.parts += ["argument", argument.value] }
+            for entry in step.environment { key.parts += ["environment", entry.value] }
             for match in files { inputs.insert(match.path) }
             for pattern in step.outputPatterns {
-                parts += ["declares", pattern]
+                key.parts += ["declares", pattern]
                 if !BuildGlob.hasWildcard(pattern) {
-                    outputs.insert(pattern)
+                    key.outputs.insert(pattern)
                 } else {
-                    for match in BuildGlob.expand(directory, pattern) { outputs.insert(match) }
+                    key.patterns.append(pattern)
                 }
             }
         case .gesBuild_Copy(let copy):
             let (files, errors) = copyFiles(step)
             if !errors.isEmpty { return nil }
-            parts += ["folder", step.folderPath!, "clean", copy.clean ? "true" : "false"]
+            key.parts += ["folder", step.folderPath!, "clean", copy.clean ? "true" : "false"]
             for (source, target) in files {
-                parts += ["copy", source, target]
+                key.parts += ["copy", source, target]
                 inputs.insert(source)
-                outputs.insert(target)
+                key.outputs.insert(target)
             }
-            if copy.clean { surplus = Self.surplus(BuildGlob.join(directory, step.folderPath!), step.folderPath!, kept(step, files)) }
+            if copy.clean { key.cleaned = files }
         default:
             var errors: [BuildFile.Diagnostic] = []
             var fileCount = 0
@@ -767,28 +785,42 @@ final class BuildContext {
             from = current
             if !errors.isEmpty { return nil }
             for invocation in invocations {
-                parts += ["command", String(invocation.arguments.count)] + invocation.arguments
+                key.parts += ["command", String(invocation.arguments.count)] + invocation.arguments
                 guard let output = invocation.output else { continue }
-                parts += ["output", output]
-                outputs.insert(output)
+                key.parts += ["output", output]
+                key.outputs.insert(output)
             }
             var visited: [String] = []
             addSources(step, &inputs, &visited)
             if !step.files.isEmpty {
                 for match in expand(step.files, step.exclude).files { inputs.insert(match.path) }
             }
-            if case .gesBuild_Generate = step.model, let folder = step.folderPath {
-                outputs.insert(folder + "/.ges-generated.json")
-                for name in Self.snapshot(BuildGlob.join(directory, folder)).keys { outputs.insert(BuildGlob.normalize(folder + "/" + name)) }
-            }
+            if case .gesBuild_Generate = step.model, let folder = step.folderPath { key.generated = folder }
         }
         for input in BuildState.sorted(inputs) {
-            guard BuildState.addFile(&parts, "input", input, BuildGlob.join(directory, input)) else { return nil }
+            guard BuildState.addFile(&key.parts, "input", input, BuildGlob.join(directory, input)) else { return nil }
+        }
+        return key
+    }
+
+    private func keyEnd(_ key: KeyParts?) -> String? {
+        guard let key else { return nil }
+        var parts = key.parts
+        var outputs = key.outputs
+        for pattern in key.patterns {
+            for match in BuildGlob.expand(directory, pattern) { outputs.insert(match) }
+        }
+        if let folder = key.generated {
+            outputs.insert(folder + "/.ges-generated.json")
+            for name in Self.snapshot(BuildGlob.join(directory, folder)).keys { outputs.insert(BuildGlob.normalize(folder + "/" + name)) }
         }
         for output in BuildState.sorted(outputs) {
             guard BuildState.addFile(&parts, "output", output, BuildGlob.join(directory, output)) else { return nil }
         }
-        for path in surplus { parts += ["surplus", path] }
+        if let files = key.cleaned {
+            let folder = key.step.folderPath!
+            for path in Self.surplus(BuildGlob.join(directory, folder), folder, kept(key.step, files)) { parts += ["surplus", path] }
+        }
         return BuildState.digest(parts)
     }
 

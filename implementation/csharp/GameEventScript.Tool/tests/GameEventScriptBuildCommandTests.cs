@@ -313,6 +313,10 @@ public sealed class GameEventScriptBuildCommandTests
         AssertRuns(["types", "always"], () => Write(".ges-build/state.json", "{\"steps\":{\"types\":\"x\"},\"version\":1}\n"));
         AssertRuns(["types", "always"], () => Write(".ges-build/state.json", "{\"steps\":{},\"version\":2}\n"));
         AssertRuns(["always"], () => { });
+        // A damaged entry empties the whole state, also the valid entries before it.
+        var valid = File.ReadAllText(Path.Combine(_directory, ".ges-build", "state.json"));
+        AssertRuns(["types", "always"], () => Write(".ges-build/state.json", valid.Replace("},\"version\"", ",\"zz\":\"x\"},\"version\"", StringComparison.Ordinal)));
+        AssertRuns(["always"], () => { });
 
         Write("World.gess", "schema :Pose as { x: :Nmber }\n");
         var failed = ToolProcess.Execute(_directory, "build", "types");
@@ -322,6 +326,41 @@ public sealed class GameEventScriptBuildCommandTests
         var again = ToolProcess.Execute(_directory, "build", "types");
         Assert.AreEqual(0, again.ExitCode, again.StandardError);
         StringAssert.Contains(again.StandardOutput, "layout types: out/types.json unchanged.");
+    }
+
+    /// <summary>Verifies that a step records the inputs it read: an input changed while the step runs runs it again.</summary>
+    [TestMethod]
+    public void InputsChangedWhileRunningRunTheStepAgain()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("in.txt", "1\n");
+        Write("build.gesd", Header + """
+            steps: [run #grow, program: 'sh', arguments: ['-c', 'echo 2 >> in.txt'], inputs: ['in.txt']]
+            """);
+        Assert.AreEqual(0, ToolProcess.Execute(_directory, "build").ExitCode);
+        AssertRuns(["grow"], () => { });
+        AssertRuns(["grow"], () => { });
+    }
+
+    /// <summary>Verifies that a step's record keeps the entries another build of the same build file wrote meanwhile.</summary>
+    [TestMethod]
+    public void RecordsKeepTheStepsOfOtherBuilds()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var other = new string('0', 64);
+        Write("in.txt", "1\n");
+        // The step writes the state as another build recording the step theirs would while this one runs.
+        Write("theirs.json", "{\"steps\":{\"theirs\":\"" + other + "\"},\"version\":1}\n");
+        Write("build.gesd", Header + """
+            steps: [
+              run #mine, program: 'sh', arguments: ['-c', 'mkdir -p .ges-build && cp theirs.json .ges-build/state.json'], inputs: ['in.txt']
+              run #theirs, program: 'sh', arguments: ['-c', 'echo theirs'], inputs: ['in.txt']
+            ]
+            """);
+        var result = ToolProcess.Execute(_directory, "build", "mine");
+        Assert.AreEqual(0, result.ExitCode, result.StandardError);
+        StringAssert.Matches(File.ReadAllText(Path.Combine(_directory, ".ges-build", "state.json")),
+            new System.Text.RegularExpressions.Regex("^\\{\"steps\":\\{\"mine\":\"[0-9a-f]{64}\",\"theirs\":\"" + other + "\"\\},\"version\":1\\}\n$"));
     }
 
     // Changes the project, builds it and checks which steps ran; every other step is up to date.

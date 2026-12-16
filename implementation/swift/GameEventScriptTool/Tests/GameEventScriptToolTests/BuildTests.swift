@@ -271,6 +271,12 @@ final class BuildTests: XCTestCase {
         try assertRuns(["types", "always"]) { _ = try tool.file(".ges-build/state.json", "{\"steps\":{\"types\":\"x\"},\"version\":1}\n") }
         try assertRuns(["types", "always"]) { _ = try tool.file(".ges-build/state.json", "{\"steps\":{},\"version\":2}\n") }
         try assertRuns(["always"]) {}
+        // A damaged entry empties the whole state, also the valid entries before it.
+        let stored = try String(contentsOfFile: tool.directory.appendingPathComponent(".ges-build/state.json").path, encoding: .utf8)
+        try assertRuns(["types", "always"]) {
+            _ = try tool.file(".ges-build/state.json", stored.replacingOccurrences(of: "},\"version\"", with: ",\"zz\":\"x\"},\"version\""))
+        }
+        try assertRuns(["always"]) {}
 
         _ = try tool.file("World.gess", "schema :Pose as { x: :Nmber }\n")
         XCTAssertEqual(tool.run(["build", "types"]).code, 1)
@@ -321,6 +327,31 @@ final class BuildTests: XCTestCase {
         XCTAssertTrue(watch.output.contains("watch: build.gesd changed, reloading.\nBuild build.gesd, all steps: 3 steps.\n"), watch.output)
         XCTAssertEqual(watch.count("other | again"), 1)
         XCTAssertEqual(watch.interrupt(), 130)
+    }
+
+    func testInputsChangedWhileRunningRunTheStepAgain() throws {
+        _ = try tool.file("in.txt", "1\n")
+        _ = try tool.file("build.gesd", header + "steps: [run #grow, program: 'sh', arguments: ['-c', 'echo 2 >> in.txt'], inputs: ['in.txt']]\n")
+        XCTAssertEqual(tool.run(["build"]).code, 0)
+        try assertRuns(["grow"]) {}
+        try assertRuns(["grow"]) {}
+    }
+
+    func testRecordsKeepTheStepsOfOtherBuilds() throws {
+        let other = String(repeating: "0", count: 64)
+        _ = try tool.file("in.txt", "1\n")
+        // The step writes the state as another build recording the step theirs would while this one runs.
+        _ = try tool.file("theirs.json", "{\"steps\":{\"theirs\":\"\(other)\"},\"version\":1}\n")
+        _ = try tool.file(
+            "build.gesd",
+            header + "steps: [\n"
+                + "  run #mine, program: 'sh', arguments: ['-c', 'mkdir -p .ges-build && cp theirs.json .ges-build/state.json'], inputs: ['in.txt']\n"
+                + "  run #theirs, program: 'sh', arguments: ['-c', 'echo theirs'], inputs: ['in.txt']\n]\n"
+        )
+        let result = tool.run(["build", "mine"])
+        XCTAssertEqual(result.code, 0, result.error)
+        let state = try String(contentsOfFile: tool.directory.appendingPathComponent(".ges-build/state.json").path, encoding: .utf8)
+        XCTAssertNotNil(state.range(of: "^\\{\"steps\":\\{\"mine\":\"[0-9a-f]{64}\",\"theirs\":\"\(other)\"\\},\"version\":1\\}\n$", options: .regularExpression), state)
     }
 
     // Changes the project, builds it and checks which steps ran; every other step is up to date.

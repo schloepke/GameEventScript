@@ -29,6 +29,30 @@ final class LaunchTests: XCTestCase {
         try tool.tearDownWithError()
     }
 
+    func testEndedProcessesFinishWithTheirGroup() throws {
+        let ended = DispatchSemaphore(value: 0)
+        let (started, failure) = LaunchProcess.start(
+            name: "child",
+            path: "/bin/sh",
+            program: "sh",
+            arguments: ["-c", "(sleep 1) & exit 0"],
+            directory: tool.directory.path,
+            environment: [:],
+            write: { _, _ in },
+            ended: { _ in ended.signal() }
+        )
+        let process = try XCTUnwrap(started, failure ?? "")
+        XCTAssertEqual(ended.wait(timeout: .now() + 10), .success)
+        XCTAssertFalse(process.finished, "A process of the group still runs.")
+        XCTAssertTrue(process.running)
+        let deadline = Date().addingTimeInterval(10)
+        while !process.finished && Date() < deadline { usleep(20_000) }
+        XCTAssertTrue(process.finished)
+        XCTAssertFalse(process.running)
+        process.send(SIGKILL)
+        XCTAssertTrue(process.waitForOutput(Date().addingTimeInterval(10)))
+    }
+
     func testOneProcessEndingStopsTheOthers() throws {
         _ = try tool.file(
             "build.gesd",
@@ -107,7 +131,7 @@ final class LaunchTests: XCTestCase {
         try FileManager.default.removeItem(atPath: tool.directory.appendingPathComponent("sub/build.gesd").path)
         let file = tool.run(["launch", "play", "--plan", "--config", "../build.gesd"])
         XCTAssertEqual(file.code, 2)
-        XCTAssertEqual(file.error, "error cli.usage: Specify a value after --config. Run 'ges launch --help' for usage.\n")
+        XCTAssertEqual(file.error, "error cli.usage: ../build.gesd was taken as the build file, so --config has no value; write --config=../build.gesd if it is the value. Run 'ges launch --help' for usage.\n")
     }
 
     func testWatchRestartsTheProcessesOfChangedSteps() throws {

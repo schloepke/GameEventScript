@@ -144,9 +144,12 @@ read again, and the launch runs until Ctrl-C or SIGTERM.
         var current = Directory.GetCurrentDirectory();
         // Without another build file and without build.gesd here, the one .gesd argument after an option is the build file.
         var determined = path is not null;
+        // The option whose following .gesd argument became the build file.
+        (int Option, string Name, string Argument)? taken = null;
         if (path is null && valued.Count > 0 && !File.Exists(Path.Combine(current, "build.gesd")))
         {
             if (valued.Count > 1) return UsageError("Specify one build file.");
+            taken = valued[0];
             path = valued[0].Argument;
             options.RemoveAt(valued[0].Option);
             valued.Clear();
@@ -173,6 +176,8 @@ read again, and the launch runs until Ctrl-C or SIGTERM.
             Console.Error.WriteLine($"error build.unknownLaunch: {display} declares no launch '{name}'.");
             return 2;
         }
+        if (taken is { } option && IsParameter(launch, option.Name))
+            return UsageError($"{option.Argument} was taken as the build file, so --{option.Name} has no value; write --{option.Name}={option.Argument} if it is the value.");
         var setup = Prepare(file, display, launch, options, rest, noBuild, force, current, out code);
         if (setup is null) return code;
         var context = setup.Context;
@@ -616,7 +621,7 @@ read again, and the launch runs until Ctrl-C or SIGTERM.
             var removed = slots.FindAll(slot => !next.Contains(slot));
             foreach (var slot in restart)
                 if (slot.Process is not null) BuildCommand.Context.Write(Console.Out, $"process {slot.Name}: restarting.");
-            var stopping = restart.Concat(removed).Where(slot => slot.Process is not null).ToList();
+            var stopping = restart.Concat(removed).Where(slot => slot.Process is { Finished: false }).ToList();
             var deferred = new List<int>();
             if (stopping.Count > 0)
             {
@@ -662,7 +667,7 @@ read again, and the launch runs until Ctrl-C or SIGTERM.
         // Stops every process and ends the launch.
         int Finish(int signal)
         {
-            Stop(slots.Where(slot => slot.Process is not null).Select(slot => slot.Process!).ToList(), events, console: signal == InterruptEvent);
+            Stop(slots.Where(slot => slot.Process is { Finished: false }).Select(slot => slot.Process!).ToList(), events, console: signal == InterruptEvent);
             foreach (var slot in slots)
                 if (slot.Process is not null && !slot.Ended) BuildCommand.Context.Write(Console.Out, $"process {slot.Name}: stopped.");
             return signal == InterruptEvent ? 130 : 143;

@@ -102,8 +102,11 @@ extension Tool {
         let current = FileManager.default.currentDirectoryPath
         // Without another build file and without build.gesd here, the one .gesd argument after an option is the build file.
         var determined = path != nil
+        // The option whose following .gesd argument became the build file.
+        var taken: (option: Int, name: String, argument: String)?
         if path == nil && !valued.isEmpty && !FileManager.default.fileExists(atPath: BuildGlob.join(current, "build.gesd")) {
             guard valued.count == 1 else { throw ToolError.usage("Specify one build file.") }
+            taken = valued[0]
             path = valued[0].argument
             options.remove(at: valued[0].option)
             valued = []
@@ -126,6 +129,9 @@ extension Tool {
         guard let launch = file.findLaunch(name) else {
             io.line("error build.unknownLaunch: \(display) declares no launch '\(name)'.", toError: true)
             return 2
+        }
+        if let taken, Self.isParameter(launch, taken.name) {
+            throw ToolError.usage("\(taken.argument) was taken as the build file, so --\(taken.name) has no value; write --\(taken.name)=\(taken.argument) if it is the value.")
         }
         let (prepared, preparedCode) = try prepareLaunch(file, display, launch, options, rest, noBuild: noBuild, force: force, current)
         guard let setup = prepared else { return preparedCode }
@@ -443,7 +449,7 @@ extension Tool {
             }
             let removed = slots.filter { slot in !next.contains { $0 === slot } }
             for slot in restart where slot.process != nil { write("process \(slot.name): restarting.", false) }
-            let stopping = (restart + removed).filter { $0.process != nil }
+            let stopping = (restart + removed).filter { $0.process?.finished == false }
             var deferred: [Int] = []
             if !stopping.isEmpty {
                 for slot in stopping { slot.id = -1 }
@@ -473,7 +479,7 @@ extension Tool {
 
         // Stops every process and ends the launch.
         func finish(_ signal: Int) -> Int {
-            Self.stopLaunch(slots.compactMap(\.process), events)
+            Self.stopLaunch(slots.compactMap(\.process).filter { !$0.finished }, events)
             for slot in slots where slot.process != nil && !slot.ended { write("process \(slot.name): stopped.", false) }
             return signal == LaunchEvents.interrupt ? 130 : 143
         }
@@ -675,6 +681,7 @@ final class LaunchProcess {
     private let output = DispatchGroup()
     private let lock = NSLock()
     private var isEnded = false
+    private var isFinished = false
     private var code: Int32 = 0
     private var endingSignal: Int32 = 0
 
@@ -691,8 +698,24 @@ final class LaunchProcess {
     // The signal that ended the process, or 0 when it exited.
     var signal: Int32 { locked { endingSignal } }
 
-    // Whether a process of its group still runs.
-    var running: Bool { ges_launch_signal(pid, 0) == 0 }
+    // Whether the process has ended and its group was seen empty: its id may then belong to another process group, so it is
+    // never signalled again.
+    var finished: Bool { locked { isFinished } }
+
+    // Whether a process of its group still runs; never once the process has finished.
+    var running: Bool { !probe() }
+
+    // How often the group of an ended process is checked until it is empty.
+    private static let groupPoll: useconds_t = 50_000
+
+    // Whether the process has finished: it has ended and no process of its group runs any more. Before it has, a process of
+    // its group still runs or the process is not yet reaped, so no other process group can have its id.
+    private func probe() -> Bool {
+        locked {
+            if !isFinished && isEnded && ges_launch_signal(pid, 0) != 0 { isFinished = true }
+            return isFinished
+        }
+    }
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -741,7 +764,10 @@ final class LaunchProcess {
                 process.endingSignal = signal
                 process.isEnded = true
             }
+            _ = process.probe()
             ended(process)
+            // Watches the group of an ended process until it is empty, from when on its id is no longer signalled.
+            while !process.probe() { usleep(groupPoll) }
         }
         return (process, nil)
     }
@@ -752,8 +778,12 @@ final class LaunchProcess {
         Thread { task.run() }.start()
     }
 
-    // Sends a signal to the process group.
-    func send(_ signal: Int32) { _ = ges_launch_signal(pid, signal) }
+    // Sends a signal to the process group, unless the process has finished.
+    func send(_ signal: Int32) {
+        locked {
+            if !isFinished { _ = ges_launch_signal(pid, signal) }
+        }
+    }
 
     // Waits until the process's output has ended, at most until the deadline; whether it has.
     func waitForOutput(_ deadline: Date) -> Bool {

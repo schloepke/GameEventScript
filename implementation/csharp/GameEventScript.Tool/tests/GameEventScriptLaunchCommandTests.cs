@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using GameEventScript.Tool;
+
 namespace GameEventScript.Tests.Native.Tool;
 
 /// <summary>Verifies `ges launch` through the CLI process; scripts/test-cli-build.py holds the expectations both CLIs share,
@@ -22,6 +24,25 @@ public sealed class GameEventScriptLaunchCommandTests
     /// <summary>Deletes the test's files.</summary>
     [TestCleanup]
     public void DeleteWorkspace() => Directory.Delete(_directory, true);
+
+    /// <summary>Verifies that an ended process finishes once its group is empty and is never signalled or seen running
+    /// after that, since its id may then belong to another process group.</summary>
+    [TestMethod]
+    public void EndedProcessesFinishWithTheirGroup()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var ended = new ManualResetEventSlim();
+        var process = LaunchProcess.Start("child", "/bin/sh", "sh", ["-c", "(sleep 1) & exit 0"], _directory, [], _ => ended.Set());
+        Assert.IsTrue(ended.Wait(TimeSpan.FromSeconds(10)));
+        Assert.IsFalse(process.Finished, "A process of the group still runs.");
+        Assert.IsTrue(process.Running);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!process.Finished && DateTime.UtcNow < deadline) Thread.Sleep(20);
+        Assert.IsTrue(process.Finished);
+        Assert.IsFalse(process.Running);
+        process.Send(LaunchProcess.Kill);
+        Assert.IsTrue(process.WaitForOutput(DateTime.UtcNow + TimeSpan.FromSeconds(10)));
+    }
 
     /// <summary>Verifies that the launch's target is built first, that a process that ends stops the others with SIGINT,
     /// and that the launch exits with its exit code.</summary>
@@ -134,7 +155,7 @@ public sealed class GameEventScriptLaunchCommandTests
         File.Delete(Path.Combine(_directory, "sub", "build.gesd"));
         var file = ToolProcess.Execute(Path.Combine(_directory, "sub"), "launch", "play", "--plan", "--config", "../build.gesd");
         Assert.AreEqual(2, file.ExitCode);
-        Assert.AreEqual("error cli.usage: Specify a value after --config. Run 'dotnet ges launch --help' for usage.\n", file.StandardError);
+        Assert.AreEqual("error cli.usage: ../build.gesd was taken as the build file, so --config has no value; write --config=../build.gesd if it is the value. Run 'dotnet ges launch --help' for usage.\n", file.StandardError);
     }
 
     /// <summary>Verifies that --watch restarts only the process whose restart step changed its output, that a failed build

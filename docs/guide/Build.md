@@ -62,8 +62,9 @@ Built target default: 0 steps done, 2 up to date (0.0 s).
 ```
 
 Edit a schema and the steps that read it run again; edit or delete a generated file by hand and its step writes it
-again. `ges build --force` runs every step anyway. The CLI keeps what it needs in `.ges-build/` beside the build file,
-which carries its own `.gitignore`.
+again; a file you save while its step runs makes that step run again the next time. `ges build --force` runs every
+step anyway. The CLI keeps what it needs in `.ges-build/` beside the build file, which carries its own `.gitignore`;
+two builds of the same file at once keep each other's records.
 
 Three options help around the build:
 
@@ -230,10 +231,10 @@ Built target default: 2 steps done (0.2 s).
 watch: waiting for changes.
 ```
 
-The CLI looks at the files the steps read four times a second and builds once nothing has changed for a moment, only the
-steps that read a changed file and the steps that depend on them. A failed build prints its errors and keeps watching,
-so you fix the file and save again. Saving the build file itself reads it again; if it has an error, the CLI says so and
-keeps using the previous version. Press Ctrl-C to stop.
+The CLI looks at the files the steps read four times a second, and for new files at least every two seconds, and builds
+once nothing has changed for a moment, only the steps that read a changed file and the steps that depend on them. A
+failed build prints its errors and keeps watching, so you fix the file and save again. Saving the build file itself
+reads it again; if it has an error, the CLI says so and keeps using the previous version. Press Ctrl-C to stop.
 
 With a launch, `--watch` also restarts programs. List in `restart` the steps whose output a program reads when it
 starts:

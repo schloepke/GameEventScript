@@ -684,7 +684,9 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         skipped++;
                         continue;
                     }
-                    if (state is not null && !force && state.IsCurrent(step.Name, Key(step)))
+                    // The key's inputs as they are before the step runs, so that an input changed while it runs runs it again.
+                    var start = state is null ? null : KeyStart(step);
+                    if (state is not null && !force && state.IsCurrent(step.Name, KeyEnd(start)))
                     {
                         Console.WriteLine($"{step.Title}: up to date.");
                         outcomes[index] = Outcome.Done;
@@ -700,7 +702,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                     };
                     outcomes[index] = outcome;
                     if (Changed is not null && outcome == Outcome.Done && WroteChanges(step, before)) Changed.Add(step.Name);
-                    state?.Record(step.Name, outcome == Outcome.Done ? Key(step) : null);
+                    state?.Record(step.Name, outcome == Outcome.Done ? KeyEnd(start) : null);
                     if (outcome == Outcome.Done) done++;
                     else if (outcome == Outcome.Outdated) outdated.Add(step.Title);
                     else
@@ -820,15 +822,38 @@ and a changed build file is read again, an invalid one leaving the previous in u
             return false;
         }
 
-        // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with
-        // the paths relative to the build file, and each of its input and output files with its content hash. Null, so that the
-        // step runs, for a run step without inputs, an entry that matches nothing and a file that cannot be read.
-        private string? Key(BuildFile.Step step)
+        // The part of a step's key that the step's run does not change: the parts up to its input files with their content
+        // hashes, and what names its output files.
+        private sealed class KeyParts(BuildFile.Step step)
         {
-            var parts = new List<string> { "ges build key 1", BuildState.Tool, step.Kind, step.Name };
+            internal BuildFile.Step Step { get; } = step;
+
+            internal List<string> Parts { get; } = [];
+
+            // The output files known before the run.
+            internal SortedSet<string> Outputs { get; } = new(StringComparer.Ordinal);
+
+            // The entries with wildcards of a run step's outputs, expanded after the run.
+            internal List<string> Patterns { get; } = [];
+
+            // A generate step's folder, whose files count as they are after the run.
+            internal string? Generated { get; set; }
+
+            // The files of a copy step with clean, whose surplus counts as it is after the run.
+            internal List<(string Source, string Target)>? Cleaned { get; set; }
+        }
+
+        // A step's key (specs/Build.md#incremental-builds): SHA-256 over the CLI, the step's kind and name, its arguments with
+        // the paths relative to the build file, and each of its input and output files with its content hash. KeyStart takes the
+        // arguments and inputs before the step runs, KeyEnd adds the outputs as they are then, so that the key a run records
+        // holds the inputs it read. Null, so that the step runs, for a run step without inputs, an entry that matches nothing
+        // and a file that cannot be read.
+        private KeyParts? KeyStart(BuildFile.Step step)
+        {
+            var key = new KeyParts(step);
+            var parts = key.Parts;
+            parts.AddRange(["ges build key 1", BuildState.Tool, step.Kind, step.Name]);
             var inputs = new SortedSet<string>(StringComparer.Ordinal);
-            var outputs = new SortedSet<string>(StringComparer.Ordinal);
-            List<string> surplus = [];
             try
             {
                 switch (step.Model)
@@ -845,9 +870,8 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         foreach (var pattern in step.OutputPatterns)
                         {
                             parts.AddRange(["declares", pattern]);
-                            if (!BuildGlob.HasWildcard(pattern)) outputs.Add(pattern);
-                            else
-                                foreach (var match in BuildGlob.Expand(directory, pattern)) outputs.Add(match);
+                            if (!BuildGlob.HasWildcard(pattern)) key.Outputs.Add(pattern);
+                            else key.Patterns.Add(pattern);
                         }
                         break;
                     }
@@ -860,9 +884,9 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         {
                             parts.AddRange(["copy", source, target]);
                             inputs.Add(source);
-                            outputs.Add(target);
+                            key.Outputs.Add(target);
                         }
-                        if (copy.Clean) surplus = Surplus(BuildGlob.Join(directory, step.FolderPath!), step.FolderPath!, Kept(step, files));
+                        if (copy.Clean) key.Cleaned = files;
                         break;
                     }
                     default:
@@ -884,22 +908,44 @@ and a changed build file is read again, an invalid one leaving the previous in u
                             parts.AddRange(["command", invocation.Arguments.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), .. invocation.Arguments]);
                             if (invocation.Output is not { } output) continue;
                             parts.AddRange(["output", output]);
-                            outputs.Add(output);
+                            key.Outputs.Add(output);
                         }
                         AddSources(step, inputs, []);
                         if (step.Files.Count > 0)
                             foreach (var match in Expand(step.Files, step.Exclude).Files) inputs.Add(match.Path);
-                        if (step.Model is GesBuild_Step.GesBuild_Generate && step.FolderPath is { } folder)
-                        {
-                            outputs.Add(folder + "/.ges-generated.json");
-                            foreach (var name in Snapshot(BuildGlob.Join(directory, folder)).Keys) outputs.Add(BuildGlob.Normalize(folder + "/" + name));
-                        }
+                        if (step.Model is GesBuild_Step.GesBuild_Generate && step.FolderPath is { } folder) key.Generated = folder;
                         break;
                     }
                 }
                 foreach (var input in inputs) BuildState.AddFile(parts, "input", input, BuildGlob.Join(directory, input));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+            return key;
+        }
+
+        private string? KeyEnd(KeyParts? key)
+        {
+            if (key is null) return null;
+            var parts = new List<string>(key.Parts);
+            var outputs = new SortedSet<string>(key.Outputs, StringComparer.Ordinal);
+            try
+            {
+                foreach (var pattern in key.Patterns)
+                    foreach (var match in BuildGlob.Expand(directory, pattern)) outputs.Add(match);
+                if (key.Generated is { } folder)
+                {
+                    outputs.Add(folder + "/.ges-generated.json");
+                    foreach (var name in Snapshot(BuildGlob.Join(directory, folder)).Keys) outputs.Add(BuildGlob.Normalize(folder + "/" + name));
+                }
                 foreach (var output in outputs) BuildState.AddFile(parts, "output", output, BuildGlob.Join(directory, output));
-                foreach (var path in surplus) parts.AddRange(["surplus", path]);
+                if (key.Cleaned is { } files)
+                {
+                    var step = key.Step;
+                    foreach (var path in Surplus(BuildGlob.Join(directory, step.FolderPath!), step.FolderPath!, Kept(step, files))) parts.AddRange(["surplus", path]);
+                }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

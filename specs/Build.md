@@ -274,21 +274,26 @@ has no key and always runs. A step whose key cannot be computed, because an entr
 read, runs and reports its error.
 
 After each step that runs, the build records its key, or forgets the step when it failed or has no key; a step that does
-not run (selected out, skipped for its system or blocked by a failure) keeps its entry. `--force` runs every selected
-step and records its key. `--check` and `--plan` neither read nor write the keys: `--check` always compares every step.
+not run (selected out, skipped for its system or blocked by a failure) keeps its entry. The recorded key holds the
+arguments and input files as they were before the step ran, and the output files as they are after it: an input that
+changes while the step runs (by hand, by another program or by the step itself) runs the step again in the next build or
+`--watch` round. `--force` runs every selected step and records its key. `--check` and `--plan` neither read nor write
+the keys: `--check` always compares every step.
 
 The keys live in `.ges-build/state.json` beside the build file, which is written atomically after each step that changes
-it, so that an interrupted build keeps the keys of the steps it finished. Beside it the CLI writes `.ges-build/.gitignore`
-with `*`, which keeps the folder out of version control. The state is canonical JSON: an object `steps` with one entry
-per step name in ordinal order, each a key of 64 lowercase hexadecimal digits, and `version` 1, without spaces, ending
-with a line break:
+it, so that an interrupted build keeps the keys of the steps it finished. Before writing, the CLI reads the state again
+and changes only the entry of that step, keeping the other entries of a state in canonical form as they are then, so
+that builds of one build file running at the same time keep each other's steps; when two of them record the same step,
+the last writer wins. Beside it the CLI writes `.ges-build/.gitignore` with `*`, which keeps the folder out of version
+control. The state is canonical JSON: an object `steps` with one entry per step name in ordinal order, each a key of 64
+lowercase hexadecimal digits, and `version` 1, without spaces, ending with a line break:
 
 ```json
 {"steps":{"types":"444a1013…","wire":"5896029b…"},"version":1}
 ```
 
-A state that is not exactly in this form, of another version included, counts as empty, so that every step runs; the
-entries of steps that the build file no longer declares are dropped. A state that cannot be written prints
+A state that is not exactly in this form, of another version included, counts as empty as a whole, so that every step
+runs; the entries of steps that the build file no longer declares are dropped. A state that cannot be written prints
 `warning cli.io: <path> cannot be written; the steps it misses run again.` once, and the build goes on.
 
 ### Output
@@ -381,7 +386,10 @@ ends in `.gesd` and directly follows an option `--name` without `=` is the value
 not a flag, of the selected launch and the build file is otherwise determined: by another `.gesd` argument that follows
 no such option, or by `build.gesd` in the current directory. Otherwise it is the build file: when nothing else determines
 one (then exactly one such argument may stand), and after a flag or a name that is no parameter of the launch, the
-`--name` before it then standing alone. Two build files are a usage error (`Specify one build file.`). `--name=value`
+`--name` before it then standing alone. When that `--name` is a parameter of the launch, it has no value, which is a usage
+error that names the build file it became:
+`<x.gesd> was taken as the build file, so --<name> has no value; write --<name>=<x.gesd> if it is the value.`
+Two build files are a usage error (`Specify one build file.`). `--name=value`
 always gives a parameter its value. Every argument after `--` is passed on as written. A usage error (`cli.usage`, exit code 2) is an option before the name,
 an argument that is no option, an unknown parameter, a parameter given twice, a flag with a value, a parameter without its
 value, a parameter without `default` that is not given, and `--watch` with `--plan` or `--no-build`
@@ -440,7 +448,8 @@ A launch runs until one of its processes ends, or until the CLI receives Ctrl-C 
 only the signals end it ([Restarting processes](#restarting-processes)). Then it stops every
 process together: each process group receives SIGINT, the groups that still run SIGTERM after 5 s and SIGKILL after
 another 5 s; a second Ctrl-C sends SIGKILL at once. The group of a process that ended receives them too, since it may
-hold what that process started. The launch waits until every process and the other members of its group have ended (after
+hold what that process started, until the CLI sees it empty: from then on its id may name another process group, so the
+CLI never signals it again. The launch waits until every process and the other members of its group have ended (after
 SIGKILL only for the processes) and at most 1 s more for their output. On Windows the processes receive no signal: after
 a Ctrl-C they have 10 s before their process trees are killed, and when a process ends, the trees of the others are
 killed at once.
@@ -487,18 +496,20 @@ with `--plan` or `--no-build`; each is a usage error (`cli.usage`, exit code 2).
 The watch covers the input files of the selected steps that run here (for a launch, the steps of its `build` target):
 the sources of a step's set and of the sets it builds on, for a `generate` step also those of its `useSchemas` and
 `useModels` steps; the files of `files` less `exclude`; a `run` step's `inputs`; a `copy` step's files. Each entry is
-expanded again at every poll, so a new file that an entry matches and a removed one count as changes. Files that a
-selected step writes are not watched: an `output`, anything inside a `folder`, an entry of a `run` step's `outputs` (a
-file it names, or the files below it, or the files a pattern with wildcards matches), and nothing in `.ges-build`. So a
-build's own outputs never start another build, and a step that reads another step's outputs builds again as that step's
-dependent. A `run` step without `inputs` has nothing to watch. The build file and `build.local.gesd` beside it are
-watched too.
+expanded again when a directory that holds a watched file, or one of its parents up to the build file's directory,
+changed its modification time, and at least every 2 s, so a new file that an entry matches and a removed one count as
+changes; the polls between compare the files of the last expansion. Files that a selected step writes are not watched:
+an `output`, anything inside a `folder`, an entry of a `run` step's `outputs` (a file it names, or the files below it,
+or the files a pattern with wildcards matches), and nothing in `.ges-build`. So a build's own outputs never start
+another build, and a step that reads another step's outputs builds again as that step's dependent. A `run` step without
+`inputs` has nothing to watch. The build file and `build.local.gesd` beside it are watched too.
 
-Both CLIs poll: every 250 ms they compare each watched file's size and modification time with the previous poll and,
-when either differs, its SHA-256, so that a file written with the same content is no change. A changed hash, a new file
-and a removed file are changes; a file that cannot be read counts as missing. A change settles once 200 ms pass without
-another; the changes until then form one round. Changes made while a round builds or restarts are found by the next poll
-and form the next round. Polling needs no file-system events and behaves alike on every system.
+Both CLIs poll: every 250 ms they check whether those directories changed and compare each watched file's size and
+modification time with the previous poll and, when either differs, its SHA-256, so that a file written with the same
+content is no change. A changed hash, a new file and a removed file are changes; a file that cannot be read counts as
+missing. A change settles once 200 ms pass without another; the changes until then form one round. Changes made while a
+round builds or restarts are found by the next poll and form the next round. Polling needs no file-system events and
+behaves alike on every system.
 
 ### Rounds
 

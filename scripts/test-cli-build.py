@@ -884,7 +884,11 @@ process stubborn: stopped.
     # Without build.gesd here, the one .gesd argument after a parameter stays the build file.
     ("launch-gesd", {"sub/" + path: text for path, text in LAUNCH_FILES.items()}, ".", [
         (["launch", "pair", "--plan", "--no-build", "--mode", "sub/build.gesd"], 2, "",
-         "error cli.usage: Specify a value after --mode. Run 'ges launch --help' for usage.\n"),
+         "error cli.usage: sub/build.gesd was taken as the build file, so --mode has no value; write --mode=sub/build.gesd if it "
+         "is the value. Run 'ges launch --help' for usage.\n"),
+        (["launch", "pair", "--plan", "--no-build", "--mode", "sub/build.gesd", "--port", "1"], 2, "",
+         "error cli.usage: sub/build.gesd was taken as the build file, so --mode has no value; write --mode=sub/build.gesd if it "
+         "is the value. Run 'ges launch --help' for usage.\n"),
         (["launch", "pair", "--plan", "--no-build", "--verbose", "sub/build.gesd", "--mode", "m"], 0, """process server: (cd sub && python3 server.py 4000 --verbose hello)
 process client: (cd sub && CLIENT_PORT=4000 python3 client.py --mode=m)
 skip process other: only on windows.

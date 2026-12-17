@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GesApiError, GesHandle, GesSchemaLayout, GesSchemaValues, GesValue } from "../../runtime/src/index.js";
+import { GesApiError, GesHandle, GesSchemaLayout, GesValue } from "../../runtime/src/index.js";
 import * as Sha256Module from "../src/sha256.js";
 import {
     GesBoundNetwork,
@@ -73,10 +73,21 @@ function identity(id: string): number[] {
     return [0, ...text(id), 2];
 }
 
-function contentHash(hp: number): number[] {
+// The entry hash of a Unit: SHA-256 over its full record, the one byte of hp (specs/Schemas.md#entry-deltas).
+function entryHash(hp: number): number[] {
     const target = new Uint8Array(32);
-    Sha256.sha256(GesSchemaValues.contentHashInput(GesValue.record("Unit", new Map([["hp", GesValue.integer(BigInt(hp))]]))), target);
+    Sha256.sha256(Uint8Array.of(hp), target);
     return Array.from(target);
+}
+
+// A stand-in for the content hash the owner carries as the native version of a type versioned by hash(#ges), which the
+// client trusts as it trusts revisions: tag 2, 32 bytes.
+function contentVersion(hp: number): number[] {
+    return Array.from({ length: 32 }, (_, index) => (hp * 31 + index) & 0xff);
+}
+
+function native(hp: number): number[] {
+    return [2, 32, ...contentVersion(hp)];
 }
 
 /** A server that numbers its data packets and reliable messages as the client expects them. */
@@ -186,9 +197,9 @@ test("a fetch lists the index, requests the entries and fills the cache", () => 
     // Index request: kind 0 and the empty module name.
     assert.deepEqual(server.frames(), [[0, 0]]);
     // The index answer lists one entry; the client then requests it.
-    server.store([1, 0, 1, 1, ...identity("a.b"), ...contentHash(7)]);
+    server.store([1, 0, 1, 1, ...identity("a.b"), ...entryHash(7)]);
     assert.deepEqual(server.frames(), [[2, 1, ...identity("a.b")]]);
-    server.store([3, 1, ...identity("a.b"), 0, ...contentHash(7), 0, 1, 7]);
+    server.store([3, 1, ...identity("a.b"), 0, ...entryHash(7), ...native(7), 1, 7]);
     const events = storeEvents(server.client);
     assert.equal(events.length, 1);
     const updated = events[0]!;
@@ -203,9 +214,9 @@ test("a fetch lists the index, requests the entries and fills the cache", () => 
     assert.equal(entry.id, "a.b");
     assert.equal(entry.value.toJson(), GesValue.record("Unit", new Map([["hp", GesValue.integer(7n)]])).toJson());
     assert.deepEqual(Array.from(entry.encoded), [7]);
-    assert.deepEqual(Array.from(entry.contentHash), contentHash(7));
-    // A type versioned by hash(#ges) answers the content hash as the handle's version.
-    assert.deepEqual(Array.from(entry.handle.version.bytesValue!), contentHash(7));
+    assert.deepEqual(Array.from(entry.entryHash), entryHash(7));
+    // A type versioned by hash(#ges) answers the carried content hash as the handle's version.
+    assert.deepEqual(Array.from(entry.handle.version.bytesValue!), contentVersion(7));
     assert.equal(cache.module("a").length, 1);
     assert.equal(cache.module("b").length, 0);
     assert.deepEqual(cache.handles().map((handle) => handle.toString()), ["@Unit:a.b"]);
@@ -230,8 +241,8 @@ test("sent frames stay queued until acknowledged and received frames are counted
     assert.equal(client.queuedSendBytes, 0);
 });
 
-test("cached entries hold the computed fields of their state, which the content hash leaves out", () => {
-    // The layout above with `hurt: :Boolean computed by hp < 50` in :Unit; the content hash covers only hp.
+test("cached entries hold the computed fields of their state, which the encoding leaves out", () => {
+    // The layout above with `hurt: :Boolean computed by hp < 50` in :Unit; the full record and its entry hash cover only hp.
     const parsed = JSON.parse(layout) as { types: { name: string; computed?: unknown }[] };
     parsed.types.find((type) => type.name === "Unit")!.computed = [{
         name: "hurt", type: "Boolean", unit: "none", optional: false, canonical: "(less (field hp) (number 5e1))",
@@ -241,26 +252,38 @@ test("cached entries hold the computed fields of their state, which the content 
     const cache = server.client.store("Unit");
     assert.equal(cache.fetch(""), "queued");
     server.frames();
-    server.store([1, 0, 1, 1, ...identity("a"), ...contentHash(7)]);
+    server.store([1, 0, 1, 1, ...identity("a"), ...entryHash(7)]);
     server.frames();
-    server.store([3, 1, ...identity("a"), 0, ...contentHash(7), 0, 1, 7]);
+    server.store([3, 1, ...identity("a"), 0, ...entryHash(7), ...native(7), 1, 7]);
     storeEvents(server.client);
     const entry = cache.entry("a")!;
     assert.equal(entry.value.get("hurt").asBoolean, true);
     assert.equal(entry.value.get("hp").integerValue, 7n);
-    assert.deepEqual(Array.from(entry.contentHash), contentHash(7));
+    assert.deepEqual(Array.from(entry.entryHash), entryHash(7));
 });
 
-test("an entry whose content hash differs closes the connection", () => {
+test("an entry whose entry hash differs from its rebuilt bytes closes the connection", () => {
     const server = connected();
     assert.equal(server.client.resolve([GesHandle.create("Unit", GesValue.text("x"))]), "queued");
     assert.deepEqual(server.frames(), [[2, 1, ...identity("x")]]);
-    server.store([3, 1, ...identity("x"), 0, ...contentHash(8), 0, 1, 7]);
+    server.store([3, 1, ...identity("x"), 0, ...entryHash(8), ...native(7), 1, 7]);
     assert.notEqual(server.client.state, "connected");
     const closed = server.client.nextEvent();
     assert.equal(closed.kind, "closed");
     assert.equal(closed.code, GesNetworkCodes.malformed);
-    assert.equal(closed.detail, "An entry's content hash differs.");
+    assert.equal(closed.detail, "An entry's hash differs.");
+});
+
+test("an entry of a type versioned by hash(#ges) without its content hash closes the connection", () => {
+    const server = connected();
+    assert.equal(server.client.resolve([GesHandle.create("Unit", GesValue.text("x"))]), "queued");
+    server.frames();
+    // Native version tag 0: none, which such a type no longer leaves out.
+    server.store([3, 1, ...identity("x"), 0, ...entryHash(7), 0, 1, 7]);
+    assert.notEqual(server.client.state, "connected");
+    const closed = server.client.nextEvent();
+    assert.equal(closed.kind, "closed");
+    assert.equal(closed.code, GesNetworkCodes.malformed);
 });
 
 test("subscriptions are numbered, answered and pushed", () => {
@@ -275,7 +298,7 @@ test("subscriptions are numbered, answered and pushed", () => {
     server.store([11, 1, 0]);
     assert.equal(cache.subscription(target), "accepted");
     // Pushed: kind 12, final page, one entry.
-    server.store([12, 1, 1, ...identity("u"), 0, ...contentHash(3), 0, 1, 3]);
+    server.store([12, 1, 1, ...identity("u"), 0, ...entryHash(3), ...native(3), 1, 3]);
     const events = storeEvents(server.client);
     const updated = events.at(-1)!;
     assert.equal(updated.kind, "updated");
@@ -325,11 +348,11 @@ test("a cache over its limit evicts the least recently used entry and forgets it
     const cache = server.client.store("Unit");
     assert.equal(server.client.resolve([GesHandle.create("Unit", GesValue.text("a"))]), "queued");
     server.frames();
-    server.store([3, 1, ...identity("a"), 0, ...contentHash(1), 0, 1, 1]);
+    server.store([3, 1, ...identity("a"), 0, ...entryHash(1), ...native(1), 1, 1]);
     storeEvents(server.client);
     assert.equal(server.client.resolve([GesHandle.create("Unit", GesValue.text("b"))]), "queued");
     server.frames();
-    server.store([3, 1, ...identity("b"), 0, ...contentHash(2), 0, 1, 2]);
+    server.store([3, 1, ...identity("b"), 0, ...entryHash(2), ...native(2), 1, 2]);
     const updated = storeEvents(server.client).at(-1)!;
     assert.equal(updated.kind, "updated");
     if (updated.kind === "updated") {

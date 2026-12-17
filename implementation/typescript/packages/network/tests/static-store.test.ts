@@ -32,7 +32,7 @@ test("a static store reads every store of an export in id order", () => {
     assert.equal(source.typeName, "Unit");
     assert.deepEqual(source.entries.map((entry) => entry.id), ["drone.a", "drone.b", "scout"]);
     assert.equal(source.entry("scout")!.value.get("label").textValue, "Scout");
-    assert.equal(source.entry(GesHandle.parse("@Unit:drone.b"))!.contentHash[1], 0x23);
+    assert.equal(source.entry(GesHandle.parse("@Unit:drone.b"))!.entryHash[1], 0x23);
     assert.equal(source.entry(GesHandle.parse("@Hull:scout")), undefined);
     assert.equal(source.entry("absent"), undefined);
     assert.deepEqual(source.module("drone").map((entry) => entry.id), ["drone.a", "drone.b"]);

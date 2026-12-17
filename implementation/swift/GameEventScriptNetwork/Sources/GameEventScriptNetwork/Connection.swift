@@ -289,7 +289,7 @@ public final class GesNetworkConnection {
     var deflater: GesNetworkDeflater?
     var inflater: GesNetworkInflater?
     let hash = UnsafeMutableRawBufferPointer.allocate(byteCount: GesNetworkWire.hashBytes, alignment: 1)
-    var sha256: GesNetworkSha256?
+    var sha256: GesSha256?
 
     // Cancel frames to send: the route, the id, the code and whether it is sent and unconfirmed or confirmed.
     let cancels = GesNetworkCancels()

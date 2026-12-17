@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Network) import GameEventScriptRuntime
 import XCTest
 
 @testable import GameEventScriptNetwork
@@ -21,7 +22,7 @@ final class NetworkSha256Tests: XCTestCase {
         return stride(from: 0, to: characters.count, by: 2).map { UInt8(String(decoding: characters[$0..<$0 + 2], as: UTF8.self), radix: 16)! }
     }
 
-    private func sha256(_ message: [UInt8], _ sha: GesNetworkSha256 = GesNetworkSha256()) -> String {
+    private func sha256(_ message: [UInt8], _ sha: GesSha256 = GesSha256()) -> String {
         var digest = [UInt8](repeating: 0, count: 32)
         sha.reset()
         message.withUnsafeBytes { sha.update($0) }
@@ -38,13 +39,16 @@ final class NetworkSha256Tests: XCTestCase {
 
     // FIPS 180-4 example vectors.
     func testSha256MatchesTheFipsVectors() {
-        let sha = GesNetworkSha256()
+        let sha = GesSha256()
         XCTAssertEqual(sha256(Array("abc".utf8), sha), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         XCTAssertEqual(
             sha256(Array("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".utf8), sha),
             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
         )
         XCTAssertEqual(sha256([], sha), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        // The digest as a GesHash32 gives the same bytes.
+        let message = Array("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".utf8)
+        XCTAssertEqual(message.withUnsafeBytes { sha.digest($0) }.description, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
     }
 
     // RFC 4231 test cases 1 to 4, 6 and 7; case 5 truncates the output.

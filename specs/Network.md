@@ -602,8 +602,8 @@ the receiver reads but does not own. Each change replaces the cache by a new sto
 resolver of the store to let scripts read it. That resolver answers from the cache; a handle the cache lacks answers
 *missing* and, while the connection is connected, queues a resolve request for it, so a later read finds it. Its
 authority is `cache`, and it answers `contains` for a handle the cache holds, a pinned handle only in exactly its version.
-To a call whose [held version](HostRuntime.md#unchanged-answers) is the version the cache answers for the entry, its
-content hash for a type `versioned by hash(#ges)` and its native version otherwise, it answers `unchanged`.
+To a call whose [held version](HostRuntime.md#unchanged-answers) is the version the cache answers for the entry, the
+native version it arrived with (the content hash for a type `versioned by hash(#ges)`), it answers `unchanged`.
 
 For a [`resolved` parameter](HostRuntime.md#resolved-arguments) the resolver gives the *current* answer, or answers
 pending and requests the entry. Current from the cache are:
@@ -623,24 +623,31 @@ Requests and answers:
 1. **Fetch.** The receiver asks for the index of one module, or of every entry with the empty module name: an index
    request. A module is the part of an entry id before a dot; the empty name selects every entry, `drone` the entries
    whose id starts with `drone.`.
-2. **Index.** The owner lists the identity and content hash of every object its resolver's `handles` lists in that
-   module and resolves visible, in identity order, in one or more pages. Objects resolved missing or not visible are left
-   out. The content hash is that of the [view state](Schemas.md#content-hash); for a type `versioned by hash(#ges)`
-   without a projection it equals the version.
+2. **Index.** The owner lists the identity and [entry hash](Schemas.md#entry-deltas) of every object its resolver's
+   `handles` lists in that module and resolves visible, in identity order, in one or more pages. Objects resolved
+   missing or not visible are left out. The entry hash is SHA-256 over the full record of the view state, whatever the
+   type's version form.
 3. **Compare.** After the final page the receiver drops the cached entries of the module the index no longer lists and
-   requests those that are new or have another content hash, with resolve requests in pages. Entries with an equal
-   content hash are not sent again. The owner forgets what it remembers of entries its index no longer lists.
+   requests those that are new or have another entry hash, with resolve requests in pages. Entries with an equal
+   entry hash are not sent again. The owner forgets what it remembers of entries its index no longer lists.
 4. **Resolve.** For a resolve request the owner resolves the listed identities in one batch, as `ResolveMany` does, and
    answers each with an entry: in full, as a delta against the entry the receiver holds, `unchanged`, `missing` or
    `notVisible`. Requests of identities the receiver has requested already and not yet received are not repeated.
-5. **Apply.** The receiver checks each entry's content hash against its decoded state, puts it into the cache and drops
-   entries answered `missing`, `notVisible` or `removed`.
+5. **Apply.** The receiver checks each entry's entry hash against the full record it rebuilt from the entry, before it
+   decodes it, puts it into the cache and drops entries answered `missing`, `notVisible` or `removed`.
 
-The owner remembers per connection the content hash and encoding of each entry the receiver holds, and sends a delta
+The owner hashes the state it encodes: the encoding rounds each value to its step and bounds, so the receiver rebuilds
+exactly the hashed bytes, also from a resolver answer between steps. Two answers that encode alike have one entry hash
+and travel once. For a type `versioned by hash(#ges)` the owner decodes its own full record of each entry it writes and
+carries the content hash of that state as the native version, so the version the receiver answers is that of the state
+it holds; a host that resolves the object itself hashes the value as answered. Resolvers should answer values on their
+steps, so that both versions agree.
+
+The owner remembers per connection the entry hash and encoding of each entry the receiver holds, and sends a delta
 against it only when the delta is shorter than the full encoding. It also remembers the version its resolver answered for
 that entry and passes it as the [held version](HostRuntime.md#unchanged-answers) of every later resolve of the entry, for
 an index, a resolve request, sent state or a subscription. An entry its resolver answers `unchanged` is the one the
-receiver holds: the owner lists its remembered content hash in an index and answers it `unchanged`, or leaves it out
+receiver holds: the owner lists its remembered entry hash in an index and answers it `unchanged`, or leaves it out
 where only changes travel, without checking, hashing or encoding a state. A fetch or resolve that finds no room in the send queue
 reports `queueFull`, and the host repeats it; the receiver's own resolve requests after an index or a miss wait in the
 queue regardless of its byte limit. An owner request that arrives while the send queue holds its byte limit waits, in
@@ -656,13 +663,13 @@ tell what the cache holds now against what it held before.
 | List | Holds |
 |---|---|
 | `added` | entries the cache did not hold, whatever brought them: an answer to a fetch or resolve, the initial state or a pushed frame of a [subscription](#store-subscriptions) or the [state sent](#sending-state) with a message |
-| `changed` | entries the cache held and now holds at another content hash |
+| `changed` | entries the cache held and now holds at another entry hash |
 | `removed` | entries the cache held that the owner answered or pushed `missing`, `notVisible` or `removed`, or that an index no longer lists; and an entry the cache did not hold that the owner answered `notVisible` while an unanswered [subscription](#store-subscriptions) covers it, such as the initial state of an entry subscription to an entry that is not visible *(Since: Unreleased)* |
 | `evicted` | entries this side [evicted](#cache-eviction) to make room |
 
 Each entry of `removed` and `evicted` carries its *removal reason*, so a view can tell a private object from a deleted one.
 
-An entry arriving with the content hash the cache holds is in no list. The view is net: an identity stands in at most
+An entry arriving with the entry hash the cache holds is in no list. The view is net: an identity stands in at most
 one list of an event, because an apply never evicts the entries it puts or removes. An eviction reports its entries only
 in `evicted`: in the event of the apply that needed the room for entries of the same store, and in an event of its own
 for each other store. The cache view is independent of the *changes* the cache watchers hear (below), which leave out
@@ -815,7 +822,7 @@ receiver ended already is ignored, and an acceptance still waiting in the event 
 dropped. The receiver counts the pages of a pushed frame toward the store bytes, making room
 for each page as an apply does (below), and applies the final page as one state. The `storeUpdated` event of an apply
 carries the *changes* its host reports to `ReportChanges` for the watches of the cache, in handle order: a pushed frame
-creates, changes and removes entries; any other arrival changes only an entry the cache held at another content hash
+creates, changes and removes entries; any other arrival changes only an entry the cache held at another entry hash
 that no unanswered subscription covers, whose acceptance takes the membership of the filtered watches from the initial
 state instead, so a watch without a filter hears no change the initial state brought, and an eviction changes nothing.
 
@@ -869,8 +876,8 @@ members, List and Map elements, Map keys and references. Bulk routes never carry
 Before a message on a route that carries state is queued, the owner collects the identities of every handle it names
 whose store sends state, at any depth, Map keys included, without repeats, and resolves them per store in one batch. It
 then queues one entries frame per store, in identity order, with the entries the receiver lacks or holds at another
-content hash, and a `missing` or `notVisible` marker for entries the receiver holds that are no longer visible. An
-entry the receiver holds at the same content hash is not sent again. The message itself follows unchanged; a payload
+entry hash, and a `missing` or `notVisible` marker for entries the receiver holds that are no longer visible. An
+entry the receiver holds at the same entry hash is not sent again. The message itself follows unchanged; a payload
 that does not decode is queued as it is, and the receiver rejects it. The store frames count toward the send queue's
 message and byte limits together with the message: a send whose message and store frames do not fit the send queue
 reports `queueFull` and queues neither, and the owner keeps what it remembers of the entries the receiver holds. A
@@ -1407,7 +1414,7 @@ byte:
 | Kind | Sender | Rest of the frame |
 | --- | --- | --- |
 | `0` index request | receiver | the module, text of at most 256 bytes |
-| `1` index answer | owner | the module; 1 byte, `1` on the final page, else `0`; varint count; per object its [identity and content hash](Schemas.md#entry-deltas) in ascending identity order |
+| `1` index answer | owner | the module; 1 byte, `1` on the final page, else `0`; varint count; per object its [identity and entry hash](Schemas.md#entry-deltas) in ascending identity order |
 | `2` resolve request | receiver | varint count; per object its identity |
 | `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
 | `4` forget | receiver | varint count, at least 1; per object its identity |
@@ -1422,8 +1429,8 @@ byte:
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or
 sent by the wrong side, an index answer names another module than the oldest unanswered index request or lists an
-identity outside it or out of order, an identity, entry or count is malformed, a delta does not apply, a content hash
-differs from the decoded state, or bytes are left over. The owner closes with `network.malformed` when a forget frame
+identity outside it or out of order, an identity, entry or count is malformed, a delta does not apply, an entry hash
+differs from the rebuilt full record, or bytes are left over. The owner closes with `network.malformed` when a forget frame
 has no identity or a malformed one, or bytes are left over; it reads a forget frame at once, even while earlier requests
 wait for room in the send queue.
 A change request on a channel other than its first operation's store, naming a store this side does not own, an unknown

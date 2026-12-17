@@ -2189,10 +2189,10 @@ check that needs the baseline takes place at the item that triggers it:
 
 > **Since: Unreleased**
 
-An entry is one object of a handle type on the wire: its identity, the content hash of its *view state* and the view
+An entry is one object of a handle type on the wire: its identity, the entry hash of its *view state* and the view
 state encoded as a [full record](#records) of the view, the projection or state schema a side reads. Entries are
 compared by identity: a list of entries sorted by identity differs from a baseline list by the identities only in the
-baseline (*removed*), only in the list (*added*) and in both with another content hash (*changed*). An equal content
+baseline (*removed*), only in the list (*added*) and in both with another entry hash (*changed*). An equal entry
 hash skips the comparison of the states. A [network store](Network.md#stores) uses it; later Map deltas keyed by
 handles share it.
 
@@ -2207,29 +2207,36 @@ reader rejects a key of the other form with `wire.typeMismatch`, a part for a ty
 an integer outside the key's range with `wire.outOfRange`, a Text beyond its length with `wire.invalidCount` and another
 tag with `wire.invalidTag`.
 
-**Content hash.** The [content hash](#content-hash) of the view state, normalized against the view, in 32 bytes; for a
-type `versioned by hash(#ges)` read through its state schema it equals the version.
+**Entry hash.** SHA-256 over the full record of the view state, in 32 bytes: exactly the bytes the receiver rebuilds
+from a full entry or a delta and decodes. The encoding rounds every value to its step and bounds, so the hash covers the
+state the receiver holds, never a value between steps that only the owner saw. It depends on the bound view and its
+parameter values and is no language value; the [content hash](#content-hash) of a type `versioned by hash(#ges)`
+travels as its native version instead. The full record `7b00` of `level: 12.3` with
+`level: :Number between 0 and 100 step 0.1` has the entry hash
+`4d74440c32c4fad5c28ebb6cf407a7d3433fbd7ae90cff66354d9353b200b5b7`; the shared network corpus holds further vectors.
 
-**Index item.** An identity and a content hash.
+**Index item.** An identity and an entry hash.
 
 **Entry.** An identity and one form byte:
 
 | Form | Meaning | Rest |
 | --- | --- | --- |
-| `0` full | the view state | content hash, native version, varint byte count and the full record |
-| `1` delta | the view state against the entry the receiver holds | content hash, native version, varint byte count and a [delta](#deltas) of the full record against the held one |
+| `0` full | the view state | entry hash, native version, varint byte count and the full record |
+| `1` delta | the view state against the entry the receiver holds | entry hash, native version, varint byte count and a [delta](#deltas) of the full record against the held one |
 | `2` unchanged | the receiver's entry is current | nothing |
 | `3` removed | the object left the listed set | nothing |
 | `4` missing | the owner has no such object | nothing |
 | `5` not visible | the object exists, but the receiver may not read it | nothing |
 
 The native version is `0` for none, `1` and a zigzag integer, or `2` and a varint byte count of at most 32 and the
-bytes. A type versioned by `revision`, `sha1` or `sha256` carries its version there; every other type carries none,
-since its version is the content hash or it has none. Anything else is `wire.missingVersion`, another tag or form
+bytes. A type versioned by `revision`, `sha1` or `sha256` carries its version there, and a type `versioned by
+hash(#ges)` the 32 bytes of the [content hash](#content-hash) of the view state the receiver decodes, normalized against
+the view: the owner computes it over the state its own full record decodes to, so a value between steps is hashed as
+it arrives. An unversioned type carries none. Anything else is `wire.missingVersion`, another tag or form
 `wire.invalidTag`. A writer sends a delta only against an entry the receiver holds and only when it is shorter than the
 full record. A delta without a held entry, or one that does not end at its byte count, is `wire.invalidDelta`; a full
-record must fill its byte count exactly, else `wire.invalidPadding`. The reader checks the content hash against the
-decoded state.
+record must fill its byte count exactly, else `wire.invalidPadding`. The reader checks the entry hash against the full
+record it rebuilt before it decodes it, and trusts the native version as it trusts a revision.
 
 ### Zones
 

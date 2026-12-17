@@ -7,8 +7,8 @@
 import { GesApiError, GesHandle, type GesChangeBase, type GesValue } from "@gameeventscript/runtime";
 
 /**
- * One object of a store as the client holds it: its handle, its view state as a Record and as its full record, its
- * content hash and its native version. Immutable; a change replaces the entry.
+ * One object of a store as the client holds it: its handle, its view state as a Record and as its full record, the hash
+ * the client compares and its native version. Immutable; a change replaces the entry.
  */
 export class GesStoreEntry {
     /** The entry id: the handle's text form after `@Type:`, such as `fleet.alpha` or `crew/3`. */
@@ -20,22 +20,26 @@ export class GesStoreEntry {
     readonly handle: GesHandle;
     /**
      * The view state, a Record of the view's name with the computed fields of its schema at every depth
-     * (specs/Schemas.md#computed-fields), which the content hash leaves out.
+     * (specs/Schemas.md#computed-fields), which the encoding and the content hash leave out.
      */
     readonly value: GesValue;
-    /** The SHA-256 content hash of the view state (specs/Schemas.md#content-hash), 32 bytes. */
-    readonly contentHash: Uint8Array;
-    /** The native version: an integer revision or SHA bytes for such a type, else Nothing. */
+    /**
+     * The 32-byte hash that tells whether the entry changed: in a network cache the entry hash, SHA-256 over the full
+     * record (specs/Schemas.md#entry-deltas); in a static store the content hash of the export
+     * (specs/Schemas.md#content-hash).
+     */
+    readonly entryHash: Uint8Array;
+    /** The native version: an integer revision, SHA bytes or the content hash for such a type, else Nothing. */
     readonly nativeVersion: GesValue;
     /** The view state's full record (specs/Schemas.md#records). */
     readonly encoded: Uint8Array;
 
     /** @internal */
-    constructor(id: string, handle: GesHandle, value: GesValue, contentHash: Uint8Array, nativeVersion: GesValue, encoded: Uint8Array) {
+    constructor(id: string, handle: GesHandle, value: GesValue, entryHash: Uint8Array, nativeVersion: GesValue, encoded: Uint8Array) {
         this.id = id;
         this.handle = handle;
         this.value = value;
-        this.contentHash = contentHash;
+        this.entryHash = entryHash;
         this.nativeVersion = nativeVersion;
         this.encoded = encoded;
     }

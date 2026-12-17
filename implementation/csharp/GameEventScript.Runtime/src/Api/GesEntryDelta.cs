@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Text;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Runtime.Vm;
@@ -40,8 +41,8 @@ internal enum GesEntryChangeKind : byte
     Changed
 }
 
-// One object of a store on the wire: its identity, the content hash of its view state, its native version and the encoded view
-// state. Encoded is null where only identities and versions are compared, as in an index.
+// One object of a store on the wire: its identity, the entry hash of its encoded view state, its native version and the
+// encoded view state. Encoded is null where only identities and versions are compared, as in an index.
 internal readonly struct GesEntryItem(GesHandle identity, GesHash32 version, GesValue native, byte[]? encoded)
 {
     internal GesHandle Identity { get; } = identity;
@@ -257,20 +258,24 @@ internal static class GesEntryDelta
             if (current.Id is { } form) return form;
     }
 
-    // The content hash a store compares for an object: that of its view state, which is its version for a hash type.
-    internal static GesHash32 CompareVersion(GesHandleType type, GesResolvedDeclaration view, GesValue state, GesValue viewVersion)
-        => type.Version == GesHandleVersionKind.GesHash ? GesHash32.FromBytes(viewVersion.AsBytes()) : GesSchemaValues.ProjectedHash(type, view, state);
-
-    // The native version an entry carries besides its content hash: none for a hash type, whose content hash is its version.
-    internal static GesValue NativeVersion(GesHandleType type, GesValue viewVersion)
-        => type.Version is GesHandleVersionKind.GesHash or GesHandleVersionKind.None ? default : viewVersion;
-
-    // The version a resolve answers for an entry: the content hash for a hash type, the native version otherwise.
-    internal static GesValue AnswerVersion(GesHandleType type, GesHash32 version, GesValue native)
+    // The entry hash of an encoded view state (specs/Schemas.md#entry-deltas): SHA-256 over its full record, the bytes the
+    // receiver rebuilds. The caller owns the hash algorithm, which netstandard2.1 cannot hash with in one static call.
+    internal static GesHash32 EntryHash(HashAlgorithm sha256, ReadOnlySpan<byte> encoded)
     {
-        if (type.Version != GesHandleVersionKind.GesHash) return native;
+        Span<byte> digest = stackalloc byte[GesHash32.Length];
+        if (!sha256.TryComputeHash(encoded, digest, out var written) || written != GesHash32.Length)
+            throw new InvalidOperationException("SHA-256 wrote no digest.");
+        return GesHash32.FromBytes(digest);
+    }
+
+    // The native version an entry carries: a revision or SHA type's own, and for a hash(#ges) type the content hash of the
+    // state the receiver decodes from the encoding, which rounds to the view's steps; none for an unversioned type.
+    internal static GesValue NativeVersion(GesHandleType type, GesBoundSchema bound, GesResolvedDeclaration view, GesValue viewVersion, byte[] encoded)
+    {
+        if (type.Version == GesHandleVersionKind.None) return default;
+        if (type.Version != GesHandleVersionKind.GesHash) return viewVersion;
         Span<byte> bytes = stackalloc byte[GesHash32.Length];
-        version.CopyTo(bytes);
+        GesSchemaValues.ProjectedHash(type, view, Decode(bound, encoded)).CopyTo(bytes);
         return GesValue.GesBytes(bytes);
     }
 
@@ -426,7 +431,7 @@ internal static class GesEntryDelta
         }
     }
 
-    // A native version, which a revision or SHA type requires and every other type leaves out.
+    // A native version, which every versioned type requires and an unversioned one leaves out.
     private static GesValue ReadNative(ref GesWireCursor cursor, GesHandleType type)
     {
         var native = cursor.ReadByte() switch
@@ -436,7 +441,7 @@ internal static class GesEntryDelta
             BytesNative => GesValue.GesBytes(cursor.ReadBytes(cursor.ReadCount(GesHash32.Length))),
             _ => throw new GesWireException(GesWireException.InvalidTag, "")
         };
-        var required = type.Version is GesHandleVersionKind.Revision or GesHandleVersionKind.Sha1 or GesHandleVersionKind.Sha256;
+        var required = type.Version != GesHandleVersionKind.None;
         if (required ? !GesHandleStates.IsVersionOf(type.Version, native) : !native.IsNothing)
             throw new GesWireException(GesWireException.MissingVersion, "");
         return native;

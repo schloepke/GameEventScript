@@ -1012,6 +1012,20 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- Network store entries (specs/Schemas.md#entry-deltas, specs/Network.md#stores; breaking wire semantics, no
+  compatibility path): index items and entries carry the *entry hash*, SHA-256 over the full record of the view state,
+  instead of the JSON content hash of the view state. The owner hashes the bytes it encodes once per encoded state, and
+  the receiver checks the hash over the record it rebuilds before decoding it, so a resolver answer between the steps of
+  a field no longer closes the connection with `network.malformed`: it travels rounded, and a commit that rounds to the
+  held state is not pushed. An entry of a type `versioned by hash(#ges)` now carries its content hash as the native
+  version (32 more bytes), computed by the owner over the state its own record decodes to; the receiver answers it
+  without hashing. The `hash(#ges)` content hash itself is unchanged. TypeScript `GesStoreEntry.contentHash` is now
+  `entryHash`, and the client no longer writes product JSON to check entries; Swift Runtime and Network share one
+  allocation-free SHA-256 (`GesSha256`). Per changed entry and connection of a revision store, the owner's push now
+  costs 2.9 instead of 10.2 µs and 5,323 instead of 26,437 bytes in C# (Swift 22 instead of 68 µs, 188 instead of 467
+  allocations), the receiver's apply 1.7 instead of 8.7 µs (Swift 6.0 instead of 52 µs). A `hash(#ges)` store's push costs
+  more for now (C# 22.5 µs, Swift 117 µs), since the owner also hashes its decoded record per connection. All C#, Swift and
+  TypeScript ends must update together.
 - An external value no longer passes as a Record type the Program knows, a script record, an internal store's record
   or a schema type of its handle types, in `as`, `is` and parameter hints, even when its type has that name: such a cast
   or hint gives `nothing` and `is` is false (specs/Schemas.md#schema-types-in-scripts).

@@ -241,7 +241,8 @@ function readRoot(cursor: Cursor, type: GesLayoutHandleType): GesHandle {
     return handleOf(type, id, GesValue.nothing);
 }
 
-// A native version, which a revision or SHA type requires and every other type leaves out.
+// A native version, which every versioned type requires and an unversioned one leaves out: the content hash for a type
+// versioned by hash(#ges).
 function readNative(cursor: Cursor, type: GesLayoutHandleType): GesValue {
     const tag = cursor.byte();
     const native = tag === 0 ? GesValue.nothing : tag === 1 ? GesValue.integer(cursor.zigzag()) : tag === 2 ? GesValue.bytes(cursor.bytes(cursor.count(hashBytes))) : undefined;
@@ -251,7 +252,7 @@ function readNative(cursor: Cursor, type: GesLayoutHandleType): GesValue {
             ? native.integerValue !== undefined
             : type.version === "sha1"
               ? native.bytesValue?.length === 20
-              : type.version === "sha256"
+              : type.version === "sha256" || type.version === "ges"
                 ? native.bytesValue?.length === 32
                 : native.isNothing;
     if (!valid) throw new GesWireError(GesWireError.missingVersion, "");
@@ -812,7 +813,7 @@ export class StoreLinks {
         link.indexBytes = 0;
         const cached = link.entries
             .filter((entry) => inModule(entry.id, module))
-            .map((entry) => ({ identity: entry.handle.identity, id: entry.id, version: entry.contentHash }))
+            .map((entry) => ({ identity: entry.handle.identity, id: entry.id, version: entry.entryHash }))
             .sort((left, right) => GesHandle.compare(left.identity, right.identity));
         const items = link.indexItems;
         link.indexItems = [];
@@ -893,12 +894,12 @@ export class StoreLinks {
                 if (decoded.deltaByteCount !== payload.length) throw new GesWireError(GesWireError.invalidDelta, "");
                 encoded = this.scratch.slice(0, decoded.byteCount);
             }
+            // The entry hash covers the bytes the client rebuilt (specs/Schemas.md#entry-deltas), checked before they are decoded.
+            sha256(encoded, this.hash);
+            if (!equalBytes(this.hash, version)) return this.fail(GesNetworkCodes.malformed, "An entry's hash differs.");
             const value = GesSchemaValues.decodeState(view, encoded);
-            sha256(GesSchemaValues.contentHashInput(value), this.hash);
-            if (!equalBytes(this.hash, version)) return this.fail(GesNetworkCodes.malformed, "An entry's content hash differs.");
-            const answer = link.type.version === "ges" ? GesValue.bytes(version) : native;
-            // The content hash covers the stored fields; the state a view reads also holds the computed ones.
-            puts.set(id, new GesStoreEntry(id, identity.withVersion(answer), GesSchemaValues.withComputed(view, value), version, native, encoded));
+            // The state a view reads also holds the computed fields, which the encoding leaves out.
+            puts.set(id, new GesStoreEntry(id, identity.withVersion(native), GesSchemaValues.withComputed(view, value), version, native, encoded));
             removes.delete(id);
         }
         return cursor.atEnd || this.fail(GesNetworkCodes.malformed);
@@ -917,7 +918,7 @@ export class StoreLinks {
         for (const put of received.puts.values()) {
             const cached = link.byId.get(put.id);
             const identity = put.handle.identity;
-            const differs = cached !== undefined && !equalBytes(cached.contentHash, put.contentHash);
+            const differs = cached !== undefined && !equalBytes(cached.entryHash, put.entryHash);
             if (cached === undefined) added.push(identity);
             else if (differs) changed.push(identity);
             if (cached !== undefined ? differs && (pushed || !this.unanswered(link, identity)) : pushed)

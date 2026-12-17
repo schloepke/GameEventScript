@@ -52,9 +52,9 @@ test("generated models read the states, and versions are the content hashes", ()
     // A pinned reference carries the content hash of the entry it names.
     const pinned = model.hull.toGesHandle();
     assert.equal(pinned.identity.toString(), "@Hull:hull.heavy");
-    assert.equal(hex(pinned.version.bytesValue!), hex(hulls.entry(pinned)!.contentHash));
+    assert.equal(hex(pinned.version.bytesValue!), hex(hulls.entry(pinned)!.entryHash));
     // A type versioned by hash(#ges) carries the content hash as the entry handle's version.
-    assert.equal(hex(drone.handle.version.bytesValue!), hex(drone.contentHash));
+    assert.equal(hex(drone.handle.version.bytesValue!), hex(drone.entryHash));
     assert.equal(drone.value.get("speed").unit, GesQuantityUnit.meterPerSecond);
     // The models convert back to the states the export holds.
     assert(model.toGesValue().equals(drone.value));

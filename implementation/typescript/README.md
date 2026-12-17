@@ -65,8 +65,8 @@ Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.
   Entries over `maxStoreBytes` are evicted least recently used and forgotten towards the owner; `maxSubscriptions`
   and `maxSubscribedBytes` bound the subscriptions.
 - A view reads a cache through the `GesStoreSource` interface (`entries`, `entry`, `module`, `handles`, `listen`), whose
-  `GesStoreEntry` holds the handle with its version, the view state as a Record, its full record, content hash and
-  native version. `GesStaticStore` (phase C) implements the same interface.
+  `GesStoreEntry` holds the handle with its version, the view state as a Record, its full record, entry hash and
+  native version (the content hash for a type versioned by `hash(#ges)`). `GesStaticStore` (phase C) implements the same interface.
 - A store the client owns is answered as an owner without objects: an empty index, missing entries, subscriptions
   that wait, change requests `noRight` or `notOwned`, compensations `notFound`. Owning objects on the client is not
   supported; `ges schema generate --language typescript` for such a network warns with `generate.clientOwnedStore`.

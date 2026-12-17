@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 private typealias Wire = GesNetworkWire
 
@@ -9,7 +9,7 @@ extension GesNetworkConnection {
     // The keys of an encrypted connection, allocated once it uses encryption. Owns its memory and clears it on release.
     final class Keys {
         let aead = GesNetworkAead()
-        let sha = GesNetworkSha256()
+        let sha = GesSha256()
         let ephemeral = Keys.bytes(GesNetworkX25519.keyBytes)
         let ephemeralPublic = Keys.bytes(GesNetworkX25519.keyBytes)
         let shared = Keys.bytes(GesNetworkX25519.keyBytes)

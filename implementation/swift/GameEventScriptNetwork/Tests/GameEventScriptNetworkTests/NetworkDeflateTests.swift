@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+@_spi(Network) import GameEventScriptRuntime
 import XCTest
 
 @testable import GameEventScriptNetwork
@@ -33,7 +34,7 @@ final class NetworkDeflateTests: XCTestCase {
     }
 
     private func sha256(_ bytes: [UInt8]) -> String {
-        let sha = GesNetworkSha256()
+        let sha = GesSha256()
         var digest = [UInt8](repeating: 0, count: 32)
         bytes.withUnsafeBytes { sha.update($0) }
         digest.withUnsafeMutableBytes { sha.finish(into: $0) }

@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 private typealias Wire = GesNetworkWire
 
@@ -67,7 +67,7 @@ extension GesNetworkConnection {
         for index in 0..<8 { input.append(UInt8(truncatingIfNeeded: testKeySeed >> UInt64(8 * index))) }
         for index in 0..<8 { input.append(UInt8(truncatingIfNeeded: draw >> UInt64(8 * index))) }
         var digest = [UInt8](repeating: 0, count: 32)
-        let sha = GesNetworkSha256()
+        let sha = GesSha256()
         input.withUnsafeBytes { sha.update($0) }
         digest.withUnsafeMutableBytes { sha.finish(into: $0) }
         for index in 0..<key.count { key[index] = digest[index] }

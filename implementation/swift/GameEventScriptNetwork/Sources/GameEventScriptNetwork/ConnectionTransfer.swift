@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 private typealias Wire = GesNetworkWire
 
@@ -137,7 +137,7 @@ extension GesNetworkConnection {
     }
 
     private func hash(_ data: UnsafeRawBufferPointer, _ target: UnsafeMutableRawBufferPointer) {
-        if sha256 == nil { sha256 = GesNetworkSha256() }
+        if sha256 == nil { sha256 = GesSha256() }
         let sha256 = sha256!
         sha256.reset()
         sha256.update(data)

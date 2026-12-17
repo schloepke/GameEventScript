@@ -18,6 +18,7 @@ public sealed partial class GesNetworkConnection
     private GesNetworkDeflater? _deflater;
     private GesNetworkInflater? _inflater;
     private readonly byte[] _hash = new byte[Wire.HashBytes];
+    // One-shot SHA-256 of transfers and store entry hashes; netstandard2.1 has no static one-shot hash.
     private SHA256? _sha256;
 
     // Cancel frames to send: the route, the id, the code and whether it is sent and unconfirmed or confirmed.

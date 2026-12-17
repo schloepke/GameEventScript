@@ -14,10 +14,10 @@ namespace GameEventScript.Tests.Native.Network;
 // 64 BotCard-like entries (12 fields), all 64 changed per push, pushed to 1, 10, 100 and 1000 in-process connections (1000 without the visibility variant) that
 // subscribe to the store, as a server end's store listener hands each change to every connection. Three stores of the same
 // state: versioned by revision, by hash(#ges), and by revision with a visibility rule. Each row prints the owner's push and
-// the delivery (transmit, the receiver's apply: delta, decode and content hash check) per push, per connection and per entry
+// the delivery (transmit, the receiver's apply: delta, entry hash check and decode) per push, per connection and per entry
 // and connection; the bytes per entry and connection are ratchets. A breakdown measures the owner's steps for one
-// connection's push (resolve and check, content hash, encode, delta), the receiver's steps per entry, and the content hash
-// against SHA-256 over the encoded view bytes. Times are printed, not asserted. Mirrors the Swift tests
+// connection's push (resolve and check, entry hash, native version, encode, delta), the receiver's steps per entry, and
+// the content hash against the entry hash, SHA-256 over the encoded view bytes. Times are printed, not asserted. Mirrors the Swift tests
 // (NetworkPushBenchmarkTests).
 [TestClass]
 [DoNotParallelize]
@@ -63,13 +63,16 @@ public sealed class GesNetworkPushBenchmarkTests
 
     // Upper bounds of the bytes the owner's push and the delivery allocate per entry and connection, per variant, about 1 %
     // above the measured ones, which do not depend on the number of connections. A benchmark that allocates less lowers its
-    // bound in the same change. Phase A: the owner's content hash of every entry for every connection (21 KB) dominates the
-    // push, the receiver's content hash check the delivery.
+    // bound in the same change. Phase A: the owner's content hash of every entry for every connection (21 KB) dominated the
+    // push, the receiver's content hash check the delivery (26.4 / 25.1 KB). Phase B: the entry hash over the encoded bytes
+    // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery. A hash(#ges)
+    // push also decodes its own record and hashes that state for the carried content hash (Q4), per connection until the
+    // shared push round (phase C) makes it per change.
     private static readonly Dictionary<string, (double Push, double Delivery)> Bounds = new()
     {
-        ["revision"] = (26_700, 25_400),
-        ["hash(#ges)"] = (26_800, 25_500),
-        ["visibility"] = (26_700, 25_400),
+        ["revision"] = (5_380, 4_070),
+        ["hash(#ges)"] = (50_750, 4_160),
+        ["visibility"] = (5_380, 4_070),
     };
 
     private readonly record struct Sample(double PushMicroseconds, double PushBytes, double DeliveryMicroseconds, double DeliveryBytes);
@@ -122,6 +125,7 @@ public sealed class GesNetworkPushBenchmarkTests
         var bound = set.Schema("BotCard").Bind();
         var states = new States(bound);
         var lines = new List<string>();
+        using var sha256 = SHA256.Create();
         for (var pass = 0; pass < 2; pass++)
         {
             lines.Clear();
@@ -141,9 +145,18 @@ public sealed class GesNetworkPushBenchmarkTests
                     for (var entry = 0; entry < Entries; entry++) checkedStates[entry] = GesHandleStates.Check(type, batch[entry], false);
                     batch.End();
                 }, 1_000, Entries)}");
-                lines.Add($"{name}: compare version {Time(() =>
+                var store = network.FindStore(typeName)!.BoundView;
+                var hashScratch = new byte[4096];
+                lines.Add($"{name}: entry hash (encode + SHA-256) {Time(() =>
                 {
-                    for (var entry = 0; entry < Entries; entry++) _ = GesEntryDelta.CompareVersion(type, view, checkedStates[entry].State, checkedStates[entry].Version);
+                    for (var entry = 0; entry < Entries; entry++)
+                        _ = GesEntryDelta.EntryHash(sha256, hashScratch.AsSpan(0, GesSchemaValues.Encode(store, checkedStates[entry].State, hashScratch)));
+                }, 1_000, Entries)}");
+                var encodedStates = new byte[Entries][];
+                for (var entry = 0; entry < Entries; entry++) encodedStates[entry] = Encode(store, checkedStates[entry].State, hashScratch);
+                lines.Add($"{name}: native version {Time(() =>
+                {
+                    for (var entry = 0; entry < Entries; entry++) _ = GesEntryDelta.NativeVersion(type, store, view, checkedStates[entry].Version, encodedStates[entry]);
                 }, 1_000, Entries)}");
             }
 
@@ -169,7 +182,7 @@ public sealed class GesNetworkPushBenchmarkTests
                 }
             }, 1_000, Entries)}");
             var hashes = new GesHash32[Entries];
-            for (var entry = 0; entry < Entries; entry++) hashes[entry] = GesEntryDelta.CompareVersion(revision, revisionView, states.Value(entry, 1), GesValue.GesInteger(2));
+            for (var entry = 0; entry < Entries; entry++) hashes[entry] = GesEntryDelta.EntryHash(sha256, current[entry]);
             lines.Add($"write entry (delta) {Time(() =>
             {
                 buffer.Clear();
@@ -180,8 +193,8 @@ public sealed class GesNetworkPushBenchmarkTests
                 }
             }, 1_000, Entries)}");
 
-            // The receiver's steps for one entry: reading it, the delta applied to the held encoding, the decode, the content
-            // hash check.
+            // The receiver's steps for one entry: reading it, the delta applied to the held encoding, the entry hash check over
+            // the rebuilt bytes, the decode; and for comparison the content hash it checked before phase B.
             var written = buffer.Span.ToArray();
             lines.Add($"receiver: read + apply delta {Time(() =>
             {
@@ -202,15 +215,19 @@ public sealed class GesNetworkPushBenchmarkTests
             {
                 for (var entry = 0; entry < Entries; entry++) _ = GesSchemaValues.ProjectedHash(revision, revisionView, decoded[entry]);
             }, 1_000, Entries)}");
-            lines.Add($"receiver: read + apply + decode + content hash {Time(() =>
+            lines.Add($"receiver: entry hash {Time(() =>
+            {
+                for (var entry = 0; entry < Entries; entry++) _ = GesEntryDelta.EntryHash(sha256, current[entry]);
+            }, 1_000, Entries)}");
+            lines.Add($"receiver: read + apply + entry hash + decode {Time(() =>
             {
                 var cursor = new GesWireCursor(written);
                 for (var entry = 0; entry < Entries; entry++)
                 {
                     var read = GesEntryDelta.ReadEntry(ref cursor, revision, 4096);
                     var encoded = GesEntryDelta.Encoding(bound, in read, previous[entry], deltaScratch);
-                    var value = GesEntryDelta.Decode(bound, encoded);
-                    if (GesSchemaValues.ProjectedHash(revision, revisionView, value) != read.Version) throw new InvalidOperationException("The content hash differs.");
+                    if (GesEntryDelta.EntryHash(sha256, encoded) != read.Version) throw new InvalidOperationException("The entry hash differs.");
+                    _ = GesEntryDelta.Decode(bound, encoded);
                 }
             }, 1_000, Entries)}");
 
@@ -220,11 +237,12 @@ public sealed class GesNetworkPushBenchmarkTests
             var encodedLength = GesSchemaValues.Encode(bound, state, scratch);
             lines.Add($"hash: content hash (normalize, JSON, SHA-256) {Time(() => GesSchemaValues.ContentHash(revision, state), 100_000, 1)}");
             lines.Add($"hash: encode view bytes ({encodedLength} bytes) {Time(() => GesSchemaValues.Encode(bound, state, scratch), 100_000, 1)}");
-            lines.Add($"hash: SHA-256 over the encoded bytes {Time(() => SHA256.TryHashData(scratch.AsSpan(0, encodedLength), digest, out _), 100_000, 1)}");
-            lines.Add($"hash: encode + SHA-256 {Time(() =>
+            lines.Add($"hash: SHA-256 over the encoded bytes (static TryHashData) {Time(() => SHA256.TryHashData(scratch.AsSpan(0, encodedLength), digest, out _), 100_000, 1)}");
+            lines.Add($"hash: entry hash (reused SHA256 instance) {Time(() => GesEntryDelta.EntryHash(sha256, scratch.AsSpan(0, encodedLength)), 100_000, 1)}");
+            lines.Add($"hash: encode + entry hash {Time(() =>
             {
                 var length = GesSchemaValues.Encode(bound, state, scratch);
-                SHA256.TryHashData(scratch.AsSpan(0, length), digest, out _);
+                GesEntryDelta.EntryHash(sha256, scratch.AsSpan(0, length));
             }, 100_000, 1)}");
         }
 

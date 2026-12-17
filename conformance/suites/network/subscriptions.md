@@ -74,12 +74,12 @@ network:
     - "client connected"
     - "client resolve queued"
     - "client packet 050200000300000010100201000b666c6565742e616c70686102"
-    - "server packet 05030000000000000000030000003a3a0301000b666c6565742e616c7068610200d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b0007258c0d0e2dac00"
+    - "server packet 05030000000000000000030000005b5b0301000b666c6565742e616c7068610200bdeb2304d4eaca896affa017cd2d36038642bafca5838b5e5d7ecf3dc6706bc50220d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b07258c0d0e2dac00"
     - "client store 1"
     - "client cacheAdded fleet.alpha"
     - "client storeSubscribe true"
     - "client packet 05030100000000000000030100000303090100"
-    - "server packet 050301000100010000000301000047470302000b666c6565742e616c7068610202000a666c6565742e626574610200b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67000644ac8c2eac000302000003030b0100"
+    - "server packet 050301000100010000000301000068680302000b666c6565742e616c7068610202000a666c6565742e6265746102006b86be2b6b080ac89c9d2feeb19c6f231009dfc300f8771ea8a05327f31e7ee60220b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda670644ac8c2eac000302000003030b0100"
     - "client store 1"
     - "client cacheAdded fleet.beta"
     - "client cache Unit 2"
@@ -134,12 +134,12 @@ network:
     - "client connected"
     - "client storeSubscribe true"
     - "client packet 05020000030000000303090100"
-    - "server packet 050300000000000000000300000070700302000b666c6565742e616c7068610200d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b0007258c0d0e2dac00000a666c6565742e626574610200b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67000644ac8c2eac000301000003030b0100"
+    - "server packet 0503000000000000000003000000b201b2010302000b666c6565742e616c7068610200bdeb2304d4eaca896affa017cd2d36038642bafca5838b5e5d7ecf3dc6706bc50220d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b07258c0d0e2dac00000a666c6565742e6265746102006b86be2b6b080ac89c9d2feeb19c6f231009dfc300f8771ea8a05327f31e7ee60220b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda670644ac8c2eac000301000003030b0100"
     - "client store 1"
     - "client cacheAdded fleet.alpha"
     - "client cacheAdded fleet.beta"
     - "server storeChanged"
-    - "server packet 0503010000000000000003020000800180010c0103000b666c6565742e616c7068610204000a666c6565742e626574610201855c036caaad838cf96f19718633cf27286f85a96e7e3f3bb1a9b901804ff7ec00061531b930bb37000b666c6565742e67616d6d610200140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b90007e52cacad2dac00"
+    - "server packet 0503010000000000000003020000c201c2010c0103000b666c6565742e616c7068610204000a666c6565742e62657461020180d3b6c65e07de92f992c3b73151c3b1f5d4d93d9de022af6e207539aa3d22590220855c036caaad838cf96f19718633cf27286f85a96e7e3f3bb1a9b901804ff7ec061531b930bb37000b666c6565742e67616d6d610200e9130fb3f316acf26b18a03dbff3a63e3caade40c698bce8f0e81edb8a17846c0220140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b907e52cacad2dac00"
     - "client store 1"
     - "client storeChange removed fleet.alpha"
     - "client storeChange changed fleet.beta"
@@ -150,6 +150,67 @@ network:
     - "client cache Unit 2"
     - "client entry fleet.beta 855c036caaad838cf96f19718633cf27286f85a96e7e3f3bb1a9b901804ff7ec {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bravo\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.gamma 140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b9 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"gamma\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A commit that rounds to the held state pushes nothing
+
+The receiver subscribes to a store whose entry `a` holds `level: 12.34`, which travels as `12.3`. A commit to `12.31`
+encodes to the record the receiver holds, so its entry hash is the held one and nothing is pushed: the receiver keeps
+revision 1. A later commit to `12.36` rounds to `12.4` and is pushed as a change with revision 3.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-push-rounded
+networkApi:
+  sources: ["schema :Gauge as { level: :Number between 0 and 100 step 0.1 }\nhandle @Meter of :Gauge with id :Text max 16 versioned by revision\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Meter\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Meter", "objects": [{"id": "a", "state": ":Record(\"Gauge\", [level: 12.34])", "revision": 1}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Meter"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Meter", "set": [{"id": "a", "state": ":Record(\"Gauge\", [level: 12.31])", "revision": 2}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Meter"}}
+    - {"storeChanged": {"side": "server", "type": "Meter", "set": [{"id": "a", "state": ":Record(\"Gauge\", [level: 12.36])", "revision": 3}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Meter"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client store 0"
+    - "client cacheAdded a"
+    - "server storeChanged"
+    - "client cache Meter 1"
+    - "client entry a 1 {\"value\":{\"entries\":[{\"key\":\"level\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"12.3\"}}],\"name\":\"Gauge\",\"type\":\"Record\"},\"version\":1}"
+    - "server storeChanged"
+    - "client store 0"
+    - "client storeChange changed a"
+    - "client cacheChanged a"
+    - "client cache Meter 1"
+    - "client entry a 3 {\"value\":{\"entries\":[{\"key\":\"level\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"12.4\"}}],\"name\":\"Gauge\",\"type\":\"Record\"},\"version\":1}"
 ```
 
 ---
@@ -634,7 +695,7 @@ network:
 
 ## Test: A pushed frame beyond the cache bytes refuses the newest subscription
 
-With `maxStoreBytes` 62 the receiver's cache holds the subscribed `fleet.alpha` when the owner pushes the new `fleet.gamma`. The pages of the pushed frame count toward the store bytes and only the subscribed entry could free them, so the receiver refuses its store subscription with `limit`, evicts `fleet.alpha` and applies the pushed frame instead of closing.
+With `maxStoreBytes` 96 the receiver's cache holds the subscribed `fleet.alpha` when the owner pushes the new `fleet.gamma`. The pages of the pushed frame count toward the store bytes and only the subscribed entry could free them, so the receiver refuses its store subscription with `limit`, evicts `fleet.alpha` and applies the pushed frame instead of closing.
 
 ### Case description
 
@@ -645,7 +706,7 @@ networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
   token: ""
-  clientOptions: {"maxStoreBytes": 62}
+  clientOptions: {"maxStoreBytes": 96}
   steps:
     - {"advance": 0}
     - {"accept": true}

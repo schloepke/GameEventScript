@@ -86,17 +86,17 @@ public sealed class GesStoreEntry
         Origin = origin;
     }
 
-    // An entry of a network cache: the content hash of its view state, its native version and its encoding, which the next sync
-    // compares and deltas start from.
-    internal GesStoreEntry(string id, GesHandle handle, GesValue value, GesSourceLocation origin, GesHash32 contentVersion, GesValue native, byte[] encoded)
+    // An entry of a network cache: the entry hash of its encoded view state, its native version and its encoding, which the
+    // next sync compares and deltas start from.
+    internal GesStoreEntry(string id, GesHandle handle, GesValue value, GesSourceLocation origin, GesHash32 entryHash, GesValue native, byte[] encoded)
         : this(id, handle, value, origin)
     {
-        ContentVersion = contentVersion;
+        EntryHash = entryHash;
         Native = native;
         Encoded = encoded;
     }
 
-    internal GesHash32 ContentVersion { get; }
+    internal GesHash32 EntryHash { get; }
 
     internal GesValue Native { get; }
 
@@ -516,9 +516,8 @@ public sealed partial class GesStore : IGesHandleResolver
                 return;
             }
 
-            var version = GesEntryDelta.AnswerVersion(Type, cached.ContentVersion, cached.Native);
-            if (version.IsNothing) call.SetState(cached.Value);
-            else call.SetState(cached.Value, version);
+            if (cached.Native.IsNothing) call.SetState(cached.Value);
+            else call.SetState(cached.Value, cached.Native);
             return;
         }
 
@@ -532,14 +531,10 @@ public sealed partial class GesStore : IGesHandleResolver
         else call.SetState(entry.Value);
     }
 
-    // Whether a held version is the one the cache answers for the entry: its content hash for a hash type, its native
-    // version otherwise; compared without allocating.
-    private bool Holds(GesValue held, GesStoreEntry cached)
-    {
-        if (held.IsNothing) return false;
-        if (Type.Version != GesHandleVersionKind.GesHash) return !cached.Native.IsNothing && GesHandleStates.VersionEquals(held, cached.Native);
-        return held.ValueKind == GesBytecodeTypeKind.Bytes && held.AsBytes().Length == GesHash32.Length && GesHash32.FromBytes(held.AsBytes()).Equals(cached.ContentVersion);
-    }
+    // Whether a held version is the one the cache answers for the entry: its native version, the content hash for a hash
+    // type; compared without allocating.
+    private static bool Holds(GesValue held, GesStoreEntry cached)
+        => !held.IsNothing && !cached.Native.IsNothing && GesHandleStates.VersionEquals(held, cached.Native);
 
     // Whether the type's entries carry a content hash: a type `versioned by hash(#ges)` of its own or keyed; an attached
     // type has its root's version.

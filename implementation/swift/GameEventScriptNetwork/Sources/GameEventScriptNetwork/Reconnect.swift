@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 /// How a client end connects again after its session lost the transport (specs/Network.md#reconnecting): the delay
 /// before each attempt, how it grows, its jitter and how many attempts the end makes. Times are whole microseconds.
@@ -82,8 +82,8 @@ public struct GesNetworkReconnect: Sendable, Equatable {
         var input: [UInt8] = [0x47, 0x45, 0x53, 0x52]
         for shift in stride(from: 0, to: 64, by: 8) { input.append(UInt8(truncatingIfNeeded: seed >> UInt64(shift))) }
         for shift in stride(from: 0, to: 64, by: 8) { input.append(UInt8(truncatingIfNeeded: UInt64(bitPattern: draw) >> UInt64(shift))) }
-        var digest = [UInt8](repeating: 0, count: GesNetworkSha256.digestBytes)
-        let sha = GesNetworkSha256()
+        var digest = [UInt8](repeating: 0, count: GesSha256.digestBytes)
+        let sha = GesSha256()
         input.withUnsafeBytes { sha.update($0) }
         digest.withUnsafeMutableBytes { sha.finish(into: $0) }
         var value: UInt64 = 0

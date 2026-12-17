@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
@@ -344,7 +345,6 @@ public sealed partial class GesNetworkConnection
         }
 
         var listed = new HashSet<string>(StringComparer.Ordinal);
-        var view = link.Store.View.Declaration;
         _storeBody.Clear();
         _storeCount = 0;
         for (var position = 0; position < _storeIdentities.Count; position++)
@@ -356,8 +356,8 @@ public sealed partial class GesNetworkConnection
             var id = GesStore.EntryId(identity);
             listed.Add(id);
             _storeEntry.Clear();
-            // An entry the resolver answered unchanged has the content hash the receiver holds.
-            var version = unchanged ? link.Held[id].Version : GesEntryDelta.CompareVersion(link.Type, view, state.State, state.Version);
+            // An entry the resolver answered unchanged has the entry hash the receiver holds.
+            var version = unchanged ? link.Held[id].Version : EntryHash(link, state.State, out _);
             GesEntryDelta.WriteIndexItem(_storeEntry, identity, version);
             if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes + Link.MaxModuleBytes + 2 > link.FrameLimit && !WriteIndexPage(index, link, module, false)) return false;
             _storeBody.WriteBytes(_storeEntry.Span);
@@ -431,7 +431,7 @@ public sealed partial class GesNetworkConnection
             }
             else
             {
-                var version = GesEntryDelta.CompareVersion(link.Type, view, state.State, state.Version);
+                var version = EntryHash(link, state.State, out var length);
                 if (held && holding.Version == version)
                 {
                     // A party change resolved without the held version: the entry keeps the version answered now.
@@ -441,9 +441,8 @@ public sealed partial class GesNetworkConnection
                 }
                 else
                 {
-                    var length = GesSchemaValues.Encode(link.Store.BoundView, state.State, link.Scratch);
                     var encoded = link.Scratch.AsSpan(0, length).ToArray();
-                    var item = new GesEntryItem(identity, version, GesEntryDelta.NativeVersion(link.Type, state.Version), encoded);
+                    var item = new GesEntryItem(identity, version, GesEntryDelta.NativeVersion(link.Type, link.Store.BoundView, view, state.Version, encoded), encoded);
                     GesEntryDelta.WriteEntry(_storeEntry, link.Store.BoundView, in item, held ? holding.Encoded : null, link.DeltaScratch);
                     if (_sendingState) _stateUndo.Add((link, id, held, holding));
                     link.Held[id] = (identity, version, encoded, state.AnswerVersion);
@@ -458,6 +457,14 @@ public sealed partial class GesNetworkConnection
         }
 
         return _storeCount == 0 && (kind == Link.Entries || !written) || WriteEntriesPage(index, kind, true);
+    }
+
+    // The entry hash of a state (specs/Schemas.md#entry-deltas): SHA-256 over its encoding in the store's view, which stays in
+    // the link's scratch for the caller.
+    private GesHash32 EntryHash(Link link, GesValue state, out int length)
+    {
+        length = GesSchemaValues.Encode(link.Store.BoundView, state, link.Scratch);
+        return GesEntryDelta.EntryHash(_sha256 ??= SHA256.Create(), link.Scratch.AsSpan(0, length));
     }
 
     private bool WriteEntriesPage(int index, byte kind, bool final)
@@ -593,7 +600,7 @@ public sealed partial class GesNetworkConnection
         link.IndexBytes = 0;
         var entries = module.Length == 0 ? link.Cache.Entries : link.Cache.Module(module);
         var cached = new List<GesEntryItem>(entries.Count);
-        foreach (var entry in entries) cached.Add(new GesEntryItem(entry.Handle.WithView(default, ""), entry.ContentVersion, default, null));
+        foreach (var entry in entries) cached.Add(new GesEntryItem(entry.Handle.WithView(default, ""), entry.EntryHash, default, null));
         cached.Sort((left, right) => left.Identity.CompareTo(right.Identity));
         _storeChanges.Clear();
         GesEntryDelta.Diff(cached, link.IndexItems, _storeChanges);
@@ -640,7 +647,6 @@ public sealed partial class GesNetworkConnection
     {
         var cursor = new GesWireCursor(body);
         var count = cursor.ReadCount(body.Length);
-        var view = link.Store.View.Declaration;
         var puts = received.Puts;
         var removes = received.Removes;
         for (var position = 0; position < count; position++)
@@ -676,10 +682,11 @@ public sealed partial class GesNetworkConnection
                     }
 
                     link.Forgotten.Remove(id);
+                    // The entry hash covers the bytes the receiver rebuilt, checked before they are decoded.
                     var encoded = GesEntryDelta.Encoding(link.Store.BoundView, in entry, baseline, link.DeltaScratch);
+                    if (GesEntryDelta.EntryHash(_sha256 ??= SHA256.Create(), encoded) != entry.Version) return Fail(GesNetworkCodes.Malformed, "An entry's hash differs.");
                     var value = GesEntryDelta.Decode(link.Store.BoundView, encoded);
-                    if (GesSchemaValues.ProjectedHash(link.Type, view, value) != entry.Version) return Fail(GesNetworkCodes.Malformed, "An entry's content hash differs.");
-                    var handle = entry.Identity.WithView(GesEntryDelta.AnswerVersion(link.Type, entry.Version, entry.Native), "");
+                    var handle = entry.Identity.WithView(entry.Native, "");
                     puts[id] = new GesStoreEntry(id, handle, value, NetworkOrigin, entry.Version, entry.Native, encoded);
                     removes.Remove(id);
                     break;
@@ -708,8 +715,8 @@ public sealed partial class GesNetworkConnection
             var cached = link.Cache[put.Id];
             var identity = put.Handle.WithView(default, "");
             if (cached is null) (added ??= []).Add(identity);
-            else if (cached.ContentVersion != put.ContentVersion) (changed ??= []).Add(identity);
-            if (cached is not null ? cached.ContentVersion != put.ContentVersion && (pushed || !Unanswered(link, identity)) : pushed)
+            else if (cached.EntryHash != put.EntryHash) (changed ??= []).Add(identity);
+            if (cached is not null ? cached.EntryHash != put.EntryHash && (pushed || !Unanswered(link, identity)) : pushed)
                 (changes ??= []).Add(new GesHandleChange(cached is null ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed, identity));
         }
 

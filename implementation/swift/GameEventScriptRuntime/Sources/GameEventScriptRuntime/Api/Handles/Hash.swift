@@ -78,6 +78,14 @@ public struct GesHash32: Hashable, Comparable, Sendable, Codable, CustomStringCo
         fourth = GesHashBytes.read(bytes, 24, 8)
     }
 
+    // A digest from its four big-endian words.
+    init(_ first: UInt64, _ second: UInt64, _ third: UInt64, _ fourth: UInt64) {
+        self.first = first
+        self.second = second
+        self.third = third
+        self.fourth = fourth
+    }
+
     /// Reads a digest from 64 hexadecimal digits in either case; nil for anything else.
     public init?(hex: String) {
         guard let bytes = GesHashBytes.parseHex(hex, count: Self.length) else { return nil }

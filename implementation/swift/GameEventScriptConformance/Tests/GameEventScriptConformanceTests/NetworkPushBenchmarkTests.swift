@@ -11,10 +11,10 @@ import XCTest
 /// 64 BotCard-like entries (12 fields), all 64 changed per push, pushed to 1, 10, 100 and 1000 in-process connections (1000 without the visibility variant) that
 /// subscribe to the store, as a server end's store listener hands each change to every connection. Three stores of the same
 /// state: versioned by revision, by hash(#ges), and by revision with a visibility rule. Each row prints the owner's push and
-/// the delivery (transmit, the receiver's apply: delta, decode and content hash check) per push, per connection and per entry
+/// the delivery (transmit, the receiver's apply: delta, entry hash check and decode) per push, per connection and per entry
 /// and connection; the allocations per entry and connection are ratchets. A breakdown measures the owner's steps for one
-/// connection's push (resolve and check, content hash, encode, delta), the receiver's steps per entry, and the content hash
-/// against SHA-256 over the encoded view bytes. Times are printed, not asserted. The tests live here rather than in the Network
+/// connection's push (resolve and check, entry hash, native version, encode, delta), the receiver's steps per entry, and the
+/// content hash against the entry hash, SHA-256 over the encoded view bytes. Times are printed, not asserted. The tests live here rather than in the Network
 /// package, whose tests run in Debug without the allocation counter. Mirrors the C# tests (GesNetworkPushBenchmarkTests).
 final class NetworkPushBenchmarkTests: XCTestCase {
     private static let entries = 64
@@ -57,12 +57,15 @@ final class NetworkPushBenchmarkTests: XCTestCase {
 
     // Upper bounds of the allocations of the owner's push and of the delivery per entry and connection, per variant, about
     // 2 % above the measured ones, which barely depend on the number of connections. A benchmark that allocates less lowers its
-    // bound in the same change. Phase A: the owner's content hash of every entry for every connection dominates the push, the
-    // receiver's content hash check the delivery.
+    // bound in the same change. Phase A: the owner's content hash of every entry for every connection dominated the push, the
+    // receiver's content hash check the delivery (467 / 308 allocations). Phase B: the entry hash over the encoded bytes
+    // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery. A hash(#ges)
+    // push also decodes its own record and hashes that state for the carried content hash (Q4), per connection until the
+    // shared push round (phase C) makes it per change.
     private static let bounds: [String: (push: Double, delivery: Double)] = [
-        "revision": (476, 314),
-        "hash(#ges)": (474, 316),
-        "visibility": (476, 314),
+        "revision": (192, 30),
+        "hash(#ges)": (840, 32),
+        "visibility": (192, 30),
     ]
 
     private struct Sample {
@@ -125,6 +128,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             let states = try States(bound)
             let entries = Self.entries
             var lines: [String] = []
+            let sha = GesSha256()
             for _ in 0..<2 {
                 lines.removeAll()
                 for variant in Self.variants where variant.name != "visibility" {
@@ -145,9 +149,16 @@ final class NetworkPushBenchmarkTests: XCTestCase {
                             })
                     )
                     lines.append(
-                        "\(variant.name): compare version "
+                        "\(variant.name): entry hash (encode + SHA-256) "
                             + (try time(300, entries) {
-                                for entry in 0..<entries { _ = try GesEntryDelta.compareVersion(type, store.view, checked[entry].state, checked[entry].version) }
+                                for entry in 0..<entries { _ = GesEntryDelta.entryHash(sha, try GesSchemaValues.encode(store.boundView, checked[entry].state)) }
+                            })
+                    )
+                    let encodedStates = try (0..<entries).map { try GesSchemaValues.encode(store.boundView, checked[$0].state) }
+                    lines.append(
+                        "\(variant.name): native version "
+                            + (try time(300, entries) {
+                                for entry in 0..<entries { _ = try GesEntryDelta.nativeVersion(type, store.boundView, store.view, checked[entry].version, encodedStates[entry]) }
                             })
                     )
                 }
@@ -159,7 +170,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
                 for entry in 0..<entries {
                     previous.append(try GesSchemaValues.encode(bound, states.value(entry, 0)))
                     current.append(try GesSchemaValues.encode(bound, states.value(entry, 1)))
-                    hashes.append(try GesEntryDelta.compareVersion(revision.type, revision.view, states.value(entry, 1), .integer(2)))
+                    hashes.append(GesEntryDelta.entryHash(sha, current[entry]))
                 }
                 lines.append(
                     "encode "
@@ -180,8 +191,8 @@ final class NetworkPushBenchmarkTests: XCTestCase {
                         })
                 )
 
-                // The receiver's steps for one entry: reading it, the delta applied to the held encoding, the decode, the content
-                // hash check.
+                // The receiver's steps for one entry: reading it, the delta applied to the held encoding, the entry hash check over
+                // the rebuilt bytes, the decode; and for comparison the content hash it checked before phase B.
                 let written = buffer.array
                 lines.append(
                     "receiver: read + apply delta "
@@ -203,35 +214,41 @@ final class NetworkPushBenchmarkTests: XCTestCase {
                 lines.append(
                     "receiver: content hash "
                         + (try time(300, entries) {
-                            for entry in 0..<entries { _ = try GesEntryDelta.contentHash(revision.type, revision.view, decoded[entry]) }
+                            for entry in 0..<entries { _ = try GesSchemaValues.projectedHash(revision.type, revision.view.declaration, decoded[entry]) }
                         })
                 )
                 lines.append(
-                    "receiver: read + apply + decode + content hash "
+                    "receiver: entry hash "
+                        + (try time(300, entries) {
+                            for entry in 0..<entries { _ = GesEntryDelta.entryHash(sha, current[entry]) }
+                        })
+                )
+                lines.append(
+                    "receiver: read + apply + entry hash + decode "
                         + (try time(300, entries) {
                             var cursor = GesWireCursor(written)
                             for entry in 0..<entries {
                                 let read = try GesEntryDelta.readEntry(&cursor, revision.type, 4096)
                                 let encoded = try GesEntryDelta.encoding(bound, read, previous[entry], &scratch)
-                                let value = try GesEntryDelta.decode(bound, encoded)
-                                guard try GesEntryDelta.contentHash(revision.type, revision.view, value) == read.version else { throw XCTSkip("The content hash differs.") }
+                                guard GesEntryDelta.entryHash(sha, encoded) == read.version else { throw XCTSkip("The entry hash differs.") }
+                                _ = try GesEntryDelta.decode(bound, encoded)
                             }
                         })
                 )
 
-                // The hash of one state: today's content hash, against SHA-256 over the encoded view bytes the store writes anyway,
-                // with the Runtime's array-based and the Network's pointer-based SHA-256.
+                // The hash of one state: the content hash, against the entry hash: SHA-256 over the encoded view bytes the store
+                // writes anyway, with the Runtime's one-shot array digest and its reused pointer-based hash.
                 let state = states.value(7, 1)
                 let encoded = try GesSchemaValues.encode(bound, state)
-                let sha = GesNetworkSha256()
                 let digest = UnsafeMutableRawBufferPointer.allocate(byteCount: 32, alignment: 8)
                 defer { digest.deallocate() }
                 var sink = 0
                 lines.append("hash: content hash (normalize, JSON, SHA-256) " + (try time(5000, 1) { sink &+= Int(try GesSchemaValues.contentHash(revision.type, state: state).bytes[0]) }))
                 lines.append("hash: encode view bytes (\(encoded.count) bytes) " + (try time(5000, 1) { sink &+= try GesSchemaValues.encode(bound, state).count }))
-                lines.append("hash: Runtime SHA-256 over the encoded bytes " + (try time(5000, 1) { sink &+= Int(GesSha256.digest(encoded)[0]) }))
+                lines.append("hash: one-shot array SHA-256 over the encoded bytes " + (try time(5000, 1) { sink &+= Int(GesSha256.digest(encoded)[0]) }))
+                lines.append("hash: entry hash (reused SHA-256) " + (try time(5000, 1) { sink &+= GesEntryDelta.entryHash(sha, encoded).hashValue & 1 }))
                 lines.append(
-                    "hash: Network SHA-256 over the encoded bytes "
+                    "hash: reused SHA-256 into bytes "
                         + (try time(5000, 1) {
                             sha.reset()
                             encoded.withUnsafeBytes { sha.update($0) }
@@ -240,13 +257,9 @@ final class NetworkPushBenchmarkTests: XCTestCase {
                         })
                 )
                 lines.append(
-                    "hash: encode + Network SHA-256 "
+                    "hash: encode + entry hash "
                         + (try time(5000, 1) {
-                            let bytes = try GesSchemaValues.encode(bound, state)
-                            sha.reset()
-                            bytes.withUnsafeBytes { sha.update($0) }
-                            sha.finish(into: digest)
-                            sink &+= Int(digest[0])
+                            sink &+= GesEntryDelta.entryHash(sha, try GesSchemaValues.encode(bound, state)).hashValue & 1
                         })
                 )
                 XCTAssertNotEqual(sink, -1)

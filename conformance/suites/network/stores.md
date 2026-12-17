@@ -260,7 +260,7 @@ network:
     - "client connected"
     - "client resolve queued"
     - "client packet 050200000800000010100201000b666c6565742e616c70686102"
-    - "server packet 050300000000000000000800000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
+    - "server packet 05030000000000000000080000005a5a0301000b666c6565742e616c7068610200074731db278e4ed852c633bab256a65520949992e0477fd3eba4e808b361c4a20220711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a06258c0d0e2d0c"
     - "client store 4"
     - "client cacheAdded fleet.alpha"
     - "client resolve queued"
@@ -1045,11 +1045,72 @@ network:
     - "client connected"
     - "client fetch queued"
     - "client packet 050200000800000002020000"
-    - "server packet 0503000000000000000008000000323201000101000b666c6565742e616c70686102711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a"
+    - "server packet 0503000000000000000008000000323201000101000b666c6565742e616c70686102074731db278e4ed852c633bab256a65520949992e0477fd3eba4e808b361c4a2"
     - "client packet 050301000000000000000801000010100201000b666c6565742e616c70686102"
-    - "server packet 050301000100010000000801000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
+    - "server packet 05030100010001000000080100005a5a0301000b666c6565742e616c7068610200074731db278e4ed852c633bab256a65520949992e0477fd3eba4e808b361c4a20220711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a06258c0d0e2d0c"
     - "client store 4"
     - "client cacheAdded fleet.alpha"
+```
+
+---
+
+## Test: A state between steps travels rounded under the hash of its encoding
+
+The owner answers `level: 12.34`, between the steps `12.3` and `12.4` of its schema, for a type versioned by revision
+and one versioned by `hash(#ges)`. The entry hash is SHA-256 over the full record the owner encodes, which rounds to the
+step, so the receiver accepts what it rebuilds and decodes `12.3`. The `hash(#ges)` entry carries as its native version the
+content hash of that rounded state, which the receiver answers as the handle's version. The packets carry the entry
+hashes: SHA-256 of the 2-byte record `7b00` in both entries, and the `hash(#ges)` entry its content hash with tag `2`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-rounded-state
+networkApi:
+  sources: ["schema :Gauge as { level: :Number between 0 and 100 step 0.1 }\nhandle @Meter of :Gauge with id :Text max 16 versioned by revision\nhandle @Dial of :Gauge with id :Text max 16 versioned by hash(#ges)\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Meter\n  server owns @Dial\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Meter", "objects": [{"id": "a", "state": ":Record(\"Gauge\", [level: 12.34])", "revision": 7}]}}
+    - {"own": {"side": "server", "type": "Dial", "objects": [{"id": "a", "state": ":Record(\"Gauge\", [level: 12.34])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Meter", "id": "a"}, {"type": "Dial", "id": "a"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Meter"}}
+    - {"read": {"side": "client", "type": "Dial"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01ccd4b58d141f49db011e18ffd98d4da9a08080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client resolve queued"
+    - "client packet 05020000020000000606020100016102030100000606020100016102"
+    - "server packet 05030000000000000000020000004c4c030100016102004d74440c32c4fad5c28ebb6cf407a7d3433fbd7ae90cff66354d9353b200b5b70220584792b202f3d9cb8522e27daca1eded726d002468f574dd797e3833b547984e027b00030100002c2c030100016102004d74440c32c4fad5c28ebb6cf407a7d3433fbd7ae90cff66354d9353b200b5b7010e027b00"
+    - "client store 0"
+    - "client cacheAdded a"
+    - "client store 1"
+    - "client cacheAdded a"
+    - "client cache Meter 1"
+    - "client entry a 7 {\"value\":{\"entries\":[{\"key\":\"level\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"12.3\"}}],\"name\":\"Gauge\",\"type\":\"Record\"},\"version\":1}"
+    - "client cache Dial 1"
+    - "client entry a 584792b202f3d9cb8522e27daca1eded726d002468f574dd797e3833b547984e {\"value\":{\"entries\":[{\"key\":\"level\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"12.3\"}}],\"name\":\"Gauge\",\"type\":\"Record\"},\"version\":1}"
 ```
 
 ---
@@ -1111,12 +1172,12 @@ network:
     - "client connected"
     - "client resolve queued"
     - "client packet 050200000800000010100201000b666c6565742e616c70686102"
-    - "server packet 050300000000000000000800000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
+    - "server packet 05030000000000000000080000005a5a0301000b666c6565742e616c7068610200074731db278e4ed852c633bab256a65520949992e0477fd3eba4e808b361c4a20220711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a06258c0d0e2d0c"
     - "client store 4"
     - "client cacheAdded fleet.alpha"
     - "client resolve queued"
     - "client packet 05030100000000000000080100000f0f0201000a666c6565742e6265746102"
-    - "server packet 050301000100010000000801000037370301000a666c6565742e626574610200e1a443788de3d6d91b6a6d7aa58e7df8f793246c02638fabf8a088daf6db921f000544ac8c2e0c"
+    - "server packet 050301000100010000000801000058580301000a666c6565742e6265746102002d71f37f16dcf8090d405def41f1e86d646735ec34aad1b47766e09ef4ad4c5e0220e1a443788de3d6d91b6a6d7aa58e7df8f793246c02638fabf8a088daf6db921f0544ac8c2e0c"
     - "client store 4"
     - "client cacheAdded fleet.beta"
     - "client cacheEvicted fleet.alpha"
@@ -1125,7 +1186,7 @@ network:
     - "client entry fleet.beta e1a443788de3d6d91b6a6d7aa58e7df8f793246c02638fabf8a088daf6db921f {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
     - "client resolve queued"
     - "client packet 050303000100010000000803000010100201000b666c6565742e616c70686102"
-    - "server packet 050302000300070000000802000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
+    - "server packet 05030200030007000000080200005a5a0301000b666c6565742e616c7068610200074731db278e4ed852c633bab256a65520949992e0477fd3eba4e808b361c4a20220711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a06258c0d0e2d0c"
     - "client store 4"
     - "client cacheAdded fleet.alpha"
     - "client cacheEvicted fleet.beta"
@@ -2434,14 +2495,14 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "server send queued"
-    - "server packet 05020000020000002e2e0301010202004e39e7132ead9f1c7ea987075b415eeb9115b8a63d4e8403c76ec2481510eb5a010205e3cdad8c020101000002020604"
+    - "server packet 05020000020000002e2e030101020200ed3dda13303e6e203e60ba676a8808cc32197ed79befd12829777f00631ceaa7010205e3cdad8c020101000002020604"
     - "client store 0"
     - "client cacheAdded 1"
     - "client message 0 0604"
     - "client cache Drone 1"
     - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"20\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
     - "server send queued"
-    - "server packet 050201000202000032320302010202050104020011263c60ea5cd4f9beaefff010827feb8930512d7f9e12d43c33651a505b933c01040583eeeecd030103000002020604"
+    - "server packet 050201000202000032320302010202050104020085916e69515b9d8bd20901c295dcbe1b9803ca303b53893213450b719d5b21ad01040583eeeecd030103000002020604"
     - "client store 0"
     - "client cacheAdded 2"
     - "client cacheRemoved 1 notVisible"
@@ -2449,7 +2510,7 @@ network:
     - "client cache Drone 1"
     - "client entry 2 2 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"30\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
     - "server send queued"
-    - "server packet 05020200020400002e2e03010102020060495d0e97c1bacc9169dde5091d3be0254da6dc393a21d1e0c199d7b30fad1a010605e3cdad0c050105000002020604"
+    - "server packet 05020200020400002e2e03010102020020fcd789dcb0de84ca8384ceec93cd354092335f679fccd653df6a77447f4a5f010605e3cdad0c050105000002020604"
     - "client store 0"
     - "client cacheAdded 1"
     - "client message 0 0604"

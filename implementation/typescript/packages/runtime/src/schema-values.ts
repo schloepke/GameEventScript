@@ -9,8 +9,7 @@
 import { GesBitReader } from "./bits.js";
 import { GesApiError, GesWireError } from "./errors.js";
 import { GesHandle } from "./handle.js";
-import { utf8Decode, utf8Encode } from "./utf8.js";
-import { encodeValueObject } from "./json.js";
+import { utf8Decode } from "./utf8.js";
 import { geometryUnsupported, withComputed, type ComputedField } from "./computed.js";
 import { trustedMessage, type GameEventScriptMessage } from "./message.js";
 import { NodeKind, NodeShape, type GesBoundSchema, type SchemaNode } from "./schema-layout.js";
@@ -46,8 +45,8 @@ export const GesSchemaValues = {
 
     /**
      * @internal The view state of a store entry: {@link GesSchemaValues.decode} with absent optional record fields left
-     * out, as the content hash normalizes them (specs/Schemas.md#content-hash), and without computed fields, which
-     * {@link GesSchemaValues.withComputed} adds after the content hash is checked.
+     * out, as the stores of the other ports hold them, and without computed fields, which
+     * {@link GesSchemaValues.withComputed} adds afterwards.
      */
     decodeState(schema: GesBoundSchema, data: Uint8Array): GesValue {
         leaveOut = true;
@@ -59,13 +58,6 @@ export const GesSchemaValues = {
         return schema.computed === undefined ? value : withComputed(value, schema.computed);
     },
 
-    /**
-     * The UTF-8 bytes whose SHA-256 is a record's content hash (specs/Schemas.md#content-hash): the compact product
-     * JSON value object of the value, with sorted keys and without the envelope.
-     */
-    contentHashInput(value: GesValue): Uint8Array {
-        return utf8Encode(encodeValueObject(value));
-    },
 };
 
 // Whether the current decoding leaves absent optional record fields out instead of holding Nothing.

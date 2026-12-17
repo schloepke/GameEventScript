@@ -92,8 +92,8 @@ public struct GesStoreEntry {
     /// The position of the entry's key: `moduleName` is the root, `sourceName` the root-relative path of the file, with
     /// line and column.
     public let origin: GesSourceLocation
-    /// The content hash of the view state of a network cache entry, which the next sync compares; a zero hash elsewhere.
-    @_spi(Network) public let contentVersion: GesHash32
+    /// The entry hash of the encoded view state of a network cache entry, which the next sync compares; a zero hash elsewhere.
+    @_spi(Network) public let entryHash: GesHash32
     /// The native version of a network cache entry; Nothing elsewhere.
     @_spi(Network) public let native: GesValue
     /// The encoding of a network cache entry, which deltas start from; nil elsewhere.
@@ -104,7 +104,7 @@ public struct GesStoreEntry {
         self.handle = handle
         self.value = value
         self.origin = origin
-        contentVersion = Self.zeroHash
+        entryHash = Self.zeroHash
         native = .nothing
         encoded = nil
     }
@@ -115,16 +115,16 @@ public struct GesStoreEntry {
     ///   - handle: The entry's handle with its answer version.
     ///   - value: The view state.
     ///   - origin: The origin.
-    ///   - contentVersion: The content hash of the view state.
+    ///   - entryHash: The entry hash of the encoded view state (specs/Schemas.md#entry-deltas).
     ///   - native: The native version, or Nothing.
     ///   - encoded: The encoding of the view state.
     @_spi(Network)
-    public init(id: String, handle: GesHandle, value: GesValue, origin: GesSourceLocation, contentVersion: GesHash32, native: GesValue, encoded: [UInt8]) {
+    public init(id: String, handle: GesHandle, value: GesValue, origin: GesSourceLocation, entryHash: GesHash32, native: GesValue, encoded: [UInt8]) {
         self.id = id
         self.handle = handle
         self.value = value
         self.origin = origin
-        self.contentVersion = contentVersion
+        self.entryHash = entryHash
         self.native = native
         self.encoded = encoded
     }
@@ -443,8 +443,7 @@ public final class GesStore: GesHandleResolver {
                 try call.setUnchanged()
                 return
             }
-            let version = GesEntryDelta.answerVersion(type, cached.contentVersion, cached.native)
-            if version.isNothing { try call.setState(cached.value) } else { try call.setState(cached.value, version: version) }
+            if cached.native.isNothing { try call.setState(cached.value) } else { try call.setState(cached.value, version: cached.native) }
             return
         }
         guard let id = Self.idOf(type, handle), let entry = self[id] else {
@@ -458,12 +457,9 @@ public final class GesStore: GesHandleResolver {
         }
     }
 
-    // Whether a held version is the one the cache answers for the entry: its content hash for a hash type, its native version
-    // otherwise.
+    // Whether a held version is the one the cache answers for the entry: its native version, the content hash for a hash type.
     private func holds(_ held: GesValue, _ cached: GesStoreEntry) -> Bool {
-        if held.isNothing { return false }
-        if type.version != .gesHash { return !cached.native.isNothing && GesHandleStates.versionEquals(held, cached.native) }
-        return held.valueKind == .bytes && GesHash32(bytes: held.asBytes) == cached.contentVersion
+        !held.isNothing && !cached.native.isNothing && GesHandleStates.versionEquals(held, cached.native)
     }
 
     /// Lists the handle of every entry, sorted by id, without versions; for a root, a type with that root lists the entries

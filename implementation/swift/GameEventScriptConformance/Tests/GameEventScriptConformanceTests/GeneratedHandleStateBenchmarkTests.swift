@@ -23,7 +23,8 @@ final class GeneratedHandleStateBenchmarkTests: XCTestCase {
     // Upper bounds of the allocations per tick by each row. A benchmark that allocates less lowers its bound in the same
     // change. Every state with a new version is a lazy Record over a copy of the model (phase C: lazy model answers), which a
     // read of a few fields does not build; the eager answers of phase A allocated 12 times for one field, 30.4 as text, 25
-    // for the projection field, 10 for the computed field and 145 for the hash(#ges) field.
+    // for the projection field, 10 for the computed field and 145 for the hash(#ges) field. The content hash's SHA-256 works on
+    // stack memory since the network entry hash (subscription hashing phase B): 4 allocations fewer per hash.
     private static let bounds: [String: Double] = [
         "nothing": 0,
         "1 field": 4,
@@ -33,7 +34,7 @@ final class GeneratedHandleStateBenchmarkTests: XCTestCase {
         "projection field": 11,
         "part → scanner field": 4,
         "computed field": 3,
-        "hash(#ges) field": 144,
+        "hash(#ges) field": 140,
         "64 handlers, nothing": 0,
         "64 handlers, 1 field": 4,
     ]

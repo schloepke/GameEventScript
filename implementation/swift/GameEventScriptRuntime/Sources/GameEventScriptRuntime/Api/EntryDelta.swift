@@ -29,13 +29,13 @@ public enum GesEntryChangeKind: UInt8, Sendable {
     case changed
 }
 
-/// One object of a store on the wire: its identity, the content hash of its view state, its native version and the encoded
-/// view state. `encoded` is nil where only identities and versions are compared, as in an index.
+/// One object of a store on the wire: its identity, the entry hash of its encoded view state, its native version and the
+/// encoded view state. `encoded` is nil where only identities and versions are compared, as in an index.
 @_spi(Network)
 public struct GesEntryItem {
     /// The identity: id and part, without version or projection.
     public let identity: GesHandle
-    /// The content hash of the view state.
+    /// The entry hash of the encoded view state.
     public let version: GesHash32
     /// The native version, or Nothing.
     public let native: GesValue
@@ -45,7 +45,7 @@ public struct GesEntryItem {
     /// Creates an item.
     /// - Parameters:
     ///   - identity: The identity.
-    ///   - version: The content hash of the view state.
+    ///   - version: The entry hash of the encoded view state.
     ///   - native: The native version, or Nothing.
     ///   - encoded: The encoded view state, or nil.
     public init(_ identity: GesHandle, _ version: GesHash32, _ native: GesValue, _ encoded: [UInt8]?) {
@@ -75,7 +75,7 @@ public struct GesEntryRead {
     public let identity: GesHandle
     /// The form.
     public let form: GesEntryForm
-    /// The content hash; meaningful for a full entry or a delta only.
+    /// The entry hash; meaningful for a full entry or a delta only.
     public let version: GesHash32
     /// The native version, or Nothing.
     public let native: GesValue
@@ -295,39 +295,35 @@ public enum GesEntryDelta {
         }
     }
 
-    /// The content hash a store compares for an object: that of its view state, which is its version for a hash type.
+    /// The entry hash of an encoded view state (specs/Schemas.md#entry-deltas): SHA-256 over its full record, the bytes the
+    /// receiver rebuilds.
+    /// - Parameters:
+    ///   - sha: The hash to compute it with, which is reset.
+    ///   - encoded: The full record of the view state.
+    public static func entryHash(_ sha: GesSha256, _ encoded: [UInt8]) -> GesHash32 {
+        encoded.withUnsafeBytes { sha.digest($0) }
+    }
+
+    /// The native version an entry carries: a revision or SHA type's own, and for a hash(#ges) type the content hash of the
+    /// state the receiver decodes from the encoding, which rounds to the view's steps; none for an unversioned type.
     /// - Parameters:
     ///   - type: The handle type.
+    ///   - bound: The bound view.
     ///   - view: The view schema.
-    ///   - state: The view state.
     ///   - viewVersion: The version the resolver answered for the view.
-    /// - Throws: A schema error for a state the view does not describe.
-    public static func compareVersion(_ type: GesHandleType, _ view: GesSchema, _ state: GesValue, _ viewVersion: GesValue) throws -> GesHash32 {
-        type.version == .gesHash ? GesHash32(bytes: viewVersion.asBytes)! : try GesSchemaValues.projectedHash(type, view.declaration, state)
-    }
-
-    /// The native version an entry carries besides its content hash: none for a hash type, whose content hash is its version.
-    /// - Parameters:
-    ///   - type: The handle type.
-    ///   - viewVersion: The version the resolver answered for the view.
-    public static func nativeVersion(_ type: GesHandleType, _ viewVersion: GesValue) -> GesValue {
-        type.version == .gesHash || type.version == .none ? .nothing : viewVersion
-    }
-
-    /// The version a resolve answers for an entry: the content hash for a hash type, the native version otherwise.
-    /// - Parameters:
-    ///   - type: The handle type.
-    ///   - version: The content hash.
-    ///   - native: The native version.
-    public static func answerVersion(_ type: GesHandleType, _ version: GesHash32, _ native: GesValue) -> GesValue {
-        type.version == .gesHash ? .bytes(version.bytes) : native
+    ///   - encoded: The full record of the view state.
+    /// - Throws: A schema error for an encoding the view does not decode.
+    public static func nativeVersion(_ type: GesHandleType, _ bound: GesBoundSchema, _ view: GesSchema, _ viewVersion: GesValue, _ encoded: [UInt8]) throws -> GesValue {
+        if type.version == .none { return .nothing }
+        if type.version != .gesHash { return viewVersion }
+        return .bytes(try GesSchemaValues.projectedHash(type, view.declaration, decode(bound, encoded)).bytes)
     }
 
     /// Writes an identity and a version, as an index lists them.
     /// - Parameters:
     ///   - buffer: The buffer.
     ///   - identity: The identity.
-    ///   - version: The content hash.
+    ///   - version: The entry hash.
     public static func writeIndexItem(_ buffer: GesWireBuffer, _ identity: GesHandle, _ version: GesHash32) {
         writeIdentity(buffer, identity)
         buffer.writeBytes(version.bytes)
@@ -453,16 +449,6 @@ public enum GesEntryDelta {
         return GesSchemaValues.storedFields(view, decoded.value)
     }
 
-    /// The content hash of a view state, as a receiver checks an entry against it.
-    /// - Parameters:
-    ///   - type: The handle type.
-    ///   - view: The view schema.
-    ///   - state: The view state.
-    /// - Throws: A schema error for a state the view does not describe.
-    public static func contentHash(_ type: GesHandleType, _ view: GesSchema, _ state: GesValue) throws -> GesHash32 {
-        try GesSchemaValues.projectedHash(type, view.declaration, state)
-    }
-
     /// Compares two lists sorted by identity: every identity only in the baseline is removed, only in the current list added,
     /// and in both with another version changed.
     /// - Parameters:
@@ -538,7 +524,7 @@ public enum GesEntryDelta {
         }
     }
 
-    // A native version, which a revision or SHA type requires and every other type leaves out.
+    // A native version, which every versioned type requires and an unversioned one leaves out.
     private static func readNative(_ cursor: inout GesWireCursor, _ type: GesHandleType) throws(GesWireError) -> GesValue {
         let native: GesValue
         switch try cursor.readByte() {
@@ -547,7 +533,7 @@ public enum GesEntryDelta {
         case bytesNative: native = .bytes(try cursor.readBytes(try cursor.readCount(Int64(GesHash32.length))))
         default: throw GesWireError(code: GesWireError.invalidTag)
         }
-        let required = type.version == .revision || type.version == .sha1 || type.version == .sha256
+        let required = type.version != .none
         if required ? !GesHandleStates.isVersionOf(type.version, native) : !native.isNothing {
             throw GesWireError(code: GesWireError.missingVersion)
         }

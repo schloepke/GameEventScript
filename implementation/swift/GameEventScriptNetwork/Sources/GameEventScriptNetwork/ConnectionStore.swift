@@ -251,7 +251,6 @@ extension GesNetworkConnection {
         }
 
         var listed = Set<GesNetworkStoreLink.Key>()
-        let view = link.store.view
         storeBody.clear()
         storeCount = 0
         for position in 0..<storeIdentities.count {
@@ -262,8 +261,8 @@ extension GesNetworkConnection {
             let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
             listed.insert(id)
             storeEntry.clear()
-            // An entry the resolver answered unchanged has the content hash the receiver holds.
-            let version = unchanged ? link.held[id]!.version : try GesEntryDelta.compareVersion(link.type, view, state.state, state.version)
+            // An entry the resolver answered unchanged has the entry hash the receiver holds.
+            let version = unchanged ? link.held[id]!.version : entryHash(try GesSchemaValues.encode(link.store.boundView, state.state, bufferSize: link.scratchLength))
             GesEntryDelta.writeIndexItem(storeEntry, identity, version)
             if storeBody.length + storeEntry.length + Link.headerBytes + Link.maxModuleBytes + 2 > link.frameLimit && !writeIndexPage(index, module, false) { return false }
             storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
@@ -326,16 +325,16 @@ extension GesNetworkConnection {
                 if changedOnly && holding == nil { continue }
                 GesEntryDelta.writeMarker(storeEntry, identity, bound && storeStates[position].notVisible ? .notVisible : .missing)
             } else {
-                let stateVersion = storeStates[position].version
-                let version = try GesEntryDelta.compareVersion(link.type, view, state, stateVersion)
+                let encoded = try GesSchemaValues.encode(link.store.boundView, state, bufferSize: link.scratchLength)
+                let version = entryHash(encoded)
                 if let holding, holding.version == version {
                     // A party change resolved without the held version: the entry keeps the version answered now.
                     if retesting { link.held[id] = (holding.identity, holding.version, holding.encoded, storeStates[position].answerVersion) }
                     if changedOnly { continue }
                     GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
                 } else {
-                    let encoded = try GesSchemaValues.encode(link.store.boundView, state, bufferSize: link.scratchLength)
-                    let item = GesEntryItem(identity, version, GesEntryDelta.nativeVersion(link.type, stateVersion), encoded)
+                    let native = try GesEntryDelta.nativeVersion(link.type, link.store.boundView, view, storeStates[position].version, encoded)
+                    let item = GesEntryItem(identity, version, native, encoded)
                     try GesEntryDelta.writeEntry(storeEntry, link.store.boundView, item, holding?.encoded, &link.deltaScratch)
                     if sendingState { stateUndo.append((link, id, holding)) }
                     link.held[id] = (identity, version, encoded, storeStates[position].answerVersion)
@@ -350,6 +349,12 @@ extension GesNetworkConnection {
         }
 
         return storeCount == 0 && (kind == Link.entries || !written) || writeEntriesPage(index, kind, true)
+    }
+
+    // The entry hash of an encoded view state (specs/Schemas.md#entry-deltas), with the connection's SHA-256.
+    func entryHash(_ encoded: [UInt8]) -> GesHash32 {
+        if sha256 == nil { sha256 = GesSha256() }
+        return GesEntryDelta.entryHash(sha256!, encoded)
     }
 
     private func writeEntriesPage(_ index: Int, _ kind: UInt8, _ final: Bool) -> Bool {
@@ -461,7 +466,7 @@ extension GesNetworkConnection {
         let entries = module.isEmpty ? link.cache.entries : link.cache.module(module)
         var cached: [GesEntryItem] = []
         cached.reserveCapacity(entries.count)
-        for entry in entries { cached.append(GesEntryItem(entry.handle.withView(.nothing, ""), entry.contentVersion, .nothing, nil)) }
+        for entry in entries { cached.append(GesEntryItem(entry.handle.withView(.nothing, ""), entry.entryHash, .nothing, nil)) }
         cached.sort { GesEntryDelta.compare($0.identity, $1.identity) < 0 }
         storeChanges.removeAll(keepingCapacity: true)
         GesEntryDelta.diff(cached, link.indexItems, &storeChanges)
@@ -513,7 +518,6 @@ extension GesNetworkConnection {
     func readEntries(_ link: GesNetworkStoreLink, _ message: [UInt8], _ offset: Int, _ received: ReceivedEntries) throws -> Bool {
         var cursor = GesWireCursor(Array(message[offset...]))
         let count = try cursor.readCount(Int64(message.count - offset))
-        let view = link.store.view
         for _ in 0..<count {
             let entry = try GesEntryDelta.readEntry(&cursor, link.type, Int64(link.frameLimit))
             let text = GesStore.entryId(entry.identity)
@@ -542,11 +546,12 @@ extension GesNetworkConnection {
                 }
 
                 link.forgotten.remove(id)
+                // The entry hash covers the bytes the receiver rebuilt, checked before they are decoded.
                 let encoded = try GesEntryDelta.encoding(link.store.boundView, entry, baseline, &link.deltaScratch)
+                if entryHash(encoded) != entry.version { return fail(GesNetworkCodes.malformed, "An entry's hash differs.") }
                 let value = try GesEntryDelta.decode(link.store.boundView, encoded)
-                if try GesEntryDelta.contentHash(link.type, view, value) != entry.version { return fail(GesNetworkCodes.malformed, "An entry's content hash differs.") }
-                let handle = entry.identity.withView(GesEntryDelta.answerVersion(link.type, entry.version, entry.native), "")
-                let put = GesStoreEntry(id: text, handle: handle, value: value, origin: Self.networkOrigin, contentVersion: entry.version, native: entry.native, encoded: encoded)
+                let handle = entry.identity.withView(entry.native, "")
+                let put = GesStoreEntry(id: text, handle: handle, value: value, origin: Self.networkOrigin, entryHash: entry.version, native: entry.native, encoded: encoded)
                 if let position = received.putIndex[id] {
                     received.puts[position] = put
                 } else {
@@ -578,10 +583,10 @@ extension GesNetworkConnection {
             let identity = put.handle.withView(.nothing, "")
             if cached == nil {
                 added.append(identity)
-            } else if cached!.contentVersion != put.contentVersion {
+            } else if cached!.entryHash != put.entryHash {
                 changed.append(identity)
             }
-            if cached.map({ $0.contentVersion != put.contentVersion && (pushed || !Self.unanswered(link, identity)) }) ?? pushed {
+            if cached.map({ $0.entryHash != put.entryHash && (pushed || !Self.unanswered(link, identity)) }) ?? pushed {
                 changes.append(GesHandleChange(kind: cached == nil ? .created : .changed, handle: identity))
             }
         }

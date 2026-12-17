@@ -28,6 +28,8 @@ final class HostScenario {
     var subscriptions: [String: GesSubscription] = [:]
     var path = "initialization"
     var printed = ""
+    // The HandlerRevision of the previous handlerRevisionChanged action, or of the host when it was built.
+    var revision: Int64 = 0
 
     init(_ test: Input, programs: [(id: String, program: GameEventScriptProgram)], handles: AdapterHandles? = nil) throws {
         self.test = test
@@ -38,6 +40,7 @@ final class HostScenario {
         collector.changes = changes
         host = try Self.makeHost(test, observer: collector, publishSink: collector.sink == "absent" ? nil : collector, clock: clock, handles: handles, changes: changes)
         changes.host = host
+        revision = host.handlerRevision
     }
 
     static func makeHost(_ test: Input, observer: (any GesRuntimeObserver)?, publishSink: (any GesPublishSink)?, clock: (any GesClock)? = nil, handles: AdapterHandles? = nil, changes: AdapterChanges? = nil) throws -> GameEventScriptHost {
@@ -195,6 +198,12 @@ final class HostScenario {
                     results.append(["result": try AdapterChanges.receiveCompensation(host, action.required("target")), "errors": [Any]()])
                     continue
                 }
+                if operation == "wantsMessage" {
+                    // Asks wants with the tags as given, with or without `#`.
+                    let target = try action.required("target")
+                    results.append(["result": try host.wants(target.text("name"), tags: Validation.strings(target.required("tags"))), "errors": [Any]()])
+                    continue
+                }
                 let target = try action.text("target")
                 let result: Bool
                 switch operation {
@@ -205,6 +214,7 @@ final class HostScenario {
                 case "unsubscribeHandler": result = subscriptions[target]?.unsubscribe() ?? false
                 case "resetHost": result = resetHost()
                 case "startHost": result = startHost()
+                case "handlerRevisionChanged": result = handlerRevisionChanged()
                 case "setStorageLimit": result = setStorageLimit(target)
                 default: throw ConformanceExecutionError.invalidInput("Unknown action")
                 }
@@ -282,6 +292,13 @@ final class HostScenario {
         }
     }
 
+    // Reports whether HandlerRevision changed since the previous check, or since the host was built.
+    func handlerRevisionChanged() -> Bool {
+        let changed = host.handlerRevision != revision
+        revision = host.handlerRevision
+        return changed
+    }
+
     func startHost() -> Bool {
         do {
             return try host.start().state == .ready
@@ -303,10 +320,14 @@ final class HostScenario {
         if subscriptions[identifier]?.isSubscribed == true { return true }
         for (index, definition) in test.values("nativeHandlers").enumerated() where id(definition, index) == identifier {
             let handler = RuntimeNativeHandler(definition: definition, scenario: self, id: identifier)
+            let priority = definition["priority"]?.integerValue ?? 0
+            let matching = definition.values("matchingTags").compactMap(\.stringValue)
+            let without = definition.values("withoutTags").compactMap(\.stringValue)
             if definition["messageName"]?.boolValue == true {
-                subscriptions[identifier] = try host.subscribeMessageName(definition.text("message"), handler: handler, priority: definition["priority"]?.integerValue ?? 0)
+                subscriptions[identifier] = try host.subscribeMessageName(definition.text("message"), handler: handler, matchingTags: matching, withoutTags: without, priority: priority)
             } else {
-                subscriptions[identifier] = try host.subscribe(.init(name: definition.text("message"), parameters: definition.values("parameters").compactMap(\.stringValue)), handler: handler, priority: definition["priority"]?.integerValue ?? 0)
+                let signature = try GesMessageSignature(name: definition.text("message"), parameters: definition.values("parameters").compactMap(\.stringValue))
+                subscriptions[identifier] = try host.subscribe(signature, handler: handler, matchingTags: matching, withoutTags: without, priority: priority)
             }
             return true
         }

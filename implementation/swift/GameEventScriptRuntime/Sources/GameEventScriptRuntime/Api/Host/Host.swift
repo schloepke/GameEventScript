@@ -17,8 +17,21 @@ public final class GameEventScriptHost {
     private var lastSendID: Int64 = 0
     private let sink: (any GesPublishSink)?
     private(set) lazy var context = GesContext(host: self, random: random, limits: limits, extensions: extensions, observer: observer)
-    private var exact: [String: [GesSubscriptionEntry]] = [:]
-    private var byName: [String: [GesSubscriptionEntry]] = [:]
+    private(set) var exact: [String: [GesSubscriptionEntry]] = [:]
+    private(set) var byName: [String: [GesSubscriptionEntry]] = [:]
+    // The registrations by message name for wants, rebuilt by the first wants after handlerRevision changed
+    // (HostWants.swift).
+    var wantsIndex: [String: GesWantEntry] = [:]
+    var undeliverableWants: GesWantEntry?
+    var wantsRevision: Int64 = -1
+    /// A number that changes whenever the answers of `wants(_:tags:)` may change: on every `load(_:priority:)`, successful
+    /// detach (also the detaches of a failed `start()` and of a failed later initialization), native subscribe, successful
+    /// unsubscribe, a `start()` that makes the host ready, and `reset(keepStorage:)`.
+    ///
+    /// The value starts at 0; by how much it changes is not specified. Receiving, emitting, publishing, pumping, dispatch,
+    /// timers, watchers and store subscriptions never change it, so an embedding may cache `wants` answers per name and tags
+    /// until it changes. See specs/HostRuntime.md#message-semantics.
+    public private(set) var handlerRevision: Int64 = 0
     private var native: [Int64: GesSubscriptionEntry] = [:]
     private(set) var instances: [Int64: GesProgramInstance] = [:]
     @exclusivity(unchecked) private var queue = GesMessageQueue()
@@ -262,6 +275,7 @@ public final class GameEventScriptHost {
             if handler.signature.name == "initialization" { initialization.append(entry) } else { register(entry) }
         }
         instances[instance.registrationID] = instance
+        changeHandlers()
         if !initialization.isEmpty {
             let message = GameEventScriptMessage(normalizedName: "initialization", arguments: .empty, signatureId: "initialization()", normalizedTags: [])
             lastSendID += 1
@@ -834,7 +848,11 @@ public final class GameEventScriptHost {
             items.sort(by: GesSubscriptionEntry.precedes)
             byName[entry.signature.name] = items
         }
+        changeHandlers()
     }
+
+    // Records a change of the registrations or of readiness, which invalidates the wants index and cached answers.
+    private func changeHandlers() { handlerRevision &+= 1 }
 
     func isAttached(_ id: Int64) -> Bool { instances[id] != nil }
 
@@ -853,6 +871,7 @@ public final class GameEventScriptHost {
                 if byName[key]?.isEmpty == true { byName[key] = nil }
             }
         }
+        changeHandlers()
         callbackDepth += 1
         defer { callbackDepth -= 1 }
         detachTimers(instance)
@@ -872,6 +891,7 @@ public final class GameEventScriptHost {
             byName[key] = byName[key]?.filter { $0 !== entry }
             if byName[key]?.isEmpty == true { byName[key] = nil }
         }
+        changeHandlers()
         return true
     }
 }
@@ -945,6 +965,7 @@ extension GameEventScriptHost {
         for instance in instances.values where instance.startResult == nil { instance.startResult = .init(state: .ready) }
         startupResult = result
         isReady = true
+        changeHandlers()
         let publications = startupPublications
         startupPublications.removeAll(keepingCapacity: true)
         flushPublications(publications)
@@ -1083,6 +1104,7 @@ extension GameEventScriptHost {
         reports.removeAll()
         startupResult = nil
         isReady = false
+        changeHandlers()
         idleSinceMicroseconds = nil
         callbackDepth += 1
         abandonChanges()

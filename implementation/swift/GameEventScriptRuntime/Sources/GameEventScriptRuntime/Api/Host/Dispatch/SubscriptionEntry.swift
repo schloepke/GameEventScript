@@ -45,11 +45,52 @@ final class GesSubscriptionEntry {
         dispatchSignature = matchArguments ? signature.signatureId : signature.name + "(*)"
     }
 
-    func matches(_ message: GameEventScriptMessage) -> Bool {
-        guard requiredTags.allSatisfy({ message.tags.contains($0) }), !excludedTags.contains(where: { message.tags.contains($0) }) else { return false }
+    func matches(_ message: GameEventScriptMessage) -> Bool { matches(NormalizedTags(tags: message.tags)) }
+
+    // Whether the filters accept tags. Dispatch and GameEventScriptHost.wants share this rule; the generic probe is
+    // specialized, so neither form allocates or dispatches dynamically.
+    func matches<Tags: TagProbe>(_ tags: Tags) -> Bool {
+        for tag in requiredTags where !tags.contains(tag) { return false }
+        for tag in excludedTags where tags.contains(tag) { return false }
         guard let alternatives = requiredTagAlternatives else { return true }
-        return alternatives.allSatisfy { group in group.contains { message.tags.contains($0) } }
+        for group in alternatives where !group.contains(where: { tags.contains($0) }) { return false }
+        return true
+    }
+
+    // Whether the entry has no tag filter and so accepts any tags.
+    var acceptsAllTags: Bool { requiredTags.isEmpty && excludedTags.isEmpty && requiredTagAlternatives == nil }
+
+    // Whether both entries filter tags identically.
+    func hasSameTagFilter(_ other: GesSubscriptionEntry) -> Bool {
+        requiredTags == other.requiredTags && excludedTags == other.excludedTags && requiredTagAlternatives == other.requiredTagAlternatives
     }
 
     static func precedes(_ left: GesSubscriptionEntry, _ right: GesSubscriptionEntry) -> Bool { left.priority != right.priority ? left.priority > right.priority : left.order < right.order }
+}
+
+extension GesSubscriptionEntry {
+    // Answers whether a set of tags contains a normalized tag name.
+    protocol TagProbe {
+        func contains(_ normalizedTag: String) -> Bool
+    }
+
+    // Tags that are already normalized: those of a message or of GesMessageTags.
+    struct NormalizedTags: TagProbe {
+        let tags: [String]
+
+        func contains(_ normalizedTag: String) -> Bool {
+            for tag in tags where tag == normalizedTag { return true }
+            return false
+        }
+    }
+
+    // Tags as given, which GameEventScriptHost.wants has checked: each is compared by its normalized text in place.
+    struct RawTags: TagProbe {
+        let tags: [String]
+
+        func contains(_ normalizedTag: String) -> Bool {
+            for tag in tags where GameEventScriptMessage.tagNameEquals(tag, normalizedTag) { return true }
+            return false
+        }
+    }
 }

@@ -135,6 +135,41 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
         return normalized
     }
 
+    // Checks a tag as normalizeTagName does, without allocating.
+    static func checkTagName(_ tag: String) throws(GesMessageError) {
+        let bytes = tag.utf8
+        let bounds = tagNameBounds(bytes)
+        var index = bounds.lowerBound
+        guard index < bounds.upperBound else { return }
+        guard (97...122).contains(bytes[index]) else { throw .invalidTag }
+        bytes.formIndex(after: &index)
+        while index < bounds.upperBound {
+            let byte = bytes[index]
+            guard byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || byte >= 48 && byte <= 57 else { throw .invalidTag }
+            bytes.formIndex(after: &index)
+        }
+    }
+
+    // Whether a tag checkTagName accepted normalizes to a normalized tag name, compared in place.
+    static func tagNameEquals(_ tag: String, _ normalized: String) -> Bool {
+        let bytes = tag.utf8
+        return bytes[tagNameBounds(bytes)].elementsEqual(normalized.utf8)
+    }
+
+    // The normalized text of a tag: without surrounding ASCII spaces and tabs and a leading `#`.
+    private static func tagNameBounds(_ bytes: String.UTF8View) -> Range<String.Index> {
+        var start = bytes.startIndex
+        var end = bytes.endIndex
+        while start < end && (bytes[start] == 32 || bytes[start] == 9) { bytes.formIndex(after: &start) }
+        while start < end {
+            let previous = bytes.index(before: end)
+            if bytes[previous] != 32 && bytes[previous] != 9 { break }
+            end = previous
+        }
+        if start < end && bytes[start] == 35 { bytes.formIndex(after: &start) }
+        return start..<end
+    }
+
     static func normalizeTags(_ tags: [String]) throws -> [String] {
         var normalized: [String] = []
         normalized.reserveCapacity(tags.count)

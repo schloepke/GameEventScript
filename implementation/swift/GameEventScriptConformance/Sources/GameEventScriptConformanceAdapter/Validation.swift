@@ -220,7 +220,7 @@ enum Validation {
         try require(Set(deferred).isSubset(of: programs) && Set(deferred).count == deferred.count)
         var handlers = Set<String>()
         for handler in try array(input.required("nativeHandlers")) {
-            try fields(handler, ["id", "message", "parameters", "messageName", "priority", "initiallySubscribed", "throw", "faultCode", "faultContext", "emit", "actions", "leakRandomScope"])
+            try fields(handler, ["id", "message", "parameters", "messageName", "priority", "initiallySubscribed", "throw", "faultCode", "faultContext", "emit", "actions", "leakRandomScope", "matchingTags", "withoutTags"])
             try require(handlers.insert(handler.text("id")).inserted)
             _ = try strings(handler.required("parameters"))
             try require(handler["message"]?.stringValue != nil && handler["priority"]?.integerValue.map { (Int(Int32.min)...Int(Int32.max)).contains($0) } == true)
@@ -229,6 +229,7 @@ enum Validation {
             try fields(context, ["programName", "handlerName"])
             for key in ["programName", "handlerName"] { try require(context[key] == .null || context[key]?.stringValue != nil) }
             for key in ["messageName", "initiallySubscribed", "throw", "leakRandomScope"] { try require(handler[key]?.boolValue != nil) }
+            for key in ["matchingTags", "withoutTags"] { _ = try strings(handler.required(key)) }
             for emit in try array(handler.required("emit")) {
                 try fields(emit, ["message", "forwardArguments"])
                 try require(emit["forwardArguments"]?.boolValue != nil)
@@ -282,6 +283,14 @@ enum Validation {
                     try AdapterChanges.validateReceiveCompensation(action.required("target"))
                     continue
                 }
+                if operation == "wantsMessage" {
+                    // The message Wants asks about: its name and its tags as given.
+                    let target = try action.required("target")
+                    try fields(target, ["name", "tags"])
+                    try require(!(try target.text("name")).isEmpty)
+                    _ = try strings(target.required("tags"))
+                    continue
+                }
                 if operation == "loadStores" || operation == "printStores" {
                     // A store load names its document or the printed text; both store actions may name distinct types.
                     let target = try action.required("target")
@@ -307,7 +316,7 @@ enum Validation {
                 case "loadProgram": try require(deferred.contains(target))
                 case "detachProgram": try require(programs.contains(target))
                 case "subscribeHandler", "unsubscribeHandler": try require(handlers.contains(target))
-                case "resetHost", "startHost": try require(target == "host")
+                case "resetHost", "startHost", "handlerRevisionChanged": try require(target == "host")
                 default: try require(false)
                 }
             }

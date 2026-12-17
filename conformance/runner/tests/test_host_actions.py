@@ -81,6 +81,24 @@ class HostActionTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([broken], {'main'}, [], set())
 
+    def test_wants_message_and_handler_revision_take_a_message_and_the_host(self):
+        raw = [{'wantsMessage': {'name': 'Sensed', 'tags': ['#radar', 'sonar']}, 'expectResult': True},
+               {'wantsMessage': {'name': 'initialization'}, 'expectResult': False},
+               {'handlerRevisionChanged': 'host', 'expectResult': False}]
+        self.assertEqual([{'operation': 'wantsMessage', 'target': {'name': 'Sensed', 'tags': ['#radar', 'sonar']}},
+                          {'operation': 'wantsMessage', 'target': {'name': 'initialization', 'tags': []}},
+                          {'operation': 'handlerRevisionChanged', 'target': 'host'}], actions(raw, {'main'}, [], set()))
+        for broken in ({'wantsMessage': 'Sensed'}, {'wantsMessage': {}}, {'wantsMessage': {'name': ''}},
+                       {'wantsMessage': {'name': ' Sensed'}}, {'wantsMessage': {'name': 'Sensed', 'tags': '#radar'}},
+                       {'wantsMessage': {'name': 'Sensed', 'tags': ['#Radar']}}, {'wantsMessage': {'name': 'Sensed', 'tags': ['##radar']}},
+                       {'wantsMessage': {'name': 'Sensed', 'tags': [1]}}, {'wantsMessage': {'name': 'Sensed', 'extra': 1}},
+                       {'wantsMessage': {'name': 'Sensed'}, 'expectResult': 'yes'},
+                       {'wantsMessage': {'name': 'Sensed'}, 'expectError': {'phase': 'link', 'code': 'link.test'}},
+                       {'handlerRevisionChanged': 'main'}, {'handlerRevisionChanged': {}},
+                       {'handlerRevisionChanged': 'host', 'expectError': {'phase': 'link', 'code': 'link.test'}}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([broken], {'main'}, [], set())
+
     def test_expect_errors_lists_every_diagnostic_in_order(self):
         first = {'phase': 'link', 'code': 'link.test', 'line': 1}
         second = {'phase': 'link', 'code': 'link.test', 'line': 2}

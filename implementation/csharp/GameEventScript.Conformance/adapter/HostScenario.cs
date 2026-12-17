@@ -10,6 +10,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
     private readonly Dictionary<string, GesProgramInstance> _instances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesSubscription> _subscriptions = new(StringComparer.Ordinal);
     private string _printed = "";
+    private long _revision = host.HandlerRevision;
     internal List<object> Actions { get; } = new();
 
     internal void Configure()
@@ -29,7 +30,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         {
             var operation = action.GetProperty("operation").GetString();
             var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "submitChangeRequest" or "checkChangeRequest" or "answerChangeRequest"
-                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer"
+                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage"
                 ? ""
                 : action.GetProperty("target").GetString()!;
             try
@@ -45,6 +46,8 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "unsubscribeHandler" => _subscriptions.TryGetValue(target, out var subscription) && subscription.Unsubscribe(),
                     "resetHost" => Reset(),
                     "startHost" => StartHost(),
+                    "wantsMessage" => Wants(action.GetProperty("target")),
+                    "handlerRevisionChanged" => HandlerRevisionChanged(),
                     "setStorageLimit" => SetStorageLimit(target),
                     "loadStores" => LoadStores(action.GetProperty("target")),
                     "printStores" => PrintStores(action.GetProperty("target")),
@@ -81,6 +84,18 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         {
             return false;
         }
+    }
+
+    // Asks Wants with the tags as given, with or without `#`.
+    private bool Wants(JsonElement target) =>
+        host.Wants(target.GetProperty("name").GetString()!, target.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()!).ToArray());
+
+    // Reports whether HandlerRevision changed since the previous check, or since the host was built.
+    private bool HandlerRevisionChanged()
+    {
+        var changed = host.HandlerRevision != _revision;
+        _revision = host.HandlerRevision;
+        return changed;
     }
 
     // Sets the host's storage limit in logical bytes; 0 removes it.
@@ -179,9 +194,11 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         var handler = NativeHandlers.Create(definition, this);
         var name = definition.GetProperty("message").GetString()!;
         var priority = definition.GetProperty("priority").GetInt32();
+        var matching = definition.GetProperty("matchingTags").EnumerateArray().Select(tag => tag.GetString()!).ToArray();
+        var without = definition.GetProperty("withoutTags").EnumerateArray().Select(tag => tag.GetString()!).ToArray();
         _subscriptions[id] = definition.GetProperty("messageName").GetBoolean()
-            ? host.SubscribeMessageName(name, handler, priority: priority)
-            : host.Subscribe(name, definition.GetProperty("parameters").EnumerateArray().Select(p => p.GetString()!).ToArray(), handler, priority);
+            ? host.SubscribeMessageName(name, handler, matching, without, priority)
+            : host.Subscribe(GesMessageSignature.Create(name, definition.GetProperty("parameters").EnumerateArray().Select(p => p.GetString()!).ToArray()), handler, matching, without, priority);
         return true;
     }
 
@@ -255,6 +272,15 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     continue;
                 }
 
+                if (operation == "wantsMessage")
+                {
+                    var wanted = action.GetProperty("target");
+                    RuntimeValues.Fields(wanted, "name", "tags");
+                    if (string.IsNullOrEmpty(wanted.GetProperty("name").GetString()) || wanted.GetProperty("tags").EnumerateArray().Any(tag => tag.ValueKind != JsonValueKind.String))
+                        throw new ArgumentException("Invalid wanted message.");
+                    continue;
+                }
+
                 if (operation is "loadStores" or "printStores")
                 {
                     ValidateStoreAction(action.GetProperty("target"), operation == "loadStores");
@@ -268,7 +294,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "loadProgram" => deferred.Contains(target, StringComparer.Ordinal),
                     "detachProgram" => target is not null && programs.Contains(target),
                     "subscribeHandler" or "unsubscribeHandler" => target is not null && handlers.Contains(target),
-                    "resetHost" or "startHost" => target == "host",
+                    "resetHost" or "startHost" or "handlerRevisionChanged" => target == "host",
                     _ => false
                 };
                 if (!valid) throw new ArgumentException("Invalid host action target.");

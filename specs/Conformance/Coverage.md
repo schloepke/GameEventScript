@@ -74,6 +74,7 @@ here. Add or update this matrix in the same change as new portable behavior.
 | Initialization once per instance, initial Start barrier, failure cancellation and load/queue ordering | `runtime.host-startup/*`, `runtime.host-dispatch/case-0008`, `runtime.host-lifecycle/load-subscribe-after-dispatch`, `runtime.host-lifecycle/initialization-queue-order` |
 | Loading while a handler is paused preserves VM state | `runtime.host-lifecycle/load-while-paused` |
 | Native message-name matching | `runtime.host-lifecycle/native-message-name-subscription` |
+| `Wants` by name and tag filters (script, native, `undeliverable`, system names, readiness, pending and failed later loads, captured deliveries) and `HandlerRevision` changes | `runtime.host-wants/*` |
 | Native handlers are atomic under frame budgets | `runtime.host-lifecycle/native-handler-frame-atomicity` |
 | Queue limits count logical messages and preserve observer order | `runtime.control-flow/case-0006`, `runtime.host-observer/queue-limit-observer-order` |
 | Runtime limits reset per script handler | `runtime.host-lifecycle/runtime-limits-per-handler` |

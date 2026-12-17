@@ -7,13 +7,16 @@ from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
 from checks import change_checks
+from runtime.native_handlers import tags as tag_names
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
 # A Program load fails while linking; a store load fails while reading its document.
 ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
 TYPE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
+# A message name as Wants takes it: an ordinary name, or a system endpoint name, which Wants answers with false.
+MESSAGE = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
 
 
 def actions(raw, programs, deferred, handlers):
@@ -49,8 +52,11 @@ def actions(raw, programs, deferred, handlers):
             change_checks.compensate_action(target)
         elif operation == 'receiveCompensationAnswer':
             change_checks.compensation_answer_action(target)
-        elif operation in ('resetHost', 'startHost'):
-            # The host itself is the only target; the result reports whether the host accepted the call.
+        elif operation == 'wantsMessage':
+            target = wanted(target)
+        elif operation in ('resetHost', 'startHost', 'handlerRevisionChanged'):
+            # The host itself is the only target. A reset or start reports whether the host accepted the call; a revision
+            # check whether HandlerRevision changed since the previous check, or since the host was built.
             if target != 'host':
                 raise InvalidDocument('Host actions target host')
         elif not isinstance(target, str) or target not in targets:
@@ -68,6 +74,14 @@ def actions(raw, programs, deferred, handlers):
                 diagnostic(item, expectation=True, phases=ERROR_PHASES[operation], nullable=LINK_NULLABLE)
         result.append({'operation': operation, 'target': target})
     return result
+
+
+def wanted(raw):
+    # The message a Wants call asks about: its name and its tags as given, with or without `#`; no tags by default.
+    closed(raw, {'name', 'tags'}, 'wanted message')
+    if not isinstance(raw.get('name'), str) or not MESSAGE.fullmatch(raw['name']):
+        raise InvalidDocument('A wanted message names a message')
+    return {'name': raw['name'], 'tags': tag_names(raw.get('tags', []))}
 
 
 def stores(raw):

@@ -428,6 +428,14 @@ ordered sequence, `priority` to zero, `initiallySubscribed` to true, `throw` to
 false, and `actions`/`emit` to empty. An emit entry requires `name` and exactly
 one of `forwardArguments: true` or an ordered `args` sequence.
 
+> **Since: Unreleased** — native tag filters
+
+The optional `matchingTags` and `withoutTags` lists, empty by default, give the
+subscription's tag filters as the host's `Subscribe` and `SubscribeMessageName`
+take them: a message must carry every `matchingTags` tag and none of the
+`withoutTags` tags. Each entry is a tag name, with or without a leading `#`
+(quote `"#radar"` in YAML).
+
 An optional `faultCode` string selects a deliberate native-handler runtime fault
 with that caller-chosen diagnostic code, for example `faultCode: test.nativeFault`.
 It is absent by default, must not be empty or whitespace-only, must not start
@@ -507,6 +515,16 @@ native-handler actions and accept `expectResult`. Reset reports true, or false
 when the host rejects it (for example while it is pumping, which is always the
 case inside a native handler). Start reports whether the host is ready afterwards,
 and false when the call is rejected.
+
+> **Since: Unreleased** — wanted message actions
+
+`wantsMessage: { name: Sensed, tags: ["#radar"] }` asks the host's
+[`Wants`](../HostRuntime.md#message-semantics) whether a current registration could take a message of that name and
+those tags; its target is a map instead of a string, with the message `name` and the optional `tags`, a list of tag
+names given with or without `#` and passed as given, empty by default. The name may be a system endpoint name, which
+`Wants` answers with false. `handlerRevisionChanged: host` reports whether the host's `HandlerRevision` changed since
+the previous `handlerRevisionChanged` action of the scenario, or since the host was built; the target is always the
+literal `host`. Both are allowed in `stepActions` and native-handler actions and accept `expectResult`.
 
 > **Since: Unreleased** — storage limit action
 

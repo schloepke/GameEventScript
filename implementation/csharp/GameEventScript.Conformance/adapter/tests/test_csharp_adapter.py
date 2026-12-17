@@ -118,6 +118,33 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 execute(self.command, corrupted)
 
+    def test_wants_and_revision_actions_are_judged_only_in_python(self):
+        ids = {'runtime.host-wants/native-subscriptions', 'runtime.host-wants/detach-during-dispatch'}
+        cases = [copy.deepcopy(c) for c in self.cases if c.id in ids]
+        self.assertEqual(2, len(cases))
+        request = requests(cases)
+        observed = execute(self.command, request)
+        self.assertEqual(2, verify(cases, observed)['summary']['passed'])
+        case = next(c for c in cases if c.id.endswith('native-subscriptions'))
+        native = next(c['runtime']['nativeHandlers'][0] for c in request['cases'] if c['id'] == case.id)
+        self.assertEqual((['#radar'], ['#stale']), (native['matchingTags'], native['withoutTags']))
+        case.metadata['stepActions']['probe'][1]['expectResult'] = False
+        case.metadata['stepActions']['probe'][0]['expectResult'] = False
+        self.assertEqual(request, requests(cases))
+        report = verify(cases, observed)
+        mismatched = next(r for r in report['results'] if r['id'] == case.id)['mismatches']
+        self.assertEqual(['/hosts/0/steps/probe/actions/0/0/result', '/hosts/0/steps/probe/actions/0/1/result'],
+                         [m['path'] for m in mismatched])
+        for mutate in (lambda r: r['stepActions']['probe'][1]['target'].pop('tags'),
+                       lambda r: r['stepActions']['probe'][1]['target'].update(name=''),
+                       lambda r: r['stepActions']['probe'][0].update(target='main'),
+                       lambda r: r['nativeHandlers'][0].update(matchingTags=[1]),
+                       lambda r: r['nativeHandlers'][0].pop('withoutTags')):
+            corrupted = copy.deepcopy(request)
+            mutate(next(c['runtime'] for c in corrupted['cases'] if c['id'] == case.id))
+            with self.assertRaises(InvalidDocument):
+                execute(self.command, corrupted)
+
     def test_start_only_and_virtual_time_observations(self):
         ids = {'runtime.host-startup/group-order-start-only', 'runtime.host-startup/late-pending-and-ready',
                'runtime.host-lifecycle/idle-duration-native', 'runtime.host-startup/delayed-detach-preserves-capture'}

@@ -11,12 +11,14 @@ internal static class NativeHandlers
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var definition in handlers.EnumerateArray())
         {
-            RuntimeValues.Fields(definition, "id", "message", "parameters", "messageName", "priority", "initiallySubscribed", "throw", "faultCode", "faultContext", "emit", "actions", "leakRandomScope");
+            RuntimeValues.Fields(definition, "id", "message", "parameters", "messageName", "priority", "initiallySubscribed", "throw", "faultCode", "faultContext", "emit", "actions", "leakRandomScope", "matchingTags", "withoutTags");
             var id = definition.GetProperty("id").GetString();
             if (string.IsNullOrEmpty(id) || !ids.Add(id) || string.IsNullOrEmpty(definition.GetProperty("message").GetString())) throw new ArgumentException("Invalid native handler identity.");
             var parameters = definition.GetProperty("parameters").EnumerateArray().Select(p => p.GetString() ?? throw new ArgumentException("Invalid parameter.")).ToArray();
             if (definition.GetProperty("messageName").GetBoolean() && parameters.Length != 0) throw new ArgumentException("Name-only subscription has parameters.");
             _ = definition.GetProperty("priority").GetInt32();
+            foreach (var tags in new[] { definition.GetProperty("matchingTags"), definition.GetProperty("withoutTags") })
+                if (tags.EnumerateArray().Any(tag => tag.ValueKind != JsonValueKind.String)) throw new ArgumentException("Invalid native tag filter.");
             _ = definition.GetProperty("initiallySubscribed").GetBoolean();
             var throws = definition.GetProperty("throw").GetBoolean();
             var code = definition.GetProperty("faultCode").GetString();

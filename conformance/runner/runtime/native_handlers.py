@@ -1,7 +1,18 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 """Closed declarative native fixtures; no executable host code or expectations."""
+import re
+
 from core.corpus import InvalidDocument, closed
+
+# A tag as message construction accepts it, with or without the leading `#`.
+TAG = re.compile(r'#?[a-z][A-Za-z0-9]*')
+
+
+def tags(raw):
+    if not isinstance(raw, list) or any(not isinstance(t, str) or not TAG.fullmatch(t) for t in raw):
+        raise InvalidDocument('Expected a list of tag names')
+    return list(raw)
 
 
 def prepare(metadata, encode_message):
@@ -11,7 +22,8 @@ def prepare(metadata, encode_message):
     result, ids = [], set()
     for index, raw in enumerate(definitions):
         closed(raw, {'id', 'message', 'parameters', 'messageName', 'priority', 'initiallySubscribed',
-                     'throw', 'faultCode', 'faultContext', 'actions', 'emit', 'leakRandomScope'}, 'native handler')
+                     'throw', 'faultCode', 'faultContext', 'actions', 'emit', 'leakRandomScope',
+                     'matchingTags', 'withoutTags'}, 'native handler')
         identifier = raw.get('id', f'native-{index + 1:04}')
         if not isinstance(identifier, str) or not identifier or identifier in ids:
             raise InvalidDocument('Invalid or duplicate native handler ID')
@@ -26,6 +38,8 @@ def prepare(metadata, encode_message):
         flags = {key: raw.get(key, default) for key, default in [('messageName', False), ('initiallySubscribed', True), ('throw', False), ('leakRandomScope', False)]}
         if any(type(v) is not bool for v in flags.values()) or (flags['messageName'] and parameters):
             raise InvalidDocument('Invalid native matching or flags')
+        # The subscription's tag filters: every `matchingTags` tag must be present and no `withoutTags` tag.
+        matching, without = tags(raw.get('matchingTags', [])), tags(raw.get('withoutTags', []))
         priority = raw.get('priority', 0)
         if type(priority) is not int or not -(2**31) <= priority < 2**31:
             raise InvalidDocument('Invalid native priority')
@@ -48,5 +62,6 @@ def prepare(metadata, encode_message):
             message = encode_message({'name': emit.get('name'), 'args': emit.get('args', [])})
             outputs.append({'message': message, 'forwardArguments': forward})
         result.append({'id': identifier, 'message': name, 'parameters': parameters, **flags, 'priority': priority,
+                       'matchingTags': matching, 'withoutTags': without,
                        'faultCode': code, 'faultContext': {key: context.get(key) for key in ('programName', 'handlerName')}, 'emit': outputs})
     return result

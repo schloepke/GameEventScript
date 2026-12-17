@@ -17,7 +17,7 @@ public sealed partial class GameEventScriptHost
 
     /// <summary>
     /// Gets a number that changes whenever the answers of <see cref="Wants(string, GesMessageTags)"/> may change: on every
-    /// <see cref="Load(GameEventScriptProgram, int)"/>, successful detach (also the detaches of a failed <see cref="Start"/> and of a failed later
+    /// successful <see cref="Load(GameEventScriptProgram, int)"/>, successful detach (also the detaches of a failed <see cref="Start"/> and of a failed later
     /// initialization), native subscribe, successful unsubscribe, a <see cref="Start"/> that makes the host ready, and
     /// <see cref="Reset(bool)"/>.
     /// </summary>
@@ -70,7 +70,7 @@ public sealed partial class GameEventScriptHost
     {
         var normalized = CheckWantedName(name);
         if (tags is null || tags.Count == 0) return WantsCore(normalized, new GesSubscriptionEntry.NormalizedTags(Array.Empty<string>()));
-        for (var index = 0; index < tags.Count; index++) _ = GameEventScriptMessage.CheckTagName(tags[index]);
+        for (var index = 0; index < tags.Count; index++) _ = GameEventScriptMessage.CheckTagName(tags[index], nameof(tags));
         return WantsCore(normalized, new GesSubscriptionEntry.RawTags(tags));
     }
 

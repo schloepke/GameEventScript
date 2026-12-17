@@ -462,7 +462,7 @@ steps:
 ## Test: A host that is not ready wants nothing
 
 A reset returns the host to the loading state it has before Start: `Wants` answers false until Start makes it ready again,
-and both the reset and the start change the revision.
+and both the reset and the start change the revision; a repeated Start on the ready host changes nothing.
 
 ### Case description
 
@@ -493,6 +493,10 @@ stepActions:
       expectResult: true
     - wantsMessage: { name: Ping }
       expectResult: true
+    - startHost: host
+      expectResult: true
+    - handlerRevisionChanged: host
+      expectResult: false
 ```
 
 ### Source code under test
@@ -624,7 +628,7 @@ steps:
 ## Test: A captured delivery still runs while Wants is already false
 
 A native handler detaches the only script handler and unsubscribes itself during dispatch: the script handler captured for
-this message still runs, while `Wants` answers false at once.
+this message still runs, while `Wants` answers false at once. Detaching the detached Program again changes nothing.
 
 ### Case description
 
@@ -644,6 +648,10 @@ nativeHandlers:
         expectResult: false
       - handlerRevisionChanged: host
         expectResult: true
+      - detachProgram: main
+        expectResult: false
+      - handlerRevisionChanged: host
+        expectResult: false
 sources:
   - name: detach-during-dispatch.ges
     program: main
@@ -736,4 +744,74 @@ steps:
     local:
       - name: Pong
       - name: Pong
+```
+
+---
+
+## Test: A failed Start wants nothing
+
+A Start whose initialization fails leaves the host not ready: `Wants` answers false for the handlers of the failed group,
+and the detaches of the failed Start change the revision.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: failed-start
+deferredPrograms: [broken]
+sources:
+  - name: main.ges
+    program: main
+  - name: broken.ges
+    program: broken
+stepActions:
+  failed:
+    - resetHost: host
+      expectResult: true
+    - loadProgram: broken
+      expectResult: true
+    - wantsMessage: { name: Broken }
+      expectResult: false
+    - handlerRevisionChanged: host
+      expectResult: true
+    - startHost: host
+      expectResult: false
+    - handlerRevisionChanged: host
+      expectResult: true
+    - wantsMessage: { name: Broken }
+      expectResult: false
+    - wantsMessage: { name: Tick }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+on Tick { emit Ticked() }
+```
+
+```ges
+module broken
+on initialization { let outcome be :test.declaredFault() }
+on Broken { emit BrokenSeen() }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| failed | Broken | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  failed:
+    accepted: false
+    hostReady: false
+    diagnostics:
+      - phase: runtime
+        code: test.declaredFault
 ```

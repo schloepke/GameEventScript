@@ -1346,7 +1346,7 @@ clears them and answers queued compensations with `#unreachable`.
   are rejected the same way; tags may be checked tag values or tags as given, with or
   without `#`.
 - *Since: Unreleased.* `HandlerRevision` (Swift `handlerRevision`) starts at 0 and changes,
-  by an unspecified amount, on every Load, successful detach (including the detaches of a
+  by an unspecified amount, on every successful Load, successful detach (including the detaches of a
   failed Start and of a failed later initialization), native subscribe, successful
   unsubscribe, Start that makes the host ready, and Reset. Receive, Emit, Publish, pumping,
   dispatch, timers, watchers and store subscriptions never change it, so `Wants` answers are

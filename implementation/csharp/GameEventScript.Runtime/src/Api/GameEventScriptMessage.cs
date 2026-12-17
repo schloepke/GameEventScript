@@ -330,13 +330,13 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
 
     // Checks a tag as NormalizeTagName does and returns its normalized text inside the tag, without allocating; empty for
     // a tag that normalization skips.
-    internal static ReadOnlySpan<char> CheckTagName(string? tag)
+    internal static ReadOnlySpan<char> CheckTagName(string? tag, string parameterName = "tag")
     {
         if (tag is null) return default;
-        GesText.RequireValidUnicode(tag, nameof(tag));
+        GesText.RequireValidUnicode(tag, parameterName);
         var normalized = TagNameSpan(tag);
         if (normalized.Length > 0 && !GesText.IsTagName(normalized))
-            throw new ArgumentException("Tag names must use the portable lowercase ASCII name grammar.", nameof(tag));
+            throw new ArgumentException("Tag names must use the portable lowercase ASCII name grammar.", parameterName);
         return normalized;
     }
 

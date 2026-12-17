@@ -24,8 +24,8 @@ public final class GameEventScriptHost {
     var wantsIndex: [String: GesWantEntry] = [:]
     var undeliverableWants: GesWantEntry?
     var wantsRevision: Int64 = -1
-    /// A number that changes whenever the answers of `wants(_:tags:)` may change: on every `load(_:priority:)`, successful
-    /// detach (also the detaches of a failed `start()` and of a failed later initialization), native subscribe, successful
+    /// A number that changes whenever the answers of `wants(_:tags:)` may change: on every successful `load(_:priority:)`,
+    /// successful detach (also the detaches of a failed `start()` and of a failed later initialization), native subscribe, successful
     /// unsubscribe, a `start()` that makes the host ready, and `reset(keepStorage:)`.
     ///
     /// The value starts at 0; by how much it changes is not specified. Receiving, emitting, publishing, pumping, dispatch,

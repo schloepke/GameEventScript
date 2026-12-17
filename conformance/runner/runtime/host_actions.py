@@ -16,7 +16,7 @@ ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
 TYPE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
 # A message name as Wants takes it: an ordinary name, or a system endpoint name, which Wants answers with false.
-MESSAGE = re.compile(r'[A-Za-z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
+MESSAGE = re.compile(r'[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable')
 
 
 def actions(raw, programs, deferred, handlers):

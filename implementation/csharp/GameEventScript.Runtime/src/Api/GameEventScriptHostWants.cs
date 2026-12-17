@@ -61,7 +61,7 @@ public sealed partial class GameEventScriptHost
     /// <see cref="GesMessageTags.Create(IEnumerable{string})"/> checks them but without allocating.
     /// </summary>
     /// <param name="name">The message name; surrounding ASCII whitespace is removed as message construction does.</param>
-    /// <param name="tags">The tag names or tag literals; <see langword="null"/>, empty and <see langword="null"/> entries mean no tags.</param>
+    /// <param name="tags">The tag names or tag literals; <see langword="null"/>, empty and <see langword="null"/> entries mean no tags. To ask without tags, omit the argument (<c>Wants(name)</c>): a <see langword="null"/> literal matches both overloads and does not compile.</param>
     /// <returns>The answer of <see cref="Wants(string, GesMessageTags)"/> for the normalized tags.</returns>
     /// <remarks>Every tag is checked before the answer, also when the host is not ready.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>

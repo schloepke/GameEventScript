@@ -1330,7 +1330,7 @@ clears them and answers queued compensations with `#unreachable`.
   create one, as [Program validation](Bytecode.md) rejects them outside handler entries. An observer
   still sees the host's initialization message, and `Receive` rejects it. Signatures
   and handlers keep the names to subscribe.
-- **Since: Unreleased:** `Wants(name, tags)` (Swift `wants(_:tags:)`) answers whether a
+- *Since: Unreleased.* `Wants(name, tags)` (Swift `wants(_:tags:)`) answers whether a
   current registration could take a message of that name and those tags, without building
   or receiving one. It is true exactly when the host is ready, the normalized name is a
   message name (not empty, `initialization` or `undeliverable`), and either some current
@@ -1345,7 +1345,7 @@ clears them and answers queued compensations with `#unreachable`.
   Name and tags are normalized and checked as message construction does, and malformed ones
   are rejected the same way; tags may be checked tag values or tags as given, with or
   without `#`.
-- **Since: Unreleased:** `HandlerRevision` (Swift `handlerRevision`) starts at 0 and changes,
+- *Since: Unreleased.* `HandlerRevision` (Swift `handlerRevision`) starts at 0 and changes,
   by an unspecified amount, on every Load, successful detach (including the detaches of a
   failed Start and of a failed later initialization), native subscribe, successful
   unsubscribe, Start that makes the host ready, and Reset. Receive, Emit, Publish, pumping,

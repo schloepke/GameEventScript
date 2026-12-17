@@ -89,7 +89,8 @@ class HostActionTests(unittest.TestCase):
                           {'operation': 'wantsMessage', 'target': {'name': 'initialization', 'tags': []}},
                           {'operation': 'handlerRevisionChanged', 'target': 'host'}], actions(raw, {'main'}, [], set()))
         for broken in ({'wantsMessage': 'Sensed'}, {'wantsMessage': {}}, {'wantsMessage': {'name': ''}},
-                       {'wantsMessage': {'name': ' Sensed'}}, {'wantsMessage': {'name': 'Sensed', 'tags': '#radar'}},
+                       {'wantsMessage': {'name': ' Sensed'}}, {'wantsMessage': {'name': 'sensed'}},
+                       {'wantsMessage': {'name': 'Sensed_x'}}, {'wantsMessage': {'name': 'Sensed', 'tags': '#radar'}},
                        {'wantsMessage': {'name': 'Sensed', 'tags': ['#Radar']}}, {'wantsMessage': {'name': 'Sensed', 'tags': ['##radar']}},
                        {'wantsMessage': {'name': 'Sensed', 'tags': [1]}}, {'wantsMessage': {'name': 'Sensed', 'extra': 1}},
                        {'wantsMessage': {'name': 'Sensed'}, 'expectResult': 'yes'},

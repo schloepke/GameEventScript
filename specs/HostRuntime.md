@@ -1330,6 +1330,27 @@ clears them and answers queued compensations with `#unreachable`.
   create one, as [Program validation](Bytecode.md) rejects them outside handler entries. An observer
   still sees the host's initialization message, and `Receive` rejects it. Signatures
   and handlers keep the names to subscribe.
+- **Since: Unreleased:** `Wants(name, tags)` (Swift `wants(_:tags:)`) answers whether a
+  current registration could take a message of that name and those tags, without building
+  or receiving one. It is true exactly when the host is ready, the normalized name is a
+  message name (not empty, `initialization` or `undeliverable`), and either some current
+  registration of that name accepts the tags by its `matching`, `|` and `without` filters,
+  or some current `undeliverable` registration accepts them by its own filters, as dispatch
+  falls back to it. Registrations count by name alone: exact-signature handlers whatever
+  their labels, message-name handlers, native subscriptions, and the handlers of an instance
+  whose later initialization is still pending. Arguments, labels, queue capacity, refs and
+  `resolved` arguments are not considered, so a true answer promises nothing; after a false
+  answer every `Receive` of a message with that name and those tags is refused until
+  `HandlerRevision` changes. Deliveries already captured for a detached instance do not count.
+  Name and tags are normalized and checked as message construction does, and malformed ones
+  are rejected the same way; tags may be checked tag values or tags as given, with or
+  without `#`.
+- **Since: Unreleased:** `HandlerRevision` (Swift `handlerRevision`) starts at 0 and changes,
+  by an unspecified amount, on every Load, successful detach (including the detaches of a
+  failed Start and of a failed later initialization), native subscribe, successful
+  unsubscribe, Start that makes the host ready, and Reset. Receive, Emit, Publish, pumping,
+  dispatch, timers, watchers and store subscriptions never change it, so `Wants` answers are
+  a function of name, tags and `HandlerRevision`.
 - `Emit(message)` does the same from a running handler.
 - `Publish(message)` first attempts the same local enqueue and then calls the
   host's single synchronous `IGesPublishSink`, if configured.

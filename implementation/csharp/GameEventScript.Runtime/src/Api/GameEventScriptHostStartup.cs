@@ -73,6 +73,7 @@ public sealed partial class GameEventScriptHost
             for (var instance = _instances; instance is not null; instance = instance.NextRegistration)
                 instance.StartResult ??= new(GesStartState.Ready);
             _startResult = ready;
+            ChangeHandlers();
             FlushPublications(_startupPublications);
             return ready;
         }

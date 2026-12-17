@@ -91,6 +91,7 @@ public sealed partial class GameEventScriptHost
         finally { _callbackDepth--; }
         _reports?.Clear();
         _startResult = null;
+        ChangeHandlers();
         _idleSinceMicroseconds = null;
         _callbackDepth++;
         try { AbandonChanges(); }

@@ -90,6 +90,25 @@ internal static class GesText
     internal static bool IsTagName(string value)
         => IsLowerName(value, allowSubscript: false);
 
+    // A copy of IsLowerName without subscripts for spans: routing the string rules through a span form measurably slowed
+    // the hot field-name checks of external values.
+    internal static bool IsTagName(ReadOnlySpan<char> value)
+    {
+        if (value.Length == 0 || !IsAsciiLower(value[0])) return false;
+        for (var index = 1; index < value.Length; index++)
+            if (!IsAsciiLetter(value[index]) && !IsAsciiDigit(value[index])) return false;
+        return true;
+    }
+
+    internal static ReadOnlySpan<char> TrimAsciiWhitespace(ReadOnlySpan<char> value)
+    {
+        var start = 0;
+        while (start < value.Length && IsInlineWhitespace(value[start])) start++;
+        var end = value.Length;
+        while (end > start && IsInlineWhitespace(value[end - 1])) end--;
+        return value[start..end];
+    }
+
     internal static bool IsTagValue(string value)
         => IsLowerName(value, allowSubscript: false);
 

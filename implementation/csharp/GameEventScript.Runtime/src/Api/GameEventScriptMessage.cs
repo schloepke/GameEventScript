@@ -323,14 +323,28 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
 
     internal static string NormalizeTagName(string? tag)
     {
-        if (tag is null) return string.Empty;
-        GesText.RequireValidUnicode(tag, nameof(tag));
-        var normalized = GesText.TrimAsciiWhitespace(tag);
-        if (normalized.Length > 0 && normalized[0] == '#') normalized = normalized[1..];
+        var normalized = CheckTagName(tag);
         if (normalized.Length == 0) return string.Empty;
-        if (!GesText.IsTagName(normalized))
+        return normalized.Length == tag!.Length ? tag : normalized.ToString();
+    }
+
+    // Checks a tag as NormalizeTagName does and returns its normalized text inside the tag, without allocating; empty for
+    // a tag that normalization skips.
+    internal static ReadOnlySpan<char> CheckTagName(string? tag)
+    {
+        if (tag is null) return default;
+        GesText.RequireValidUnicode(tag, nameof(tag));
+        var normalized = TagNameSpan(tag);
+        if (normalized.Length > 0 && !GesText.IsTagName(normalized))
             throw new ArgumentException("Tag names must use the portable lowercase ASCII name grammar.", nameof(tag));
         return normalized;
+    }
+
+    // The normalized text of a tag CheckTagName accepted: without surrounding ASCII whitespace and a leading '#'.
+    internal static ReadOnlySpan<char> TagNameSpan(string tag)
+    {
+        var normalized = GesText.TrimAsciiWhitespace(tag.AsSpan());
+        return normalized.Length > 0 && normalized[0] == '#' ? normalized[1..] : normalized;
     }
 
     internal static IReadOnlyList<string> NormalizeTags(IEnumerable<string>? tags)

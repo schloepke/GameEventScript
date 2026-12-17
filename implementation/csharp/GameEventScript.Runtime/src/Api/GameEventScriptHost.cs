@@ -181,6 +181,7 @@ public sealed partial class GameEventScriptHost
 
         instance.NextRegistration = _instances;
         _instances = instance;
+        ChangeHandlers();
         if (initialization.Count > 0)
         {
             var message = GesSystemEndpoints.CreateInitializationMessage();
@@ -813,6 +814,7 @@ public sealed partial class GameEventScriptHost
         var index = entry.MatchArguments ? _exact : _byName;
         var key = entry.MatchArguments ? entry.Signature.SignatureId : entry.Signature.Name;
         index[key] = index.TryGetValue(key, out var entries) ? Insert(entries, entry) : [entry];
+        ChangeHandlers();
     }
 
     private bool Remove(GesSubscriptionEntry entry)
@@ -823,6 +825,7 @@ public sealed partial class GameEventScriptHost
         var updated = Remove(entries, entry);
         if (ReferenceEquals(updated, entries)) return false;
         if (updated.Length == 0) index.Remove(key); else index[key] = updated;
+        ChangeHandlers();
         return true;
     }
 
@@ -848,6 +851,7 @@ public sealed partial class GameEventScriptHost
         else previous.NextRegistration = current.NextRegistration;
         current.NextRegistration = null;
         RemoveInstanceRegistrations(current);
+        ChangeHandlers();
         _callbackDepth++;
         try
         {

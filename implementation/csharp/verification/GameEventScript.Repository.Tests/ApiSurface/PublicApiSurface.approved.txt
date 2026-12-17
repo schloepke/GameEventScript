@@ -17,6 +17,8 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method System.Boolean ReceiveChangeAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason, System.String detail, System.Int32 conflicts, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> issues)
   method System.Boolean ReceiveCompensationAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason)
   method System.Boolean RefuseSubscription(GameEventScript.Api.GesSubscriptionTarget target, GameEventScript.Api.GesSubscriptionRefusal reason)
+  method System.Boolean Wants(System.String name, GameEventScript.Api.GesMessageTags tags)
+  method System.Boolean Wants(System.String name, System.Collections.Generic.IReadOnlyList<System.String> tags)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> WatchedHandles(System.String typeName)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSnapshot> SnapshotStores()
   method System.Int32 DiscardHeld(System.Int64 source)
@@ -39,6 +41,7 @@ sealed class GameEventScript.Api.GameEventScriptHost
   property System.Int32 PendingMessageCount { get }
   property System.Int64 DroppedWrites { get }
   property System.Int64 HandleCacheEvictions { get }
+  property System.Int64 HandlerRevision { get }
   property System.Int64 LastTransactionId { get }
   property System.Int64 SkippedDispatchCount { get }
   property System.Int64 StorageBytes { get }

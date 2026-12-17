@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- `GameEventScriptHost.Wants(name, tags)` and `HandlerRevision` (specs/HostRuntime.md#message-semantics, C# only so far):
+  asks whether a current registration of the name, or an `undeliverable` one, accepts the tags by dispatch's tag filters,
+  without building or receiving a message; a false answer means `Receive` refuses every such message until
+  `HandlerRevision` changes, which happens only on Load, detach, native subscribe and unsubscribe, a successful Start and
+  Reset. Tags are a `GesMessageTags` or tags as given; neither form allocates. Dispatch now compares a message's
+  normalized tags directly instead of normalizing each filter tag again, which makes tag-filtered dispatch faster (about
+  190 to 115 ns per received and dispatched message with four filtered handlers).
 - Lazy handle states and model values (specs/HostRuntime.md#model-answers, specs/Schemas.md#lazy-model-values): the
   generated `ToGesValue()` (Swift `toGesValue()`) of every model type of a schema gives a lazy Record over its generated
   source, a snapshot of the model taken when it is called (C# copies the fields, Swift the struct); computed fields are

@@ -1252,12 +1252,7 @@ public static class GesSchemaValues
     {
         if (handleType is null) throw new ArgumentNullException(nameof(handleType));
         if (handleType.Resolved.State is not { } stateSchema) throw new ArgumentException($"'@{handleType.Name}' has no state.", nameof(handleType));
-        var declarations = handleType.Declarations;
-        var normalized = NormalizeState(stateSchema, state, "", declarations);
-        var json = GameEventScript.Runtime.GesJson.Write(new GameEventScript.Runtime.GesMessageJsonCodec().Encode(normalized, 0));
-        var bytes = Encoding.UTF8.GetBytes(json);
-        using var sha256 = SHA256.Create();
-        return GesHash32.FromBytes(sha256.ComputeHash(bytes));
+        return GameEventScript.Runtime.GesContentHashWriter.Hash(stateSchema, state, handleType.Declarations);
     }
 
     /// <summary>
@@ -1286,8 +1281,14 @@ public static class GesSchemaValues
 
     // The content hash of a Record of the projection.
     internal static GesHash32 ProjectedHash(GesHandleType handleType, GesResolvedDeclaration projection, GesValue projected)
+        => GameEventScript.Runtime.GesContentHashWriter.Hash(projection, projected, handleType.Declarations);
+
+    // The content hash by its definition: the state normalized, encoded as a product JSON value object, written as text and
+    // hashed. GesContentHashWriter writes the same bytes directly and takes this path for every value it gives up on, so
+    // this path alone reports failures.
+    internal static GesHash32 JsonContentHash(GesResolvedDeclaration schema, GesValue state, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
     {
-        var normalized = NormalizeState(projection, projected, "", handleType.Declarations);
+        var normalized = NormalizeState(schema, state, "", declarations);
         var json = GameEventScript.Runtime.GesJson.Write(new GameEventScript.Runtime.GesMessageJsonCodec().Encode(normalized, 0));
         using var sha256 = SHA256.Create();
         return GesHash32.FromBytes(sha256.ComputeHash(Encoding.UTF8.GetBytes(json)));
@@ -1676,7 +1677,7 @@ public static class GesSchemaValues
         return false;
     }
 
-    private static GesValue StateLiteral(GesResolvedField field, GesResolvedDefault fallback) => Literal(field, fallback);
+    internal static GesValue StateLiteral(GesResolvedField field, GesResolvedDefault fallback) => Literal(field, fallback);
 
     // The literal default of a state field as an external store fills it in (specs/HostRuntime.md#sources); nothing for a
     // field without one or with the default of a sibling field, which the commit's schema check completes.
@@ -1684,7 +1685,7 @@ public static class GesSchemaValues
         field.Default is { Kind: not GesSchemaDefaultKind.Field } fallback ? Literal(field, fallback) : default;
 
     // A fixed List with a literal default fills a shorter List of a field at its end (specs/Schemas.md#fixed-lists).
-    private static GesValue FillState(GesResolvedField field, GesValue value)
+    internal static GesValue FillState(GesResolvedField field, GesValue value)
     {
         if (field.Alternatives is not [{ Exact: true } type] || field.Default is not { } fallback || fallback.Kind == GesSchemaDefaultKind.Field) return value;
         if (value.Kind != GesBytecodeTypeKind.List || value.ObjectValue is not GesValue[] items || items.Length >= type.Max!.Value) return value;

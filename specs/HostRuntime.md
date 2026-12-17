@@ -498,14 +498,19 @@ it, otherwise the read fails with `runtime.invalidHandleState`. The host takes t
 state does, as the state without checking it, since generated code holds only values of its schema. A model written by
 hand follows the same form. A model of a wider schema is narrowed as a full state is, and versions
 follow the rules above. For a type `versioned by hash(#ges)` without a passed version the host computes the content
-hash of that value, a canonical encoding and a hash per answer; a resolver that knows the hash passes it instead.
+hash of that value, a canonical encoding and a hash per answer; a resolver that knows the hash passes it instead. The
+host trusts a content hash passed with a model as it trusts the model, without computing it again, so a wrong one is
+the version of the state; only with model checks it computes the hash and a passed one that differs fails with
+`runtime.handleVersionMismatch`. *Since: Unreleased.* The content hash of a projected view of a model state, when the
+read projection is narrower than the model, is always computed.
 
 The model's value may be a [lazy Record](PublicApi.md#lazy-records), as a generated model's is
 ([lazy model values](Schemas.md#lazy-model-values)): a snapshot of the model taken when the host calls `ToGesValue()`,
 which later changes of the model do not change. The host keeps it lazy ([lazy Records](#lazy-records)). It reads a field of it for each member a script reads and never builds its full map for a
 version it compares by value (`revision`, `sha1`, `sha256`). An unfiltered projection of it, to the read projection or
 for `as :P`, is again a lazy Record over it; a filtered projection's rule reads the full state. The content hash of a
-`hash(#ges)` type, which the host computes when it takes the answer, builds the full map. A Record answer is checked and
+`hash(#ges)` type, which the host computes when it takes the answer, reads the fields it covers without building the
+full map, so a later whole use still charges it. A Record answer is checked and
 normalized like any Record, also when it is lazy.
 
 A host built with `WithModelChecks(true)` (Swift `withModelChecks(true)`) checks a model answer like a Record answer: it
@@ -1547,8 +1552,8 @@ instructions had run; this happens once per lazy Record. If the charge takes the
 handler stops with that limit before its next instruction; exactly the limit is allowed, as for instructions. The charge
 also counts against the slice of `ExecuteFrame`. Since the charge follows the Record, a state that the host holds across
 handlers and that a handler has built costs later handlers nothing. A projected lazy Record costs the fields of its own
-shape. A map the host builds for itself, for checking or hashing an answer, a projection or a filtered projection's rule,
-costs no step, also during a script instruction; so does a map built while no script handler of that host executes, by
+shape. Hashing an answer reads its fields and builds no map. A map the host builds for itself, for checking an answer,
+a projection or a filtered projection's rule, costs no step, also during a script instruction; so does a map built while no script handler of that host executes, by
 native handlers or the API; so does a map built by another host than the one the Record was
 charged to, such as for a lazy Record that only ever reached that host inside a List, Map or eager Record.
 

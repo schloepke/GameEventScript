@@ -264,7 +264,7 @@ public enum GesSchemaValues {
 
     /// The value of an argument's literal default; the kind, unit and integer form come from its only type, as when it
     /// binds, and an empty default is the empty Map of a Map and the empty List otherwise.
-    private static func literal(_ field: GesResolvedField, _ fallback: GesResolvedDefault) -> GesValue {
+    static func literal(_ field: GesResolvedField, _ fallback: GesResolvedDefault) -> GesValue {
         guard field.alternatives.count == 1 else { return literal(fallback, integer: false, percentage: false, unit: .none) }
         let type = field.alternatives[0]
         if type.exact { return filled([], type.max!, typeLiteral(type.element![0], fallback)) }
@@ -1111,9 +1111,7 @@ public enum GesSchemaValues {
     ///   `GesApiError.invalidArgument` when `handleType` has no state.
     public static func contentHash(_ handleType: GesHandleType, state: GesValue) throws -> GesHash32 {
         guard let stateSchema = handleType.resolved.state else { throw GesApiError.invalidArgument("'@\(handleType.name)' has no state.") }
-        let normalized = try normalizeState(stateSchema, state, "", handleType.declarations)
-        let json = try GesJson.write(try GesMessageJsonCodec().encode(normalized, 0))
-        return GesHash32(bytes: GesSha256.digest(Array(json.utf8)))!
+        return try GesContentHashWriter.hash(stateSchema, state, handleType.declarations)
     }
 
     /// Computes the content hash of a handle's state read through a projection (specs/Schemas.md#projections): the content
@@ -1137,7 +1135,14 @@ public enum GesSchemaValues {
 
     /// The content hash of a Record of the projection.
     static func projectedHash(_ handleType: GesHandleType, _ projection: GesResolvedDeclaration, _ projected: GesValue) throws -> GesHash32 {
-        let normalized = try normalizeState(projection, projected, "", handleType.declarations)
+        try GesContentHashWriter.hash(projection, projected, handleType.declarations)
+    }
+
+    /// The content hash by its definition: the state normalized, encoded as a product JSON value object, written as text
+    /// and hashed. `GesContentHashWriter` writes the same bytes directly and takes this path for every value it gives up
+    /// on, so this path alone reports failures.
+    static func jsonContentHash(_ schema: GesResolvedDeclaration, _ state: GesValue, _ declarations: [String: GesResolvedDeclaration]) throws -> GesHash32 {
+        let normalized = try normalizeState(schema, state, "", declarations)
         let json = try GesJson.write(try GesMessageJsonCodec().encode(normalized, 0))
         return GesHash32(bytes: GesSha256.digest(Array(json.utf8)))!
     }
@@ -1372,7 +1377,7 @@ public enum GesSchemaValues {
     }
 
     /// A fixed List with a literal default fills a shorter List of a field at its end (specs/Schemas.md#fixed-lists).
-    private static func fillState(_ field: GesResolvedField, _ value: GesValue) -> GesValue {
+    static func fillState(_ field: GesResolvedField, _ value: GesValue) -> GesValue {
         guard field.alternatives.count == 1, field.alternatives[0].exact, let fallback = field.defaultValue, fallback.kind != .field else { return value }
         let type = field.alternatives[0]
         guard value.valueKind == .list, Int64(value.asList.count) < type.max! else { return value }

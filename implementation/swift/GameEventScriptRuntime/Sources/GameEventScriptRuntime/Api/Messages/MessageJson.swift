@@ -165,6 +165,9 @@ final class GesMessageJsonCodec {
         return list
     }
 
+    /// The padded standard Base64 text of Bytes, as product JSON writes it.
+    static func base64(_ bytes: [UInt8]) -> String { Base64.encode(bytes) }
+
     static func signatureLabels(_ signature: GesMessageSignature) -> GesValue { .list(signature.parameters.map(GesValue.text)) }
 
     // The `name` and `labels` of a Handler or of one handler of a handler set.

@@ -67,10 +67,12 @@ final class NetworkPushBenchmarkTests: XCTestCase {
     // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery; a hash(#ges)
     // push also decodes its own record and hashes that state for the carried content hash (Q4). Phase C: the owner entry table
     // checks, encodes, hashes and writes each changed entry once per change, so the push's allocations per connection fall
-    // with the number of connections; at one connection they stay those of one change.
+    // with the number of connections; at one connection they stay those of one change. Phase D: the content hash of a
+    // hash(#ges) push streams its JSON bytes into SHA-256 without a value tree or text (636 allocations before at one
+    // connection).
     private static let bounds: [String: (push: [Double], delivery: Double)] = [
         "revision": ([64.3, 6.5, 0.7, 0.2], 30),
-        "hash(#ges)": ([649, 65, 6.6, 0.7], 32),
+        "hash(#ges)": ([102, 10.3, 1.1, 0.2], 32),
         "visibility": ([64.3, 6.5, 0.7, 0.2], 30),
         "one group": ([64.3, 6.5, 0.7, 0.2], 30),
     ]
@@ -250,7 +252,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
                 let digest = UnsafeMutableRawBufferPointer.allocate(byteCount: 32, alignment: 8)
                 defer { digest.deallocate() }
                 var sink = 0
-                lines.append("hash: content hash (normalize, JSON, SHA-256) " + (try time(5000, 1) { sink &+= Int(try GesSchemaValues.contentHash(revision.type, state: state).bytes[0]) }))
+                lines.append("hash: content hash (streaming writer) " + (try time(5000, 1) { sink &+= Int(try GesSchemaValues.contentHash(revision.type, state: state).bytes[0]) }))
                 lines.append("hash: encode view bytes (\(encoded.count) bytes) " + (try time(5000, 1) { sink &+= try GesSchemaValues.encode(bound, state).count }))
                 lines.append("hash: one-shot array SHA-256 over the encoded bytes " + (try time(5000, 1) { sink &+= Int(GesSha256.digest(encoded)[0]) }))
                 lines.append("hash: entry hash (reused SHA-256) " + (try time(5000, 1) { sink &+= GesEntryDelta.entryHash(sha, encoded).hashValue & 1 }))

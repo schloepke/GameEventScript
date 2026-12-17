@@ -195,7 +195,9 @@ internal static class GesHandleStates
         var full = ReferenceEquals(delivered, type.Resolved.State) && projection is not null ? state : default;
         if (type.Version == GesHandleVersionKind.GesHash)
         {
-            var computed = Hash(type, delivered, state);
+            // A model answer is trusted unless the host checks models, and so is the content hash its resolver passes with it
+            // (specs/HostRuntime.md#model-answers); a projected view of it is still hashed.
+            var computed = answer == GesHandleResolveCall.AnswerKind.Model && !modelChecks && !passed.IsNothing ? passed : Hash(type, delivered, state);
             if (!passed.IsNothing && !VersionEquals(passed, computed))
                 throw Fault(GesDiagnosticCodes.RuntimeHandleVersionMismatch, $"The content hash of {symbol} differs.", symbol);
             // An object outside a filtered view reads as nothing and has no version there.

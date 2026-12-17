@@ -23,7 +23,7 @@ A resolver that answers a model gives the host the model's value, which may be a
 ([model answers](../../../specs/HostRuntime.md#model-answers)). Scripts read such a state like any other; reading its
 fields costs no step, and a use of the whole state costs one step per declared field, once per lazy Record, charged to
 the host that holds the state ([lazy Records](../../../specs/HostRuntime.md#lazy-records)). Maps the host builds for its
-own checks, projections and content hashes cost nothing. A `model` answer makes the adapter answer a model whose value is a
+own checks and projections cost nothing; a content hash builds none. A `model` answer makes the adapter answer a model whose value is a
 lazy Record of the literal's fields ([handle setup](../../../specs/Conformance/MarkdownFormat.md#handle-setup)).
 
 `Read` and `Show` execute six instructions, `Viewed` seven and `Heavy`, `Weighed` and `Compared` eight.
@@ -438,10 +438,11 @@ steps:
 
 ---
 
-## Test: hashing a model state costs the handler nothing
+## Test: hashing a model state leaves its map to the handler
 
-`@Marked` is versioned by `hash(#ges)`, so the host hashes the model state when it takes the answer, which builds its
-map without a charge. With a budget of 8, `Weighed` converts it within its eight instructions.
+`@Marked` is versioned by `hash(#ges)`, so the host hashes the model state when it takes the answer. The hash reads its
+fields without building its map, so the conversion in `Weighed` builds it: with a budget of 11, the eight instructions
+and the three fields of the model state fit exactly.
 
 ### Case description
 
@@ -451,7 +452,7 @@ id: model-content-hash
 requires:
   optional: [lazy-records]
 runtimeLimits:
-  maxExecutionSteps: 8
+  maxExecutionSteps: 11
 sources:
   - name: model-content-hash.ges
     program: main
@@ -499,4 +500,73 @@ steps:
     runtimeLimits:
       exclude:
         - any: true
+```
+
+---
+
+## Test: a model answer's passed content hash is trusted
+
+The resolver passes the content hash `1111…` with the model state of `@Marked:1`, whose content hash differs. Without
+model checks the host trusts the hash a model answer passes, so the handle carrying it reads the state. A Record answer
+of `@Marked:2` with the same passed hash is hashed and fails with `runtime.handleVersionMismatch`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: model-passed-content-hash
+requires:
+  optional: [lazy-records]
+sources:
+  - name: model-passed-content-hash.ges
+    program: main
+handles:
+  schemas: ["schema :Probe as { label: :Text max 16, range: :Number integer between 0 and 1000, armed: :Boolean }\nhandle @Marked of :Probe with id :Number integer between 0 and 255 versioned by hash(#ges)\n"]
+  answers:
+    - { handle: "@Marked:1", model: ":Record(\"Probe\", [label: 'Echo', range: 9, armed: true])", version: { type: ":Bytes", value: "1111111111111111111111111111111111111111111111111111111111111111" } }
+    - { handle: "@Marked:2", document: ":Schema(:Probe)\nlabel: 'Echo'\nrange: 9\narmed: true\n", version: { type: ":Bytes", value: "1111111111111111111111111111111111111111111111111111111111111111" } }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(mark as @Marked) {
+  emit Out(label: mark.label)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| model | Seen | completion | |
+| record | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  model:
+    input:
+      args:
+        - name: mark
+          value: { type: ":Handle", value: "@Marked:1~1111111111111111111111111111111111111111111111111111111111111111" }
+    local:
+      - name: Out
+        args:
+          - name: label
+            value: { type: ":Text", value: "Echo" }
+  record:
+    input:
+      args:
+        - name: mark
+          value: { type: ":Handle", value: "@Marked:2~1111111111111111111111111111111111111111111111111111111111111111" }
+    diagnostics:
+      - phase: runtime
+        code: runtime.handleVersionMismatch
+        symbol: "@Marked:2~1111111111111111111111111111111111111111111111111111111111111111"
+        programName: "main"
+        handlerName: "Seen(mark)"
 ```

@@ -12,7 +12,7 @@ public final class GesSha256 {
     /// The number of bytes of a block.
     public static let blockBytes = 64
 
-    private static let roundConstants: [UInt32] = [
+    fileprivate static let roundConstants: [UInt32] = [
         0x428a_2f98, 0x7137_4491, 0xb5c0_fbcf, 0xe9b5_dba5, 0x3956_c25b, 0x59f1_11f1, 0x923f_82a4, 0xab1c_5ed5,
         0xd807_aa98, 0x1283_5b01, 0x2431_85be, 0x550c_7dc3, 0x72be_5d74, 0x80de_b1fe, 0x9bdc_06a7, 0xc19b_f174,
         0xe49b_69c1, 0xefbe_4786, 0x0fc1_9dc6, 0x240c_a1cc, 0x2de9_2c6f, 0x4a74_84aa, 0x5cb0_a9dc, 0x76f9_88da,
@@ -23,7 +23,7 @@ public final class GesSha256 {
         0x748f_82ee, 0x78a5_636f, 0x84c8_7814, 0x8cc7_0208, 0x90be_fffa, 0xa450_6ceb, 0xbef9_a3f7, 0xc671_78f2,
     ]
 
-    private static let initialState: [UInt32] = [
+    fileprivate static let initialState: [UInt32] = [
         0x6a09_e667, 0xbb67_ae85, 0x3c6e_f372, 0xa54f_f53a, 0x510e_527f, 0x9b05_688c, 0x1f83_d9ab, 0x5be0_cd19,
     ]
 
@@ -184,7 +184,7 @@ public final class GesSha256 {
     }
 
     // One block into the chaining state, with the message schedule as scratch.
-    private static func compress(
+    fileprivate static func compress(
         _ state: UnsafeMutablePointer<UInt32>,
         _ schedule: UnsafeMutablePointer<UInt32>,
         _ constants: UnsafePointer<UInt32>,
@@ -235,5 +235,76 @@ public final class GesSha256 {
         state[7] &+= h
     }
 
-    private static func rotate(_ value: UInt32, _ count: UInt32) -> UInt32 { (value >> count) | (value << (32 - count)) }
+    fileprivate static func rotate(_ value: UInt32, _ count: UInt32) -> UInt32 { (value >> count) | (value << (32 - count)) }
+}
+
+extension GesSha256 {
+    /// A hash whose working memory lives on the stack for the duration of ``GesSha256/withStream(_:)``, fed byte by byte,
+    /// as the content hash writer streams its text into it.
+    struct Stream {
+        private let state: UnsafeMutablePointer<UInt32>
+        private let schedule: UnsafeMutablePointer<UInt32>
+        private let constants: UnsafePointer<UInt32>
+        private let block: UnsafeMutablePointer<UInt8>
+        private var used = 0
+        private var total: UInt64 = 0
+
+        fileprivate init(words: UnsafeMutablePointer<UInt32>, constants: UnsafePointer<UInt32>, block: UnsafeMutablePointer<UInt8>) {
+            state = words
+            schedule = words + 8
+            self.constants = constants
+            self.block = block
+            for index in 0..<8 { state[index] = GesSha256.initialState[index] }
+        }
+
+        /// Hashes one more byte.
+        @inline(__always)
+        mutating func append(_ byte: UInt8) {
+            block[used] = byte
+            used += 1
+            if used == GesSha256.blockBytes {
+                GesSha256.compress(state, schedule, constants, block)
+                used = 0
+                total &+= UInt64(GesSha256.blockBytes)
+            }
+        }
+
+        /// Pads the message and returns the digest; the stream is spent.
+        mutating func finish() -> GesHash32 {
+            let bits = (total &+ UInt64(used)) &* 8
+            block[used] = 0x80
+            used += 1
+            if used > GesSha256.blockBytes - 8 {
+                while used < GesSha256.blockBytes {
+                    block[used] = 0
+                    used += 1
+                }
+                GesSha256.compress(state, schedule, constants, block)
+                used = 0
+            }
+            while used < GesSha256.blockBytes - 8 {
+                block[used] = 0
+                used += 1
+            }
+            for index in 0..<8 { block[GesSha256.blockBytes - 1 - index] = UInt8(truncatingIfNeeded: bits >> UInt64(8 * index)) }
+            GesSha256.compress(state, schedule, constants, block)
+            return GesHash32(
+                UInt64(state[0]) << 32 | UInt64(state[1]),
+                UInt64(state[2]) << 32 | UInt64(state[3]),
+                UInt64(state[4]) << 32 | UInt64(state[5]),
+                UInt64(state[6]) << 32 | UInt64(state[7])
+            )
+        }
+    }
+
+    /// Runs `body` with a fresh stream on the stack; the stream must not escape it. Allocates nothing.
+    static func withStream<Result>(_ body: (Stream) throws -> Result) rethrows -> Result {
+        try withUnsafeTemporaryAllocation(of: UInt32.self, capacity: 72) { words in
+            try withUnsafeTemporaryAllocation(of: UInt8.self, capacity: blockBytes) { block in
+                try roundConstants.withUnsafeBufferPointer { constants in
+                    try body(Stream(words: words.baseAddress!, constants: constants.baseAddress!, block: block.baseAddress!))
+                }
+            }
+        }
+    }
 }

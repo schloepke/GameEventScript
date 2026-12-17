@@ -31,7 +31,8 @@ public sealed class GesHandleStateBenchmarkTests
     // a background collection may add once. Every state with a new version is a lazy Record over a snapshot of the model
     // (phase C: lazy model answers), which a read of a few fields does not build; the eager answers of phase A allocated
     // 1 672 bytes for one field, 6 721 as text, 3 064 for the projection field, 712 for the computed field and 10 512 for the
-    // hash(#ges) field.
+    // hash(#ges) field. The host's content hash of a hash(#ges) answer streams into SHA-256 since subscription hashing phase D
+    // (10 376 bytes before).
     private static readonly Dictionary<string, double> Bounds = new()
     {
         ["nothing"] = 1,
@@ -42,7 +43,7 @@ public sealed class GesHandleStateBenchmarkTests
         ["projection field"] = 1_200,
         ["part → scanner field"] = 330,
         ["computed field"] = 240,
-        ["hash(#ges) field"] = 10_700,
+        ["hash(#ges) field"] = 400,
         ["64 handlers, nothing"] = 1,
         ["64 handlers, 1 field"] = 330,
     };

@@ -74,6 +74,35 @@ public sealed class GesNetworkPushRoundTests
         foreach (var loop in loops) CollectionAssert.AreEqual(Array.Empty<string>(), Drain(loop.Client));
     }
 
+    [TestMethod]
+    public void AFailingResolverClosesEveryConnectionOfItsGroup()
+    {
+        var (network, type) = Arena();
+        var bots = new Bots();
+        for (var bot = 0; bot < 3; bot++) bots.Set(bot, 50);
+        var (loops, servers, now) = Connect(network, type, bots, [1, 2, 1]);
+        bots.FailingViewer = 1;
+        bots.Calls = 0;
+        bots.Set(1, 70);
+
+        GesNetworkConnection.PushRound(servers, "Bot", [], [GesHandle.Create("Bot", GesValue.GesInteger(1))], []);
+        // One call per group: the failing one closes both of its connections with network.storeFailed, the other pushes.
+        Assert.AreEqual(2, bots.Calls);
+        foreach (var position in new[] { 0, 2 })
+        {
+            Assert.AreEqual(GesNetworkState.Closed, servers[position].State);
+            var closed = servers[position].NextEvent();
+            while (closed.Kind is not (GesNetworkEventKind.Closed or GesNetworkEventKind.None)) closed = servers[position].NextEvent();
+            Assert.AreEqual(GesNetworkEventKind.Closed, closed.Kind);
+            Assert.AreEqual(GesNetworkCodes.StoreFailed, closed.Code);
+        }
+
+        Assert.AreEqual(GesNetworkState.Connected, servers[1].State);
+        Settle(loops, ref now);
+        CollectionAssert.AreEqual(new[] { "StoreUpdated" }, Drain(loops[1].Client));
+        Assert.AreEqual("70", loops[1].Client.Store(type)["1"]!.Value.AsMap()!.ValueAt(0).ToString());
+    }
+
     private static (GesBoundNetwork Network, GesHandleType Type) Arena()
     {
         var set = GesSchemaSet.Parse(Source);
@@ -135,12 +164,16 @@ public sealed class GesNetworkPushRoundTests
 
         public int Calls { get; set; }
 
+        // The viewer whose reads throw, as a resolver that fails for one group of connections.
+        public long FailingViewer { get; set; } = -1;
+
         public void Set(int bot, int health)
             => _states[GesHandle.Create("Bot", GesValue.GesInteger(bot))] = (GesValue.ParseLiteral($":Record(\"Bot\", [health: {health}])"), ++_revision);
 
         public void Resolve(GesHandleResolveCall call)
         {
             Calls++;
+            if (call.PartyValues["viewer"].AsInteger() == FailingViewer) throw new InvalidOperationException("The viewer's data is gone.");
             if (!_states.TryGetValue(call.Handle, out var entry)) call.SetMissing();
             else if (!call.HeldVersion.IsNothing && call.HeldVersion.AsInteger() == entry.Revision) call.SetUnchanged();
             else call.SetState(entry.State, GesValue.GesInteger(entry.Revision));

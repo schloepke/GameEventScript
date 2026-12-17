@@ -639,7 +639,29 @@ internal sealed class GesResolvedDeclaration
 
     internal GesSchemaDeclarationSyntax Syntax { get; init; } = null!;
 
-    internal GesResolvedField[] Fields { get; set; } = [];
+    internal GesResolvedField[] Fields
+    {
+        get => _fields;
+        set
+        {
+            _fields = value;
+            var order = new int[value.Length];
+            var names = new string[value.Length];
+            for (var index = 0; index < order.Length; index++)
+            {
+                order[index] = index;
+                names[index] = value[index].Name;
+            }
+
+            Array.Sort(names, order, GesText.ScalarComparer);
+            CanonicalFieldOrder = order;
+        }
+    }
+
+    private GesResolvedField[] _fields = [];
+
+    // The indexes of the fields in the canonical order of a Record's keys, by Unicode scalars; the content hash writes them so.
+    internal int[] CanonicalFieldOrder { get; private set; } = [];
 
     internal GesResolvedLet[] Lets { get; set; } = [];
 

@@ -171,7 +171,9 @@ public enum GesHandleStates {
         let projected = delivered === view ? state : try project(view, state, symbol, call.projections)
         let full = delivered === type.resolved.state && projection != nil ? state : .nothing
         if type.version == .gesHash {
-            let computed = try hash(type, delivered, state)
+            // A model answer is trusted unless the host checks models, and so is the content hash its resolver passes with it
+            // (specs/HostRuntime.md#model-answers); a projected view of it is still hashed.
+            let computed = answer == .model && !modelChecks && !passed.isNothing ? passed : try hash(type, delivered, state)
             if !passed.isNothing && !versionEquals(passed, computed) {
                 throw fault(GesDiagnosticCodes.runtimeHandleVersionMismatch, "The content hash of \(symbol) differs.", symbol)
             }

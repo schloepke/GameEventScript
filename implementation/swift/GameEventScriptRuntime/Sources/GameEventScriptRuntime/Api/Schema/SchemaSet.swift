@@ -574,7 +574,11 @@ final class GesResolvedDeclaration {
     let scope: GesFileScope
     let syntax: GesSchemaDeclarationSyntax
     let tags: [String]
-    var fields: [GesResolvedField] = []
+    var fields: [GesResolvedField] = [] {
+        didSet { canonicalFieldOrder = fields.indices.sorted { GesText.scalarLess(fields[$0].name, fields[$1].name) } }
+    }
+    /// The indexes of the fields in the canonical order of a Record's keys, by Unicode scalars; the content hash writes them so.
+    private(set) var canonicalFieldOrder: [Int] = []
     var lets: [GesResolvedLet] = []
     /// The schemas it takes with `with`, in declared order, each with its `with`.
     var takes: [(schema: GesResolvedDeclaration, with: GesSchemaWithSyntax)] = []

@@ -72,11 +72,12 @@ public sealed class GesNetworkPushBenchmarkTests
     // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery; a hash(#ges)
     // push also decodes its own record and hashes that state for the carried content hash (Q4). Phase C: the owner entry table
     // checks, encodes, hashes and writes each changed entry once per change, so the push's bytes per connection fall with the
-    // number of connections; at one connection they stay those of one change.
+    // number of connections; at one connection they stay those of one change. Phase D: the content hash of a hash(#ges)
+    // push streams its JSON bytes into SHA-256 without building a value tree or text (50 175 bytes before at one connection).
     private static readonly Dictionary<string, (double[] Push, double Delivery)> Bounds = new()
     {
         ["revision"] = ([5_320, 535, 56, 8], 4_070),
-        ["hash(#ges)"] = ([50_700, 5_070, 510, 53], 4_160),
+        ["hash(#ges)"] = ([8_300, 840, 86, 11], 4_160),
         ["visibility"] = ([5_320, 535, 56, 8], 4_070),
         ["one group"] = ([5_320, 535, 56, 8], 4_070),
     };
@@ -241,7 +242,7 @@ public sealed class GesNetworkPushBenchmarkTests
             var state = states.Value(7, 1);
             var digest = new byte[32];
             var encodedLength = GesSchemaValues.Encode(bound, state, scratch);
-            lines.Add($"hash: content hash (normalize, JSON, SHA-256) {Time(() => GesSchemaValues.ContentHash(revision, state), 100_000, 1)}");
+            lines.Add($"hash: content hash (streaming writer) {Time(() => GesSchemaValues.ContentHash(revision, state), 100_000, 1)}");
             lines.Add($"hash: encode view bytes ({encodedLength} bytes) {Time(() => GesSchemaValues.Encode(bound, state, scratch), 100_000, 1)}");
             lines.Add($"hash: SHA-256 over the encoded bytes (static TryHashData) {Time(() => SHA256.TryHashData(scratch.AsSpan(0, encodedLength), digest, out _), 100_000, 1)}");
             lines.Add($"hash: entry hash (reused SHA256 instance) {Time(() => GesEntryDelta.EntryHash(sha256, scratch.AsSpan(0, encodedLength)), 100_000, 1)}");

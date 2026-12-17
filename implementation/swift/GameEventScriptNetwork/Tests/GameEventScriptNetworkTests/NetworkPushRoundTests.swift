@@ -63,6 +63,31 @@ final class NetworkPushRoundTests: XCTestCase {
         for loop in loops { XCTAssertEqual(drain(loop.client), []) }
     }
 
+    func testAFailingResolverClosesEveryConnectionOfItsGroup() throws {
+        let (network, type) = try arena()
+        let bots = Bots()
+        for bot in 0..<3 { try bots.set(bot, 50) }
+        var (loops, servers, now) = try connect(network, type, bots, [1, 2, 1])
+        bots.failingViewer = 1
+        bots.calls = 0
+        try bots.set(1, 70)
+
+        GesNetworkConnection.pushRound(servers, "Bot", [], [try GesHandle(typeName: "Bot", id: .integer(1))], [])
+        // One call per group: the failing one closes both of its connections with network.storeFailed, the other pushes.
+        XCTAssertEqual(bots.calls, 2)
+        for position in [0, 2] {
+            XCTAssertEqual(servers[position].state, .closed)
+            var closed = servers[position].nextEvent()
+            while closed.kind != .closed && closed.kind != .none { closed = servers[position].nextEvent() }
+            XCTAssertEqual(closed.kind, .closed)
+            XCTAssertEqual(closed.code, GesNetworkCodes.storeFailed)
+        }
+        XCTAssertEqual(servers[1].state, .connected)
+        try settle(loops, &now)
+        XCTAssertEqual(drain(loops[1].client), ["storeUpdated"])
+        XCTAssertEqual(try loops[1].client.store(type)["1"]?.value.asMap?.value(at: 0).description, "70")
+    }
+
     private func arena() throws -> (GesBoundNetwork, GesHandleType) {
         let set = try GesSchemaSet(parsing: Self.source)
         return (try set.network("Arena").bind(), set.handleTypes.first { $0.name == "Bot" }!)
@@ -122,6 +147,10 @@ final class NetworkPushRoundTests: XCTestCase {
         private var states: [GesHandle: (state: GesValue, revision: Int64)] = [:]
         private var revision: Int64 = 0
         var calls = 0
+        // The viewer whose reads throw, as a resolver that fails for one group of connections.
+        var failingViewer: Int64 = -1
+
+        private struct Gone: Error {}
 
         func set(_ bot: Int, _ health: Int) throws {
             revision += 1
@@ -130,6 +159,7 @@ final class NetworkPushRoundTests: XCTestCase {
 
         func resolve(_ call: GesHandleResolveCall) throws {
             calls += 1
+            if call.partyValues.asMap?.get("viewer")?.asInteger == failingViewer { throw Gone() }
             guard let entry = states[call.handle] else { return try call.setMissing() }
             if !call.heldVersion.isNothing && call.heldVersion.asInteger == entry.revision {
                 try call.setUnchanged()

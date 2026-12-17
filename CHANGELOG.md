@@ -16,7 +16,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   building the state (Swift no longer builds the full map on the first member read); an unfiltered projection of a lazy
   state is a lazy Record over it; a state versioned by value is never built by the host. A script's whole-record use of
   a lazy state costs one execution step per declared field, once per lazy Record and charged to the host that holds it,
-  while maps the host builds for itself (checks, `hash(#ges)`, projections, filter rules) cost nothing. Collecting the
+  while maps the host builds for itself (checks, projections, filter rules) cost nothing and the `hash(#ges)` content
+  hash builds none. Collecting the
   Lists of handles a message holds reads only the handle and nested fields of lazy Records. Scripted conformance
   resolvers answer `model` literals (capability `lazy-records`).
 - Lazy model values (specs/Schemas.md#lazy-model-values): the generated `ToGesValue()` (Swift `toGesValue()`) of every
@@ -1036,6 +1037,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   owner's push per changed entry and connection now costs 0.17 instead of 6.0 µs and 6 instead of 5,323 bytes in C#
   (Swift 0.82 instead of 21.6 µs, 0.1 instead of 188 allocations); a `hash(#ges)` store's 0.19 instead of 23.4 µs (Swift
   0.89 instead of 118 µs).
+- `hash(#ges)` content hashes (specs/Schemas.md#content-hash, specs/HostRuntime.md#model-answers): the host, the
+  network owner and `GesSchemaValues.ContentHash` (Swift `contentHash`) stream the product JSON bytes of the normalized
+  state straight into SHA-256, reading a lazy Record field by field, without building the normalized Record, the JSON
+  value tree or the text; the hash is unchanged. Without model checks the host now trusts a content hash a resolver
+  passes with a model answer, as it trusts the model, and no longer hashes the state (with `WithModelChecks(true)` it still
+  computes the hash and a differing passed one fails with `runtime.handleVersionMismatch`); a projected view is still
+  hashed. Since the hash builds no map, a script's later whole use of a lazy model state is charged its fields. One content
+  hash now costs 1.4 instead of 7.6 µs and 120 instead of 21,121 bytes in C# (Swift 7.2 instead of 44 µs, 8 instead of 276
+  allocations); a handle state read of a `hash(#ges)` type per tick 3.3 instead of 4.3 µs and 368 instead of 10,376 bytes
+  (Swift 5.2 instead of 22.9 µs, 7 instead of 137 allocations); a `hash(#ges)` store's push per changed entry at one
+  connection 7.4 instead of 18.4 µs and 8,186 instead of 50,175 bytes (Swift 34 instead of 107 µs, 100 instead of 636
+  allocations).
 - An external value no longer passes as a Record type the Program knows, a script record, an internal store's record
   or a schema type of its handle types, in `as`, `is` and parameter hints, even when its type has that name: such a cast
   or hint gives `nothing` and `is` is false (specs/Schemas.md#schema-types-in-scripts).

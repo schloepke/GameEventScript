@@ -1014,6 +1014,66 @@ schema: {"handle": {"canonical": "gess1\nhandle Contacted\nid Number integer bet
 
 ---
 
+## Test: a state with defaults, nested Records, a handle and escapes
+
+Defaults fill `armed`, `level` and `copy` (the default of `level`), an optional Nothing and the undeclared `x` are left
+out, and a Map in a List of `:Ring` becomes a `Ring` Record. Text escapes only `"`, `\` and control characters, the
+latter as lowercase `\u00xx`; everything else is UTF-8. The expected hash is the SHA-256 of
+
+```text
+{"entries":[{"key":"armed","value":{"type":"Boolean","value":false}},{"key":"copy","value":{"type":"Number","unit":"","value":"3"}},{"key":"inner","value":{"entries":[{"key":"radius","value":{"type":"Number","unit":"m","value":"1"}}],"name":"Ring","type":"Record"}},{"key":"level","value":{"type":"Number","unit":"","value":"3"}},{"key":"rings","value":{"items":[{"entries":[{"key":"label","value":{"type":"Text","value":"o"}},{"key":"radius","value":{"type":"Number","unit":"m","value":"2"}}],"name":"Ring","type":"Record"},{"entries":[{"key":"radius","value":{"type":"Number","unit":"m","value":"3"}}],"name":"Ring","type":"Record"}],"type":"List"}},{"key":"share","value":{"type":"Percentage","value":"0.25"}},{"key":"speed","value":{"type":"Number","unit":"m/s","value":"2.5"}},{"key":"target","value":{"id":{"type":"Number","unit":"","value":"7"},"name":"Target","type":"Handle"}},{"key":"title","value":{"type":"Text","value":"Tab\u0009\"q\"\\ 😀 \u0001 é"}}],"name":"Probe","type":"Record"}
+```
+
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: content-hash-rich
+schemaApi:
+  sources: ["schema :Ring as { radius: :Quantity(m), label: :Text max 16 optional }\nhandle @Target of :Ring with id :Number integer between 0 and 99\nschema :Probe as { title: :Text max 64, speed: :Quantity(m/s), share: :Percentage optional, armed: :Boolean default false, level: :Number default 3, copy: :Number default level, inner: :Ring optional, rings: :List(:Ring) max 4, target: @Target optional, note: :Text max 64 optional }\nhandle @Probed of :Probe with id :Number integer between 0 and 65535 versioned by hash(#ges)\n"]
+  handle: "Probed"
+  contentHash: {"type": ":Probe", "entries": [{"key": "title", "value": {"type": ":Text", "value": "Tab\t\"q\"\\ 😀 \u0001 é"}}, {"key": "speed", "value": {"type": ":Quantity.binary64", "value": "2.5", "unit": ":meterPerSecond"}}, {"key": "share", "value": {"type": ":Percentage", "value": "0.25"}}, {"key": "inner", "value": {"type": ":Ring", "entries": [{"key": "radius", "value": {"type": ":Quantity.int64", "value": "1", "unit": ":meter"}}, {"key": "x", "value": {"type": ":Number.int64", "value": "9"}}]}}, {"key": "rings", "value": {"type": ":List", "items": [{"type": ":Ring", "entries": [{"key": "label", "value": {"type": ":Text", "value": "o"}}, {"key": "radius", "value": {"type": ":Quantity.binary64", "value": "2", "unit": ":meter"}}]}, {"type": ":Map", "entries": [{"key": "radius", "value": {"type": ":Quantity.int64", "value": "3", "unit": ":meter"}}]}]}}, {"key": "target", "value": {"type": ":Handle", "value": "@Target:7"}}, {"key": "note", "value": {"type": ":Nothing"}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Probed\nid Number integer between 0e0 65535e0\nversion hash(#ges)\n", "hash": "0b0f99da5a99679d"}, "contentHash": "592375848fd987811f84f79968a37817919ac195f7bc9686ff1d271a8af2c496"}
+```
+
+---
+
+## Test: lazy Records hash as their eager Records
+
+The state of the previous case as lazy Records, whose absent fields are left out as Nothing is, gives the same hash.
+
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: content-hash-lazy
+requires:
+  optional: [lazy-records]
+schemaApi:
+  sources: ["schema :Ring as { radius: :Quantity(m), label: :Text max 16 optional }\nhandle @Target of :Ring with id :Number integer between 0 and 99\nschema :Probe as { title: :Text max 64, speed: :Quantity(m/s), share: :Percentage optional, armed: :Boolean default false, level: :Number default 3, copy: :Number default level, inner: :Ring optional, rings: :List(:Ring) max 4, target: @Target optional, note: :Text max 64 optional }\nhandle @Probed of :Probe with id :Number integer between 0 and 65535 versioned by hash(#ges)\n"]
+  handle: "Probed"
+  contentHash: {"type": ":Probe", "form": "lazy", "entries": [{"key": "title", "value": {"type": ":Text", "value": "Tab\t\"q\"\\ 😀 \u0001 é"}}, {"key": "speed", "value": {"type": ":Quantity.binary64", "value": "2.5", "unit": ":meterPerSecond"}}, {"key": "share", "value": {"type": ":Percentage", "value": "0.25"}}, {"key": "inner", "value": {"type": ":Ring", "form": "lazy", "entries": [{"key": "radius", "value": {"type": ":Quantity.int64", "value": "1", "unit": ":meter"}}, {"key": "x", "value": {"type": ":Number.int64", "value": "9"}}], "absent": ["label"]}}, {"key": "rings", "value": {"type": ":List", "items": [{"type": ":Ring", "entries": [{"key": "label", "value": {"type": ":Text", "value": "o"}}, {"key": "radius", "value": {"type": ":Quantity.binary64", "value": "2", "unit": ":meter"}}]}, {"type": ":Map", "entries": [{"key": "radius", "value": {"type": ":Quantity.int64", "value": "3", "unit": ":meter"}}]}]}}, {"key": "target", "value": {"type": ":Handle", "value": "@Target:7"}}, {"key": "note", "value": {"type": ":Nothing"}}], "absent": ["level", "copy"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Probed\nid Number integer between 0e0 65535e0\nversion hash(#ges)\n", "hash": "0b0f99da5a99679d"}, "contentHash": "592375848fd987811f84f79968a37817919ac195f7bc9686ff1d271a8af2c496"}
+```
+
+---
+
 ## Test: Text is hashed as it is
 
 A precomposed `é` and `e` with a combining accent give different hashes; compare the next case.

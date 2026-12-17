@@ -280,13 +280,6 @@ here.
   shape would keep both lazy. The public `GesSchemaValues.Project` (Swift `project(_:state:)`) also still returns an
   eager Record. Deferred until an embedding uses filtered views or visibility rules on hot paths.
 
-- Size of generated lazy model sources: every model record schema of a `--values` generation gets a
-  `<Schema>__Source`, which grew Doctrine's generated Swift by about 8 % (Model +30 %, release object +8 %) and its C#
-  client Model by 28 %, above the 5 % the lazy handle states design accepted. The fallback limits sources to handle
-  states, projections and message arguments, which needs an internal layout flag in both generators that marks the
-  schemas the whole schema set uses as handle states or projections. Deferred until binary size matters to an
-  embedding.
-
 - Handle refs and `@Root`: `Receive`, `Emit`, `Publish` and callback results check every argument for a handle with a
   ref by walking Lists, Maps, Records and Messages (`HoldsRef`, O(n) per value), and each `.@Root` read allocates a new
   root handle. Give composite values a cached "may contain a ref" flag, set when a handle with a ref enters them, so the

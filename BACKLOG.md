@@ -257,21 +257,35 @@ here.
 ## Performance and optimizer follow-ups
 
 - Check resolved handle states with a schema validator in the resolve path instead of the document round trip. Each
-  resolve prints the resolver's Record to a document, reads it back, checks it against the schema, normalizes and
-  projects it (`GesHandleStates.Check` in both ports). Measured per resolve in C#: about 2.2–3 µs and 9–12 KB, about
-  4–7 µs and 15–27 KB with `hash(#ges)` versions (Swift: same allocations, about 5× the time). A validator that
-  walks the Record against the bound schema could check, normalize and project in one pass and hash the canonical
-  bytes without text. First establish how much resolving matters on real hot paths (bot scripts, store reads)
-  before choosing the design. The projection-keyed cache and `ResolveMany` already serve several views and batches
-  with one resolve; Swift's link-hash projections and handle context in `runSlice` cost nothing measurable.
+  Record or document answer is printed to a document, read back, checked against the schema, normalized and projected
+  (`GesHandleStates.Check` in both ports); model answers are trusted and stay lazy. Measured per BotCard-like answer
+  (12 fields): C# 2.3 µs and 4.3 KB, Swift 12.5 µs and 57 allocations; with `hash(#ges)` versions, whose content hash
+  now streams without text, C# 3.9 µs and 4.5 KB, Swift 20 µs and 66 allocations. A network owner runs it once per
+  change and resolver group, not per connection. A validator that walks the Record against the bound schema could
+  check, normalize and project in one pass. First establish how much resolving matters on real hot paths (bot scripts,
+  store reads) before choosing the design. The projection-keyed cache and `ResolveMany` already serve several views
+  and batches with one resolve; Swift's link-hash projections and handle context in `runSlice` cost nothing measurable.
 
-- Cheaper hashed full-state check of the network store owner. When its resolver cannot answer `unchanged` (no
-  held version, an unversioned type, or a resolver that does not track versions), the owner still resolves each
-  requested entry in full, checks it, encodes and hashes it, and only then compares with the hash it remembers per
-  connection to send `unchanged`. Measured per entry before step 16 phase E, which now skips all of it for entries the
-  resolver answers unchanged: C# 4.6 µs and 14.7 KB, Swift 21.7 µs. A check that hashes the canonical bytes while
-  walking the value against the bound schema, without building the encoding, would cut this path. Deferred because
-  Doctrine uses no network stores yet; measure with a real network workload before choosing the design.
+- Lazy decode of received store entries: a receiver's cache (C#, Swift, TypeScript) decodes every entry it applies,
+  after checking the entry hash over the rebuilt record. Per BotCard-like entry the decode is now most of the apply:
+  C# 0.82 of 1.10 µs and 2.5 of 2.8 KB, Swift 3.1 of 3.8 µs and 19 of 23 allocations. Keeping the record bytes and
+  giving a lazy Record over them that decodes on the first read would make entries that nobody reads before the next
+  change free. Deferred because the entry hash already removed about 93 % of the Swift receiver's cost; measure with a
+  client that subscribes many frequently changing entries first.
+
+- Lazy rule scope for filtered projections and visibility rules: the rule of a filtered projection (`StateScope`)
+  builds the map of a lazy handle state (uncharged) before it decides, so a filtered view of a lazy model answer costs
+  the full conversion; unfiltered projections are lazy. A network owner's visibility rule likewise reads the full
+  state, once per change and group of party values. A rule scope that reads fields by index through the Record's
+  shape would keep both lazy. The public `GesSchemaValues.Project` (Swift `project(_:state:)`) also still returns an
+  eager Record. Deferred until an embedding uses filtered views or visibility rules on hot paths.
+
+- Size of generated lazy model sources: every model record schema of a `--values` generation gets a
+  `<Schema>__Source`, which grew Doctrine's generated Swift by about 8 % (Model +30 %, release object +8 %) and its C#
+  client Model by 28 %, above the 5 % the lazy handle states design accepted. The fallback limits sources to handle
+  states, projections and message arguments, which needs an internal layout flag in both generators that marks the
+  schemas the whole schema set uses as handle states or projections. Deferred until binary size matters to an
+  embedding.
 
 - Handle refs and `@Root`: `Receive`, `Emit`, `Publish` and callback results check every argument for a handle with a
   ref by walking Lists, Maps, Records and Messages (`HoldsRef`, O(n) per value), and each `.@Root` read allocates a new

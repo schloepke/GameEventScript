@@ -11,32 +11,30 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
-- Lazy handle states (specs/HostRuntime.md#model-answers): a resolver's model answer whose value is a lazy Record stays
-  lazy in the host. Scripts read a handle member by the field index each linked Program caches per name and shape, without
-  building the state (Swift no longer builds the full map on the first member read); an unfiltered projection of a lazy
-  state is a lazy Record over it; a state versioned by value is never built by the host. A script's whole-record use of
-  a lazy state costs one execution step per declared field, once per lazy Record and charged to the host that holds it,
-  while maps the host builds for itself (checks, projections, filter rules) cost nothing and the `hash(#ges)` content
-  hash builds none. Collecting the
-  Lists of handles a message holds reads only the handle and nested fields of lazy Records. Scripted conformance
-  resolvers answer `model` literals (capability `lazy-records`).
-- Lazy model values (specs/Schemas.md#lazy-model-values): the generated `ToGesValue()` (Swift `toGesValue()`) of every
-  model type of a schema gives a lazy Record over its generated source, a snapshot of the model taken when it is called
-  (C# copies the fields, Swift the struct), so a resolver's model answer stays lazy as a handle state and a script that
-  reads one or two fields converts only those. Computed fields are evaluated with the snapshot; a record whose computed
-  field or `:Nothing` union alternative gives `nothing` gives the eager Record, which keeps that entry. Message arguments
-  of schemas with computed fields are now lazy by the same rule; nested records, `ToStoredValue()` and every other value
-  stay eager. A handle state read with a new revision per tick now costs 312 instead of 1,672 bytes in C# (0.67 instead
-  of 1.39 µs for one field) and 4 instead of 12 allocations in Swift (2.3 instead of 6.8 µs). Regenerate checked-in models.
+- Lazy handle states and model values (specs/HostRuntime.md#model-answers, specs/Schemas.md#lazy-model-values): the
+  generated `ToGesValue()` (Swift `toGesValue()`) of every model type of a schema gives a lazy Record over its generated
+  source, a snapshot of the model taken when it is called (C# copies the fields, Swift the struct); computed fields are
+  evaluated with the snapshot, and a record whose computed field or `:Nothing` union alternative gives `nothing` gives the
+  eager Record, which keeps that entry. Nested records, `ToStoredValue()` and the TypeScript output stay eager. A
+  resolver's model answer whose value is such a lazy Record stays lazy in the host: scripts read a handle member by the
+  field index each linked Program caches per name and shape, without building the state (Swift no longer builds the full
+  map on the first member read); an unfiltered projection of a lazy state is a lazy Record over it; a state versioned by
+  value is never built by the host. A script's whole-record use of a lazy state costs one execution step per declared
+  field, once per lazy Record and charged to the host that holds it, while maps the host builds for itself (checks,
+  projections, filter rules) cost nothing and the `hash(#ges)` content hash builds none. Collecting the Lists of handles
+  a message holds reads only the handle and nested fields of lazy Records. Scripted conformance resolvers answer `model`
+  literals (capability `lazy-records`). Reading one field of a 19-field handle state with a new revision per tick now
+  costs 312 instead of 1,672 bytes in C# (0.58 instead of 1.39 µs) and 4 instead of 12 allocations in Swift (2.1 instead of
+  6.8 µs). Regenerate checked-in models.
 - Lazy message arguments (specs/Schemas.md#lazy-model-values): a generated model message or set passes each argument
-  that holds a model record of a schema without computed fields as a lazy Record over a generated source
-  (`<Schema>__Source`), a snapshot taken when the message is built, and binds its values to a signature and tags held
+  that holds a model record as a lazy Record over a generated source (`<Schema>__Source`), a snapshot taken when the
+  message is built (with computed fields as for model values above), and binds its values to a signature and tags held
   once (`GesMessageSignature.CreateMessage`, Swift `makeMessage`); closed tags convert through one checked Tag value per
   case. `init(message:)` and `FromMessage` take such a Record back without reading a map (Swift returns the held copy,
   C# a new model of the snapshot). Messages equal, hash and serialize as before. Building and queueing the 16-field
   `Sensed` message now costs about 0.45 µs and 760 bytes in C# (eager before: 0.9 µs, 2,636 bytes) and 0.8 µs and 9.5
-  allocations in Swift (3.75 µs, 23.5); reading all fields still allocates nothing. Generated code now needs the
-  runtime of this release; regenerate checked-in models.
+  allocations in Swift (3.75 µs, 23.5); reading all fields still allocates nothing. Generated code now needs the runtime
+  of this release; regenerate checked-in models.
 - Message derivation (specs/PublicApi.md#message-derivation): `GesMessageTags` holds delivery tags checked once
   (`GesMessageTags.Create(tags)`, `GesMessageTags.Of(message)`; Swift `GesMessageTags(_:)`, `GesMessageTags(of:)`);
   `message.WithTags(GesMessageTags)` merges them without checking again, `message.WithLeadingArgument(name, value, tags)`
@@ -1013,42 +1011,31 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
-- Network store entries (specs/Schemas.md#entry-deltas, specs/Network.md#stores; breaking wire semantics, no
-  compatibility path): index items and entries carry the *entry hash*, SHA-256 over the full record of the view state,
-  instead of the JSON content hash of the view state. The owner hashes the bytes it encodes once per encoded state, and
-  the receiver checks the hash over the record it rebuilds before decoding it, so a resolver answer between the steps of
-  a field no longer closes the connection with `network.malformed`: it travels rounded, and a commit that rounds to the
-  held state is not pushed. An entry of a type `versioned by hash(#ges)` now carries its content hash as the native
-  version (32 more bytes), computed by the owner over the state its own record decodes to; the receiver answers it
-  without hashing. The `hash(#ges)` content hash itself is unchanged. TypeScript `GesStoreEntry.contentHash` is now
-  `entryHash`, and the client no longer writes product JSON to check entries; Swift Runtime and Network share one
-  allocation-free SHA-256 (`GesSha256`). Per changed entry and connection of a revision store, the owner's push now
-  costs 2.9 instead of 10.2 µs and 5,323 instead of 26,437 bytes in C# (Swift 22 instead of 68 µs, 188 instead of 467
-  allocations), the receiver's apply 1.7 instead of 8.7 µs (Swift 6.0 instead of 52 µs). A `hash(#ges)` store's push costs
-  more for now (C# 22.5 µs, Swift 117 µs), since the owner also hashes its decoded record per connection. All C#, Swift and
-  TypeScript ends must update together.
-- Network store pushes (specs/Network.md#push-work): a server end pushes each store change in one push round over all
-  its connections. The owner checks, encodes and hashes each changed entry's answer once per change, writes one delta per
-  distinct base shared by every connection holding that base, and calls the resolver once per group of connections with
-  the same view, party and party values, passing the group's last pushed version; the visibility rule runs once per group
-  and a failing resolver closes the group's connections. A connection keeps only its pushed versions and queues the shared
-  bytes; the decode and content hash of a `hash(#ges)` store run once per state instead of per connection. A resolver's
-  answer must depend only on its call inputs (specs/HostRuntime.md). The wire is unchanged. With 1,000 connections the
-  owner's push per changed entry and connection now costs 0.17 instead of 6.0 µs and 6 instead of 5,323 bytes in C#
-  (Swift 0.82 instead of 21.6 µs, 0.1 instead of 188 allocations); a `hash(#ges)` store's 0.19 instead of 23.4 µs (Swift
-  0.89 instead of 118 µs).
-- `hash(#ges)` content hashes (specs/Schemas.md#content-hash, specs/HostRuntime.md#model-answers): the host, the
-  network owner and `GesSchemaValues.ContentHash` (Swift `contentHash`) stream the product JSON bytes of the normalized
-  state straight into SHA-256, reading a lazy Record field by field, without building the normalized Record, the JSON
-  value tree or the text; the hash is unchanged. Without model checks the host now trusts a content hash a resolver
-  passes with a model answer, as it trusts the model, and no longer hashes the state (with `WithModelChecks(true)` it still
-  computes the hash and a differing passed one fails with `runtime.handleVersionMismatch`); a projected view is still
-  hashed. Since the hash builds no map, a script's later whole use of a lazy model state is charged its fields. One content
-  hash now costs 1.4 instead of 7.6 µs and 120 instead of 21,121 bytes in C# (Swift 7.2 instead of 44 µs, 8 instead of 276
-  allocations); a handle state read of a `hash(#ges)` type per tick 3.3 instead of 4.3 µs and 368 instead of 10,376 bytes
-  (Swift 5.2 instead of 22.9 µs, 7 instead of 137 allocations); a `hash(#ges)` store's push per changed entry at one
-  connection 7.4 instead of 18.4 µs and 8,186 instead of 50,175 bytes (Swift 34 instead of 107 µs, 100 instead of 636
-  allocations).
+- Network store entries, pushes and `hash(#ges)` content hashes (specs/Schemas.md#entry-deltas,
+  specs/Network.md#push-work, specs/Schemas.md#content-hash, specs/HostRuntime.md#model-answers). **Breaking wire
+  semantics, no compatibility path: all C#, Swift and TypeScript ends must update together.** Index items and entries
+  carry the *entry hash*, SHA-256 over the full record of the view state, instead of the JSON content hash of the view
+  state; the receiver checks it over the record it rebuilds before decoding, so a resolver answer between the steps of a
+  field no longer closes the connection with `network.malformed`: it travels rounded, and a commit that rounds to the held
+  state is not pushed. An entry of a type `versioned by hash(#ges)` carries its content hash as the native version (32
+  more bytes), computed by the owner over the state its own record decodes to; the receiver answers it without hashing.
+  TypeScript `GesStoreEntry.contentHash` is now `entryHash`, and the client no longer writes product JSON to check
+  entries; Swift Runtime and Network share one allocation-free SHA-256 (`GesSha256`). A server end pushes each store
+  change in one push round over all its connections: the owner checks, encodes and hashes each changed entry's answer once
+  per change, writes one delta per distinct base shared by every connection holding that base, and calls the resolver
+  and the visibility rule once per group of connections with the same view, party and party values, passing the group's
+  last pushed version; a failing resolver closes the group's connections. A resolver's answer must depend only on its
+  call inputs (specs/HostRuntime.md). The `hash(#ges)` content hash itself is unchanged, but the host, the network owner
+  and `GesSchemaValues.ContentHash` (Swift `contentHash`) now stream its product JSON bytes straight into SHA-256, reading
+  a lazy Record field by field, without building the normalized Record, the JSON value tree or the text. Without model
+  checks the host trusts a content hash a resolver passes with a model answer, as it trusts the model, and does not hash
+  the state (with `WithModelChecks(true)` it still hashes, and a differing passed hash fails with
+  `runtime.handleVersionMismatch`); a projected view is still hashed. Since the hash builds no map, a script's later whole
+  use of a lazy model state is charged its fields. Per changed entry and connection of a 12-field store, the owner's push
+  now costs 3.6 instead of 10.2 µs at one connection and 0.18 instead of 14.2 µs at 1,000 in C# (5,258 and 6 instead of
+  26,437 bytes), 15.7 instead of 68 µs and 0.83 instead of 68.5 µs in Swift (63 and 0.1 instead of 467 allocations); the
+  receiver's apply 1.8 instead of 8.7 µs (Swift 6.0 instead of 52 µs). One content hash costs 1.4 instead of 7.1 µs in C#
+  (120 instead of 21,121 bytes) and 7.0 instead of 47 µs in Swift (8 instead of 280 allocations).
 - An external value no longer passes as a Record type the Program knows, a script record, an internal store's record
   or a schema type of its handle types, in `as`, `is` and parameter hints, even when its type has that name: such a cast
   or hint gives `nothing` and `is` is false (specs/Schemas.md#schema-types-in-scripts).

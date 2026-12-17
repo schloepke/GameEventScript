@@ -745,6 +745,9 @@ public struct GesValue: Hashable, CustomStringConvertible {
     public var isNumeric: Bool { flags & Self.numericFlag != 0 }
     /// Whether the value represents absence.
     public var isNothing: Bool { kind == .nothing }
+
+    // The immutable object a value holds, as C#'s ObjectValue; nil for scalars.
+    var payloadObject: AnyObject? { object }
     /// Whether a quantity unit other than none is attached.
     public var hasUnit: Bool { unit != .none }
     /// False for Nothing or an empty text/collection/range; true for other values, including false and zero.

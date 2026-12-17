@@ -207,21 +207,23 @@ public sealed partial class GesNetworkConnection
                 if (_storeStates[position].State.IsNothing && !link.Held.ContainsKey(GesStore.EntryId(identities[position]))) continue;
                 identities[kept] = identities[position];
                 _storeUnchanged[kept] = _storeUnchanged[position];
+                _storeOwned[kept] = _storeOwned[position];
                 _storeStates[kept++] = _storeStates[position];
             }
 
             identities.RemoveRange(kept, identities.Count - kept);
             _storeStates.RemoveRange(kept, _storeStates.Count - kept);
             _storeUnchanged.RemoveRange(kept, _storeUnchanged.Count - kept);
+            _storeOwned.RemoveRange(kept, _storeOwned.Count - kept);
         }
 
         var bytes = 0L;
+        var entries = OwnerEntries(link);
         for (var position = 0; position < _storeStates.Count; position++)
         {
-            var state = _storeStates[position];
             // An entry answered unchanged is the one the receiver holds, with its encoding.
             if (_storeUnchanged[position]) bytes += link.Held[GesStore.EntryId(identities[position])].Encoded.Length;
-            else if (!state.State.IsNothing) bytes += GesSchemaValues.Encode(link.Store.BoundView, state.State, link.Scratch);
+            else if (_storeOwned[position] is { } owned) bytes += entries.Encode(owned).Encoded!.Length;
         }
         if (_subscriberCount + _pendingSubscriberCount >= _maxSubscriptions || _subscribedBytes + bytes > _maxSubscribedBytes) return WriteSubscriptionAnswer(index, number, SubscriptionLimit);
         if (!ServeEntries(index, link, identities, false, Link.Entries, resolved: true) || !WriteSubscriptionAnswer(index, number, SubscriptionAccepted)) return false;
@@ -271,42 +273,6 @@ public sealed partial class GesNetworkConnection
         _subscriberCount--;
         _subscribedBytes -= subscriber.Bytes;
         link.Host?.ReleaseOwned(subscriber.Target);
-    }
-
-    // Owner: pushes the changed entries of a store that the receiver's subscriptions cover as one pushed frame.
-    private void PushChanges(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
-    {
-        if (!Live || typeName is null || Network.FindStore(typeName) is not { } store) return;
-        var index = store.Index;
-        var link = _storeLinks[index];
-        if (!link.Owner || link.Binding is null || link.Subscribers.Count == 0) return;
-        var identities = new List<GesHandle>();
-        AddCovered(link, created, identities);
-        AddCovered(link, changed, identities);
-        AddCovered(link, removed, identities);
-        if (identities.Count == 0) return;
-        identities.Sort((left, right) => left.CompareTo(right));
-        var kept = 0;
-        for (var position = 0; position < identities.Count; position++)
-            if (kept == 0 || identities[kept - 1].CompareTo(identities[position]) != 0) identities[kept++] = identities[position];
-        identities.RemoveRange(kept, identities.Count - kept);
-        Serving(link, () => ServeEntries(index, link, identities, true, Link.Pushed));
-    }
-
-    private static void AddCovered(Link link, IReadOnlyList<GesHandle>? handles, List<GesHandle> identities)
-    {
-        if (handles is null) return;
-        foreach (var handle in handles)
-        {
-            if (handle is null || handle.TypeName != link.Type.Name) continue;
-            var identity = handle.WithView(default, "");
-            foreach (var subscriber in link.Subscribers.Values)
-            {
-                if (!Link.Covers(subscriber.Target, identity)) continue;
-                identities.Add(identity);
-                break;
-            }
-        }
     }
 
     // Receiver: reads the owner's answer to a subscription; a refusal ends it and is reported.

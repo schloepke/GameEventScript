@@ -1026,6 +1026,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   allocations), the receiver's apply 1.7 instead of 8.7 µs (Swift 6.0 instead of 52 µs). A `hash(#ges)` store's push costs
   more for now (C# 22.5 µs, Swift 117 µs), since the owner also hashes its decoded record per connection. All C#, Swift and
   TypeScript ends must update together.
+- Network store pushes (specs/Network.md#push-work): a server end pushes each store change in one push round over all
+  its connections. The owner checks, encodes and hashes each changed entry's answer once per change, writes one delta per
+  distinct base shared by every connection holding that base, and calls the resolver once per group of connections with
+  the same view, party and party values, passing the group's last pushed version; the visibility rule runs once per group
+  and a failing resolver closes the group's connections. A connection keeps only its pushed versions and queues the shared
+  bytes; the decode and content hash of a `hash(#ges)` store run once per state instead of per connection. A resolver's
+  answer must depend only on its call inputs (specs/HostRuntime.md). The wire is unchanged. With 1,000 connections the
+  owner's push per changed entry and connection now costs 0.17 instead of 6.0 µs and 6 instead of 5,323 bytes in C#
+  (Swift 0.82 instead of 21.6 µs, 0.1 instead of 188 allocations); a `hash(#ges)` store's 0.19 instead of 23.4 µs (Swift
+  0.89 instead of 118 µs).
 - An external value no longer passes as a Record type the Program knows, a script record, an internal store's record
   or a schema type of its handle types, in `as`, `is` and parameter hints, even when its type has that name: such a cast
   or hint gives `nothing` and `is` is false (specs/Schemas.md#schema-types-in-scripts).

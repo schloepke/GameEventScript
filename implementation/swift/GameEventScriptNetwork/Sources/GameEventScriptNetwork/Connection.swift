@@ -102,8 +102,13 @@ public final class GesNetworkConnection {
     // Whether a party change re-tests what the other side holds: an entry held at the same content hash takes the version
     // the resolver now answered.
     var retesting = false
-    // Per entry of storeStates, whether the resolver answered it unchanged.
+    // Per entry of storeStates, whether the resolver answered it unchanged, and the owner entry table's entry of a state.
     var storeUnchanged: [Bool] = []
+    var storeOwned: [GesNetworkOwnedState?] = []
+    // The owner work this connection shares with the other connections of its server end; a lone connection owns its own.
+    var ownerShare: GesNetworkOwnerShare?
+    // The hash of the party values, which groups the connections of a push round (specs/Network.md#push-work).
+    var partyHash = GesNetworkConnection.noPartyValues.asMap!.hashValue
     var storeChanges: [GesEntryChange] = []
     var storeIdentities: [GesHandle] = []
     // The entries of the applied store that the last apply evicted, in identity order, for its update event.

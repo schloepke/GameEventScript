@@ -11,9 +11,12 @@ using GameEventScript.Runtime.Vm;
 namespace GameEventScript.Tests.Native.Network;
 
 // Store pushes of an owner to many receivers (artifacts/design/subscription-hashing-draft.md, phase A): one owned store of
-// 64 BotCard-like entries (12 fields), all 64 changed per push, pushed to 1, 10, 100 and 1000 in-process connections (1000 without the visibility variant) that
-// subscribe to the store, as a server end's store listener hands each change to every connection. Three stores of the same
-// state: versioned by revision, by hash(#ges), and by revision with a visibility rule. Each row prints the owner's push and
+// 64 BotCard-like entries (12 fields), all 64 changed per push, pushed to 1, 10, 100 and 1000 in-process connections that
+// subscribe to the store, in one shared push round as a server end runs it (phase C). Three stores of the same state:
+// versioned by revision, by hash(#ges), and by revision with a visibility rule; every connection has party values of its own,
+// so each forms a group of its own and the resolver answers once per connection, while checking, encoding, hashing and deltas
+// run once per change. A fourth variant gives every connection the same party values: one group, one resolve per change.
+// Each row prints the owner's push and
 // the delivery (transmit, the receiver's apply: delta, entry hash check and decode) per push, per connection and per entry
 // and connection; the bytes per entry and connection are ratchets. A breakdown measures the owner's steps for one
 // connection's push (resolve and check, entry hash, native version, encode, delta), the receiver's steps per entry, and
@@ -59,20 +62,23 @@ public sealed class GesNetworkPushBenchmarkTests
 
     private static readonly int[] Counts = [1, 10, 100, 1000];
 
-    private static readonly (string Name, string Type)[] Variants = [("revision", "BotCard"), ("hash(#ges)", "BotHash"), ("visibility", "BotSeen")];
+    private static readonly (string Name, string Type, bool OneGroup)[] Variants =
+        [("revision", "BotCard", false), ("hash(#ges)", "BotHash", false), ("visibility", "BotSeen", false), ("one group", "BotCard", true)];
 
-    // Upper bounds of the bytes the owner's push and the delivery allocate per entry and connection, per variant, about 1 %
-    // above the measured ones, which do not depend on the number of connections. A benchmark that allocates less lowers its
+    // Upper bounds of the bytes the owner's push allocates per entry and connection, per variant and number of connections
+    // (1, 10, 100, 1000), and of the delivery's, about 1 % above the measured ones. A benchmark that allocates less lowers its
     // bound in the same change. Phase A: the owner's content hash of every entry for every connection (21 KB) dominated the
     // push, the receiver's content hash check the delivery (26.4 / 25.1 KB). Phase B: the entry hash over the encoded bytes
-    // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery. A hash(#ges)
-    // push also decodes its own record and hashes that state for the carried content hash (Q4), per connection until the
-    // shared push round (phase C) makes it per change.
-    private static readonly Dictionary<string, (double Push, double Delivery)> Bounds = new()
+    // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery; a hash(#ges)
+    // push also decodes its own record and hashes that state for the carried content hash (Q4). Phase C: the owner entry table
+    // checks, encodes, hashes and writes each changed entry once per change, so the push's bytes per connection fall with the
+    // number of connections; at one connection they stay those of one change.
+    private static readonly Dictionary<string, (double[] Push, double Delivery)> Bounds = new()
     {
-        ["revision"] = (5_380, 4_070),
-        ["hash(#ges)"] = (50_750, 4_160),
-        ["visibility"] = (5_380, 4_070),
+        ["revision"] = ([5_320, 535, 56, 8], 4_070),
+        ["hash(#ges)"] = ([50_700, 5_070, 510, 53], 4_160),
+        ["visibility"] = ([5_320, 535, 56, 8], 4_070),
+        ["one group"] = ([5_320, 535, 56, 8], 4_070),
     };
 
     private readonly record struct Sample(double PushMicroseconds, double PushBytes, double DeliveryMicroseconds, double DeliveryBytes);
@@ -88,13 +94,13 @@ public sealed class GesNetworkPushBenchmarkTests
         var lines = new List<string>();
         var samples = new Dictionary<(string, int), Sample>();
         // One connection's pushes first let tiered compilation settle the code of each variant.
-        foreach (var (name, type) in Variants) Measure(network, states, type, 1, 300, 1);
+        foreach (var (name, type, oneGroup) in Variants) Measure(network, states, type, oneGroup, 1, 300, 1);
         foreach (var count in Counts)
         {
-            // At 1000 connections one push without warm-up and without the visibility variant keeps the test short.
-            foreach (var (name, type) in Variants.Where(variant => count < 1000 || variant.Name != "visibility"))
+            // At 1000 connections one push after one warm-up push keeps the test short.
+            foreach (var (name, type, oneGroup) in Variants)
             {
-                var sample = Measure(network, states, type, count, count < 1000 ? Math.Max(1, 16 / count) : 0, Math.Max(1, 128 / count));
+                var sample = Measure(network, states, type, oneGroup, count, Math.Max(1, 16 / count), Math.Max(1, 128 / count));
                 samples[(name, count)] = sample;
                 var perConnection = 1.0 / count;
                 var perEntry = perConnection / Entries;
@@ -109,7 +115,7 @@ public sealed class GesNetworkPushBenchmarkTests
         foreach (var ((name, count), sample) in samples)
         {
             var perEntry = 1.0 / count / Entries;
-            Assert.IsLessThanOrEqualTo(Bounds[name].Push, sample.PushBytes * perEntry, $"{name} {count} push");
+            Assert.IsLessThanOrEqualTo(Bounds[name].Push[Array.IndexOf(Counts, count)], sample.PushBytes * perEntry, $"{name} {count} push");
             Assert.IsLessThanOrEqualTo(Bounds[name].Delivery, sample.DeliveryBytes * perEntry, $"{name} {count} delivery");
         }
     }
@@ -129,9 +135,9 @@ public sealed class GesNetworkPushBenchmarkTests
         for (var pass = 0; pass < 2; pass++)
         {
             lines.Clear();
-            foreach (var (name, typeName) in Variants)
+            foreach (var (name, typeName, _) in Variants)
             {
-                if (name == "visibility") continue;
+                if (name is "visibility" or "one group") continue;
                 var type = network.FindStore(typeName)!.Type;
                 var view = network.FindStore(typeName)!.View.Declaration;
                 var binding = new GesHandleBinding(type, new Owner(states, typeName));
@@ -266,18 +272,23 @@ public sealed class GesNetworkPushBenchmarkTests
 
     // Pushes all entries of one store to `count` connections `warmup + measured` times; returns the measured push and delivery
     // per push.
-    private static Sample Measure(GesBoundNetwork network, States states, string typeName, int count, int warmup, int measured)
+    private static Sample Measure(GesBoundNetwork network, States states, string typeName, bool oneGroup, int count, int warmup, int measured)
     {
         var type = network.FindStore(typeName)!.Type;
         var owner = new Owner(states, typeName);
         var loops = new GesNetworkSimulator[count];
+        var servers = new List<GesNetworkConnection>(count);
+        // The connections share the owner work as the clients of one server end do (phase C).
+        var share = new GesNetworkOwnerShare();
         var now = 0L;
         for (var position = 0; position < count; position++)
         {
             var loop = Connected(network);
-            loop.Server.SetParty(GesValue.GesMap(("viewer", GesValue.GesInteger(1000 + position))));
+            loop.Server.OwnerShare = share;
+            loop.Server.SetParty(GesValue.GesMap(("viewer", GesValue.GesInteger(oneGroup ? 1000 : 1000 + position))));
             loop.Server.Own(type, owner);
             loops[position] = loop;
+            servers.Add(loop.Server);
         }
 
         // The static subscriptions take the initial state.
@@ -298,7 +309,7 @@ public sealed class GesNetworkPushBenchmarkTests
 
             var before = GC.GetAllocatedBytesForCurrentThread();
             var start = Stopwatch.GetTimestamp();
-            foreach (var loop in loops) loop.Server.StoreListener.StoreChanged(typeName, empty, changed, empty);
+            GesNetworkConnection.PushRound(servers, typeName, empty, changed, empty);
             var pushed = Stopwatch.GetTimestamp();
             var afterPush = GC.GetAllocatedBytesForCurrentThread();
             Deliver(loops, ref now, typeName);

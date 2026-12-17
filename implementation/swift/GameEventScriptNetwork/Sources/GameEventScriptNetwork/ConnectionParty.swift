@@ -43,6 +43,7 @@ extension GesNetworkConnection {
         if partyMap == map { return }
         partyValues = checked
         partyMap = map
+        partyHash = map.hashValue
         if !live { return }
         // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
         // entries by them on its own (specs/Network.md#party-values).
@@ -97,5 +98,6 @@ extension GesNetworkConnection {
     func forgetParty() {
         partyValues = Self.noPartyValues
         partyMap = Self.noPartyValues.asMap!
+        partyHash = partyMap.hashValue
     }
 }

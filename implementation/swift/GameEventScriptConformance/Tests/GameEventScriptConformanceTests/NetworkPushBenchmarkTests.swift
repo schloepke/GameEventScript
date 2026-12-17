@@ -8,9 +8,12 @@ import XCTest
 @_spi(Network) @testable import GameEventScriptRuntime
 
 /// Store pushes of an owner to many receivers (artifacts/design/subscription-hashing-draft.md, phase A): one owned store of
-/// 64 BotCard-like entries (12 fields), all 64 changed per push, pushed to 1, 10, 100 and 1000 in-process connections (1000 without the visibility variant) that
-/// subscribe to the store, as a server end's store listener hands each change to every connection. Three stores of the same
-/// state: versioned by revision, by hash(#ges), and by revision with a visibility rule. Each row prints the owner's push and
+/// 64 BotCard-like entries (12 fields), all 64 changed per push, pushed to 1, 10, 100 and 1000 in-process connections that
+/// subscribe to the store, in one shared push round as a server end runs it (phase C). Three stores of the same state:
+/// versioned by revision, by hash(#ges), and by revision with a visibility rule; every connection has party values of its own,
+/// so each forms a group of its own and the resolver answers once per connection, while checking, encoding, hashing and deltas
+/// run once per change. A fourth variant gives every connection the same party values: one group, one resolve per change.
+/// Each row prints the owner's push and
 /// the delivery (transmit, the receiver's apply: delta, entry hash check and decode) per push, per connection and per entry
 /// and connection; the allocations per entry and connection are ratchets. A breakdown measures the owner's steps for one
 /// connection's push (resolve and check, entry hash, native version, encode, delta), the receiver's steps per entry, and the
@@ -53,19 +56,23 @@ final class NetworkPushBenchmarkTests: XCTestCase {
 
     private static let counts = [1, 10, 100, 1000]
 
-    private static let variants: [(name: String, type: String)] = [("revision", "BotCard"), ("hash(#ges)", "BotHash"), ("visibility", "BotSeen")]
+    private static let variants: [(name: String, type: String, oneGroup: Bool)] = [
+        ("revision", "BotCard", false), ("hash(#ges)", "BotHash", false), ("visibility", "BotSeen", false), ("one group", "BotCard", true),
+    ]
 
-    // Upper bounds of the allocations of the owner's push and of the delivery per entry and connection, per variant, about
-    // 2 % above the measured ones, which barely depend on the number of connections. A benchmark that allocates less lowers its
-    // bound in the same change. Phase A: the owner's content hash of every entry for every connection dominated the push, the
+    // Upper bounds of the allocations of the owner's push per entry and connection, per variant and number of connections (1,
+    // 10, 100, 1000), and of the delivery's, about 2 % above the measured ones. A benchmark that allocates less lowers its bound
+    // in the same change. Phase A: the owner's content hash of every entry for every connection dominated the push, the
     // receiver's content hash check the delivery (467 / 308 allocations). Phase B: the entry hash over the encoded bytes
-    // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery. A hash(#ges)
-    // push also decodes its own record and hashes that state for the carried content hash (Q4), per connection until the
-    // shared push round (phase C) makes it per change.
-    private static let bounds: [String: (push: Double, delivery: Double)] = [
-        "revision": (192, 30),
-        "hash(#ges)": (840, 32),
-        "visibility": (192, 30),
+    // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery; a hash(#ges)
+    // push also decodes its own record and hashes that state for the carried content hash (Q4). Phase C: the owner entry table
+    // checks, encodes, hashes and writes each changed entry once per change, so the push's allocations per connection fall
+    // with the number of connections; at one connection they stay those of one change.
+    private static let bounds: [String: (push: [Double], delivery: Double)] = [
+        "revision": ([64.3, 6.5, 0.7, 0.2], 30),
+        "hash(#ges)": ([649, 65, 6.6, 0.7], 32),
+        "visibility": ([64.3, 6.5, 0.7, 0.2], 30),
+        "one group": ([64.3, 6.5, 0.7, 0.2], 30),
     ]
 
     private struct Sample {
@@ -88,11 +95,11 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             var lines: [String] = []
             var samples: [(name: String, count: Int, sample: Sample)] = []
             // One connection's pushes first warm caches and code of each variant.
-            for variant in Self.variants { _ = try measure(network, states, variant.type, count: 1, warmup: 50, measured: 1) }
+            for variant in Self.variants { _ = try measure(network, states, variant.type, oneGroup: variant.oneGroup, count: 1, warmup: 50, measured: 1) }
             for count in Self.counts {
-                // At 1000 connections one push without warm-up and without the visibility variant keeps the test short.
-                for variant in Self.variants where count < 1000 || variant.name != "visibility" {
-                    let sample = try measure(network, states, variant.type, count: count, warmup: count < 1000 ? max(1, 16 / count) : 0, measured: max(1, 128 / count))
+                // At 1000 connections one push after one warm-up push keeps the test short.
+                for variant in Self.variants {
+                    let sample = try measure(network, states, variant.type, oneGroup: variant.oneGroup, count: count, warmup: max(1, 16 / count), measured: max(1, 128 / count))
                     samples.append((variant.name, count, sample))
                     let perConnection = 1 / Double(count)
                     let perEntry = perConnection / Double(Self.entries)
@@ -109,7 +116,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             print("Store pushes of 64 changed entries per push (Swift):\n" + lines.joined(separator: "\n"))
             for (name, count, sample) in samples {
                 let perEntry = 1 / Double(count) / Double(Self.entries)
-                XCTAssertLessThanOrEqual(sample.pushAllocations * perEntry, Self.bounds[name]!.push, "\(name) \(count) push")
+                XCTAssertLessThanOrEqual(sample.pushAllocations * perEntry, Self.bounds[name]!.push[Self.counts.firstIndex(of: count)!], "\(name) \(count) push")
                 XCTAssertLessThanOrEqual(sample.deliveryAllocations * perEntry, Self.bounds[name]!.delivery, "\(name) \(count) delivery")
             }
         #endif
@@ -131,7 +138,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             let sha = GesSha256()
             for _ in 0..<2 {
                 lines.removeAll()
-                for variant in Self.variants where variant.name != "visibility" {
+                for variant in Self.variants where variant.name != "visibility" && variant.name != "one group" {
                     let store = network.findStore(variant.type)!
                     let type = store.type
                     let binding = GesHandleBinding(type: type, resolver: Owner(states, variant.type))
@@ -287,16 +294,20 @@ final class NetworkPushBenchmarkTests: XCTestCase {
 
     // Pushes all entries of one store to `count` connections `warmup + measured` times; returns the measured push and delivery
     // per push.
-    private func measure(_ network: GesBoundNetwork, _ states: States, _ typeName: String, count: Int, warmup: Int, measured: Int) throws -> Sample {
+    private func measure(_ network: GesBoundNetwork, _ states: States, _ typeName: String, oneGroup: Bool, count: Int, warmup: Int, measured: Int) throws -> Sample {
         let type = network.findStore(typeName)!.type
         let owner = Owner(states, typeName)
         var loops: [GesNetworkSimulator] = []
+        // The connections share the owner work as the clients of one server end do (phase C).
+        let share = GesNetworkOwnerShare()
         for position in 0..<count {
             let loop = try connected(network)
-            try loop.server.setParty(try GesValue(literal: "[viewer: \(1000 + position)]"))
+            loop.server.ownerShare = share
+            try loop.server.setParty(try GesValue(literal: "[viewer: \(oneGroup ? 1000 : 1000 + position)]"))
             try loop.server.own(type, resolver: owner)
             loops.append(loop)
         }
+        let servers = loops.map(\.server)
         // The static subscriptions take the initial state.
         var now = loops.map(\.now).max()!
         try deliver(loops, &now, typeName)
@@ -306,7 +317,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             states.advance()
             let start = ges_monotonic_nanoseconds()
             XCTAssertTrue(ges_allocation_begin())
-            for loop in loops { try loop.server.storeListener.storeChanged(typeName, created: [], changed: changed, removed: []) }
+            GesNetworkConnection.pushRound(servers, typeName, [], changed, [])
             let pushSample = ges_allocation_end()
             let pushed = ges_monotonic_nanoseconds()
             XCTAssertTrue(ges_allocation_begin())

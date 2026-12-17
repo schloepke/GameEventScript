@@ -291,6 +291,23 @@ public final class GesHandleResolveCall {
     /// The model the resolver answered, of any model type.
     var anyModel: (any GesModel)? { answeredModel }
 
+    /// The object a state or model answer is made of, which identifies the answer while the caller keeps a reference to it;
+    /// nil for other answers and for a model that is no class. The network's owner entry table reuses the check of an answer
+    /// by it (specs/Network.md#push-work).
+    @_spi(Network) public var answerObject: AnyObject? {
+        switch answer {
+        case .state: record.payloadObject
+        case .model: answeredModel.flatMap { type(of: $0) is AnyClass ? $0 as AnyObject : nil }
+        default: nil
+        }
+    }
+
+    /// The document text of a document answer, else nil; the network's owner entry table compares it.
+    @_spi(Network) public var answerText: String? { answer == .document ? text : nil }
+
+    /// The version the resolver passed with its answer, or Nothing.
+    @_spi(Network) public var passedVersion: GesValue { version }
+
     /// The handle whose state is read, with the version it carries, if any.
     ///
     /// Reading it outside the resolver invocation is a programming error and traps.

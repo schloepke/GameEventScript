@@ -19,6 +19,8 @@ public sealed partial class GesNetworkConnection
     // The party values as a Map from name to value, and that Map, which the rules read.
     private GesValue _partyValues = NoPartyValues;
     private GesValueMap _partyMap = NoPartyValues.AsMap()!;
+    // The hash of the party values, which groups the connections of a push round (specs/Network.md#push-work).
+    private int _partyHash = PartyHash(NoPartyValues.AsMap()!);
 
     // The reusable scope the visibility rules read an entry's state through, so that a test allocates nothing.
     private readonly GesSchemaValues.StateScope _ruleScope = new();
@@ -70,6 +72,7 @@ public sealed partial class GesNetworkConnection
         if (SameParty(_partyMap, map)) return;
         _partyValues = party;
         _partyMap = map;
+        _partyHash = PartyHash(map);
         if (!Live) return;
         // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
         // entries by them on its own (specs/Network.md#party-values).
@@ -137,6 +140,7 @@ public sealed partial class GesNetworkConnection
     {
         _partyValues = NoPartyValues;
         _partyMap = NoPartyValues.AsMap()!;
+        _partyHash = PartyHash(_partyMap);
     }
 
     // Whether two sets of party values are equal, value by value.

@@ -519,6 +519,12 @@ Native code that wants a resolver's answer creates its own call (C#
 Map otherwise), passes it to the resolver and reads the model through
 `call.Model` (Swift `call.model(as:)`); the host offers no read of its own for native code.
 
+*Since: Unreleased.* A resolver's answer depends only on the inputs of its call: the handle, the handle type, the
+projection, the party, the party values and the held version. An asker may answer several reads with equal inputs by one
+call, as a network owner does for the connections of a [push round](Network.md#push-work); a resolver that reads other
+state of a reader, such as the client it believes to be current, sees one call for all of them. What differs between
+readers belongs into their party values.
+
 ### Unchanged answers
 
 *Since: Unreleased.* A read of a versioned type passes the version of the answer the asker holds for exactly this read,

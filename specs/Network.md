@@ -643,8 +643,9 @@ carries the content hash of that state as the native version, so the version the
 it holds; a host that resolves the object itself hashes the value as answered. Resolvers should answer values on their
 steps, so that both versions agree.
 
-The owner remembers per connection the entry hash and encoding of each entry the receiver holds, and sends a delta
-against it only when the delta is shorter than the full encoding. It also remembers the version its resolver answered for
+The owner remembers per connection the entry hash and encoding of each entry the receiver holds, the encoding shared with
+every connection that holds the same state ([push work](#push-work)), and sends a delta against it only when the delta is
+shorter than the full encoding. It also remembers the version its resolver answered for
 that entry and passes it as the [held version](HostRuntime.md#unchanged-answers) of every later resolve of the entry, for
 an index, a resolve request, sent state or a subscription. An entry its resolver answers `unchanged` is the one the
 receiver holds: the owner lists its remembered entry hash in an index and answers it `unchanged`, or leaves it out
@@ -806,11 +807,12 @@ An unsubscribe frame ends the subscription with that number; a number without on
 is ignored.
 
 **Pushing.** The owner host registers the connection's `StoreListener` (Swift `storeListener`) for each store this side
-owns with `WithStoreListener`; a [server end](#ends) has one listener that hands every change to each client's
-connection. After each commit the listener collects the created, changed and removed entries any subscription of the
-other side covers, resolves them in one batch and queues them, in identity order, as one pushed frame of one or more
-pages: entries in full, as deltas, `missing`, `notVisible` or `removed`, as an answer sends them. A push that does not
-fit the send queue or whose resolver fails closes the connection as an answer does.
+owns with `WithStoreListener`; a [server end](#ends) has one listener that pushes every change to all its clients'
+connections in one [push round](#push-work). After each commit the listener collects the created, changed and removed
+entries any subscription of the other side covers, resolves them in one batch and queues them, in identity order, as one
+pushed frame of one or more pages: entries in full, as deltas, `missing`, `notVisible` or `removed`, as an answer sends
+them. A push that does not fit the send queue or whose resolver fails closes the connection as an answer does; in a round
+a failing resolver closes every connection of its group.
 
 **Receiving.** The receiver reports an accepted answer by no event and passes it to `AcceptSubscription` of its
 `ReceivingHost`, after the initial state it answers, once the embedding has taken the events received before it, so that
@@ -843,6 +845,33 @@ entry stays invisible nothing more arrives; when it becomes visible, a pushed fr
 
 A closed connection ends every subscription without an event: the owner releases its owned subscriptions, and the
 receiver forgets its own.
+
+#### Push work
+
+> **Since: Unreleased**
+
+An owning side does the work of a store change once wherever its result does not depend on the connection. A [server
+end](#ends) pushes each change to all its clients in one *push round*; a connection whose own `StoreListener` (Swift
+`storeListener`) a host registered runs the same round for itself alone. The connections whose resolve calls of the
+store see equal inputs, the same resolver, host, party and [party values](#party-values), form one *group*: a
+resolver's answer depends only on the inputs of its call ([handles](HostRuntime.md#handles)).
+
+| Work of a push | Runs once per |
+|---|---|
+| collecting the created, changed and removed identities of the type, in identity order | change |
+| the resolve call and the [visibility rule](#visibility-rules) | changed entry and group |
+| checking the answered state, its encoding in the view, its [entry hash](Schemas.md#entry-deltas) and, for a type `versioned by hash(#ges)`, its native version | answered state, for all groups and connections |
+| the entry record, in full or as a delta | answered state and *base*: the entry hash a receiver holds, or none |
+| the coverage of the subscriptions, the comparison with what the receiver holds, the pages and their queueing | connection |
+
+A resolve call of a group passes as held version the version the group's first connection holding the entry holds. An
+`unchanged` answer covers only the connections that hold that version: for the others the round resolves the entry once
+more without a held version. An answered state is the same when the resolver answers with the same Record, model or
+document under the same passed version; each connection then compares its entry hash with the one it holds and copies
+the entry record written for its base. Index, resolve and subscribe answers, [sent state](#sending-state) and the
+re-test of a party change resolve per connection, but check, encode and hash an answered state through the same table.
+The owner keeps the encoding of each entry's current state; an encoding of an older state lives on while some
+connection holds it, as its base. Every connection receives exactly the pushed frame it would receive alone.
 
 #### Static subscriptions
 
@@ -1891,9 +1920,9 @@ replaces. A newly arriving client receives the current state of either class:
 
 Since a topic is a [state](#topics), receiving the last one again is never wrong; a host
 that needs every client to see an event once sends it as a message. A closed client leaves the end after
-its `clientDisconnected` event. The server end's `StoreListener` (Swift `storeListener`) hands each commit of a store
-the server owns to every client's connection, which pushes what that client's [subscriptions](#store-subscriptions)
-cover *(Since: Unreleased)*.
+its `clientDisconnected` event. The server end's `StoreListener` (Swift `storeListener`) pushes each commit of a store
+the server owns to every client's connection in one [push round](#push-work), each client receiving what its
+[subscriptions](#store-subscriptions) cover *(Since: Unreleased)*.
 
 **Events.** An end reports the events of its connections, named by side, and adds
 `received`:

@@ -39,7 +39,6 @@ internal sealed class GesNetworkStoreLink
     // The room a frame header takes besides a module name: the kind, the final flag and the count.
     internal const int HeaderBytes = 1 + 1 + 10;
 
-    private byte[]? _scratch;
     private byte[]? _deltaScratch;
 
     internal GesNetworkStoreLink(GesNetworkStore store, bool owner, long frameLimit)
@@ -72,8 +71,9 @@ internal sealed class GesNetworkStoreLink
 
     internal int Party { get; set; }
 
-    // Owner: the identity, content hash and encoding of every entry the receiver holds and the version the resolver
-    // answered for it, which the next resolve of the entry passes as the held version, by entry id.
+    // Owner: the identity, entry hash and encoding of every entry the receiver holds and the version the resolver answered
+    // for it, which the next resolve of the entry passes as the held version, by entry id. The encoding is the owner entry
+    // table's (GesNetworkOwnerEntries), shared with every connection that holds the same state.
     internal Dictionary<string, (GesHandle Identity, GesHash32 Version, byte[] Encoded, GesValue Answer)> Held { get; } = new(StringComparer.Ordinal);
 
     // Owner: the host that counts the subscribed targets as watches of its store; null when Own named none.
@@ -140,9 +140,7 @@ internal sealed class GesNetworkStoreLink
     // Receiver: the ids evicted and forgotten towards the owner until a full entry or a marker answers them again.
     internal HashSet<string> Forgotten { get; } = new(StringComparer.Ordinal);
 
-    // Buffers of the view's largest encoding, at most a frame.
-    internal byte[] Scratch => _scratch ??= new byte[ScratchLength];
-
+    // Receiver: a buffer of the view's largest encoding, at most a frame.
     internal byte[] DeltaScratch => _deltaScratch ??= new byte[ScratchLength];
 
     private int ScratchLength => (int)Math.Min(Store.BoundView.MaxByteCount, FrameLimit);

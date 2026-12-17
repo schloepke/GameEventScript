@@ -37,8 +37,9 @@ public sealed partial class GesNetworkConnection
     private readonly GesHandleResolveBatch _storeBatch = new();
     private readonly List<GesHandleState> _storeStates = [];
 
-    // Per entry of _storeStates, whether the resolver answered it unchanged.
+    // Per entry of _storeStates, whether the resolver answered it unchanged, and the owner entry table's entry of a state.
     private readonly List<bool> _storeUnchanged = [];
+    private readonly List<GesNetworkOwnedState?> _storeOwned = [];
     private readonly List<GesEntryChange> _storeChanges = [];
 
     // The entries of the applied store that the last apply evicted, in identity order, for its update event.
@@ -312,8 +313,7 @@ public sealed partial class GesNetworkConnection
         }
         catch (Exception exception) when (exception is GesVmException or GesWireException or ArgumentException or InvalidOperationException)
         {
-            if (State != GesNetworkState.Closed) _closeCause = Cause(exception);
-            return Fail(GesNetworkCodes.StoreFailed, link.Type.Name);
+            return FailStore(link, exception);
         }
     }
 
@@ -349,15 +349,14 @@ public sealed partial class GesNetworkConnection
         _storeCount = 0;
         for (var position = 0; position < _storeIdentities.Count; position++)
         {
-            var state = _storeStates[position];
             var unchanged = _storeUnchanged[position];
-            if (state.State.IsNothing && !unchanged) continue;
+            if (_storeOwned[position] is null && !unchanged) continue;
             var identity = _storeIdentities[position];
             var id = GesStore.EntryId(identity);
             listed.Add(id);
             _storeEntry.Clear();
-            // An entry the resolver answered unchanged has the entry hash the receiver holds.
-            var version = unchanged ? link.Held[id].Version : EntryHash(link, state.State, out _);
+            // An entry the resolver answered unchanged has the entry hash the receiver holds; the table hashes each state once.
+            var version = unchanged ? link.Held[id].Version : OwnerEntries(link).Encode(_storeOwned[position]!).Hash;
             GesEntryDelta.WriteIndexItem(_storeEntry, identity, version);
             if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes + Link.MaxModuleBytes + 2 > link.FrameLimit && !WriteIndexPage(index, link, module, false)) return false;
             _storeBody.WriteBytes(_storeEntry.Span);
@@ -397,14 +396,16 @@ public sealed partial class GesNetworkConnection
         {
             _storeStates.Clear();
             _storeUnchanged.Clear();
+            _storeOwned.Clear();
             for (var position = 0; position < identities.Count; position++)
             {
                 _storeStates.Add(default);
                 _storeUnchanged.Add(false);
+                _storeOwned.Add(null);
             }
         }
 
-        var view = link.Store.View.Declaration;
+        var entries = OwnerEntries(link);
         _storeBody.Clear();
         _storeCount = 0;
         var written = false;
@@ -412,46 +413,11 @@ public sealed partial class GesNetworkConnection
         {
             var identity = identities[position];
             var state = _storeStates[position];
-            var id = GesStore.EntryId(identity);
-            var held = link.Held.TryGetValue(id, out var holding);
-            _storeEntry.Clear();
-            if (_storeUnchanged[position])
-            {
-                // The resolver answered unchanged against the version the receiver's entry carries: nothing to resolve,
-                // hash or encode.
-                if (changedOnly) continue;
-                GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
-            }
-            else if (state.State.IsNothing)
-            {
-                if (held && _sendingState) _stateUndo.Add((link, id, true, holding));
-                link.Held.Remove(id);
-                if (changedOnly && !held) continue;
-                GesEntryDelta.WriteMarker(_storeEntry, identity, state.NotVisible ? GesEntryForm.NotVisible : GesEntryForm.Missing);
-            }
-            else
-            {
-                var version = EntryHash(link, state.State, out var length);
-                if (held && holding.Version == version)
-                {
-                    // A party change resolved without the held version: the entry keeps the version answered now.
-                    if (_retesting) link.Held[id] = (holding.Identity, holding.Version, holding.Encoded, state.AnswerVersion);
-                    if (changedOnly) continue;
-                    GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
-                }
-                else
-                {
-                    var encoded = link.Scratch.AsSpan(0, length).ToArray();
-                    var item = new GesEntryItem(identity, version, GesEntryDelta.NativeVersion(link.Type, link.Store.BoundView, view, state.Version, encoded), encoded);
-                    GesEntryDelta.WriteEntry(_storeEntry, link.Store.BoundView, in item, held ? holding.Encoded : null, link.DeltaScratch);
-                    if (_sendingState) _stateUndo.Add((link, id, held, holding));
-                    link.Held[id] = (identity, version, encoded, state.AnswerVersion);
-                }
-            }
-
-            if (_storeEntry.Length + Link.HeaderBytes > link.FrameLimit) return Fail(GesNetworkCodes.StoreFailed, link.Type.Name);
-            if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes > link.FrameLimit && !WriteEntriesPage(index, kind, false)) return false;
-            _storeBody.WriteBytes(_storeEntry.Span);
+            var entry = PutEntry(link, entries, identity, GesStore.EntryId(identity), in state, _storeUnchanged[position], _storeOwned[position], changedOnly, out var write);
+            if (!write) continue;
+            if (entry.Length + Link.HeaderBytes > link.FrameLimit) return Fail(GesNetworkCodes.StoreFailed, link.Type.Name);
+            if (_storeBody.Length + entry.Length + Link.HeaderBytes > link.FrameLimit && !WriteEntriesPage(index, kind, false)) return false;
+            _storeBody.WriteBytes(entry);
             _storeCount++;
             written = true;
         }
@@ -459,13 +425,60 @@ public sealed partial class GesNetworkConnection
         return _storeCount == 0 && (kind == Link.Entries || !written) || WriteEntriesPage(index, kind, true);
     }
 
-    // The entry hash of a state (specs/Schemas.md#entry-deltas): SHA-256 over its encoding in the store's view, which stays in
-    // the link's scratch for the caller.
-    private GesHash32 EntryHash(Link link, GesValue state, out int length)
+    // The answer for one identity, which the held map then records: a marker written into _storeEntry, or the entry record the
+    // owner entry table wrote once for the base the receiver holds (specs/Network.md#push-work). Nothing, with write false, when
+    // a changed-only answer leaves the entry as the receiver holds it.
+    private ReadOnlySpan<byte> PutEntry(
+        Link link, GesNetworkOwnerEntries entries, GesHandle identity, string id, in GesHandleState state, bool unchanged, GesNetworkOwnedState? owned, bool changedOnly,
+        out bool write)
     {
-        length = GesSchemaValues.Encode(link.Store.BoundView, state, link.Scratch);
-        return GesEntryDelta.EntryHash(_sha256 ??= SHA256.Create(), link.Scratch.AsSpan(0, length));
+        write = true;
+        var held = link.Held.TryGetValue(id, out var holding);
+        _storeEntry.Clear();
+        if (unchanged)
+        {
+            // The resolver answered unchanged against the version the receiver's entry carries: nothing to hash or encode.
+            write = !changedOnly;
+            if (write) GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
+            return _storeEntry.Span;
+        }
+
+        if (owned is null)
+        {
+            if (held)
+            {
+                if (_sendingState) _stateUndo.Add((link, id, true, holding));
+                link.Held.Remove(id);
+            }
+            else if (changedOnly)
+            {
+                write = false;
+                return default;
+            }
+
+            GesEntryDelta.WriteMarker(_storeEntry, identity, state.NotVisible ? GesEntryForm.NotVisible : GesEntryForm.Missing);
+            return _storeEntry.Span;
+        }
+
+        entries.Encode(owned);
+        if (held && holding.Version == owned.Hash)
+        {
+            // A party change resolved without the held version: the entry keeps the version answered now.
+            if (_retesting) link.Held[id] = (holding.Identity, holding.Version, holding.Encoded, state.AnswerVersion);
+            write = !changedOnly;
+            if (write) GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
+            return _storeEntry.Span;
+        }
+
+        var bytes = entries.Written(owned, held, holding.Version, holding.Encoded);
+        if (_sendingState) _stateUndo.Add((link, id, held, holding));
+        // The held map references the table's encoding, which lives on while some connection holds it.
+        link.Held[id] = (identity, owned.Hash, owned.Encoded!, state.AnswerVersion);
+        return bytes;
     }
+
+    // The owner entry table of a store this side owns.
+    private GesNetworkOwnerEntries OwnerEntries(Link link) => (OwnerShare ??= new GesNetworkOwnerShare()).Entries(link.Store, link.FrameLimit);
 
     private bool WriteEntriesPage(int index, byte kind, bool final)
     {
@@ -501,7 +514,10 @@ public sealed partial class GesNetworkConnection
     {
         _storeStates.Clear();
         _storeUnchanged.Clear();
+        _storeOwned.Clear();
         if (identities.Count == 0) return;
+        var entries = OwnerEntries(link);
+        var modelChecks = link.Host?.ModelChecks ?? false;
         try
         {
             foreach (var identity in identities)
@@ -524,18 +540,29 @@ public sealed partial class GesNetworkConnection
             for (var position = 0; position < _storeBatch.Count; position++)
             {
                 var call = _storeBatch[position];
-                var state = GesHandleStates.Check(link.Type, call, link.Host?.ModelChecks ?? false);
+                var state = Checked(link, entries, call, GesStore.EntryId(call.Handle), modelChecks, rule, out var owned);
                 _storeUnchanged.Add(call.Answer == GesHandleResolveCall.AnswerKind.Unchanged);
-                // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
-                if (state.State.IsNothing && call.Answer is GesHandleResolveCall.AnswerKind.State or GesHandleResolveCall.AnswerKind.Document or GesHandleResolveCall.AnswerKind.Model) state = new GesHandleState(default, default, true);
-                else if (rule is not null && !state.State.IsNothing && !Shown(link, rule, call.Handle, in state)) state = new GesHandleState(default, default, true);
                 _storeStates.Add(state);
+                _storeOwned.Add(owned);
             }
         }
         finally
         {
             _storeBatch.End();
         }
+    }
+
+    // Checks a resolver's answer through the owner entry table and applies the visibility rule with this connection's party
+    // values: an object outside the rule of a filtered projection exists but is not part of the view, and an entry the rule does
+    // not show is not visible; both travel as notVisible, without a table entry.
+    private GesHandleState Checked(Link link, GesNetworkOwnerEntries entries, GesHandleResolveCall call, string id, bool modelChecks, GesResolvedComputed? rule, out GesNetworkOwnedState? owned)
+    {
+        var state = entries.Check(call, id, modelChecks, out owned);
+        if (state.State.IsNothing && call.Answer is GesHandleResolveCall.AnswerKind.State or GesHandleResolveCall.AnswerKind.Document or GesHandleResolveCall.AnswerKind.Model) state = new GesHandleState(default, default, true);
+        else if (rule is not null && !state.State.IsNothing && !Shown(link, rule, call.Handle, in state)) state = new GesHandleState(default, default, true);
+        else return state;
+        owned = null;
+        return state;
     }
 
     // Whether the visibility rule of an owned store shows an entry to the connection's party: it reads the full state, which a

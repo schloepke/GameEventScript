@@ -169,22 +169,24 @@ extension GesNetworkConnection {
                 identities[kept] = identities[position]
                 storeStates[kept] = storeStates[position]
                 storeUnchanged[kept] = storeUnchanged[position]
+                storeOwned[kept] = storeOwned[position]
                 kept += 1
             }
 
             identities.removeSubrange(kept...)
             storeStates.removeSubrange(kept...)
             storeUnchanged.removeSubrange(kept...)
+            storeOwned.removeSubrange(kept...)
         }
 
         var bytes: Int64 = 0
+        let entries = ownerEntries(link)
         for position in 0..<storeStates.count {
-            let state = storeStates[position].state
             // An entry answered unchanged is the one the receiver holds, with its encoding.
             if storeUnchanged[position] {
                 bytes += Int64(link.held[.init(GesStore.entryId(identities[position]))]!.encoded.count)
-            } else if !state.isNothing {
-                bytes += Int64(try GesSchemaValues.encode(link.store.boundView, state, bufferSize: link.scratchLength).count)
+            } else if let owned = storeOwned[position] {
+                bytes += Int64(try entries.encode(owned).encoded!.count)
             }
         }
 
@@ -235,28 +237,6 @@ extension GesNetworkConnection {
         subscriberCount -= 1
         subscribedBytes -= subscriber.bytes
         link.host?.releaseOwned(subscriber.target)
-    }
-
-    // Owner: pushes the changed entries of a store that the receiver's subscriptions cover as one pushed frame.
-    func pushChanges(_ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
-        guard live, let store = network.findStore(typeName) else { return }
-        let index = store.index
-        let link = storeLinks[index]
-        if !link.owner || link.binding == nil || link.subscribers.isEmpty { return }
-        var identities: [GesHandle] = []
-        Self.addCovered(link, created, &identities)
-        Self.addCovered(link, changed, &identities)
-        Self.addCovered(link, removed, &identities)
-        if identities.isEmpty { return }
-        let unique = Self.sortedUnique(identities)
-        _ = serving(link) { try serveEntries(index, link, unique, true, Link.pushed) }
-    }
-
-    private static func addCovered(_ link: GesNetworkStoreLink, _ handles: [GesHandle], _ identities: inout [GesHandle]) {
-        for handle in handles where handle.typeName == link.type.name {
-            let identity = handle.withView(.nothing, "")
-            if link.subscribers.values.contains(where: { Link.covers($0.target, identity) }) { identities.append(identity) }
-        }
     }
 
     // Receiver: reads the owner's answer to a subscription; a refusal ends it and is reported.

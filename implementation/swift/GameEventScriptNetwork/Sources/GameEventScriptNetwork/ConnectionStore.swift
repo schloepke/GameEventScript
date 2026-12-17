@@ -216,14 +216,13 @@ extension GesNetworkConnection {
         do {
             return try serve()
         } catch {
-            if state != .closed { closeCause = Self.cause(error) }
-            return fail(GesNetworkCodes.storeFailed, link.type.name)
+            return failStore(link, error)
         }
     }
 
     // The description of an error that failed a store: a runtime failure's code and message, followed by the description
     // of the error that caused it, such as the resolver's own; any other error's description.
-    private static func cause(_ error: any Error) -> String {
+    static func cause(_ error: any Error) -> String {
         guard let fatal = error as? any GesFatalRuntimeError else { return String(describing: error) }
         let diagnostic = fatal.diagnostic
         return diagnostic.code + ": " + diagnostic.message + (diagnostic.technicalDetails.map { " " + $0 } ?? "")
@@ -253,16 +252,16 @@ extension GesNetworkConnection {
         var listed = Set<GesNetworkStoreLink.Key>()
         storeBody.clear()
         storeCount = 0
+        let entries = ownerEntries(link)
         for position in 0..<storeIdentities.count {
-            let state = storeStates[position]
             let unchanged = storeUnchanged[position]
-            if state.state.isNothing && !unchanged { continue }
+            if storeOwned[position] == nil && !unchanged { continue }
             let identity = storeIdentities[position]
             let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
             listed.insert(id)
             storeEntry.clear()
-            // An entry the resolver answered unchanged has the entry hash the receiver holds.
-            let version = unchanged ? link.held[id]!.version : entryHash(try GesSchemaValues.encode(link.store.boundView, state.state, bufferSize: link.scratchLength))
+            // An entry the resolver answered unchanged has the entry hash the receiver holds; the table hashes each state once.
+            let version = unchanged ? link.held[id]!.version : try entries.encode(storeOwned[position]!).hash!
             GesEntryDelta.writeIndexItem(storeEntry, identity, version)
             if storeBody.length + storeEntry.length + Link.headerBytes + Link.maxModuleBytes + 2 > link.frameLimit && !writeIndexPage(index, module, false) { return false }
             storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
@@ -304,51 +303,78 @@ extension GesNetworkConnection {
         let bound = link.binding != nil
         if !resolved, let binding = link.binding { try resolveStates(link, binding, identities) }
 
-        let view = link.store.view
+        let entries = ownerEntries(link)
         storeBody.clear()
         storeCount = 0
         var written = false
         for position in 0..<identities.count {
             let identity = identities[position]
-            let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
-            let holding = link.held[id]
-            let state = bound ? storeStates[position].state : .nothing
-            storeEntry.clear()
-            if bound && storeUnchanged[position] {
-                // The resolver answered unchanged against the version the receiver's entry carries: nothing to resolve,
-                // hash or encode.
-                if changedOnly { continue }
-                GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
-            } else if state.isNothing {
-                if sendingState, let holding { stateUndo.append((link, id, holding)) }
-                link.held.removeValue(forKey: id)
-                if changedOnly && holding == nil { continue }
-                GesEntryDelta.writeMarker(storeEntry, identity, bound && storeStates[position].notVisible ? .notVisible : .missing)
-            } else {
-                let encoded = try GesSchemaValues.encode(link.store.boundView, state, bufferSize: link.scratchLength)
-                let version = entryHash(encoded)
-                if let holding, holding.version == version {
-                    // A party change resolved without the held version: the entry keeps the version answered now.
-                    if retesting { link.held[id] = (holding.identity, holding.version, holding.encoded, storeStates[position].answerVersion) }
-                    if changedOnly { continue }
-                    GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
-                } else {
-                    let native = try GesEntryDelta.nativeVersion(link.type, link.store.boundView, view, storeStates[position].version, encoded)
-                    let item = GesEntryItem(identity, version, native, encoded)
-                    try GesEntryDelta.writeEntry(storeEntry, link.store.boundView, item, holding?.encoded, &link.deltaScratch)
-                    if sendingState { stateUndo.append((link, id, holding)) }
-                    link.held[id] = (identity, version, encoded, storeStates[position].answerVersion)
-                }
-            }
-
-            if storeEntry.length + Link.headerBytes > link.frameLimit { return fail(GesNetworkCodes.storeFailed, link.type.name) }
-            if storeBody.length + storeEntry.length + Link.headerBytes > link.frameLimit && !writeEntriesPage(index, kind, false) { return false }
-            storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
+            let unchanged = bound && storeUnchanged[position]
+            let owned = bound ? storeOwned[position] : nil
+            let notVisible = bound && storeStates[position].notVisible
+            let answer = bound ? storeStates[position].answerVersion : .nothing
+            guard let entry = try putEntry(link, entries, identity, .init(GesStore.entryId(identity)), notVisible, answer, unchanged, owned, changedOnly) else { continue }
+            if entry.count + Link.headerBytes > link.frameLimit { return fail(GesNetworkCodes.storeFailed, link.type.name) }
+            if storeBody.length + entry.count + Link.headerBytes > link.frameLimit && !writeEntriesPage(index, kind, false) { return false }
+            storeBody.writeBytes(entry)
             storeCount += 1
             written = true
         }
 
         return storeCount == 0 && (kind == Link.entries || !written) || writeEntriesPage(index, kind, true)
+    }
+
+    // The answer for one identity, which the held map then records: a marker, or the entry record the owner entry table wrote
+    // once for the base the receiver holds (specs/Network.md#push-work). Nil when a changed-only answer leaves the entry as the
+    // receiver holds it.
+    func putEntry(
+        _ link: GesNetworkStoreLink,
+        _ entries: GesNetworkOwnerEntries,
+        _ identity: GesHandle,
+        _ id: GesNetworkStoreLink.Key,
+        _ notVisible: Bool,
+        _ answerVersion: GesValue,
+        _ unchanged: Bool,
+        _ owned: GesNetworkOwnedState?,
+        _ changedOnly: Bool
+    ) throws -> ArraySlice<UInt8>? {
+        let holding = link.held[id]
+        storeEntry.clear()
+        if unchanged {
+            // The resolver answered unchanged against the version the receiver's entry carries: nothing to hash or encode.
+            if changedOnly { return nil }
+            GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
+            return storeEntry.bytes[0..<storeEntry.length]
+        }
+        guard let owned else {
+            if let holding {
+                if sendingState { stateUndo.append((link, id, holding)) }
+                link.held.removeValue(forKey: id)
+            } else if changedOnly {
+                return nil
+            }
+            GesEntryDelta.writeMarker(storeEntry, identity, notVisible ? .notVisible : .missing)
+            return storeEntry.bytes[0..<storeEntry.length]
+        }
+        try entries.encode(owned)
+        if let holding, holding.version == owned.hash! {
+            // A party change resolved without the held version: the entry keeps the version answered now.
+            if retesting { link.held[id] = (holding.identity, holding.version, holding.encoded, answerVersion) }
+            if changedOnly { return nil }
+            GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
+            return storeEntry.bytes[0..<storeEntry.length]
+        }
+        let bytes = try entries.written(owned, holding.map { ($0.version, $0.encoded) })
+        if sendingState { stateUndo.append((link, id, holding)) }
+        // The held map references the table's encoding, which lives on while some connection holds it.
+        link.held[id] = (identity, owned.hash!, owned.encoded!, answerVersion)
+        return bytes[...]
+    }
+
+    // The owner entry table of a store this side owns.
+    func ownerEntries(_ link: GesNetworkStoreLink) -> GesNetworkOwnerEntries {
+        if ownerShare == nil { ownerShare = GesNetworkOwnerShare() }
+        return ownerShare!.entries(link.store, frameLimit: link.frameLimit)
     }
 
     // The entry hash of an encoded view state (specs/Schemas.md#entry-deltas), with the connection's SHA-256.
@@ -357,7 +383,7 @@ extension GesNetworkConnection {
         return GesEntryDelta.entryHash(sha256!, encoded)
     }
 
-    private func writeEntriesPage(_ index: Int, _ kind: UInt8, _ final: Bool) -> Bool {
+    func writeEntriesPage(_ index: Int, _ kind: UInt8, _ final: Bool) -> Bool {
         storeFrame.clear()
         storeFrame.writeByte(kind)
         if kind == Link.pushed { storeFrame.writeByte(final ? 1 : 0) }
@@ -382,8 +408,10 @@ extension GesNetworkConnection {
     func resolveStates(_ link: GesNetworkStoreLink, _ binding: GesHandleBinding, _ identities: [GesHandle], withoutHeld: Bool = false) throws {
         storeStates.removeAll(keepingCapacity: true)
         storeUnchanged.removeAll(keepingCapacity: true)
+        storeOwned.removeAll(keepingCapacity: true)
         if identities.isEmpty { return }
         defer { storeBatch.end() }
+        let entries = ownerEntries(link)
         for identity in identities {
             let held = withoutHeld ? .nothing : link.held[.init(GesStore.entryId(identity))]?.answer ?? .nothing
             _ = storeBatch.add(identity, link.type, link.projection, link.party, heldVersion: held, partyValues: partyValues)
@@ -391,19 +419,35 @@ extension GesNetworkConnection {
         resolverDepth += 1
         defer { resolverDepth -= 1 }
         try GesHandleStates.resolveMany(binding, storeBatch)
-        let ruled = link.store.hasVisibilityRule
+        let modelChecks = link.host?.modelChecks ?? false
         for position in 0..<storeBatch.count {
             let call = storeBatch[position]
-            var state = try GesHandleStates.check(link.type, call, modelChecks: link.host?.modelChecks ?? false)
+            let (state, owned) = try checked(link, entries, call, .init(GesStore.entryId(call.handle)), modelChecks)
             storeUnchanged.append(call.answer == .unchanged)
-            // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
-            if state.state.isNothing && (call.answer == .state || call.answer == .document || call.answer == .model) {
-                state.notVisible = true
-            } else if ruled, !state.state.isNothing, try !shown(link, call.handle, state) {
-                state = GesHandleStates.notVisibleState
-            }
             storeStates.append(state)
+            storeOwned.append(owned)
         }
+    }
+
+    // Checks a resolver's answer through the owner entry table and applies the visibility rule with this connection's party
+    // values: an object outside the rule of a filtered projection exists but is not part of the view, and an entry the rule
+    // does not show is not visible; both travel as notVisible, without a table entry.
+    func checked(
+        _ link: GesNetworkStoreLink,
+        _ entries: GesNetworkOwnerEntries,
+        _ call: GesHandleResolveCall,
+        _ id: GesNetworkStoreLink.Key,
+        _ modelChecks: Bool
+    ) throws -> (GesHandleState, GesNetworkOwnedState?) {
+        var (state, owned) = try entries.check(call, id, modelChecks: modelChecks)
+        if state.state.isNothing && (call.answer == .state || call.answer == .document || call.answer == .model) {
+            state.notVisible = true
+            owned = nil
+        } else if link.store.hasVisibilityRule, !state.state.isNothing, try !shown(link, call.handle, state) {
+            state = GesHandleStates.notVisibleState
+            owned = nil
+        }
+        return (state, owned)
     }
 
     // Whether the visibility rule of an owned store shows an entry to the connection's party: it reads the full state, which a

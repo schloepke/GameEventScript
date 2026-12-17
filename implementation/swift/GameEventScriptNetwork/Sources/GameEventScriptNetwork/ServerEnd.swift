@@ -140,9 +140,10 @@ public final class GesNetworkServerEnd {
         return after(status)
     }
 
-    /// The listener an owner host registers with `withStoreListener` for each store the server owns: it hands each
-    /// commit's or report's changes to every client's ``GesNetworkConnection/storeListener``, which pushes what that
-    /// client's store subscriptions cover.
+    /// The listener an owner host registers with `withStoreListener` for each store the server owns: it pushes each
+    /// commit's or report's changes to all clients in one round, as each client's ``GesNetworkConnection/storeListener``
+    /// would push what that client's store subscriptions cover, but resolving, checking, encoding and hashing each changed
+    /// entry once for the clients whose resolve calls see the same inputs (specs/Network.md#push-work).
     public var storeListener: any GesStoreListener {
         if let listener = storeListenerStorage { return listener }
         let listener = ClientsListener(self)
@@ -152,14 +153,18 @@ public final class GesNetworkServerEnd {
 
     private var storeListenerStorage: ClientsListener?
 
-    // Hands store changes to the connection of every client; one a push closes leaves the end at the next poll.
+    // The owner entry tables and push rounds all clients' connections share.
+    private let share = GesNetworkOwnerShare()
+
+    // Hands store changes to the connections of all clients at once; one a push closes leaves the end at the next poll.
     private final class ClientsListener: GesStoreListener {
         private unowned let end: GesNetworkServerEnd
 
         init(_ end: GesNetworkServerEnd) { self.end = end }
 
         func storeChanged(_ typeName: String, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) throws {
-            for client in end.clients where !client.merged { try client.connection.storeListener.storeChanged(typeName, created: created, changed: changed, removed: removed) }
+            // One shared push round for all clients (specs/Network.md#push-work).
+            GesNetworkConnection.pushRound(end.clients.compactMap { $0.merged ? nil : $0.connection }, typeName, created, changed, removed)
             end.transmitDue = true
         }
     }
@@ -416,6 +421,7 @@ public final class GesNetworkServerEnd {
             while let link = try acceptor.accept(now: now) {
                 let client = Client(id: nextId, link: link)
                 client.connection.keySource = keys
+                client.connection.ownerShare = share
                 nextId += 1
                 clients.append(client)
                 byId[client.id] = client

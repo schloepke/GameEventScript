@@ -143,6 +143,29 @@ public final class GesWireBuffer {
         }
     }
 
+    /// Appends the bytes of an array with one copy.
+    /// - Parameter source: The bytes.
+    public func writeBytes(_ source: [UInt8]) {
+        source.withUnsafeBytes { write($0) }
+    }
+
+    /// Appends the bytes of an array slice with one copy.
+    /// - Parameter source: The bytes.
+    public func writeBytes(_ source: ArraySlice<UInt8>) {
+        source.withUnsafeBytes { write($0) }
+    }
+
+    // The generic form walks its collection byte by byte, unspecialized across modules, which allocated per byte
+    // in the store push benchmark; arrays and slices, the bytes of every frame, copy at once.
+    private func write(_ source: UnsafeRawBufferPointer) {
+        let count = source.count
+        if count == 0 { return }
+        ensure(count)
+        let start = length
+        bytes.withUnsafeMutableBytes { $0.baseAddress!.advanced(by: start).copyMemory(from: source.baseAddress!, byteCount: count) }
+        length += count
+    }
+
     /// Appends a Text as its UTF-8 byte count and bytes.
     /// - Parameter text: The Text.
     public func writeText(_ text: String) {

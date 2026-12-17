@@ -1,0 +1,143 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Network) import GameEventScriptRuntime
+import XCTest
+
+@testable import GameEventScriptNetwork
+
+// The shared push round of an owning side (specs/Network.md#push-work), whose resolver calls the wire cannot show: one call
+// per changed entry and group of connections with the same resolve inputs, and one more without a held version for a
+// connection that holds another version than its group's. Mirrors the C# tests (GesNetworkPushRoundTests).
+final class NetworkPushRoundTests: XCTestCase {
+    private static let source = """
+        schema :Bot as { health: :Number integer between 0 and 100 }
+        handle @Bot of :Bot with id :Number integer between 0 and 99 versioned by revision
+        wire schema :Note as { value: :Number integer between 0 and 9 }
+        network :Arena as {
+          party viewer: :Number integer between 0 and 99
+          server sends :Note reliable
+          server owns @Bot
+          client subscribes @Bot
+        }
+        """
+
+    func testARoundResolvesEachChangedEntryOncePerGroup() throws {
+        let (network, type) = try arena()
+        let bots = Bots()
+        for bot in 0..<3 { try bots.set(bot, 50) }
+        // Two connections per viewer: two groups.
+        var (loops, servers, now) = try connect(network, type, bots, [1, 1, 2, 2])
+        bots.calls = 0
+
+        var changed: [GesHandle] = []
+        for bot in 0..<3 {
+            try bots.set(bot, 60 + bot)
+            changed.append(try GesHandle(typeName: "Bot", id: .integer(Int64(bot))))
+        }
+        GesNetworkConnection.pushRound(servers, "Bot", [], changed, [])
+        XCTAssertEqual(bots.calls, 6)
+        try settle(loops, &now)
+        for loop in loops {
+            XCTAssertEqual(drain(loop.client), ["storeUpdated"])
+            for bot in 0..<3 {
+                XCTAssertEqual(try loop.client.store(type)[String(bot)]?.value.asMap?.value(at: 0).description, String(60 + bot))
+            }
+        }
+    }
+
+    func testAConnectionHoldingAnotherVersionTakesTheAnswerWithoutAHeldVersion() throws {
+        let (network, type) = try arena()
+        let bots = Bots()
+        for bot in 0..<3 { try bots.set(bot, 50) }
+        var (loops, servers, now) = try connect(network, type, bots, [1, 1])
+        // The second connection holds the same state under an older version: the group's unchanged answer does not cover it.
+        let link = servers[1].storeLinks[0]
+        for (id, holding) in link.held { link.held[id] = (holding.identity, holding.version, holding.encoded, .integer(0)) }
+        bots.calls = 0
+
+        GesNetworkConnection.pushRound(servers, "Bot", [], [try GesHandle(typeName: "Bot", id: .integer(1))], [])
+        XCTAssertEqual(bots.calls, 2)
+        try settle(loops, &now)
+        // The state is the one both hold: nothing is pushed.
+        for loop in loops { XCTAssertEqual(drain(loop.client), []) }
+    }
+
+    private func arena() throws -> (GesBoundNetwork, GesHandleType) {
+        let set = try GesSchemaSet(parsing: Self.source)
+        return (try set.network("Arena").bind(), set.handleTypes.first { $0.name == "Bot" }!)
+    }
+
+    // Connects one client per viewer, sharing the owner work as the clients of a server end, and delivers the initial states.
+    private func connect(_ network: GesBoundNetwork, _ type: GesHandleType, _ bots: Bots, _ viewers: [Int]) throws -> ([GesNetworkSimulator], [GesNetworkConnection], Int64) {
+        let share = GesNetworkOwnerShare()
+        var loops: [GesNetworkSimulator] = []
+        var now: Int64 = 0
+        for viewer in viewers {
+            let options = GesNetworkOptions.plain
+            let client = try GesNetworkConnection.makeClient(network: network, token: Array("t".utf8), now: 0, options: options)
+            let server = try GesNetworkConnection.makeServer(network: network, now: 0, options: options)
+            server.ownerShare = share
+            let loop = try GesNetworkSimulator(client: client, server: server, seed: 0, latencyMicroseconds: 1000, jitterMicroseconds: 0, lossPerMille: 0)
+            var time: Int64 = 0
+            while server.state != .awaitAccept && time < 10_000_000 {
+                time += 1_000
+                try loop.advance(time)
+            }
+            _ = server.nextEvent()
+            try server.accept()
+            while client.state != .connected && time < 10_000_000 {
+                time += 1_000
+                try loop.advance(time)
+            }
+            try server.setParty(try GesValue(literal: "[viewer: \(viewer)]"))
+            try server.own(type, resolver: bots)
+            loops.append(loop)
+            now = max(now, time)
+        }
+        try settle(loops, &now)
+        for loop in loops { _ = drain(loop.client) }
+        return (loops, loops.map(\.server), now)
+    }
+
+    private func settle(_ loops: [GesNetworkSimulator], _ now: inout Int64) throws {
+        for _ in 0..<100 {
+            now += 10_000
+            for loop in loops { try loop.advance(now) }
+        }
+    }
+
+    private func drain(_ connection: GesNetworkConnection) -> [String] {
+        var events: [String] = []
+        while true {
+            let next = connection.nextEvent()
+            if next.kind == .none { break }
+            if next.kind != .connected { events.append("\(next.kind)") }
+        }
+        return events
+    }
+
+    // The owner's bots by id with their health and revision; answers unchanged to the current revision and counts its calls.
+    private final class Bots: GesHandleResolver {
+        private var states: [GesHandle: (state: GesValue, revision: Int64)] = [:]
+        private var revision: Int64 = 0
+        var calls = 0
+
+        func set(_ bot: Int, _ health: Int) throws {
+            revision += 1
+            states[try GesHandle(typeName: "Bot", id: .integer(Int64(bot)))] = (try GesValue(literal: ":Record(\"Bot\", [health: \(health)])"), revision)
+        }
+
+        func resolve(_ call: GesHandleResolveCall) throws {
+            calls += 1
+            guard let entry = states[call.handle] else { return try call.setMissing() }
+            if !call.heldVersion.isNothing && call.heldVersion.asInteger == entry.revision {
+                try call.setUnchanged()
+            } else {
+                try call.setState(entry.state, version: .integer(entry.revision))
+            }
+        }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { Array(states.keys) }
+    }
+}

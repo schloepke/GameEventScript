@@ -119,20 +119,38 @@ public sealed class GesNetworkServerEnd : IDisposable
 
     /// <summary>
     /// Gets the listener an owner host registers with <see cref="GesHostBuilder.WithStoreListener"/> for each store the
-    /// server owns: it hands each commit's or report's changes to every client's
-    /// <see cref="GesNetworkConnection.StoreListener"/>, which pushes what that client's store subscriptions cover.
+    /// server owns: it pushes each commit's or report's changes to all clients in one round, as each client's
+    /// <see cref="GesNetworkConnection.StoreListener"/> would push what that client's store subscriptions cover, but resolving,
+    /// checking, encoding and hashing each changed entry once for the clients whose resolve calls see the same inputs
+    /// (specs/Network.md#push-work).
     /// </summary>
     public IGesStoreListener StoreListener => _storeListener ??= new ClientsListener(this);
 
     private ClientsListener? _storeListener;
 
-    // Hands store changes to the connection of every client; one a push closes leaves the end at the next poll.
+    // The owner entry tables and push rounds all clients' connections share, and the connections of a round.
+    private readonly GesNetworkOwnerShare _share = new();
+    private readonly List<GesNetworkConnection> _pushConnections = [];
+
+    // Hands store changes to the connections of all clients at once; one a push closes leaves the end at the next poll.
     private sealed class ClientsListener(GesNetworkServerEnd end) : IGesStoreListener
     {
         public void StoreChanged(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
         {
+            // One shared push round for all clients (specs/Network.md#push-work).
+            // A resolver that commits a change during a round starts a round with a list of its own.
+            var connections = end._pushConnections.Count == 0 ? end._pushConnections : [];
             foreach (var client in end._clients)
-                if (!client.Merged) client.Connection.StoreListener.StoreChanged(typeName, created, changed, removed);
+                if (!client.Merged) connections.Add(client.Connection);
+            try
+            {
+                GesNetworkConnection.PushRound(connections, typeName, created, changed, removed);
+            }
+            finally
+            {
+                connections.Clear();
+            }
+
             end._transmitDue = true;
         }
     }
@@ -414,6 +432,7 @@ public sealed class GesNetworkServerEnd : IDisposable
             {
                 var client = new Client(_nextId++, link);
                 client.Connection.KeySource = _keys;
+                client.Connection.OwnerShare = _share;
                 _clients.Add(client);
                 _byId.Add(client.Id, client);
             }

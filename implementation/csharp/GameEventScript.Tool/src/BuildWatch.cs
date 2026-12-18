@@ -8,8 +8,9 @@ using System.Security.Cryptography;
 namespace GameEventScript.Tool;
 
 // The watch of `ges build --watch` and `ges launch --watch` (specs/Build.md#watching): polls the input files of the selected
-// steps and the build file every 250 ms, comparing size and modification time and, when they differ, the content hash, and
-// reports a change once 200 ms passed without another. The entries are expanded again when a directory of a watched file
+// steps and the build file every 250 ms, comparing size, modification time and permissions and, when size or time differ,
+// the content hash, and reports a change once 200 ms passed without another. An input named as a symbolic link is watched as
+// the file it finally points to, as its key counts it. The entries are expanded again when a directory of a watched file
 // changed and at least every 2 s, so that a poll mostly reads only file attributes. Polling behaves alike on every system
 // and needs no file-system events.
 internal sealed class BuildWatch
@@ -29,7 +30,10 @@ internal sealed class BuildWatch
     // whether the build file or build.local.gesd changed.
     internal sealed record Change(SortedSet<string> Files, HashSet<int> Steps, bool BuildFile);
 
-    private readonly record struct Entry(long Length, long Time, string? Hash);
+    private readonly record struct Entry(long Length, long Time, int Mode, string? Hash);
+
+    // A missing file, or one that cannot be read.
+    private static readonly Entry Missing = new(-1, 0, -1, null);
 
     private readonly string _directory;
     private readonly Func<Dictionary<int, SortedSet<string>>> _scan;
@@ -109,10 +113,12 @@ internal sealed class BuildWatch
             var known = _files.TryGetValue(path, out var old);
             var entry = Read(path, known ? old : null);
             files[path] = entry;
-            if (!known || old.Hash != entry.Hash) changed.Add(path);
+            if (!known || old.Hash != entry.Hash || old.Mode != entry.Mode) changed.Add(path);
         }
-        foreach (var path in _files.Keys)
-            if (!files.ContainsKey(path)) changed.Add(path);
+        // A file that leaves the entries changed, unless it was already missing at the last poll: a link whose target was removed
+        // outside the watched directories is missing at once and leaves the entries with the next expansion.
+        foreach (var (path, entry) in _files)
+            if (!files.ContainsKey(path) && entry.Hash is not null) changed.Add(path);
         var previous = _inputs;
         var baseline = !_started;
         _started = true;
@@ -166,23 +172,31 @@ internal sealed class BuildWatch
         }
     }
 
-    // A file's size, modification time and content hash, the hash taken again only when size or time differ from before; a
-    // missing file has no hash.
+    // A file's size, modification time, permissions and content hash, the hash taken again only when size or time differ from
+    // before; a missing file has no hash. A symbolic link counts as the file it finally points to, as BuildState.AddFile counts
+    // an input with follow, and as missing when it points to nothing: wildcards never reach a link, so every watched link is
+    // an input that the step reads through it.
     private Entry Read(string path, Entry? old)
     {
         try
         {
             var info = new FileInfo(Path.Combine(_directory, path));
-            if (!info.Exists) return new Entry(-1, 0, null);
+            if (info.LinkTarget is not null)
+            {
+                if (info.ResolveLinkTarget(returnFinalTarget: true) is not FileInfo { Exists: true } resolved) return Missing;
+                info = resolved;
+            }
+            if (!info.Exists) return Missing;
             var (length, time) = (info.Length, info.LastWriteTimeUtc.Ticks);
-            if (old is { } previous && previous.Length == length && previous.Time == time) return previous;
+            var mode = OperatingSystem.IsWindows() ? 0 : (int)File.GetUnixFileMode(info.FullName);
+            if (old is { } previous && previous.Length == length && previous.Time == time) return previous with { Mode = mode };
             using var stream = info.OpenRead();
-            return new Entry(length, time, Convert.ToHexString(SHA256.HashData(stream)));
+            return new Entry(length, time, mode, Convert.ToHexString(SHA256.HashData(stream)));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // A file that cannot be read counts as missing until it can.
-            return new Entry(-1, 0, null);
+            // A file that cannot be read, and a cycle of links, count as missing until they can be read.
+            return Missing;
         }
     }
 

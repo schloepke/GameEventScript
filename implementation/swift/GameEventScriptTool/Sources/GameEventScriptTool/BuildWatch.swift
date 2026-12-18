@@ -5,8 +5,9 @@ import Foundation
 import TerminalSupport
 
 // The watch of `ges build --watch` and `ges launch --watch` (specs/Build.md#watching): polls the input files of the selected
-// steps and the build file every 250 ms, comparing size and modification time and, when they differ, the content hash, and
-// reports a change once 200 ms passed without another. The entries are expanded again when a directory of a watched file
+// steps and the build file every 250 ms, comparing size, modification time and permissions and, when size or time differ,
+// the content hash, and reports a change once 200 ms passed without another. An input named as a symbolic link is watched as
+// the file it finally points to, as its key counts it. The entries are expanded again when a directory of a watched file
 // changed and at least every 2 s, so that a poll mostly reads only file attributes. Polling behaves alike on every system
 // and needs no file-system events.
 final class BuildWatch {
@@ -28,7 +29,11 @@ final class BuildWatch {
     private struct Entry {
         let length: Int64
         let time: Double
+        let mode: Int
         let hash: String?
+
+        // A missing file, or one that cannot be read.
+        static let missing = Entry(length: -1, time: 0, mode: -1, hash: nil)
     }
 
     private let directory: String
@@ -106,10 +111,12 @@ final class BuildWatch {
                 let old = files[path]
                 let entry = read(path, old)
                 current[path] = entry
-                if old == nil || old!.hash != entry.hash { changed.insert(path) }
+                if old == nil || old!.hash != entry.hash || old!.mode != entry.mode { changed.insert(path) }
             }
         }
-        for path in files.keys where current[path] == nil { changed.insert(path) }
+        // A file that leaves the entries changed, unless it was already missing at the last poll: a link whose target was removed
+        // outside the watched directories is missing at once and leaves the entries with the next expansion.
+        for (path, entry) in files where current[path] == nil && entry.hash != nil { changed.insert(path) }
         let previous = inputs
         let baseline = !started
         started = true
@@ -146,19 +153,27 @@ final class BuildWatch {
         return (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
     }
 
-    // A file's size, modification time and content hash, the hash taken again only when size or time differ from before; a
-    // missing file has no hash.
+    // A file's size, modification time, permissions and content hash, the hash taken again only when size or time differ from
+    // before; a missing file has no hash. A symbolic link counts as the file it finally points to, as BuildState.addFile counts
+    // an input with follow, and as missing when it points to nothing: wildcards never reach a link, so every watched link is
+    // an input that the step reads through it.
     private func read(_ path: String, _ old: Entry?) -> Entry {
-        let full = BuildGlob.join(directory, path)
+        var full = BuildGlob.join(directory, path)
+        if BuildGlob.isLink(full) {
+            let resolved = URL(fileURLWithPath: full).resolvingSymlinksInPath().path
+            guard !BuildGlob.isLink(resolved) else { return .missing }
+            full = resolved
+        }
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: full), attributes[.type] as? FileAttributeType != .typeDirectory else {
-            return Entry(length: -1, time: 0, hash: nil)
+            return .missing
         }
         let length = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         let time = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        if let old, old.length == length, old.time == time { return old }
+        let mode = (attributes[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        if let old, old.length == length, old.time == time { return Entry(length: length, time: time, mode: mode, hash: old.hash) }
         // A file that cannot be read counts as missing until it can.
-        guard let data = FileManager.default.contents(atPath: full) else { return Entry(length: -1, time: 0, hash: nil) }
-        return Entry(length: length, time: time, hash: BuildState.contentHash(Array(data)))
+        guard let data = FileManager.default.contents(atPath: full) else { return .missing }
+        return Entry(length: length, time: time, mode: mode, hash: BuildState.contentHash(Array(data)))
     }
 
     // The steps to build again: those a change concerns and those that depend on them, in build order.

@@ -193,6 +193,21 @@ steps: [
 
 LINKED_FILES = {"build.gesd": LINKED, "real.txt": "one\n", "show.py": HEADER.replace("//", "#") + "print(open('linked.txt').read().strip())\n"}
 
+# Watching the same steps with the link's target in another directory: the watch sees the file the link points to, so a
+# changed target, a retargeted link, a target removed, one restored and its changed permissions each start one round; the
+# copy takes the permissions of the target, not of the link.
+LINKED_WATCH_FILES = {**{name: text for name, text in LINKED_FILES.items() if name != "real.txt"},
+                      "real/one.txt": "one\n", "real/two.txt": "other\n"}
+LINKED_ROUND = """watch: linked.txt changed, rebuilding.
+Build build.gesd, all steps: 2 steps.
+copy dist: 1 file copied to dist.
+run show: python3 show.py
+show | {}
+run show: done.
+Built all steps: 2 steps done (T).
+watch: waiting for changes.
+"""
+
 # Builds of one build file running at the same time, each recording a step of its own.
 PARALLEL_STEPS = [f"s{index:02}" for index in range(12)]
 
@@ -412,14 +427,15 @@ ges store export 'prototype/ui/views/*.gesd' prototype/ui/themes.gesd prototype/
 ges document check prototype/server/workflows.gesd --schema prototype/schemas/Account.gess --schema prototype/schemas/Workflow.gess --schema prototype/schemas/Server.gess -q
 """
 
-# Each case: a name, the project (a fixture directory or files; `.sh` files become executable), the directory the commands
-# run in, and its commands: (arguments, exit code, stdout, stderr), or ("write", path, text) / ("remove", path) to change
-# the project in between, ("environment", {name: value or None}) for the commands that follow, ("executable", path) to
-# require a file's executable permission, ("interrupt", arguments, line, exit code, stdout, stderr) to send SIGINT once
-# stdout printed the line, or ("watch", arguments, actions, stdout, stderr) to run a command until SIGINT, which must end it
-# with 130, while its actions ("wait", line[, count]) wait until stdout or stderr printed the line count times (default 1)
-# and ("write", path, text) changes the project. Arguments that begin with "launch" run `ges launch`, all others
-# `ges build`.
+# Each case: a name, the project (a fixture directory or files; `.sh` files become executable), the directory the
+# commands run in, and its commands: (arguments, exit code, stdout, stderr), or ("write", path, text) / ("remove", path)
+# / ("link", path, target) to change the project in between, ("environment", {name: value or None}) for the commands
+# that follow, ("executable", path[, flag]) to require a file's executable permission (or with False its absence),
+# ("interrupt", arguments, line, exit code, stdout, stderr) to send SIGINT once stdout printed the line, or ("watch",
+# arguments, actions, stdout, stderr) to run a command until SIGINT, which must end it with 130, while its actions
+# ("wait", line[, count]) wait until stdout or stderr printed the line count times (default 1) and ("write", path,
+# text), ("chmod", path, mode), ("remove", path) and ("link", path, target) change the project. Arguments that begin
+# with "launch" run `ges launch`, all others `ges build`.
 CASES = [
     ("game", GAME, ".", [
         (["--plan", "dist"], 0, GAME_PLAN, ""),
@@ -831,6 +847,8 @@ show | one
 run show: done.
 Built all steps: 2 steps done (T).
 """, ""),
+        # The copy has the permissions of the file the link points to, not those of the link.
+        ("executable", "dist/linked.txt", False),
         ([], 0, """Build build.gesd, all steps: 2 steps.
 copy dist: up to date.
 run show: up to date.
@@ -851,6 +869,36 @@ Built all steps: 2 steps done (T).
 copy dist: failed.
 build.gesd: error build.stepFailed: Build failed: 1 step failed (copy dist), 1 step not run.
 """),
+    ]),
+    ("linked-watch", LINKED_WATCH_FILES, ".", [
+        ("link", "linked.txt", "real/one.txt"),
+        ("watch", ["--watch"], [
+            ("wait", "watch: waiting for changes.", 1),
+            ("write", "real/one.txt", "two\n"),
+            ("wait", "watch: waiting for changes.", 2),
+            ("link", "linked.txt", "real/two.txt"),
+            ("wait", "watch: waiting for changes.", 3),
+            ("remove", "real/two.txt"),
+            ("wait", "watch: waiting for changes.", 4),
+            ("write", "real/two.txt", "back\n"),
+            ("wait", "watch: waiting for changes.", 5),
+            ("chmod", "real/two.txt", 0o755),
+            ("wait", "watch: waiting for changes.", 6),
+        ], """Build build.gesd, all steps: 2 steps.
+copy dist: 1 file copied to dist.
+run show: python3 show.py
+show | one
+run show: done.
+Built all steps: 2 steps done (T).
+watch: waiting for changes.
+""" + LINKED_ROUND.format("two") + LINKED_ROUND.format("other") + """watch: linked.txt changed, rebuilding.
+Build build.gesd, all steps: 2 steps.
+watch: waiting for changes.
+""" + LINKED_ROUND.format("back") + LINKED_ROUND.format("back"), """build.gesd(5,23): error build.noMatch: 'linked.txt' matches no file; write [optional: 'linked.txt'] if it may be missing.
+copy dist: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (copy dist), 1 step not run.
+"""),
+        ("executable", "dist/linked.txt"),
     ]),
     ("parallel", {"build.gesd": PARALLEL, "in.txt": "in\n"}, ".", [
         ("parallel", [parallel_build(step) for step in PARALLEL_STEPS]),
@@ -1264,7 +1312,7 @@ def run_case(command, case, workspace):
                     environment[variable] = value
         elif step[0] == "executable":
             executable = os.access(root / local(step[1]), os.X_OK)
-            observations.append((step, (0 if executable else 1, "", "")))
+            observations.append((step, (0 if executable == (step[2] if len(step) > 2 else True) else 1, "", "")))
         elif step[0] == "interrupt":
             observations.append((step, interrupt(command, step, (root / where).resolve(), environment, workspace)))
         elif step[0] == "watch":
@@ -1334,6 +1382,18 @@ def watch(command, step, directory, environment):
         if action[0] == "write":
             (directory / action[1]).parent.mkdir(parents=True, exist_ok=True)
             (directory / action[1]).write_text(action[2], encoding="utf-8")
+            continue
+        if action[0] == "chmod":
+            (directory / action[1]).chmod(action[2])
+            continue
+        if action[0] == "remove":
+            (directory / action[1]).unlink()
+            continue
+        if action[0] == "link":
+            # The link is replaced at once, as `ln -sfn` would leave it: a new link renamed over the old one.
+            replacement = directory / (action[1] + ".new")
+            replacement.symlink_to(action[2])
+            replacement.replace(directory / action[1])
             continue
         line, count = action[1] + "\n", action[2] if len(action) > 2 else 1
         with condition:

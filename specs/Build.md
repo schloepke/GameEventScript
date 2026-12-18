@@ -232,13 +232,13 @@ run server: done.
 A `copy` step copies every file of `files`, less those of `exclude` and those inside its own `folder`, into `folder`.
 Each file keeps its path below `base`, or without `base` below the directory before its pattern's first wildcard
 segment; a file outside `base` is `build.invalidStep`, two files on one path `build.outputConflict`. A file is written
-only when its bytes or its permissions differ, and takes the permissions of its source, so an executable stays
-executable; symbolic links are never followed. With `clean`, the files and symbolic links in `folder` that no `copy`
-step into the same folder that runs here copies are removed, and then the directories that this left empty; the folder
-must lie inside the build file's directory and may not be that directory itself (`build.unsafeClean`). Several `copy`
-steps may write into one folder, which no other kind of step may write into. The step prints
-`copy <name>: N files copied to <folder>[, K removed].` or `copy <name>: <folder> unchanged (N files).`; under `--check`
-it reports changed and missing files and, with `clean`, the files it would remove (`error cli.outdated: <file> is not
+only when its bytes or its permissions differ, and takes the permissions of its source (of the file a source named as a
+symbolic link points to), so an executable stays executable; symbolic links are never followed. With `clean`, the files
+and symbolic links in `folder` that no `copy` step into the same folder that runs here copies are removed, and then the
+directories that this left empty; the folder must lie inside the build file's directory and may not be that directory
+itself (`build.unsafeClean`). Several `copy` steps may write into one folder, which no other kind of step may write
+into. The step prints `copy <name>: N files copied to <folder>[, K removed].` or
+`copy <name>: <folder> unchanged (N files).`; under `--check` it reports changed and missing files and, with `clean`, the files it would remove (`error cli.outdated: <file> is not
 copied.`).
 
 Ctrl-C (SIGINT) ends the build at once: the CLI kills the running program with everything it started, removes its
@@ -515,12 +515,14 @@ or the files a pattern with wildcards matches), and nothing in `.ges-build`. So 
 another build, and a step that reads another step's outputs builds again as that step's dependent. A `run` step without
 `inputs` has nothing to watch. The build file and `build.local.gesd` beside it are watched too.
 
-Both CLIs poll: every 250 ms they check whether those directories changed and compare each watched file's size and
-modification time with the previous poll and, when either differs, its SHA-256, so that a file written with the same
-content is no change. A changed hash, a new file and a removed file are changes; a file that cannot be read counts as
-missing. A change settles once 200 ms pass without another; the changes until then form one round. Changes made while a
-round builds or restarts are found by the next poll and form the next round. Polling needs no file-system events and
-behaves alike on every system.
+Both CLIs poll: every 250 ms they check whether those directories changed and compare each watched file's size,
+modification time and permissions with the previous poll and, when size or time differ, its SHA-256, so that a file
+written with the same content is no change. A changed hash, changed permissions, a new file and a removed file are
+changes; a file that cannot be read counts as missing. An input named as a symbolic link is watched as the file it
+finally points to, as its key counts it ([Incremental builds](#incremental-builds)): a changed target and a link pointed
+to another file are changes, and a link that points to nothing counts as a removed file. A change settles once 200 ms
+pass without another; the changes until then form one round. Changes made while a round builds or restarts are found by
+the next poll and form the next round. Polling needs no file-system events and behaves alike on every system.
 
 ### Rounds
 

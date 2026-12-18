@@ -1323,8 +1323,12 @@ final class BuildContext {
         return kept
     }
 
-    // The permissions of a file.
-    private static func mode(_ path: String) -> Int? { (try? FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber)?.intValue }
+    // The permissions of a file, those of the file a symbolic link finally points to, as File.GetUnixFileMode reads them in the
+    // C# CLI: a copy source named as a link gives the permissions of its target, never the link's own.
+    private static func mode(_ path: String) -> Int? {
+        let resolved = BuildGlob.isLink(path) ? URL(fileURLWithPath: path).resolvingSymlinksInPath().path : path
+        return (try? FileManager.default.attributesOfItem(atPath: resolved)[.posixPermissions] as? NSNumber)?.intValue
+    }
 
     // The files and symbolic links below a folder that are not kept, as paths relative to the build file in ordinal order; links
     // are never followed.

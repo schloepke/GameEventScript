@@ -23,10 +23,25 @@
         return leftBytes.lexicographicallyPrecedes(rightBytes)
     }
 
-    /// Hashes the exact scalar sequence; the hash is process-local, not transport data.
+    /// Hashes the exact scalar sequence as its UTF-8 bytes, the byte count first, so that the hash agrees with
+    /// ``scalarEqual(_:_:)``; the hash is process-local, not transport data.
     public static func hashScalars(_ text: String, into hasher: inout Hasher) {
-        hasher.combine(text.unicodeScalars.count)
-        for scalar in text.unicodeScalars { hasher.combine(scalar.value) }
+        let bytes = text.utf8
+        hasher.combine(bytes.count)
+        if bytes.withContiguousStorageIfAvailable({ hasher.combine(bytes: UnsafeRawBufferPointer($0)) }) != nil { return }
+        // A bridged string without contiguous UTF-8 hashes a native copy, so that both forms feed the hasher the same bytes.
+        var native = text
+        native.makeContiguousUTF8()
+        native.utf8.withContiguousStorageIfAvailable { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
+    }
+
+    /// Whether text starts with a prefix, comparing exact scalars.
+    public static func scalarStarts(_ text: String, with prefix: String) -> Bool {
+        let bytes = text.utf8
+        let prefixBytes = prefix.utf8
+        if bytes.count < prefixBytes.count { return false }
+        if let contiguous = bytes.withContiguousStorageIfAvailable({ t in prefixBytes.withContiguousStorageIfAvailable { p in t.starts(with: p) } }), let starts = contiguous { return starts }
+        return bytes.starts(with: prefixBytes)
     }
 
     /// Whether text is a lowercase-starting ASCII field, tag, or argument label.

@@ -11,6 +11,7 @@ enum GesJson {
         var items = 0
         var length = 0
 
+        // The text limit counts UTF-16 code units (specs/MessageFormat.md).
         func append(_ text: String) throws {
             length += text.utf16.count
             if length > 4_194_304 { throw error("message.resourceLimit") }
@@ -66,6 +67,7 @@ enum GesJson {
     }
 
     static func read(_ text: String) throws -> GesValue {
+        // The text limit counts UTF-16 code units (specs/MessageFormat.md).
         if text.utf16.count > 4_194_304 { throw error("message.resourceLimit") }
         var parser = Parser(bytes: Array(text.utf8))
         let result = try parser.value(0)

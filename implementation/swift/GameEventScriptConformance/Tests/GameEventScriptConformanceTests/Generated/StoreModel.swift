@@ -540,7 +540,7 @@ extension StoreModel {
         /// The entry with an id, or nil when the store has none with that id.
         subscript(_ id: String) -> Entry? {
             let index = lowerBound(id)
-            return index < entries.count && entries[index].id.utf16.elementsEqual(id.utf16) ? entries[index] : nil
+            return index < entries.count && entries[index].id.utf8.elementsEqual(id.utf8) ? entries[index] : nil
         }
 
         /// Returns the entries of a module: those whose id starts with the module name and `.`, sorted by id.
@@ -550,7 +550,7 @@ extension StoreModel {
             let prefix = name + "."
             let start = lowerBound(prefix)
             var end = start
-            while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }
+            while end < entries.count && entries[end].id.utf8.starts(with: prefix.utf8) { end += 1 }
             return Array(entries[start..<end])
         }
 
@@ -705,7 +705,7 @@ extension StoreModel {
         /// The entry with an id, or nil when the store has none with that id.
         subscript(_ id: String) -> Entry? {
             let index = lowerBound(id)
-            return index < entries.count && entries[index].id.utf16.elementsEqual(id.utf16) ? entries[index] : nil
+            return index < entries.count && entries[index].id.utf8.elementsEqual(id.utf8) ? entries[index] : nil
         }
 
         /// Returns the entries of a module: those whose id starts with the module name and `.`, sorted by id.
@@ -715,7 +715,7 @@ extension StoreModel {
             let prefix = name + "."
             let start = lowerBound(prefix)
             var end = start
-            while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }
+            while end < entries.count && entries[end].id.utf8.starts(with: prefix.utf8) { end += 1 }
             return Array(entries[start..<end])
         }
 
@@ -734,7 +734,7 @@ extension StoreModel {
             let prefix = name + "."
             let start = lowerBound(prefix)
             var end = start
-            while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }
+            while end < entries.count && entries[end].id.utf8.starts(with: prefix.utf8) { end += 1 }
             return Array(unitDisplayIndex[start..<end])
         }
 
@@ -753,7 +753,7 @@ extension StoreModel {
             let prefix = name + "."
             let start = lowerBound(prefix)
             var end = start
-            while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }
+            while end < entries.count && entries[end].id.utf8.starts(with: prefix.utf8) { end += 1 }
             return Array(unitLabelIndex[start..<end])
         }
 

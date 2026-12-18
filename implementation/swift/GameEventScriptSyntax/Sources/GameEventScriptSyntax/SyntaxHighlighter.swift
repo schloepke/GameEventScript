@@ -20,6 +20,7 @@ public final class GesSyntaxHighlighter: Sendable {
     /// highlightable; GES diagnostics report its syntax errors or, without those, its violated single-source rules, and
     /// GES document diagnostics its first document error.
     public func highlight(_ text: String) -> GesHighlightResult {
+        // The input limit counts UTF-16 code units, like the spans (specs/SyntaxHighlighting.md).
         guard text.utf16.count <= maxInputLength else { return .init(spans: [], diagnostics: [], isComplete: false) }
         var spans = GesSpanBuilder(Array(text.utf8))
         if language == .ges {

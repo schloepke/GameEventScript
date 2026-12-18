@@ -360,6 +360,7 @@ private final class GesProgramDump {
     func labelName(_ text: String) -> String {
         if text.unicodeScalars.allSatisfy({ $0.properties.isWhitespace }) { return "" }
         var output = ""
+        // Per UTF-16 code unit, as the C# port iterates chars: a supplementary scalar becomes two `_`, in both ports.
         for (index, scalar) in text.utf16.enumerated() {
             let letter = (65...90).contains(scalar) || (97...122).contains(scalar)
             let digit = (48...57).contains(scalar)
@@ -384,6 +385,7 @@ private final class GesProgramDump {
 
     func quote(_ text: String) -> String { "\"" + escape(text) + "\"" }
 
+    // The label length in UTF-16 code units, as the C# port counts chars (labels are ASCII).
     func aligned(_ label: String) -> String { label + ":" + String(repeating: "\t", count: max(1, (20 - label.utf16.count - 1 + 3) / 4)) }
 
     func blank() { if !output.isEmpty && !output.hasSuffix("\n\n") { output += "\n" } }

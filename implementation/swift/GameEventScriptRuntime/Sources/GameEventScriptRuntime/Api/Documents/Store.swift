@@ -239,17 +239,17 @@ public final class GesStore: GesHandleResolver {
     /// - Returns: The new cache.
     @_spi(Network)
     public func apply(_ puts: [GesStoreEntry], _ removes: [String]) -> GesStore {
-        var replaced: [[UInt16]: GesStoreEntry] = [:]
-        var order: [[UInt16]] = []
+        var replaced: [IdKey: GesStoreEntry] = [:]
+        var order: [IdKey] = []
         for put in puts {
-            let key = Array(put.id.utf16)
+            let key = IdKey(put.id)
             if replaced.updateValue(put, forKey: key) == nil { order.append(key) }
         }
-        let removed = Set(removes.map { Array($0.utf16) })
+        let removed = Set(removes.map(IdKey.init))
         var result: [GesStoreEntry] = []
         result.reserveCapacity(entries.count + puts.count)
         for entry in entries {
-            let key = Array(entry.id.utf16)
+            let key = IdKey(entry.id)
             if !removed.contains(key) && replaced[key] == nil { result.append(entry) }
         }
         for key in order { result.append(replaced[key]!) }
@@ -279,7 +279,7 @@ public final class GesStore: GesHandleResolver {
     /// The entry with an id, or nil when the store has none with that id.
     public subscript(_ id: String) -> GesStoreEntry? {
         let index = lowerBound(id)
-        return index < entries.count && entries[index].id.utf16.elementsEqual(id.utf16) ? entries[index] : nil
+        return index < entries.count && GesText.scalarEqual(entries[index].id, id) ? entries[index] : nil
     }
 
     /// Returns the entries of a module: those whose id starts with the module name and `.`, sorted by id.
@@ -289,7 +289,7 @@ public final class GesStore: GesHandleResolver {
         let prefix = name + "."
         let start = lowerBound(prefix)
         var end = start
-        while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }
+        while end < entries.count && GesText.scalarStarts(entries[end].id, with: prefix) { end += 1 }
         return Array(entries[start..<end])
     }
 
@@ -546,6 +546,28 @@ public final class GesStore: GesHandleResolver {
 
     static func ordinalLess(_ left: String, _ right: String) -> Bool { left.utf16.lexicographicallyPrecedes(right.utf16) }
 
+    /// An entry id or other text as a dictionary key that compares and hashes its exact scalars over UTF-8. A `String` key
+    /// compares by canonical equivalence and would take `é` and `e` with a combining acute for one id.
+    @_spi(Network)
+    public struct IdKey: Hashable {
+        /// The text, with contiguous UTF-8 storage.
+        public let text: String
+
+        /// Creates the key of a text; a bridged text is copied to contiguous UTF-8 once here.
+        /// - Parameter text: The text.
+        public init(_ text: String) {
+            var native = text
+            native.makeContiguousUTF8()
+            self.text = native
+        }
+
+        /// Whether two keys hold the same scalars.
+        public static func == (left: IdKey, right: IdKey) -> Bool { GesText.scalarEqual(left.text, right.text) }
+
+        /// Hashes the text's UTF-8 bytes.
+        public func hash(into hasher: inout Hasher) { GesText.hashScalars(text, into: &hasher) }
+    }
+
     /// A root-relative import path (specs/Documents.md#import-paths), or nil when it steps above the root.
     static func combine(_ from: String, _ path: String) -> String? {
         var segments: [Substring.UnicodeScalarView] = []
@@ -641,23 +663,13 @@ public final class GesStore: GesHandleResolver {
     // The entries of one read type by id. GES compares ids by Unicode scalars, while a String key compares by canonical
     // equivalence and would take `é` and `e` with a combining acute for one id.
     private struct IdTable {
-        private struct Key: Hashable {
-            let text: String
-
-            static func == (left: Key, right: Key) -> Bool { left.text.unicodeScalars.elementsEqual(right.text.unicodeScalars) }
-
-            func hash(into hasher: inout Hasher) {
-                for scalar in text.unicodeScalars { hasher.combine(scalar.value) }
-            }
-        }
-
-        private var entries: [Key: Pending] = [:]
+        private var entries: [IdKey: Pending] = [:]
 
         var keys: [String] { entries.keys.map(\.text) }
 
         subscript(_ id: String) -> Pending? {
-            get { entries[Key(text: id)] }
-            set { entries[Key(text: id)] = newValue }
+            get { entries[IdKey(id)] }
+            set { entries[IdKey(id)] = newValue }
         }
     }
 
@@ -1491,13 +1503,15 @@ public final class GesStore: GesHandleResolver {
             return best
         }
 
+        // The last segment in UTF-16 code units: suggestions measure ids as the C# port counts chars, so both ports suggest
+        // the same id.
         private static func lastSegment(_ id: String) -> [UInt16] {
             let units = Array(id.utf16)
             guard let dot = units.lastIndex(of: 46) else { return units }
             return Array(units[(dot + 1)...])
         }
 
-        // The Levenshtein distance of two ids, in UTF-16 code units.
+        // The Levenshtein distance of two ids in UTF-16 code units, as the C# port counts chars, so both ports suggest the same id.
         private static func distance(_ left: String, _ right: String) -> Int {
             let left = Array(left.utf16)
             let right = Array(right.utf16)

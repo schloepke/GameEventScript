@@ -71,12 +71,13 @@ final class NetworkPushBenchmarkTests: XCTestCase {
     // checks, encodes, hashes and writes each changed entry once per change, so the push's allocations per connection fall
     // with the number of connections; at one connection they stay those of one change. Phase D: the content hash of a
     // hash(#ges) push streams its JSON bytes into SHA-256 without a value tree or text (636 allocations before at one
-    // connection).
+    // connection). Push per connection phase 1: the receiver's store apply keys ids over UTF-8 without an array per id
+    // (29 / 31 delivery allocations before).
     private static let bounds: [String: (push: [Double], delivery: Double)] = [
-        "revision": ([64.3, 6.5, 0.7, 0.2], 30),
-        "hash(#ges)": ([102, 10.3, 1.1, 0.2], 32),
-        "visibility": ([64.3, 6.5, 0.7, 0.2], 30),
-        "one group": ([64.3, 6.5, 0.7, 0.2], 30),
+        "revision": ([64.3, 6.5, 0.7, 0.2], 27.6),
+        "hash(#ges)": ([102, 10.3, 1.1, 0.2], 29.6),
+        "visibility": ([64.3, 6.5, 0.7, 0.2], 27.6),
+        "one group": ([64.3, 6.5, 0.7, 0.2], 27.6),
     ]
 
     // The few-changed rows: 5 changed entries per push, 100 and 1000 connections, a group per connection and one group.
@@ -88,10 +89,11 @@ final class NetworkPushBenchmarkTests: XCTestCase {
 
     // Upper bounds of the allocations of the owner's push of the few-changed rows per changed entry and connection (100, 1000
     // connections), and of the delivery's, about 2 % above the measured ones; lowered in the change that allocates less.
-    // Phase 0 of the push-per-connection draft: 0.63 and 0.063 allocations per push, 47 per delivery.
+    // Phase 0 of the push-per-connection draft: 0.63 and 0.063 allocations per push, 47 per delivery. Phase 1: the receiver's
+    // store apply keys ids over UTF-8 without an array per id, 33.4 per delivery.
     private static let fewBounds: [String: (push: [Double], delivery: Double)] = [
-        "group per connection": ([0.643, 0.0643], 47.9),
-        "one group": ([0.643, 0.0643], 47.9),
+        "group per connection": ([0.643, 0.0643], 34.1),
+        "one group": ([0.643, 0.0643], 34.1),
     ]
 
     private struct Sample {

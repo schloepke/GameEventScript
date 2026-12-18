@@ -305,10 +305,10 @@ public final class GesNetworkStore: @unchecked Sendable {
             if let state = owner.handle.resolved.state { declarations.append(owner.projection?.declaration ?? state) }
         }
         var attached: [GesResolvedHandle] = []
-        var attachedNames = Set<[UInt16]>()
+        var attachedNames = Set<GesStore.IdKey>()
         for type in subscriptions {
             let handle: GesResolvedHandle = type.resolved
-            if handle.attached, let state = handle.state, attachedNames.insert(Array(handle.name.utf16)).inserted {
+            if handle.attached, let state = handle.state, attachedNames.insert(GesStore.IdKey(handle.name)).inserted {
                 attached.append(handle)
                 declarations.append(state)
             }
@@ -317,7 +317,7 @@ public final class GesNetworkStore: @unchecked Sendable {
         var next = 0
         while next < declarations.count {
             for handle in GesNetworkReach.handles(declarations[next], &visited) {
-                guard handle.attached, let state = handle.state, owned[ObjectIdentifier(handle.root!)] != nil, attachedNames.insert(Array(handle.name.utf16)).inserted else { continue }
+                guard handle.attached, let state = handle.state, owned[ObjectIdentifier(handle.root!)] != nil, attachedNames.insert(GesStore.IdKey(handle.name)).inserted else { continue }
                 attached.append(handle)
                 declarations.append(state)
             }

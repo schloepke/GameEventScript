@@ -384,6 +384,7 @@ final class GesBinaryBuilder {
         mix(options.programVersion, 8)
         mix(UInt64(registers), 2)
         mix(UInt64(depth), 2)
+        // Strings mix as UTF-16 code units, as the C# port hashes chars: the hash names anonymous modules in `.gesb` bytes.
         for string in strings {
             mix(UInt64(string.utf16.count), 4)
             for c in string.utf16 { mix(UInt64(c), 2) }

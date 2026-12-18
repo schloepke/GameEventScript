@@ -26,14 +26,14 @@ extension GesStore {
         if type.isInternal { throw GesApiError.invalidArgument("@\(type.name) is internal; only its host keeps its entries.") }
         var created: [GesStoreEntry] = []
         created.reserveCapacity(entries.count)
-        var ids = Set<[UInt16]>()
+        var ids = Set<GesStore.IdKey>()
         let hashed = Self.hashed(type)
         for (handle, state) in entries {
             guard Self.fits(type, handle), let id = Self.idOf(type, handle) else {
                 throw GesApiError.invalidArgument("\(handle) is no handle of @\(type.name).")
             }
             if !handle.projection.isEmpty || !handle.ref.isNothing { throw GesApiError.invalidArgument("\(handle) carries a projection or a ref.") }
-            if !ids.insert(Array(id.utf16)).inserted { throw GesApiError.invalidArgument("Two entries are \(handle.withoutVersion()).") }
+            if !ids.insert(GesStore.IdKey(id)).inserted { throw GesApiError.invalidArgument("Two entries are \(handle.withoutVersion()).") }
             guard let normalized = GesHandleStates.normalized(type, state) else {
                 throw GesApiError.invalidArgument("The state of \(handle.withoutVersion()) does not fit :\(type.stateName).")
             }

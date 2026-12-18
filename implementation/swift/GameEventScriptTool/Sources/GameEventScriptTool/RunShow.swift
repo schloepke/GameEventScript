@@ -22,6 +22,7 @@ extension Tool {
         let result = highlighter.highlight(text)
         // Columns do not count a leading byte order mark.
         let lines = Self.lines(text.hasPrefix("\u{feff}") ? String(text.unicodeScalars.dropFirst()) : text)
+        // Diagnostic offsets are UTF-16 code units (specs/SyntaxHighlighting.md).
         let units = Array(text.utf16)
         var marks: [Mark] = []
         for diagnostic in result.diagnostics {

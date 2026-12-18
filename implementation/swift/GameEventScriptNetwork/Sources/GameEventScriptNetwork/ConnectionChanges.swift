@@ -160,7 +160,7 @@ extension GesNetworkConnection {
             storeFrame.writeVarint(UInt64(index))
             storeFrame.writeByte(UInt8(Self.verbs.firstIndex(of: operation.verb)!))
             if let entry = operation.entry {
-                storeFrame.writeByte(entry.typeName.utf16.elementsEqual(operation.typeName.utf16) ? Self.storeEntry : Self.rootEntry)
+                storeFrame.writeByte(entry.typeName.utf8.elementsEqual(operation.typeName.utf8) ? Self.storeEntry : Self.rootEntry)
                 GesEntryDelta.writeIdentity(storeFrame, entry)
             } else {
                 storeFrame.writeByte(Self.noEntry)

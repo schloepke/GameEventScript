@@ -508,7 +508,7 @@ extension GesNetworkConnection {
         var cursor = GesWireCursor(Array(message[1...]))
         let module = try cursor.readText(Int64(Link.maxModuleBytes))
         let final = try cursor.readByte()
-        guard final <= 1, let fetch = link.firstFetch, fetch.utf16.elementsEqual(module.utf16) else { return fail(GesNetworkCodes.malformed) }
+        guard final <= 1, let fetch = link.firstFetch, fetch.utf8.elementsEqual(module.utf8) else { return fail(GesNetworkCodes.malformed) }
         let count = try cursor.readCount(Int64(message.count))
         for _ in 0..<count {
             let item = try GesEntryDelta.readIndexItem(&cursor, link.type)

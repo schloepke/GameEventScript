@@ -67,7 +67,7 @@ extension GesSwiftModelEmitter {
         code.line("/// The entry with an id, or nil when the store has none with that id.")
         code.open("\(access)subscript(_ id: String) -> Entry? {")
         code.line("let index = lowerBound(id)")
-        code.line("return index < entries.count && entries[index].id.utf16.elementsEqual(id.utf16) ? entries[index] : nil")
+        code.line("return index < entries.count && entries[index].id.utf8.elementsEqual(id.utf8) ? entries[index] : nil")
         code.close()
         code.blank()
         code.line("/// Returns the entries of a module: those whose id starts with the module name and `.`, sorted by id.")
@@ -77,7 +77,7 @@ extension GesSwiftModelEmitter {
         code.line("let prefix = name + \".\"")
         code.line("let start = lowerBound(prefix)")
         code.line("var end = start")
-        code.line("while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }")
+        code.line("while end < entries.count && entries[end].id.utf8.starts(with: prefix.utf8) { end += 1 }")
         code.line("return Array(entries[start..<end])")
         code.close()
         for projection in store.projections {
@@ -98,7 +98,7 @@ extension GesSwiftModelEmitter {
             code.line("let prefix = name + \".\"")
             code.line("let start = lowerBound(prefix)")
             code.line("var end = start")
-            code.line("while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }")
+            code.line("while end < entries.count && entries[end].id.utf8.starts(with: prefix.utf8) { end += 1 }")
             code.line("return Array(\(field)[start..<end])")
             code.close()
         }

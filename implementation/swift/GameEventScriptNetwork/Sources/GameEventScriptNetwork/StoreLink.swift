@@ -32,18 +32,8 @@ final class GesNetworkStoreLink {
     // The room a frame header takes besides a module name: the kind, the final flag and the count.
     static let headerBytes = 1 + 1 + 10
 
-    // An entry id compared by its UTF-16 units, as the C# port's ordinal comparer does.
-    struct Key: Hashable {
-        let text: String
-
-        init(_ text: String) { self.text = text }
-
-        static func == (left: Key, right: Key) -> Bool { left.text.utf16.elementsEqual(right.text.utf16) }
-
-        func hash(into hasher: inout Hasher) {
-            for unit in text.utf16 { hasher.combine(unit) }
-        }
-    }
+    // An entry id compared and hashed by its exact scalars over UTF-8, as the C# port's ordinal comparer compares it.
+    typealias Key = GesStore.IdKey
 
     let store: GesNetworkStore
 
@@ -204,9 +194,9 @@ final class GesNetworkStoreLink {
     // Whether an entry id lies in a module: every id for the empty module name.
     static func inModule(_ id: String, _ module: String) -> Bool {
         if module.isEmpty { return true }
-        let units = id.utf16
-        let prefix = module.utf16
-        if units.count <= prefix.count || !units.starts(with: prefix) { return false }
-        return units[units.index(units.startIndex, offsetBy: prefix.count)] == 0x2E
+        let bytes = id.utf8
+        let prefix = module.utf8
+        if bytes.count <= prefix.count || !bytes.starts(with: prefix) { return false }
+        return bytes[bytes.index(bytes.startIndex, offsetBy: prefix.count)] == 0x2E
     }
 }

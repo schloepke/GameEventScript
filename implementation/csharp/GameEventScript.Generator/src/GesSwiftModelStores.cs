@@ -74,7 +74,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("/// The entry with an id, or nil when the store has none with that id.");
         code.Open($"{access}subscript(_ id: String) -> Entry? {{");
         code.Line("let index = lowerBound(id)");
-        code.Line("return index < entries.count && entries[index].id.utf16.elementsEqual(id.utf16) ? entries[index] : nil");
+        code.Line("return index < entries.count && entries[index].id.utf8.elementsEqual(id.utf8) ? entries[index] : nil");
         code.Close();
         code.Blank();
         code.Line("/// Returns the entries of a module: those whose id starts with the module name and `.`, sorted by id.");
@@ -84,7 +84,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("let prefix = name + \".\"");
         code.Line("let start = lowerBound(prefix)");
         code.Line("var end = start");
-        code.Line("while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }");
+        code.Line("while end < entries.count && entries[end].id.utf8.starts(with: prefix.utf8) { end += 1 }");
         code.Line("return Array(entries[start..<end])");
         code.Close();
         foreach (var projection in store.Projections)
@@ -106,7 +106,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line("let prefix = name + \".\"");
             code.Line("let start = lowerBound(prefix)");
             code.Line("var end = start");
-            code.Line("while end < entries.count && entries[end].id.utf16.starts(with: prefix.utf16) { end += 1 }");
+            code.Line("while end < entries.count && entries[end].id.utf8.starts(with: prefix.utf8) { end += 1 }");
             code.Line($"return Array({field}[start..<end])");
             code.Close();
         }

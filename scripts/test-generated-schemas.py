@@ -12,6 +12,11 @@ against the baseline into the expected record. Operations on types without delta
 The programs check shared baselines (GES_CHECK_SHARING); the unchecked form of release builds also compiles in both
 languages, and a small C# program holds its remaining guarantee on the fleet fixture, qualified by a control without the
 guard that must fail. --self-test qualifies the comparison.
+
+Every run regenerates all sources and projects into a fresh artifacts/generated-schemas. The C# and Swift builds run in the
+reusable cache artifacts/generated-schemas-build, which receives only the generated files whose bytes changed, so unchanged
+generated code and an unchanged Runtime rebuild incrementally; files the generation no longer writes leave the cache.
+Deleting the cache forces a cold build.
 """
 import argparse
 from pathlib import Path
@@ -26,9 +31,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "conformance/runner"))
 from core.corpus import read_corpus  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "scripts"))
+from verification_workspace import sync_build_inputs  # noqa: E402
+
 CSHARP_CLI = ROOT / "artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll"
 TYPESCRIPT_TOOLS = ROOT / "implementation/typescript/node_modules/.bin"
 WORK = ROOT / "artifacts/generated-schemas"
+# The reusable build cache: generated inputs mirrored from WORK, the C# artifacts of all projects and the Swift build.
+BUILD = ROOT / "artifacts/generated-schemas-build"
+CSHARP_BUILD = BUILD / "csharp-artifacts"
 CODE = re.compile(r"error ([a-z]+\.[A-Za-z]+)")
 FLEET_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/fleet.gess"
 GENERATED_CSHARP = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
@@ -864,7 +875,7 @@ let package = Package(
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="{csharp}/**/*.g.cs" />
+    <Compile Include="../csharp/**/*.g.cs" />
     <ProjectReference Include="{ROOT / 'implementation/csharp/GameEventScript.Runtime/src/GameEventScript.Runtime.csproj'}" />
     <ProjectReference Include="{ROOT / 'implementation/csharp/GameEventScript.Network/src/GameEventScript.Network.csproj'}" />
   </ItemGroup>
@@ -885,12 +896,13 @@ let package = Package(
     if guard < 0:
         raise SystemExit("The fleet code has no guard for a shared list in its delta reader.")
     unguarded = fleet[:guard] + "if (true)" + fleet[guard + len("if (!ReferenceEquals(Ships, baseline.Ships))"):]
-    for name, code in (("csharp-unchecked", fleet), ("csharp-unchecked-control", unguarded)):
+    # The projects share one artifacts directory in the cache, so each has a project name of its own.
+    for name, project_name, code in (("csharp-unchecked", "Unchecked", fleet), ("csharp-unchecked-control", "UncheckedControl", unguarded)):
         project = WORK / name
         project.mkdir()
         (project / "Fleet.g.cs").write_text(code, encoding="utf-8")
         (project / "Program.cs").write_text(UNCHECKED_PROGRAM, encoding="utf-8")
-        (project / "Unchecked.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
+        (project / f"{project_name}.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
@@ -903,11 +915,16 @@ let package = Package(
   </ItemGroup>
 </Project>
 """, encoding="utf-8")
-    for command in (["dotnet", "build", str(unity), "-c", "Release", "-o", str(WORK / "csharp-unity-bin"), "-nologo"],
-                    ["dotnet", "build", str(csharp), "-c", "Release", "-o", str(WORK / "csharp-bin"), "-nologo"],
-                    ["dotnet", "build", str(WORK / "csharp-unchecked"), "-c", "Release", "-o", str(WORK / "csharp-unchecked-bin"), "-nologo"],
-                    ["dotnet", "build", str(WORK / "csharp-unchecked-control"), "-c", "Release", "-o", str(WORK / "csharp-unchecked-control-bin"), "-nologo"],
-                    ["swift", "build", "-c", "release", "--package-path", str(WORK / "swift"), "--disable-build-manifest-caching"],
+    # The C# and Swift builds run on the cache's copy of exactly these inputs; the TypeScript check is cheap and stays here.
+    for name in ("csharp", "csharp-unity", "csharp-unchecked", "csharp-unchecked-control"):
+        sync_build_inputs(WORK / name, BUILD / name)
+    sync_build_inputs(WORK / "swift", BUILD / "swift", keep=[".build"])
+    csharp_options = ["-c", "Release", "--artifacts-path", str(CSHARP_BUILD), "-nologo"]
+    for command in (["dotnet", "build", str(BUILD / "csharp-unity"), *csharp_options],
+                    ["dotnet", "build", str(BUILD / "csharp"), *csharp_options],
+                    ["dotnet", "build", str(BUILD / "csharp-unchecked"), *csharp_options],
+                    ["dotnet", "build", str(BUILD / "csharp-unchecked-control"), *csharp_options],
+                    ["swift", "build", "-c", "release", "--package-path", str(BUILD / "swift"), "--disable-build-manifest-caching"],
                     [str(TYPESCRIPT_TOOLS / "tsc"), "-p", str(typescript)],
                     [str(TYPESCRIPT_TOOLS / "esbuild"), str(typescript / "Harness.ts"), "--bundle", "--platform=node", "--format=esm", f"--tsconfig={typescript / 'tsconfig.json'}",
                      "--log-level=warning", f"--outfile={WORK / 'typescript-bin/harness.mjs'}"]):
@@ -916,16 +933,16 @@ let package = Package(
             errors = [line for line in build.stdout.decode("utf-8", "replace").splitlines() + build.stderr.decode("utf-8", "replace").splitlines() if "error" in line]
             raise SystemExit("\n".join(dict.fromkeys(errors[:40])) or f"{command[0]} build failed")
     lines = "".join(f"{index} {operation} {data or '.'} {second or '.'} {'-' if limit is None else limit}\n" for _, index, operation, data, second, limit, _ in requests)
-    runs = {"C#": ["dotnet", str(WORK / "csharp-bin/Harness.dll")], "Swift": [str(WORK / "swift/.build/release/Harness")]}
+    runs = {"C#": ["dotnet", str(CSHARP_BUILD / "bin/Harness/release/Harness.dll")], "Swift": [str(BUILD / "swift/.build/release/Harness")]}
     typescript_indices = {entry[0] for entry in typescript_entries}
     failures = len(mismatches)
     for mismatch in mismatches:
         print(mismatch)
-    guarantee = subprocess.run(["dotnet", str(WORK / "csharp-unchecked-bin/Unchecked.dll")], capture_output=True, check=False)
+    guarantee = subprocess.run(["dotnet", str(CSHARP_BUILD / "bin/Unchecked/release/Unchecked.dll")], capture_output=True, check=False)
     if guarantee.returncode != 0:
         failures += 1
         print("C# unchecked:", (guarantee.stdout + guarantee.stderr).decode("utf-8", "replace").strip())
-    control = subprocess.run(["dotnet", str(WORK / "csharp-unchecked-control-bin/Unchecked.dll")], capture_output=True, check=False)
+    control = subprocess.run(["dotnet", str(CSHARP_BUILD / "bin/UncheckedControl/release/UncheckedControl.dll")], capture_output=True, check=False)
     if control.returncode == 0:
         failures += 1
         print("C# unchecked control: the program passes without the guard of a shared list.")

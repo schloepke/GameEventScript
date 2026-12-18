@@ -9,14 +9,21 @@ counts, error codes, paths or, through `--values`, decoded values. The caller co
 two ports with each other. The Swift classes keep their exclusivity checks, so an overlapping access in generated code traps.
 The C# CLI also generates TypeScript wire code, whose Node program joins as a further party: it has no interpreted path of
 its own, so it prints the generated result, which the caller compares with its oracle and with the other ports.
+
+Each build regenerates every source into a fresh work directory; the C# and Swift executables build in the reusable cache
+beside it (`<work>-build`), which receives only the generated files whose bytes changed.
 """
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from verification_workspace import sync_build_inputs  # noqa: E402
+
 CSHARP_CLI = ROOT / 'artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll'
-SWIFT_CLI = ROOT / 'artifacts/swift/tool/debug/ges'
+SWIFT_CLI = ROOT / 'artifacts/swift/packages/debug/ges'
 TYPESCRIPT_TOOLS = ROOT / 'implementation/typescript/node_modules/.bin'
 
 
@@ -353,13 +360,16 @@ let package = Package(
     ]
 )
 ''', encoding='utf-8')
-    for command in (['dotnet', 'build', str(csharp), '-c', 'Release', '-o', str(work / 'csharp-bin'), '-nologo'],
-                    ['swift', 'build', '-c', 'release', '--package-path', str(work / 'swift'), '--disable-build-manifest-caching']):
+    cache = work.with_name(work.name + '-build')
+    sync_build_inputs(work / 'csharp', cache / 'csharp')
+    sync_build_inputs(work / 'swift', cache / 'swift', keep=['.build'])
+    for command in (['dotnet', 'build', str(cache / 'csharp'), '-c', 'Release', '--artifacts-path', str(cache / 'csharp-artifacts'), '-nologo'],
+                    ['swift', 'build', '-c', 'release', '--package-path', str(cache / 'swift'), '--disable-build-manifest-caching']):
         result = subprocess.run(command, capture_output=True, check=False)
         if result.returncode != 0:
             lines = result.stdout.decode('utf-8', 'replace').splitlines() + result.stderr.decode('utf-8', 'replace').splitlines()
             raise SystemExit('\n'.join(dict.fromkeys(line for line in lines if 'error' in line)) or f'{command[0]} build failed')
-    commands = {'C#': ['dotnet', str(work / 'csharp-bin/Harness.dll')], 'Swift': [str(work / 'swift/.build/release/Generated')]}
+    commands = {'C#': ['dotnet', str(cache / 'csharp-artifacts/bin/Harness/release/Harness.dll')], 'Swift': [str(cache / 'swift/.build/release/Generated')]}
     if (TYPESCRIPT_TOOLS / 'tsc').exists():
         commands['TypeScript'] = _typescript_build(work, listed)
     return commands

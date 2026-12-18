@@ -153,7 +153,7 @@ file as GES's own when its text is a source it embeds. See [Built-in schemas](..
 kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--force`, `--param` and
 `--set`, `{variables}` from `build.local.gesd`, and skips the steps that are up to date by the keys in
 `.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)); it prints the same text as
-`dotnet ges build` apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/tool/debug/ges` checks it against the
+`dotnet ges build` apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/packages/debug/ges` checks it against the
 shared expectations. See the C# CLI README.
 
 `launch` builds a [launch's](../../../specs/Build.md#launches) target incrementally (`--force` runs every step) and
@@ -232,7 +232,7 @@ suites. Portable language behavior continues to use that shared corpus.
 Optional direct C#/Swift CLI interoperability verification:
 
 ```sh
-python3 scripts/test-swift-tool.py artifacts/swift/tool/debug/ges \
+python3 scripts/test-swift-tool.py artifacts/swift/packages/debug/ges \
   --reference artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
 ```
 

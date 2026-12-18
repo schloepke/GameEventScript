@@ -129,8 +129,18 @@ temporary build trees after success. The latest logs remain in `latest-logs` und
 print and retain their workspace for diagnosis. Existing workspaces and reusable
 build caches are not automatically deleted.
 
-Build outputs use `artifacts/swift/runtime`, `compiler`, `swiftbridge`, `conformance` and `tool`;
-the Conformance directory is shared with the existing test scripts. Build and
+`test-swift.sh` builds the Debug packages (Syntax, SwiftBridge, Generator, Network,
+NetworkSockets and the CLI) in one shared scratch path, `artifacts/swift/packages`, so their
+common dependencies compile once; each package resolves only from its `Package.resolved`
+(`--disable-automatic-resolution`), because automatic resolution would remove the other
+packages' checkouts there and rebuild them. A package that reaches a remote dependency resolves
+once while its ignored `Package.resolved` is missing; after a dependency change, run
+`swift package resolve` in that package. The Release Conformance package uses
+`artifacts/swift/conformance`, shared with the existing test scripts, and its Debug
+stack-depth test `artifacts/swift/conformance-debug`, so neither configuration discards the
+other's build. Without an argument `test-swift.sh` runs its `packages` and `conformance`
+parts in parallel with a log each in `artifacts/swift/latest-logs`, after building both CLIs
+once. Other scripts use `artifacts/swift/runtime`, `compiler`, `swiftbridge` and `tool`. Build and
 format scripts discover local packages from their manifests, so added packages
 participate without duplicating source lists. Formatting excludes generated
 artifacts and Xcode's user state. Public SwiftPM consumption uses the root
@@ -142,7 +152,8 @@ Swift 6.4), without changing the public packages’ minimum tool versions.
 They regenerate the SwiftPM build plan with
 `--disable-build-manifest-caching`. This ensures new, renamed or removed files in
 local dependency packages are discovered, including a new Runtime file while
-building Compiler. Compiled objects and module caches remain incremental; no
+building Compiler. Swift Build (Swift 6.4) discovers them without the option too, but the
+native build system of Swift 6.1 and 6.2 does not, and the option costs no measurable time. Compiled objects and module caches remain incremental; no
 Clean is performed during installation. Use the same option for manual native
 SwiftPM builds after source-structure changes. The incremental CI test exercises
 these changes in disposable packages and verifies object reuse on an unchanged build.

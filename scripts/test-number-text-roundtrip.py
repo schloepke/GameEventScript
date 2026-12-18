@@ -13,7 +13,6 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "artifacts/swift/number-text-roundtrip"
-EXPORT = ROOT / "artifacts/swift/csharp-exporter"
 PACKAGE = ROOT / "implementation/swift/GameEventScriptConformance"
 SCRATCH = ROOT / "artifacts/swift/conformance"
 PROJECT = ROOT / "implementation/csharp/GameEventScript.Conformance/fixture-exporter"
@@ -158,7 +157,7 @@ def main():
     summary = OUTPUT / "summary.json"
     summary.unlink(missing_ok=True)
     if not args.skip_build:
-        subprocess.run(["dotnet", "build", str(PROJECT), "--configuration", "Release", "--artifacts-path", str(EXPORT)], cwd=ROOT, check=True)
+        subprocess.run(["dotnet", "build", str(PROJECT), "--configuration", "Release"], cwd=ROOT, check=True)
         subprocess.run(["swift", "build", "--package-path", str(PACKAGE), "--scratch-path", str(SCRATCH),
                         "--disable-build-manifest-caching", "--configuration", "release"], cwd=ROOT, check=True)
     adapters = {

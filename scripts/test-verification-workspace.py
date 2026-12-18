@@ -12,7 +12,9 @@ import sys
 
 # Keep generated Python bytecode out of the source tree.
 sys.dont_write_bytecode = True
-from verification_workspace import verification_workspace
+import os
+
+from verification_workspace import sync_build_inputs, verification_workspace
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -52,6 +54,50 @@ class WorkspaceTests(unittest.TestCase):
                     (workspace / 'check.log').write_text('replace')
             self.assertEqual(target.read_text(), 'keep')
             self.assertTrue(workspace.exists())
+
+
+class BuildCacheTests(unittest.TestCase):
+    def test_sync_writes_only_changed_inputs_and_keeps_outputs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            source, cache = parent / 'generated', parent / 'cache'
+            (source / 'swift/Sources').mkdir(parents=True)
+            (source / 'swift/Sources/Same.swift').write_text('same')
+            (source / 'swift/Sources/Changed.swift').write_text('new')
+            (source / 'swift/Package.swift').write_text('package')
+            (cache / 'swift/Sources/Gone').mkdir(parents=True)
+            (cache / 'swift/Sources/Gone/Old.swift').write_text('old')
+            (cache / 'swift/Sources/Same.swift').write_text('same')
+            (cache / 'swift/Sources/Changed.swift').write_text('old')
+            (cache / 'swift/.build/release').mkdir(parents=True)
+            (cache / 'swift/.build/release/Harness').write_text('binary')
+            os.utime(cache / 'swift/Sources/Same.swift', ns=(1, 1))
+            self.assertEqual(sync_build_inputs(source / 'swift', cache / 'swift', keep=['.build']), 2)
+            self.assertEqual((cache / 'swift/Sources/Same.swift').stat().st_mtime_ns, 1)
+            self.assertEqual((cache / 'swift/Sources/Changed.swift').read_text(), 'new')
+            self.assertEqual((cache / 'swift/Package.swift').read_text(), 'package')
+            self.assertFalse((cache / 'swift/Sources/Gone').exists())
+            self.assertEqual((cache / 'swift/.build/release/Harness').read_text(), 'binary')
+            self.assertEqual(sync_build_inputs(source / 'swift', cache / 'swift', keep=['.build']), 0)
+
+    def test_sync_refuses_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            outside = parent / 'outside'
+            outside.mkdir()
+            (outside / 'keep.txt').write_text('keep')
+            source, cache = parent / 'generated', parent / 'cache'
+            source.mkdir()
+            (source / 'a.txt').write_text('a')
+            cache.mkdir()
+            (cache / 'link').symlink_to(outside, target_is_directory=True)
+            with self.assertRaises(RuntimeError):
+                sync_build_inputs(source, cache)
+            self.assertEqual((outside / 'keep.txt').read_text(), 'keep')
+            (cache / 'link').unlink()
+            (source / 'link').symlink_to(outside / 'keep.txt')
+            with self.assertRaises(RuntimeError):
+                sync_build_inputs(source, cache)
 
 
 if __name__ == '__main__':

@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SWIFT_CLI = ROOT / "artifacts/swift/tool/debug/ges"
+SWIFT_CLI = ROOT / "artifacts/swift/packages/debug/ges"
 CSHARP_CLI = ROOT / "artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll"
 FIXTURE = ROOT / "conformance/fixtures/StoreExport"
 GOLDEN = FIXTURE / "export.json"

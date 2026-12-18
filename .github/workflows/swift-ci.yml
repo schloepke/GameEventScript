@@ -117,6 +117,16 @@ jobs:
         with:
           dotnet-version: 10.0.404
 
+      # test-swift.sh installs the TypeScript workspace's pinned tools with `npm ci`; the generated-schema checks compile
+      # and run TypeScript.
+      - if: needs.changes.outputs.swift == 'true'
+        name: Install Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: implementation/typescript/package-lock.json
+
       - if: needs.changes.outputs.swift == 'true'
         name: Record Swift toolchain
         id: toolchain
@@ -132,15 +142,10 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
-            artifacts/swift/syntax
-            artifacts/swift/swiftbridge
-            artifacts/swift/generator
-            artifacts/swift/network
-            artifacts/swift/networksockets
-            artifacts/swift/tool
-          key: swift-build-v4-packages-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('Package.swift', 'implementation/swift/**/Package.swift', 'implementation/swift/**/Package.resolved', 'scripts/test-swift*.sh', 'scripts/verify-swift-api.py') }}-${{ github.sha }}
+            artifacts/swift/packages
+          key: swift-build-v5-packages-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('Package.swift', 'implementation/swift/**/Package.swift', 'implementation/swift/**/Package.resolved', 'scripts/test-swift*.sh', 'scripts/verify-swift-api.py') }}-${{ github.sha }}
           restore-keys: |
-            swift-build-v4-packages-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('Package.swift', 'implementation/swift/**/Package.swift', 'implementation/swift/**/Package.resolved', 'scripts/test-swift*.sh', 'scripts/verify-swift-api.py') }}-
+            swift-build-v5-packages-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('Package.swift', 'implementation/swift/**/Package.swift', 'implementation/swift/**/Package.resolved', 'scripts/test-swift*.sh', 'scripts/verify-swift-api.py') }}-
 
       - if: needs.changes.outputs.swift == 'true'
         name: Verify Swift declaration spacing controls
@@ -203,6 +208,16 @@ jobs:
         with:
           dotnet-version: 10.0.404
 
+      # test-swift.sh installs the TypeScript workspace's pinned tools with `npm ci`; the generated-schema checks compile
+      # and run TypeScript.
+      - if: needs.changes.outputs.swift == 'true'
+        name: Install Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: implementation/typescript/package-lock.json
+
       - if: needs.changes.outputs.swift == 'true'
         name: Record Swift toolchain
         id: toolchain
@@ -219,10 +234,11 @@ jobs:
         with:
           path: |
             artifacts/swift/conformance
-            artifacts/swift/tool
-          key: swift-build-v4-conformance-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('Package.swift', 'implementation/swift/**/Package.swift', 'implementation/swift/**/Package.resolved', 'scripts/test-swift*.sh', 'scripts/verify-swift-api.py') }}-${{ github.sha }}
+            artifacts/swift/conformance-debug
+            artifacts/swift/packages
+          key: swift-build-v5-conformance-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('Package.swift', 'implementation/swift/**/Package.swift', 'implementation/swift/**/Package.resolved', 'scripts/test-swift*.sh', 'scripts/verify-swift-api.py') }}-${{ github.sha }}
           restore-keys: |
-            swift-build-v4-conformance-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('Package.swift', 'implementation/swift/**/Package.swift', 'implementation/swift/**/Package.resolved', 'scripts/test-swift*.sh', 'scripts/verify-swift-api.py') }}-
+            swift-build-v5-conformance-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.identity }}-${{ hashFiles('Package.swift', 'implementation/swift/**/Package.swift', 'implementation/swift/**/Package.resolved', 'scripts/test-swift*.sh', 'scripts/verify-swift-api.py') }}-
 
       - if: needs.changes.outputs.swift == 'true'
         name: Build the Conformance adapter and verify shared conformance

@@ -83,20 +83,18 @@ def command_failure(message, log, output):
 def build_options(package, reuse_local_builds):
     """Refresh the products test-swift.sh built, in their configuration, or retain the independent default build."""
     configuration = "debug"
+    resolution = []
     if reuse_local_builds:
-        # test-swift.sh tests these packages in Debug; its Debug CLI build holds Runtime and Compiler.
-        owner, directory, configuration = {
-            "GameEventScriptSwiftBridge": ("GameEventScriptSwiftBridge", "swiftbridge", "debug"),
-            "GameEventScriptSyntax": ("GameEventScriptSyntax", "syntax", "debug"),
-            "GameEventScriptGenerator": ("GameEventScriptGenerator", "generator", "debug"),
-            "GameEventScriptNetwork": ("GameEventScriptNetwork", "network", "debug"),
-            "GameEventScriptNetworkSockets": ("GameEventScriptNetworkSockets", "networksockets", "debug"),
-        }.get(package, ("GameEventScriptTool", "tool", "debug"))
-        scratch = ROOT / "artifacts/swift" / directory
+        # test-swift.sh tests these packages in Debug in one shared scratch path; its Debug CLI build holds Runtime and
+        # Compiler. Resolution only from Package.resolved keeps the other packages' checkouts there, as in test-swift.sh.
+        owner = package if package in ("GameEventScriptSwiftBridge", "GameEventScriptSyntax", "GameEventScriptGenerator",
+                                       "GameEventScriptNetwork", "GameEventScriptNetworkSockets") else "GameEventScriptTool"
+        scratch = ROOT / "artifacts/swift/packages"
+        resolution = ["--disable-automatic-resolution"]
     else:
         owner, scratch = package, ARTIFACTS / package
     return ["--package-path", str(ROOT / "implementation/swift" / owner),
-            "--scratch-path", str(scratch), "--disable-build-manifest-caching",
+            "--scratch-path", str(scratch), "--disable-build-manifest-caching", *resolution,
             "--configuration", configuration]
 
 

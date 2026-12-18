@@ -336,7 +336,9 @@ ports hold the C# and the Swift emitter behind `ges schema generate`, so every C
 `python3 scripts/compare-schema-generation.py` requires identical layouts and generated code from both CLIs for
 every corpus schema, and `python3 scripts/test-generated-schemas.py` compiles the generated code of the corpus
 schemas as C# 9 and Swift 6 with warnings as errors and checks the corpus bytes, codes and paths; `--self-test`
-qualifies each, and `test-swift.sh` runs them. Checked-in goldens of
+qualifies each, and `test-swift.sh` runs them. It and `schema_generated_parties.py` regenerate every source each run
+and build in a reusable cache beside it (`artifacts/generated-schemas-build`, `<work>-build`) that receives only the
+generated files whose bytes changed (`verification_workspace.sync_build_inputs`). Checked-in goldens of
 `conformance/fixtures/SchemaGeneration/fleet.gess` (C# `Generator/tests/Generated`, Swift Conformance tests) feed
 both allocation gates; the C# test and `compare-schema-generation.py` require them current. Generated Swift classes
 mark stored properties `@exclusivity(unchecked)` unless `--checked-exclusivity`; `scripts/schema_generated_parties.py`
@@ -639,7 +641,8 @@ SwiftPM commands use the toolchain’s default build system; do not force the
 deprecated `native` backend. Public package minimum tool versions remain independent
 of the repository build toolchain. Build/test commands use `--disable-build-manifest-caching` to
 rediscover added, renamed and removed sources in local dependency packages.
-This regenerates build planning, not compiled objects. Keep the same option in
+This regenerates build planning, not compiled objects. Swift Build (6.4) needs it
+not, but the native build system (Swift 6.1/6.2) does, and it costs no measurable time. Keep the same option in
 new native SwiftPM entry points. `python3 scripts/test-swift-incremental.py`
 verifies source discovery and unchanged-build object reuse through the build script.
 Run `./scripts/test-swift.sh` and `python3 scripts/verify-swift-api.py`.
@@ -690,7 +693,14 @@ Release (only `CompilerStackDepthTests` also runs in Debug, whose frames are lar
 and the comparison scripts use the Debug `ges`. Its `packages` part (Debug
 packages, CLI and the cross-port checks of both CLIs) and `conformance` part (Release
 adapter, corpus and adapter-based cross-port checks) run as the parallel Swift CI jobs
-`native-packages` and `native-conformance`; without an argument both run. Runtime
+`native-packages` and `native-conformance`; without an argument both run in parallel after shared steps
+build both CLIs and install the TypeScript tools (`npm ci` when missing), with a log each in
+`artifacts/swift/latest-logs`, and neither part writes a build directory the other uses. The Debug packages share
+the scratch path `artifacts/swift/packages` and resolve only from their `Package.resolved`
+(`--disable-automatic-resolution`, which keeps the other packages' checkouts; a package that reaches a remote
+dependency resolves once while its ignored `Package.resolved` is missing, and after a dependency change
+`swift package resolve` updates it); the Debug stack-depth test of
+Conformance builds in `artifacts/swift/conformance-debug`, apart from the Release build. Runtime
 verification with C#-compiled Programs is a separate report; calibrated performance
 measurement is opt-in.
 

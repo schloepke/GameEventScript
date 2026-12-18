@@ -75,14 +75,14 @@ cd "$root"
 ges_step "python3 prepare-network-fixtures.py" python3 scripts/prepare-network-fixtures.py conformance/suites "$output/network-requests.json"
 ges_step "dotnet run fixture-exporter --network (Release, build and export)" \
     dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-exporter \
-    --configuration Release --artifacts-path "$root/artifacts/typescript/csharp-exporter" -- \
+    --configuration Release -- \
     --network "$output/network-requests.json" "$output/network-fixtures"
 ges_step "python3 prepare-network-fixtures.py --check" python3 scripts/prepare-network-fixtures.py --check conformance/suites "$output/network-fixtures"
 # Write the generation layout of every schemaApi codec case, which the client binds in place of the schema sources.
 ges_step "python3 prepare-schema-fixtures.py" python3 scripts/prepare-schema-fixtures.py conformance/suites "$output/schema-requests.json"
 ges_step "dotnet run fixture-exporter --schema (no build)" \
     dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-exporter \
-    --configuration Release --artifacts-path "$root/artifacts/typescript/csharp-exporter" --no-build -- \
+    --configuration Release --no-build -- \
     --schema "$output/schema-requests.json" "$output/schema-fixtures"
 ges_step "python3 prepare-schema-fixtures.py --check" python3 scripts/prepare-schema-fixtures.py --check conformance/suites "$output/schema-fixtures"
 

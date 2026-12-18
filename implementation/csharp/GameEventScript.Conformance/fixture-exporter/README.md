@@ -12,7 +12,7 @@ It exports no expected messages or execution results.
 ```bash
 python3 scripts/prepare-runtime-fixtures.py conformance/suites artifacts/swift/runtime-fixtures/requests.json
 dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-exporter \
-  --configuration Release --artifacts-path artifacts/swift/csharp-exporter -- \
+  --configuration Release -- \
   artifacts/swift/runtime-fixtures/requests.json artifacts/swift/runtime-fixtures
 ```
 

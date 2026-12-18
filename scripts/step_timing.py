@@ -72,16 +72,17 @@ def report(file: str, status: str) -> None:
         lines.append(f"{start - begun:8.1f}s  {end - start:8.1f}s  {group:<{width}}  {label}{status_text}")
     groups = {}
     for start, end, _, group, label in steps:
-        compile_time, other = groups.get(group, (0.0, 0.0))
+        compile_time, other, first, last = groups.get(group, (0.0, 0.0, start, end))
         if label.startswith(COMPILE_PREFIXES):
             compile_time += end - start
         else:
             other += end - start
-        groups[group] = (compile_time, other)
+        groups[group] = (compile_time, other, min(first, start), max(last, end))
     lines.append("")
-    for group, (compile_time, other) in groups.items():
+    for group, (compile_time, other, first, last) in groups.items():
+        # Groups that run in parallel (test-swift.sh without a part) overlap, so each also shows its own wall span.
         lines.append(f"{group or 'steps'}: {minutes(compile_time + other)}  (compile {compile_time:.1f} s, "
-                     f"test/run {other:.1f} s)")
+                     f"test/run {other:.1f} s; wall {first - begun:.1f}–{last - begun:.1f} s)")
     measured = sum(end - start for start, end, *_ in steps)
     lines.append(f"Total: {minutes(total)} wall, {measured:.1f} s in {len(steps)} timed steps")
     text = "\n".join(lines) + "\n"

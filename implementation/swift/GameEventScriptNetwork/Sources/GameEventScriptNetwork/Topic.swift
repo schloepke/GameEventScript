@@ -172,7 +172,7 @@ final class GesNetworkTopic {
             packets[slot] = -1
             confirmed[slot] = count - index > unsent
         }
-        completed = added - Int64(min(unsent, Int(added)))
+        completed = added - min(Int64(unsent), added)
     }
 
     // Empties the ring and restarts the numbering, as for a new session.

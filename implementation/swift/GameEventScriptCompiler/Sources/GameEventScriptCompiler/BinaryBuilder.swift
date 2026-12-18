@@ -19,7 +19,7 @@ final class GesBinaryBuilder {
     var importIDs: [GesBinaryBindKind: Int] = [:]
     var routines: [GesRoutine] = []
     // Operand slot layouts per opcode shape, shared by every routine of this compilation.
-    var operandLayouts: [Int: OperandSlots] = [:]
+    var operandLayouts: [Int64: OperandSlots] = [:]
     var sourcePositions: [UInt32: [UInt64: Int]] = [:]
     // The handle types the Program names with their hash and state schema, and the type lists of state reads.
     var handleTypes: [String: (hash: UInt64, stateName: String, projections: [String])] = [:]

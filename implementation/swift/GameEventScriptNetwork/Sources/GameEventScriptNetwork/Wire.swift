@@ -43,6 +43,10 @@ enum GesNetworkWire {
     // The magic of a hello: "GESN".
     static let magic: UInt32 = 0x4e53_4547
 
+    // A received count, length or channel as Int. On 32-bit targets such as wasm32 a value above Int.max saturates, so the
+    // range checks reject it instead of trapping; on 64-bit targets it is the plain conversion.
+    static func int(_ value: UInt32) -> Int { Int(exactly: value) ?? .max }
+
     static func varintSize(_ value: UInt32) -> Int {
         var value = value
         var size = 1

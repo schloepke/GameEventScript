@@ -120,12 +120,12 @@ extension GesBinaryBuilder {
         let registers: [Int]
         let lists: [Int]
 
-        static func of(_ instruction: GesBytecodeInstruction, _ cache: inout [Int: OperandSlots]) -> OperandSlots {
+        static func of(_ instruction: GesBytecodeInstruction, _ cache: inout [Int64: OperandSlots]) -> OperandSlots {
             let opcode = instruction.opcode
             if let slots = fixed[Int(opcode.rawValue)] { return slots }
             // The remaining shapes also depend on the flags (iterator, send and transaction modes), on payload word a (split and
             // pattern modes) or on payload word d (transaction verbs and the Named bit of watch sends).
-            let key = Int(opcode.rawValue) << 32 | Int(instruction.modifiers) << 16 | Int(opcode == .transactionVerb || opcode == .emitOn || opcode == .publishOn ? instruction.d : instruction.a)
+            let key = Int64(opcode.rawValue) << 32 | Int64(instruction.modifiers) << 16 | Int64(opcode == .transactionVerb || opcode == .emitOn || opcode == .publishOn ? instruction.d : instruction.a)
             if let slots = cache[key] { return slots }
             let slots = OperandSlots(instruction)
             cache[key] = slots

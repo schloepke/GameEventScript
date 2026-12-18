@@ -140,7 +140,7 @@ extension GesCompiler {
                 case "l": patches.append((r.items.count, try assemblyName(operand)))
                 case "i": payload = UInt64(bitPattern: try assemblyInteger(operand))
                 case "f": payload = try assemblyNumber(operand).bitPattern
-                case "s", "u": value = Int(try assemblyInteger(operand))
+                case "s", "u": value = Int(truncatingIfNeeded: try assemblyInteger(operand))
                 case "t": value = builder.text(try assemblyText(operand))
                 default: break
                 }

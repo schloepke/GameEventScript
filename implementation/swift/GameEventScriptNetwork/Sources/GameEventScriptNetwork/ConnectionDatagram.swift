@@ -347,7 +347,7 @@ extension GesNetworkConnection {
         if frameUnits < Self.microsecondsPerSecond { return fail(GesNetworkCodes.rateExceeded) }
         frameUnits -= Self.microsecondsPerSecond
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || Int(channel) > channelCount { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &channel) != 1 || Wire.int(channel) > channelCount { return fail(GesNetworkCodes.malformed) }
         if channel == 0 {
             if position == packet.count { return fail(GesNetworkCodes.malformed) }
             let kind = packet[position]
@@ -370,7 +370,7 @@ extension GesNetworkConnection {
         if Wire.readVarint(packet, &position, &offset) != 1 || Wire.readVarint(packet, &position, &total) != 1 { return fail(GesNetworkCodes.malformed) }
         if Int64(total) > messageLimit(route) { return fail(GesNetworkCodes.messageTooLarge) }
         var length: UInt32 = 0
-        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Int(length) { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Wire.int(length) { return fail(GesNetworkCodes.malformed) }
         let chunk = UnsafeRawBufferPointer(rebasing: packet[position..<position + Int(length)])
         position += chunk.count
         if (length == 0 && total != 0) || UInt64(offset) + UInt64(length) > UInt64(total) { return fail(GesNetworkCodes.malformed) }
@@ -470,7 +470,7 @@ extension GesNetworkConnection {
 
     private func receiveConfirmation(_ packet: UnsafeRawBufferPointer, _ position: inout Int) -> Bool {
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || channel == 0 || Int(channel) > routeCount || packet.count - position < 2 {
+        if Wire.readVarint(packet, &position, &channel) != 1 || channel == 0 || Wire.int(channel) > routeCount || packet.count - position < 2 {
             return fail(GesNetworkCodes.malformed)
         }
         let route = Int(channel) - 1

@@ -478,18 +478,18 @@
     /// The n of `conflicts keep max n`: a decimal integer literal from 1 to 2147483647.
     private mutating func maxConflicts() throws -> Int {
         let start = position
-        var value = 0
-        while position < bytes.count && bytes[position] >= 48 && bytes[position] <= 57 && value <= Int(Int32.max) {
-            value = value * 10 + Int(bytes[position] - 48)
+        var value: Int64 = 0
+        while position < bytes.count && bytes[position] >= 48 && bytes[position] <= 57 && value <= Int64(Int32.max) {
+            value = value * 10 + Int64(bytes[position] - 48)
             position += 1
         }
         let next = position < bytes.count ? bytes[position] : 0
         let follows = next >= 65 && next <= 90 || next >= 97 && next <= 122 || next >= 48 && next <= 57 || next == 46 || next == 95
-        if position == start || value < 1 || value > Int(Int32.max) || follows {
+        if position == start || value < 1 || value > Int64(Int32.max) || follows {
             throw Failure(offset: start, message: "The most conflicts are an integer literal from 1 to 2147483647.", code: Code.invalidHandle)
         }
         skipSpaces()
-        return value
+        return Int(value)
     }
 
     /// `revision`, `revision max n`, `hash(#ges)`, `hash(#sha1)` or `hash(#sha256)`; the old version types name their new

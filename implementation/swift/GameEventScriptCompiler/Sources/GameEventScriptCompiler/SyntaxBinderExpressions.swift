@@ -633,8 +633,8 @@ extension GesSyntaxBinder {
         if try c.matchWord("d") {
             sides = try positiveInteger(&c)
         } else {
-            guard let value = Int(try c.advance().text.dropFirst()) else { throw Mismatch(token: c.position) }
-            sides = value
+            guard let value = Int64(try c.advance().text.dropFirst()) else { throw Mismatch(token: c.position) }
+            sides = Int(clamping: value)
         }
         return node(.dice(count, sides), start, c.previous)
     }
@@ -642,7 +642,7 @@ extension GesSyntaxBinder {
     func positiveInteger(_ c: inout Cursor) throws -> Int {
         guard c.is(.float), let value = GesCompilerSupport.number(c.current.text)?.integerValue else { throw Mismatch(token: c.position) }
         try c.advance()
-        return Int(value)
+        return Int(clamping: value)
     }
 
     // A list, map or object pattern literal from its opening bracket.

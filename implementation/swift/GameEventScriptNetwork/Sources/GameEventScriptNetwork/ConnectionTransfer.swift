@@ -193,7 +193,7 @@ extension GesNetworkConnection {
     // Reads a cancel frame after its kind byte; false when it closed the connection.
     func receiveCancel(_ packet: UnsafeRawBufferPointer, _ position: inout Int) -> Bool {
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || channel == 0 || Int(channel) > routeCount || packet.count - position < 2 {
+        if Wire.readVarint(packet, &position, &channel) != 1 || channel == 0 || Wire.int(channel) > routeCount || packet.count - position < 2 {
             return fail(GesNetworkCodes.malformed)
         }
         let route = Int(channel) - 1

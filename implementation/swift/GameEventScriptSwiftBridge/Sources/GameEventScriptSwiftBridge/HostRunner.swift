@@ -162,7 +162,7 @@
                             // with the last outside reference; close() cancels it.
                             let work = DispatchWorkItem { self.locked { self.schedule() } }
                             wakeup = work
-                            Self.dispatcher.asyncAfter(deadline: .now() + .microseconds(Int(min(delay, 86_400_000_000))), execute: work)
+                            Self.dispatcher.asyncAfter(deadline: .now() + .microseconds(Int(clamping: min(delay, 86_400_000_000))), execute: work)
                         } else {
                             schedule()
                         }

@@ -100,7 +100,7 @@ extension GesNetworkConnection {
     private func checkStreamLength(_ length: UInt32) -> Bool {
         if length == 0 {
             fail(GesNetworkCodes.malformed)
-        } else if Int(length) > maxPacketBytes {
+        } else if Wire.int(length) > maxPacketBytes {
             fail(GesNetworkCodes.packetTooLarge)
         } else {
             return true
@@ -426,7 +426,7 @@ extension GesNetworkConnection {
         packetFrames += 1
         frameUnits -= Self.microsecondsPerSecond
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || Int(channel) > channelCount { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &channel) != 1 || Wire.int(channel) > channelCount { return fail(GesNetworkCodes.malformed) }
         if channel == 0 {
             // Control frames: a stream or message transport carries only cancels and ticks.
             if position == packet.count { return fail(GesNetworkCodes.malformed) }
@@ -448,7 +448,7 @@ extension GesNetworkConnection {
         let bulk = classes[route] == .bulk
         if Int64(total) > messageLimit(route) { return fail(GesNetworkCodes.messageTooLarge) }
         var length: UInt32 = 0
-        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Int(length) { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Wire.int(length) { return fail(GesNetworkCodes.malformed) }
         let chunk = UnsafeRawBufferPointer(rebasing: packet[position..<position + Int(length)])
         position += chunk.count
         if (length == 0 && total != 0) || UInt64(offset) + UInt64(length) > UInt64(total) { return fail(GesNetworkCodes.malformed) }

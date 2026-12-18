@@ -238,12 +238,12 @@ extension GesNetworkConnection {
         let number = Wire.readUInt16(packet, position)
         position += 2
         var count: UInt32 = 0
-        if Wire.readVarint(packet, &position, &count) != 1 || count == 0 || Int(count) > routeCount { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &count) != 1 || count == 0 || Wire.int(count) > routeCount { return fail(GesNetworkCodes.malformed) }
         let start = position
         var previous: UInt32 = 0
         for _ in 0..<Int(count) {
             var channel: UInt32 = 0
-            if Wire.readVarint(packet, &position, &channel) != 1 || channel <= previous || Int(channel) > routeCount || packet.count - position < 2 {
+            if Wire.readVarint(packet, &position, &channel) != 1 || channel <= previous || Wire.int(channel) > routeCount || packet.count - position < 2 {
                 return fail(GesNetworkCodes.malformed)
             }
             let route = Int(channel) - 1

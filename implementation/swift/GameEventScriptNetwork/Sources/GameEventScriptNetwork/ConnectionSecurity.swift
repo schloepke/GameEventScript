@@ -298,7 +298,7 @@ extension GesNetworkConnection {
         }
 
         var length: UInt32 = 0
-        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Int(length) { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Wire.int(length) { return fail(GesNetworkCodes.malformed) }
         let valid: Bool
         switch security {
         case Self.helloPlain: valid = length <= UInt32(Wire.maximumTokenBytes)

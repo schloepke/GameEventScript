@@ -392,9 +392,9 @@
                 buffer[count] = bytes[index]
                 count += 1
             }
-            var carry = 0
+            var carry: Int64 = 0
             for index in stride(from: count - 1, through: 20, by: -1) {
-                let product = Int(buffer[index] - 48) * token.factor + carry
+                let product = Int64(buffer[index] - 48) * token.factor + carry
                 buffer[index] = UInt8(48 + product % 10)
                 carry = product / 10
             }
@@ -461,7 +461,7 @@ struct GesNumberToken {
     /// The decimal exponent of the suffix: its prefix, or -2 for `%`.
     var shift = 0
     /// The integer factor of a spelling that is no power of ten, such as 36 for Wh or 1024 for KiB, else 1.
-    var factor = 1
+    var factor: Int64 = 1
     /// The written exponent, saturated far beyond any value.
     var exponent: Int64 = 0
     var hexadecimalValue: Int64 = 0

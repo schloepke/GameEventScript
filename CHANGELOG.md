@@ -1145,6 +1145,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   entry and connection). Wire bytes are unchanged.
 
 ### Fixed
+- Swift on 32-bit platforms such as WebAssembly (wasm32): the Syntax module builds again (the `TiB` factor 2^40 no longer
+  overflows `Int`), and the port behaves as on 64-bit platforms: the compiler keeps the operand layouts of different
+  opcodes apart (their cache key no longer loses the opcode above bit 31, which broke optimizing some programs), quantity
+  literals with factors such as `KiB` multiply in Int64, `roll dice NdM` with a huge count or side count fails with
+  `compile.numericLimitExceeded`, `conflicts keep max n` rejects a too-large n instead of trapping, the assembler
+  truncates 16-bit operands without trapping, network ends reject received counts, lengths and channels above `Int.max`
+  as malformed instead of trapping, and the Swift host runner waits for long delays in steps.
 - `ges build` and `ges launch` (specs/Build.md#incremental-builds, #watching, #stopping, #command-line), in both CLIs:
   a step's recorded key now holds its inputs as they were before it ran, so an input edited while the step runs (also
   by the step itself) runs it again in the next build or `--watch` round instead of counting as up to date; a state

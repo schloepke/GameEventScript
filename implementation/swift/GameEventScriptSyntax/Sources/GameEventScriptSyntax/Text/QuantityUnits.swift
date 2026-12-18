@@ -13,9 +13,9 @@ extension GesQuantityUnit {
         @_spi(Syntax) public let utf8: [UInt8]
         @_spi(Syntax) public let unit: GesQuantityUnit
         @_spi(Syntax) public let exponent: Int
-        @_spi(Syntax) public let factor: Int
+        @_spi(Syntax) public let factor: Int64
 
-        @_spi(Syntax) public init(text: String, unit: GesQuantityUnit, exponent: Int = 0, factor: Int = 1) {
+        @_spi(Syntax) public init(text: String, unit: GesQuantityUnit, exponent: Int = 0, factor: Int64 = 1) {
             self.text = text
             scalars = Array(text.unicodeScalars)
             utf8 = Array(text.utf8)

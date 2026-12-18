@@ -31,65 +31,71 @@ for argument in "$@"; do
     esac
 done
 
+# Each step's wall time; the table goes to stderr and artifacts/typescript/latest-logs/test-typescript-timing.txt.
+. "$root/scripts/step-timing.sh"
+ges_timing_start "$root" typescript test-typescript
+
 cd "$workspace"
 if [ "$fresh" = 1 ] || [ ! -d node_modules/typescript ] || [ ! -d node_modules/esbuild ]; then
-    npm ci --no-audit --no-fund
+    ges_step "npm ci" npm ci --no-audit --no-fund
 fi
 
-python3 "$root/scripts/generate-typescript-units.py" --check
-npx --no-install tsc -b
+ges_step "python3 generate-typescript-units.py --check" python3 "$root/scripts/generate-typescript-units.py" --check
+ges_step "tsc -b" npx --no-install tsc -b
 # The compiled output lies outside the workspace; mark it as ES modules for Node and resolve the package names.
-node scripts/link-output.mjs
+ges_step "node link-output.mjs" node scripts/link-output.mjs
 
-node --test "$output"/packages/runtime/tests/*.test.js "$output"/packages/network/tests/*.test.js
+ges_step "node --test runtime and network" node --test "$output"/packages/runtime/tests/*.test.js "$output"/packages/network/tests/*.test.js
 
 # Stage the two npm packages (version, contents of `npm pack --dry-run`, imports, a consumer by package name); never
 # publishes.
-python3 "$root/scripts/stage-typescript-packages.py"
+ges_step "python3 stage-typescript-packages.py" python3 "$root/scripts/stage-typescript-packages.py"
 
 # The static store with generated models reads the export of conformance/fixtures/StoreExport, which
 # compare-store-export.py keeps current. Generated code imports the package names, so this test has its own tsconfig that
 # maps them to the sources; esbuild bundles it into one module with one copy of the runtime.
-npx --no-install tsc -p packages/network/tests/model/tsconfig.json
-"$workspace/node_modules/.bin/esbuild" packages/network/tests/model/static-store-model.test.ts --bundle --platform=node --format=esm \
+ges_step "tsc -p model tests" npx --no-install tsc -p packages/network/tests/model/tsconfig.json
+ges_step "esbuild static-store-model test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/static-store-model.test.ts --bundle --platform=node --format=esm \
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/static-store-model.test.mjs"
-node "$output/model-tests/static-store-model.test.mjs" "$root/conformance/fixtures/StoreExport/export.json"
+ges_step "node static-store-model test" node "$output/model-tests/static-store-model.test.mjs" "$root/conformance/fixtures/StoreExport/export.json"
 # Optional Lists of generated models stay absent unless given; required ones start empty.
-"$workspace/node_modules/.bin/esbuild" packages/network/tests/model/optional-list-model.test.ts --bundle --platform=node --format=esm \
+ges_step "esbuild optional-list-model test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/optional-list-model.test.ts --bundle --platform=node --format=esm \
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/optional-list-model.test.mjs"
-node "$output/model-tests/optional-list-model.test.mjs"
+ges_step "node optional-list-model test" node "$output/model-tests/optional-list-model.test.mjs"
 # A fixed List that a value leaves out is filled with its default, a tag default too.
-"$workspace/node_modules/.bin/esbuild" packages/network/tests/model/fills-model.test.ts --bundle --platform=node --format=esm \
+ges_step "esbuild fills-model test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/fills-model.test.ts --bundle --platform=node --format=esm \
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/fills-model.test.mjs"
-node "$output/model-tests/fills-model.test.mjs"
+ges_step "node fills-model test" node "$output/model-tests/fills-model.test.mjs"
 
 cd "$root"
 # Record the C# server of every networkApi case the client runs; expectations stay in the corpus.
-python3 scripts/prepare-network-fixtures.py conformance/suites "$output/network-requests.json"
-dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-exporter \
+ges_step "python3 prepare-network-fixtures.py" python3 scripts/prepare-network-fixtures.py conformance/suites "$output/network-requests.json"
+ges_step "dotnet run fixture-exporter --network (Release, build and export)" \
+    dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-exporter \
     --configuration Release --artifacts-path "$root/artifacts/typescript/csharp-exporter" -- \
     --network "$output/network-requests.json" "$output/network-fixtures"
-python3 scripts/prepare-network-fixtures.py --check conformance/suites "$output/network-fixtures"
+ges_step "python3 prepare-network-fixtures.py --check" python3 scripts/prepare-network-fixtures.py --check conformance/suites "$output/network-fixtures"
 # Write the generation layout of every schemaApi codec case, which the client binds in place of the schema sources.
-python3 scripts/prepare-schema-fixtures.py conformance/suites "$output/schema-requests.json"
-dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-exporter \
+ges_step "python3 prepare-schema-fixtures.py" python3 scripts/prepare-schema-fixtures.py conformance/suites "$output/schema-requests.json"
+ges_step "dotnet run fixture-exporter --schema (no build)" \
+    dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-exporter \
     --configuration Release --artifacts-path "$root/artifacts/typescript/csharp-exporter" --no-build -- \
     --schema "$output/schema-requests.json" "$output/schema-fixtures"
-python3 scripts/prepare-schema-fixtures.py --check conformance/suites "$output/schema-fixtures"
+ges_step "python3 prepare-schema-fixtures.py --check" python3 scripts/prepare-schema-fixtures.py --check conformance/suites "$output/schema-fixtures"
 
 mkdir -p "$output/conformance"
 for kind in valueApi messageApi networkApi schemaApi; do
     report="$output/conformance/$kind.json"
     status=0
-    python3 conformance/runner/main.py run --kind "$kind" --output "$report" \
+    ges_step "python3 conformance runner --kind $kind" python3 conformance/runner/main.py run --kind "$kind" --output "$report" \
         --adapter node "$output/conformance-adapter/src/main.js" || status=$?
     case "$status" in
         0) ;;
         3)
-            python3 - "$report" <<'EOF'
+            ges_step "python3 check $kind skips" python3 - "$report" <<'EOF'
 import json
 import sys
 
@@ -136,7 +142,7 @@ measure() {
 }
 
 bundle="$output/bundle/runtime.min.js"
-"$workspace/node_modules/.bin/esbuild" "$workspace/packages/runtime/src/index.ts" --bundle --minify --format=esm \
+ges_step "esbuild runtime bundle" "$workspace/node_modules/.bin/esbuild" "$workspace/packages/runtime/src/index.ts" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime bundle" "$bundle" "$runtime_budget"
 # The network package re-exports nothing of the runtime; bundling both entry points through one module measures them
@@ -147,13 +153,13 @@ client="$output/bundle/network-client.ts"
 grep -v 'static-store\.js' "$workspace/packages/network/src/index.ts" | sed "s#\"\./#\"$workspace/packages/network/src/#" > "$client"
 printf 'export * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$client" > "$combined"
 bundle="$output/bundle/runtime-network.min.js"
-"$workspace/node_modules/.bin/esbuild" "$combined" --bundle --minify --format=esm \
+ges_step "esbuild runtime and network bundle" "$workspace/node_modules/.bin/esbuild" "$combined" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime and network bundle" "$bundle" "$client_budget"
 static="$output/bundle/runtime-static-store.ts"
 printf 'export * from "%s";\nexport { GesStaticStore, GesStoreError } from "%s";\n' "$workspace/packages/runtime/src/index.js" "$workspace/packages/network/src/index.js" > "$static"
 bundle="$output/bundle/runtime-static-store.min.js"
-"$workspace/node_modules/.bin/esbuild" "$static" --bundle --minify --format=esm \
+ges_step "esbuild runtime and static store bundle" "$workspace/node_modules/.bin/esbuild" "$static" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime and static store bundle" "$bundle"
 # The encoder is an entry point of its own (@gameeventscript/runtime/encode), which a client that only receives does not
@@ -161,13 +167,13 @@ measure "Runtime and static store bundle" "$bundle"
 encoder="$output/bundle/runtime-encode.ts"
 printf 'export * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$workspace/packages/runtime/src/encode.js" > "$encoder"
 bundle="$output/bundle/runtime-encode.min.js"
-"$workspace/node_modules/.bin/esbuild" "$encoder" --bundle --minify --format=esm \
+ges_step "esbuild runtime and encoder bundle" "$workspace/node_modules/.bin/esbuild" "$encoder" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime and encoder bundle" "$bundle"
 # A client that sends records or change requests with bases bundles the encoder beside runtime and network client.
 sending="$output/bundle/runtime-network-encode.ts"
 printf 'export * from "%s";\nexport * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$client" "$workspace/packages/runtime/src/encode.js" > "$sending"
 bundle="$output/bundle/runtime-network-encode.min.js"
-"$workspace/node_modules/.bin/esbuild" "$sending" --bundle --minify --format=esm \
+ges_step "esbuild runtime, network and encoder bundle" "$workspace/node_modules/.bin/esbuild" "$sending" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime, network and encoder bundle" "$bundle" "$sending_budget"

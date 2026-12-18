@@ -33,6 +33,20 @@ public sealed class GesSchemaTests
 
     private static GesBoundSchema Bot() => GesSchemaSet.Parse(BotSource).Schema("Bot").Bind(new GesSchemaParameters().With("worldWidth", "5000m").With("worldHeight", "5km"));
 
+    // The per-thread counter subtracts the unused rest of the thread's allocation context. While parallel tests allocate,
+    // the runtime can retire that context without a counted collection, which adds up to one allocation quantum (8 KB)
+    // to the counter of a thread that allocates nothing. A blocking collection first retires the context itself, so
+    // the measured rounds start without a rest that could be added; any allocation in a round still counts in full.
+    private static void AssertRoundsAllocateNothing(Action round)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 1000; index++) round();
+        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before, "Bytes allocated by 1000 rounds");
+    }
+
     [TestMethod]
     public void HashVectorsAndSpellingIndependence()
     {
@@ -220,11 +234,7 @@ public sealed class GesSchemaTests
         }
 
         Round();
-        // Tiered compilation promotes Round after the first calls and allocates on this thread while it does; warm it up.
-        for (var round = 0; round < 2000; round++) Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        AssertRoundsAllocateNothing(Round);
     }
 
     [TestMethod]
@@ -249,11 +259,7 @@ public sealed class GesSchemaTests
 
         Round();
         CollectionAssert.AreEqual(second, record.AsSpan(0, second.Length).ToArray());
-        // Tiered compilation promotes Round after the first calls and allocates on this thread while it does; warm it up.
-        for (var round = 0; round < 2000; round++) Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        AssertRoundsAllocateNothing(Round);
     }
 
     [TestMethod]
@@ -287,11 +293,7 @@ public sealed class GesSchemaTests
 
         Round();
         CollectionAssert.AreEqual(second, record.AsSpan(0, second.Length).ToArray());
-        // Tiered compilation promotes Round after the first calls and allocates on this thread while it does; warm it up.
-        for (var round = 0; round < 2000; round++) Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        AssertRoundsAllocateNothing(Round);
     }
 
     [TestMethod]
@@ -409,9 +411,9 @@ public sealed class GesSchemaTests
         var name = bound.Field("n");
         var tagName = new byte[] { 0x61, 0x62 };
         var received = new byte[3];
-        Span<byte> buffer = stackalloc byte[(int)bound.MaxByteCount];
+        var memory = new byte[bound.MaxByteCount];
 
-        void Round(Span<byte> memory)
+        void Round()
         {
             var writer = new GesSchemaWriter(bound, memory);
             writer.SelectAlternative(v, 1);
@@ -421,7 +423,7 @@ public sealed class GesSchemaTests
             writer.WriteInteger(roll, 4);
             writer.WriteText(name, tagName);
             var length = writer.Finish();
-            var reader = new GesSchemaReader(bound, memory.Slice(0, length));
+            var reader = new GesSchemaReader(bound, memory.AsSpan(0, length));
             Assert.AreEqual(1, reader.ReadAlternative(v));
             Assert.AreEqual(1, reader.ReadTag(tag));
             Assert.IsTrue(reader.ReadBoolean(next));
@@ -436,7 +438,7 @@ public sealed class GesSchemaTests
             writer.BeginList(d, 0);
             writer.WriteText(name, tagName);
             length = writer.Finish();
-            reader = new GesSchemaReader(bound, memory.Slice(0, length));
+            reader = new GesSchemaReader(bound, memory.AsSpan(0, length));
             Assert.AreEqual(2, reader.ReadAlternative(v));
             Assert.IsFalse(reader.ReadBoolean(next));
             Assert.AreEqual(0, reader.BeginList(d));
@@ -444,10 +446,8 @@ public sealed class GesSchemaTests
             reader.Finish();
         }
 
-        Round(buffer);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round(buffer);
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Round();
+        AssertRoundsAllocateNothing(Round);
     }
 
     [TestMethod]

@@ -1125,6 +1125,24 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `Receive` and a native handler's `Emit` and `Publish` reject a message whose argument holds a handle with a ref
   with `wire.unresolvedRef`; in Swift `receive(_:)`, `GesContext.emit(_:)` and `GesContext.publish(_:)` are now
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
+- **Breaking for some non-BMP text:** every order of text is now ascending Unicode scalar value, a prefix first
+  (specs/Semantics/Determinism.md#text-order): store entries and modules by id, printed store documents, `ges store
+  export`, generated model stores, network caches and their eviction, schema layout lists and generated file names, and
+  the steps, plans, errors, paths and `.ges-build/state.json` of `ges build` and `ges launch`, in C#, Swift, TypeScript and
+  both CLIs. Several of these sorted by UTF-16 code unit before; the result differs only where a scalar above U+FFFF meets
+  one in U+E000..U+FFFF at the first difference (U+FF01 now orders before U+1F600), so such ids reorder once in printed
+  documents and exports, and a build state keyed by such paths rebuilds once. Equality is unchanged, and no `.gesb`, GESA,
+  schema hash, generation layout of valid names, wire byte or network recording changes. Regenerate checked-in model
+  stores.
+- Store pushes per connection are faster (specs/Network.md#push-work): an owner entry table numbers each entry once, so
+  a push round finds the store and each changed entry's slot once instead of looking up id texts per connection; held
+  values are keyed by slot and updated in place, encodings are shared and compared by reference, and the store link
+  keeps which subscriptions cover the whole store. With 5 of 64 entries changed and 1,000 connections in one group, the
+  owner's push costs about 29 % less in C# (now 0.15 µs and 5.3 instead of 19.7 bytes per entry and connection) and 25 %
+  less in Swift (now 0.34 µs), compared within the same sessions; with all 64 entries changed it costs about 40 % less.
+  Swift entry ids and other texts compared only for equality now compare and hash over UTF-8 instead of UTF-16 code
+  units, so the receiver's store apply no longer copies each id (about 7 % faster delivery, 47 → 33 allocations per
+  entry and connection). Wire bytes are unchanged.
 
 ### Fixed
 - `ges build` and `ges launch` (specs/Build.md#incremental-builds, #watching, #stopping, #command-line), in both CLIs:

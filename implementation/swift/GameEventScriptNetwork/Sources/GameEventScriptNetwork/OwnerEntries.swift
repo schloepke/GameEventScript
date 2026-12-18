@@ -24,10 +24,18 @@ final class GesNetworkOwnerShare {
 // The owner entry table of one store: per entry the checked state of the latest answer, its encoding in the view, entry hash
 // and native version, and the entries written from it, once per base the receivers hold. A table entry is reused while the
 // resolver answers with the same answer object, so that checking, encoding, hashing and deltas run once per change for all
-// connections; an encoding of an older answer lives on only as long as a connection holds it.
+// connections; an encoding of an older answer lives on only as long as a connection holds it. Each entry counts the
+// connections that hold its identity and leaves the table with the last of them; an entry no connection took leaves it when
+// an index of its module no longer lists the identity or its resolver answers it missing.
 final class GesNetworkOwnerEntries {
+    // The entry of one identity: the state of its latest kept answer, if any, and the number of connections that hold it.
+    private final class Slot {
+        var owned: GesNetworkOwnedState?
+        var holders = 0
+    }
+
     let store: GesNetworkStore
-    private var states: [GesNetworkStoreLink.Key: GesNetworkOwnedState] = [:]
+    private var states: [GesNetworkStoreLink.Key: Slot] = [:]
     private let sha256 = GesSha256()
     private let entry = GesWireBuffer()
     private let scratchLength: Int
@@ -39,25 +47,62 @@ final class GesNetworkOwnerEntries {
         deltaScratch = [UInt8](repeating: 0, count: scratchLength)
     }
 
+    // The number of identities the table keeps an entry for.
+    var count: Int { states.count }
+
+    // Counts a connection that now holds the identity.
+    func hold(_ id: GesNetworkStoreLink.Key) {
+        if let slot = states[id] {
+            slot.holders += 1
+        } else {
+            let slot = Slot()
+            slot.holders = 1
+            states[id] = slot
+        }
+    }
+
+    // Counts a connection that no longer holds the identity; the last one takes the entry out of the table.
+    func release(_ id: GesNetworkStoreLink.Key) {
+        guard let slot = states[id] else { return }
+        slot.holders -= 1
+        if slot.holders <= 0 { states.removeValue(forKey: id) }
+    }
+
+    // Drops the entries no connection holds in a module whose resolver's listing, the identities listed, no longer names
+    // them: the objects were removed without an answer reporting them missing.
+    func prune(_ module: String, _ listed: Set<GesNetworkStoreLink.Key>) {
+        let pruned = states.filter { $0.value.holders == 0 && GesNetworkStoreLink.inModule($0.key.text, module) && !listed.contains($0.key) }.keys
+        for id in pruned { states.removeValue(forKey: id) }
+    }
+
     // Checks the answer of a call; an answer of the same answer object, passed version and checks as the table's entry takes
     // that entry's checked state. Answers without a state are checked each time and leave no entry.
     func check(_ call: GesHandleResolveCall, _ id: GesNetworkStoreLink.Key, modelChecks: Bool) throws -> (state: GesHandleState, owned: GesNetworkOwnedState?) {
         let answer = call.answer
         let object = call.answerObject
         let text = call.answerText
+        let slot = states[id]
         if object == nil && text == nil {
-            if answer == .missing { states.removeValue(forKey: id) }
+            if answer == .missing, let slot {
+                if slot.holders == 0 { states.removeValue(forKey: id) } else { slot.owned = nil }
+            }
             let state = try GesHandleStates.check(store.type, call, modelChecks: modelChecks)
             // A state without an answer object to recognize it by gets an entry of its own, outside the table.
             if state.state.isNothing { return (state, nil) }
             return (state, GesNetworkOwnedState(call.handle, answer, nil, nil, call.passedVersion, modelChecks, state))
         }
 
-        if let known = states[id], known.matches(answer, object, text, call.passedVersion, modelChecks) { return (known.state, known) }
+        if let known = slot?.owned, known.matches(answer, object, text, call.passedVersion, modelChecks) { return (known.state, known) }
         let state = try GesHandleStates.check(store.type, call, modelChecks: modelChecks)
         if state.state.isNothing { return (state, nil) }
         let owned = GesNetworkOwnedState(call.handle, answer, object, text, call.passedVersion, modelChecks, state)
-        states[id] = owned
+        if let slot {
+            slot.owned = owned
+        } else {
+            let slot = Slot()
+            slot.owned = owned
+            states[id] = slot
+        }
         return (state, owned)
     }
 

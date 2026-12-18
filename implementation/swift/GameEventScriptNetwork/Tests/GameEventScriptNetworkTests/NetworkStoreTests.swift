@@ -177,6 +177,40 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertEqual(loop.client.state, .connected)
     }
 
+    func testTheOwnerEntryTableKeepsOnlyTheEntriesAReceiverHolds() throws {
+        let set = try set()
+        let network = try set.network("Game").bind()
+        let loop = try connected(network)
+        let objects = Objects()
+        let drone = type(set, "Drone")
+        try loop.server.own(drone, resolver: objects)
+        let store = network.findStore("Drone")!
+        var now: Int64 = 0
+        let tableCount = { loop.server.ownerShare!.entries(store, frameLimit: Int.max).count }
+
+        // Entries removed one after another: the fetch after each removal lists none, and the table forgets it.
+        for id in Int64(0)..<4 {
+            objects[try self.drone(id)] = (composition("drone \(id)", id), 1)
+            XCTAssertEqual(try loop.client.fetch(drone, module: ""), .queued)
+            try settle(loop, &now)
+            XCTAssertEqual(try loop.client.store(drone).entries.count, 1)
+            XCTAssertEqual(tableCount(), 1)
+            objects[try self.drone(id)] = nil
+            XCTAssertEqual(try loop.client.fetch(drone, module: ""), .queued)
+            try settle(loop, &now)
+            XCTAssertTrue(try loop.client.store(drone).entries.isEmpty)
+            XCTAssertEqual(tableCount(), 0)
+        }
+
+        // A receiver that resolves an entry holds it until its connection closes.
+        objects[try self.drone(7)] = (composition("drone 7", 7), 1)
+        XCTAssertEqual(try loop.client.resolve([try self.drone(7)]), .queued)
+        try settle(loop, &now)
+        XCTAssertEqual(tableCount(), 1)
+        loop.server.close("")
+        XCTAssertEqual(tableCount(), 0)
+    }
+
     func testFetchListsOneModuleAndTheCacheHoldsTheProjection() throws {
         let set = try set()
         let network = try set.network("Game").bind()
@@ -613,6 +647,8 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertEqual(cached.count, 2)
         XCTAssertEqual(link.held.count, 2)
         XCTAssertNil(link.held[.init(GesStore.entryId(try self.drone(1)))])
+        // The owner entry table forgets the evicted entry with the last connection that held it.
+        XCTAssertEqual(loop.server.ownerShare!.entries(network.findStore("Drone")!, frameLimit: Int.max).count, 2)
 
         // The owner sends a forgotten entry in full again.
         XCTAssertTrue(try read(binding, drone, try self.drone(1)).state.isNothing)

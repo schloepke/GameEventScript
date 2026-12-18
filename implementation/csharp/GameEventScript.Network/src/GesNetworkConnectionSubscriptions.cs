@@ -395,9 +395,11 @@ public sealed partial class GesNetworkConnection
         return AddSubscriptionRefused(found, target, GesSubscriptionRefusal.Limit);
     }
 
-    // A closed connection ends every subscription: the owner releases what its host counts, the receiver forgets them.
+    // A closed connection ends every subscription: the owner releases what its host counts and the entries the receiver held in
+    // the owner entry tables, the receiver forgets them.
     private void EndStoreSubscriptions()
     {
+        UnholdAll();
         foreach (var link in _storeLinks)
         {
             foreach (var subscriber in link.Subscribers.Values) ReleaseSubscriber(link, subscriber);

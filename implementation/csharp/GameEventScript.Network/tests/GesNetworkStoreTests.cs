@@ -170,6 +170,43 @@ public sealed class GesNetworkStoreTests
     }
 
     [TestMethod]
+    public void TheOwnerEntryTableKeepsOnlyTheEntriesAReceiverHolds()
+    {
+        var set = Set;
+        var network = set.Network("Game").Bind();
+        var loop = Connected(network);
+        var objects = new Objects();
+        var drone = Type(set, "Drone");
+        loop.Server.Own(drone, objects);
+        var store = network.FindStore("Drone")!;
+        var now = 0L;
+        int TableCount() => loop.Server.OwnerShare!.Entries(store, int.MaxValue).Count;
+
+        // Entries removed one after another: the fetch after each removal lists none, and the table forgets it.
+        for (var id = 0; id < 4; id++)
+        {
+            objects.States[Drone(id)] = (Composition($"drone {id}", id), 1);
+            Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Fetch(drone, ""));
+            Settle(loop, ref now);
+            Assert.HasCount(1, loop.Client.Store(drone).Entries);
+            Assert.AreEqual(1, TableCount());
+            objects.States.Remove(Drone(id));
+            Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Fetch(drone, ""));
+            Settle(loop, ref now);
+            Assert.IsEmpty(loop.Client.Store(drone).Entries);
+            Assert.AreEqual(0, TableCount());
+        }
+
+        // A receiver that resolves an entry holds it until its connection closes.
+        objects.States[Drone(7)] = (Composition("drone 7", 7), 1);
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([Drone(7)]));
+        Settle(loop, ref now);
+        Assert.AreEqual(1, TableCount());
+        loop.Server.Close("");
+        Assert.AreEqual(0, TableCount());
+    }
+
+    [TestMethod]
     public void FetchListsOneModuleAndTheCacheHoldsTheProjection()
     {
         var set = Set;
@@ -687,6 +724,8 @@ public sealed class GesNetworkStoreTests
         CollectionAssert.AreEquivalent(new[] { Drone(0), Drone(2) }, loop.Client.Store(drone).Entries.Select(entry => entry.Handle.WithView(default, "")).ToArray());
         Assert.HasCount(2, link.Held);
         Assert.IsFalse(link.Held.ContainsKey(GesStore.EntryId(Drone(1))));
+        // The owner entry table forgets the evicted entry with the last connection that held it.
+        Assert.AreEqual(2, loop.Server.OwnerShare!.Entries(network.FindStore("Drone")!, int.MaxValue).Count);
 
         // The owner sends a forgotten entry in full again.
         Assert.IsTrue(Read(binding, drone, Drone(1)).State.IsNothing);

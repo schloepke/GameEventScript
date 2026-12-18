@@ -872,8 +872,11 @@ more without a held version. An answered state is the same when the resolver ans
 document under the same passed version; each connection then compares its entry hash with the one it holds and copies
 the entry record written for its base. Index, resolve and subscribe answers, [sent state](#sending-state) and the
 re-test of a party change resolve per connection, but check, encode and hash an answered state through the same table.
-The owner keeps the encoding of each entry's current state; an encoding of an older state lives on while some
-connection holds it, as its base. Every connection receives exactly the pushed frame it would receive alone.
+The owner keeps the encoding of each entry's current state while some connection holds the entry; an encoding of an
+older state lives on while some connection holds it, as its base. An entry no connection holds any more, because the
+receivers dropped or evicted it or their connections closed, leaves the table; one that no connection took leaves it
+when its resolver answers it missing or an index of its module no longer lists it. Every connection receives exactly the
+pushed frame it would receive alone.
 
 #### Static subscriptions
 

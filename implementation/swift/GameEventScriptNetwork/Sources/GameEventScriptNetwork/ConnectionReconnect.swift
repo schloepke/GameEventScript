@@ -102,13 +102,13 @@ extension GesNetworkConnection {
         for case let topic? in topics { topic.reset() }
         receivedReliableCount = 0
         receivedTransferCount = 0
+        unholdAll()
         for link in storeLinks {
             for subscriber in link.subscribers.values { releaseSubscriber(link, subscriber) }
             link.subscribers.removeAll()
             link.pending.removeAll()
             link.staticPending = false
             link.lastNumber = 0
-            link.held.removeAll()
             for position in link.deferredHead..<link.deferred.count { storeDeferredBytes -= Int64(link.deferred[position].count) }
             link.deferred.removeAll()
             link.deferredHead = 0

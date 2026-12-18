@@ -127,6 +127,7 @@ public sealed partial class GesNetworkConnection
         foreach (var topic in _topics) topic?.Reset();
         ReceivedReliableCount = 0;
         ReceivedTransferCount = 0;
+        UnholdAll();
         foreach (var link in _storeLinks)
         {
             foreach (var subscriber in link.Subscribers.Values) ReleaseSubscriber(link, subscriber);
@@ -134,7 +135,6 @@ public sealed partial class GesNetworkConnection
             link.Pending.Clear();
             link.StaticPending = false;
             link.LastNumber = 0;
-            link.Held.Clear();
             foreach (var message in link.Deferred) _storeDeferredBytes -= message.Length;
             link.Deferred.Clear();
             link.Fetches.Clear();

@@ -207,7 +207,7 @@ extension GesNetworkConnection {
         storeIdentities.removeAll(keepingCapacity: true)
         for _ in 0..<count { storeIdentities.append(try GesEntryDelta.readIdentity(&cursor, link.type)) }
         if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
-        for identity in storeIdentities { link.held.removeValue(forKey: .init(GesStore.entryId(identity))) }
+        for identity in storeIdentities { unhold(link, .init(GesStore.entryId(identity))) }
         storeIdentities.removeAll(keepingCapacity: true)
         return true
     }
@@ -249,6 +249,8 @@ extension GesNetworkConnection {
             }
             storeIdentities.removeSubrange(kept...)
             try resolveStates(link, binding, storeIdentities)
+            // Entries no connection holds of objects the resolver no longer lists leave the owner entry table.
+            ownerEntries(link).prune(module, Set(storeIdentities.map { GesNetworkStoreLink.Key(GesStore.entryId($0)) }))
         }
 
         var listed = Set<GesNetworkStoreLink.Key>()
@@ -272,7 +274,7 @@ extension GesNetworkConnection {
 
         // The receiver drops what the index no longer lists, so the owner forgets it too.
         let forgotten = link.held.keys.filter { Link.inModule($0.text, module) && !listed.contains($0) }
-        for id in forgotten { link.held.removeValue(forKey: id) }
+        for id in forgotten { unhold(link, id) }
         return writeIndexPage(index, module, true)
     }
 
@@ -352,6 +354,7 @@ extension GesNetworkConnection {
             if let holding {
                 if sendingState { stateUndo.append((link, id, holding)) }
                 link.held.removeValue(forKey: id)
+                entries.release(id)
             } else if changedOnly {
                 return nil
             }
@@ -369,6 +372,7 @@ extension GesNetworkConnection {
         let bytes = try entries.written(owned, holding.map { ($0.version, $0.encoded) })
         if sendingState { stateUndo.append((link, id, holding)) }
         // The held map references the table's encoding, which lives on while some connection holds it.
+        if holding == nil { entries.hold(id) }
         link.held[id] = (identity, owned.hash!, owned.encoded!, answerVersion)
         return bytes[...]
     }
@@ -377,6 +381,20 @@ extension GesNetworkConnection {
     func ownerEntries(_ link: GesNetworkStoreLink) -> GesNetworkOwnerEntries {
         if ownerShare == nil { ownerShare = GesNetworkOwnerShare() }
         return ownerShare!.entries(link.store, frameLimit: link.frameLimit)
+    }
+
+    // Owner: forgets an entry the receiver no longer holds, and counts it off in the owner entry table.
+    private func unhold(_ link: GesNetworkStoreLink, _ id: GesNetworkStoreLink.Key) {
+        if link.held.removeValue(forKey: id) != nil { ownerEntries(link).release(id) }
+    }
+
+    // Owner: forgets every entry the receiver holds, when the session that held them ends.
+    func unholdAll() {
+        for link in storeLinks where !link.held.isEmpty {
+            let entries = ownerEntries(link)
+            for id in link.held.keys { entries.release(id) }
+            link.held.removeAll()
+        }
     }
 
     // The entry hash of an encoded view state (specs/Schemas.md#entry-deltas), with the connection's SHA-256.
@@ -929,7 +947,12 @@ extension GesNetworkConnection {
         sendReliable.truncate(count)
         storeBarrier = barrier
         for (link, id, holding) in stateUndo.reversed() {
-            if let holding { link.held[id] = holding } else { link.held.removeValue(forKey: id) }
+            if let holding {
+                if link.held[id] == nil { ownerEntries(link).hold(id) }
+                link.held[id] = holding
+            } else {
+                unhold(link, id)
+            }
         }
         return .queueFull
     }

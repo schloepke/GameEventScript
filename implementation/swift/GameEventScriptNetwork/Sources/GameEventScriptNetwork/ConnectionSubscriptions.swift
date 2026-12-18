@@ -346,8 +346,10 @@ extension GesNetworkConnection {
         return addSubscriptionRefused(found, target, .limit)
     }
 
-    // A closed connection ends every subscription: the owner releases what its host counts, the receiver forgets them.
+    // A closed connection ends every subscription: the owner releases what its host counts and the entries the receiver held
+    // in the owner entry tables, the receiver forgets them.
     func endStoreSubscriptions() {
+        unholdAll()
         for link in storeLinks {
             for number in link.subscribers.keys.sorted() { releaseSubscriber(link, link.subscribers[number]!) }
             link.subscribers.removeAll()

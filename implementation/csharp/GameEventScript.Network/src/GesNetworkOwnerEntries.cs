@@ -32,10 +32,13 @@ internal sealed class GesNetworkOwnerShare
 // The owner entry table of one store: per entry the checked state of the latest answer, its encoding in the view, entry hash
 // and native version, and the entries written from it, once per base the receivers hold. A table entry is reused while the
 // resolver answers with the same answer object, so that checking, encoding, hashing and deltas run once per change for all
-// connections; an encoding of an older answer lives on only as long as a connection holds it.
+// connections; an encoding of an older answer lives on only as long as a connection holds it. Each entry counts the
+// connections that hold its identity and leaves the table with the last of them; an entry no connection took leaves it when
+// an index of its module no longer lists the identity or its resolver answers it missing.
 internal sealed class GesNetworkOwnerEntries
 {
-    private readonly Dictionary<string, GesNetworkOwnedState> _states = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Slot> _states = new(StringComparer.Ordinal);
+    private readonly List<string> _pruned = [];
     private readonly SHA256 _sha256 = SHA256.Create();
     private readonly GesWireBuffer _entry = new();
     private readonly byte[] _scratch;
@@ -51,6 +54,32 @@ internal sealed class GesNetworkOwnerEntries
 
     internal GesNetworkStore Store { get; }
 
+    // The number of identities the table keeps an entry for.
+    internal int Count => _states.Count;
+
+    // Counts a connection that now holds the identity.
+    internal void Hold(string id)
+    {
+        if (!_states.TryGetValue(id, out var slot)) _states[id] = slot = new Slot();
+        slot.Holders++;
+    }
+
+    // Counts a connection that no longer holds the identity; the last one takes the entry out of the table.
+    internal void Release(string id)
+    {
+        if (_states.TryGetValue(id, out var slot) && --slot.Holders <= 0) _states.Remove(id);
+    }
+
+    // Drops the entries no connection holds in a module whose resolver's listing, the identities listed, no longer names them:
+    // the objects were removed without an answer reporting them missing.
+    internal void Prune(string module, HashSet<string> listed)
+    {
+        foreach (var pair in _states)
+            if (pair.Value.Holders == 0 && GesNetworkStoreLink.InModule(pair.Key, module) && !listed.Contains(pair.Key)) _pruned.Add(pair.Key);
+        foreach (var id in _pruned) _states.Remove(id);
+        _pruned.Clear();
+    }
+
     // Checks the answer of a call; an answer of the same answer object, passed version and checks as the table's entry takes
     // that entry's checked state. Answers without a state are checked each time and leave no entry.
     internal GesHandleState Check(GesHandleResolveCall call, string id, bool modelChecks, out GesNetworkOwnedState? owned)
@@ -65,16 +94,22 @@ internal sealed class GesNetworkOwnerEntries
             _ => null,
         };
 
+        _states.TryGetValue(id, out var slot);
         if (source is null)
         {
-            if (answer is GesHandleResolveCall.AnswerKind.Missing) _states.Remove(id);
+            if (answer is GesHandleResolveCall.AnswerKind.Missing && slot is not null)
+            {
+                if (slot.Holders == 0) _states.Remove(id);
+                else slot.Owned = null;
+            }
+
             var unkept = GesHandleStates.Check(Store.Type, call, modelChecks);
             // A state without an answer object to recognize it by gets an entry of its own, outside the table.
             if (!unkept.State.IsNothing) owned = new GesNetworkOwnedState(call.Handle, answer, this, call.Version, modelChecks, unkept);
             return unkept;
         }
 
-        if (_states.TryGetValue(id, out var known) && known.Matches(answer, source, call.Version, modelChecks))
+        if (slot?.Owned is { } known && known.Matches(answer, source, call.Version, modelChecks))
         {
             owned = known;
             return known.State;
@@ -83,7 +118,8 @@ internal sealed class GesNetworkOwnerEntries
         var state = GesHandleStates.Check(Store.Type, call, modelChecks);
         if (state.State.IsNothing) return state;
         owned = new GesNetworkOwnedState(call.Handle, answer, source, call.Version, modelChecks, state);
-        _states[id] = owned;
+        if (slot is null) _states[id] = slot = new Slot();
+        slot.Owned = owned;
         return state;
     }
 
@@ -115,6 +151,14 @@ internal sealed class GesNetworkOwnerEntries
         var bytes = _entry.Span.ToArray();
         owned.Keep(held, baseHash, bytes);
         return bytes;
+    }
+
+    // The entry of one identity: the state of its latest kept answer, if any, and the number of connections that hold it.
+    private sealed class Slot
+    {
+        internal GesNetworkOwnedState? Owned { get; set; }
+
+        internal int Holders { get; set; }
     }
 }
 

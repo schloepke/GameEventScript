@@ -86,7 +86,7 @@ class SwiftDocumentationTests(unittest.TestCase):
 
             with (patch.object(API, "ARTIFACTS", root),
                   patch.object(API.subprocess, "run", side_effect=run),
-                  patch.object(API.shutil, "which", return_value="swift-symbolgraph-extract"),
+                  patch.object(API.swift_toolchains, "toolchain_tool", return_value="swift-symbolgraph-extract"),
                   patch.object(API.subprocess, "check_output", side_effect=lambda args, **kwargs:
                                '{"target":{"triple":"arm64-apple-macosx15.0"}}' if "-print-target-info" in args else str(root))):
                 builds = {}
@@ -121,7 +121,7 @@ class SwiftDocumentationTests(unittest.TestCase):
 
             with (patch.object(API, "ARTIFACTS", root),
                   patch.object(API.subprocess, "run", side_effect=build),
-                  patch.object(API.shutil, "which", return_value="swift-symbolgraph-extract"),
+                  patch.object(API.swift_toolchains, "toolchain_tool", return_value="swift-symbolgraph-extract"),
                   patch.object(API.subprocess, "check_output", side_effect=lambda args, **kwargs:
                                '{"target":{"triple":"arm64-apple-macosx15.0"}}' if "-print-target-info" in args else str(root))):
                 with self.assertRaisesRegex(RuntimeError, "missing required module Dependency"):
@@ -145,7 +145,7 @@ class SwiftDocumentationTests(unittest.TestCase):
 
             with (patch.object(API, "ARTIFACTS", root),
                   patch.object(API.subprocess, "run", side_effect=build),
-                  patch.object(API.shutil, "which", return_value="swift-symbolgraph-extract"),
+                  patch.object(API.swift_toolchains, "toolchain_tool", return_value="swift-symbolgraph-extract"),
                   patch.object(API.subprocess, "check_output", side_effect=lambda args, **kwargs:
                                '{"target":{"triple":"arm64-apple-macosx26.0"}}' if "-print-target-info" in args else str(root))):
                 self.assertEqual([{"export": True}, {"export": True}], API.dump_graphs("swift", "Example"))

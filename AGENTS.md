@@ -34,12 +34,69 @@
 - Documentation entry point: `docs/README.md`.
 - Deferred work: `BACKLOG.md`.
 
-Standard verification:
+Standard verification runs in tiers through one entry point; each tier contains
+the one before:
 
 ```bash
-dotnet test GameEventScript.sln --filter "TestCategory!=Performance"
-sh scripts/test-csharp-conformance.sh
+scripts/verify.sh fast   # while working, about 2 min incremental
+scripts/verify.sh full   # the standard verification before every commit, about 10–12 min incremental
+scripts/verify.sh pr     # full plus the Website workflow, about 15 min
+scripts/verify.sh ci     # pr plus the release, packaging and Linux checks CI runs
 ```
+
+- `full` runs everything C# CI, the native Swift CI jobs and TypeScript CI run,
+  and the cheap controls of the other workflows, one check at a time (dotnet test
+  never beside another build; `test-swift.sh` runs its two parts in parallel
+  itself). Its core:
+
+  ```bash
+  dotnet format GameEventScript.sln --verify-no-changes
+  dotnet test GameEventScript.sln --configuration Release --no-build --filter "TestCategory!=Performance|TestCategory=Allocation"
+  sh scripts/test-csharp-conformance.sh
+  python3 -m unittest discover -s conformance/runner -p 'test_*.py'
+  GES_CSHARP_ADAPTER="$PWD/artifacts/csharp/conformance-adapter/bin/Release/net10.0/GameEventScript.ConformanceAdapter.dll" python3 -m unittest discover -s implementation/csharp/GameEventScript.Conformance/adapter/tests -p 'test_*.py'
+  ./scripts/test-swift.sh
+  sh scripts/test-typescript.sh
+  ./scripts/format-swift.sh
+  python3 scripts/verify-swift-api.py --reuse-local-builds
+  ```
+
+  plus the gates (license headers, port names, runtime codes, Swift dependencies,
+  editor bundles, the `--self-test` and control scripts), the C# adapter format,
+  performance-scenario and CLI process checks, and both guide examples.
+- `fast` keeps the C# Release build, tests and corpus, the Swift Debug packages
+  with their unit tests, the Swift corpus through a Debug adapter
+  (`artifacts/swift/conformance-debug`), TypeScript and the cheap gates. It skips
+  `test-swift.sh` (Release Conformance, mutants, fuzzing, cross-port generation and
+  roundtrips), formatting, the API gate, the runner, adapter and CLI process tests,
+  the guide examples and the controls, names every skipped check, and requires
+  `full` before a commit. `verify_selected` in `verify.sh` decides per check and is
+  the place for a later selection by changed paths.
+- `pr` adds the Website workflow: both API references, the card game (native
+  tests, Wasm build with the installed Swift.org Wasm SDK, browser tests), the
+  website controls and `npm ci` + `npm run build` in `website`. Nothing is published.
+- `ci` adds the C# release dry run and reproducibility, the C# tool packages
+  (portable and this machine's RID), the Swift CLI archive of this machine, the
+  tagged SwiftPM consumers, the release upgrade checks, the Wasm and Android
+  library builds with the installed SDKs, and the Linux jobs through
+  `docker run --rm --pull never` with the locally present `swift:6.4.0-jammy`,
+  `swift:6.1` and `swift:6.2` images (tags in place of CI's digests). CI-only:
+  the other platforms' CLI archives and tool packages (Windows, Intel macOS, static
+  Linux), `publish-csharp-tools.py`, `collect-cli-release.py`, the publication
+  scripts (`publish-website.py`, `publish-csharp-packages.sh`),
+  `require-verified-release.py`, the CI scope and result jobs (`ci-swift-scope.py`,
+  `ci-swift-result.py`; their controls run in `full`), the Wasm/Android SDK
+  installation inside the Linux image, TypeScript on a second Node version, and
+  the profile-matched performance gates (`test-csharp-performance.sh`,
+  `test-swift-performance.sh`, `test-release-performance.py`).
+
+A tier stops at the first failing check (`--keep-going` runs the rest), exits 1
+when a check failed, prints one timing table of every step (also in
+`artifacts/verify/latest-logs/verify-<tier>-timing.txt`) and then a summary of each
+check, the failures and the skipped checks (`verify-<tier>-summary.txt`).
+`--list` prints a tier's plan without running it; `python3 scripts/test-verify.py`
+checks from these plans that each tier contains the one before, that `full` runs
+the commands above and that every workflow script runs in its tier or is CI-only.
 
 ## Working rules
 

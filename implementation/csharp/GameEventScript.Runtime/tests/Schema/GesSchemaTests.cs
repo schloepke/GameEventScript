@@ -220,6 +220,8 @@ public sealed class GesSchemaTests
         }
 
         Round();
+        // Tiered compilation promotes Round after the first calls and allocates on this thread while it does; warm it up.
+        for (var round = 0; round < 2000; round++) Round();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var round = 0; round < 1000; round++) Round();
         Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
@@ -247,6 +249,8 @@ public sealed class GesSchemaTests
 
         Round();
         CollectionAssert.AreEqual(second, record.AsSpan(0, second.Length).ToArray());
+        // Tiered compilation promotes Round after the first calls and allocates on this thread while it does; warm it up.
+        for (var round = 0; round < 2000; round++) Round();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var round = 0; round < 1000; round++) Round();
         Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
@@ -283,6 +287,8 @@ public sealed class GesSchemaTests
 
         Round();
         CollectionAssert.AreEqual(second, record.AsSpan(0, second.Length).ToArray());
+        // Tiered compilation promotes Round after the first calls and allocates on this thread while it does; warm it up.
+        for (var round = 0; round < 2000; round++) Round();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var round = 0; round < 1000; round++) Round();
         Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());

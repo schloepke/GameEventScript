@@ -35,6 +35,7 @@ sources:
     program: second
 binaryFixture:
   programVersion: 42
+  compareCompiledRuntime: true
 ```
 ```ges
 on One() {}
@@ -58,7 +59,7 @@ binary:
             self.assertEqual(item['programVersion'], 42)
             self.assertEqual([s['program'] for s in item['sources']], ['first', 'second'])
             self.assertEqual([s['name'] for s in item['sources']], ['one.ges', 'two.ges'])
-            self.assertEqual(set(item), {'id', 'sources', 'debugInfo', 'programVersion', 'documentSha256'})
+            self.assertEqual(set(item), {'id', 'sources', 'debugInfo', 'programVersion', 'handleSchemas', 'documentSha256'})
 
     def test_real_corpus_has_sourceless_cases_and_no_assertion_payloads(self):
         root = Path(__file__).resolve().parents[1]

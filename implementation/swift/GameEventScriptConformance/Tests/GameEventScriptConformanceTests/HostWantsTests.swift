@@ -107,6 +107,34 @@ final class HostWantsTests: XCTestCase {
         #endif
     }
 
+    func testAnUnsubscribedHandlerIsNotKeptByTheIndex() throws {
+        let host = try started(nil)
+        weak var unsubscribed: IgnoringHandler?
+        var subscription = try subscribeAndAsk(host) { unsubscribed = $0 }
+        XCTAssertTrue(subscription.unsubscribe())
+        XCTAssertNil(unsubscribed)
+
+        // A host that is not ready answers false without rebuilding the index.
+        weak var reset: IgnoringHandler?
+        subscription = try subscribeAndAsk(host) { reset = $0 }
+        try host.reset()
+        XCTAssertTrue(subscription.unsubscribe())
+        XCTAssertNil(reset)
+    }
+
+    // Subscribes a native handler with a tag filter and asks wants, which indexes the filter.
+    private func subscribeAndAsk(_ host: GameEventScriptHost, _ observe: (IgnoringHandler) -> Void) throws -> GesSubscription {
+        let handler = IgnoringHandler()
+        observe(handler)
+        let subscription = try host.subscribe(GesMessageSignature(name: "Signal", parameters: ["value"]), handler: handler, matchingTags: ["radio"])
+        XCTAssertTrue(try host.wants("Signal", tags: ["radio"]))
+        return subscription
+    }
+
+    private final class IgnoringHandler: GesNativeMessageHandler {
+        func handle(_ message: GameEventScriptMessage, context: GesContext) {}
+    }
+
     private func message(_ name: String, _ tags: [String]) throws -> GameEventScriptMessage {
         try GameEventScriptMessage(name: name, arguments: [GesMessageArgument(name: "value", value: .integer(1))], tags: tags)
     }

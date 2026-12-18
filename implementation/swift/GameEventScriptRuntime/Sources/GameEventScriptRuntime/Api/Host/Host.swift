@@ -851,8 +851,14 @@ public final class GameEventScriptHost {
         changeHandlers()
     }
 
-    // Records a change of the registrations or of readiness, which invalidates the wants index and cached answers.
-    private func changeHandlers() { handlerRevision &+= 1 }
+    // Records a change of the registrations or of readiness, which invalidates the wants index and cached answers. The
+    // index is dropped at once, so the registrations it keeps for their tag filters are not kept beyond their removal.
+    private func changeHandlers() {
+        handlerRevision &+= 1
+        if wantsIndex.isEmpty { return }
+        wantsIndex.removeAll(keepingCapacity: true)
+        undeliverableWants = nil
+    }
 
     func isAttached(_ id: Int64) -> Bool { instances[id] != nil }
 

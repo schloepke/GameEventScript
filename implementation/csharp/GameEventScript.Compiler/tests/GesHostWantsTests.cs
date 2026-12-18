@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
+using System.Runtime.CompilerServices;
 using GameEventScript.Api;
 using GameEventScript.Compiler;
 using GameEventScript.Runtime.Values;
@@ -103,6 +105,44 @@ public sealed class GesHostWantsTests
         var bytes = AllocationMeasurement.MeasureBytes(Ask);
         Assert.AreEqual(0L, bytes);
         Assert.AreEqual(3_000, answers);
+    }
+
+    [TestMethod]
+    public void AnUnsubscribedHandlerIsNotKeptByTheIndex()
+    {
+        var host = Started(null);
+        var unsubscribed = SubscribeAndAsk(host, out var subscription);
+        Assert.IsTrue(subscription.Unsubscribe());
+        AssertCollected(unsubscribed);
+
+        // A host that is not ready answers false without rebuilding the index.
+        var reset = SubscribeAndAsk(host, out subscription);
+        host.Reset();
+        Assert.IsTrue(subscription.Unsubscribe());
+        AssertCollected(reset);
+    }
+
+    // Subscribes a native handler with a tag filter and asks Wants, which indexes the filter.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference SubscribeAndAsk(GameEventScriptHost host, out GesSubscription subscription)
+    {
+        var handler = new IgnoringHandler();
+        subscription = host.Subscribe(GesMessageSignature.Create("Signal", ["value"]), handler, ["radio"]);
+        Assert.IsTrue(host.Wants("Signal", ["radio"]));
+        return new WeakReference(handler);
+    }
+
+    private static void AssertCollected(WeakReference reference)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.IsFalse(reference.IsAlive);
+    }
+
+    private sealed class IgnoringHandler : IGesNativeMessageHandler
+    {
+        public void Handle(GameEventScriptMessage message, GesContext context) { }
     }
 
     private static GameEventScriptMessage Message(string name, params string[] tags)

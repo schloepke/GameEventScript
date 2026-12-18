@@ -110,8 +110,15 @@ public sealed partial class GameEventScriptHost
         }
     }
 
-    // Records a change of the registrations or of readiness, which invalidates the Wants index and cached answers.
-    private void ChangeHandlers() => _handlerRevision++;
+    // Records a change of the registrations or of readiness, which invalidates the Wants index and cached answers. The index
+    // is dropped at once, so the registrations it keeps for their tag filters are not kept reachable beyond their removal.
+    private void ChangeHandlers()
+    {
+        _handlerRevision++;
+        if (_wants.Count == 0) return;
+        _wants.Clear();
+        _undeliverableWants = null;
+    }
 
     // The registrations of one message name: whether one of them takes any tags, else the distinct tag filters.
     private sealed class GesWantEntry

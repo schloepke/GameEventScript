@@ -227,7 +227,7 @@ public sealed partial class GesNetworkConnection
         }
         if (_subscriberCount + _pendingSubscriberCount >= _maxSubscriptions || _subscribedBytes + bytes > _maxSubscribedBytes) return WriteSubscriptionAnswer(index, number, SubscriptionLimit);
         if (!ServeEntries(index, link, identities, false, Link.Entries, resolved: true) || !WriteSubscriptionAnswer(index, number, SubscriptionAccepted)) return false;
-        link.Subscribers[number] = (target, bytes);
+        link.AddSubscriber(number, target, bytes);
         _subscriberCount++;
         _subscribedBytes += bytes;
         link.Host?.HoldOwned(target);
@@ -251,7 +251,7 @@ public sealed partial class GesNetworkConnection
         if (!cursor.AtEnd || number > link.LastNumber) return Fail(GesNetworkCodes.Malformed);
         if (link.Subscribers.TryGetValue(number, out var subscriber))
         {
-            link.Subscribers.Remove(number);
+            link.RemoveSubscriber(number);
             ReleaseSubscriber(link, subscriber);
         }
         else
@@ -403,7 +403,7 @@ public sealed partial class GesNetworkConnection
         foreach (var link in _storeLinks)
         {
             foreach (var subscriber in link.Subscribers.Values) ReleaseSubscriber(link, subscriber);
-            link.Subscribers.Clear();
+            link.ClearSubscribers();
             link.Pending.Clear();
             link.Subscriptions.Clear();
             link.PushedPages.Clear();

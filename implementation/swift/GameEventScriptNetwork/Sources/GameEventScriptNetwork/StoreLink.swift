@@ -67,7 +67,24 @@ final class GesNetworkStoreLink {
     weak var host: GameEventScriptHost?
 
     // Owner: the accepted subscriptions of the receiver by their number, with the encoded bytes of their initial state.
-    var subscribers: [UInt64: (target: GesSubscriptionTarget, bytes: Int64)] = [:]
+    var subscribers: [UInt64: (target: GesSubscriptionTarget, bytes: Int64)] = [:] {
+        didSet { cover() }
+    }
+
+    // Owner: the coverage of the subscriptions, which a push round tests each changed entry against: whether one covers the whole
+    // store, else the targets of all of them; kept up to date as subscriptions start and end.
+    private(set) var coversStore = false
+    private(set) var targets: [GesSubscriptionTarget] = []
+
+    private func cover() {
+        targets.removeAll(keepingCapacity: true)
+        coversStore = false
+        for subscriber in subscribers.values {
+            coversStore = coversStore || subscriber.target.kind == .store
+            targets.append(subscriber.target)
+        }
+        if coversStore { targets.removeAll(keepingCapacity: true) }
+    }
 
     // Owner: whether the static subscription of the store waits for own to name a resolver.
     var staticPending = false

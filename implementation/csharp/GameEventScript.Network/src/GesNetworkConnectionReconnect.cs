@@ -131,7 +131,7 @@ public sealed partial class GesNetworkConnection
         foreach (var link in _storeLinks)
         {
             foreach (var subscriber in link.Subscribers.Values) ReleaseSubscriber(link, subscriber);
-            link.Subscribers.Clear();
+            link.ClearSubscribers();
             link.Pending.Clear();
             link.StaticPending = false;
             link.LastNumber = 0;

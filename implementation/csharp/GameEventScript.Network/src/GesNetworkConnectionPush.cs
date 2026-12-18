@@ -95,10 +95,11 @@ public sealed partial class GesNetworkConnection
                 var fresh = unchanged && !(held is not null && GesHandleStates.VersionEquals(held.Answer, pushed.Passed));
                 if (fresh) unchanged = false;
                 var state = fresh ? pushed.FreshState : pushed.State;
+                var taken = slot;
                 var entry = PutEntry(
                     link, entries, round.Identities[position], round.Ids[position], ref slot, held, state.NotVisible, state.AnswerVersion, unchanged,
                     fresh ? pushed.FreshOwned : pushed.Owned, true, pushed, out var write);
-                round.Keep(entries, position, slot);
+                if (!ReferenceEquals(slot, taken)) round.Keep(entries, position, slot);
                 if (!write) continue;
                 if (entry.Length + Link.HeaderBytes > link.FrameLimit)
                 {
@@ -260,7 +261,8 @@ internal sealed class GesNetworkPushRound
     private readonly Dictionary<GesNetworkConnection.PushKey, GesNetworkPushGroup> _byKey = new(GesNetworkConnection.PushKeyComparer.Instance);
     private readonly List<GesNetworkPushGroup> _groups = [];
     private readonly List<int> _covered = [];
-    private readonly List<GesSubscriptionTarget> _targets = [];
+    // The positions of all changed identities, which the members covering the whole store share.
+    private readonly List<int> _all = [];
     private int _groupCount;
 
     internal List<GesHandle> Identities { get; } = [];
@@ -324,31 +326,36 @@ internal sealed class GesNetworkPushRound
             if (handle is not null && handle.TypeName == typeName) Identities.Add(handle.WithView(default, ""));
     }
 
-    // Adds a connection to the group of its resolve inputs with the changed entries its subscriptions cover.
+    // Adds a connection to the group of its resolve inputs with the changed entries its subscriptions cover: all of them when one
+    // covers the whole store, which the members share.
     internal void Add(GesNetworkConnection connection, GesNetworkStoreLink link, int index, GesNetworkOwnerEntries entries)
     {
-        _covered.Clear();
-        _targets.Clear();
-        var all = false;
-        foreach (var subscriber in link.Subscribers.Values)
+        List<int> covered;
+        if (link.CoversStore)
         {
-            all |= subscriber.Target.Kind == GesSubscriptionKind.Store;
-            _targets.Add(subscriber.Target);
+            if (_all.Count != Identities.Count)
+                for (var position = _all.Count; position < Identities.Count; position++) _all.Add(position);
+            covered = _all;
         }
-
-        for (var position = 0; position < Identities.Count; position++)
+        else
         {
-            if (!all)
+            _covered.Clear();
+            var targets = link.Targets;
+            for (var position = 0; position < Identities.Count; position++)
             {
-                var covered = false;
-                foreach (var target in _targets) covered |= GesNetworkStoreLink.Covers(target, Identities[position]);
-                if (!covered) continue;
+                var identity = Identities[position];
+                foreach (var target in targets)
+                {
+                    if (!GesNetworkStoreLink.Covers(target, identity)) continue;
+                    _covered.Add(position);
+                    break;
+                }
             }
 
-            _covered.Add(position);
+            covered = _covered;
         }
 
-        if (_covered.Count == 0) return;
+        if (covered.Count == 0) return;
         var key = new GesNetworkConnection.PushKey(connection, link, entries);
         if (!_byKey.TryGetValue(key, out var group))
         {
@@ -358,7 +365,7 @@ internal sealed class GesNetworkPushRound
             _byKey.Add(key, group);
         }
 
-        group.Add(connection, link, index, entries, _covered);
+        group.Add(connection, link, index, entries, covered, ReferenceEquals(covered, _all));
     }
 
     internal void End()
@@ -369,6 +376,7 @@ internal sealed class GesNetworkPushRound
         Identities.Clear();
         Ids.Clear();
         _slots.Clear();
+        _all.Clear();
         _entries?.EndRound();
         _entries = null;
         Running = false;
@@ -382,6 +390,8 @@ internal sealed class GesNetworkPushGroup
     private readonly List<List<int>> _positionPool = [];
     private GesNetworkPushEntry[] _entries = [];
     private bool[] _union = [];
+    private bool _unionAll;
+    private int _pooled;
     private int _count;
 
     internal List<(GesNetworkConnection Connection, GesNetworkStoreLink Link, int Index, GesNetworkOwnerEntries Entries)> Members { get; } = [];
@@ -406,14 +416,22 @@ internal sealed class GesNetworkPushGroup
         _union = new bool[count];
     }
 
-    internal void Add(GesNetworkConnection connection, GesNetworkStoreLink link, int index, GesNetworkOwnerEntries entries, List<int> covered)
+    // Adds a member with the positions it covers; positions shared by every member covering all are kept, not copied.
+    internal void Add(GesNetworkConnection connection, GesNetworkStoreLink link, int index, GesNetworkOwnerEntries entries, List<int> covered, bool all)
     {
-        if (Positions.Count == _positionPool.Count) _positionPool.Add([]);
-        var positions = _positionPool[Positions.Count];
+        Members.Add((connection, link, index, entries));
+        if (all)
+        {
+            Positions.Add(covered);
+            _unionAll = true;
+            return;
+        }
+
+        if (_pooled == _positionPool.Count) _positionPool.Add([]);
+        var positions = _positionPool[_pooled++];
         positions.Clear();
         positions.AddRange(covered);
         Positions.Add(positions);
-        Members.Add((connection, link, index, entries));
         foreach (var position in covered) _union[position] = true;
     }
 
@@ -425,7 +443,7 @@ internal sealed class GesNetworkPushGroup
     {
         Union.Clear();
         for (var position = 0; position < round.Identities.Count; position++)
-            if (_union[position]) Union.Add(position);
+            if (_unionAll || _union[position]) Union.Add(position);
         var (first, link, _, entries) = Members[0];
         try
         {
@@ -444,6 +462,8 @@ internal sealed class GesNetworkPushGroup
     internal void End()
     {
         Array.Clear(_union, 0, _count);
+        _unionAll = false;
+        _pooled = 0;
         for (var position = 0; position < _count; position++) _entries[position].Clear();
         Members.Clear();
         Positions.Clear();

@@ -55,7 +55,10 @@ extension GesNetworkConnection {
             storeBody.clear()
             storeCount = 0
             var written = false
-            for position in group.positions[member] {
+            let all = group.coversAll[member]
+            let listed = group.positions[member]
+            for item in 0..<(all ? round.identities.count : listed.count) {
+                let position = all ? item : listed[item]
                 let pushed = group.entries[position]
                 var slot = round.slot(entries, position)
                 let held = link.heldOf(slot)
@@ -208,7 +211,6 @@ final class GesNetworkPushRound {
     private var byKey: [GesNetworkConnection.PushKey: GesNetworkPushGroup] = [:]
     private var groups: [GesNetworkPushGroup] = []
     private var covered: [Int] = []
-    private var targets: [GesSubscriptionTarget] = []
     private(set) var groupCount = 0
     private(set) var identities: [GesHandle] = []
     private(set) var ids: [GesNetworkStoreLink.Key] = []
@@ -255,19 +257,20 @@ final class GesNetworkPushRound {
         if let slot, entries === self.entries, slots[position] !== slot { slots[position] = slot }
     }
 
-    // Adds a connection to the group of its resolve inputs with the changed entries its subscriptions cover.
+    // Adds a connection to the group of its resolve inputs with the changed entries its subscriptions cover: all of them when one
+    // covers the whole store.
     func add(_ connection: GesNetworkConnection, _ link: GesNetworkStoreLink, _ index: Int, _ entries: GesNetworkOwnerEntries) {
         covered.removeAll(keepingCapacity: true)
-        targets.removeAll(keepingCapacity: true)
-        var all = false
-        for subscriber in link.subscribers.values {
-            all = all || subscriber.target.kind == .store
-            targets.append(subscriber.target)
+        let all = link.coversStore
+        if !all {
+            let targets = link.targets
+            for position in 0..<identities.count where targets.contains(where: { GesNetworkStoreLink.covers($0, identities[position]) }) {
+                covered.append(position)
+            }
+            if covered.isEmpty { return }
+        } else if identities.isEmpty {
+            return
         }
-        for position in 0..<identities.count where all || targets.contains(where: { GesNetworkStoreLink.covers($0, identities[position]) }) {
-            covered.append(position)
-        }
-        if covered.isEmpty { return }
         let key = GesNetworkConnection.PushKey(connection, link, entries)
         let group: GesNetworkPushGroup
         if let known = byKey[key] {
@@ -279,7 +282,7 @@ final class GesNetworkPushRound {
             group.begin(identities.count)
             byKey[key] = group
         }
-        group.add(connection, link, index, entries, covered)
+        group.add(connection, link, index, entries, all ? nil : covered)
     }
 
     func end() {
@@ -299,10 +302,12 @@ final class GesNetworkPushRound {
 // answer and, for connections that hold another version than the group's, the answer without a held version.
 final class GesNetworkPushGroup {
     private var marked: [Bool] = []
+    private var markedAll = false
     private var count = 0
     private(set) var members: [(connection: GesNetworkConnection, link: GesNetworkStoreLink, index: Int, entries: GesNetworkOwnerEntries)] = []
-    // The positions each member covers, in identity order; the lists are reused from round to round.
+    // The positions each member covers, in identity order, unless it covers all; the lists are reused from round to round.
     private(set) var positions: [[Int]] = []
+    private(set) var coversAll: [Bool] = []
     // The positions any member covers, in identity order, and those resolved once more without a held version.
     private(set) var union: [Int] = []
     var again: [Int] = []
@@ -316,16 +321,23 @@ final class GesNetworkPushGroup {
         marked = Array(repeating: false, count: count)
     }
 
-    func add(_ connection: GesNetworkConnection, _ link: GesNetworkStoreLink, _ index: Int, _ entries: GesNetworkOwnerEntries, _ covered: [Int]) {
+    // Adds a member with the positions it covers, nil for all of them.
+    func add(_ connection: GesNetworkConnection, _ link: GesNetworkStoreLink, _ index: Int, _ entries: GesNetworkOwnerEntries, _ covered: [Int]?) {
         if members.count == positions.count { positions.append([]) }
         positions[members.count].removeAll(keepingCapacity: true)
-        positions[members.count].append(contentsOf: covered)
+        if let covered {
+            positions[members.count].append(contentsOf: covered)
+            for position in covered { marked[position] = true }
+        } else {
+            markedAll = true
+        }
+        coversAll.append(covered == nil)
         members.append((connection, link, index, entries))
-        for position in covered { marked[position] = true }
     }
 
     // Whether a member covers a position.
     func covers(_ member: Int, _ position: Int) -> Bool {
+        if coversAll[member] { return true }
         let list = positions[member]
         var low = 0
         var high = list.count
@@ -339,7 +351,7 @@ final class GesNetworkPushGroup {
     // Resolves the group's entries once and writes every member's pushed frame.
     func push(_ round: GesNetworkPushRound) {
         union.removeAll(keepingCapacity: true)
-        for position in 0..<round.identities.count where marked[position] { union.append(position) }
+        for position in 0..<round.identities.count where markedAll || marked[position] { union.append(position) }
         let (first, link, _, entries) = members[0]
         do {
             try first.resolveGroup(link, entries, round, self)
@@ -359,7 +371,9 @@ final class GesNetworkPushGroup {
             marked[position] = false
             entries[position].clear()
         }
+        markedAll = false
         members.removeAll(keepingCapacity: true)
+        coversAll.removeAll(keepingCapacity: true)
         union.removeAll(keepingCapacity: true)
         again.removeAll(keepingCapacity: true)
     }

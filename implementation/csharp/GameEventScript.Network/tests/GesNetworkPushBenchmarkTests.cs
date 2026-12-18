@@ -76,12 +76,13 @@ public sealed class GesNetworkPushBenchmarkTests
     // checks, encodes, hashes and writes each changed entry once per change, so the push's bytes per connection fall with the
     // number of connections; at one connection they stay those of one change. Phase D: the content hash of a hash(#ges)
     // push streams its JSON bytes into SHA-256 without building a value tree or text (50 175 bytes before at one connection).
+    // Push per connection phase 2b: the coverage the link keeps saves the enumeration of its subscribers per connection and push.
     private static readonly Dictionary<string, (double[] Push, double Delivery)> Bounds = new()
     {
-        ["revision"] = ([5_320, 535, 56, 8], 4_070),
-        ["hash(#ges)"] = ([8_300, 840, 86, 11], 4_160),
-        ["visibility"] = ([5_320, 535, 56, 8], 4_070),
-        ["one group"] = ([5_320, 535, 56, 8], 4_070),
+        ["revision"] = ([5_320, 535, 55, 7], 4_070),
+        ["hash(#ges)"] = ([8_300, 840, 85, 10], 4_160),
+        ["visibility"] = ([5_320, 535, 55, 7], 4_070),
+        ["one group"] = ([5_320, 535, 55, 7], 4_070),
     };
 
     // The few-changed rows: 5 changed entries per push, 100 and 1000 connections, a group per connection and one group.
@@ -95,10 +96,11 @@ public sealed class GesNetworkPushBenchmarkTests
     // 1000 connections), and of the delivery's, about 1 % above the measured ones; lowered in the change that allocates less.
     // Phase 0 of the push-per-connection draft: 67.0 and 19.7 bytes per push, 4 453 per delivery. Phase 2: the owner slots and
     // held values by slot number allocate nothing per push; the shared encoding object of each changed entry adds 67.2 / 19.7.
+    // Phase 2b: the coverage the link keeps no longer enumerates the subscribers per connection and round: 52.8 / 5.3.
     private static readonly Dictionary<string, (double[] Push, double Delivery)> FewBounds = new()
     {
-        ["group per connection"] = ([67.7, 19.9], 4_500),
-        ["one group"] = ([67.7, 19.9], 4_500),
+        ["group per connection"] = ([53.3, 5.4], 4_500),
+        ["one group"] = ([53.3, 5.4], 4_500),
     };
 
     private readonly record struct Sample(double PushMicroseconds, double PushBytes, double DeliveryMicroseconds, double DeliveryBytes);

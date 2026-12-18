@@ -86,6 +86,44 @@ internal sealed class GesNetworkStoreLink
     // Owner: the accepted subscriptions of the receiver by their number, with the encoded bytes of their initial state.
     internal SortedDictionary<ulong, (GesSubscriptionTarget Target, long Bytes)> Subscribers { get; } = new();
 
+    // Owner: the coverage of the subscriptions, which a push round tests each changed entry against: whether one covers the
+    // whole store, else the targets of all of them; kept up to date as subscriptions start and end.
+    internal bool CoversStore { get; private set; }
+
+    internal List<GesSubscriptionTarget> Targets { get; } = [];
+
+    // Owner: starts, ends or ends all subscriptions of the receiver.
+    internal void AddSubscriber(ulong number, GesSubscriptionTarget target, long bytes)
+    {
+        Subscribers[number] = (target, bytes);
+        Cover();
+    }
+
+    internal void RemoveSubscriber(ulong number)
+    {
+        Subscribers.Remove(number);
+        Cover();
+    }
+
+    internal void ClearSubscribers()
+    {
+        Subscribers.Clear();
+        Cover();
+    }
+
+    private void Cover()
+    {
+        Targets.Clear();
+        CoversStore = false;
+        foreach (var subscriber in Subscribers.Values)
+        {
+            CoversStore |= subscriber.Target.Kind == GesSubscriptionKind.Store;
+            Targets.Add(subscriber.Target);
+        }
+
+        if (CoversStore) Targets.Clear();
+    }
+
     // Owner: whether the static subscription of the store waits for Own to name a resolver.
     internal bool StaticPending { get; set; }
 

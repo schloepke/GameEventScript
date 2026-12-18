@@ -1565,9 +1565,10 @@ instruction of a script handler is one execution step of `MaxExecutionSteps`. Re
 traversal, `[:keys]`, `[:values]`, storing and JSON, among others) builds its full map once; the
 Record keeps the map for every later use.
 
-Each lazy Record is charged to the host that last received it, or the lazy Record holding it in a field, as a message
+Each lazy Record is charged to the host that last received it, or a lazy Record holding it in a field, as a message
 argument, or that last kept it as a [handle state](#model-answers) a handler reads; a lazy Record the host projects from
-another one is charged with it. When an instruction of a script handler of that host builds the map, the build costs one execution step per
+another one is charged with it. A lazy Record that several lazy Records hold in their fields is charged to the host of
+whichever of them that host received, so sharing it never moves its charge to another Record's host. When an instruction of a script handler of that host builds the map, the build costs one execution step per
 field the Record's shape declares, absent fields included, charged after the instruction as if that many further
 instructions had run; this happens once per lazy Record. If the charge takes the handler beyond `MaxExecutionSteps`, the
 handler stops with that limit before its next instruction; exactly the limit is allowed, as for instructions. The charge

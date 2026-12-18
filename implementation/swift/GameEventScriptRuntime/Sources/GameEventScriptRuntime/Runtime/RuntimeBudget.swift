@@ -29,11 +29,14 @@ final class GesRuntimeBudget {
     }
 
     // Building the full map of a lazy Record during a slice charges one step per declared field; the VM applies the charge
-    // after the current instruction.
-    func chargeRecordFields(_ fields: Int) {
-        if !running || fields <= 0 { return }
+    // after the current instruction. False when no script handler of this host runs, so the map costs this host nothing.
+    @discardableResult
+    func chargeRecordFields(_ fields: Int) -> Bool {
+        if !running { return false }
+        if fields <= 0 { return true }
         pendingSteps += fields
         interrupted = true
+        return true
     }
 
     // Maps the host builds for itself (checks, hashes, projections, a filter rule) never charge: the host suspends charging

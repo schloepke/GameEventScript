@@ -11,17 +11,21 @@ namespace GameEventScript.Runtime.Values;
 // and, once a whole-record use needs it, the full map. A field read reads one field by index; Cached and Nested fields are
 // kept after their first read, each value in its own box, so a reader on another thread sees either nothing or a complete
 // value (the race of two first reads is benign: the source gives equal values). Building the full map charges the
-// handler whose host last received the Record (specs/HostRuntime.md#lazy-records).
+// handler whose host last received the Record or a lazy Record holding it (specs/HostRuntime.md#lazy-records).
 internal sealed class GesLazyRecord
 {
-    // The depth of nested values a field read walks to find lazy Records whose charges go to this one's root.
+    // The depth of nested values a field read walks to find lazy Records whose charges go to this one's holders.
     private const int AdoptDepth = 64;
+    // The most Records a walk over the holders visits; beyond it a charge is dropped and a holder is not added.
+    private const int HolderVisits = 1024;
 
     private GesValueMap? _map;
     private object?[]? _cells;
-    // The lazy Record whose field holds this one; the root's target is charged for all of them.
-    private GesLazyRecord? _parent;
-    // The budget of the host that last delivered the root to a handler.
+    // The lazy Records whose fields hold this one, or that this one projects: null, one GesLazyRecord, or for a shared Record
+    // a GesLazyRecord[] of all of them, replaced as a whole when one is added. A build charges the first running target
+    // among this Record and all its holders, transitively.
+    private object? _holders;
+    // The budget of the host that last delivered this Record to a handler.
     private GesRuntimeBudget? _target;
 
     internal GesLazyRecord(IGesRecordSource source, GesRecordShape shape, int count)
@@ -96,14 +100,14 @@ internal sealed class GesLazyRecord
         return index < 0 ? null : ReadField(index);
     }
 
-    // Lets the root of this Record charge the lazy Records that a Nested field holds.
+    // Lets the targets of this Record and its holders charge the lazy Records that a Nested field holds.
     private void Adopt(in GesValue value, int depth)
     {
         if (depth > AdoptDepth) return;
         switch (value.ObjectValue)
         {
             case GesCustomObject { Lazy: { } child }:
-                if (child._parent is null && child != this && !IsDescendantOf(child)) child._parent = this;
+                child.AddHolder(this);
                 return;
             case GesCustomObject record:
                 foreach (var field in record.Map.ValueList) Adopt(field, depth + 1);
@@ -117,34 +121,85 @@ internal sealed class GesLazyRecord
         }
     }
 
-    // Makes a new Record charge the root of `parent`, as a projection of `parent` does; set once, before the Record is shared.
-    internal void ChargeTo(GesLazyRecord parent)
-    {
-        if (_parent is null && parent != this && !parent.IsDescendantOf(this)) _parent = parent;
-    }
+    // Makes a new Record charge the targets of `parent`, as a projection of `parent` does.
+    internal void ChargeTo(GesLazyRecord parent) => AddHolder(parent);
 
-    private bool IsDescendantOf(GesLazyRecord record)
+    // Adds a Record that holds this one, unless it already does or the link would close a cycle.
+    private void AddHolder(GesLazyRecord holder)
     {
-        for (var current = _parent; current is not null; current = current._parent)
-            if (current == record) return true;
-        return false;
-    }
-
-    private GesLazyRecord Root
-    {
-        get
+        var holders = _holders;
+        if (holder == this || ReferenceEquals(holder, holders) || (holders is GesLazyRecord[] several && Array.IndexOf(several, holder) >= 0)) return;
+        var visits = HolderVisits;
+        if (holder.Reaches(this, ref visits) || visits < 0) return;
+        switch (holders)
         {
-            var root = this;
-            while (root._parent is { } parent) root = parent;
-            return root;
+            case null:
+                _holders = holder;
+                return;
+            case GesLazyRecord single:
+                _holders = new[] { single, holder };
+                return;
+            default:
+                var previous = (GesLazyRecord[])holders;
+                var added = new GesLazyRecord[previous.Length + 1];
+                Array.Copy(previous, added, previous.Length);
+                added[previous.Length] = holder;
+                _holders = added;
+                return;
         }
     }
 
-    // A host that delivers the Record to a handler becomes the one its full map is charged to.
+    // Whether `record` is one of the holders of this Record, transitively.
+    private bool Reaches(GesLazyRecord record, ref int visits)
+    {
+        for (var current = this; --visits >= 0;)
+        {
+            switch (current._holders)
+            {
+                case GesLazyRecord single:
+                    if (single == record) return true;
+                    current = single;
+                    continue;
+                case GesLazyRecord[] several:
+                    foreach (var holder in several)
+                        if (holder == record || holder.Reaches(record, ref visits)) return true;
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        return false;
+    }
+
+    // A host that delivers the Record to a handler becomes the one its full map, and those of the lazy Records it holds,
+    // are charged to.
     internal void Target(GesRuntimeBudget budget)
     {
-        var root = Root;
-        if (root._target != budget) root._target = budget;
+        if (_target != budget) _target = budget;
+    }
+
+    // Charges the first target among this Record and its holders whose host is running a script handler.
+    private static bool Charge(GesLazyRecord record, int fields, ref int visits)
+    {
+        for (var current = record; --visits >= 0;)
+        {
+            if (current._target?.ChargeRecordFields(fields) == true) return true;
+            switch (current._holders)
+            {
+                case GesLazyRecord single:
+                    current = single;
+                    continue;
+                case GesLazyRecord[] several:
+                    foreach (var holder in several)
+                        if (Charge(holder, fields, ref visits)) return true;
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        return false;
     }
 
     private GesValueMap Materialize()
@@ -168,7 +223,8 @@ internal sealed class GesLazyRecord
 
         if (present != count) throw Inconsistent();
         var map = new GesValueMap(keys, values);
-        Root._target?.ChargeRecordFields(order.Length);
+        var visits = HolderVisits;
+        _ = Charge(this, order.Length, ref visits);
         _map = map;
         return map;
     }

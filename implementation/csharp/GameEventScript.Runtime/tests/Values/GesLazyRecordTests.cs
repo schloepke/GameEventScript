@@ -91,10 +91,46 @@ public sealed class GesLazyRecordTests
         Assert.ThrowsExactly<ArgumentException>(() => GesValue.GesRecord(new CountingSource(present: 5)));
     }
 
-    private static GameEventScriptHost Host(string source)
+    [TestMethod]
+    public void ANestedLazyRecordSharedByTwoRecordsChargesTheDeliveredOne()
+    {
+        // The instructions of `Show` fit a budget of 5 with an eager child; building the four declared fields of a lazy
+        // child exceeds it.
+        const string Script = "on Show(squad) { emit Out(text: squad.leader as :Text) }";
+        var eager = Host(Script, maxExecutionSteps: 5);
+        eager.Receive(Create("Show", [new GesMessageArgument("squad", Squad(GesValue.GesRecord("Contact", ("label", GesValue.GesText("rock")))))]));
+        Assert.AreEqual(GesExecutionState.Completed, eager.RunToCompletion().State);
+
+        var unshared = Host(Script, maxExecutionSteps: 5);
+        unshared.Receive(Create("Show", [new GesMessageArgument("squad", Squad(GesValue.GesRecord(new CountingSource())))]));
+        Assert.AreEqual(GesExecutionState.RuntimeLimitReached, unshared.RunToCompletion().State);
+
+        var child = GesValue.GesRecord(new CountingSource());
+        _ = Squad(child);
+        var shared = Host(Script, maxExecutionSteps: 5);
+        shared.Receive(Create("Show", [new GesMessageArgument("squad", Squad(child))]));
+        Assert.AreEqual(GesExecutionState.RuntimeLimitReached, shared.RunToCompletion().State);
+    }
+
+    private static readonly GesRecordShape SquadShape = new("Squad", ["leader"], [GesRecordFieldKind.Nested]);
+
+    private static GesValue Squad(GesValue leader) => GesValue.GesRecord(new SquadSource(leader));
+
+    private sealed class SquadSource(GesValue leader) : IGesRecordSource
+    {
+        public GesRecordShape Shape => SquadShape;
+
+        public int PresentFieldCount => 1;
+
+        public GesValue Field(int index) => leader;
+    }
+
+    private static GameEventScriptHost Host(string source, int maxExecutionSteps = 0)
     {
         var program = new GesProgramBuilder().AddScript("module main\n" + source).Compile();
-        var host = GameEventScriptHost.CreateBuilder().Build();
+        var builder = GameEventScriptHost.CreateBuilder();
+        if (maxExecutionSteps > 0) builder.WithRuntimeLimits(new GesRuntimeLimits { MaxExecutionSteps = maxExecutionSteps });
+        var host = builder.Build();
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         return host;

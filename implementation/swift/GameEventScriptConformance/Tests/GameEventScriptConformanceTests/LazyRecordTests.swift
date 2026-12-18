@@ -86,6 +86,55 @@ final class LazyRecordTests: XCTestCase {
         XCTAssertEqual(source.reads, [1, 1, 2, 1])
     }
 
+    func testANestedLazyRecordSharedByTwoRecordsChargesTheDeliveredOne() throws {
+        // The instructions of `Show` fit a budget of 5 with an eager child; building the four declared fields of a lazy
+        // child exceeds it.
+        let script = "on Show(squad) { emit Out(text: squad.leader as :Text) }"
+        let eager = try host(script, maxExecutionSteps: 5)
+        try show(eager, squad(.record(typeName: "Contact", [("label", .text("rock"))])))
+        XCTAssertEqual(try eager.runToCompletion().state, .completed)
+
+        let unshared = try host(script, maxExecutionSteps: 5)
+        try show(unshared, squad(.record(CountingSource())))
+        XCTAssertEqual(try unshared.runToCompletion().state, .runtimeLimitReached)
+
+        let child = try GesValue.record(CountingSource())
+        let first = try squad(child)
+        let shared = try host(script, maxExecutionSteps: 5)
+        try show(shared, squad(child))
+        XCTAssertEqual(try shared.runToCompletion().state, .runtimeLimitReached)
+        withExtendedLifetime(first) {}
+    }
+
+    private static let squadShape = try! GesRecordShape(typeName: "Squad", fieldNames: ["leader"], fieldKinds: [.nested])
+
+    private final class SquadSource: GesRecordSource {
+        let leader: GesValue
+
+        init(_ leader: GesValue) { self.leader = leader }
+
+        var shape: GesRecordShape { LazyRecordTests.squadShape }
+        var presentFieldCount: Int { 1 }
+
+        func field(_ index: Int) -> GesValue { leader }
+    }
+
+    private func squad(_ leader: GesValue) throws -> GesValue { try .record(SquadSource(leader)) }
+
+    private func show(_ host: GameEventScriptHost, _ squad: GesValue) throws {
+        XCTAssertTrue(try host.receive(.init(name: "Show", arguments: [.init(name: "squad", value: squad)])))
+    }
+
+    private func host(_ script: String, maxExecutionSteps: Int) throws -> GameEventScriptHost {
+        let program = try GesProgramBuilder().addScript("module main\n" + script).compile()
+        var limits = GesRuntimeLimits()
+        limits.maxExecutionSteps = maxExecutionSteps
+        let host = try GameEventScriptHost.makeBuilder().withRuntimeLimits(limits).build()
+        _ = try host.load(program)
+        _ = try host.startForTest()
+        return host
+    }
+
     func testAPresentFieldCountOutsideTheShapeIsRejected() {
         XCTAssertThrowsError(try GesValue.record(CountingSource(present: 5)))
         XCTAssertThrowsError(try GesValue.record(CountingSource(present: -1)))

@@ -33,12 +33,14 @@ internal sealed class GesRuntimeBudget(GesContext context, GesRuntimeLimits limi
     }
 
     // Building the full map of a lazy Record during a slice charges one step per declared field; the VM applies the charge
-    // after the current instruction.
-    public void ChargeRecordFields(int fields)
+    // after the current instruction. False when no script handler of this host runs, so the map costs this host nothing.
+    public bool ChargeRecordFields(int fields)
     {
-        if (!_running || fields <= 0) return;
+        if (!_running) return false;
+        if (fields <= 0) return true;
         _pendingSteps += fields;
         Interrupted = true;
+        return true;
     }
 
     // Maps the host builds for itself (checks, hashes, projections, a filter rule) never charge: the host suspends charging

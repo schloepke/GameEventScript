@@ -114,6 +114,12 @@ internal sealed class GesNetworkStoreLink
     // Receiver: the ids of the entries requested and not yet answered.
     internal HashSet<string> Requested { get; } = new(StringComparer.Ordinal);
 
+    // Receiver: the identities a held message waits for whose resolve request found no room in the send queue; they are
+    // requested once it has room.
+    internal List<GesHandle> Unsent { get; } = [];
+
+    internal HashSet<string> UnsentIds { get; } = new(StringComparer.Ordinal);
+
     // Receiver: the bytes of the index answer pages received so far.
     internal long IndexBytes { get; set; }
 

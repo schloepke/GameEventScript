@@ -160,10 +160,12 @@ extension GesNetworkConnection {
         }
     }
 
-    // Serves deferred requests while the send queue has room; called before a connected packet is written.
+    // Serves deferred requests while the send queue has room and sends the resolve requests a full queue left unsent; called
+    // before a connected packet is written.
     func serveDeferred() {
         for index in 0..<storeLinks.count {
             let link = storeLinks[index]
+            if !link.unsent.isEmpty && sendReliable.count < GesNetworkSendQueue.maximumReliable { requestUnsent(index, link) }
             while link.hasDeferred && sendReliable.byteCount < maxSendQueue && state == .connected {
                 let message = link.takeDeferred()
                 storeDeferredBytes -= Int64(message.count)
@@ -693,6 +695,8 @@ extension GesNetworkConnection {
     func notifyStoreWaiters() {
         for link in storeLinks {
             link.awaited.removeAll()
+            link.unsent.removeAll()
+            link.unsentIds.removeAll()
             Self.notifyWaiters(link)
         }
     }
@@ -807,6 +811,16 @@ extension GesNetworkConnection {
         return true
     }
 
+    // Receiver: requests the identities a full send queue left unsent; those that still find no room keep waiting.
+    private func requestUnsent(_ index: Int, _ link: GesNetworkStoreLink) {
+        link.misses.removeAll(keepingCapacity: true)
+        link.missIds.removeAll(keepingCapacity: true)
+        for identity in link.unsent { Self.addMiss(link, identity) }
+        link.unsent.removeAll(keepingCapacity: true)
+        link.unsentIds.removeAll(keepingCapacity: true)
+        if !link.misses.isEmpty { _ = requestEntries(index, link, false, keepUnsent: true) }
+    }
+
     // Receiver: notes an identity to request unless it is requested already.
     fileprivate static func addMiss(_ link: GesNetworkStoreLink, _ handle: GesHandle) {
         let identity = handle.withView(.nothing, "")
@@ -816,20 +830,28 @@ extension GesNetworkConnection {
     }
 
     // Receiver: sends resolve requests for the noted misses in pages and marks them requested; strict applies the byte
-    // limit of the send queue. Misses that find no room stay unrequested.
-    fileprivate func requestEntries(_ index: Int, _ link: GesNetworkStoreLink, _ strict: Bool) -> GesNetworkSendStatus {
+    // limit of the send queue. Misses that find no room stay unrequested, or with keepUnsent wait in the link's unsent
+    // identities.
+    fileprivate func requestEntries(_ index: Int, _ link: GesNetworkStoreLink, _ strict: Bool, keepUnsent: Bool = false) -> GesNetworkSendStatus {
+        var first = 0
+        var status = GesNetworkSendStatus.queueFull
         defer {
+            if status != .queued && keepUnsent {
+                for position in first..<link.misses.count where link.unsentIds.insert(.init(GesStore.entryId(link.misses[position]))).inserted {
+                    link.unsent.append(link.misses[position])
+                }
+            }
+
             link.misses.removeAll(keepingCapacity: true)
             link.missIds.removeAll(keepingCapacity: true)
         }
         storeBody.clear()
         storeCount = 0
-        var first = 0
         for position in 0..<link.misses.count {
             storeEntry.clear()
             GesEntryDelta.writeIdentity(storeEntry, link.misses[position])
             if storeBody.length + storeEntry.length + Link.headerBytes > link.frameLimit {
-                if !writeRequestPage(index, link, first, position, strict) { return .queueFull }
+                if !writeRequestPage(index, link, first, position, strict) { return status }
                 first = position
             }
 
@@ -837,8 +859,9 @@ extension GesNetworkConnection {
             storeCount += 1
         }
 
-        if storeCount > 0 && !writeRequestPage(index, link, first, link.misses.count, strict) { return .queueFull }
-        return .queued
+        if storeCount > 0 && !writeRequestPage(index, link, first, link.misses.count, strict) { return status }
+        status = .queued
+        return status
     }
 
     private func writeRequestPage(_ index: Int, _ link: GesNetworkStoreLink, _ first: Int, _ end: Int, _ strict: Bool) -> Bool {
@@ -972,7 +995,8 @@ private final class StoreResolver: GesHandleResolver {
 
     // Answers from the cache what is current: everything once the connection is not connected, a pinned handle the cache
     // holds in exactly its version, an entry of a store that sends state, which came before the message, and a repeated
-    // ask whose request was answered. Everything else is requested and answered pending.
+    // ask whose request was answered. Everything else is requested and answered pending; a request that finds no room in the
+    // send queue waits in the unsent identities until it has room, its identities still pending.
     func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws {
         guard let connection, connection.live else { return try resolveMany(batch) }
         let link = connection.storeLinks[index]
@@ -981,19 +1005,19 @@ private final class StoreResolver: GesHandleResolver {
         for position in 0..<batch.count {
             let call = batch[position]
             let id = GesNetworkStoreLink.Key(GesStore.entryId(call.handle))
-            if try link.requested.contains(id) || call.isRepeated || contains(call.handle) == true && !call.handle.version.isNothing { continue }
+            if try link.requested.contains(id) || link.unsentIds.contains(id) || call.isRepeated || contains(call.handle) == true && !call.handle.version.isNothing { continue }
             if link.store.sendsState && !link.forgotten.contains(id) { continue }
             // An accepted subscription keeps the entry current: the owner pushes each change before later messages.
             if !link.subscriptions.isEmpty && !link.forgotten.contains(id) && GesNetworkConnection.subscribed(link, call.handle.withView(.nothing, ""), true) { continue }
             GesNetworkConnection.addMiss(link, call.handle)
         }
 
-        if !link.misses.isEmpty { _ = connection.requestEntries(index, link, false) }
+        if !link.misses.isEmpty { _ = connection.requestEntries(index, link, false, keepUnsent: true) }
         var pending = false
         for position in 0..<batch.count {
             let call = batch[position]
             let id = GesNetworkStoreLink.Key(GesStore.entryId(call.handle))
-            if link.requested.contains(id) {
+            if link.requested.contains(id) || link.unsentIds.contains(id) {
                 try call.setPending()
                 link.awaited.insert(id)
                 pending = true

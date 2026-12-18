@@ -116,6 +116,8 @@ extension GesNetworkConnection {
             link.fetchHead = 0
             link.indexItems.removeAll()
             link.requested.removeAll()
+            link.unsent.removeAll()
+            link.unsentIds.removeAll()
             link.misses.removeAll()
             link.missIds.removeAll()
             link.forgotten.removeAll()

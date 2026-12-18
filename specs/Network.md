@@ -614,7 +614,9 @@ pending and requests the entry. Current from the cache are:
   message, so a handle the cache lacks is missing;
 - an identity asked again after the waiter reported an arrival, once its request is answered.
 
-Every other identity is requested, joining a request that is already on its way, and answered pending. When an answer to
+Every other identity is requested, joining a request that is already on its way, and answered pending. A request that
+finds the send queue holding its largest number of messages is sent once the queue has room; until then its identities
+stay pending, also when asked again, and the cache does not answer them as current. When an answer to
 an identity a held message waits for arrives, the resolver reports it to the waiter of each host that asked; the host
 asks again in its next frame. Closing the connection reports an arrival to every waiter, and the cache then answers.
 

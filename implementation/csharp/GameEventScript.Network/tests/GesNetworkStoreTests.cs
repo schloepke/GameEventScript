@@ -613,6 +613,50 @@ public sealed class GesNetworkStoreTests
     }
 
     [TestMethod]
+    public void AResolvedArgumentWaitsForItsRequestWhileTheSendQueueIsFull()
+    {
+        var set = Set;
+        var network = set.Network("Game").Bind();
+        var options = new GesNetworkOptions { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None, MaxFramesPerSecond = 1_000_000 };
+        var loop = Connected(network, options);
+        var minds = new Objects();
+        var handle = GesHandle.CreateKeyed("Mind", Target(4));
+        minds.States[handle] = (Brain(2), 0);
+        var mind = Type(set, "Mind");
+        loop.Server.Own(mind, minds);
+        var resolver = loop.Client.Resolver(mind);
+        var waiter = new Waiter();
+        var now = 0L;
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Pending, Current(resolver, mind, handle, waiter, false));
+        Settle(loop, ref now);
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.State, Current(resolver, mind, handle, waiter, true));
+
+        // The owner changes the entry while the client's send queue holds its largest number of messages: the request
+        // cannot be sent, so the cached state is not current and the call waits.
+        minds.States[handle] = (Brain(3), 0);
+        while (loop.Client.Send(2, [0]) == GesNetworkSendStatus.Queued)
+        {
+        }
+
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Pending, Current(resolver, mind, handle, waiter, false));
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Pending, Current(resolver, mind, handle, waiter, true));
+        Assert.AreEqual(1, waiter.Arrivals);
+
+        // Once the queue has room the request goes out, and the answer that arrives is the current one.
+        for (var step = 0; step < 2000 && waiter.Arrivals == 1; step++)
+        {
+            loop.Advance(now += 10_000);
+            while (loop.Server.NextEvent().Kind != GesNetworkEventKind.None)
+            {
+            }
+        }
+
+        Assert.AreEqual(2, waiter.Arrivals);
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.State, Current(resolver, mind, handle, waiter, true));
+        StringAssert.Contains(loop.Client.Store(mind)[GesStore.EntryId(handle)]!.Value.ToString(), "level: 3");
+    }
+
+    [TestMethod]
     public void AFullCacheEvictsTheLeastRecentlyUsedEntriesAndTheOwnerForgetsThem()
     {
         var set = Set;

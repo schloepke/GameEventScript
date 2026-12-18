@@ -140,6 +140,8 @@ public sealed partial class GesNetworkConnection
             link.Fetches.Clear();
             link.IndexItems.Clear();
             link.Requested.Clear();
+            link.Unsent.Clear();
+            link.UnsentIds.Clear();
             link.Misses.Clear();
             link.MissIds.Clear();
             link.Forgotten.Clear();

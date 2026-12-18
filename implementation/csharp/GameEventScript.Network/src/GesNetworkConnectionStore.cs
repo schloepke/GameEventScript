@@ -240,12 +240,14 @@ public sealed partial class GesNetworkConnection
         }
     }
 
-    // Serves deferred requests while the send queue has room; called before a connected packet is written.
+    // Serves deferred requests while the send queue has room and sends the resolve requests a full queue left unsent; called
+    // before a connected packet is written.
     private void ServeDeferred()
     {
         for (var index = 0; index < _storeLinks.Length; index++)
         {
             var link = _storeLinks[index];
+            if (link.Unsent.Count > 0 && _sendReliable.Count < GesNetworkSendQueue.MaximumReliable) RequestUnsent(index, link);
             while (link.Deferred.Count > 0 && _sendReliable.Bytes < _maxSendQueue && State == GesNetworkState.Connected)
             {
                 var message = link.Deferred.Dequeue();
@@ -789,6 +791,8 @@ public sealed partial class GesNetworkConnection
         foreach (var link in _storeLinks)
         {
             link.Awaited.Clear();
+            link.Unsent.Clear();
+            link.UnsentIds.Clear();
             NotifyWaiters(link);
         }
     }
@@ -935,6 +939,17 @@ public sealed partial class GesNetworkConnection
         return true;
     }
 
+    // Receiver: requests the identities a full send queue left unsent; those that still find no room keep waiting.
+    private void RequestUnsent(int index, Link link)
+    {
+        link.Misses.Clear();
+        link.MissIds.Clear();
+        foreach (var identity in link.Unsent) AddMiss(link, identity);
+        link.Unsent.Clear();
+        link.UnsentIds.Clear();
+        if (link.Misses.Count > 0) RequestEntries(index, link, false, true);
+    }
+
     // Receiver: notes an identity to request unless it is requested already.
     private static void AddMiss(Link link, GesHandle handle)
     {
@@ -945,21 +960,22 @@ public sealed partial class GesNetworkConnection
     }
 
     // Receiver: sends resolve requests for the noted misses in pages and marks them requested; strict applies the byte limit
-    // of the send queue. Misses that find no room stay unrequested.
-    private GesNetworkSendStatus RequestEntries(int index, Link link, bool strict)
+    // of the send queue. Misses that find no room stay unrequested, or with keepUnsent wait in the link's unsent identities.
+    private GesNetworkSendStatus RequestEntries(int index, Link link, bool strict, bool keepUnsent = false)
     {
+        var first = 0;
+        var status = GesNetworkSendStatus.QueueFull;
         try
         {
             _storeBody.Clear();
             _storeCount = 0;
-            var first = 0;
             for (var position = 0; position < link.Misses.Count; position++)
             {
                 _storeEntry.Clear();
                 GesEntryDelta.WriteIdentity(_storeEntry, link.Misses[position]);
                 if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes > link.FrameLimit)
                 {
-                    if (!WriteRequestPage(index, link, first, position, strict)) return GesNetworkSendStatus.QueueFull;
+                    if (!WriteRequestPage(index, link, first, position, strict)) return status;
                     first = position;
                 }
 
@@ -967,11 +983,17 @@ public sealed partial class GesNetworkConnection
                 _storeCount++;
             }
 
-            if (_storeCount > 0 && !WriteRequestPage(index, link, first, link.Misses.Count, strict)) return GesNetworkSendStatus.QueueFull;
-            return GesNetworkSendStatus.Queued;
+            if (_storeCount > 0 && !WriteRequestPage(index, link, first, link.Misses.Count, strict)) return status;
+            return status = GesNetworkSendStatus.Queued;
         }
         finally
         {
+            if (status != GesNetworkSendStatus.Queued && keepUnsent)
+            {
+                for (var position = first; position < link.Misses.Count; position++)
+                    if (link.UnsentIds.Add(GesStore.EntryId(link.Misses[position]))) link.Unsent.Add(link.Misses[position]);
+            }
+
             link.Misses.Clear();
             link.MissIds.Clear();
         }
@@ -1123,7 +1145,8 @@ public sealed partial class GesNetworkConnection
 
         // Answers from the cache what is current: everything once the connection is not connected, a pinned handle the
         // cache holds in exactly its version, an entry of a store that sends state, which came before the message, and a
-        // repeated ask whose request was answered. Everything else is requested and answered pending.
+        // repeated ask whose request was answered. Everything else is requested and answered pending; a request that finds
+        // no room in the send queue waits in the unsent identities until it has room, its identities still pending.
         public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)
         {
             if (batch is null) throw new ArgumentNullException(nameof(batch));
@@ -1141,20 +1164,20 @@ public sealed partial class GesNetworkConnection
             {
                 var call = batch[position];
                 var id = GesStore.EntryId(call.Handle);
-                if (link.Requested.Contains(id) || call.Repeated || Contains(call.Handle) == true && !call.Handle.Version.IsNothing) continue;
+                if (link.Requested.Contains(id) || link.UnsentIds.Contains(id) || call.Repeated || Contains(call.Handle) == true && !call.Handle.Version.IsNothing) continue;
                 if (link.Store.SendsState && !link.Forgotten.Contains(id)) continue;
                 // An accepted subscription keeps the entry current: the owner pushes each change before later messages.
                 if (link.Subscriptions.Count > 0 && !link.Forgotten.Contains(id) && Subscribed(link, call.Handle.WithView(default, ""), true)) continue;
                 AddMiss(link, call.Handle);
             }
 
-            if (link.Misses.Count > 0) connection.RequestEntries(index, link, false);
+            if (link.Misses.Count > 0) connection.RequestEntries(index, link, false, true);
             var pending = false;
             for (var position = 0; position < batch.Count; position++)
             {
                 var call = batch[position];
                 var id = GesStore.EntryId(call.Handle);
-                if (link.Requested.Contains(id))
+                if (link.Requested.Contains(id) || link.UnsentIds.Contains(id))
                 {
                     call.SetPending();
                     link.Awaited.Add(id);

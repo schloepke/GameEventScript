@@ -105,6 +105,11 @@ final class GesNetworkStoreLink {
     // Receiver: the ids of the entries requested and not yet answered.
     var requested: Set<Key> = []
 
+    // Receiver: the identities a held message waits for whose resolve request found no room in the send queue; they are
+    // requested once it has room.
+    var unsent: [GesHandle] = []
+    var unsentIds: Set<Key> = []
+
     // Receiver: the bytes of the index answer pages received so far.
     var indexBytes: Int64 = 0
 

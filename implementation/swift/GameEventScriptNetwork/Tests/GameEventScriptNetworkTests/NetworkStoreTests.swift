@@ -541,6 +541,46 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertEqual(try current(mindResolver, mind, handle, waiter, true), .state)
     }
 
+    func testAResolvedArgumentWaitsForItsRequestWhileTheSendQueueIsFull() throws {
+        let set = try set()
+        let network = try set.network("Game").bind()
+        var options = GesNetworkOptions.plain
+        options.maxFramesPerSecond = 1_000_000
+        let loop = try connected(network, options)
+        let handle = try GesHandle(typeName: "Mind", keyedBy: try target(4))
+        let minds = Objects()
+        minds[handle] = (brain(2), 0)
+        let mind = type(set, "Mind")
+        try loop.server.own(mind, resolver: minds)
+        let resolver = try loop.client.resolver(mind)
+        let waiter = Waiter()
+        var now: Int64 = 0
+        XCTAssertEqual(try current(resolver, mind, handle, waiter, false), .pending)
+        try settle(loop, &now)
+        XCTAssertEqual(try current(resolver, mind, handle, waiter, true), .state)
+
+        // The owner changes the entry while the client's send queue holds its largest number of messages: the request
+        // cannot be sent, so the cached state is not current and the call waits.
+        minds[handle] = (brain(3), 0)
+        while loop.client.send(route: 2, payload: [0]) == .queued {}
+        XCTAssertEqual(try current(resolver, mind, handle, waiter, false), .pending)
+        XCTAssertEqual(try current(resolver, mind, handle, waiter, true), .pending)
+        XCTAssertEqual(waiter.arrivals, 1)
+
+        // Once the queue has room the request goes out, and the answer that arrives is the current one.
+        var step = 0
+        while step < 2000 && waiter.arrivals == 1 {
+            step += 1
+            now += 10_000
+            try loop.advance(now)
+            while loop.server.nextEvent().kind != .none {}
+        }
+
+        XCTAssertEqual(waiter.arrivals, 2)
+        XCTAssertEqual(try current(resolver, mind, handle, waiter, true), .state)
+        XCTAssertTrue(try loop.client.store(mind)[GesStore.entryId(handle)]!.value.description.contains("level: 3"))
+    }
+
     func testAFullCacheEvictsTheLeastRecentlyUsedEntriesAndTheOwnerForgetsThem() throws {
         let set = try set()
         let network = try set.network("Game").bind()

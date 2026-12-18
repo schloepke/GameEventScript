@@ -33,4 +33,9 @@ int ges_launch_signal(int pid, int signal_number);
 /* Ignores SIGINT and SIGTERM, which `ges launch` then receives through dispatch sources, and restores their defaults. */
 void ges_launch_handle_signals(void);
 void ges_launch_restore_signals(void);
+/* `ges build` state records: opens (creating it) and locks a file with flock(LOCK_EX), waiting up to 30 seconds for another
+ * holder; the descriptor, or -1 on an error or timeout. */
+int ges_build_lock(const char *path);
+/* Releases a lock of ges_build_lock by closing its descriptor. */
+void ges_build_unlock(int fd);
 #endif

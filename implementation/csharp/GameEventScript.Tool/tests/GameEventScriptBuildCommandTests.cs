@@ -415,6 +415,61 @@ public sealed class GameEventScriptBuildCommandTests
             new System.Text.RegularExpressions.Regex("^\\{\"steps\":\\{\"mine\":\"[0-9a-f]{64}\",\"theirs\":\"" + other + "\"\\},\"version\":1\\}\n$"));
     }
 
+    /// <summary>Verifies that builds recording at the same time keep every step: each record merges its entry into the latest
+    /// state under the lock of state.lock, which also keeps the lock file out of the keys.</summary>
+    [TestMethod]
+    public void ConcurrentRecordsKeepEveryStep()
+    {
+        const int Count = 24;
+        var steps = Enumerable.Range(0, Count).Select(index => "step" + index.ToString("00", System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        for (var round = 0; round < 3; round++)
+        {
+            var key = round.ToString("x", System.Globalization.CultureInfo.InvariantCulture).PadLeft(64, 'a');
+            using var start = new Barrier(Count);
+            var threads = steps.Select(step => new Thread(() =>
+            {
+                var state = BuildState.Read(_directory, _directory, steps);
+                start.SignalAndWait();
+                state.Record(step, key);
+            })).ToList();
+            foreach (var thread in threads) thread.Start();
+            foreach (var thread in threads) thread.Join();
+            var expected = "{\"steps\":{" + string.Join(',', steps.Select(step => $"\"{step}\":\"{key}\"")) + "},\"version\":1}\n";
+            Assert.AreEqual(expected, File.ReadAllText(Path.Combine(_directory, ".ges-build", "state.json")), $"Round {round} lost entries.");
+        }
+        CollectionAssert.AreEquivalent(new[] { ".gitignore", "state.json", "state.lock" }, Directory.GetFiles(Path.Combine(_directory, ".ges-build")).Select(Path.GetFileName).ToArray());
+    }
+
+    /// <summary>Verifies that an input named as a symbolic link counts with the content of the file it points to, for a copy
+    /// step and a run step, and that a link that points to nothing matches nothing.</summary>
+    [TestMethod]
+    public void LinkedInputsCountWithTheirTarget()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Write("real.txt", "one\n");
+        File.CreateSymbolicLink(Path.Combine(_directory, "linked.txt"), "real.txt");
+        Write("build.gesd", Header + """
+            steps: [
+              copy #dist, files: ['linked.txt'], folder: 'dist'
+              run #show, program: 'sh', arguments: ['-c', 'cat linked.txt'], inputs: ['linked.txt']
+            ]
+            """);
+        Assert.AreEqual(0, ToolProcess.Execute(_directory, "build").ExitCode);
+        AssertRuns([], () => { });
+        AssertRuns(["dist", "show"], () => Write("real.txt", "two\n"));
+        Assert.AreEqual("two\n", File.ReadAllText(Path.Combine(_directory, "dist", "linked.txt")));
+        AssertRuns(["dist", "show"], () =>
+        {
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(Path.Combine(_directory, "real.txt"), (UnixFileMode)0b111_101_101);
+        });
+        AssertRuns([], () => { });
+
+        File.Delete(Path.Combine(_directory, "real.txt"));
+        var dangling = ToolProcess.Execute(_directory, "build");
+        Assert.AreEqual(1, dangling.ExitCode, dangling.StandardOutput);
+        StringAssert.Contains(dangling.StandardError, "build.noMatch");
+    }
+
     // Changes the project, builds it and checks which steps ran; every other step is up to date.
     private void AssertRuns(string[] steps, Action change, params string[] options)
     {

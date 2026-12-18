@@ -799,7 +799,7 @@ final class BuildContext {
             if case .gesBuild_Generate = step.model, let folder = step.folderPath { key.generated = folder }
         }
         for input in BuildState.sorted(inputs) {
-            guard BuildState.addFile(&key.parts, "input", input, BuildGlob.join(directory, input)) else { return nil }
+            guard BuildState.addFile(&key.parts, "input", input, BuildGlob.join(directory, input), follow: true) else { return nil }
         }
         return key
     }

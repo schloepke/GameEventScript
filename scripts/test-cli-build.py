@@ -4,8 +4,8 @@
 """Check `ges build` and `ges launch` of the CLIs against the shared expectations of specs/Build.md.
 
 Each case copies a project into a disposable workspace below artifacts/cli/build-tests, runs a sequence of `build` or
-`launch` commands (with file edits, environment changes and interrupts between them) and compares every command's stdout,
-stderr and exit code with the expected text: durations read `(T)` and `dotnet ges` reads `ges`, nothing else is normalized;
+`launch` commands (with file edits, symbolic links, environment changes and interrupts between them, and builds started
+together) and compares every command's stdout, stderr and exit code with the expected text: durations read `(T)` and `dotnet ges` reads `ges`, nothing else is normalized;
 expectations write this system and architecture as `<system>` and `<architecture>`. Run steps and launched processes start
 `python3` from PATH; the cases' launched processes order their output through files, and the interrupt checks also that no
 process the CLI started is left. The lines of different processes may interleave (specs/Build.md#starting), so the output of
@@ -182,6 +182,32 @@ print("bundled", sys.argv[1])
 """
 
 INCREMENTAL_FILES = {"build.gesd": INCREMENTAL, "World.gess": WORLD, "bots/bot.ges": BOT, "bundle.py": BUNDLE}
+
+# A copy step and a run step that read their input through a symbolic link: the link counts as the file it points to.
+LINKED = HEADER + """:Schema(:GesBuild)
+steps: [
+  copy #dist, files: ['linked.txt'], folder: 'dist'
+  run #show, program: 'python3', arguments: ['show.py'], inputs: ['linked.txt']
+]
+"""
+
+LINKED_FILES = {"build.gesd": LINKED, "real.txt": "one\n", "show.py": HEADER.replace("//", "#") + "print(open('linked.txt').read().strip())\n"}
+
+# Builds of one build file running at the same time, each recording a step of its own.
+PARALLEL_STEPS = [f"s{index:02}" for index in range(12)]
+
+PARALLEL = HEADER + ":Schema(:GesBuild)\nsteps: [\n" + "".join(
+    f"  run #{step}, program: 'python3', arguments: ['-c', 'print(\"{step}\")'], inputs: ['in.txt']\n" for step in PARALLEL_STEPS) + "]\n"
+
+
+def parallel_build(step):
+    """The command of one of the parallel builds and its expectation."""
+    return ([step], 0, f"""Build build.gesd, step {step}: 1 step.
+run {step}: python3 -c 'print("{step}")'
+{step} | {step}
+run {step}: done.
+Built step {step}: 1 step done (T).
+""", "")
 
 LAUNCH = HEADER + """:Schema(:GesBuild)
 variables: [variable #greeting, default: 'hello']
@@ -796,6 +822,41 @@ shown | debug 1171
 process shown: ended with exit code 0.
 """, ""),
     ]),
+    ("linked", LINKED_FILES, ".", [
+        ("link", "linked.txt", "real.txt"),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+copy dist: 1 file copied to dist.
+run show: python3 show.py
+show | one
+run show: done.
+Built all steps: 2 steps done (T).
+""", ""),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+copy dist: up to date.
+run show: up to date.
+Built all steps: 0 steps done, 2 up to date (T).
+""", ""),
+        ("write", "real.txt", "two\n"),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+copy dist: 1 file copied to dist.
+run show: python3 show.py
+show | two
+run show: done.
+Built all steps: 2 steps done (T).
+""", ""),
+        # A link that points to nothing matches nothing, like a missing file.
+        ("remove", "real.txt"),
+        ([], 1, """Build build.gesd, all steps: 2 steps.
+""", """build.gesd(5,23): error build.noMatch: 'linked.txt' matches no file; write [optional: 'linked.txt'] if it may be missing.
+copy dist: failed.
+build.gesd: error build.stepFailed: Build failed: 1 step failed (copy dist), 1 step not run.
+"""),
+    ]),
+    ("parallel", {"build.gesd": PARALLEL, "in.txt": "in\n"}, ".", [
+        ("parallel", [parallel_build(step) for step in PARALLEL_STEPS]),
+        ([], 0, "Build build.gesd, all steps: 12 steps.\n" + "".join(f"run {step}: up to date.\n" for step in PARALLEL_STEPS)
+         + "Built all steps: 0 steps done, 12 up to date (T).\n", ""),
+    ]),
     ("launch", LAUNCH_FILES, ".", [
         (["launch"], 0, """Launches in build.gesd:
   pair [--port <value>] --mode <value> [--verbose]: builds play, starts server, client, other (only on windows).
@@ -1186,6 +1247,15 @@ def run_case(command, case, workspace):
             (root / local(step[1])).write_text(step[2], encoding="utf-8")
         elif step[0] == "remove":
             (root / local(step[1])).unlink()
+        elif step[0] == "link":
+            (root / local(step[1])).symlink_to(step[2])
+        elif step[0] == "parallel":
+            # The builds start together; each is observed as a command of its own, in the order of the list.
+            processes = [subprocess.Popen([*command, *arguments(build[0])], cwd=(root / where).resolve(), stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, text=True, encoding="utf-8", env=environment) for build in step[1]]
+            for build, process in zip(step[1], processes):
+                stdout, stderr = process.communicate(timeout=300)
+                observations.append((build, observe(build[0], process.returncode, stdout, stderr)))
         elif step[0] == "environment":
             for variable, value in step[1].items():
                 if value is None:

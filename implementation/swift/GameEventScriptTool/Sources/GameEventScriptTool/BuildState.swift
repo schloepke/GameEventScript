@@ -3,6 +3,7 @@
 
 import Foundation
 @_spi(Compiler) import GameEventScriptRuntime
+import TerminalSupport
 
 #if canImport(CommonCrypto)
     import CommonCrypto
@@ -12,6 +13,9 @@ import Foundation
 // canonical JSON in .ges-build/state.json beside the build file. A state this version cannot read counts as empty.
 final class BuildState {
     static let folderName = ".ges-build"
+
+    // The lock file beside the state that serializes the records of builds running at the same time.
+    static let lockName = "state.lock"
 
     private static let version = 1
 
@@ -142,18 +146,25 @@ final class BuildState {
     // Whether a step's last successful run had this key.
     func isCurrent(_ step: String, _ key: String?) -> Bool { key != nil && keys[step] == key }
 
-    // Records a step's key, or forgets the step without one, and writes the state when it changed. The state on disk is read
-    // again first, so that builds of one build file running at the same time keep each other's steps: the last writer wins per
-    // step.
+    // Records a step's key, or forgets the step without one, and writes the state when it changed. Under the exclusive lock of
+    // state.lock the state on disk is read again, the step's entry changed and the state replaced, so that builds of one build
+    // file running at the same time keep each other's steps: the last writer wins per step.
     func record(_ step: String, _ key: String?) {
         if keys[step] == key { return }
-        if let stored = Self.load(folder) { keys = declaredOnly(stored) }
-        keys[step] = key
         do {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            // flock(LOCK_EX), as .NET locks the file for the C# CLI; another build holds it only while it merges and replaces
+            // the state, so the wait is bounded (30 seconds). Closing the descriptor releases it.
+            let gate = ges_build_lock(folder + "/" + Self.lockName)
+            guard gate >= 0 else { throw CocoaError(.fileLocking) }
+            defer { ges_build_unlock(gate) }
+            if let stored = Self.load(folder) { keys = declaredOnly(stored) }
+            keys[step] = key
             let ignore = folder + "/.gitignore"
             if !FileManager.default.fileExists(atPath: ignore) { try ToolFiles.write(Data("*\n".utf8), to: ignore) }
             try ToolFiles.write(Data(Self.json(keys).utf8), to: folder + "/state.json")
         } catch {
+            keys[step] = key
             if warned { return }
             warned = true
             io.line("warning cli.io: \(display) cannot be written; the steps it misses run again.", toError: true)
@@ -203,12 +214,23 @@ final class BuildState {
 
     // Adds a file to a key as its path (relative to the build file), its content hash and its permissions, a symbolic link as
     // its target, a missing file as missing, and a directory as every entry below it in ordinal order but the state's folder,
-    // never following links. False when a file cannot be read.
-    static func addFile(_ parts: inout [String], _ label: String, _ relative: String, _ path: String) -> Bool {
+    // never following links inside it. With follow, a symbolic link at the path itself counts as the file it points to, with
+    // that file's content and permissions, and as missing when it points to nothing: an input the step reads through the link.
+    // False when a file cannot be read.
+    static func addFile(_ parts: inout [String], _ label: String, _ relative: String, _ path: String, follow: Bool = false) -> Bool {
+        var path = path
         if BuildGlob.isLink(path) {
-            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else { return false }
-            parts += [label, relative, "link", target]
-            return true
+            if !follow {
+                guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else { return false }
+                parts += [label, relative, "link", target]
+                return true
+            }
+            let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            guard !BuildGlob.isLink(resolved), FileManager.default.fileExists(atPath: resolved) else {
+                parts += [label, relative, "missing"]
+                return true
+            }
+            path = resolved
         }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {

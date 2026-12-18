@@ -95,7 +95,8 @@ enum BuildGlob {
     }
 
     // The files a pattern matches below the root, as normalized paths in ordinal order; a pattern without wildcards names
-    // one file, which must exist. Directories and symbolic links that a wildcard would reach are skipped.
+    // one file, which must exist (a symbolic link must point to one). Directories and symbolic links that a wildcard would
+    // reach are skipped.
     static func expand(_ root: String, _ pattern: String) -> [String] {
         let parts = segments(pattern)
         var found: [String] = []

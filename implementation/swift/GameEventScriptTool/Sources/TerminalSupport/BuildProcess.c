@@ -13,6 +13,8 @@
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <time.h>
+#include <sys/file.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -140,4 +142,27 @@ void ges_launch_restore_signals(void) {
 
 void ges_build_ignore_interrupt(void) {
     signal(SIGINT, SIG_IGN);
+}
+
+int ges_build_lock(const char *path) {
+    int fd;
+    do {
+        fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    } while (fd < 0 && errno == EINTR);
+    if (fd < 0) return -1;
+    /* Another build holds the lock only while it merges and replaces the state; after 30 seconds, as in the C# CLI, the
+     * state counts as not written. */
+    for (int waited = 0; flock(fd, LOCK_EX | LOCK_NB) != 0; waited += 2) {
+        if ((errno != EWOULDBLOCK && errno != EINTR) || waited >= 30000) {
+            close(fd);
+            return -1;
+        }
+        struct timespec pause = {0, 2000000};
+        nanosleep(&pause, NULL);
+    }
+    return fd;
+}
+
+void ges_build_unlock(int fd) {
+    if (fd >= 0) close(fd);
 }

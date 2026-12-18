@@ -14,6 +14,9 @@ internal sealed class BuildState
 {
     internal const string FolderName = ".ges-build";
 
+    // The lock file beside the state that serializes the records of builds running at the same time.
+    internal const string LockName = "state.lock";
+
     private const int Version = 1;
 
     private readonly string _folder;
@@ -110,32 +113,54 @@ internal sealed class BuildState
     // Whether a step's last successful run had this key.
     internal bool IsCurrent(string step, string? key) => key is not null && _keys.TryGetValue(step, out var recorded) && recorded == key;
 
-    // Records a step's key, or forgets the step without one, and writes the state when it changed. The state on disk is read
-    // again first, so that builds of one build file running at the same time keep each other's steps: the last writer wins per
-    // step.
+    // Records a step's key, or forgets the step without one, and writes the state when it changed. Under the exclusive lock of
+    // state.lock the state on disk is read again, the step's entry changed and the state replaced, so that builds of one build
+    // file running at the same time keep each other's steps: the last writer wins per step.
     internal void Record(string step, string? key)
     {
         if (key is null ? !_keys.ContainsKey(step) : _keys.TryGetValue(step, out var recorded) && recorded == key) return;
-        if (Load(_folder) is { } stored)
-        {
-            _keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            foreach (var (name, value) in stored)
-                if (_declared.Contains(name)) _keys[name] = value;
-        }
-        if (key is null) _keys.Remove(step);
-        else _keys[step] = key;
         try
         {
             Directory.CreateDirectory(_folder);
+            using var gate = Lock(Path.Combine(_folder, LockName));
+            if (Load(_folder) is { } stored)
+            {
+                _keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                foreach (var (name, value) in stored)
+                    if (_declared.Contains(name)) _keys[name] = value;
+            }
+            if (key is null) _keys.Remove(step);
+            else _keys[step] = key;
             var ignore = Path.Combine(_folder, ".gitignore");
             if (!File.Exists(ignore)) ToolFileOutput.Write(ignore, "*\n"u8.ToArray());
             ToolFileOutput.Write(Path.Combine(_folder, "state.json"), Encoding.UTF8.GetBytes(Json(_keys)));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            if (key is null) _keys.Remove(step);
+            else _keys[step] = key;
             if (_warned) return;
             _warned = true;
             BuildCommand.Context.Write(Console.Error, $"warning cli.io: {_display} cannot be written; the steps it misses run again.");
+        }
+    }
+
+    // Opens the lock file exclusively, which .NET maps to flock(LOCK_EX) on macOS and Linux, as the Swift CLI locks it, and to
+    // a share lock on Windows. Another build holds it only while it merges and replaces the state, so the wait is bounded: after
+    // 30 seconds the IOException reports the state as not written.
+    private static FileStream Lock(string path)
+    {
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (System.Diagnostics.Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(30))
+            {
+                Thread.Sleep(2);
+            }
         }
     }
 
@@ -175,14 +200,25 @@ internal sealed class BuildState
 
     // Adds a file to a key as its path (relative to the build file), its content hash and its permissions, a symbolic link as
     // its target, a missing file as missing, and a directory as every entry below it in ordinal order but the state's folder,
-    // never following links.
-    internal static void AddFile(List<string> parts, string label, string relative, string path)
+    // never following links inside it. With follow, a symbolic link at the path itself counts as the file it points to, with
+    // that file's content and permissions, and as missing when it points to nothing: an input the step reads through the link.
+    internal static void AddFile(List<string> parts, string label, string relative, string path, bool follow = false)
     {
         var info = new FileInfo(path);
         if (info.LinkTarget is { } target)
         {
-            parts.AddRange([label, relative, "link", target]);
-            return;
+            if (!follow)
+            {
+                parts.AddRange([label, relative, "link", target]);
+                return;
+            }
+            if (info.ResolveLinkTarget(returnFinalTarget: true) is not { Exists: true } resolved)
+            {
+                parts.AddRange([label, relative, "missing"]);
+                return;
+            }
+            path = resolved.FullName;
+            info = new FileInfo(path);
         }
         if (Directory.Exists(path))
         {

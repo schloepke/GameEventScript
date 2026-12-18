@@ -918,7 +918,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                         break;
                     }
                 }
-                foreach (var input in inputs) BuildState.AddFile(parts, "input", input, BuildGlob.Join(directory, input));
+                foreach (var input in inputs) BuildState.AddFile(parts, "input", input, BuildGlob.Join(directory, input), follow: true);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

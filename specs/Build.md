@@ -268,8 +268,13 @@ over
 - its output files with the same: an `output`; the files of a generated `folder` that its manifest lists, and the
   manifest; the programs of a `compile` folder; the destinations of a `copy` step and, with `clean`, the files in its
   folder that it would remove; the entries of a `run` step's `outputs` as written, and the files they name: an entry
-  with wildcards the files it matches, a directory every file below it but a `.ges-build` folder. A symbolic link
-  counts with its target, a missing file as missing.
+  with wildcards the files it matches, a directory every file below it but a `.ges-build` folder. A missing file counts
+  as missing.
+
+An input file that an entry names as a symbolic link (wildcards never reach one) counts as the file it points to, with
+that file's content hash and permissions, because the step reads that file: a changed target runs the step again. A link
+that points to no file matches nothing, as a missing file does. An output that is a symbolic link, and a symbolic link
+inside an output directory, counts with the path it points to, never followed.
 
 So a changed or added source, a hand-edited or deleted output and a changed parameter or variable run the step again,
 and a step that reads another step's outputs runs again when that step changed them. A key covers what the step
@@ -285,10 +290,12 @@ changes while the step runs (by hand, by another program or by the step itself) 
 the keys: `--check` always compares every step.
 
 The keys live in `.ges-build/state.json` beside the build file, which is written atomically after each step that changes
-it, so that an interrupted build keeps the keys of the steps it finished. Before writing, the CLI reads the state again
-and changes only the entry of that step, keeping the other entries of a state in canonical form as they are then, so
-that builds of one build file running at the same time keep each other's steps; when two of them record the same step,
-the last writer wins. Beside it the CLI writes `.ges-build/.gitignore` with `*`, which keeps the folder out of version
+it, so that an interrupted build keeps the keys of the steps it finished. Before writing, the CLI takes an exclusive lock
+on `.ges-build/state.lock` (`flock` on macOS and Linux, a share lock on Windows), reads the state again and changes only
+the entry of that step, keeping the other entries of a state in canonical form as they are then, and holds the lock until
+the new state replaced the old one, so that builds of one build file running at the same time, also of both CLIs, keep
+each other's steps; when two of them record the same step, the last writer wins. The lock file stays and counts as no
+input or output of any step. Beside it the CLI writes `.ges-build/.gitignore` with `*`, which keeps the folder out of version
 control. The state is canonical JSON: an object `steps` with one entry per step name in ordinal order, each a key of 64
 lowercase hexadecimal digits, and `version` 1, without spaces, ending with a line break:
 

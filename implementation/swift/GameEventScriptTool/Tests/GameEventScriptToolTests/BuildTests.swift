@@ -393,6 +393,45 @@ final class BuildTests: XCTestCase {
         XCTAssertNotNil(state.range(of: "^\\{\"steps\":\\{\"mine\":\"[0-9a-f]{64}\",\"theirs\":\"\(other)\"\\},\"version\":1\\}\n$", options: .regularExpression), state)
     }
 
+    func testConcurrentRecordsKeepEveryStep() throws {
+        let count = 24
+        let steps = (0..<count).map { "step" + ($0 < 10 ? "0" : "") + String($0) }
+        let directory = tool.directory.path
+        for round in 0..<3 {
+            let key = String(repeating: "a", count: 63) + String(round, radix: 16)
+            DispatchQueue.concurrentPerform(iterations: count) { index in
+                let io = ToolIO(output: { _ in }, error: { _ in }, input: { nil }, inputTerminal: false, outputTerminal: false, errorTerminal: false, noColor: true)
+                BuildState.read(directory, directory, steps, io).record(steps[index], key)
+            }
+            let expected = "{\"steps\":{" + steps.map { "\"\($0)\":\"\(key)\"" }.joined(separator: ",") + "},\"version\":1}\n"
+            XCTAssertEqual(try String(contentsOfFile: directory + "/.ges-build/state.json", encoding: .utf8), expected, "Round \(round) lost entries.")
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory + "/.ges-build").sorted(), [".gitignore", "state.json", "state.lock"])
+    }
+
+    func testLinkedInputsCountWithTheirTarget() throws {
+        _ = try tool.file("real.txt", "one\n")
+        try FileManager.default.createSymbolicLink(atPath: tool.directory.appendingPathComponent("linked.txt").path, withDestinationPath: "real.txt")
+        _ = try tool.file(
+            "build.gesd",
+            header + "steps: [\n  copy #dist, files: ['linked.txt'], folder: 'dist'\n"
+                + "  run #show, program: 'sh', arguments: ['-c', 'cat linked.txt'], inputs: ['linked.txt']\n]\n"
+        )
+        XCTAssertEqual(tool.run(["build"]).code, 0)
+        try assertRuns([]) {}
+        try assertRuns(["dist", "show"]) { _ = try tool.file("real.txt", "two\n") }
+        XCTAssertEqual(try String(contentsOfFile: tool.directory.appendingPathComponent("dist/linked.txt").path, encoding: .utf8), "two\n")
+        try assertRuns(["dist", "show"]) {
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.directory.appendingPathComponent("real.txt").path)
+        }
+        try assertRuns([]) {}
+
+        try FileManager.default.removeItem(at: tool.directory.appendingPathComponent("real.txt"))
+        let dangling = tool.run(["build"])
+        XCTAssertEqual(dangling.code, 1, dangling.output)
+        XCTAssertTrue(dangling.error.contains("build.noMatch"), dangling.error)
+    }
+
     // Changes the project, builds it and checks which steps ran; every other step is up to date.
     private func assertRuns(_ steps: [String], _ options: [String] = [], file: StaticString = #filePath, line: UInt = #line, _ change: () throws -> Void) throws {
         try change()

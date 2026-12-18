@@ -108,7 +108,8 @@ internal static class BuildGlob
     }
 
     // The files a pattern matches below the root, as normalized paths in ordinal order; a pattern without wildcards names
-    // one file, which must exist. Directories and symbolic links that a wildcard would reach are skipped.
+    // one file, which must exist (a symbolic link must point to one). Directories and symbolic links that a wildcard would
+    // reach are skipped.
     internal static List<string> Expand(string root, string pattern)
     {
         var segments = Segments(pattern);
@@ -117,7 +118,7 @@ internal static class BuildGlob
         var first = segments.FindIndex(HasWildcard);
         if (first < 0)
         {
-            if (File.Exists(Join(root, string.Join('/', segments)))) found.Add(string.Join('/', segments));
+            if (IsFile(Join(root, string.Join('/', segments)))) found.Add(string.Join('/', segments));
             return found;
         }
         var prefix = first == 1 && segments[0].Length == 0 ? "/" : string.Join('/', segments.GetRange(0, first));
@@ -150,6 +151,22 @@ internal static class BuildGlob
     }
 
     private static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null;
+
+    // Whether a path names a file, following a symbolic link: File.Exists also holds for a link that points to nothing.
+    private static bool IsFile(string path)
+    {
+        var info = new FileInfo(path);
+        if (info.LinkTarget is null) return info.Exists;
+        try
+        {
+            return info.ResolveLinkTarget(returnFinalTarget: true) is FileInfo { Exists: true };
+        }
+        catch (IOException)
+        {
+            // A cycle of links names no file.
+            return false;
+        }
+    }
 
     // An absolute path joined from a root and a normalized relative path.
     internal static string Join(string root, string relative) => relative == "." ? root : Path.GetFullPath(Path.Combine(root, relative));

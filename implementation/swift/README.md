@@ -102,8 +102,8 @@ invoked by absolute path from another working directory:
 
 | Command | Purpose |
 | --- | --- |
-| `./scripts/clean.sh [--dry-run] [--artifacts-only]` | Remove repository build outputs; preview with `--dry-run` ([scope](../../docs/guide/README.md#clean-build-outputs)) |
-| `./scripts/build-swift.sh` | Build every SwiftPM package independently in Release; no .NET dependency |
+| `./scripts/clean.sh [--dry-run] [--artifacts-only \| --stale]` | Remove repository build outputs, or only stale items below `artifacts`; preview with `--dry-run` ([scope](../../docs/guide/README.md#clean-build-outputs)) |
+| `./scripts/build-swift.sh` | Build every SwiftPM package in Release in one shared scratch path; no .NET dependency |
 | `./scripts/build-swift.sh --configuration debug` | Build the same packages in Debug |
 | `./scripts/format-swift.sh` | Check 250-column formatting and one blank line around callable/type declarations |
 | `./scripts/format-swift.sh --fix` | Apply formatting to manifests, Sources, Tests and the spacing helper |

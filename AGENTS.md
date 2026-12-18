@@ -195,6 +195,15 @@ test checks C#, Markdown, project and workflow headers; `python3 scripts/verify-
 `--artifacts-only` limits it to `artifacts`. It retains tracked files, skips
 symlinked output directories and never traverses symlinks. Safety tests use
 `python3 scripts/test-clean.py` with disposable workspaces.
+`scripts/artifacts_layout.py` is the owner list of `artifacts`: every folder a current
+script, build, test or workflow writes, its owners, kind and cleanup. A script that
+writes a new folder adds it there; `python3 scripts/test-artifacts-layout.py` scans
+scripts, workflows, projects and tests for `artifacts/...` paths and fails on unlisted
+or ownerless folders (C# CI and `verify.sh full`). `clean.sh --stale [--dry-run]`
+removes unlisted items (those changed within 24 h are only listed) and retained
+workspaces older than seven days; it never touches `artifacts/design` or release
+outputs. `verify.sh full|pr|ci` runs it first, `fast` only warns; every tier ends
+with `clean.sh --budget`, a warning above `GES_ARTIFACTS_BUDGET_GB` (default 10).
 
 Successful isolated Swift package, incremental-build and CLI process checks remove
 their temporary build trees and overwrite their top-level logs in `latest-logs`
@@ -693,8 +702,8 @@ binding of a function on each call. Their few `@inline(never)` attributes carry
 measured rationales. `CompilerStackDepthTests` compiles sources at the nesting
 limits on a 512 KB thread, the stack of Swift concurrency tasks.
 
-`./scripts/build-swift.sh` builds all SwiftPM packages independently in Release
-without .NET; `--configuration debug` selects Debug. `./scripts/format-swift.sh`
+`./scripts/build-swift.sh` builds all SwiftPM packages in Release in one shared scratch
+path (`artifacts/swift/release`) without .NET; `--configuration debug` selects Debug. `./scripts/format-swift.sh`
 checks the formatter configuration; `--fix` applies formatting. Swift uses a
 250-character target width and respects existing line breaks, including deliberately
 multiline function bodies. Parameter/argument lists

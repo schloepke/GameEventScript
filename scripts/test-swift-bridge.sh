@@ -6,8 +6,10 @@ set -euo pipefail
 ges_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ges_root/scripts/step-timing.sh"
 ges_timing_start "$ges_root" swift test-swift-bridge
+# Both run in the Release scratch path of test-swift.sh's Conformance tests: the same configuration with testable imports,
+# and the same remote dependency (swift-syntax), so SwiftBridge, Runtime and the macros compile there once.
 ges_bridge=(--package-path "$ges_root/implementation/swift/GameEventScriptSwiftBridge"
-    --scratch-path "$ges_root/artifacts/swift/swiftbridge" --disable-build-manifest-caching --configuration release)
+    --scratch-path "$ges_root/artifacts/swift/conformance" --disable-build-manifest-caching --configuration release)
 ges_conformance=(--package-path "$ges_root/implementation/swift/GameEventScriptConformance"
     --scratch-path "$ges_root/artifacts/swift/conformance" --disable-build-manifest-caching --configuration release)
 # Release: only `swift test` enables testable imports, so each step builds and tests together.

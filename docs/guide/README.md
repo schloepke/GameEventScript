@@ -63,6 +63,9 @@ describes the native `ges` command, installation and terminal console.
 ./scripts/clean.sh --dry-run          # Preview directories and file-data sizes.
 ./scripts/clean.sh                   # Delete all known repository build outputs.
 ./scripts/clean.sh --artifacts-only   # Delete only artifacts (also accepts --dry-run).
+./scripts/clean.sh --stale --dry-run  # Preview stale items below artifacts.
+./scripts/clean.sh --stale            # Delete only stale items below artifacts.
+./scripts/clean.sh --budget           # Size of artifacts and its largest folders.
 ```
 
 The script requires Python 3 and works from any directory. It removes `artifacts`,
@@ -81,3 +84,11 @@ nonempty during deletion, cleanup retries up to three times. Persistent failures
 are reported with a nonzero exit status after the other output directories have
 been processed; they are never counted as successfully removed. Verify cleanup safety with
 `python3 scripts/test-clean.py`; these tests use disposable directories.
+
+`scripts/artifacts_layout.py` lists every folder below `artifacts` that a current script, build, test or workflow
+writes, with its owners and kind (reusable build cache, latest output, disposable workspace, release output, design
+notes). `--stale` removes what that list does not name and the retained verification workspaces older than seven days
+(`--max-age-days`); unlisted items changed within the last 24 hours (`--grace-hours`) are listed, not removed. Release
+outputs and `artifacts/design` are never touched. `scripts/verify.sh full` (and `pr`, `ci`) removes stale items before
+its checks; `fast` only warns. Every tier ends with the size of `artifacts` and warns above
+`GES_ARTIFACTS_BUDGET_GB` (default 10).

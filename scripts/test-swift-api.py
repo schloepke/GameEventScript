@@ -91,7 +91,7 @@ class SwiftDocumentationTests(unittest.TestCase):
                                '{"target":{"triple":"arm64-apple-macosx15.0"}}' if "-print-target-info" in args else str(root))):
                 builds = {}
                 for package in API.PACKAGES:
-                    export = root / package / "symbolgraph"
+                    export = root / "symbolgraphs" / package
                     export.mkdir(parents=True)
                     (export / (package + "@Old.symbols.json")).write_text('{"stale": true}')
                     self.assertEqual([{"fresh": True}], API.dump_graphs("swift", package, True, builds))
@@ -134,10 +134,10 @@ class SwiftDocumentationTests(unittest.TestCase):
             def build(arguments, **kwargs):
                 if "-output-dir" in arguments:
                     for folder, content in (
-                        ("symbolgraph", '{"export": true}'),
+                        ("", '{"export": true}'),
                         ("out/Products/Debug/Example.symbolgraphs", '{"intermediate": true}'),
                     ):
-                        path = root / "Example" / folder
+                        path = root / "symbolgraphs" / "Example" / folder
                         path.mkdir(parents=True, exist_ok=True)
                         (path / "Example.symbols.json").write_text(content)
                         (path / "Example@Swift.symbols.json").write_text(content)

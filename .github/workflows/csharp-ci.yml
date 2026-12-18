@@ -47,10 +47,11 @@ jobs:
           python3 scripts/test-port-names.py
           python3 scripts/verify-port-names.py
 
-      - name: Verify the local verification tiers and their selection by change
+      - name: Verify the local verification tiers, their selection by change and the artifacts owner list
         run: |
           python3 scripts/test-verify.py
           python3 scripts/test-verification-scope.py
+          python3 scripts/test-artifacts-layout.py
 
       - name: Verify runtime diagnostic codes against the catalog
         run: |

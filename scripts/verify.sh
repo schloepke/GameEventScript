@@ -25,6 +25,11 @@
 # selects every check, as does an empty change set or a missing origin/main. GES_VERIFY_CHANGED_FILES (one path per
 # line) replaces the changed files, for example to preview a selection with --list. full, pr and ci run everything.
 #
+# Disk use: full, pr and ci first remove stale items below artifacts (scripts/clean.sh --stale: what the owner list
+# scripts/artifacts_layout.py does not name, and retained verification workspaces older than a week) and print what they
+# removed; fast deletes nothing and only warns. Every tier ends with the size of artifacts and its largest folders, a
+# warning above GES_ARTIFACTS_BUDGET_GB (default 10).
+#
 # Checks run one at a time, so `dotnet test` never runs beside another build; test-swift.sh runs its two parts in
 # parallel itself. Every step joins one timing table (scripts/step-timing.sh), printed at the end and written to
 # artifacts/verify/latest-logs/verify-<tier>-timing.txt; the summary that follows it lists each check with its time,
@@ -263,6 +268,7 @@ plan() {
     check full gates "verification tiers (controls)" python3 scripts/test-verify.py
     check full gates "verification scope (controls)" python3 scripts/test-verification-scope.py
     check full gates "repository cleanup (controls)" python3 scripts/test-clean.py
+    check full gates "artifacts owner list" python3 scripts/test-artifacts-layout.py
     check full gates "verification workspaces (controls)" python3 scripts/test-verification-workspace.py
     check full gates "editor bundles current" python3 scripts/sync-editor-bundles.py --check
     check full gates "editor bundles" python3 scripts/test-editor-bundles.py
@@ -366,6 +372,17 @@ card_game_browser_tests() {
     python3 examples/card-game/scripts/test-site-assets.py
 }
 
+# Stale items below artifacts before the checks: removed in full, pr and ci, only reported in fast. A failure of the
+# cleanup is a warning, never a failed check.
+prune_stale_artifacts() {
+    if [ "$ges_tier" = fast ]; then
+        python3 "$ges_root/scripts/clean.py" --stale --warn >&2 || echo "warning: the check for stale artifacts failed" >&2
+    else
+        echo "==> remove stale artifacts (scripts/clean.sh --stale)" >&2
+        python3 "$ges_root/scripts/clean.py" --stale >&2 || echo "warning: removing stale artifacts failed" >&2
+    fi
+}
+
 website_build() {
     (cd website && ASTRO_TELEMETRY_DISABLED=1 npm run build)
 }
@@ -432,6 +449,7 @@ main() {
     fi
     echo "Verification tier $ges_tier$([ "$ges_keep_going" = 1 ] && echo ' (keep going)')" >&2
     selection_report >&2
+    prune_stale_artifacts
 
     plan
 
@@ -444,7 +462,10 @@ main() {
             echo "warning: step timing report failed" >&2
     fi
     mkdir -p "$ges_root/artifacts/verify/latest-logs"
-    summary | tee "$ges_root/artifacts/verify/latest-logs/verify-$ges_tier-summary.txt" >&2
+    {
+        summary
+        python3 "$ges_root/scripts/clean.py" --budget || echo "warning: measuring artifacts failed"
+    } | tee "$ges_root/artifacts/verify/latest-logs/verify-$ges_tier-summary.txt" >&2
     return "$status"
 }
 

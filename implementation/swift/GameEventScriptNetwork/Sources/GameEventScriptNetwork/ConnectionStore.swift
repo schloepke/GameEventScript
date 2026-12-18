@@ -207,7 +207,10 @@ extension GesNetworkConnection {
         storeIdentities.removeAll(keepingCapacity: true)
         for _ in 0..<count { storeIdentities.append(try GesEntryDelta.readIdentity(&cursor, link.type)) }
         if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
-        for identity in storeIdentities { unhold(link, .init(GesStore.entryId(identity))) }
+        let entries = ownerEntries(link)
+        for identity in storeIdentities {
+            if let held = link.heldOf(entries.find(.init(GesStore.entryId(identity)))) { unhold(link, held) }
+        }
         storeIdentities.removeAll(keepingCapacity: true)
         return true
     }
@@ -265,7 +268,7 @@ extension GesNetworkConnection {
             listed.insert(id)
             storeEntry.clear()
             // An entry the resolver answered unchanged has the entry hash the receiver holds; the table hashes each state once.
-            let version = unchanged ? link.held[id]!.version : try entries.encode(storeOwned[position]!).hash!
+            let version = unchanged ? link.heldOf(entries.find(id))!.encoding.hash : try entries.encode(storeOwned[position]!).hash
             GesEntryDelta.writeIndexItem(storeEntry, identity, version)
             if storeBody.length + storeEntry.length + Link.headerBytes + Link.maxModuleBytes + 2 > link.frameLimit && !writeIndexPage(index, module, false) { return false }
             storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
@@ -273,8 +276,8 @@ extension GesNetworkConnection {
         }
 
         // The receiver drops what the index no longer lists, so the owner forgets it too.
-        let forgotten = link.held.keys.filter { Link.inModule($0.text, module) && !listed.contains($0) }
-        for id in forgotten { unhold(link, id) }
+        let forgotten = link.held.values.filter { Link.inModule($0.slot.id.text, module) && !listed.contains($0.slot.id) }
+        for held in forgotten { unhold(link, held) }
         return writeIndexPage(index, module, true)
     }
 
@@ -317,7 +320,9 @@ extension GesNetworkConnection {
             let owned = bound ? storeOwned[position] : nil
             let notVisible = bound && storeStates[position].notVisible
             let answer = bound ? storeStates[position].answerVersion : .nothing
-            guard let entry = try putEntry(link, entries, identity, .init(GesStore.entryId(identity)), notVisible, answer, unchanged, owned, changedOnly) else { continue }
+            let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
+            var slot = entries.find(id)
+            guard let entry = try putEntry(link, entries, identity, id, &slot, link.heldOf(slot), notVisible, answer, unchanged, owned, changedOnly, nil) else { continue }
             if entry.count + Link.headerBytes > link.frameLimit { return fail(GesNetworkCodes.storeFailed, link.type.name) }
             if storeBody.length + entry.count + Link.headerBytes > link.frameLimit && !writeEntriesPage(index, kind, false) { return false }
             storeBody.writeBytes(entry)
@@ -330,19 +335,23 @@ extension GesNetworkConnection {
 
     // The answer for one identity, which the held map then records: a marker, or the entry record the owner entry table wrote
     // once for the base the receiver holds (specs/Network.md#push-work). Nil when a changed-only answer leaves the entry as the
-    // receiver holds it.
+    // receiver holds it. The slot is the identity's in the table, nil when no connection holds it, and held what the receiver
+    // holds of it; an entry the receiver takes takes the slot. A push passes its group's entry, whose record of the last base
+    // written answers the members that hold the same base.
     func putEntry(
         _ link: GesNetworkStoreLink,
         _ entries: GesNetworkOwnerEntries,
         _ identity: GesHandle,
         _ id: GesNetworkStoreLink.Key,
+        _ slot: inout GesNetworkOwnerSlot?,
+        _ held: GesNetworkHeld?,
         _ notVisible: Bool,
         _ answerVersion: GesValue,
         _ unchanged: Bool,
         _ owned: GesNetworkOwnedState?,
-        _ changedOnly: Bool
+        _ changedOnly: Bool,
+        _ pushed: GesNetworkPushEntry?
     ) throws -> ArraySlice<UInt8>? {
-        let holding = link.held[id]
         storeEntry.clear()
         if unchanged {
             // The resolver answered unchanged against the version the receiver's entry carries: nothing to hash or encode.
@@ -351,29 +360,48 @@ extension GesNetworkConnection {
             return storeEntry.bytes[0..<storeEntry.length]
         }
         guard let owned else {
-            if let holding {
-                if sendingState { stateUndo.append((link, id, holding)) }
-                link.held.removeValue(forKey: id)
-                entries.release(id)
+            if let held {
+                if sendingState { stateUndo.append((link, held, true, held.encoding, held.answer)) }
+                unhold(link, held)
             } else if changedOnly {
                 return nil
             }
             GesEntryDelta.writeMarker(storeEntry, identity, notVisible ? .notVisible : .missing)
             return storeEntry.bytes[0..<storeEntry.length]
         }
-        try entries.encode(owned)
-        if let holding, holding.version == owned.hash! {
+        let encoding = try entries.encode(owned)
+        if let held, held.encoding === encoding || held.encoding.hash == encoding.hash {
             // A party change resolved without the held version: the entry keeps the version answered now.
-            if retesting { link.held[id] = (holding.identity, holding.version, holding.encoded, answerVersion) }
+            if retesting { held.answer = answerVersion }
             if changedOnly { return nil }
             GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
             return storeEntry.bytes[0..<storeEntry.length]
         }
-        let bytes = try entries.written(owned, holding.map { ($0.version, $0.encoded) })
-        if sendingState { stateUndo.append((link, id, holding)) }
+        let base = held?.encoding
+        let bytes: [UInt8]
+        if let pushed, let memo = pushed.memoRecord, pushed.memoOwned === owned, pushed.memoBase === base {
+            bytes = memo
+        } else {
+            bytes = try entries.written(owned, base)
+            if let pushed {
+                pushed.memoOwned = owned
+                pushed.memoBase = base
+                pushed.memoRecord = bytes
+            }
+        }
         // The held map references the table's encoding, which lives on while some connection holds it.
-        if holding == nil { entries.hold(id) }
-        link.held[id] = (identity, owned.hash!, owned.encoded!, answerVersion)
+        if let held {
+            if sendingState { stateUndo.append((link, held, true, held.encoding, held.answer)) }
+            held.encoding = encoding
+            held.answer = answerVersion
+        } else {
+            let taken = slot.flatMap { $0.removed ? nil : $0 } ?? entries.take(id, identity)
+            slot = taken
+            let held = GesNetworkHeld(taken, encoding, answerVersion)
+            GesNetworkOwnerEntries.hold(taken)
+            link.held[taken.number] = held
+            if sendingState { stateUndo.append((link, held, false, encoding, answerVersion)) }
+        }
         return bytes[...]
     }
 
@@ -383,16 +411,21 @@ extension GesNetworkConnection {
         return ownerShare!.entries(link.store, frameLimit: link.frameLimit)
     }
 
+    // Owner: what the receiver holds of an entry, by entry id; nil when it holds none.
+    func heldOf(_ link: GesNetworkStoreLink, _ id: GesNetworkStoreLink.Key) -> GesNetworkHeld? {
+        link.heldOf(ownerEntries(link).find(id))
+    }
+
     // Owner: forgets an entry the receiver no longer holds, and counts it off in the owner entry table.
-    private func unhold(_ link: GesNetworkStoreLink, _ id: GesNetworkStoreLink.Key) {
-        if link.held.removeValue(forKey: id) != nil { ownerEntries(link).release(id) }
+    private func unhold(_ link: GesNetworkStoreLink, _ held: GesNetworkHeld) {
+        if link.held.removeValue(forKey: held.slot.number) != nil { ownerEntries(link).release(held.slot) }
     }
 
     // Owner: forgets every entry the receiver holds, when the session that held them ends.
     func unholdAll() {
         for link in storeLinks where !link.held.isEmpty {
             let entries = ownerEntries(link)
-            for id in link.held.keys { entries.release(id) }
+            for held in link.held.values { entries.release(held.slot) }
             link.held.removeAll()
         }
     }
@@ -433,7 +466,7 @@ extension GesNetworkConnection {
         defer { storeBatch.end() }
         let entries = ownerEntries(link)
         for identity in identities {
-            let held = withoutHeld ? .nothing : link.held[.init(GesStore.entryId(identity))]?.answer ?? .nothing
+            let held = withoutHeld ? .nothing : link.heldOf(entries.find(.init(GesStore.entryId(identity))))?.answer ?? .nothing
             _ = storeBatch.add(identity, link.type, link.projection, link.party, heldVersion: held, partyValues: partyValues)
         }
         resolverDepth += 1
@@ -946,12 +979,17 @@ extension GesNetworkConnection {
         if sendReliable.count + messages <= GesNetworkSendQueue.maximumReliable && sendReliable.byteCount + bytes <= maxSendQueue { return .queued }
         sendReliable.truncate(count)
         storeBarrier = barrier
-        for (link, id, holding) in stateUndo.reversed() {
-            if let holding {
-                if link.held[id] == nil { ownerEntries(link).hold(id) }
-                link.held[id] = holding
+        for (link, holding, held, encoding, answer) in stateUndo.reversed() {
+            if !held {
+                unhold(link, holding)
+            } else if let current = link.heldOf(holding.slot) {
+                current.encoding = encoding
+                current.answer = answer
             } else {
-                unhold(link, id)
+                // The send took the entry back; the slot it held may have left the table with it.
+                let slot = holding.slot.removed ? ownerEntries(link).take(holding.slot.id, holding.slot.identity) : holding.slot
+                GesNetworkOwnerEntries.hold(slot)
+                link.held[slot.number] = GesNetworkHeld(slot, encoding, answer)
             }
         }
         return .queueFull

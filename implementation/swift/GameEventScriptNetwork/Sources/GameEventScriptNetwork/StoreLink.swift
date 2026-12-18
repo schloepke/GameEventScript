@@ -52,9 +52,16 @@ final class GesNetworkStoreLink {
     var binding: GesHandleBinding?
     var party = 0
 
-    // Owner: the identity, content hash and encoding of every entry the receiver holds and the version the resolver answered
-    // for it, which the next resolve of the entry passes as the held version, by entry id.
-    var held: [Key: (identity: GesHandle, version: GesHash32, encoded: [UInt8], answer: GesValue)] = [:]
+    // Owner: what the receiver holds of each entry, by the number of the entry's slot in the owner entry table
+    // (GesNetworkOwnerEntries): the encoding, shared with every connection that holds the same state, and the version the
+    // resolver answered for it, which the next resolve of the entry passes as the held version.
+    var held = HeldMap()
+
+    // Owner: what the receiver holds of the entry of a slot, nil when it holds none.
+    func heldOf(_ slot: GesNetworkOwnerSlot?) -> GesNetworkHeld? {
+        guard let slot, let held = held[slot.number], held.slot === slot else { return nil }
+        return held
+    }
 
     // Owner: the host that counts the subscribed targets as watches of its store; nil when own named none.
     weak var host: GameEventScriptHost?

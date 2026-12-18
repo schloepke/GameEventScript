@@ -181,7 +181,7 @@ public sealed partial class GesNetworkConnection
 
             // What the receiver holds and the owner no longer lists is removed by the initial state.
             foreach (var holding in link.Held.Values)
-                if (Link.Covers(target, holding.Identity)) identities.Add(holding.Identity);
+                if (Link.Covers(target, holding.Slot.Identity)) identities.Add(holding.Slot.Identity);
             identities.Sort((left, right) => left.CompareTo(right));
             var kept = 0;
             for (var position = 0; position < identities.Count; position++)
@@ -194,7 +194,7 @@ public sealed partial class GesNetworkConnection
         {
             // A missing entry is refused; one the receiver holds is removed first. An entry that is not visible is accepted
             // with its notVisible marker as the initial state, as a subscription holds it when its entry leaves the view.
-            if (link.Held.ContainsKey(GesStore.EntryId(identities[0])) && !ServeEntries(index, link, identities, false, Link.Entries, resolved: true)) return false;
+            if (HeldOf(link, GesStore.EntryId(identities[0])) is not null && !ServeEntries(index, link, identities, false, Link.Entries, resolved: true)) return false;
             return WriteSubscriptionAnswer(index, number, SubscriptionMissing);
         }
 
@@ -204,7 +204,7 @@ public sealed partial class GesNetworkConnection
             var kept = 0;
             for (var position = 0; position < identities.Count; position++)
             {
-                if (_storeStates[position].State.IsNothing && !link.Held.ContainsKey(GesStore.EntryId(identities[position]))) continue;
+                if (_storeStates[position].State.IsNothing && HeldOf(link, GesStore.EntryId(identities[position])) is null) continue;
                 identities[kept] = identities[position];
                 _storeUnchanged[kept] = _storeUnchanged[position];
                 _storeOwned[kept] = _storeOwned[position];
@@ -222,8 +222,8 @@ public sealed partial class GesNetworkConnection
         for (var position = 0; position < _storeStates.Count; position++)
         {
             // An entry answered unchanged is the one the receiver holds, with its encoding.
-            if (_storeUnchanged[position]) bytes += link.Held[GesStore.EntryId(identities[position])].Encoded.Length;
-            else if (_storeOwned[position] is { } owned) bytes += entries.Encode(owned).Encoded!.Length;
+            if (_storeUnchanged[position]) bytes += HeldOf(link, GesStore.EntryId(identities[position]))!.Encoding.Bytes.Length;
+            else if (_storeOwned[position] is { } owned) bytes += entries.Encode(owned).Bytes.Length;
         }
         if (_subscriberCount + _pendingSubscriberCount >= _maxSubscriptions || _subscribedBytes + bytes > _maxSubscribedBytes) return WriteSubscriptionAnswer(index, number, SubscriptionLimit);
         if (!ServeEntries(index, link, identities, false, Link.Entries, resolved: true) || !WriteSubscriptionAnswer(index, number, SubscriptionAccepted)) return false;

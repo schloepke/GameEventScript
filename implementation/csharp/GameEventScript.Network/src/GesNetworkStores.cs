@@ -71,10 +71,14 @@ internal sealed class GesNetworkStoreLink
 
     internal int Party { get; set; }
 
-    // Owner: the identity, entry hash and encoding of every entry the receiver holds and the version the resolver answered
-    // for it, which the next resolve of the entry passes as the held version, by entry id. The encoding is the owner entry
-    // table's (GesNetworkOwnerEntries), shared with every connection that holds the same state.
-    internal Dictionary<string, (GesHandle Identity, GesHash32 Version, byte[] Encoded, GesValue Answer)> Held { get; } = new(StringComparer.Ordinal);
+    // Owner: what the receiver holds of each entry, by the number of the entry's slot in the owner entry table
+    // (GesNetworkOwnerEntries): the encoding, shared with every connection that holds the same state, and the version the
+    // resolver answered for it, which the next resolve of the entry passes as the held version.
+    internal Dictionary<int, GesNetworkHeld> Held { get; } = [];
+
+    // Owner: what the receiver holds of the entry of a slot, null when it holds none.
+    internal GesNetworkHeld? HeldOf(GesNetworkOwnerSlot? slot)
+        => slot is not null && Held.TryGetValue(slot.Number, out var held) && ReferenceEquals(held.Slot, slot) ? held : null;
 
     // Owner: the host that counts the subscribed targets as watches of its store; null when Own named none.
     internal GameEventScriptHost? Host { get; set; }

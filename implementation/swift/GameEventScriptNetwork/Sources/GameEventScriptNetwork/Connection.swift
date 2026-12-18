@@ -116,7 +116,7 @@ public final class GesNetworkConnection {
     var storeCount = 0
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (sendState).
-    var stateUndo: [(link: GesNetworkStoreLink, id: GesNetworkStoreLink.Key, holding: (identity: GesHandle, version: GesHash32, encoded: [UInt8], answer: GesValue)?)] = []
+    var stateUndo: [(link: GesNetworkStoreLink, holding: GesNetworkHeld, held: Bool, encoding: GesNetworkEncoding, answer: GesValue)] = []
     var sendingState = false
 
     var token: [UInt8]

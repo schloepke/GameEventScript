@@ -723,7 +723,7 @@ public sealed class GesNetworkStoreTests
         Assert.AreEqual(GesNetworkState.Connected, loop.Client.State);
         CollectionAssert.AreEquivalent(new[] { Drone(0), Drone(2) }, loop.Client.Store(drone).Entries.Select(entry => entry.Handle.WithView(default, "")).ToArray());
         Assert.HasCount(2, link.Held);
-        Assert.IsFalse(link.Held.ContainsKey(GesStore.EntryId(Drone(1))));
+        Assert.IsFalse(link.Held.Values.Any(held => held.Slot.Id == GesStore.EntryId(Drone(1))));
         // The owner entry table forgets the evicted entry with the last connection that held it.
         Assert.AreEqual(2, loop.Server.OwnerShare!.Entries(network.FindStore("Drone")!, int.MaxValue).Count);
 

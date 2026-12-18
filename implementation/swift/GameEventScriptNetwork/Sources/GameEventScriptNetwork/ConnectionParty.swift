@@ -60,7 +60,7 @@ extension GesNetworkConnection {
     // Owner: re-tests the entries the receiver holds and those its subscriptions cover without the held versions, which do
     // not cover the old party values, and queues the changes as one pushed frame.
     private func retest(_ index: Int, _ link: GesNetworkStoreLink, _ binding: GesHandleBinding) throws -> Bool {
-        var identities: [GesHandle] = link.held.values.map(\.identity)
+        var identities: [GesHandle] = link.held.values.map(\.slot.identity)
         var listed: [GesHandle]?
         var listing = false
         for subscriber in link.subscribers.values {

@@ -646,7 +646,8 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertEqual(Set(cached), Set([try self.drone(0), try self.drone(2)]))
         XCTAssertEqual(cached.count, 2)
         XCTAssertEqual(link.held.count, 2)
-        XCTAssertNil(link.held[.init(GesStore.entryId(try self.drone(1)))])
+        let evicted = GesStore.entryId(try self.drone(1))
+        XCTAssertFalse(link.held.values.contains { $0.slot.id.text == evicted })
         // The owner entry table forgets the evicted entry with the last connection that held it.
         XCTAssertEqual(loop.server.ownerShare!.entries(network.findStore("Drone")!, frameLimit: Int.max).count, 2)
 

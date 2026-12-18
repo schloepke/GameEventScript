@@ -64,7 +64,7 @@ public sealed class GesNetworkPushRoundTests
         var (loops, servers, now) = Connect(network, type, bots, [1, 1]);
         // The second connection holds the same state under an older version: the group's unchanged answer does not cover it.
         var held = servers[1].StoreLinkAt(0).Held;
-        foreach (var id in held.Keys.ToList()) held[id] = held[id] with { Answer = GesValue.GesInteger(0) };
+        foreach (var holding in held.Values) holding.Answer = GesValue.GesInteger(0);
         bots.Calls = 0;
 
         GesNetworkConnection.PushRound(servers, "Bot", [], [GesHandle.Create("Bot", GesValue.GesInteger(1))], []);
@@ -101,6 +101,44 @@ public sealed class GesNetworkPushRoundTests
         Settle(loops, ref now);
         CollectionAssert.AreEqual(new[] { "StoreUpdated" }, Drain(loops[1].Client));
         Assert.AreEqual("70", loops[1].Client.Store(type)["1"]!.Value.AsMap()!.ValueAt(0).ToString());
+    }
+
+    [TestMethod]
+    public void AnEntryTakenAfterTheLastHolderLetAnotherGoTakesANewSlotNumberInTheSameRound()
+    {
+        var (network, type) = Arena();
+        var bots = new Bots();
+        for (var bot = 0; bot < 3; bot++) bots.Set(bot, 50);
+        // Bot 0 is only the first viewer's: its connection is the last that holds it.
+        bots.Hidden.Add((0, 2));
+        var (loops, servers, now) = Connect(network, type, bots, [1, 2]);
+        var first = servers[0].StoreLinkAt(0);
+        var second = servers[1].StoreLinkAt(0);
+        var number = first.Held.Values.Single(held => held.Slot.Id == "0").Slot.Number;
+        Assert.IsFalse(second.Held.Values.Any(held => held.Slot.Id == "0"));
+
+        // In one round bot 0 leaves, which releases its slot, and bot 3 appears for the second viewer only.
+        bots.Remove(0);
+        bots.Set(3, 70);
+        bots.Hidden.Add((3, 1));
+        GesNetworkConnection.PushRound(servers, "Bot", [GesHandle.Create("Bot", GesValue.GesInteger(3))], [], [GesHandle.Create("Bot", GesValue.GesInteger(0))]);
+        var taken = second.Held.Values.Single(held => held.Slot.Id == "3").Slot;
+        Assert.AreNotEqual(number, taken.Number, "A number freed in a round is not taken again in the same round.");
+        Settle(loops, ref now);
+        Assert.IsNull(loops[0].Client.Store(type)["0"]);
+        Assert.IsNull(loops[0].Client.Store(type)["3"]);
+        Assert.AreEqual("70", loops[1].Client.Store(type)["3"]!.Value.AsMap()!.ValueAt(0).ToString());
+        var table = servers[0].OwnerShare!.Entries(network.FindStore("Bot")!, int.MaxValue);
+        Assert.AreEqual(3, table.Count);
+        // After the round the freed number serves the next new entry.
+        Assert.AreEqual(number, table.Take("4", GesHandle.Create("Bot", GesValue.GesInteger(4))).Number);
+
+        // The new slot carries the next change of bot 3 to its holder only.
+        bots.Set(3, 80);
+        GesNetworkConnection.PushRound(servers, "Bot", [], [GesHandle.Create("Bot", GesValue.GesInteger(3))], []);
+        Settle(loops, ref now);
+        Assert.AreEqual("80", loops[1].Client.Store(type)["3"]!.Value.AsMap()!.ValueAt(0).ToString());
+        Assert.IsFalse(first.Held.Values.Any(held => held.Slot.Id == "3"));
     }
 
     private static (GesBoundNetwork Network, GesHandleType Type) Arena()
@@ -167,6 +205,11 @@ public sealed class GesNetworkPushRoundTests
         // The viewer whose reads throw, as a resolver that fails for one group of connections.
         public long FailingViewer { get; set; } = -1;
 
+        // The bots that answer missing to a viewer, by bot and viewer.
+        public HashSet<(int Bot, long Viewer)> Hidden { get; } = [];
+
+        public void Remove(int bot) => _states.Remove(GesHandle.Create("Bot", GesValue.GesInteger(bot)));
+
         public void Set(int bot, int health)
             => _states[GesHandle.Create("Bot", GesValue.GesInteger(bot))] = (GesValue.ParseLiteral($":Record(\"Bot\", [health: {health}])"), ++_revision);
 
@@ -174,7 +217,7 @@ public sealed class GesNetworkPushRoundTests
         {
             Calls++;
             if (call.PartyValues["viewer"].AsInteger() == FailingViewer) throw new InvalidOperationException("The viewer's data is gone.");
-            if (!_states.TryGetValue(call.Handle, out var entry)) call.SetMissing();
+            if (!_states.TryGetValue(call.Handle, out var entry) || Hidden.Contains(((int)call.Handle.Id.AsInteger(), call.PartyValues["viewer"].AsInteger()))) call.SetMissing();
             else if (!call.HeldVersion.IsNothing && call.HeldVersion.AsInteger() == entry.Revision) call.SetUnchanged();
             else call.SetState(entry.State, GesValue.GesInteger(entry.Revision));
         }

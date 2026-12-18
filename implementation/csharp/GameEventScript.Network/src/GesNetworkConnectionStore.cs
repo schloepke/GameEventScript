@@ -52,7 +52,7 @@ public sealed partial class GesNetworkConnection
 
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (SendState).
-    private readonly List<(Link Link, string Id, bool Held, (GesHandle Identity, GesHash32 Version, byte[] Encoded, GesValue Answer) Holding)> _stateUndo = [];
+    private readonly List<(Link Link, GesNetworkHeld Holding, bool Held, GesNetworkEncoding Encoding, GesValue Answer)> _stateUndo = [];
     private bool _sendingState;
 
     // For tests: the store link of the store with index.
@@ -303,7 +303,9 @@ public sealed partial class GesNetworkConnection
         _storeIdentities.Clear();
         for (var position = 0; position < count; position++) _storeIdentities.Add(GesEntryDelta.ReadIdentity(ref cursor, link.Type));
         if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
-        foreach (var identity in _storeIdentities) Unhold(link, GesStore.EntryId(identity));
+        var entries = OwnerEntries(link);
+        foreach (var identity in _storeIdentities)
+            if (link.HeldOf(entries.Find(GesStore.EntryId(identity))) is { } held) Unhold(link, held);
         _storeIdentities.Clear();
         return true;
     }
@@ -355,6 +357,7 @@ public sealed partial class GesNetworkConnection
         }
 
         var listed = new HashSet<string>(StringComparer.Ordinal);
+        var entries = OwnerEntries(link);
         _storeBody.Clear();
         _storeCount = 0;
         for (var position = 0; position < _storeIdentities.Count; position++)
@@ -366,7 +369,7 @@ public sealed partial class GesNetworkConnection
             listed.Add(id);
             _storeEntry.Clear();
             // An entry the resolver answered unchanged has the entry hash the receiver holds; the table hashes each state once.
-            var version = unchanged ? link.Held[id].Version : OwnerEntries(link).Encode(_storeOwned[position]!).Hash;
+            var version = unchanged ? link.HeldOf(entries.Find(id))!.Encoding.Hash : entries.Encode(_storeOwned[position]!).Hash;
             GesEntryDelta.WriteIndexItem(_storeEntry, identity, version);
             if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes + Link.MaxModuleBytes + 2 > link.FrameLimit && !WriteIndexPage(index, link, module, false)) return false;
             _storeBody.WriteBytes(_storeEntry.Span);
@@ -374,11 +377,11 @@ public sealed partial class GesNetworkConnection
         }
 
         // The receiver drops what the index no longer lists, so the owner forgets it too.
-        List<string>? forgotten = null;
-        foreach (var id in link.Held.Keys)
-            if (Link.InModule(id, module) && !listed.Contains(id)) (forgotten ??= []).Add(id);
+        List<GesNetworkHeld>? forgotten = null;
+        foreach (var held in link.Held.Values)
+            if (Link.InModule(held.Slot.Id, module) && !listed.Contains(held.Slot.Id)) (forgotten ??= []).Add(held);
         if (forgotten is not null)
-            foreach (var id in forgotten) Unhold(link, id);
+            foreach (var held in forgotten) Unhold(link, held);
         return WriteIndexPage(index, link, module, true);
     }
 
@@ -423,7 +426,11 @@ public sealed partial class GesNetworkConnection
         {
             var identity = identities[position];
             var state = _storeStates[position];
-            var entry = PutEntry(link, entries, identity, GesStore.EntryId(identity), in state, _storeUnchanged[position], _storeOwned[position], changedOnly, out var write);
+            var id = GesStore.EntryId(identity);
+            var slot = entries.Find(id);
+            var entry = PutEntry(
+                link, entries, identity, id, ref slot, link.HeldOf(slot), state.NotVisible, state.AnswerVersion, _storeUnchanged[position], _storeOwned[position], changedOnly,
+                null, out var write);
             if (!write) continue;
             if (entry.Length + Link.HeaderBytes > link.FrameLimit) return Fail(GesNetworkCodes.StoreFailed, link.Type.Name);
             if (_storeBody.Length + entry.Length + Link.HeaderBytes > link.FrameLimit && !WriteEntriesPage(index, kind, false)) return false;
@@ -437,13 +444,14 @@ public sealed partial class GesNetworkConnection
 
     // The answer for one identity, which the held map then records: a marker written into _storeEntry, or the entry record the
     // owner entry table wrote once for the base the receiver holds (specs/Network.md#push-work). Nothing, with write false, when
-    // a changed-only answer leaves the entry as the receiver holds it.
+    // a changed-only answer leaves the entry as the receiver holds it. The slot is the identity's in the table, null when no
+    // connection holds it, and held what the receiver holds of it; an entry the receiver takes takes the slot. A push passes
+    // its group's entry, whose record of the last base written answers the members that hold the same base.
     private ReadOnlySpan<byte> PutEntry(
-        Link link, GesNetworkOwnerEntries entries, GesHandle identity, string id, in GesHandleState state, bool unchanged, GesNetworkOwnedState? owned, bool changedOnly,
-        out bool write)
+        Link link, GesNetworkOwnerEntries entries, GesHandle identity, string id, ref GesNetworkOwnerSlot? slot, GesNetworkHeld? held, bool notVisible,
+        GesValue answerVersion, bool unchanged, GesNetworkOwnedState? owned, bool changedOnly, GesNetworkPushEntry? pushed, out bool write)
     {
         write = true;
-        var held = link.Held.TryGetValue(id, out var holding);
         _storeEntry.Clear();
         if (unchanged)
         {
@@ -455,11 +463,10 @@ public sealed partial class GesNetworkConnection
 
         if (owned is null)
         {
-            if (held)
+            if (held is not null)
             {
-                if (_sendingState) _stateUndo.Add((link, id, true, holding));
-                link.Held.Remove(id);
-                entries.Release(id);
+                if (_sendingState) _stateUndo.Add((link, held, true, held.Encoding, held.Answer));
+                Unhold(link, held);
             }
             else if (changedOnly)
             {
@@ -467,35 +474,61 @@ public sealed partial class GesNetworkConnection
                 return default;
             }
 
-            GesEntryDelta.WriteMarker(_storeEntry, identity, state.NotVisible ? GesEntryForm.NotVisible : GesEntryForm.Missing);
+            GesEntryDelta.WriteMarker(_storeEntry, identity, notVisible ? GesEntryForm.NotVisible : GesEntryForm.Missing);
             return _storeEntry.Span;
         }
 
-        entries.Encode(owned);
-        if (held && holding.Version == owned.Hash)
+        var encoding = entries.Encode(owned);
+        if (held is not null && (ReferenceEquals(held.Encoding, encoding) || held.Encoding.Hash == encoding.Hash))
         {
             // A party change resolved without the held version: the entry keeps the version answered now.
-            if (_retesting) link.Held[id] = (holding.Identity, holding.Version, holding.Encoded, state.AnswerVersion);
+            if (_retesting) held.Answer = answerVersion;
             write = !changedOnly;
             if (write) GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
             return _storeEntry.Span;
         }
 
-        var bytes = entries.Written(owned, held, holding.Version, holding.Encoded);
-        if (_sendingState) _stateUndo.Add((link, id, held, holding));
+        var @base = held?.Encoding;
+        byte[] bytes;
+        if (pushed?.MemoRecord is { } memo && ReferenceEquals(pushed.MemoOwned, owned) && ReferenceEquals(pushed.MemoBase, @base)) bytes = memo;
+        else
+        {
+            bytes = entries.Written(owned, @base);
+            if (pushed is not null)
+            {
+                pushed.MemoOwned = owned;
+                pushed.MemoBase = @base;
+                pushed.MemoRecord = bytes;
+            }
+        }
+
         // The held map references the table's encoding, which lives on while some connection holds it.
-        if (!held) entries.Hold(id);
-        link.Held[id] = (identity, owned.Hash, owned.Encoded!, state.AnswerVersion);
+        if (held is null)
+        {
+            if (slot is null || slot.Removed) slot = entries.Take(id, identity);
+            held = new GesNetworkHeld(slot, encoding, answerVersion);
+            GesNetworkOwnerEntries.Hold(slot);
+            link.Held[slot.Number] = held;
+            if (_sendingState) _stateUndo.Add((link, held, false, encoding, answerVersion));
+            return bytes;
+        }
+
+        if (_sendingState) _stateUndo.Add((link, held, true, held.Encoding, held.Answer));
+        held.Encoding = encoding;
+        held.Answer = answerVersion;
         return bytes;
     }
 
     // The owner entry table of a store this side owns.
     private GesNetworkOwnerEntries OwnerEntries(Link link) => (OwnerShare ??= new GesNetworkOwnerShare()).Entries(link.Store, link.FrameLimit);
 
+    // Owner: what the receiver holds of an entry, by entry id; null when it holds none.
+    private GesNetworkHeld? HeldOf(Link link, string id) => link.HeldOf(OwnerEntries(link).Find(id));
+
     // Owner: forgets an entry the receiver no longer holds, and counts it off in the owner entry table.
-    private void Unhold(Link link, string id)
+    private void Unhold(Link link, GesNetworkHeld held)
     {
-        if (link.Held.Remove(id)) OwnerEntries(link).Release(id);
+        if (link.Held.Remove(held.Slot.Number)) OwnerEntries(link).Release(held.Slot);
     }
 
     // Owner: forgets every entry the receiver holds, when the session that held them ends.
@@ -505,7 +538,7 @@ public sealed partial class GesNetworkConnection
         {
             if (link.Held.Count == 0) continue;
             var entries = OwnerEntries(link);
-            foreach (var id in link.Held.Keys) entries.Release(id);
+            foreach (var held in link.Held.Values) entries.Release(held.Slot);
             link.Held.Clear();
         }
     }
@@ -552,7 +585,7 @@ public sealed partial class GesNetworkConnection
         {
             foreach (var identity in identities)
             {
-                var held = !withoutHeld && link.Held.TryGetValue(GesStore.EntryId(identity), out var holding) ? holding.Answer : default;
+                var held = withoutHeld ? default : link.HeldOf(entries.Find(GesStore.EntryId(identity)))?.Answer ?? default;
                 _storeBatch.Add(identity, link.Type, link.Projection, link.Party, held, _partyValues);
             }
 
@@ -1102,12 +1135,19 @@ public sealed partial class GesNetworkConnection
             _storeBarrier = barrier;
             for (var position = _stateUndo.Count - 1; position >= 0; position--)
             {
-                var (link, id, held, holding) = _stateUndo[position];
-                if (!held) Unhold(link, id);
+                var (link, holding, held, encoding, answer) = _stateUndo[position];
+                if (!held) Unhold(link, holding);
+                else if (link.HeldOf(holding.Slot) is { } current)
+                {
+                    current.Encoding = encoding;
+                    current.Answer = answer;
+                }
                 else
                 {
-                    if (!link.Held.ContainsKey(id)) OwnerEntries(link).Hold(id);
-                    link.Held[id] = holding;
+                    // The send took the entry back; the slot it held may have left the table with it.
+                    var slot = holding.Slot.Removed ? OwnerEntries(link).Take(holding.Slot.Id, holding.Slot.Identity) : holding.Slot;
+                    GesNetworkOwnerEntries.Hold(slot);
+                    link.Held[slot.Number] = new GesNetworkHeld(slot, encoding, answer);
                 }
             }
 

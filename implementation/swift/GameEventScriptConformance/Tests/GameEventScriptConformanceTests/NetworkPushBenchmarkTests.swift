@@ -90,7 +90,8 @@ final class NetworkPushBenchmarkTests: XCTestCase {
     // Upper bounds of the allocations of the owner's push of the few-changed rows per changed entry and connection (100, 1000
     // connections), and of the delivery's, about 2 % above the measured ones; lowered in the change that allocates less.
     // Phase 0 of the push-per-connection draft: 0.63 and 0.063 allocations per push, 47 per delivery. Phase 1: the receiver's
-    // store apply keys ids over UTF-8 without an array per id, 33.4 per delivery.
+    // store apply keys ids over UTF-8 without an array per id, 33.4 per delivery. Phase 2: the owner slots and held values by
+    // slot number allocate nothing per push; the shared encoding object of each changed entry adds one per round (0.64 / 0.064).
     private static let fewBounds: [String: (push: [Double], delivery: Double)] = [
         "group per connection": ([0.643, 0.0643], 34.1),
         "one group": ([0.643, 0.0643], 34.1),

@@ -6,7 +6,8 @@
 // The shared push round (specs/Network.md#push-work): one store change pushed to all connections of an owning side at once. The
 // connections whose resolve calls see the same inputs form a group, which the resolver answers once per entry; the owner entry
 // table checks, encodes and hashes each answered state once and writes each entry record once per base the receivers hold.
-// What remains per connection is its coverage, the comparison with what it holds and its pushed frame.
+// The round finds the store once and each changed entry's slot in the owner entry table once; what remains per connection is
+// its coverage, the comparison with what it holds by slot number and its pushed frame.
 extension GesNetworkConnection {
     // Owner: pushes the changed entries of a store that the receiver's subscriptions cover as one pushed frame.
     func pushChanges(_ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
@@ -19,8 +20,16 @@ extension GesNetworkConnection {
     static func pushRound(_ connections: [GesNetworkConnection], _ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
         var round: GesNetworkPushRound?
         defer { round?.end() }
+        var network: GesBoundNetwork?
+        var store: GesNetworkStore?
         for connection in connections {
-            guard connection.live, let store = connection.network.findStore(typeName) else { continue }
+            if !connection.live { continue }
+            // The connections of a server end share their network: its store is found once.
+            if connection.network !== network {
+                network = connection.network
+                store = connection.network.findStore(typeName)
+            }
+            guard let store else { continue }
             let link = connection.storeLinks[store.index]
             if !link.owner || link.binding == nil || link.subscribers.isEmpty { continue }
             let entries = connection.ownerEntries(link)
@@ -28,7 +37,7 @@ extension GesNetworkConnection {
                 // A resolver that commits a change while a round runs starts a round of its own.
                 let shared = connection.ownerShare!.round
                 round = shared.running ? GesNetworkPushRound() : shared
-                round!.begin(typeName, created, changed, removed)
+                round!.begin(typeName, created, changed, removed, entries)
             }
             if round!.identities.isEmpty { return }
             round!.add(connection, link, store.index, entries)
@@ -38,7 +47,8 @@ extension GesNetworkConnection {
     }
 
     // Owner: writes the pushed frame of one connection from its group's answers: for each covered entry the marker or the entry
-    // record the owner entry table wrote for the base the connection holds; nothing when no entry changed for it.
+    // record the owner entry table wrote for the base the connection holds; nothing when no entry changed for it. Each entry
+    // takes one lookup by slot number in the held map; the group's entry keeps the record of the last base written.
     func writePushed(_ link: GesNetworkStoreLink, _ index: Int, _ entries: GesNetworkOwnerEntries, _ round: GesNetworkPushRound, _ group: GesNetworkPushGroup, _ member: Int) {
         if !live { return }
         do {
@@ -46,19 +56,30 @@ extension GesNetworkConnection {
             storeCount = 0
             var written = false
             for position in group.positions[member] {
-                let id = round.ids[position]
-                var unchanged = group.unchanged[position]
-                var state = group.states[position]
-                var owned = group.owned[position]
+                let pushed = group.entries[position]
+                var slot = round.slot(entries, position)
+                let held = link.heldOf(slot)
                 // Unchanged answers the group's held version; a connection that holds another one takes the answer without it.
-                if unchanged, !(link.held[id].map { GesHandleStates.versionEquals($0.answer, group.passed[position]) } ?? false) {
-                    unchanged = false
-                    state = group.freshStates[position]
-                    owned = group.freshOwned[position]
-                }
-                let notVisible = state?.notVisible ?? false
-                let answer = state?.answerVersion ?? .nothing
-                guard let entry = try putEntry(link, entries, round.identities[position], id, notVisible, answer, unchanged, owned, true) else { continue }
+                var unchanged = pushed.unchanged
+                let fresh = unchanged && !(held.map { GesHandleStates.versionEquals($0.answer, pushed.passed) } ?? false)
+                if fresh { unchanged = false }
+                let state = fresh ? pushed.freshState : pushed.state
+                let entry = try putEntry(
+                    link,
+                    entries,
+                    round.identities[position],
+                    round.ids[position],
+                    &slot,
+                    held,
+                    state?.notVisible ?? false,
+                    state?.answerVersion ?? .nothing,
+                    unchanged,
+                    fresh ? pushed.freshOwned : pushed.owned,
+                    true,
+                    pushed
+                )
+                round.keep(entries, position, slot)
+                guard let entry else { continue }
                 if entry.count + GesNetworkStoreLink.headerBytes > link.frameLimit {
                     _ = fail(GesNetworkCodes.storeFailed, link.type.name)
                     return
@@ -83,19 +104,21 @@ extension GesNetworkConnection {
         for position in group.union {
             var passed = GesValue.nothing
             for member in group.members {
-                guard let holding = member.link.held[round.ids[position]] else { continue }
+                guard let holding = member.link.heldOf(round.slot(member.entries, position)) else { continue }
                 passed = holding.answer
                 break
             }
-            group.passed[position] = passed
+            group.entries[position].passed = passed
             _ = storeBatch.add(round.identities[position], link.type, link.projection, link.party, heldVersion: passed, partyValues: partyValues)
         }
         try resolveBatch(link, entries, round, group, binding, modelChecks, group.union, fresh: false)
 
         group.again.removeAll(keepingCapacity: true)
-        for position in group.union where group.unchanged[position] {
+        for position in group.union where group.entries[position].unchanged {
+            let pushed = group.entries[position]
             for member in 0..<group.members.count {
-                if let holding = group.members[member].link.held[round.ids[position]], GesHandleStates.versionEquals(holding.answer, group.passed[position]) { continue }
+                let (_, memberLink, _, memberEntries) = group.members[member]
+                if let holding = memberLink.heldOf(round.slot(memberEntries, position)), GesHandleStates.versionEquals(holding.answer, pushed.passed) { continue }
                 if !group.covers(member, position) { continue }
                 group.again.append(position)
                 break
@@ -127,13 +150,14 @@ extension GesNetworkConnection {
         for call in 0..<storeBatch.count {
             let position = positions[call]
             let (state, owned) = try checked(link, entries, storeBatch[call], round.ids[position], modelChecks)
+            let pushed = group.entries[position]
             if fresh {
-                group.freshStates[position] = state
-                group.freshOwned[position] = owned
+                pushed.freshState = state
+                pushed.freshOwned = owned
             } else {
-                group.unchanged[position] = storeBatch[call].answer == .unchanged
-                group.states[position] = state
-                group.owned[position] = owned
+                pushed.unchanged = storeBatch[call].answer == .unchanged
+                pushed.state = state
+                pushed.owned = owned
             }
         }
     }
@@ -178,7 +202,8 @@ extension GesNetworkConnection {
     }
 }
 
-// The scratch of one push round: the changed identities in identity order with their entry ids, and the groups of connections.
+// The scratch of one push round: the changed identities in identity order with their entry ids and their slots in the owner
+// entry table of the first connection, and the groups of connections.
 final class GesNetworkPushRound {
     private var byKey: [GesNetworkConnection.PushKey: GesNetworkPushGroup] = [:]
     private var groups: [GesNetworkPushGroup] = []
@@ -188,12 +213,18 @@ final class GesNetworkPushRound {
     private(set) var identities: [GesHandle] = []
     private(set) var ids: [GesNetworkStoreLink.Key] = []
     private(set) var running = false
+    // The slot of each changed identity in the round's table, nil while no connection holds it; looked up once per round.
+    private var slots: [GesNetworkOwnerSlot?] = []
+    // The owner entry table the slots belong to: that of the round's first connection.
+    private var entries: GesNetworkOwnerEntries?
 
     func group(at index: Int) -> GesNetworkPushGroup { groups[index] }
 
     // Collects the changed identities of the type once for all connections.
-    func begin(_ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
+    func begin(_ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle], _ entries: GesNetworkOwnerEntries) {
         running = true
+        self.entries = entries
+        entries.beginRound()
         for handles in [created, changed, removed] {
             for handle in handles where handle.typeName == typeName { identities.append(handle.withView(.nothing, "")) }
         }
@@ -204,7 +235,24 @@ final class GesNetworkPushRound {
             kept += 1
         }
         identities.removeSubrange(kept...)
-        for identity in identities { ids.append(.init(GesStore.entryId(identity))) }
+        for identity in identities {
+            let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
+            ids.append(id)
+            slots.append(entries.find(id))
+        }
+    }
+
+    // The slot of a changed identity in a connection's table, nil when no connection holds it: the round's for its own table,
+    // looked up by entry id in another.
+    func slot(_ entries: GesNetworkOwnerEntries, _ position: Int) -> GesNetworkOwnerSlot? {
+        if entries !== self.entries { return entries.find(ids[position]) }
+        guard let slot = slots[position], !slot.removed else { return nil }
+        return slot
+    }
+
+    // Keeps the slot a connection took for a changed identity in the round's table for the connections after it.
+    func keep(_ entries: GesNetworkOwnerEntries, _ position: Int, _ slot: GesNetworkOwnerSlot?) {
+        if let slot, entries === self.entries, slots[position] !== slot { slots[position] = slot }
     }
 
     // Adds a connection to the group of its resolve inputs with the changed entries its subscriptions cover.
@@ -240,6 +288,9 @@ final class GesNetworkPushRound {
         byKey.removeAll(keepingCapacity: true)
         identities.removeAll(keepingCapacity: true)
         ids.removeAll(keepingCapacity: true)
+        slots.removeAll(keepingCapacity: true)
+        entries?.endRound()
+        entries = nil
         running = false
     }
 }
@@ -255,22 +306,13 @@ final class GesNetworkPushGroup {
     // The positions any member covers, in identity order, and those resolved once more without a held version.
     private(set) var union: [Int] = []
     var again: [Int] = []
-    var passed: [GesValue] = []
-    var states: [GesHandleState?] = []
-    var unchanged: [Bool] = []
-    var owned: [GesNetworkOwnedState?] = []
-    var freshStates: [GesHandleState?] = []
-    var freshOwned: [GesNetworkOwnedState?] = []
+    // The answers of each changed entry, reused from round to round.
+    private(set) var entries: [GesNetworkPushEntry] = []
 
     func begin(_ count: Int) {
         self.count = count
-        if passed.count >= count { return }
-        passed = Array(repeating: .nothing, count: count)
-        states = Array(repeating: nil, count: count)
-        unchanged = Array(repeating: false, count: count)
-        owned = Array(repeating: nil, count: count)
-        freshStates = Array(repeating: nil, count: count)
-        freshOwned = Array(repeating: nil, count: count)
+        if entries.count >= count { return }
+        while entries.count < count { entries.append(GesNetworkPushEntry()) }
         marked = Array(repeating: false, count: count)
     }
 
@@ -315,14 +357,37 @@ final class GesNetworkPushGroup {
     func end() {
         for position in 0..<count {
             marked[position] = false
-            states[position] = nil
-            owned[position] = nil
-            freshStates[position] = nil
-            freshOwned[position] = nil
-            passed[position] = .nothing
+            entries[position].clear()
         }
         members.removeAll(keepingCapacity: true)
         union.removeAll(keepingCapacity: true)
         again.removeAll(keepingCapacity: true)
+    }
+}
+
+// The answers of one changed entry in a push group: the version passed, the answer, the answer without a held version, and the
+// entry record last written for a base with the state and base it was written for, which the next member holding the same base
+// takes without asking the owner entry table again.
+final class GesNetworkPushEntry {
+    var passed = GesValue.nothing
+    var state: GesHandleState?
+    var unchanged = false
+    var owned: GesNetworkOwnedState?
+    var freshState: GesHandleState?
+    var freshOwned: GesNetworkOwnedState?
+    var memoOwned: GesNetworkOwnedState?
+    var memoBase: GesNetworkEncoding?
+    var memoRecord: [UInt8]?
+
+    func clear() {
+        passed = .nothing
+        state = nil
+        unchanged = false
+        owned = nil
+        freshState = nil
+        freshOwned = nil
+        memoOwned = nil
+        memoBase = nil
+        memoRecord = nil
     }
 }

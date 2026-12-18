@@ -150,7 +150,7 @@ extension GesNetworkConnection {
             }
 
             // What the receiver holds and the owner no longer lists is removed by the initial state.
-            for holding in link.held.values where Link.covers(target, holding.identity) { identities.append(holding.identity) }
+            for holding in link.held.values where Link.covers(target, holding.slot.identity) { identities.append(holding.slot.identity) }
             identities = Self.sortedUnique(identities)
         }
 
@@ -158,14 +158,14 @@ extension GesNetworkConnection {
         if target.kind == .entry && !storeUnchanged[0] && storeStates[0].state.isNothing && !storeStates[0].notVisible {
             // A missing entry is refused; one the receiver holds is removed first. An entry that is not visible is accepted
             // with its notVisible marker as the initial state, as a subscription holds it when its entry leaves the view.
-            if link.held[.init(GesStore.entryId(identities[0]))] != nil, try !serveEntries(index, link, identities, false, Link.entries, resolved: true) { return false }
+            if heldOf(link, .init(GesStore.entryId(identities[0]))) != nil, try !serveEntries(index, link, identities, false, Link.entries, resolved: true) { return false }
             return writeSubscriptionAnswer(index, number, Self.subscriptionMissing)
         }
         if target.kind != .entry {
             // The initial state lists the visible entries and markers only for what the receiver holds.
             var kept = 0
             for position in 0..<identities.count {
-                if storeStates[position].state.isNothing && link.held[.init(GesStore.entryId(identities[position]))] == nil { continue }
+                if storeStates[position].state.isNothing && heldOf(link, .init(GesStore.entryId(identities[position]))) == nil { continue }
                 identities[kept] = identities[position]
                 storeStates[kept] = storeStates[position]
                 storeUnchanged[kept] = storeUnchanged[position]
@@ -184,9 +184,9 @@ extension GesNetworkConnection {
         for position in 0..<storeStates.count {
             // An entry answered unchanged is the one the receiver holds, with its encoding.
             if storeUnchanged[position] {
-                bytes += Int64(link.held[.init(GesStore.entryId(identities[position]))]!.encoded.count)
+                bytes += Int64(heldOf(link, .init(GesStore.entryId(identities[position])))!.encoding.bytes.count)
             } else if let owned = storeOwned[position] {
-                bytes += Int64(try entries.encode(owned).encoded!.count)
+                bytes += Int64(try entries.encode(owned).bytes.count)
             }
         }
 

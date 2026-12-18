@@ -93,7 +93,8 @@ public sealed class GesNetworkPushBenchmarkTests
 
     // Upper bounds of the bytes the owner's push of the few-changed rows allocates per changed entry and connection (100,
     // 1000 connections), and of the delivery's, about 1 % above the measured ones; lowered in the change that allocates less.
-    // Phase 0 of the push-per-connection draft: 67.0 and 19.7 bytes per push, 4 453 per delivery.
+    // Phase 0 of the push-per-connection draft: 67.0 and 19.7 bytes per push, 4 453 per delivery. Phase 2: the owner slots and
+    // held values by slot number allocate nothing per push; the shared encoding object of each changed entry adds 67.2 / 19.7.
     private static readonly Dictionary<string, (double[] Push, double Delivery)> FewBounds = new()
     {
         ["group per connection"] = ([67.7, 19.9], 4_500),

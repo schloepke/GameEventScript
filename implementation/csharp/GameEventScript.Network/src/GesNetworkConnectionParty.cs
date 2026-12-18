@@ -90,7 +90,7 @@ public sealed partial class GesNetworkConnection
     private bool Retest(int index, Link link, GesHandleBinding binding)
     {
         var identities = new List<GesHandle>();
-        foreach (var holding in link.Held.Values) identities.Add(holding.Identity);
+        foreach (var holding in link.Held.Values) identities.Add(holding.Slot.Identity);
         IReadOnlyList<GesHandle>? listed = null;
         var listing = false;
         foreach (var subscriber in link.Subscribers.Values)

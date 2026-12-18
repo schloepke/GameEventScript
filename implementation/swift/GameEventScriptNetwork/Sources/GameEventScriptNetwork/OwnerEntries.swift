@@ -26,16 +26,16 @@ final class GesNetworkOwnerShare {
 // resolver answers with the same answer object, so that checking, encoding, hashing and deltas run once per change for all
 // connections; an encoding of an older answer lives on only as long as a connection holds it. Each entry counts the
 // connections that hold its identity and leaves the table with the last of them; an entry no connection took leaves it when
-// an index of its module no longer lists the identity or its resolver answers it missing.
+// an index of its module no longer lists the identity or its resolver answers it missing. Each entry is a slot with a number
+// that the connections' held maps use as key (specs/Network.md#push-work); the number of a slot that left the table is used
+// again only once no push round runs, so that a round's slots never meet another identity's number.
 final class GesNetworkOwnerEntries {
-    // The entry of one identity: the state of its latest kept answer, if any, and the number of connections that hold it.
-    private final class Slot {
-        var owned: GesNetworkOwnedState?
-        var holders = 0
-    }
-
     let store: GesNetworkStore
-    private var states: [GesNetworkStoreLink.Key: Slot] = [:]
+    private var states: [GesNetworkStoreLink.Key: GesNetworkOwnerSlot] = [:]
+    private var free: [Int] = []
+    private var freed: [Int] = []
+    private var next = 0
+    private var rounds = 0
     private let sha256 = GesSha256()
     private let entry = GesWireBuffer()
     private let scratchLength: Int
@@ -50,29 +50,54 @@ final class GesNetworkOwnerEntries {
     // The number of identities the table keeps an entry for.
     var count: Int { states.count }
 
-    // Counts a connection that now holds the identity.
-    func hold(_ id: GesNetworkStoreLink.Key) {
-        if let slot = states[id] {
-            slot.holders += 1
-        } else {
-            let slot = Slot()
-            slot.holders = 1
-            states[id] = slot
-        }
+    // The slot of an identity, nil when the table keeps no entry for it.
+    func find(_ id: GesNetworkStoreLink.Key) -> GesNetworkOwnerSlot? { states[id] }
+
+    // The slot of an identity, made without holders when the table keeps no entry for it.
+    func take(_ id: GesNetworkStoreLink.Key, _ identity: GesHandle) -> GesNetworkOwnerSlot {
+        if let slot = states[id] { return slot }
+        let slot = GesNetworkOwnerSlot(id, identity, free.popLast() ?? number())
+        states[id] = slot
+        return slot
     }
 
+    private func number() -> Int {
+        next += 1
+        return next - 1
+    }
+
+    // Counts a connection that now holds the identity of a slot in the table.
+    static func hold(_ slot: GesNetworkOwnerSlot) { slot.holders += 1 }
+
     // Counts a connection that no longer holds the identity; the last one takes the entry out of the table.
-    func release(_ id: GesNetworkStoreLink.Key) {
-        guard let slot = states[id] else { return }
+    func release(_ slot: GesNetworkOwnerSlot) {
         slot.holders -= 1
-        if slot.holders <= 0 { states.removeValue(forKey: id) }
+        if slot.holders <= 0 { drop(slot) }
+    }
+
+    // Holds back the numbers of slots that leave the table while a push round runs; rounds may nest.
+    func beginRound() { rounds += 1 }
+
+    func endRound() {
+        rounds -= 1
+        if rounds > 0 { return }
+        free.append(contentsOf: freed)
+        freed.removeAll(keepingCapacity: true)
+    }
+
+    private func drop(_ slot: GesNetworkOwnerSlot) {
+        if slot.removed { return }
+        states.removeValue(forKey: slot.id)
+        slot.removed = true
+        slot.owned = nil
+        if rounds > 0 { freed.append(slot.number) } else { free.append(slot.number) }
     }
 
     // Drops the entries no connection holds in a module whose resolver's listing, the identities listed, no longer names
     // them: the objects were removed without an answer reporting them missing.
     func prune(_ module: String, _ listed: Set<GesNetworkStoreLink.Key>) {
-        let pruned = states.filter { $0.value.holders == 0 && GesNetworkStoreLink.inModule($0.key.text, module) && !listed.contains($0.key) }.keys
-        for id in pruned { states.removeValue(forKey: id) }
+        let pruned = states.values.filter { $0.holders == 0 && GesNetworkStoreLink.inModule($0.id.text, module) && !listed.contains($0.id) }
+        for slot in pruned { drop(slot) }
     }
 
     // Checks the answer of a call; an answer of the same answer object, passed version and checks as the table's entry takes
@@ -84,7 +109,7 @@ final class GesNetworkOwnerEntries {
         let slot = states[id]
         if object == nil && text == nil {
             if answer == .missing, let slot {
-                if slot.holders == 0 { states.removeValue(forKey: id) } else { slot.owned = nil }
+                if slot.holders == 0 { drop(slot) } else { slot.owned = nil }
             }
             let state = try GesHandleStates.check(store.type, call, modelChecks: modelChecks)
             // A state without an answer object to recognize it by gets an entry of its own, outside the table.
@@ -96,39 +121,76 @@ final class GesNetworkOwnerEntries {
         let state = try GesHandleStates.check(store.type, call, modelChecks: modelChecks)
         if state.state.isNothing { return (state, nil) }
         let owned = GesNetworkOwnedState(call.handle, answer, object, text, call.passedVersion, modelChecks, state)
-        if let slot {
-            slot.owned = owned
-        } else {
-            let slot = Slot()
-            slot.owned = owned
-            states[id] = slot
-        }
+        (slot ?? take(id, call.handle)).owned = owned
         return (state, owned)
     }
 
     // Encodes an entry's state in the store's view and hashes it (specs/Schemas.md#entry-deltas), once per table entry.
     @discardableResult
-    func encode(_ owned: GesNetworkOwnedState) throws -> GesNetworkOwnedState {
-        if owned.encoded != nil { return owned }
-        let encoded = try GesSchemaValues.encode(store.boundView, owned.state.state, bufferSize: scratchLength)
-        owned.hash = GesEntryDelta.entryHash(sha256, encoded)
-        owned.encoded = encoded
-        return owned
+    func encode(_ owned: GesNetworkOwnedState) throws -> GesNetworkEncoding {
+        if let known = owned.encoding { return known }
+        let bytes = try GesSchemaValues.encode(store.boundView, owned.state.state, bufferSize: scratchLength)
+        let encoding = GesNetworkEncoding(GesEntryDelta.entryHash(sha256, bytes), bytes)
+        owned.encoding = encoding
+        return encoding
     }
 
     // The entry record of a state against the encoding a receiver holds, or in full without one; written once per base.
-    func written(_ owned: GesNetworkOwnedState, _ base: (hash: GesHash32, encoded: [UInt8])?) throws -> [UInt8] {
-        try encode(owned)
+    func written(_ owned: GesNetworkOwnedState, _ base: GesNetworkEncoding?) throws -> [UInt8] {
+        let encoding = try encode(owned)
         if let known = owned.find(base?.hash) { return known }
         if owned.native == nil {
-            owned.native = try GesEntryDelta.nativeVersion(store.type, store.boundView, store.view, owned.state.version, owned.encoded!)
+            owned.native = try GesEntryDelta.nativeVersion(store.type, store.boundView, store.view, owned.state.version, encoding.bytes)
         }
-        let item = GesEntryItem(owned.identity, owned.hash!, owned.native!, owned.encoded!)
+        let item = GesEntryItem(owned.identity, encoding.hash, owned.native!, encoding.bytes)
         entry.clear()
-        try GesEntryDelta.writeEntry(entry, store.boundView, item, base?.encoded, &deltaScratch)
+        try GesEntryDelta.writeEntry(entry, store.boundView, item, base?.bytes, &deltaScratch)
         let bytes = Array(entry.bytes[0..<entry.length])
         owned.keep(base?.hash, bytes)
         return bytes
+    }
+}
+
+// The entry of one identity in an owner entry table: its id and identity, the number the held maps know it by, the state of
+// its latest kept answer, if any, and the number of connections that hold it. Removed once it left the table.
+final class GesNetworkOwnerSlot {
+    let id: GesNetworkStoreLink.Key
+    let identity: GesHandle
+    let number: Int
+    var owned: GesNetworkOwnedState?
+    var holders = 0
+    var removed = false
+
+    init(_ id: GesNetworkStoreLink.Key, _ identity: GesHandle, _ number: Int) {
+        self.id = id
+        self.identity = identity
+        self.number = number
+    }
+}
+
+// The encoding of an entry's state in the store's view and its entry hash, shared by the owner entry table and every
+// connection that holds the state.
+final class GesNetworkEncoding {
+    let hash: GesHash32
+    let bytes: [UInt8]
+
+    init(_ hash: GesHash32, _ bytes: [UInt8]) {
+        self.hash = hash
+        self.bytes = bytes
+    }
+}
+
+// What a connection holds of one entry: the slot of its identity, the encoding it holds and the version the resolver answered
+// for it, which the next resolve of the entry passes as the held version. Updated in place.
+final class GesNetworkHeld {
+    let slot: GesNetworkOwnerSlot
+    var encoding: GesNetworkEncoding
+    var answer: GesValue
+
+    init(_ slot: GesNetworkOwnerSlot, _ encoding: GesNetworkEncoding, _ answer: GesValue) {
+        self.slot = slot
+        self.encoding = encoding
+        self.answer = answer
     }
 }
 
@@ -146,13 +208,16 @@ final class GesNetworkOwnedState {
     private let passed: GesValue
     private let modelChecks: Bool
 
-    var encoded: [UInt8]?
-    var hash: GesHash32?
+    // The encoding of the state in the store's view and its entry hash; nil until encoded.
+    var encoding: GesNetworkEncoding?
     var native: GesValue?
 
-    // The first entry record written, and the later ones, kept once a second base is written.
-    private var first: (base: GesHash32?, bytes: [UInt8])?
-    private var more: [(base: GesHash32?, bytes: [UInt8])] = []
+    // The first entry record written with its base, nil for a receiver without one, and the later ones, kept once a second
+    // base is written; bases and records in parallel arrays, so that finding one copies no tuple.
+    private var firstBase: GesHash32?
+    private var firstRecord: [UInt8]?
+    private var laterBases: [GesHash32?] = []
+    private var laterRecords: [[UInt8]] = []
     private var nextMore = 0
 
     init(
@@ -182,18 +247,21 @@ final class GesNetworkOwnedState {
     }
 
     func find(_ base: GesHash32?) -> [UInt8]? {
-        if let first, first.base == base { return first.bytes }
-        for written in more where written.base == base { return written.bytes }
+        if firstRecord != nil, firstBase == base { return firstRecord }
+        for index in 0..<laterBases.count where laterBases[index] == base { return laterRecords[index] }
         return nil
     }
 
     func keep(_ base: GesHash32?, _ bytes: [UInt8]) {
-        if first == nil {
-            first = (base, bytes)
-        } else if more.count < Self.moreBases {
-            more.append((base, bytes))
+        if firstRecord == nil {
+            firstBase = base
+            firstRecord = bytes
+        } else if laterBases.count < Self.moreBases {
+            laterBases.append(base)
+            laterRecords.append(bytes)
         } else {
-            more[nextMore] = (base, bytes)
+            laterBases[nextMore] = base
+            laterRecords[nextMore] = bytes
             nextMore = (nextMore + 1) % Self.moreBases
         }
     }

@@ -53,7 +53,7 @@ final class NetworkPushRoundTests: XCTestCase {
         var (loops, servers, now) = try connect(network, type, bots, [1, 1])
         // The second connection holds the same state under an older version: the group's unchanged answer does not cover it.
         let link = servers[1].storeLinks[0]
-        for (id, holding) in link.held { link.held[id] = (holding.identity, holding.version, holding.encoded, .integer(0)) }
+        for holding in link.held.values { holding.answer = .integer(0) }
         bots.calls = 0
 
         GesNetworkConnection.pushRound(servers, "Bot", [], [try GesHandle(typeName: "Bot", id: .integer(1))], [])
@@ -86,6 +86,42 @@ final class NetworkPushRoundTests: XCTestCase {
         try settle(loops, &now)
         XCTAssertEqual(drain(loops[1].client), ["storeUpdated"])
         XCTAssertEqual(try loops[1].client.store(type)["1"]?.value.asMap?.value(at: 0).description, "70")
+    }
+
+    func testAnEntryTakenAfterTheLastHolderLetAnotherGoTakesANewSlotNumberInTheSameRound() throws {
+        let (network, type) = try arena()
+        let bots = Bots()
+        for bot in 0..<3 { try bots.set(bot, 50) }
+        // Bot 0 is only the first viewer's: its connection is the last that holds it.
+        bots.hidden.insert(Bots.Viewing(bot: 0, viewer: 2))
+        var (loops, servers, now) = try connect(network, type, bots, [1, 2])
+        let first = servers[0].storeLinks[0]
+        let second = servers[1].storeLinks[0]
+        let number = try XCTUnwrap(first.held.values.first { $0.slot.id.text == "0" }).slot.number
+        XCTAssertFalse(second.held.values.contains { $0.slot.id.text == "0" })
+
+        // In one round bot 0 leaves, which releases its slot, and bot 3 appears for the second viewer only.
+        try bots.remove(0)
+        try bots.set(3, 70)
+        bots.hidden.insert(Bots.Viewing(bot: 3, viewer: 1))
+        GesNetworkConnection.pushRound(servers, "Bot", [try GesHandle(typeName: "Bot", id: .integer(3))], [], [try GesHandle(typeName: "Bot", id: .integer(0))])
+        let taken = try XCTUnwrap(second.held.values.first { $0.slot.id.text == "3" }).slot
+        XCTAssertNotEqual(taken.number, number, "A number freed in a round is not taken again in the same round.")
+        try settle(loops, &now)
+        XCTAssertNil(try loops[0].client.store(type)["0"])
+        XCTAssertNil(try loops[0].client.store(type)["3"])
+        XCTAssertEqual(try loops[1].client.store(type)["3"]?.value.asMap?.value(at: 0).description, "70")
+        let table = servers[0].ownerShare!.entries(network.findStore("Bot")!, frameLimit: Int.max)
+        XCTAssertEqual(table.count, 3)
+        // After the round the freed number serves the next new entry.
+        XCTAssertEqual(table.take(.init("4"), try GesHandle(typeName: "Bot", id: .integer(4))).number, number)
+
+        // The new slot carries the next change of bot 3 to its holder only.
+        try bots.set(3, 80)
+        GesNetworkConnection.pushRound(servers, "Bot", [], [try GesHandle(typeName: "Bot", id: .integer(3))], [])
+        try settle(loops, &now)
+        XCTAssertEqual(try loops[1].client.store(type)["3"]?.value.asMap?.value(at: 0).description, "80")
+        XCTAssertFalse(first.held.values.contains { $0.slot.id.text == "3" })
     }
 
     private func arena() throws -> (GesBoundNetwork, GesHandleType) {
@@ -152,6 +188,19 @@ final class NetworkPushRoundTests: XCTestCase {
 
         private struct Gone: Error {}
 
+        // A bot that answers missing to a viewer.
+        struct Viewing: Hashable {
+            let bot: Int64
+            let viewer: Int64
+        }
+
+        // The bots that answer missing to a viewer.
+        var hidden: Set<Viewing> = []
+
+        func remove(_ bot: Int) throws {
+            states.removeValue(forKey: try GesHandle(typeName: "Bot", id: .integer(Int64(bot))))
+        }
+
         func set(_ bot: Int, _ health: Int) throws {
             revision += 1
             states[try GesHandle(typeName: "Bot", id: .integer(Int64(bot)))] = (try GesValue(literal: ":Record(\"Bot\", [health: \(health)])"), revision)
@@ -160,7 +209,8 @@ final class NetworkPushRoundTests: XCTestCase {
         func resolve(_ call: GesHandleResolveCall) throws {
             calls += 1
             if call.partyValues.asMap?.get("viewer")?.asInteger == failingViewer { throw Gone() }
-            guard let entry = states[call.handle] else { return try call.setMissing() }
+            let viewing = Viewing(bot: call.handle.id.asInteger, viewer: call.partyValues.asMap?.get("viewer")?.asInteger ?? -1)
+            guard let entry = states[call.handle], !hidden.contains(viewing) else { return try call.setMissing() }
             if !call.heldVersion.isNothing && call.heldVersion.asInteger == entry.revision {
                 try call.setUnchanged()
             } else {

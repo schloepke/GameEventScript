@@ -54,8 +54,10 @@ SCRIPT = re.compile(r"(?<![\w/.-])((?:examples/card-game/)?scripts/[\w.-]+\.(?:p
 
 
 def plan(tier):
-    output = subprocess.run(["bash", str(VERIFY), "--list", tier], cwd=ROOT, check=True, capture_output=True,
-                            text=True).stdout
+    # fast without selection by the changed files; scripts/test-verification-scope.py checks the selection.
+    selection = ["--all"] if tier == "fast" else []
+    output = subprocess.run(["bash", str(VERIFY), "--list", *selection, tier], cwd=ROOT, check=True,
+                            capture_output=True, text=True).stdout
     checks = []
     for line in output.splitlines():
         state, name, level, covered, command = line.split("\t")
@@ -185,7 +187,9 @@ class VerificationTiers(unittest.TestCase):
             self.assertIn(script.removeprefix("scripts/"), agents, f"AGENTS.md does not name CI-only {script}")
 
     def test_usage_errors(self):
-        for arguments in ([], ["fast", "full"], ["--unknown", "fast"], ["slow"]):
+        for arguments in ([], ["fast", "full"], ["--unknown", "fast"], ["slow"], ["--all", "full"],
+                          ["--changed-since", "HEAD", "pr"], ["--changed-since"], ["--all", "--changed-since", "HEAD", "fast"],
+                          ["--list", "--changed-since", "no-such-revision", "fast"]):
             completed = subprocess.run(["bash", str(VERIFY), *arguments], cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(2, completed.returncode, arguments)
 

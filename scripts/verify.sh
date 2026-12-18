@@ -4,18 +4,26 @@
 #
 # One entry point for local verification in four tiers, each containing the one before:
 #   fast  while working: the C# build, tests and corpus, the Swift Debug packages and the Swift corpus with a Debug
-#         adapter, the TypeScript port and the cheap gates; it prints what it skipped, and `full` is required before a
-#         commit.
+#         adapter, the TypeScript port and the cheap gates, of which it runs only those the changed files select (see
+#         below); it prints what it skipped, and `full` is required before a commit.
 #   full  the standard verification before every commit: everything C# CI, the native Swift CI jobs and TypeScript CI
 #         run, plus the cheap controls of the other workflows.
 #   pr    full plus the Website workflow: API references, the card game and the website build (never published).
 #   ci    pr plus the release, packaging, distribution and Linux checks of the other workflows that run on this machine
 #         (Linux through `docker run --rm` with locally present images only).
 #
-# Usage: scripts/verify.sh [--keep-going] [--list] fast|full|pr|ci
+# Usage: scripts/verify.sh [--keep-going] [--list] [--changed-since REV | --all] fast|full|pr|ci
 #   --keep-going  run every check after a failure (default: stop at the first failing check)
 #   --list        print the planned checks of the tier without running anything: one line per check,
 #                 `run|skip<TAB>name<TAB>level<TAB>covered-by<TAB>command`
+#   --changed-since REV  fast only: select by the files that differ between REV and the working tree, plus untracked
+#                 files, instead of the default base, the merge base of HEAD with origin/main
+#   --all         fast only: run every fast check, without selection
+#
+# Selection (fast only): scripts/verification_scope.py maps each changed file to the fast checks it affects (the same
+# map decides the Swift CI scope); a file of specs, conformance, scripts, workflows, build files or an unknown path
+# selects every check, as does an empty change set or a missing origin/main. GES_VERIFY_CHANGED_FILES (one path per
+# line) replaces the changed files, for example to preview a selection with --list. full, pr and ci run everything.
 #
 # Checks run one at a time, so `dotnet test` never runs beside another build; test-swift.sh runs its two parts in
 # parallel itself. Every step joins one timing table (scripts/step-timing.sh), printed at the end and written to
@@ -28,25 +36,38 @@ ges_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ges_root"
 
 usage() {
-    echo "usage: $0 [--keep-going] [--list] fast|full|pr|ci" >&2
+    echo "usage: $0 [--keep-going] [--list] [--changed-since REV | --all] fast|full|pr|ci" >&2
     exit 2
 }
 
 ges_keep_going=0
 ges_list=0
 ges_tier=
-for ges_argument in "$@"; do
-    case "$ges_argument" in
+ges_selection=()   # the arguments of `verification_scope.py select`
+while [ "$#" -gt 0 ]; do
+    case "$1" in
         --keep-going) ges_keep_going=1 ;;
         --list) ges_list=1 ;;
+        --all)
+            [ "${#ges_selection[@]}" = 0 ] || usage
+            ges_selection=(--all)
+            ;;
+        --changed-since)
+            [ "${#ges_selection[@]}" = 0 ] && [ -n "${2:-}" ] || usage
+            ges_selection=(--changed-since "$2")
+            shift
+            ;;
         fast | full | pr | ci)
             [ -z "$ges_tier" ] || usage
-            ges_tier=$ges_argument
+            ges_tier=$1
             ;;
         *) usage ;;
     esac
+    shift
 done
 [ -n "$ges_tier" ] || usage
+# Selection applies to fast only; the other tiers always run every check.
+[ "${#ges_selection[@]}" = 0 ] || [ "$ges_tier" = fast ] || usage
 
 level_rank() {
     case "$1" in
@@ -72,16 +93,40 @@ case "$(uname -s)-$(uname -m)" in
     *) ges_local_rid=linux-x64 ;;
 esac
 
-# Decides whether a check of the tier runs. Every check of the tier runs for now; a later selection (for example by
-# the changed paths) replaces this function and leaves the plan, the timing and the summary unchanged. A check it
-# rejects is reported as skipped by selection.
+# The selection of the fast tier by the changed files (scripts/verification_scope.py): ges_select_all=1 runs every
+# check, else only the names in ges_selected; ges_selection_notes describe what drove it.
+ges_select_all=1
+ges_selected=()
+ges_selection_notes=()
+
+select_checks() {
+    [ "$ges_tier" = fast ] || return 0
+    local output line
+    output=$(python3 "$ges_root/scripts/verification_scope.py" select ${ges_selection[@]+"${ges_selection[@]}"}) || exit 2
+    while IFS= read -r line; do
+        case "$line" in
+            "mode"$'\t'selected) ges_select_all=0 ;;
+            "check"$'\t'*) ges_selected+=("${line#*$'\t'}") ;;
+            "note"$'\t'*) ges_selection_notes+=("${line#*$'\t'}") ;;
+        esac
+    done <<< "$output"
+}
+
+# Decides whether a check of the tier runs: in fast, the checks the changed files select; in the other tiers every
+# check. A check it rejects is reported as skipped by selection.
 verify_selected() {
     # verify_selected <name> <level>
-    return 0
+    [ "$ges_select_all" = 1 ] && return 0
+    local selected
+    for selected in ${ges_selected[@]+"${ges_selected[@]}"}; do
+        [ "$selected" != "$1" ] || return 0
+    done
+    return 1
 }
 
 ges_results=()   # "status<TAB>seconds<TAB>name" per check in plan order
-ges_skipped=()   # "level<TAB>name" of checks outside the tier or rejected by selection
+ges_skipped=()   # "level<TAB>name" of checks outside the tier
+ges_unselected=()   # names of checks of the tier that the selection rejected
 ges_failed=()
 ges_stopped=0
 
@@ -102,11 +147,17 @@ run_check() {
     elif [ "$(level_rank "$level")" -gt "$ges_tier_rank" ]; then
         runs=0
     fi
+    local unselected=0
     if [ "$runs" = 1 ] && ! verify_selected "$name" "$level"; then
         runs=0
+        unselected=1
     fi
     if [ "$ges_list" = 1 ]; then
         printf '%s\t%s\t%s\t%s\t%s\n' "$([ "$runs" = 1 ] && echo run || echo skip)" "$name" "$level" "$covered" "$*"
+        return 0
+    fi
+    if [ "$unselected" = 1 ]; then
+        ges_unselected+=("$name")
         return 0
     fi
     if [ "$runs" = 0 ]; then
@@ -160,14 +211,7 @@ swift_debug_corpus() {
         --adapter "$ges_swift_debug_conformance/debug/ges-conformance-adapter"
 }
 
-# The Swift Debug packages and their unit tests, as the packages part of test-swift.sh builds them.
-swift_debug_packages() {
-    local package
-    for package in Syntax SwiftBridge Generator Network NetworkSockets Tool; do
-        swift_debug_package "$package" || return
-    done
-}
-
+# A Swift Debug package and its unit tests, as the packages part of test-swift.sh builds them.
 swift_debug_package() {
     local options=(--package-path "implementation/swift/GameEventScript$1" --scratch-path artifacts/swift/packages
         --disable-build-manifest-caching --disable-automatic-resolution --configuration debug)
@@ -217,6 +261,7 @@ plan() {
     fast_check "Swift (test-swift.sh)" gates "Swift portable imports (controls)" python3 scripts/test-swift-portable-imports.py
     fast_check "Swift (test-swift.sh)" gates "terminal widths" python3 scripts/generate-terminal-widths.py --check
     check full gates "verification tiers (controls)" python3 scripts/test-verify.py
+    check full gates "verification scope (controls)" python3 scripts/test-verification-scope.py
     check full gates "repository cleanup (controls)" python3 scripts/test-clean.py
     check full gates "verification workspaces (controls)" python3 scripts/test-verification-workspace.py
     check full gates "editor bundles current" python3 scripts/sync-editor-bundles.py --check
@@ -255,7 +300,11 @@ plan() {
     check full swift "Swift formatting" ./scripts/format-swift.sh
     check full swift "Swift declaration spacing (controls)" python3 scripts/test-swift-spacing.py
     check full swift "Swift incremental source discovery" python3 scripts/test-swift-incremental.py
-    fast_script "Swift (test-swift.sh)" swift "Swift Debug packages" swift_debug_packages
+    # One check per Swift Debug package, so the selection by changed files can pick them.
+    local package
+    for package in Syntax SwiftBridge Generator Network NetworkSockets Tool; do
+        fast_script "Swift (test-swift.sh)" swift "Swift Debug $package" swift_debug_package "$package"
+    done
     fast_script "Swift (test-swift.sh)" swift "Swift corpus (Debug adapter)" swift_debug_corpus
     script full swift "Swift (test-swift.sh)" ./scripts/test-swift.sh
     check full swift "Swift API gate (controls)" python3 scripts/test-swift-api.py
@@ -321,9 +370,17 @@ website_build() {
     (cd website && ASTRO_TELEMETRY_DISABLED=1 npm run build)
 }
 
+selection_report() {
+    local line
+    for line in ${ges_selection_notes[@]+"${ges_selection_notes[@]}"}; do
+        echo "$line"
+    done
+}
+
 summary() {
     local line passed=0 status
     echo "Verification tier $ges_tier: $([ "${#ges_failed[@]}" = 0 ] && echo passed || echo FAILED)"
+    selection_report
     for line in ${ges_results[@]+"${ges_results[@]}"}; do
         status=${line%%$'\t'*}
         [ "$status" != passed ] || passed=$((passed + 1))
@@ -350,6 +407,10 @@ summary() {
         fi
     done
     [ "$others" = 0 ] || echo "$others further checks run only in higher tiers (scripts/verify.sh --list ci)."
+    if [ "${#ges_unselected[@]}" -gt 0 ]; then
+        echo "Skipped by selection, no changed file affects them (--all runs them):"
+        printf '  %s\n' "${ges_unselected[@]}"
+    fi
     if [ "$ges_tier" = fast ]; then
         echo "fast is a subset for work in progress: run scripts/verify.sh full before committing."
     fi
@@ -358,7 +419,9 @@ summary() {
 # Everything runs from this function, called on the last line, so bash has read the whole file before the first check
 # starts and an edit of the script during a run cannot change the running one.
 main() {
+    select_checks
     if [ "$ges_list" = 1 ]; then
+        selection_report >&2
         plan
         return 0
     fi
@@ -368,6 +431,7 @@ main() {
         echo "warning: no step timing record; the summary still lists each check" >&2
     fi
     echo "Verification tier $ges_tier$([ "$ges_keep_going" = 1 ] && echo ' (keep going)')" >&2
+    selection_report >&2
 
     plan
 

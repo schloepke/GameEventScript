@@ -49,6 +49,20 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(scope.requires_swift(["examples/card-game/web/app.mjs", path]))
 
+    def test_the_decision_comes_from_the_shared_map(self):
+        # The rule as it stood before the map, applied to every tracked file and to the known skip inputs: the shared
+        # map of scripts/verification_scope.py must keep the decision path by path.
+        def previous(path):
+            return path in scope.GUIDE_EXAMPLES or (path not in scope.DOC_FILES and path not in scope.CARD_WEB_FILES
+                                                    and not path.startswith(("docs/", "website/")))
+
+        root = Path(__file__).resolve().parent.parent
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
+        for path in [path for path in tracked if path] + sorted(scope.DOC_FILES | scope.CARD_WEB_FILES):
+            with self.subTest(path=path):
+                self.assertEqual(previous(path), scope.requires_swift([path]))
+        self.assertIs(scope.requires_swift, scope.verification_scope.requires_swift)
+
     def test_manual_and_initial_push_are_full(self):
         self.assertIsNone(scope.changed_paths("workflow_dispatch", {}))
         self.assertIsNone(scope.changed_paths("push", {"before": "0" * 40}))

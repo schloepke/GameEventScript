@@ -70,8 +70,13 @@ scripts/verify.sh ci     # pr plus the release, packaging and Linux checks CI ru
   `test-swift.sh` (Release Conformance, mutants, fuzzing, cross-port generation and
   roundtrips), formatting, the API gate, the runner, adapter and CLI process tests,
   the guide examples and the controls, names every skipped check, and requires
-  `full` before a commit. `verify_selected` in `verify.sh` decides per check and is
-  the place for a later selection by changed paths.
+  `full` before a commit. It runs only the checks its changed files select: those
+  differing between the merge base of HEAD with `origin/main` (or `--changed-since
+  REV`) and the working tree, plus untracked files; `--all` disables the selection,
+  `GES_VERIFY_CHANGED_FILES` (one path per line) replaces the files. It prints which
+  files drove the selection and the checks it skipped. Specs, corpus, scripts,
+  workflows, build files, unknown paths and an empty change set select everything;
+  `full`, `pr` and `ci` always run everything.
 - `pr` adds the Website workflow: both API references, the card game (native
   tests, Wasm build with the installed Swift.org Wasm SDK, browser tests), the
   website controls and `npm ci` + `npm run build` in `website`. Nothing is published.
@@ -97,6 +102,12 @@ check, the failures and the skipped checks (`verify-<tier>-summary.txt`).
 `--list` prints a tier's plan without running it; `python3 scripts/test-verify.py`
 checks from these plans that each tier contains the one before, that `full` runs
 the commands above and that every workflow script runs in its tier or is CI-only.
+`scripts/verification_scope.py` is the one map from repository paths to the fast
+checks they affect and to the Swift CI scope; implementation modules select their
+own checks and those of their dependents in the same port.
+`python3 scripts/test-verification-scope.py` requires every tracked file to match a
+rule, the map's checks to equal the fast plan, the module dependencies to contain
+the Package.swift and C# project references, and pins typical selections.
 
 ## Working rules
 
@@ -714,7 +725,8 @@ explicit options, taken from the toolchain of the building `swift` (swiftly or X
 `swift_toolchains.toolchain_tool`), never from `xcrun` first; Swift Build’s intermediate graphs are not snapshot inputs.
 DocC consumes only explicit `dump-symbol-graph` exports, including extension blocks.
 Swift CI uses `scripts/ci-swift-scope.py` to skip native checks only for known
-website/guide-only changes; specs, corpus, scripts and unknown paths run all gates.
+website/guide-only changes (the `swift_ci=False` rules of `scripts/verification_scope.py`);
+specs, corpus, scripts and unknown paths run all gates.
 The required `verify` check must remain present and fail on scope-selection errors.
 Manual runs always verify everything. Stable local/API SwiftPM build directories
 may be cached by toolchain and build configuration, but tests must still execute;

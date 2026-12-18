@@ -199,7 +199,7 @@ internal static class GesProgramValidator
     }
 
     // A handle type import: a unique type name, its four-word schema hash, the first state read or the sentinel, and no
-    // ID, tags or resources (specs/BinaryFormat.md#bindings).
+    // ID, tags or resources (specs/BinaryFormat.md#required-payloads).
     private static void ValidateHandleTypeBinding(GameEventScriptProgram program, GesBindingSegment.Entry bind, int index, ref HashSet<string>? names)
     {
         if (!IsPortableTypeName(program.StringConstants, bind.Name) || bind.ArgumentNames.Count != 4 || bind.Id != ushort.MaxValue
@@ -477,7 +477,7 @@ internal static class GesProgramValidator
         }
     }
 
-    // The DU word of a watching send (specs/Bytecode.md#deferred-sends): the CU register only when named, reserved bits zero.
+    // The DU word of a watching send (specs/Bytecode.md#deferred-send-instructions): the CU register only when named, reserved bits zero.
     private static bool ValidWatchOperands(GameEventScriptProgram program, GesBytecodeInstruction instruction)
     {
         var word = instruction.DU;
@@ -727,7 +727,7 @@ internal static class GesProgramValidator
     // Each alternative group of a handler holds at least two distinct tags; a single tag belongs to RequiredTags. Group
     // sets shared by several handlers (as the Program reader produces) are checked once.
     // The resolved arguments of a message handler name distinct argument positions in ascending order
-    // (specs/BinaryFormat.md#bindings).
+    // (specs/BinaryFormat.md#required-payloads).
     private static void ValidateResolvedArguments(GesBindingSegment.Entry bind, int index)
     {
         var positions = bind.ResolvedArguments;

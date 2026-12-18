@@ -44,7 +44,7 @@ enum GesDocumentFormatter {
         return output
     }
 
-    // A store document (specs/Documents.md#printing-stores): the header names the types in order; one type writes its
+    // A store document (specs/HostRuntime.md#printing-stores): the header names the types in order; one type writes its
     // entries at the root, several write a section per type that has entries. A type with a state schema writes the values
     // its fields read by name bare, and its nested records as Maps; `names` are the names of its schema set.
     static func printStores(

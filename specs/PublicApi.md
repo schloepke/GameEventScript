@@ -2334,7 +2334,7 @@ reschedule when new work arrives and cancel wake-ups when closed/disposed.
 
 ## Explicit product JSON codec
 
-> **Since: 0.2.0**
+> **Since: 0.5.0**
 
 Message and value JSON are members of the types they encode: C#
 `message.ToJson()`/`GameEventScriptMessage.FromJson(json)` and
@@ -2363,7 +2363,7 @@ returns no value. Reading does not schedule work or produce notifications.
 
 ### Compound collection instruction identifiers
 
-> **Since: 0.5.0** — Cartesian opcode
+> **Since: 0.4.0** — Cartesian opcode
 
 The public bytecode opcode enumeration assigns `Cartesian` the stable value
 0xE0. Its operands and reserved fields are owned by [Bytecode](Bytecode.md).

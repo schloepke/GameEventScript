@@ -35,7 +35,7 @@ Program (an `own` step with `decide: host`) proposes to its accepting participan
 for a received answer, with the number of parked conflicts and the [issues](../../../specs/HostRuntime.md#answer-issues)
 when there are any. An `answer` step may name `issues`, each `{ operation, detail }` with an optional detail, which the side's
 `AnswerChange` takes.
-[Compensations](../../../specs/Network.md#compensation) add `<side> compensation sent` for a sent compensation,
+[Compensations](../../../specs/Network.md#change-requests) add `<side> compensation sent` for a sent compensation,
 `<side> compensationRequested <index> <author> <transaction> <type>` for a received one,
 `<side> compensation answered` for an answer and `<side> compensationAnswered <index> <transaction> compensated|<reason>`
 for a received answer.

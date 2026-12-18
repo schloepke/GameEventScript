@@ -5,7 +5,7 @@
 @_spi(Syntax) import GameEventScriptSyntax
 
 // Lowering of handle types: parameter and field checks, `is @Name`, identity members and state reads, as
-// GesCompilerHandles of the C# compiler (specs/Language.md#handles, specs/Bytecode.md#handles).
+// GesCompilerHandles of the C# compiler (specs/Language.md#handles, specs/Bytecode.md#canonical-opcode-field-map).
 extension GesCompiler {
     // A parameter or field of a handle type keeps a matching handle and turns any other value into nothing.
     func handleTypeCast(_ d: Int, _ value: Int, _ typeName: String, _ r: GesRoutine) {
@@ -335,7 +335,7 @@ extension GesExpression {
 
 extension GesBinaryBuilder {
     // Handle type imports follow all other bindings in scalar name order, each with its hash as four raw words, least
-    // significant first, and the address of the first state read or the sentinel (specs/BinaryFormat.md#bindings).
+    // significant first, and the address of the first state read or the sentinel (specs/BinaryFormat.md#required-payloads).
     // State reads carry the 1-based index of their type list in the payload until here; this clears it.
     func handleTypeBinds(_ code: inout [GesBytecodeInstruction]) -> [(name: String, words: [UInt16], entryAddress: UInt16)] {
         guard !handleTypes.isEmpty || !handleStateReads.isEmpty else { return [] }

@@ -190,7 +190,7 @@ An instruction consists of the opcode name followed by its operands in the order
 | Signed or floating immediate | `#` plus invariant numeric text | `#-1`, `#0.5` |
 | Code target | generated Code label | `Start_12` |
 | Text, list, or bind reference | generated label | `T_name`, `Args_2`, `Outbound_Done` |
-| Unit | `unit:` plus the portable unit name from [Bytecode](Bytecode.md#numeric-unit-encoding-target) | `unit:meter`, `unit:meterPerSecond` |
+| Unit | `unit:` plus the portable unit name from [Bytecode](Bytecode.md#modifiers) | `unit:meter`, `unit:meterPerSecond` |
 | Enum operand | portable enum member name | `Fibonacci` |
 
 Binary64 immediates use the following canonical, locale-independent spelling after `#`:
@@ -248,7 +248,7 @@ other mode names are invalid and the form without a mode remains lenient.
 
 ### Compound iterator operands
 
-> **Since: 0.5.0** — compound iterator transport
+> **Since: 0.4.0** — compound iterator transport
 
 IteratorCreate and IteratorCreateOrJump print a nonzero mode as `mode=Union`,
 `mode=Intersect`, `mode=Difference`, `mode=Lockstep`, `mode=Cartesian` or
@@ -259,6 +259,8 @@ labels and the existing register-list representation. Cartesian uses the
 ordinary destination/left/right register operand representation.
 
 ### Numeric arithmetic annotation
+
+> **Since: 0.4.0**
 
 GESA renders Move/Add/Subtract/Multiply/Divide/Power/IntegerDivide/Modulo/Remainder/Min/Max/Negate/Abs/Clamp with flag `0x40` as `mode=Numeric`.
 Inline source assembly accepts an optional final operand `#numeric`, for example

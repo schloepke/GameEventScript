@@ -202,7 +202,7 @@ under `/api/swift/`. The main site supplies landing pages at `/api/csharp/` and
 `/api/swift/`, so guides and API references have separate navigation.
 Symbol extraction includes extension blocks so the bridge's additions to Runtime
 and standard Swift types appear in its reference. Staging requires representative
-Host, Message and Context extension pages as well as the four module pages.
+Host, Message and Context extension pages as well as the seven module pages.
 Each reference shows **Unreleased** and its source commit. These are development
 references; package version properties are not used to claim release availability.
 

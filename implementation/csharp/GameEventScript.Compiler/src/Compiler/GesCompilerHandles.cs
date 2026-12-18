@@ -9,7 +9,7 @@ using GameEventScript.Syntax;
 namespace GameEventScript.Compiler;
 
 // Lowering of handle types: parameter and field checks, `is @Name`, identity members and state reads
-// (specs/Language.md#handles, specs/Bytecode.md#handles).
+// (specs/Language.md#handles, specs/Bytecode.md#canonical-opcode-field-map).
 internal static partial class GesCompiler
 {
     private sealed partial class BinaryCompiler

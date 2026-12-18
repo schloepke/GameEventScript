@@ -66,8 +66,9 @@ Format variant `ges document format`.
 ## bat installation
 
 Copy only `GameEventScript.sublime-syntax`,
-`GameEventScriptAssembler.sublime-syntax` and
-`GameEventScriptDocument.sublime-syntax` from the Sublime download into the
+`GameEventScriptAssembler.sublime-syntax`,
+`GameEventScriptDocument.sublime-syntax` and
+`GameEventScriptSchema.sublime-syntax` from the Sublime download into the
 `syntaxes` subdirectory printed by `bat --config-dir`, then run:
 
 ```sh
@@ -76,6 +77,7 @@ bat --list-languages
 bat example.ges
 bat example.gesa
 bat example.gesd
+bat example.gess
 ```
 
 Both grammars are required for GESA's embedded GES source. This only adds local
@@ -142,7 +144,9 @@ are editing aids, not a statement that every offered type/selector is valid for
 the surrounding expression; `ges check` performs validation.
 
 All three editors provide the same Tab-triggered snippets: `ges-on`, `ges-iflet`,
-`ges-fold`, `ges-reduce` and `ges-after`. Tab moves between placeholders.
+`ges-fold`, `ges-reduce`, `ges-after`, `ges-handle`, `ges-transaction` and
+`ges-change-request` for `.ges`, and `gess-block-body`, `gess-block-value` and
+`gess-block-word` for `.gess`. Tab moves between placeholders.
 
 ## Repository sources
 

@@ -28,7 +28,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     /// and order ignore it. A text form with a part but without a version or ref reads as not keyed; a keyed handle that
     /// gains a version is created with ``init(typeName:keyedBy:part:version:)``.
     public let isKeyed: Bool
-    /// The name of the [projection](https://gameeventscript.org/specs/Schemas.html#projections) the handle reads its
+    /// The name of the [projection](https://gameeventscript.org/docs/reference/schemas/#projections) the handle reads its
     /// state through, without the leading `:`; empty for the full view.
     public let projection: String
 

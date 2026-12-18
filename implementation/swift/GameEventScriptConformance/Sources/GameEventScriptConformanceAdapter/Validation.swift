@@ -367,7 +367,7 @@ enum Validation {
             if input["entries"] != nil {
                 try require(type.first == ":" && type.dropFirst().first?.isUppercase == true)
                 if type != ":Map", let form = input["form"]?.stringValue {
-                    // A lazy or external Record form (specs/Conformance/MarkdownFormat.md#value-transport).
+                    // A lazy or external Record form (specs/Conformance/MarkdownFormat.md#portable-message-and-value-shape).
                     try require(form == "lazy" || form == "external")
                     try fields(input, ["type", "entries", "form"], optional: form == "lazy" ? ["absent"] : [])
                     for name in try input["absent"].map(array) ?? [] { try require(name.stringValue != nil) }

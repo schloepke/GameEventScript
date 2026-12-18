@@ -33,7 +33,7 @@ internal partial class GesVirtualMachine
     private void ClearStoreHandles() => _storeHandles?.Clear();
 
     // The opcode handlers of the eight store reads; with the Iterate flag a read of keys, values or entries writes an
-    // iterator that reads the store lazily (specs/Bytecode.md#store-reads).
+    // iterator that reads the store lazily (specs/Bytecode.md#canonical-opcode-field-map).
     private void ExecuteCountStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Count, 0);
 
     private void ExecuteKeysOfStore(ushort destinationRegister, ushort typeTextPointer, byte flags) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Keys, flags);

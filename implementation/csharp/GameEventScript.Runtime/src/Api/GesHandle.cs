@@ -58,7 +58,7 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
     public bool IsKeyed { get; }
 
     /// <summary>
-    /// Gets the name of the <see href="https://gameeventscript.org/specs/Schemas.html#projections">projection</see> the
+    /// Gets the name of the <see href="https://gameeventscript.org/docs/reference/schemas/#projections">projection</see> the
     /// handle reads its state through, without the leading <c>:</c>; empty for the full view.
     /// </summary>
     public string Projection { get; }

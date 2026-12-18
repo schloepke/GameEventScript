@@ -46,7 +46,7 @@ python3 conformance/runner/main.py run \
 
 Ordinary `scripts/test-swift.sh` is independent of the measurement host and
 selects ordinary correctness cases with `--kind supported` and additionally checks
-the 31 performance scenarios without measurement, producing `PerformanceCorrectness.json`. Python's runner tests
+the performance scenarios without measurement, producing `PerformanceCorrectness.json`. Python's runner tests
 exercise performance-result validation using controlled readings; those tests
 do not count as allocation evidence. Performance verification must
 run separately, without concurrent benchmarks or builds.

@@ -565,7 +565,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 Name(name, text);
                 Anchored(type, name, name.Name);
                 break;
-            // A lone word is a leaf block of a schema with a block form (specs/Schemas.md#blocks).
+            // A lone word is a leaf block of a schema with a block form (specs/Schemas.md#block-forms).
             case GesSchemaTypeKind.Reference when name.NameForm == GesDocumentNameForm.Word && type.Reference?.HeadWords is not null:
                 Spelled(type, name);
                 break;

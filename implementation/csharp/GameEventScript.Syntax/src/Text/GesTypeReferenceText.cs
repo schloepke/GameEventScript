@@ -67,7 +67,7 @@ internal readonly struct GesTypeReferenceParts
 // Reads the text of a type reference, shared by `parse`, documents and the Runtime's type values.
 internal static class GesTypeReferenceText
 {
-    // List types nest at most as deep as a schema's List types (specs/Schemas.md#errors, schema.cycle).
+    // List types nest at most as deep as a schema's List types (specs/Schemas.md#source-errors, schema.cycle).
     internal const int MaximumListNesting = 32;
     // A List type's bound is a positive whole number below 10^12, as a schema's maximum.
     private const long MaximumBound = 1_000_000_000_000;

@@ -28,7 +28,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   field index each linked Program caches per name and shape, without building the state (Swift no longer builds the full
   map on the first member read); an unfiltered projection of a lazy state is a lazy Record over it; a state versioned by
   value is never built by the host. A script's whole-record use of a lazy state costs one execution step per declared
-  field, once per lazy Record and charged to the host that holds it, while maps the host builds for itself (checks,
+  field, once per lazy Record and charged to the host that last received it or a lazy Record holding it, also when several
+  Records share it, while maps the host builds for itself (checks,
   projections, filter rules) cost nothing and the `hash(#ges)` content hash builds none. Collecting the Lists of handles
   a message holds reads only the handle and nested fields of lazy Records. Scripted conformance resolvers answer `model`
   literals (capability `lazy-records`). Reading one field of a 19-field handle state with a new revision per tick now
@@ -58,12 +59,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   by a shared `GesRecordShape` with a `GesRecordFieldKind` per field; `RecordSource` (Swift `recordSource`) returns the
   source. Scripts and APIs see the eager Record of the same fields. A script's field read finds the field by an index each
   linked Program resolves once per name and shape and allocates nothing; a whole-record use builds the full map once and
-  costs the handler that builds it one execution step per declared field (specs/HostRuntime.md#lazy-records). Ref and
-  internal-handle checks read only handle and nested fields. In the 16-field `Sensed` benchmark, building and queueing a
-  lazy contact costs about 0.5 µs and 1.3 KB in C# (eager 0.85 µs, 2.6 KB) and reading all fields allocates nothing.
+  costs a script handler of the host it is charged to one execution step per declared field
+  (specs/HostRuntime.md#lazy-records). Ref and internal-handle checks read only handle and nested fields.
 - `--watch` (specs/Build.md#watching): `ges build --watch` and `ges launch --watch` keep running after the first build.
-  Both CLIs poll the selected steps' input files, the build file and `build.local.gesd` every 250 ms (size and
-  modification time, then SHA-256) and, 200 ms after the last change, build the steps that read a changed file and their
+  Both CLIs poll the selected steps' input files, the build file and `build.local.gesd` every 250 ms (size,
+  modification time and permissions, then SHA-256; an input named as a symbolic link as the file it points to) and, 200 ms after the last change, build the steps that read a changed file and their
   dependents again, skipping what is up to date (`watch: src/a.txt changed, rebuilding.`, `watch: waiting for changes.`).
   Files the build writes are not watched. A failed build keeps watching and builds its steps again with the next change;
   a changed build file is read again (`watch: build.gesd changed, reloading.`), and one with errors prints them and
@@ -76,9 +76,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Incremental builds (specs/Build.md#incremental-builds): `ges build`, and `ges launch` when it builds, skip a step whose
   key is unchanged since its last successful run and print `<kind> <name>: up to date.`; the summary counts them
   (`Built target dist: 2 steps done, 8 up to date (0.3 s).`). A key is a SHA-256 over the CLI, its version and its
-  program files, the step's resolved arguments with parameters and variables, and its input and output files with their
+  program files (so a rebuilt development CLI runs the steps again), the step's resolved arguments with parameters and variables, and its input and output files with their
   contents and permissions (set sources, `files`, a `run` step's `inputs` and `outputs`, generated folders by their
   manifest, copy sources and destinations), so a changed source, a hand-edited or deleted output or another `--param`/`--set` runs the step again.
+  An input named as a symbolic link counts as the file it finally points to, with that file's content hash and
+  permissions, and one that points to nothing matches nothing (`build.noMatch`).
   A `run` step without `inputs` always runs. The keys live in canonical JSON in `.ges-build/state.json` beside the
   build file (with its own `.gitignore`), written atomically after each step; a failed step forgets its key, and a
   damaged or unknown state builds everything. `--force` (build and launch) runs every step; `--check` and `--plan` ignore
@@ -228,7 +230,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   a projection's Record, since the left-out fields would take their defaults and give a base that never matches; a field
   base of a projection's Record works for the fields the projection takes by name, also in the JSON form. The TypeScript type
   `GesChangeBase` moves from `@gameeventscript/network` to `@gameeventscript/runtime` (type only, so neither bundle
-  grows); `test-typescript.sh` adds a third size budget, runtime, network client and encoder at most 60 KiB. The element
+  grows); `test-typescript.sh` adds a third size budget, runtime, network client and encoder at most 62 KiB. The element
   base of a fixed List that the state holds shorter is its fill default, in hosts too, where it had none. Conformance:
   `api.change-bases` (37 vectors) for C#, Swift and the TypeScript client (optional capability `change-bases`).
 - A tag set is a type value of its own name, as a named type is: a `:Type` field takes `type: :WorkflowActor` for
@@ -308,8 +310,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   binary64 rules and without generated code; `GesNetworkCache` entries hold them, `GesStaticStore.read(json, layout)`
   derives them for an export, and `GesSchemaLayout.withComputedFields(value)` adds them to any stored value. Content
   hashes and `decodeState` keep covering only stored fields. The evaluator adds about 3 KB min+gzip to every bundle
-  that decodes, so the size budgets of `scripts/test-typescript.sh` rise from 28 KiB to 30 KiB for the runtime and from
-  50 KiB to 54 KiB for runtime and network client. The
+  that decodes. The
   runner's new optional capability `schema-computed` selects the codec cases that decode computed fields, which the
   TypeScript adapter now passes like C# and Swift.
 - `ges schema layout` writes each computed field's expression in the canonical form beside its tree (`canonical`), in
@@ -459,7 +460,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `network-encryption`, which every network case that needs them declares.
 - TypeScript network client, phase B2 (development only, not published): the client receives the stores the server
   owns. `GesNetworkConnection.store(type)` returns a `GesNetworkCache` that a view reads as a `GesStoreSource`
-  (entries with handle, view Record, full record, content hash and native version; modules, handles of a root,
+  (entries with handle, view Record, full record, entry hash and native version; modules, handles of a root,
   listeners) and that fetches indexes, resolves handles, subscribes to a store, a root or an entry, sends change
   requests and compensations and evicts least recently used entries over `maxStoreBytes` with a forget frame; answers
   arrive as the store events `storeUpdated`, `changeAnswered`, `compensationAnswered` and `subscriptionRefused`. A
@@ -488,8 +489,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   carry npm metadata at the shared release version (ES module `exports` with type declarations, `sideEffects: false`,
   Node.js 20 or later, README, Apache-2.0); the network package imports the runtime by its package name.
   `scripts/stage-typescript-packages.py` stages both and checks `npm pack --dry-run`, imports and a consumer without
-  publishing. `test-typescript.sh` fails when the runtime bundle exceeds 30 KiB or runtime and network client exceed
-  54 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
+  publishing. `test-typescript.sh` fails when the runtime bundle exceeds 30 KiB, runtime and network client exceed
+  56 KiB, or runtime, network client and encoder exceed 62 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
   exported TypeScript names against the C# types (specs/PublicApi.md#typescript).
 - Generator warnings: `GesSchemaGenerator.Warnings(set, roots, parameters, options)` (Swift
   `warnings(_:roots:parameters:options:)`) returns `GesGeneratorWarning` values with a stable `generate.*` code and a
@@ -528,7 +529,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Schemas.md#dependent-fields).
 - `ges document check --schema` reads the bare names of documents with a schema header; before, plain reading rejected
   them first. `ges document format --schema` formats such a document as its check reads it and writes its bare names
-  bare again; `ges document format` keeps the entry order of the text in every Map instead of sorting the keys; a sibling path that selects no record reports that as its own document.unknownName.
+  bare again; a sibling path that selects no record reports that as its own document.unknownName.
 - A field comes before the records nested in its siblings whose paths, handlers or roots name it, so a document may
   write `body: [path: level]` before `source: @Generator`.
 - Generated models hold `:Type` fields as `GesTypeReference`, `:Handler` as `GesMessageSignature`, `:HandlerSet` as the
@@ -578,11 +579,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   it. Its values are literals or constants; a name in a bound, step or maximum is `schema.invalidUnion`. Formatting and
   highlighting know the declaration, where `type` is a keyword only before the declared type name, so a field or label
   `type` stays a name (specs/Schemas.md#declarations).
-- Shared models: `schema generate --model <group> --use-models <other>=<A.B>` (options `UseModels` and `UseModelRoots`,
-  Swift `useModels` and `useModelRoots`) uses the types that the model generation of `other` declared in the namespace
+- Shared models: `schema generate --model <group> --use-models <other>=<A.B>` (repeatable; Generator option `UseModels`,
+  Swift `useModels`, a list of `GesSchemaUsedModels` with `Namespace` and `Roots`) uses the types that the model generation of `other` declared in the namespace
   `A.B` for every schema, protocol, handle type and tag set that both generations lay out alike, instead of declaring them
   again, so a value of one generation stands in a field of the other; the header names the used parts. `<other>=` uses
   models at the top level of the module, named unqualified in Swift and `global::` in C# (specs/Schemas.md#shared-models).
+  Several used generations give each part from the first of them, in the order given, that declares it; a group given
+  twice is `cli.usage`, two used generations in one namespace `generate.usage`, and the header names one line per used
+  generation. The split manifest's `useModels` is a list of objects with `namespace` and `roots`, and a `generate` step
+  of a build file may name several `useModels`.
 - Shared schema constants: `shared constant $name be literal` declares a constant once for every `.gess` source of a
   set. A file constant with a shared constant's name, and two shared constants of one name, are `schema.duplicateName`;
   the error of a repeated constant also names the other declaration (`GesSchemaException.Other`, Swift
@@ -652,7 +657,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   also one the pages of a pushed frame fill, refuses its newest subscription before it closes. `Own` takes an optional host that counts the other side's subscriptions as
   watches of its source (specs/Network.md#store-subscriptions, specs/HostRuntime.md#subscriptions).
 - `StoreUpdated` network events carry the cache view `Added`, `Changed`, `Removed` and `Evicted` (Swift `added`,
-  `changed`, `removed`, `evicted`): the entries the cache gained from any source, holds at another content hash, lost to
+  `changed`, `removed`, `evicted`): the entries the cache gained from any source, holds at another entry hash, lost to
   the owner and evicted, in handle order. The view is net: an identity stands in at most one list per event. Generated
   ends pass them to `OnStoreUpdated` (Swift `.storeUpdated`), whose signature changes accordingly
   (specs/Network.md#cache-updates).
@@ -774,7 +779,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and `GesNetworkOwner.Projection`/`SendsState` (Swift `projection`/`sendsState`) (specs/Network.md#declaration).
 - Network sessions carry stores (specs/Network.md#stores): the receiver of an `owns` route holds a cache store of the
   owned type (`GesNetworkConnection.Store(type)`, Swift `store(_:)`) that it fills with `Fetch(type, module)`, which
-  syncs the index of one module by identity and content hash and loads only new or changed entries, and with a batched
+  syncs the index of one module by identity and entry hash and loads only new or changed entries, and with a batched
   `Resolve(handles)`; `Resolver(type)` reads the cache. The owner registers its objects with `Own(type, resolver)` and
   answers with full entries or entry deltas (specs/Schemas.md#entry-deltas), remembering per connection what the
   receiver holds. `sending state` routes send the entries a message names before the message, and a `latest`
@@ -1019,6 +1024,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- `ges document format` keeps the entry order of the document text in every Map instead of printing it in Map order;
+  entries the text does not write, such as schema defaults, follow in Map order (specs/Documents.md#recommended-layout).
 - Generated Swift models type integers by their range (specs/Schemas.md#integer-types). **Breaking for generated Swift
   code:** an `integer` field, List element, Map value, message argument, message set parameter, packed field or let is
   an `Int` only where both bounds of its range are literals within Int32, and an `Int64` where a bound is missing, names a
@@ -1162,31 +1169,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `ges build` and `ges launch` (specs/Build.md#incremental-builds, #watching, #stopping, #command-line), in both CLIs:
   a step's recorded key now holds its inputs as they were before it ran, so an input edited while the step runs (also
   by the step itself) runs it again in the next build or `--watch` round instead of counting as up to date; a state
-  with one damaged entry counts as empty as a whole instead of keeping the entries before it; each record reads
-  `.ges-build/state.json` again and changes only its step's entry, so builds of one build file running at the same time
-  keep each other's steps (the last writer wins per step); a launched process that ended and whose process group was
+  with one damaged entry counts as empty as a whole instead of keeping the entries before it; each record takes an
+  exclusive lock on `.ges-build/state.lock`, reads `.ges-build/state.json` again and changes only its step's entry, so
+  builds of one build file running at the same time, also from both CLIs, keep each other's steps; a launched process that ended and whose process group was
   seen empty is never signalled again, so a reused process id of another group receives no SIGINT, SIGTERM or SIGKILL;
   when the one `.gesd` argument after a parameter `--name` becomes the build file, the usage error now says so
   (`x.gesd was taken as the build file, so --name has no value; write --name=x.gesd if it is the value.`); and
   `--watch` expands its entries again only when a directory of a watched file changed and at least every 2 s, stating
   the known files at the other polls instead of expanding every pattern four times a second.
-- `ges build` and `ges launch` (specs/Build.md#incremental-builds), in both CLIs: a step's key now also holds an identity
-  of the CLI's own program files (the SHA-256 of the `dotnet ges` assemblies or of the `ges` executable, on Linux its
-  build ID), so a rebuilt or reinstalled development CLI, whose version stays `development` or the same number, runs
-  the steps again instead of reporting them up to date until `--force`; a CLI that cannot read its own files runs every
-  step.
 - `ges document check` rejected the references of a state document beside the store of its type, such as a loadout
   `:Schema(:Composition)` with `[use: @chassis.rover.basic]` checked together with `:Store(@Composition)`, with
   `document.invalidHandle`: it checked the document against its schema alone, which reads no references. Both CLIs now
   read such a document after the stores with `GesStore.ReadState`, its references naming the entries of the stores read.
-- `ges schema generate --use-models` may be repeated (specs/Schemas.md#shared-models): a model generation uses the
-  models of several other generations and takes each part from the first of them, in the order given, that declares it.
-  A repeated option was silently reduced to its last value, so `--use-models view=Model --use-models data=Documents`
-  dropped the view models. A group given twice is `cli.usage`, two used generations in one namespace `generate.usage`;
-  the header names one line per used generation. The Generator option `UseModels` (Swift `useModels`) is now a list of
-  `GesSchemaUsedModels` with `Namespace` and `Roots` and replaces `UseModels`/`UseModelRoots`; the split manifest's
-  `useModels` is a list of objects with `namespace` and `roots`. A `generate` step of a build file may name several
-  `useModels`.
 - A document path `relative to g` whose optional sibling `g` the document leaves out or sets to `nothing` now starts at
   its anchor, as a plain `path in` does, so `list: [sections: party]` checks against the view's `source` when `path` is
   absent; it was `document.missingAnchor` ('the document gives 'path' no value'). This holds for documents,
@@ -1227,13 +1221,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and in every nested record whose schema it knows, instead of rejecting a Record that holds one, such as a decoded value,
   a model's `ToGesValue` or an internal store's state; schema-directed printing of stores leaves them out the same way.
   A document never writes computed fields, and reading rejects one. specs/Schemas.md#model-documents.
-- Schema-directed printing also keeps the quotes of an anchored Text or Tag, and the explicit form of a message set,
-  after an earlier dependent union alternative, which the document's selected types may let read the bare word first,
-  such as `'label'` in `value of shape | :Text path in source` with `shape: :N`. specs/Documents.md#recommended-layout.
 - Schema-directed printing (`ges document format --schema`, `GesSchemaDocument.Print`, generated `ToDocument`, printed
   stores) keeps the quotes of an anchored Text or Tag, and the explicit form of a message set, whose word an earlier
-  union alternative with a block form takes as a lone word, such as `'spacer'` in `:UI_Node | :Text path in source`;
-  before, the bare word read back as the record. specs/Documents.md#recommended-layout.
+  union alternative with a block form takes as a lone word, such as `'spacer'` in `:UI_Node | :Text path in source`, or
+  an earlier dependent alternative may read first, such as `'label'` in `value of shape | :Text path in source` with
+  `shape: :N`; before, the bare word read back as the record. specs/Documents.md#recommended-layout.
 - Block parts take only lone words, at any depth: printing with blocks writes the records of a List or Map that is a
   positional or labelled value as Maps or lone words, never as blocks with parts or a body, and reading no longer reads
   a block inside such a List or Map but reports the error reading reported before blocks (`document.unexpectedToken` at

@@ -50,7 +50,7 @@ public enum GesBinaryBindKind : byte
     HandleType = 0x22,
     /// <summary>
     /// Internal handle type the Program declares and the host stores, with its identity hash, state record and key forms;
-    /// its ID is the 0xFFFF sentinel, since the transaction opcodes name a store by its type name (specs/BinaryFormat.md#bindings).
+    /// its ID is the 0xFFFF sentinel, since the transaction opcodes name a store by its type name (specs/BinaryFormat.md#required-payloads).
     /// </summary>
     StoreType = 0x23,
     /// <summary>

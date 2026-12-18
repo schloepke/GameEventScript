@@ -261,7 +261,7 @@ internal partial class GesVirtualMachine
     }
 
     // Reads a member of a handle: the meta members `@...` read the identity and the local view without a state read
-    // (specs/Language.md#meta-members), every other member reads the resolved state. A constant member name (`keyPointer`
+    // (specs/Language.md#handle-meta-members), every other member reads the resolved state. A constant member name (`keyPointer`
     // of the string pool) reads a lazy state by the field index the linked Program caches per name and shape; a dynamic
     // one reads by name. Neither builds a lazy state's map (specs/HostRuntime.md#lazy-records).
     private void ReadHandleMember(ushort destinationRegister, string key, GesHandle handle, int keyPointer = -1)

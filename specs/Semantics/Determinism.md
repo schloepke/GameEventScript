@@ -331,7 +331,7 @@ canonical text in Unicode scalar order.
 same selection order for direct collections and iterator pipelines. This order
 is distinct from the sort order above. If both values have numeric views,
 compare units first in ascending UnitId order (`none`, degrees, meters,
-seconds, then the further units by their [UnitId](../Bytecode.md#numeric-unit-encoding-target)),
+seconds, then the further units by their [UnitId](../Bytecode.md#modifiers)),
 then numeric values;
 Boolean and Dice participate through their numeric views. Otherwise use:
 

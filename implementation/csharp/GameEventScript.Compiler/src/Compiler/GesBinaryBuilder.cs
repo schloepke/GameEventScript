@@ -153,14 +153,14 @@ internal sealed partial class GesBinaryBuilder
     public void AddHandleType(string name, ulong hash, string stateName, string[] projections) => _handleTypes[name] = (hash, stateName, projections);
 
     // An internal handle type the Program declares; its binding names the state record and the root by string index and
-    // carries the hash, the key forms and the bytes of one entry with full lists (specs/BinaryFormat.md#bindings).
+    // carries the hash, the key forms and the bytes of one entry with full lists (specs/BinaryFormat.md#required-payloads).
     public void AddStoreType(string name, StoreTypePlan plan) => _storeTypes[name] = plan;
 
     // The data of a StoreType binding before its names become string indexes.
     internal readonly record struct StoreTypePlan(ulong Hash, string StateName, string? RootName, bool HasPart, bool IdText, long IdMinimum, long IdMaximum, uint IdMaxLength,
         bool PartText, long PartMinimum, long PartMaximum, uint PartMaxLength, long EntryBytes);
 
-    // `h.member` of a statically typed handle reads the state of one of the named types (specs/Bytecode.md#handles).
+    // `h.member` of a statically typed handle reads the state of one of the named types (specs/Bytecode.md#canonical-opcode-field-map).
     public GesBinaryBuilder HandleStateRead(GesRegisterRef destination, string memberName, GesRegisterRef target, string[] typeNames)
     {
         AppendPlanItem(PlanItem.ForInstruction(new InstructionPlan(CurrentRoutineId, GesBytecodeOpCode.MemberAccess, GesQuantityUnit.UnitNone, GesInstructionFlag.None, GesOperand.Register(destination),
@@ -170,7 +170,7 @@ internal sealed partial class GesBinaryBuilder
     }
 
     // `h as :State` or `h as :P` of a statically typed handle reads the state of the named types; a cast of any other
-    // value reads none (specs/HostRuntime.md#handle-types).
+    // value reads none (specs/HostRuntime.md#handles).
     public GesBinaryBuilder HandleStateCast(GesRegisterRef destination, GesRegisterRef source, string typeName, string[] typeNames)
     {
         AppendPlanItem(PlanItem.ForInstruction(new InstructionPlan(CurrentRoutineId, GesBytecodeOpCode.CastCustom, GesQuantityUnit.UnitNone, GesInstructionFlag.None, GesOperand.Register(destination),
@@ -299,7 +299,7 @@ internal sealed partial class GesBinaryBuilder
     }
 
     // Handle type imports follow all other bindings in scalar name order, each with its hash as four raw words, least
-    // significant first, and the address of the first state read or the sentinel (specs/BinaryFormat.md#bindings).
+    // significant first, and the address of the first state read or the sentinel (specs/BinaryFormat.md#required-payloads).
     private void AddHandleTypeBinds(BinaryMaterializer builder, IReadOnlyList<PlanItem> items)
     {
         if (_handleTypes.Count == 0) return;

@@ -1,13 +1,13 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 """Change requests to an owner host and from a writer host: scripted native decisions and routes, the submit, check and
-answer actions and the observed proposals, checks, answers and sends (specs/Conformance/MarkdownFormat.md#change-requests)."""
+answer actions and the observed proposals, checks, answers and sends (specs/Conformance/MarkdownFormat.md#ordered-steps)."""
 import re
 
 from core.corpus import InvalidDocument, closed
 
 VERBS = ('set', 'add', 'subtract', 'scale', 'raise', 'lower', 'append', 'removeFirst', 'remove', 'removeAll')
-# The rejection reasons of the transaction log (specs/Language.md#transaction-log); `none` is no rejection.
+# The rejection reasons of the transaction log (specs/Language.md#transactions); `none` is no rejection.
 REASONS = ('storageLimit', 'indexOutOfBounds', 'typeMismatch', 'fieldRule', 'notOwned', 'readOnly', 'sourceFailed',
            'severalSources', 'noRight', 'refused', 'undecided', 'ownerLimit', 'unreachable', 'pendingLimit', 'conflict', 'overwriteForbidden')
 TYPE_NAME = re.compile(r'[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\Z')

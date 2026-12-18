@@ -6,7 +6,7 @@ import XCTest
 
 @testable import GameEventScriptNetwork
 
-// Store subscriptions on a connection through the embedding API (specs/Network.md#subscriptions), which the Markdown
+// Store subscriptions on a connection through the embedding API (specs/Network.md#store-subscriptions), which the Markdown
 // transport cannot drive: the limit options, the owner's holds in its host, the route's store coverage before the
 // handshake, a static or script subscription waiting for the owner's source, refusals ending in the receiving host and
 // the owner's holds surviving a host reset.

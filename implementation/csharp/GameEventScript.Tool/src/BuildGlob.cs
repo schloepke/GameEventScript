@@ -5,7 +5,7 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
-// The paths and file patterns of a build file (specs/Build.md#paths-and-patterns): `/`-separated paths relative to the
+// The paths and file patterns of a build file (specs/Build.md#paths-and-file-lists): `/`-separated paths relative to the
 // build file's directory, normalized lexically, and patterns whose segments may hold `*` and `?`, and whose whole segment
 // `**` matches any number of directories. Matching compares names ordinally and case-sensitively; the walk never follows
 // symbolic links and returns the matches in scalar order of their paths.

@@ -24,7 +24,7 @@ commits to a type the host owns through a writable [source](../../../specs/HostR
 `#readOnly` on a type only a read-only source serves, with `#notOwned` on a type no source serves and with
 `#severalSources` when it writes more than one source, deferred sends
 watch exactly the types the host owns and fire once per reported batch, and the
-[standard host library](../../../specs/Language.md#standard-libraries) reads the host's own storage.
+[standard host library](../../../specs/Language.md#standard-host-library) reads the host's own storage.
 
 ---
 

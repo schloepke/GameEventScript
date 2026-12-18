@@ -371,7 +371,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
 
         if (EvaluateConstantValue(expression) is not { } value) return null;
         var literal = ConvertValueToLiteral(value);
-        // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#random-values).
+        // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#randomness-dice-and-series).
         if (expression is GesUnaryExpressionNode { Operator: GesUnaryOperator.Negate } negation && IsDecimalSpelling(negation.Operand))
             literal = literal switch
             {

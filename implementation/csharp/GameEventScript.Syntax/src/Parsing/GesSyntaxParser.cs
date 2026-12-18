@@ -377,7 +377,7 @@ internal sealed partial class GesSyntaxParser
     }
 
     // `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]` declares an internal handle type
-    // (specs/Language.md#internal-handle-types).
+    // (specs/Language.md#internal-stores).
     private bool IsHandleDefinitionStart() => IsWord("handle") && _reader.PeekSignificant(1).Kind == HandleTypeName;
 
     private void ParseHandleDefinition()

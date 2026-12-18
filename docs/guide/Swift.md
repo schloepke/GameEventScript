@@ -13,7 +13,7 @@ versioned changes are listed in the [changelog](../../CHANGELOG.md).
 
 ## Add the package
 
-Use Swift 6 or newer. In Xcode, choose **File → Add Package Dependencies** and
+Use Swift 6.1 or newer. In Xcode, choose **File → Add Package Dependencies** and
 enter `https://github.com/schloepke/GameEventScript.git`. This is a package
 dependency URL, not a package collection URL.
 

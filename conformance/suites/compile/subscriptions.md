@@ -224,7 +224,7 @@ error: { phase: validate, code: validate.invalidSubscription, sourceName: transa
 
 ## Test: a type without state is rejected
 
-A [stateless type](../../../specs/Schemas.md#stateless-types) has nothing to keep current.
+A [stateless type](../../../specs/Schemas.md#handles) has nothing to keep current.
 
 ### Case description
 

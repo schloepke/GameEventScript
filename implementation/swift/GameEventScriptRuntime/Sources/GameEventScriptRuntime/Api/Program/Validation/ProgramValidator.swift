@@ -113,7 +113,7 @@ enum GesProgramValidator {
     }
 
     // The resolved arguments of a message handler name distinct argument positions in ascending order
-    // (specs/BinaryFormat.md#bindings).
+    // (specs/BinaryFormat.md#required-payloads).
     private static func validateResolvedArguments(_ binding: GesBindingSegment.Entry, _ index: Int) throws {
         let positions = binding.resolvedArguments
         if positions.isEmpty { return }
@@ -141,7 +141,7 @@ enum GesProgramValidator {
     }
 
     // A handle type import: a unique type name, its four-word schema hash, the first state read or the sentinel, and no
-    // ID, tags or resources (specs/BinaryFormat.md#bindings).
+    // ID, tags or resources (specs/BinaryFormat.md#required-payloads).
     private static func validateHandleTypeBinding(_ p: GameEventScriptProgram, _ binding: GesBindingSegment.Entry, _ index: Int, _ names: inout Set<String>) throws {
         let name = p.stringConstants[Int(binding.name)]
         if !GesNames.type(name) || binding.argumentNames.count != 4 || binding.id != .max || !binding.requiredTags.isEmpty || !binding.excludedTags.isEmpty
@@ -209,7 +209,7 @@ enum GesProgramValidator {
         return handleTypeNames.contains(String(name))
     }
 
-    // The DU word of a watching send (specs/Bytecode.md#deferred-sends): the CU register only when named, reserved bits zero.
+    // The DU word of a watching send (specs/Bytecode.md#deferred-send-instructions): the CU register only when named, reserved bits zero.
     private static func validWatchOperands(_ p: GameEventScriptProgram, _ i: GesBytecodeInstruction) -> Bool {
         let word = i.d
         let condition = word & GesWatchWord.conditionMask

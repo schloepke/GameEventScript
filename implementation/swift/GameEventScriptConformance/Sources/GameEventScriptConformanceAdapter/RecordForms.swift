@@ -3,7 +3,7 @@
 
 import GameEventScriptRuntime
 
-// The forms of an input Record the runner may name (specs/Conformance/MarkdownFormat.md#value-transport): `lazy` builds a
+// The forms of an input Record the runner may name (specs/Conformance/MarkdownFormat.md#portable-message-and-value-shape): `lazy` builds a
 // lazy Record over an adapter-owned source of the entries, with `absent` naming declared fields without a value; `external`
 // wraps the eager Record as an external value whose definition has its type name and fields.
 enum RecordForms {

@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// The message transport over a WebSocket (specs/Network.md#websocket): one binary message per packet, no subprotocol.
+// The message transport over a WebSocket (specs/Network.md#transports): one binary message per packet, no subprotocol.
 
 import { GesApiError } from "@gameeventscript/runtime";
 import type { GesNetworkConnection } from "./connection.js";

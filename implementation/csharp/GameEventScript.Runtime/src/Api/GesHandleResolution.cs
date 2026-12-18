@@ -265,7 +265,7 @@ public sealed class GesHandleResolveCall
     public int Party => _handle is null ? throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.") : _party;
 
     /// <summary>
-    /// Gets the <see href="https://gameeventscript.org/specs/Network.html#party-values">party values</see> of the reading
+    /// Gets the <see href="https://gameeventscript.org/docs/reference/network/#party-values">party values</see> of the reading
     /// party: a Map from each set party value's name to its value, empty for the host's own reads and for a connection
     /// without set party values. A network owner passes those its connection holds, so a resolver that applies a stricter
     /// rule of its own reads the same values (specs/Network.md#visibility-rules).

@@ -551,7 +551,7 @@ struct GesSchemaDocumentCheck {
             give(offset, .text(name))
             try anchored(type, offset, name)
         case .reference where form == .word && type.reference?.headWords != nil:
-            // A lone word is a leaf block of a schema with a block form (specs/Schemas.md#blocks).
+            // A lone word is a leaf block of a schema with a block form (specs/Schemas.md#block-forms).
             try spelled(type, name, nil, offset: offset, pending: pending)
         case .tag where form == .word && type.anchor != .none:
             // A declared name written bare, `showHistory` for `#showHistory`.

@@ -77,7 +77,10 @@ Development uses the exact **.NET SDK 10.0.404** pinned in
 need its runtime installed. The SDK version does not change the libraries'
 `.NET Standard 2.1` target.
 
-Run these commands from the repository root. The scripts also resolve the
+The repository-wide verification entry point is `scripts/verify.sh fast|full|pr|ci`:
+`fast` while working, `full` before every commit, `pr` adds the website build and
+`ci` the release, packaging and Linux checks. The commands below check only the
+C# port. Run them from the repository root; the scripts also resolve the
 checkout correctly when invoked by absolute path from another directory:
 
 | Command | Purpose |
@@ -89,7 +92,7 @@ checkout correctly when invoked by absolute path from another directory:
 | `./scripts/test-csharp-performance.sh` | Run Release allocation and elapsed-time gates; timing measurements require the matching calibrated profile |
 | `./scripts/install-csharp-tool.sh` | Build the solution and install/update the global `dotnet ges` CLI |
 | `./scripts/uninstall-csharp-tool.sh` | Remove the C# CLI installation; succeeds when already absent |
-| `./scripts/pack-csharp.sh 0.1.0-rc1` | Build canonical NuGet and symbol packages for the four public libraries |
+| `./scripts/pack-csharp.sh 0.1.0-rc1` | Build canonical NuGet and symbol packages for the seven public libraries |
 | `./scripts/release-csharp-dry-run.sh 0.1.0-rc1` | Pack, stage DLL sets and verify artifact consumption without publishing |
 | `./scripts/verify-csharp-reproducibility.sh 0.1.0-rc1` | Build packages independently twice and verify byte-identical results |
 

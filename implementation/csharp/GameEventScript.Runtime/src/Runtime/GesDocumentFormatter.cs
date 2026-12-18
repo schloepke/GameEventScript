@@ -61,7 +61,7 @@ internal static class GesDocumentFormatter
         return builder.ToString();
     }
 
-    // Writes a store document (specs/Documents.md#printing-stores): the header names every type; one type writes its
+    // Writes a store document (specs/HostRuntime.md#printing-stores): the header names every type; one type writes its
     // entries at the root, several types one section each, an empty one none. Each entry is a key text and a Map of fields.
     // A type with a state schema writes the values its fields read by name bare, and its nested records as Maps.
     internal static string PrintStores(

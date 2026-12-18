@@ -628,7 +628,7 @@ internal static class GesAstValidator
 
             case GesNothingLiteralExpressionNode: return StaticExpressionInfo.Nothing;
 
-            // A constant is replaced by its literal, so it has that literal's type (specs/Language.md#constants).
+            // A constant is replaced by its literal, so it has that literal's type (specs/Language.md#declared-constants-and-mathematical-constants).
             case GesConstantReferenceExpressionNode constant:
                 return declaredTypes.TryGetValue("$" + constant.Name, out var constantType) ? FromDeclaredType(constantType) : StaticExpressionInfo.Other();
 

@@ -308,7 +308,7 @@ struct GesAstOptimizer {
     @inline(never) func fold(_ e: GesExpression) -> GesExpression {
         if case .literal = e.kind { return e }
         guard let value = Self.evaluate(e), let literal = Self.literal(value, e.location) else { return e }
-        // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#random-values).
+        // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#randomness-dice-and-series).
         if case .unary(.negate, let operand) = e.kind { literal.decimalLiteral = operand.decimalLiteral }
         return literal
     }

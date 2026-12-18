@@ -50,7 +50,7 @@ public enum GesBinaryBindKind: UInt8, Sendable, CaseIterable {
     /// type's state.
     case `handleType` = 0x22
     /// Internal handle type the Program declares and the host stores, with its identity hash, state record and key forms;
-    /// its ID is the store index the transaction opcodes name (specs/BinaryFormat.md#bindings).
+    /// its ID is the store index the transaction opcodes name (specs/BinaryFormat.md#required-payloads).
     case storeType = 0x23
     /// Script record constructor.
     case `record` = 0x30

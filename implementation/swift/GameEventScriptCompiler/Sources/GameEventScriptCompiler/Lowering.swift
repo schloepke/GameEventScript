@@ -33,7 +33,7 @@ extension GesCompiler {
             case .transaction(let overwrite, let key, let body, let binding): try transactionStatement(overwrite, key, body, binding, statement.location, r, scope)
             case .verb(let verb, let path, let value): try verbStatement(verb, path, value, statement.location, r, scope)
             case .decision(let accept, let detail):
-                // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#change-request-handlers).
+                // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables).
                 let value = GesExpression(.literal(try detail.map { try .tag($0) } ?? .boolean(accept)), statement.location)
                 r.emit(.returnValue, 0, try expression(value, r, scope))
             }

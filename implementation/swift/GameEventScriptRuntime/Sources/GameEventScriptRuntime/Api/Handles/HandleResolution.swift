@@ -276,7 +276,7 @@ public final class GesHandleResolveCall {
     ///   - heldVersion: The version of the answer the caller holds for this read, so the resolver may answer
     ///     `setUnchanged()`; Nothing when it holds none.
     ///   - partyValues: The party values of the reading party, a Map from name to value
-    ///     ([party values](https://gameeventscript.org/specs/Network.html#party-values)); Nothing passes an empty Map.
+    ///     ([party values](https://gameeventscript.org/docs/reference/network/#party-values)); Nothing passes an empty Map.
     public init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0, heldVersion: GesValue = .nothing, partyValues: GesValue = .nothing) {
         begin(handle, handleType, projection, party, heldVersion: heldVersion, partyValues: partyValues)
     }
@@ -341,7 +341,7 @@ public final class GesHandleResolveCall {
         return currentParty
     }
 
-    /// The [party values](https://gameeventscript.org/specs/Network.html#party-values) the embedding set on the network
+    /// The [party values](https://gameeventscript.org/docs/reference/network/#party-values) the embedding set on the network
     /// connection the read is for, a Map from each set value's name to its value, with handles without version; an empty
     /// Map for a read of the host itself or a connection without values. A resolver may grant rights by them, such as the
     /// account of the viewer; a store's visibility rule reads the same values after the resolver answered.

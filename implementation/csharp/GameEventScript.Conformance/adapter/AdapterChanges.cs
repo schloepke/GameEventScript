@@ -6,7 +6,7 @@ using System.Text.Json;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 
-// Change requests to the host as owner (specs/Conformance/MarkdownFormat.md#change-requests): the scripted native decisions
+// Change requests to the host as owner (specs/Conformance/MarkdownFormat.md#ordered-steps): the scripted native decisions
 // of the handle setup, the submit and answer actions and the proposals and answers of one phase.
 internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSink
 {

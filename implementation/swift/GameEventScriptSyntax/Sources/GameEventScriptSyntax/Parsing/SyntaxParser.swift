@@ -575,7 +575,7 @@
     }
 
     // `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]` declares an internal handle type
-    // (specs/Language.md#internal-handle-types).
+    // (specs/Language.md#internal-stores).
     func isHandleDefinitionStart() -> Bool { current.isIdentifier("handle") && peekKind(1) == .handleTypeName }
 
     func handleDeclaration() throws {

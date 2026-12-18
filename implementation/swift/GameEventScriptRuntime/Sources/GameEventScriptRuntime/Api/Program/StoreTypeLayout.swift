@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/// The argument words of a StoreType binding (specs/BinaryFormat.md#bindings): the canonical hash, the state record and
+/// The argument words of a StoreType binding (specs/BinaryFormat.md#required-payloads): the canonical hash, the state record and
 /// the root by string index, flags and the id and part forms. Words 0-3 hold the hash, least significant first; 4 the
 /// state record name; 5 the flags; 6 the root name or 0xFFFF; 7-14 the id minimum and maximum; 15-16 the id's maximum
 /// length; 17-24 the part minimum and maximum; 25-26 the part's maximum length; 27-30 the bytes of one entry with full

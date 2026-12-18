@@ -60,6 +60,8 @@ contract itself. Previously invalid source has no acceptance guarantee.
 
 ## State ownership
 
+> **Since: Unreleased** — transactions and stores
+
 Script bindings and data values are immutable. A script changes state in exactly
 one way: a [transaction](#transactions) writes the entries of a store its host
 [owns](#ownership) through a writable source, such as the
@@ -865,6 +867,8 @@ defined for their value kind. A non-iterable or `nothing` source performs zero
 iterations. Each iteration assigns the next value to the immutable loop binding;
 bindings created inside a braced loop body do not escape the iteration body.
 
+> **Since: 0.4.0** — compact loop chains
+
 A compact chain is equivalent to nested loops, with the leftmost clause outermost:
 
 ```ges
@@ -1249,6 +1253,8 @@ let status be
   otherwise #healthy
 ```
 
+> **Since: 0.4.0** — condition-first choices
+
 The condition-first spelling is an equivalent expression:
 
 ```ges
@@ -1275,6 +1281,8 @@ true, only the `otherwise` expression is evaluated. Like `default`, the choice
 short-circuits (see [Expressions and Operators](#expressions-and-operators)).
 
 ### Predicate Sugar
+
+> **Since: 0.4.0** — parameterless `is name`
 
 Parameterless script predicates can be called as `is name` or `is not name`,
 equivalent to `name()` and `not name()`. This is a primary expression, available
@@ -1324,7 +1332,7 @@ value is empty
 value has value
 ```
 
-> **Since: 0.5.0** — inclusive range comparisons
+> **Since: 0.4.0** — inclusive range comparisons
 
 `value is between lower and upper` is an inclusive range check with the same
 comparison and three-valued Boolean semantics as `value >= lower and value <= upper`,
@@ -2529,7 +2537,7 @@ before `of`, and `type of` binds like a prefix operator:
 | Message | its signature as a Handler, such as `:Handler(Hit(target, _))` |
 
 Two type values are equal when their canonical texts are equal; they order by that
-text within rank 8 ([Determinism](Semantics/Determinism.md#ordering)). `as :Type`
+text within rank 8 ([Determinism](Semantics/Determinism.md#values)). `as :Type`
 keeps a type value and gives `nothing` for every other value; `is :Type` tests the
 kind. There is no dynamic `is` or `as` with a type value: compare with
 `type of value = t`. `as :Text`, `parse`, `parse strict` and documents read and
@@ -2570,7 +2578,7 @@ for handler in actions { emit Offer(action: handler) }
   Handlers in their order.
 - Two handler sets are equal when they hold the same signatures in the same order, since
   the order of a message set is part of its wire format. They order by their text within
-  rank 8 ([Determinism](Semantics/Determinism.md#ordering)).
+  rank 8 ([Determinism](Semantics/Determinism.md#values)).
 - `as :HandlerSet` keeps a handler set and gives `nothing` for every other value;
   `is :HandlerSet` tests the kind. `as :Text`, `parse`, `parse strict` and documents read
   and write `:HandlerSet(SetLevel(level), Stop())`, with the labels of each signature as in
@@ -2608,7 +2616,7 @@ store does not declare is `validate.unknownHandleType`.
 `id`, `version`, `root` or `part`. What a handle knows about itself is read through its
 [meta members](#handle-meta-members), written `.@`. `h as :State`, with the handle type's state schema, gives the whole
 state as a plain Record of that name. A missing object reads as `nothing`. On a
-[stateless type](Schemas.md#stateless-types), declared without `of`, a state read or a cast to a state is
+[stateless type](Schemas.md#handles), declared without `of`, a state read or a cast to a state is
 `validate.invalidHandleUse`, whose message names the missing `of`. `h as :Text` gives the
 [text form](#handle-text-form). Any other cast gives `nothing`. Resolution, caching and failures are owned by
 [Host runtime](HostRuntime.md#handles).
@@ -2993,7 +3001,7 @@ After acceptance, the owner commits the request as one transaction ([Transaction
 The checks and the commit run as one logical work item in the host's queue. No other message runs between
 the decision and the commit, so `current` is still the state the commit starts from.
 
-**Failure.** If a handler stops without deciding (a script fault, or a [limit](HostRuntime.md#limits) such as its
+**Failure.** If a handler stops without deciding (a script fault, or a [limit](PublicApi.md#runtimelimits) such as its
 instruction budget), the request is rejected with `#undecided`. It is never accepted by default.
 
 #### Handle text form
@@ -4030,6 +4038,8 @@ operand follows on the same line; elsewhere they remain ordinary names.
 
 ## Inline assembly
 
+> **Since: 0.4.0**
+
 Inline `asm { ... }` blocks expose explicit instructions inside ordinary GES
 source. The normative syntax, binding and safety rules and operand forms are
 defined in [Inline assembly](InlineAssembly.md).
@@ -4038,7 +4048,7 @@ and computed-field bodies accept this form. Ordinary expressions do not.
 
 ## Compact selector chains and extension names
 
-> **Since: 0.5.0** — compact selector syntax
+> **Since: 0.4.0** — compact selector syntax
 
 A selector bracket may contain multiple colon-prefixed steps. For example,
 `items[:filter x where x > 0 :select x => x * 2]` is equivalent to
@@ -4052,6 +4062,8 @@ function name. Whitespace may precede an argument list, as in
 `:board.cards (zone: #draw)`.
 
 ## Combined collection sources and component bindings
+
+> **Since: 0.4.0**
 
 `[:cartesian A, B, C]` and `A[:cartesian B, C]` enumerate flat component
 Lists, with the last source advancing fastest. `:lockstep` (alias `:zip`)

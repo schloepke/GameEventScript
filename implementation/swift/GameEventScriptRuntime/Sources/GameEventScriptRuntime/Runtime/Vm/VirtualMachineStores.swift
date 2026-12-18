@@ -27,7 +27,7 @@ extension GesVirtualMachine {
     }
 
     // The opcode handlers of the eight store reads; with the Iterate flag a read of keys, values or entries writes an
-    // iterator that reads the store lazily (specs/Bytecode.md#store-reads).
+    // iterator that reads the store lazily (specs/Bytecode.md#canonical-opcode-field-map).
     func executeCountStore(_ destination: Int, _ typeText: String) throws { try readStore(destination, typeText, .count, 0) }
 
     func executeKeysOfStore(_ destination: Int, _ typeText: String, _ flags: UInt8) throws { try readStore(destination, typeText, .keys, flags) }

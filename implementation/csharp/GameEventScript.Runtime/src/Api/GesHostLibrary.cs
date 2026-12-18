@@ -8,7 +8,7 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Api;
 
 /// <summary>
-/// The standard host library (specs/Language.md#standard-libraries): the extension function <c>:host.storage()</c> and its
+/// The standard host library (specs/Language.md#standard-host-library): the extension function <c>:host.storage()</c> and its
 /// result type <c>:HostStorage</c>, which let scripts read what their host holds. A host that offers it passes
 /// <see cref="Catalog"/> to the compiler and <see cref="Extensions"/> to the host, each in front of its own catalog or
 /// registry. The namespace <c>host</c> belongs to GES: without the library a call of it is a compile error, and the

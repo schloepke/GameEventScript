@@ -24,7 +24,7 @@ final class GesBinaryBuilder {
     // The handle types the Program names with their hash and state schema, and the type lists of state reads.
     var handleTypes: [String: (hash: UInt64, stateName: String, projections: [String])] = [:]
     var handleStateReads: [[String]] = []
-    // The internal handle types the Program declares, as StoreType bindings (specs/BinaryFormat.md#bindings).
+    // The internal handle types the Program declares, as StoreType bindings (specs/BinaryFormat.md#required-payloads).
     var storeTypes: [String: StoreTypePlan] = [:]
 
     // The data of a StoreType binding before its names become string indexes.
@@ -300,7 +300,7 @@ final class GesBinaryBuilder {
                 d.kind == "handler" ? .messageHandler : d.kind == "messageNameHandler" ? .messageNameHandler : d.kind == "changeRequestHandler" ? .changeRequestHandler : d.kind == "function" ? .function : d.kind == "predicate" ? .predicate : .record
             let id: Int
             if kind == .changeRequestHandler {
-                // A change request handler binding has no id (specs/Bytecode.md#bindings).
+                // A change request handler binding has no id (specs/Bytecode.md#entry-tables).
                 id = 65535
             } else if isHandler {
                 id = handlerIDs[d.name] ?? 0

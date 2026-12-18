@@ -7,7 +7,7 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
-// The records that blocks and lone words spell where a schema with a block form is expected (specs/Schemas.md#blocks): the
+// The records that blocks and lone words spell where a schema with a block form is expected (specs/Schemas.md#block-forms): the
 // document check checks the Map a block becomes, and a store's reference walk finds the field types of a block's parts.
 internal static class GesSchemaBlocks
 {

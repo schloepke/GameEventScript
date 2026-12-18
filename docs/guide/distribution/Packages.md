@@ -247,7 +247,7 @@ See [Host runtime](../../../specs/HostRuntime.md),
 
 ## SwiftPM and Xcode
 
-The repository-root `Package.swift` is the public entry point. It declares four
+The repository-root `Package.swift` is the public entry point. It declares seven
 library products using the existing source directories; it does not depend on
 the sibling development packages or expose Conformance or the CLI.
 
@@ -321,7 +321,7 @@ python3 scripts/test-publish-csharp-packages.py
 python3 scripts/test-swift-package.py
 ```
 
-The C# dry run creates four canonical NuGet packages, matching symbols and DLL
+The C# dry run creates seven canonical NuGet packages, matching symbols and DLL
 sets, then compiles and executes independent consumers. See [C# distribution](CSharp.md).
 The publication-selection tests substitute a fake `dotnet`; they never contact
 NuGet. They verify that stale/internal packages cannot enter the upload list
@@ -332,7 +332,7 @@ The SwiftPM check copies the current root manifest, library/test sources and
 required Markdown fixture into an
 isolated Git repository under `artifacts/swift-package`, creates a local test
 tag, and resolves that version from two independent consumers. It checks all
-four products, the dependency graph and the explicit macOS minimum in both macro
+seven products, the dependency graph and the explicit macOS minimum in both macro
 manifests, compiles/serializes/executes a Program,
 and runs that Program with Runtime and Syntax alone. It also rejects builds of Compiler or
 Bridge in the Runtime-only consumer and compilation of test targets/support in
@@ -347,7 +347,7 @@ Ordinary PR CI also verifies packaging, consumers and publication selection.
 
 ## One-time NuGet and GitHub setup
 
-1. Choose the NuGet package owner (user or organization) and confirm the four library
+1. Choose the NuGet package owner (user or organization) and confirm the seven library
    package IDs can be published by that owner. Package `Authors` metadata does
    not determine NuGet ownership.
 2. On nuget.org, create a Trusted Publishing policy for repository owner
@@ -396,7 +396,7 @@ PR lists may supplement it.
    branch before it can be dispatched normally through GitHub Actions.
 4. After both preparation jobs succeed, approve deployment to `nuget`. The upload
    job downloads the verified artifacts from the same run and submits only the
-   four selected-version library packages and their symbols.
+   seven selected-version library packages and their symbols.
 5. Verify NuGet validation/indexing and consumption through Xcode/NuGet. A GitHub
    Release can then document the version and link to the packages.
 

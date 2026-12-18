@@ -3,7 +3,7 @@
 
 import GameEventScriptRuntime
 
-// Change requests to the host as owner (specs/Conformance/MarkdownFormat.md#change-requests): the scripted native decisions
+// Change requests to the host as owner (specs/Conformance/MarkdownFormat.md#ordered-steps): the scripted native decisions
 // of the handle setup, the submit and answer actions and the proposals and answers of one phase.
 final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     // The compensations of one phase: sends on a route, answers to the owner's sink and failures of the observer.

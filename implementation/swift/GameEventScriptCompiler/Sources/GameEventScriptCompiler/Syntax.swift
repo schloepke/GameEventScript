@@ -291,7 +291,7 @@ struct GesDefinition {
     func argumentName(_ parameter: GesParameter) -> String { kind == "messageNameHandler" || kind == "changeRequestHandler" ? parameter.name : parameter.label }
 
     // The binding records the fixed label `message` for a message-name handler and `request` for a change request
-    // handler; the source name stays a local (specs/Bytecode.md#bindings).
+    // handler; the source name stays a local (specs/Bytecode.md#entry-tables).
     func bindingLabel(_ parameter: GesParameter) -> String { kind == "messageNameHandler" ? "message" : kind == "changeRequestHandler" ? "request" : parameter.label }
 }
 

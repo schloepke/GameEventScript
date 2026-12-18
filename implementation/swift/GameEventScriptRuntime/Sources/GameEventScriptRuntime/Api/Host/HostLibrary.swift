@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/// The standard host library (specs/Language.md#standard-libraries): the extension function `:host.storage()` and its
+/// The standard host library (specs/Language.md#standard-host-library): the extension function `:host.storage()` and its
 /// result type `:HostStorage`, which let scripts read what their host holds.
 ///
 /// A host that offers it passes ``catalog(next:)`` to the compiler and ``extensions(next:)`` to the host, each in front of

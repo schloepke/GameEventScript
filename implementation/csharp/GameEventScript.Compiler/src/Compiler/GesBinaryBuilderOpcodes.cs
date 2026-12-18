@@ -171,7 +171,7 @@ internal sealed partial class GesBinaryBuilder
 
     public GesBinaryBuilder IsEmpty(GesRegisterRef destination, GesRegisterRef operand) => UnaryOpcode(GesBytecodeOpCode.IsEmpty, destination, operand);
 
-    // `@Name[:count]` and the other store selectors (specs/Bytecode.md#handles); `parts` reads the parts of a root.
+    // `@Name[:count]` and the other store selectors (specs/Bytecode.md#canonical-opcode-field-map); `parts` reads the parts of a root.
     // Reads of values or entries read states, so the type's binding needs a resolver at the first of them.
     // `iterate` writes an iterator that reads the store lazily, or Nothing, instead of a List.
     public GesBinaryBuilder ReadStore(GesBytecodeOpCode opcode, GesRegisterRef destination, string typeName, bool iterate = false)

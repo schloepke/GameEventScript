@@ -38,13 +38,13 @@ internal sealed partial class GesBinaryBuilder
         IReadOnlyList<string>? requiredTags = null,
         IReadOnlyList<string>? excludedTags = null,
         IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
-        // The binding records the fixed label `message`; the source name stays a local (specs/Bytecode.md#bindings).
+        // The binding records the fixed label `message`; the source name stays a local (specs/Bytecode.md#entry-tables).
         => BeginRoutine(DeclareRoutine(GesBinaryBindKind.MessageNameHandler, messageName, [messageArgumentName], id, requiredTags, excludedTags, bindArgumentNames: [MessageNameHandlerLabel], requiredTagAlternatives: requiredTagAlternatives));
 
     internal const string MessageNameHandlerLabel = "message";
 
     public GesBinaryRoutineScope BeginChangeRequestHandler(string typeName, string requestArgumentName)
-        // The binding records the fixed label `request` and no id (specs/Bytecode.md#bindings).
+        // The binding records the fixed label `request` and no id (specs/Bytecode.md#entry-tables).
         => BeginRoutine(DeclareRoutine(GesBinaryBindKind.ChangeRequestHandler, typeName, [requestArgumentName], ushort.MaxValue, bindArgumentNames: [ChangeRequestHandlerLabel]));
 
     internal const string ChangeRequestHandlerLabel = "request";

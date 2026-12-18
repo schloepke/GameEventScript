@@ -354,7 +354,7 @@ internal static partial class GesCompiler
 
                     case GesDecisionStatementNode decision:
                     {
-                        // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#change-request-handlers).
+                        // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables).
                         GesExpressionNode value = decision.Detail is { } detail ? new GesTagLiteralExpressionNode(detail) : new GesBooleanLiteralExpressionNode(decision.Accept);
                         _builder.ReturnValue(EmitExpressionForRead(value, context, new ExpressionState(context.RegisterCount)));
                         break;

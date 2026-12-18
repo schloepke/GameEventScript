@@ -1942,7 +1942,7 @@ types ([ownership](Language.md#ownership)). Every instruction except
 `TransactionBegin`, `TransactionCommit` and a Reject `TransactionVerb` names its store
 in `XRegister` as a string index of the type name without `@`; that name must have a
 `StoreType` or, for an external type, a `HandleType` binding
-([BinaryFormat](BinaryFormat.md#bindings)), otherwise the instruction is
+([BinaryFormat](BinaryFormat.md#required-payloads)), otherwise the instruction is
 `InvalidOperand`. Their [Modifiers](#modifiers) fields are Overwrite (`0x20`) and Keyed (`0x40`) for
 `TransactionBegin`, Element (`0x20`) for `TransactionArithmetic` and `MakeHandle`, WithHandle (`0x20`) for
 `TransactionCommit`, Element (`0x20`) and CheckedCast (`0x40`) for `TransactionStore`, and none for the others. A field operand
@@ -1994,7 +1994,7 @@ Neither instruction charges synthetic opcode work per item.
 
 ### Compound iterator operand encoding
 
-> **Since: 0.5.0** — compound iterator transport
+> **Since: 0.4.0** — compound iterator transport
 
 Iterator creation modes are Normal=0, Union=1, Intersect=2, Difference=3,
 Lockstep=4, Cartesian=5, Entries=6. Mode 7 is invalid. The mode is encoded as
@@ -2025,6 +2025,8 @@ Union/intersect/difference preserve the existing binary operator semantics
 from left to right; Map results iterate values, and Dice order is preserved.
 
 ### Numeric arithmetic mode
+
+> **Since: 0.4.0**
 
 `Move`, `Add`, `Subtract`, `Multiply`, `Divide`, `Power`, `IntegerDivide`, `Modulo`,
 `Remainder`, `Min`, `Max`, `Negate`, `Abs` and `Clamp` define the Modifiers flag `0x40` as

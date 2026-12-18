@@ -256,7 +256,7 @@ extension GesVirtualMachine {
     }
 
     // Reads a member of a handle: the meta members `@...` read the identity and the local view without a state read
-    // (specs/Language.md#meta-members), every other member reads the resolved state. A constant member name (`keyIndex` of
+    // (specs/Language.md#handle-meta-members), every other member reads the resolved state. A constant member name (`keyIndex` of
     // the string pool) reads a lazy state by the field index the linked Program caches per name and shape; a dynamic one
     // reads by name. Neither builds a lazy state's map (specs/HostRuntime.md#lazy-records).
     func readHandleMember(_ destination: Int, _ key: String, _ handle: GesHandle, keyIndex: Int = -1) throws {

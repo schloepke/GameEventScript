@@ -36,7 +36,7 @@ const SECTION_NAMES = new Map([
 // A HandleType entry's list holds its 64-bit schema hash as four words, least
 // significant first, and its entry address locates state reads instead of a routine.
 const HANDLE_TYPE = 0x22;
-// A StoreType entry's list holds raw words (specs/BinaryFormat.md#bindings): the
+// A StoreType entry's list holds raw words (specs/BinaryFormat.md#required-payloads): the
 // hash in words 0-3, the state record name in word 4 and the root name in word 6.
 const STORE_TYPE = 0x23;
 const STORE_TYPE_WORDS = 31;

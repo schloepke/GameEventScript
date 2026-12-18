@@ -765,7 +765,7 @@ Programs declare and of the external types it [stores itself](#sources), a stora
 ### Internal stores
 
 `Load` declares one store per `StoreType` binding of the Program
-([BinaryFormat](BinaryFormat.md#bindings)), roots before the types keyed by them. A
+([BinaryFormat](BinaryFormat.md#required-payloads)), roots before the types keyed by them. A
 store is the resolver of its handle type, so state reads, `has value`, meta members
 and [store reads](#stores) take the same path as for every other handle type: an
 entry resolves with its Record and its revision, a missing key resolves as missing, and
@@ -829,7 +829,7 @@ hold, not what a runtime allocates. An entry counts 8, its key and its fields:
 
 `[:bytes]` reads the bytes a store holds now; `[:entryBytes]` is the compiler's bound
 for one entry ([Language](Language.md#internal-stores)). The Program carries that bound
-in its `StoreType` binding ([BinaryFormat](BinaryFormat.md#bindings)); the Program and the
+in its `StoreType` binding ([BinaryFormat](BinaryFormat.md#required-payloads)); the Program and the
 host report it to the embedding, so that a game can check before Start that the entries
 it expects fit the storage limit ([PublicApi](PublicApi.md#host-storage)).
 
@@ -1534,6 +1534,8 @@ boundaries and clears VM state. Remaining handlers and queued messages stay
 available for a later pump call.
 
 ### Value nesting
+
+> **Since: 0.5.0**
 
 `MaxValueDepth` (default 64) bounds how deeply a handler nests the values it
 constructs. A List, Map, Record or Message is one level deeper than its deepest

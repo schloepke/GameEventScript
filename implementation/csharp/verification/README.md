@@ -26,7 +26,7 @@ Shared parser
 bootstrap inputs remain integrity-protected by
 `conformance/fixtures/MarkdownV1/manifest.tsv`.
 
-Run all six test projects from the repository root:
+Run all nine test projects from the repository root:
 
 ```bash
 dotnet test GameEventScript.sln --configuration Release \

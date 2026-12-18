@@ -172,8 +172,10 @@ incremental-build controls always use fresh isolated workspaces. The first run
 after a cache miss remains a full build; subsequent runs can reuse dependencies.
 Newer revisions cancel obsolete CI runs for the same branch or pull request.
 
-Use Swift 6.1 or newer. The complete verification script additionally uses .NET 10
-for independent cross-language binary inputs:
+Use Swift 6.1 or newer. The repository-wide verification entry point is
+`scripts/verify.sh fast|full|pr|ci`; `full`, required before every commit, runs the
+Swift checks below together with the other ports. The complete Swift verification
+script additionally uses .NET 10 for independent cross-language binary inputs:
 
 ```bash
 ./scripts/test-swift.sh
@@ -193,7 +195,7 @@ These comments are available in Xcode Quick Help and Swift symbol graphs. The AP
 gate rejects missing or empty comments and comments merely inherited from another
 module for handwritten implementations. Compiler-synthesized members are excluded.
 
-The API gate compares all four library packages' declared exported symbols with
+The API gate compares all seven library packages' declared exported symbols with
 `api/*.approved.txt`. Update snapshots explicitly after reviewing API changes:
 
 ```bash
@@ -230,7 +232,7 @@ python3 conformance/runner/main.py run --kind supported \
 ```
 
 Python writes the canonical `ConformanceResults.json` report. The full test script
-also checks all 31 performance scenarios' behavior with native compilation,
+also checks all performance scenarios' behavior with native compilation,
 without measuring them, in `PerformanceCorrectness.json`. This preserves the old
 native compiler corpus coverage on every CI host.
 After exporting C# inputs, `python3 scripts/test-swift-runtime.py` verifies their

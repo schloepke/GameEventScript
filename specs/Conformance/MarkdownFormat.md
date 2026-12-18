@@ -600,7 +600,7 @@ reports whether the request was pending.
 
 `receiveChangeAnswer` gives the host the owner's answer to a request it sent through a route, as `ReceiveChangeAnswer`
 does. Its target is `{ id: 1, decision: accept }`: the host's own transaction id of the sent block and either `accept`
-or `{ reject: reason, detail: tag }` with any [transaction reason](../Language.md#transaction-log); a `conflict` rejection
+or `{ reject: reason, detail: tag }` with any [transaction reason](../Language.md#transactions); a `conflict` rejection
 may add `conflicts: n`, the positive number of conflicts the owner parked, and any rejection `issues`, a nonempty list of
 `{ operation: n, detail: tag }` [issues](../HostRuntime.md#answer-issues) with strictly ascending 0-based operation
 positions and an optional detail. It reports whether
@@ -811,7 +811,7 @@ Initialization and step expectations may assert `changeAnswers`, `changeProposal
 [change request](../HostRuntime.md#change-requests) answers the adapter's sink received, the proposals its
 participants were asked to decide and the results of its change checks during that phase, in order. An answer has `id` (the owner's transaction id, 0 for
 a request answered before it got one), `author`, `transaction`, `status` (`applied` or `rejected`) and, exactly when
-rejected, `reason`, a [transaction reason](../Language.md#transaction-log) tag, with an optional `detail` tag and,
+rejected, `reason`, a [transaction reason](../Language.md#transactions) tag, with an optional `detail` tag and,
 for a request parked with `conflict`, `conflicts`, the positive number of [parked conflicts](../HostRuntime.md#parked-conflicts),
 and `issues`, exactly when the rejection carries [issues](../HostRuntime.md#answer-issues), in the form of
 `receiveChangeAnswer`. A

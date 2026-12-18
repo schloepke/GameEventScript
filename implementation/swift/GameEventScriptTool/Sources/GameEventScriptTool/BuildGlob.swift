@@ -4,7 +4,7 @@
 import Foundation
 @_spi(Syntax) import GameEventScriptSyntax
 
-// The paths and file patterns of a build file (specs/Build.md#paths-and-patterns): `/`-separated paths relative to the
+// The paths and file patterns of a build file (specs/Build.md#paths-and-file-lists): `/`-separated paths relative to the
 // build file's directory, normalized lexically, and patterns whose segments may hold `*` and `?`, and whose whole segment
 // `**` matches any number of directories. Matching compares names by Unicode scalars and case-sensitively; the walk never
 // follows symbolic links and returns the matches in Unicode scalar order of their paths, as the C# CLI does.

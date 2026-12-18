@@ -57,6 +57,22 @@ final class GesModelPlanValue {
 }
 
 enum GesModelPlanner {
+    // Whether an integer may lie beyond Int32: a bound is missing, names a parameter or lies outside Int32. Generated Swift
+    // holds such an integer in an Int64 and every other one in an Int (specs/Schemas.md#integer-types).
+    static func wideInteger(_ value: GesModelPlanValue) -> Bool {
+        guard let lower = literalBound(value.model.lower), let upper = literalBound(value.model.upper) else { return true }
+        return !(lower >= Double(Int32.min) && upper <= Double(Int32.max))
+    }
+
+    // Whether a let's integer value lies beyond Int32, by the same rule.
+    static func wideInteger(_ value: String) -> Bool { Int32(value) == nil }
+
+    // A bound that is a canonical decimal, not a parameter's name.
+    static func literalBound(_ bound: String?) -> Double? {
+        guard let bound, let first = bound.unicodeScalars.first, first == "-" || ("0"..."9").contains(first) else { return nil }
+        return Double(bound)
+    }
+
     // The named tag sets the types use, in order of first use, with their members.
     static func tagSets(_ layout: GesModelLayout) -> [(name: String, tags: [String])] {
         var sets: [(name: String, tags: [String])] = []
@@ -729,15 +745,9 @@ private struct GesModelAccess: GesComputedAccess {
             reach.lower = Double(Int64.min)
             reach.upper = Double(Int64.max)
         }
-        if let lower = number(model.lower) { reach.lower = lower }
-        if let upper = number(model.upper) { reach.upper = upper }
+        if let lower = GesModelPlanner.literalBound(model.lower) { reach.lower = lower }
+        if let upper = GesModelPlanner.literalBound(model.upper) { reach.upper = upper }
         if value.kind == .list, let max = model.max { reach.maxCount = Double(max) }
-    }
-
-    /// A bound that is a canonical decimal, not a parameter's name.
-    private static func number(_ bound: String?) -> Double? {
-        guard let bound, let first = bound.unicodeScalars.first, first == "-" || ("0"..."9").contains(first) else { return nil }
-        return Double(bound)
     }
 
     private func value(_ owner: String, _ path: [String]) -> GesModelPlanValue {

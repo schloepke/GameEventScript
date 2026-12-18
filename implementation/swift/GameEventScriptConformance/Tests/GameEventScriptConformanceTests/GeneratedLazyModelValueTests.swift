@@ -68,7 +68,7 @@ final class GeneratedLazyModelValueTests: XCTestCase {
                 boost: Double(Int.random(in: 0...50, using: &random)) / 100,
                 trim: trim,
                 cells: cells,
-                ticks: Int.random(in: -1000..<1000, using: &random),
+                ticks: Int64.random(in: -1000..<1000, using: &random),
                 span: Double(Int.random(in: 0..<10_000, using: &random)) / 100,
                 heading: Double(Int.random(in: 0...720, using: &random)) / 2,
                 length: Double(Int.random(in: 0...20, using: &random)) / 2

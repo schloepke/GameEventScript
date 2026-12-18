@@ -243,7 +243,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"/// The name of the schema `:{type.Name}`, which a resolver that answers this model names.");
             code.Line($"{access}static let schemaName = {GesSchemaPlanner.Literal(type.Declared, true)}");
         }
-        GesSwiftEmitter.Lets(code, type.Constants, access, "Int");
+        GesSwiftEmitter.Lets(code, type.Constants, access, null);
         if (fields.Count > 0) code.Blank();
         var first = true;
         foreach (var field in fields)
@@ -402,7 +402,7 @@ internal static partial class GesSwiftModelEmitter
         code.Blank();
         code.Line("/// The bits that the fields take, those of the record on the wire; the word's other bits are zero.");
         code.Line($"{access}static let bits = {wire.PackedBits.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-        GesSwiftEmitter.Lets(code, type.Constants, access, "Int");
+        GesSwiftEmitter.Lets(code, type.Constants, access, null);
         code.Blank();
         code.Line("/// The word, whose first `bits` bits, written little-endian, are the record's wire bytes.");
         code.Line($"{access}private(set) var rawValue: {raw}");
@@ -608,10 +608,14 @@ internal static partial class GesSwiftModelEmitter
 
     internal static string Type(GesModelPlanValue value) => Plain(value) + (value.Nullable ? "?" : "");
 
+    // The type of an integer: an Int where both bounds are literals within Int32, so that it holds every value on a 32-bit
+    // platform too, and an Int64 otherwise (specs/Schemas.md#integer-types).
+    internal static string Integer(GesModelPlanValue value) => GesModelPlanner.WideInteger(value) ? "Int64" : "Int";
+
     private static string Plain(GesModelPlanValue value) => value.Kind switch
     {
         GesModelKind.Boolean => "Bool",
-        GesModelKind.Number => value.Model.Integer ? "Int" : "Double",
+        GesModelKind.Number => value.Model.Integer ? Integer(value) : "Double",
         GesModelKind.Tag => value.ClosedTag ? Nested(value) : "String",
         GesModelKind.Text => "String",
         GesModelKind.Bytes => "[UInt8]",
@@ -703,6 +707,7 @@ internal static partial class GesSwiftModelEmitter
         {
             GesModelKind.Boolean => $".boolean({expression})",
             GesModelKind.Number when value.Model.Type == "Percentage" => $".percentage({expression})",
+            GesModelKind.Number when value.Model.Integer && GesModelPlanner.WideInteger(value) => $".integer({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Number when value.Model.Integer => $".integer(Int64({expression}), unit: {Unit(value.Model.Unit)})",
             GesModelKind.Number => $".float({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Text => $".text({expression})",
@@ -733,7 +738,7 @@ internal static partial class GesSwiftModelEmitter
         {
             GesModelKind.Boolean => $"{support}.boolean({expression})",
             GesModelKind.Number when value.Model.Type == "Percentage" => $"{support}.percentage({expression})",
-            GesModelKind.Number when value.Model.Integer => $"{support}.integer({expression}, {Unit(value.Model.Unit)})",
+            GesModelKind.Number when value.Model.Integer => $"{support}.{(GesModelPlanner.WideInteger(value) ? "integer64" : "integer")}({expression}, {Unit(value.Model.Unit)})",
             GesModelKind.Number => $"{support}.number({expression}, {Unit(value.Model.Unit)})",
             GesModelKind.Text => $"{support}.text({expression})",
             GesModelKind.Bytes => $"{support}.bytes({expression})",
@@ -1333,6 +1338,12 @@ internal static partial class GesSwiftModelEmitter
         code.Line("guard value.unit == unit else { return nil }");
         code.Line("if let integer = value.integerValue { return Int(exactly: integer) }");
         code.Line("return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil");
+        code.Close();
+        code.Blank();
+        code.Open("static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {");
+        code.Line("guard value.unit == unit else { return nil }");
+        code.Line("if let integer = value.integerValue { return integer }");
+        code.Line("return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil");
         code.Close();
         code.Blank();
         code.Open("static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {");

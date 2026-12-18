@@ -313,12 +313,15 @@ internal static partial class GesSwiftEmitter
     }
 
     // The lets of a schema, in base units; a Percentage holds its ratio.
-    internal static void Lets(GesSchemaPlanner.Code code, List<GesLayoutConstant> constants, string access, string integer)
+    // An integer let is an `integer` or, without one, an Int where its value lies within Int32 and an Int64 otherwise.
+    internal static void Lets(GesSchemaPlanner.Code code, List<GesLayoutConstant> constants, string access, string? integer)
     {
         foreach (var constant in constants)
         {
+            var value = GesSchemaPlanner.ConstantValue(constant);
+            var type = !constant.Integer ? "Double" : integer ?? (GesModelPlanner.WideInteger(value) ? "Int64" : "Int");
             code.Line($"/// `{GesSchemaPlanner.ConstantSource(constant)}`");
-            code.Line($"{access}static let {Member(constant.Name)}: {(constant.Integer ? integer : "Double")} = {GesSchemaPlanner.ConstantValue(constant)}");
+            code.Line($"{access}static let {Member(constant.Name)}: {type} = {value}");
         }
     }
 

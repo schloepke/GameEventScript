@@ -224,7 +224,7 @@ final class GeneratedComputedCodeTests: XCTestCase {
                 boost: Double(next(51)) / 100,
                 trim: trim,
                 cells: cells,
-                ticks: next(2000) - 1000,
+                ticks: Int64(next(2000) - 1000),
                 span: Double(next(10_000)) / 100,
                 heading: Double(next(721)) / 2,
                 length: Double(next(21)) / 2

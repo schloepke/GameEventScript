@@ -323,11 +323,14 @@ enum GesSwiftEmitter {
         lets(&code, layout.constants, access, "Int64")
     }
 
-    /// The lets of a schema, in base units; a Percentage holds its ratio.
-    static func lets(_ code: inout Code, _ constants: [GesLayoutConstant], _ access: String, _ integer: String) {
+    /// The lets of a schema, in base units; a Percentage holds its ratio. An integer let is an `integer` or, without one, an Int
+    /// where its value lies within Int32 and an Int64 otherwise.
+    static func lets(_ code: inout Code, _ constants: [GesLayoutConstant], _ access: String, _ integer: String?) {
         for constant in constants {
+            let value = GesSchemaPlanner.constantValue(constant)
+            let type = !constant.integer ? "Double" : integer ?? (GesModelPlanner.wideInteger(value) ? "Int64" : "Int")
             code.line("/// `\(GesSchemaPlanner.constantSource(constant))`")
-            code.line("\(access)static let \(member(constant.name)): \(constant.integer ? integer : "Double") = \(GesSchemaPlanner.constantValue(constant))")
+            code.line("\(access)static let \(member(constant.name)): \(type) = \(value)")
         }
     }
 

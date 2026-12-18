@@ -138,7 +138,7 @@ extension SensedModel {
         var level: Double?
 
         /// `revision: :Number integer optional`.
-        var revision: Int?
+        var revision: Int64?
 
         /// `label: :Text optional`.
         var label: String?
@@ -147,7 +147,7 @@ extension SensedModel {
         var target: TargetHandle?
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(family: SensorFamily, class: ClassTag, part: String, time: Double, bearing: Double, kind: String, strength: Double, tracked: Bool, change: ChangeTag? = nil, range: Double? = nil, position: GesPoint? = nil, elevation: Double? = nil, level: Double? = nil, revision: Int? = nil, label: String? = nil, target: TargetHandle? = nil) {
+        init(family: SensorFamily, class: ClassTag, part: String, time: Double, bearing: Double, kind: String, strength: Double, tracked: Bool, change: ChangeTag? = nil, range: Double? = nil, position: GesPoint? = nil, elevation: Double? = nil, level: Double? = nil, revision: Int64? = nil, label: String? = nil, target: TargetHandle? = nil) {
             self.family = family
             self.`class` = `class`
             self.part = part
@@ -359,7 +359,7 @@ extension SensedModel {
                 __GesModelsea1004d0a4a4b37b.present(record.position, { $0.value(unit: .meter) }),
                 __GesModelsea1004d0a4a4b37b.present(record.elevation, { .float($0, unit: .degree) }),
                 __GesModelsea1004d0a4a4b37b.present(record.level, { .float($0, unit: .decibel) }),
-                __GesModelsea1004d0a4a4b37b.present(record.revision, { .integer(Int64($0), unit: .none) }),
+                __GesModelsea1004d0a4a4b37b.present(record.revision, { .integer($0, unit: .none) }),
                 __GesModelsea1004d0a4a4b37b.present(record.label, { .text($0) }),
                 __GesModelsea1004d0a4a4b37b.present(record.target, { $0.toValue(versioned: false) }),
             ], SensorContactAbsentable)
@@ -420,7 +420,7 @@ extension SensedModel {
                 case 10: value10
                 case 11: __GesModelsea1004d0a4a4b37b.present(record.elevation, { .float($0, unit: .degree) })
                 case 12: __GesModelsea1004d0a4a4b37b.present(record.level, { .float($0, unit: .decibel) })
-                case 13: __GesModelsea1004d0a4a4b37b.present(record.revision, { .integer(Int64($0), unit: .none) })
+                case 13: __GesModelsea1004d0a4a4b37b.present(record.revision, { .integer($0, unit: .none) })
                 case 14: value14
                 case 15: value15
                 default: .nothing
@@ -458,7 +458,7 @@ extension SensedModel {
             let value12 = fields.get("level") ?? .nothing
             guard let field12 = __GesModelsea1004d0a4a4b37b.optional(value12, { __GesModelsea1004d0a4a4b37b.number($0, .decibel) }) else { throw failure(value12, fieldPath(path, "level")) }
             let value13 = fields.get("revision") ?? .nothing
-            guard let field13 = __GesModelsea1004d0a4a4b37b.optional(value13, { __GesModelsea1004d0a4a4b37b.integer($0, .none) }) else { throw failure(value13, fieldPath(path, "revision")) }
+            guard let field13 = __GesModelsea1004d0a4a4b37b.optional(value13, { __GesModelsea1004d0a4a4b37b.integer64($0, .none) }) else { throw failure(value13, fieldPath(path, "revision")) }
             let value14 = fields.get("label") ?? .nothing
             guard let field14 = __GesModelsea1004d0a4a4b37b.optional(value14, { __GesModelsea1004d0a4a4b37b.text($0) }) else { throw failure(value14, fieldPath(path, "label")) }
             let value15 = fields.get("target") ?? .nothing
@@ -483,7 +483,7 @@ extension SensedModel {
                 let field10 = __GesModelsea1004d0a4a4b37b.optional(fields.get("position") ?? .nothing, { GesPoint($0, unit: .meter) }),
                 let field11 = __GesModelsea1004d0a4a4b37b.optional(fields.get("elevation") ?? .nothing, { __GesModelsea1004d0a4a4b37b.number($0, .degree) }),
                 let field12 = __GesModelsea1004d0a4a4b37b.optional(fields.get("level") ?? .nothing, { __GesModelsea1004d0a4a4b37b.number($0, .decibel) }),
-                let field13 = __GesModelsea1004d0a4a4b37b.optional(fields.get("revision") ?? .nothing, { __GesModelsea1004d0a4a4b37b.integer($0, .none) }),
+                let field13 = __GesModelsea1004d0a4a4b37b.optional(fields.get("revision") ?? .nothing, { __GesModelsea1004d0a4a4b37b.integer64($0, .none) }),
                 let field14 = __GesModelsea1004d0a4a4b37b.optional(fields.get("label") ?? .nothing, { __GesModelsea1004d0a4a4b37b.text($0) }),
                 let field15 = __GesModelsea1004d0a4a4b37b.optional(fields.get("target") ?? .nothing, { TargetHandle.read($0, versioned: false) })
             else { return nil }
@@ -657,6 +657,12 @@ extension SensedModel {
             guard value.unit == unit else { return nil }
             if let integer = value.integerValue { return Int(exactly: integer) }
             return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil
+        }
+
+        static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {
+            guard value.unit == unit else { return nil }
+            if let integer = value.integerValue { return integer }
+            return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil
         }
 
         static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {

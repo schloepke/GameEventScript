@@ -38,10 +38,10 @@ extension FreeDataModel {
         var args: GesDataList
 
         /// `steps: :List(:Number integer) default []`.
-        var steps: [Int]
+        var steps: [Int64]
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(script: String, extra: GesDataMap? = nil, layers: [GesDataMap] = [], pick: PickAlternative, data: GesDataMap = .empty, args: GesDataList = .empty, steps: [Int] = []) {
+        init(script: String, extra: GesDataMap? = nil, layers: [GesDataMap] = [], pick: PickAlternative, data: GesDataMap = .empty, args: GesDataList = .empty, steps: [Int64] = []) {
             self.script = script
             self.extra = extra
             self.layers = layers
@@ -230,7 +230,7 @@ extension FreeDataModel {
                 case "pick": GesTypes.value(record.pick)
                 case "data": record.data.toValue()
                 case "args": record.args.toValue()
-                case "steps": .list(record.steps.map { .integer(Int64($0), unit: .none) })
+                case "steps": .list(record.steps.map { .integer($0, unit: .none) })
                 case "fields": .map(keys: Self.names, values: [try field("script")!, try field("extra")!, try field("layers")!, try field("pick")!, try field("data")!, try field("args")!, try field("steps")!])
                 default: nil
                 }
@@ -250,7 +250,7 @@ extension FreeDataModel {
                     let pick = GesTypes.decodeProgramPickAlternative(fields.get("pick") ?? .nothing),
                     let data = GesDataMap(value: fields.get("data") ?? GesDataMap.empty.toValue()),
                     let args = GesDataList(value: fields.get("args") ?? .list([])),
-                    let steps = __GesModelsde0f9d8828ecec6c.list(fields.get("steps") ?? .list([]), { __GesModelsde0f9d8828ecec6c.integer($0, .none) })
+                    let steps = __GesModelsde0f9d8828ecec6c.list(fields.get("steps") ?? .list([]), { __GesModelsde0f9d8828ecec6c.integer64($0, .none) })
                 else {
                     call.setNothing()
                     return
@@ -330,7 +330,7 @@ extension FreeDataModel {
                 __GesModelValuesde0f9d8828ecec6c.value(record.pick),
                 record.data.toValue(),
                 record.args.toValue(),
-                .list(record.steps.map { .integer(Int64($0), unit: .none) }),
+                .list(record.steps.map { .integer($0, unit: .none) }),
             ], ProgramAbsentable)
         }
 
@@ -361,7 +361,7 @@ extension FreeDataModel {
                 value3 = __GesModelValuesde0f9d8828ecec6c.value(record.pick)
                 value4 = record.data.toValue()
                 value5 = record.args.toValue()
-                value6 = .list(record.steps.map { .integer(Int64($0), unit: .none) })
+                value6 = .list(record.steps.map { .integer($0, unit: .none) })
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }
@@ -405,7 +405,7 @@ extension FreeDataModel {
             let value5 = fields.get("args") ?? .list([])
             guard let field5 = GesDataList(value: value5) else { throw failure(value5, fieldPath(path, "args")) }
             let value6 = fields.get("steps") ?? .list([])
-            let field6 = try readList(value6, fieldPath(path, "steps")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelsde0f9d8828ecec6c.integer(x0, .none), x0, p0) }
+            let field6 = try readList(value6, fieldPath(path, "steps")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelsde0f9d8828ecec6c.integer64(x0, .none), x0, p0) }
             return Program(script: field0, extra: field1, layers: field2, pick: field3, data: field4, args: field5, steps: field6)
         }
 
@@ -419,7 +419,7 @@ extension FreeDataModel {
                 let field3 = __GesModelValuesde0f9d8828ecec6c.decodeProgramPickAlternative(fields.get("pick") ?? .nothing),
                 let field4 = GesDataMap(value: fields.get("data") ?? GesDataMap.empty.toValue()),
                 let field5 = GesDataList(value: fields.get("args") ?? .list([])),
-                let field6 = __GesModelsde0f9d8828ecec6c.list(fields.get("steps") ?? .list([]), { __GesModelsde0f9d8828ecec6c.integer($0, .none) })
+                let field6 = __GesModelsde0f9d8828ecec6c.list(fields.get("steps") ?? .list([]), { __GesModelsde0f9d8828ecec6c.integer64($0, .none) })
             else { return nil }
             return Program(script: field0, extra: field1, layers: field2, pick: field3, data: field4, args: field5, steps: field6)
         }
@@ -678,6 +678,12 @@ extension FreeDataModel {
             guard value.unit == unit else { return nil }
             if let integer = value.integerValue { return Int(exactly: integer) }
             return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil
+        }
+
+        static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {
+            guard value.unit == unit else { return nil }
+            if let integer = value.integerValue { return integer }
+            return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil
         }
 
         static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {

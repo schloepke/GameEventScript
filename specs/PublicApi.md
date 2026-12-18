@@ -1067,6 +1067,12 @@ roots, where `Values` adds their plain values; any other root fails with `genera
 `ToStoredValue()` (Swift `toStoredValue()`, *Since: Unreleased*) gives its value without computed fields, which a store
 resolver, `Commit` or `Put` takes as it is; `ToGesValue()` carries them ([handles](HostRuntime.md#handles)).
 
+> **Since: Unreleased** — integer types
+
+Generated Swift models hold an integer in an `Int` or an `Int64` by its declared range, so that the same code builds and
+holds every value on 64-bit and 32-bit platforms (wasm32); the rule is owned by
+[integer types](Schemas.md#integer-types). C# models and all wire code keep `long` and `Int64`.
+
 > **Since: 0.5.0** — split files
 
 `GenerateFiles` and `GenerateModelFiles` return the [split output](Schemas.md#split-output) of `Generate` and

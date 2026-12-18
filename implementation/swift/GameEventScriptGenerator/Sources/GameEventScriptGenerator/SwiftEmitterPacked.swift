@@ -42,7 +42,8 @@ extension GesSwiftEmitter {
         case .boolean:
             code.line("(UInt64(rawValue) >> \(shift)) & 1 != 0")
         case .integer:
-            code.line("Int(Int64(bitPattern: \(UInt64(bitPattern: encoding.lower)) &+ (\(index))))")
+            let integer = "Int64(bitPattern: \(UInt64(bitPattern: encoding.lower)) &+ (\(index)))"
+            code.line(packed.type == "Int64" ? integer : "Int(\(integer))")
         case .quantized:
             code.line("GesWireRules.quantizedValue(\(index), lower: \(long(encoding.lower)), numerator: \(long(encoding.numerator)), tenPower: \(double(encoding.tenPower)))")
         case .schema:

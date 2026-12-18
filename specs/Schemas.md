@@ -3303,7 +3303,7 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 | [packed schema](#packed-schemas) | a `struct` as below | a `struct` as below |
 | `:Boolean` | `Bool` | `bool` |
 | `:Number`, `:Quantity(unit)` | `Double` | `double` |
-| `integer` | `Int` | `long` |
+| `integer` | `Int` or `Int64` by its range, see [integer types](#integer-types) | `long` |
 | `:Percentage` | `Double`, the ratio as in wire code | `double` |
 | `:Text`, `:Tag` without a set | `String` | `string` |
 | `:Bytes` | `[UInt8]` | `byte[]` |
@@ -3461,7 +3461,8 @@ argument.
   A field that would take its name fails with `generate.nameCollision`.
 - Every [let](#declarations) of a schema is a static member of its model and wire types, in base units with a Percentage
   as its ratio: C# `public const long` for an integer and `public const double` otherwise, named in PascalCase; Swift
-  `static let` of type `Int` in models, `Int64` in wire records and `Double` otherwise. A member that would take the name
+  `static let` of type `Double` for a fractional let, `Int64` for an integer in wire records and, for an integer in models,
+  the [integer type](#integer-types) of its value. A member that would take the name
   of a generated member or another member fails with `generate.nameCollision`. *Since: 0.5.0.*
 - **Composition.** A schema that types take unchanged with `with`, without `all optional` or `without`, becomes a
   protocol (Swift) or interface (C#) with read-only properties, and every model type that takes it adopts it; a plain
@@ -3559,6 +3560,21 @@ A generated name that collides, such as a field named `id` beside a key named ot
 `FromGesValue` and `SchemaName`). Swift
 models are `Hashable`, so they reserve `hashValue` and `hash`, as C# models reserve the members every object inherits:
 a stored `hashValue` would otherwise satisfy the deprecated requirement in place of the synthesized hash.
+
+#### Integer types
+
+> **Since: Unreleased**
+
+A Swift model holds an `integer` Number or Quantity in an `Int` where both bounds of its range are literals
+within Int32, `-2^31` to `2^31 - 1` inclusive, and in an `Int64` where a bound is missing, names a parameter or lies
+beyond Int32, so that it holds every value of its range on a 32-bit platform such as wasm32 too. The rule holds wherever
+such a value appears in a model: a field, a List element, a Map value, a message argument, a message set parameter and a
+[packed](#packed-records-and-models) field; a model's integer [let](#declarations) takes the type of its value by the same
+rule. `:Number integer between -2147483648 and 2147483647` is an `Int`; `between 0 and 2147483648`, `between
+-2147483649 and 0` and a field without a range are an `Int64`. Wire records, handle ids and parts, revisions and party
+values hold every integer in an `Int64`, and C# holds every integer in a `long`; TypeScript chooses between `number` and
+`bigint` by the same kind of rule with the bound ±(2^53−1) ([TypeScript](#typescript)). Counts, indices and Dice rolls
+are no such values and stay `Int`.
 
 ### Model message sets
 

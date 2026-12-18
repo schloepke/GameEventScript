@@ -888,6 +888,12 @@ extension SpatialModel {
             return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil
         }
 
+        static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {
+            guard value.unit == unit else { return nil }
+            if let integer = value.integerValue { return integer }
+            return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil
+        }
+
         static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {
             guard let items = value.listValue else { return nil }
             var result: [T] = []

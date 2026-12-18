@@ -172,7 +172,7 @@ extension ComputedModel {
         var cells: [Cell]
 
         /// `ticks: :Number integer`.
-        var ticks: Int
+        var ticks: Int64
 
         /// `span: :Quantity(meter) between 0 and 100 step 0.01`.
         var span: Double
@@ -265,7 +265,7 @@ extension ComputedModel {
         var matchesTrimmed: Bool { !(trimmed ?? Double.nan).isNaN && (trimmed ?? Double.nan) > 4.0 }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(energy: Double, duration: Double, boost: Double, trim: Double? = nil, cells: [Cell] = [], ticks: Int, span: Double, heading: Double, length: Double) {
+        init(energy: Double, duration: Double, boost: Double, trim: Double? = nil, cells: [Cell] = [], ticks: Int64, span: Double, heading: Double, length: Double) {
             self.energy = energy
             self.duration = duration
             self.boost = boost
@@ -298,7 +298,7 @@ extension ComputedModel {
         static let schemaName = "Tally"
 
         /// `ticks: :Number integer`.
-        var ticks: Int
+        var ticks: Int64
 
         /// `kind: :Tag(#minion, #boss, #elite)`.
         var kind: KindTag
@@ -316,7 +316,7 @@ extension ComputedModel {
         func __big() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.fallback(GesComputed.and(GesComputed.or(GesComputed.compare(GesComputed.multiply(GesComputed.read(self.ticks), GesComputed.integer(3), true, true, true), GesComputed.integer(5), true, 2), GesComputed.boolean(self.kind.rawValue == "boss")), GesComputed.or(GesComputed.boolean(self.viewer != nil), (self.viewer != nil ? GesComputed.boolean(self.owner != self.viewer!) : GesComputed.nothing))), GesComputed.boolean(false))) }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(ticks: Int, kind: KindTag, owner: ProfileHandle, viewer: ProfileHandle? = nil) {
+        init(ticks: Int64, kind: KindTag, owner: ProfileHandle, viewer: ProfileHandle? = nil) {
             self.ticks = ticks
             self.kind = kind
             self.owner = owner
@@ -659,7 +659,7 @@ extension ComputedModel {
             values.append(.percentage(record.boost))
             values.append(__GesModels523e80aa57589bd3.present(record.trim, { .float($0, unit: .none) }))
             values.append(.list(record.cells.map { __GesModelValues523e80aa57589bd3.value($0, stored: stored) }))
-            values.append(.integer(Int64(record.ticks), unit: .none))
+            values.append(.integer(record.ticks, unit: .none))
             values.append(.float(record.span, unit: .meter))
             values.append(.float(record.heading, unit: .degree))
             values.append(.float(record.length, unit: .none))
@@ -760,7 +760,7 @@ extension ComputedModel {
                 case 2: .percentage(record.boost)
                 case 3: __GesModels523e80aa57589bd3.present(record.trim, { .float($0, unit: .none) })
                 case 4: value4
-                case 5: .integer(Int64(record.ticks), unit: .none)
+                case 5: .integer(record.ticks, unit: .none)
                 case 6: .float(record.span, unit: .meter)
                 case 7: .float(record.heading, unit: .degree)
                 case 8: .float(record.length, unit: .none)
@@ -802,7 +802,7 @@ extension ComputedModel {
             let value4 = try required(fields, "cells", path)
             let field4 = try readList(value4, fieldPath(path, "cells")) { (x0: GesValue, p0: String) throws(GesWireError) in try readCell(x0, p0) }
             let value5 = try required(fields, "ticks", path)
-            guard let field5 = __GesModels523e80aa57589bd3.integer(value5, .none) else { throw failure(value5, fieldPath(path, "ticks")) }
+            guard let field5 = __GesModels523e80aa57589bd3.integer64(value5, .none) else { throw failure(value5, fieldPath(path, "ticks")) }
             let value6 = try required(fields, "span", path)
             guard let field6 = __GesModels523e80aa57589bd3.number(value6, .meter) else { throw failure(value6, fieldPath(path, "span")) }
             let value7 = try required(fields, "heading", path)
@@ -821,7 +821,7 @@ extension ComputedModel {
                 let field2 = __GesModels523e80aa57589bd3.percentage(fields.get("boost") ?? .nothing),
                 let field3 = __GesModels523e80aa57589bd3.optional(fields.get("trim") ?? .nothing, { __GesModels523e80aa57589bd3.number($0, .none) }),
                 let field4 = __GesModels523e80aa57589bd3.list(fields.get("cells") ?? .nothing, { __GesModelValues523e80aa57589bd3.decodeCell($0) }),
-                let field5 = __GesModels523e80aa57589bd3.integer(fields.get("ticks") ?? .nothing, .none),
+                let field5 = __GesModels523e80aa57589bd3.integer64(fields.get("ticks") ?? .nothing, .none),
                 let field6 = __GesModels523e80aa57589bd3.number(fields.get("span") ?? .nothing, .meter),
                 let field7 = __GesModels523e80aa57589bd3.number(fields.get("heading") ?? .nothing, .degree),
                 let field8 = __GesModels523e80aa57589bd3.number(fields.get("length") ?? .nothing, .none)
@@ -838,7 +838,7 @@ extension ComputedModel {
         static func value(_ record: Tally, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 4 : 5)
-            values.append(.integer(Int64(record.ticks), unit: .none))
+            values.append(.integer(record.ticks, unit: .none))
             values.append(__GesModels523e80aa57589bd3.tag(record.kind))
             values.append(record.owner.toValue(versioned: false))
             values.append(__GesModels523e80aa57589bd3.present(record.viewer, { $0.toValue(versioned: false) }))
@@ -882,7 +882,7 @@ extension ComputedModel {
 
             func field(_ index: Int) -> GesValue {
                 switch index {
-                case 0: .integer(Int64(record.ticks), unit: .none)
+                case 0: .integer(record.ticks, unit: .none)
                 case 1: __GesModels523e80aa57589bd3.tag(record.kind)
                 case 2: value2
                 case 3: value3
@@ -896,7 +896,7 @@ extension ComputedModel {
             if let source = value.recordSource as? Tally__Source { return source.record }
             guard let fields = recordFields(value, "Tally", TallyFields) else { throw failure(value, path) }
             let value0 = try required(fields, "ticks", path)
-            guard let field0 = __GesModels523e80aa57589bd3.integer(value0, .none) else { throw failure(value0, fieldPath(path, "ticks")) }
+            guard let field0 = __GesModels523e80aa57589bd3.integer64(value0, .none) else { throw failure(value0, fieldPath(path, "ticks")) }
             let value1 = try required(fields, "kind", path)
             guard let field1 = __GesModels523e80aa57589bd3.tag(value1).flatMap(Tally.KindTag.init(rawValue:)) else { throw failure(value1, fieldPath(path, "kind")) }
             let value2 = try required(fields, "owner", path)
@@ -910,7 +910,7 @@ extension ComputedModel {
             if let source = value.recordSource as? Tally__Source { return source.record }
             guard
                 let fields = recordFields(value, "Tally", TallyFields),
-                let field0 = __GesModels523e80aa57589bd3.integer(fields.get("ticks") ?? .nothing, .none),
+                let field0 = __GesModels523e80aa57589bd3.integer64(fields.get("ticks") ?? .nothing, .none),
                 let field1 = __GesModels523e80aa57589bd3.tag(fields.get("kind") ?? .nothing).flatMap(Tally.KindTag.init(rawValue:)),
                 let field2 = ProfileHandle.read(fields.get("owner") ?? .nothing, versioned: false),
                 let field3 = __GesModels523e80aa57589bd3.optional(fields.get("viewer") ?? .nothing, { ProfileHandle.read($0, versioned: false) })
@@ -1024,6 +1024,12 @@ extension ComputedModel {
             guard value.unit == unit else { return nil }
             if let integer = value.integerValue { return Int(exactly: integer) }
             return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil
+        }
+
+        static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {
+            guard value.unit == unit else { return nil }
+            if let integer = value.integerValue { return integer }
+            return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil
         }
 
         static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {

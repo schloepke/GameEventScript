@@ -223,6 +223,8 @@ FILLS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/fills.gess"
 SENSED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sensed.gess"
 # The handle states of the handle state benchmark: a scanner state, its projection, a computed state, a hashed definition and a part view.
 SCANNER_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/scanner.gess"
+# Integers at the bounds of Int32 and beyond, whose Swift type follows their range: models and wire code converting to them.
+INTEGERS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/integers.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
@@ -303,6 +305,11 @@ GOLDENS = (
     (SENSED_FIXTURE.parent, [SENSED_FIXTURE.name], ["--model", "sensed", "--values"], "swift", "SensedModel", SWIFT_GENERATED / "SensedModel.swift"),
     (SCANNER_FIXTURE.parent, [SCANNER_FIXTURE.name], ["--model", "scanner", "--values"], "csharp", "GameEventScript.Tests.Generator.Scanner.Model", CSHARP_GENERATED / "ScannerModel.g.cs"),
     (SCANNER_FIXTURE.parent, [SCANNER_FIXTURE.name], ["--model", "scanner", "--values"], "swift", "ScannerModel", SWIFT_GENERATED / "ScannerModel.swift"),
+    (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--model", "integers", "--values"], "csharp", "GameEventScript.Tests.Generator.Integers.Model", CSHARP_GENERATED / "IntegersModel.g.cs"),
+    (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--model", "integers", "--values"], "swift", "IntegersModel", SWIFT_GENERATED / "IntegersModel.swift"),
+    (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--wire", "integers", "--values", "--models", "GameEventScript.Tests.Generator.Integers.Model"], "csharp",
+     "GameEventScript.Tests.Generator.Integers.Wire", CSHARP_GENERATED / "IntegersWire.g.cs"),
+    (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--wire", "integers", "--values", "--models", "IntegersModel"], "swift", "IntegersWire", SWIFT_GENERATED / "IntegersWire.swift"),
 )
 TYPESCRIPT_GENERATED = ROOT / "implementation/typescript/Generated"
 # The checked-in TypeScript code, which both CLIs must find current: (directory, files, selection, file).

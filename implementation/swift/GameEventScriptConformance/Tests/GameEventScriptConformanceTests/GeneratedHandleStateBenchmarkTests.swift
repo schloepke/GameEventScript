@@ -259,16 +259,16 @@ final class GeneratedHandleStateBenchmarkTests: XCTestCase {
             revision = .integer(tick)
             scannerState.bearing = Double(tick * 6 % 360)
             scannerState.distance = Double(tick % 1000)
-            scannerState.revision = Int(tick)
-            scannerState.sweep = Int(tick / 60)
+            scannerState.revision = tick
+            scannerState.sweep = tick / 60
             scannerState.time = Double(tick) * 0.02
             scannerState.rotor = Double(tick * 6 % 360)
             scannerState.travel = Double(tick * 6 % 360)
             scannerState.phase = Double(tick * 3 % 360)
-            scannerState.seed = Int(tick * 7919 % 65536)
+            scannerState.seed = tick * 7919 % 65536
             scannerState.origin = GesPoint(x: Double(tick % 100), y: 40)
             heatState.temperature = Double(300 + tick % 50)
-            partDefinition.cost = Int(tick)
+            partDefinition.cost = tick
         }
 
         func resolve(_ call: GesHandleResolveCall) throws {

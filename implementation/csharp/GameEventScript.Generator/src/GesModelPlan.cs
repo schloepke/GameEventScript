@@ -70,6 +70,19 @@ internal sealed class GesModelPlanValue
 
 internal static partial class GesModelPlanner
 {
+    // Whether an integer may lie beyond Int32: a bound is missing, names a parameter or lies outside Int32. Generated Swift
+    // holds such an integer in an Int64 and every other one in an Int (specs/Schemas.md#integer-types).
+    internal static bool WideInteger(GesModelPlanValue value)
+        => !(LiteralBound(value.Model.Lower) is { } lower && LiteralBound(value.Model.Upper) is { } upper && lower >= int.MinValue && upper <= int.MaxValue);
+
+    // Whether a let's integer value lies beyond Int32, by the same rule.
+    internal static bool WideInteger(string value) => !int.TryParse(value, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out _);
+
+    // A bound that is a canonical decimal, not a parameter's name.
+    internal static double? LiteralBound(string? bound)
+        => bound is { Length: > 0 } && (bound[0] == '-' || bound[0] is >= '0' and <= '9')
+            && double.TryParse(bound, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+
     // The named tag sets the types use, in order of first use, with their members.
     internal static List<(string Name, List<string> Tags)> TagSets(GesModelLayout layout)
     {
@@ -284,15 +297,10 @@ internal static partial class GesModelPlanner
                 reach.Upper = long.MaxValue;
             }
 
-            if (Number(model.Lower) is { } lower) reach.Lower = lower;
-            if (Number(model.Upper) is { } upper) reach.Upper = upper;
+            if (LiteralBound(model.Lower) is { } lower) reach.Lower = lower;
+            if (LiteralBound(model.Upper) is { } upper) reach.Upper = upper;
             if (value.Kind == GesModelKind.List && model.Max is { } max) reach.MaxCount = max;
         }
-
-        // A bound that is a canonical decimal, not a parameter's name.
-        private static double? Number(string? bound)
-            => bound is { Length: > 0 } && (bound[0] == '-' || bound[0] is >= '0' and <= '9')
-                && double.TryParse(bound, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
 
         private GesModelPlanValue Value(string owner, string[] path)
         {

@@ -1019,6 +1019,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- Generated Swift models type integers by their range (specs/Schemas.md#integer-types). **Breaking for generated Swift
+  code:** an `integer` field, List element, Map value, message argument, message set parameter, packed field or let is
+  an `Int` only where both bounds of its range are literals within Int32, and an `Int64` where a bound is missing, names a
+  parameter or lies beyond Int32, so models hold every value of their range on 32-bit platforms such as wasm32 too
+  (before, every model integer was an `Int`, which trapped there beyond Int32 and failed to compile for larger lets).
+  Wire records, handle ids, C# and TypeScript are unchanged. Regenerate checked-in Swift models and change the code that
+  passes such values, for example `Int64(count)`.
 - Network store entries, pushes and `hash(#ges)` content hashes (specs/Schemas.md#entry-deltas,
   specs/Network.md#push-work, specs/Schemas.md#content-hash, specs/HostRuntime.md#model-answers). **Breaking wire
   semantics, no compatibility path: all C#, Swift and TypeScript ends must update together.** Index items and entries

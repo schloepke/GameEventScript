@@ -179,7 +179,7 @@ extension GesSwiftEmitter {
         let plain: String =
             switch value.kind {
             case .boolean: "Bool"
-            case .number: value.model.integer ? "Int" : "Double"
+            case .number: value.model.integer ? GesSwiftModelEmitter.integer(value) : "Double"
             case .tag: value.closedTag ? modelNested(value, owner, conversion) : "String"
             case .text: "String"
             case .bytes: "[UInt8]"
@@ -274,9 +274,10 @@ extension GesSwiftEmitter {
         let wireType = !value.tagType.isEmpty ? conversion.wireSpace + typeName(value) : wired + typeName(value)
         switch value.encoding.kind {
         case .integer:
+            if model.model.integer && GesModelPlanner.wideInteger(model) { return source }
             return model.model.integer ? (toModel ? "Int(\(source))" : "Int64(\(source))") : (toModel ? "Double(\(source))" : "Int64(\(source))")
         case .quantized, .float:
-            return model.model.integer ? (toModel ? "Int(\(source))" : "Double(\(source))") : source
+            return model.model.integer ? (toModel ? "\(GesSwiftModelEmitter.integer(model))(\(source))" : "Double(\(source))") : source
         case .tag:
             return toModel
                 ? "\(modelType).allCases[Int(\(source).rawValue)]"

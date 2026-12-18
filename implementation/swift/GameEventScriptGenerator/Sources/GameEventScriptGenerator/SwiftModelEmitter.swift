@@ -259,7 +259,7 @@ enum GesSwiftModelEmitter {
             code.line("/// The name of the schema `:\(type.name)`, which a resolver that answers this model names.")
             code.line("\(access)static let schemaName = \(GesSchemaPlanner.literal(type.declared, swift: true))")
         }
-        GesSwiftEmitter.lets(&code, type.constants, access, "Int")
+        GesSwiftEmitter.lets(&code, type.constants, access, nil)
         if !fields.isEmpty { code.blank() }
         for (index, field) in fields.enumerated() {
             if index > 0 { code.blank() }
@@ -409,7 +409,7 @@ enum GesSwiftModelEmitter {
         code.blank()
         code.line("/// The bits that the fields take, those of the record on the wire; the word's other bits are zero.")
         code.line("\(access)static let bits = \(wire.packedBits)")
-        GesSwiftEmitter.lets(&code, type.constants, access, "Int")
+        GesSwiftEmitter.lets(&code, type.constants, access, nil)
         code.blank()
         code.line("/// The word, whose first `bits` bits, written little-endian, are the record's wire bytes.")
         code.line("\(access)private(set) var rawValue: \(raw)")
@@ -628,10 +628,14 @@ enum GesSwiftModelEmitter {
 
     static func type(_ value: GesModelPlanValue) -> String { plain(value) + (value.nullable ? "?" : "") }
 
+    // The type of an integer: an Int where both bounds are literals within Int32, so that it holds every value on a 32-bit
+    // platform too, and an Int64 otherwise (specs/Schemas.md#integer-types).
+    static func integer(_ value: GesModelPlanValue) -> String { GesModelPlanner.wideInteger(value) ? "Int64" : "Int" }
+
     static func plain(_ value: GesModelPlanValue) -> String {
         switch value.kind {
         case .boolean: "Bool"
-        case .number: value.model.integer ? "Int" : "Double"
+        case .number: value.model.integer ? integer(value) : "Double"
         case .tag: value.closedTag ? nested(value) : "String"
         case .text: "String"
         case .bytes: "[UInt8]"
@@ -729,6 +733,7 @@ enum GesSwiftModelEmitter {
         switch value.kind {
         case .boolean: return ".boolean(\(expression))"
         case .number where value.model.type == "Percentage": return ".percentage(\(expression))"
+        case .number where value.model.integer && GesModelPlanner.wideInteger(value): return ".integer(\(expression), unit: \(unit(value.model.unit)))"
         case .number where value.model.integer: return ".integer(Int64(\(expression)), unit: \(unit(value.model.unit)))"
         case .number: return ".float(\(expression), unit: \(unit(value.model.unit)))"
         case .text: return ".text(\(expression))"
@@ -757,7 +762,7 @@ enum GesSwiftModelEmitter {
         switch value.kind {
         case .boolean: return "\(support).boolean(\(expression))"
         case .number where value.model.type == "Percentage": return "\(support).percentage(\(expression))"
-        case .number where value.model.integer: return "\(support).integer(\(expression), \(unit(value.model.unit)))"
+        case .number where value.model.integer: return "\(support).\(GesModelPlanner.wideInteger(value) ? "integer64" : "integer")(\(expression), \(unit(value.model.unit)))"
         case .number: return "\(support).number(\(expression), \(unit(value.model.unit)))"
         case .text: return "\(support).text(\(expression))"
         case .bytes: return "\(support).bytes(\(expression))"
@@ -1305,6 +1310,12 @@ enum GesSwiftModelEmitter {
         code.line("guard value.unit == unit else { return nil }")
         code.line("if let integer = value.integerValue { return Int(exactly: integer) }")
         code.line("return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil")
+        code.close()
+        code.blank()
+        code.open("static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {")
+        code.line("guard value.unit == unit else { return nil }")
+        code.line("if let integer = value.integerValue { return integer }")
+        code.line("return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil")
         code.close()
         code.blank()
         code.open("static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {")

@@ -192,7 +192,7 @@ internal static partial class GesSwiftEmitter
         var plain = value.Kind switch
         {
             GesModelKind.Boolean => "Bool",
-            GesModelKind.Number => value.Model.Integer ? "Int" : "Double",
+            GesModelKind.Number => value.Model.Integer ? GesSwiftModelEmitter.Integer(value) : "Double",
             GesModelKind.Tag => value.ClosedTag ? ModelNested(value, owner, conversion) : "String",
             GesModelKind.Text => "String",
             GesModelKind.Bytes => "[UInt8]",
@@ -274,9 +274,10 @@ internal static partial class GesSwiftEmitter
         switch (value.Encoding.Kind)
         {
             case GesLayoutKind.Integer:
+                if (model.Model.Integer && GesModelPlanner.WideInteger(model)) return source;
                 return model.Model.Integer ? (toModel ? $"Int({source})" : $"Int64({source})") : (toModel ? $"Double({source})" : $"Int64({source})");
             case GesLayoutKind.Quantized or GesLayoutKind.Float:
-                return model.Model.Integer ? (toModel ? $"Int({source})" : $"Double({source})") : source;
+                return model.Model.Integer ? (toModel ? $"{GesSwiftModelEmitter.Integer(model)}({source})" : $"Double({source})") : source;
             case GesLayoutKind.Tag:
                 return toModel
                     ? $"{modelType}.allCases[Int({source}.rawValue)]"

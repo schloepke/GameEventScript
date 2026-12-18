@@ -43,7 +43,8 @@ internal static partial class GesSwiftEmitter
                 code.Line($"(UInt64(rawValue) >> {shift}) & 1 != 0");
                 break;
             case GesLayoutKind.Integer:
-                code.Line($"Int(Int64(bitPattern: {Unsigned(unchecked((ulong)encoding.Lower))} &+ ({index})))");
+                var integer = $"Int64(bitPattern: {Unsigned(unchecked((ulong)encoding.Lower))} &+ ({index}))";
+                code.Line(packed.Type == "Int64" ? integer : $"Int({integer})");
                 break;
             case GesLayoutKind.Quantized:
                 code.Line($"GesWireRules.quantizedValue({index}, lower: {Long(encoding.Lower)}, numerator: {Long(encoding.Numerator)}, tenPower: {Double(encoding.TenPower)})");

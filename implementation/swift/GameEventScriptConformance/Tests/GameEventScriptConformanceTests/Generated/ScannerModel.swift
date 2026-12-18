@@ -78,13 +78,13 @@ extension ScannerModel {
         var range: Double
 
         /// `cost: :Number integer`.
-        var cost: Int
+        var cost: Int64
 
         /// `slots: :Number integer between 0 and 16`.
         var slots: Int
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(name: String, mass: Double, range: Double, cost: Int, slots: Int) {
+        init(name: String, mass: Double, range: Double, cost: Int64, slots: Int) {
             self.name = name
             self.mass = mass
             self.range = range
@@ -250,13 +250,13 @@ extension ScannerModel {
         var distance: Double
 
         /// `revision: :Number integer default 0`.
-        var revision: Int
+        var revision: Int64
 
         /// `sweep: :Number integer default 0`.
-        var sweep: Int
+        var sweep: Int64
 
         /// `found: :Number integer default 0`.
-        var found: Int
+        var found: Int64
 
         /// `time: :Quantity(second) default 0`.
         var time: Double
@@ -280,13 +280,13 @@ extension ScannerModel {
         var arc: Double
 
         /// `window: :Number integer default -1`.
-        var window: Int
+        var window: Int64
 
         /// `blind: :Boolean default false`.
         var blind: Bool
 
         /// `seed: :Number integer default 0`.
-        var seed: Int
+        var seed: Int64
 
         /// `origin: :Point(meter)`.
         var origin: GesPoint
@@ -298,7 +298,7 @@ extension ScannerModel {
         var pause: SensorPause
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(bearing: Double = 0, angle: Double = 360, distance: Double = 0, revision: Int = 0, sweep: Int = 0, found: Int = 0, time: Double = 0, rotor: Double = 0, placed: Bool = false, travel: Double = 0, clockwise: Bool = true, phase: Double = 0, arc: Double = 0, window: Int = -1, blind: Bool = false, seed: Int = 0, origin: GesPoint, located: Bool = false, pause: SensorPause = .none) {
+        init(bearing: Double = 0, angle: Double = 360, distance: Double = 0, revision: Int64 = 0, sweep: Int64 = 0, found: Int64 = 0, time: Double = 0, rotor: Double = 0, placed: Bool = false, travel: Double = 0, clockwise: Bool = true, phase: Double = 0, arc: Double = 0, window: Int64 = -1, blind: Bool = false, seed: Int64 = 0, origin: GesPoint, located: Bool = false, pause: SensorPause = .none) {
             self.bearing = bearing
             self.angle = angle
             self.distance = distance
@@ -2294,7 +2294,7 @@ extension ScannerModel {
                 .text(record.name),
                 .float(record.mass, unit: .kilogram),
                 .float(record.range, unit: .meter),
-                .integer(Int64(record.cost), unit: .none),
+                .integer(record.cost, unit: .none),
                 .integer(Int64(record.slots), unit: .none),
             ])
         }
@@ -2327,7 +2327,7 @@ extension ScannerModel {
                 case 0: value0
                 case 1: .float(record.mass, unit: .kilogram)
                 case 2: .float(record.range, unit: .meter)
-                case 3: .integer(Int64(record.cost), unit: .none)
+                case 3: .integer(record.cost, unit: .none)
                 case 4: .integer(Int64(record.slots), unit: .none)
                 default: .nothing
                 }
@@ -2344,7 +2344,7 @@ extension ScannerModel {
             let value2 = try required(fields, "range", path)
             guard let field2 = __GesModels28d100524ec1ac72.number(value2, .meter) else { throw failure(value2, fieldPath(path, "range")) }
             let value3 = try required(fields, "cost", path)
-            guard let field3 = __GesModels28d100524ec1ac72.integer(value3, .none) else { throw failure(value3, fieldPath(path, "cost")) }
+            guard let field3 = __GesModels28d100524ec1ac72.integer64(value3, .none) else { throw failure(value3, fieldPath(path, "cost")) }
             let value4 = try required(fields, "slots", path)
             guard let field4 = __GesModels28d100524ec1ac72.integer(value4, .none) else { throw failure(value4, fieldPath(path, "slots")) }
             return PartDefinition(name: field0, mass: field1, range: field2, cost: field3, slots: field4)
@@ -2357,7 +2357,7 @@ extension ScannerModel {
                 let field0 = __GesModels28d100524ec1ac72.text(fields.get("name") ?? .nothing),
                 let field1 = __GesModels28d100524ec1ac72.number(fields.get("mass") ?? .nothing, .kilogram),
                 let field2 = __GesModels28d100524ec1ac72.number(fields.get("range") ?? .nothing, .meter),
-                let field3 = __GesModels28d100524ec1ac72.integer(fields.get("cost") ?? .nothing, .none),
+                let field3 = __GesModels28d100524ec1ac72.integer64(fields.get("cost") ?? .nothing, .none),
                 let field4 = __GesModels28d100524ec1ac72.integer(fields.get("slots") ?? .nothing, .none)
             else { return nil }
             return PartDefinition(name: field0, mass: field1, range: field2, cost: field3, slots: field4)
@@ -2623,9 +2623,9 @@ extension ScannerModel {
                 .float(record.bearing, unit: .degree),
                 .float(record.angle, unit: .degree),
                 .float(record.distance, unit: .meter),
-                .integer(Int64(record.revision), unit: .none),
-                .integer(Int64(record.sweep), unit: .none),
-                .integer(Int64(record.found), unit: .none),
+                .integer(record.revision, unit: .none),
+                .integer(record.sweep, unit: .none),
+                .integer(record.found, unit: .none),
                 .float(record.time, unit: .second),
                 .float(record.rotor, unit: .degree),
                 .boolean(record.placed),
@@ -2633,9 +2633,9 @@ extension ScannerModel {
                 .boolean(record.clockwise),
                 .float(record.phase, unit: .degree),
                 .float(record.arc, unit: .degree),
-                .integer(Int64(record.window), unit: .none),
+                .integer(record.window, unit: .none),
                 .boolean(record.blind),
-                .integer(Int64(record.seed), unit: .none),
+                .integer(record.seed, unit: .none),
                 record.origin.value(unit: .meter),
                 .boolean(record.located),
                 __GesModels28d100524ec1ac72.tag(record.pause),
@@ -2670,9 +2670,9 @@ extension ScannerModel {
                 case 0: .float(record.bearing, unit: .degree)
                 case 1: .float(record.angle, unit: .degree)
                 case 2: .float(record.distance, unit: .meter)
-                case 3: .integer(Int64(record.revision), unit: .none)
-                case 4: .integer(Int64(record.sweep), unit: .none)
-                case 5: .integer(Int64(record.found), unit: .none)
+                case 3: .integer(record.revision, unit: .none)
+                case 4: .integer(record.sweep, unit: .none)
+                case 5: .integer(record.found, unit: .none)
                 case 6: .float(record.time, unit: .second)
                 case 7: .float(record.rotor, unit: .degree)
                 case 8: .boolean(record.placed)
@@ -2680,9 +2680,9 @@ extension ScannerModel {
                 case 10: .boolean(record.clockwise)
                 case 11: .float(record.phase, unit: .degree)
                 case 12: .float(record.arc, unit: .degree)
-                case 13: .integer(Int64(record.window), unit: .none)
+                case 13: .integer(record.window, unit: .none)
                 case 14: .boolean(record.blind)
-                case 15: .integer(Int64(record.seed), unit: .none)
+                case 15: .integer(record.seed, unit: .none)
                 case 16: value16
                 case 17: .boolean(record.located)
                 case 18: __GesModels28d100524ec1ac72.tag(record.pause)
@@ -2700,12 +2700,12 @@ extension ScannerModel {
             guard let field1 = __GesModels28d100524ec1ac72.number(value1, .degree) else { throw failure(value1, fieldPath(path, "angle")) }
             let value2 = fields.get("distance") ?? .float(0, unit: .meter)
             guard let field2 = __GesModels28d100524ec1ac72.number(value2, .meter) else { throw failure(value2, fieldPath(path, "distance")) }
-            let value3 = fields.get("revision") ?? .integer(Int64(0), unit: .none)
-            guard let field3 = __GesModels28d100524ec1ac72.integer(value3, .none) else { throw failure(value3, fieldPath(path, "revision")) }
-            let value4 = fields.get("sweep") ?? .integer(Int64(0), unit: .none)
-            guard let field4 = __GesModels28d100524ec1ac72.integer(value4, .none) else { throw failure(value4, fieldPath(path, "sweep")) }
-            let value5 = fields.get("found") ?? .integer(Int64(0), unit: .none)
-            guard let field5 = __GesModels28d100524ec1ac72.integer(value5, .none) else { throw failure(value5, fieldPath(path, "found")) }
+            let value3 = fields.get("revision") ?? .integer(0, unit: .none)
+            guard let field3 = __GesModels28d100524ec1ac72.integer64(value3, .none) else { throw failure(value3, fieldPath(path, "revision")) }
+            let value4 = fields.get("sweep") ?? .integer(0, unit: .none)
+            guard let field4 = __GesModels28d100524ec1ac72.integer64(value4, .none) else { throw failure(value4, fieldPath(path, "sweep")) }
+            let value5 = fields.get("found") ?? .integer(0, unit: .none)
+            guard let field5 = __GesModels28d100524ec1ac72.integer64(value5, .none) else { throw failure(value5, fieldPath(path, "found")) }
             let value6 = fields.get("time") ?? .float(0, unit: .second)
             guard let field6 = __GesModels28d100524ec1ac72.number(value6, .second) else { throw failure(value6, fieldPath(path, "time")) }
             let value7 = fields.get("rotor") ?? .float(0, unit: .degree)
@@ -2720,12 +2720,12 @@ extension ScannerModel {
             guard let field11 = __GesModels28d100524ec1ac72.number(value11, .degree) else { throw failure(value11, fieldPath(path, "phase")) }
             let value12 = fields.get("arc") ?? .float(0, unit: .degree)
             guard let field12 = __GesModels28d100524ec1ac72.number(value12, .degree) else { throw failure(value12, fieldPath(path, "arc")) }
-            let value13 = fields.get("window") ?? .integer(Int64(-1), unit: .none)
-            guard let field13 = __GesModels28d100524ec1ac72.integer(value13, .none) else { throw failure(value13, fieldPath(path, "window")) }
+            let value13 = fields.get("window") ?? .integer(-1, unit: .none)
+            guard let field13 = __GesModels28d100524ec1ac72.integer64(value13, .none) else { throw failure(value13, fieldPath(path, "window")) }
             let value14 = fields.get("blind") ?? .boolean(false)
             guard let field14 = __GesModels28d100524ec1ac72.boolean(value14) else { throw failure(value14, fieldPath(path, "blind")) }
-            let value15 = fields.get("seed") ?? .integer(Int64(0), unit: .none)
-            guard let field15 = __GesModels28d100524ec1ac72.integer(value15, .none) else { throw failure(value15, fieldPath(path, "seed")) }
+            let value15 = fields.get("seed") ?? .integer(0, unit: .none)
+            guard let field15 = __GesModels28d100524ec1ac72.integer64(value15, .none) else { throw failure(value15, fieldPath(path, "seed")) }
             let value16 = try required(fields, "origin", path)
             guard let field16 = GesPoint(value16, unit: .meter) else { throw failure(value16, fieldPath(path, "origin")) }
             let value17 = fields.get("located") ?? .boolean(false)
@@ -2742,9 +2742,9 @@ extension ScannerModel {
                 let field0 = __GesModels28d100524ec1ac72.number(fields.get("bearing") ?? .float(0, unit: .degree), .degree),
                 let field1 = __GesModels28d100524ec1ac72.number(fields.get("angle") ?? .float(360, unit: .degree), .degree),
                 let field2 = __GesModels28d100524ec1ac72.number(fields.get("distance") ?? .float(0, unit: .meter), .meter),
-                let field3 = __GesModels28d100524ec1ac72.integer(fields.get("revision") ?? .integer(Int64(0), unit: .none), .none),
-                let field4 = __GesModels28d100524ec1ac72.integer(fields.get("sweep") ?? .integer(Int64(0), unit: .none), .none),
-                let field5 = __GesModels28d100524ec1ac72.integer(fields.get("found") ?? .integer(Int64(0), unit: .none), .none),
+                let field3 = __GesModels28d100524ec1ac72.integer64(fields.get("revision") ?? .integer(0, unit: .none), .none),
+                let field4 = __GesModels28d100524ec1ac72.integer64(fields.get("sweep") ?? .integer(0, unit: .none), .none),
+                let field5 = __GesModels28d100524ec1ac72.integer64(fields.get("found") ?? .integer(0, unit: .none), .none),
                 let field6 = __GesModels28d100524ec1ac72.number(fields.get("time") ?? .float(0, unit: .second), .second),
                 let field7 = __GesModels28d100524ec1ac72.number(fields.get("rotor") ?? .float(0, unit: .degree), .degree),
                 let field8 = __GesModels28d100524ec1ac72.boolean(fields.get("placed") ?? .boolean(false)),
@@ -2752,9 +2752,9 @@ extension ScannerModel {
                 let field10 = __GesModels28d100524ec1ac72.boolean(fields.get("clockwise") ?? .boolean(true)),
                 let field11 = __GesModels28d100524ec1ac72.number(fields.get("phase") ?? .float(0, unit: .degree), .degree),
                 let field12 = __GesModels28d100524ec1ac72.number(fields.get("arc") ?? .float(0, unit: .degree), .degree),
-                let field13 = __GesModels28d100524ec1ac72.integer(fields.get("window") ?? .integer(Int64(-1), unit: .none), .none),
+                let field13 = __GesModels28d100524ec1ac72.integer64(fields.get("window") ?? .integer(-1, unit: .none), .none),
                 let field14 = __GesModels28d100524ec1ac72.boolean(fields.get("blind") ?? .boolean(false)),
-                let field15 = __GesModels28d100524ec1ac72.integer(fields.get("seed") ?? .integer(Int64(0), unit: .none), .none),
+                let field15 = __GesModels28d100524ec1ac72.integer64(fields.get("seed") ?? .integer(0, unit: .none), .none),
                 let field16 = GesPoint(fields.get("origin") ?? .nothing, unit: .meter),
                 let field17 = __GesModels28d100524ec1ac72.boolean(fields.get("located") ?? .boolean(false)),
                 let field18 = __GesModels28d100524ec1ac72.tag(fields.get("pause") ?? __GesModels28d100524ec1ac72.tag("none")).flatMap(SensorPause.init(rawValue:))
@@ -2951,6 +2951,12 @@ extension ScannerModel {
             guard value.unit == unit else { return nil }
             if let integer = value.integerValue { return Int(exactly: integer) }
             return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil
+        }
+
+        static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {
+            guard value.unit == unit else { return nil }
+            if let integer = value.integerValue { return integer }
+            return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil
         }
 
         static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {

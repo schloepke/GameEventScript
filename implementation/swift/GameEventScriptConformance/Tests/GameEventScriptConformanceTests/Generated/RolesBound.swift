@@ -20,7 +20,7 @@ extension RolesBound {
         static let schemaName = "BotView"
 
         /// `bot: :Number integer key`.
-        var bot: Int
+        var bot: Int64
 
         /// `name: :Text`.
         var name: String
@@ -68,7 +68,7 @@ extension RolesBound {
         var units: [UnitsItemAlternative]
 
         /// `grid: :List(:List(:Number integer))`.
-        var grid: [[Int]]
+        var grid: [[Int64]]
 
         /// `rolls: :Dice`.
         var rolls: [Int]
@@ -89,7 +89,7 @@ extension RolesBound {
         var hints: [Side]
 
         /// The key `bot`, which identifies the record in a keyed list.
-        var id: Int { bot }
+        var id: Int64 { bot }
 
         /// `fit` computed by `alive and health >= 50%`; false where the expression gives nothing, as a script record reads it.
         var fit: Bool { alive && health >= 0.5 }
@@ -101,7 +101,7 @@ extension RolesBound {
         var traced: Double { Double(marks.count) }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(bot: Int, name: String, alive: Bool, health: Double, speed: Double, heading: Double, mood: MoodTag, team: String, position: GesPoint, velocity: GesVector, body: World_Body, radar: RadarView? = nil, facing: FacingAlternative? = nil, note: String? = nil, marks: [GesPoint] = [], units: [UnitsItemAlternative] = [], grid: [[Int]] = [], rolls: [Int] = [], seal: [UInt8] = [], chunks: [[UInt8]] = [], status: StatusFlags = [], ranks: [RanksItemFlags] = [], hints: [Side] = []) {
+        init(bot: Int64, name: String, alive: Bool, health: Double, speed: Double, heading: Double, mood: MoodTag, team: String, position: GesPoint, velocity: GesVector, body: World_Body, radar: RadarView? = nil, facing: FacingAlternative? = nil, note: String? = nil, marks: [GesPoint] = [], units: [UnitsItemAlternative] = [], grid: [[Int64]] = [], rolls: [Int] = [], seal: [UInt8] = [], chunks: [[UInt8]] = [], status: StatusFlags = [], ranks: [RanksItemFlags] = [], hints: [Side] = []) {
             self.bot = bot
             self.name = name
             self.alive = alive
@@ -276,7 +276,7 @@ extension RolesBound {
         static let schemaName = "GearView"
 
         /// `slot: :Number integer`.
-        var slot: Int
+        var slot: Int64
 
         /// `label: :Text`.
         var label: String
@@ -291,7 +291,7 @@ extension RolesBound {
         var grade: GradeTag
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(slot: Int, label: String, side: Side? = nil, weight: Double = 1, grade: GradeTag) {
+        init(slot: Int64, label: String, side: Side? = nil, weight: Double = 1, grade: GradeTag) {
             self.slot = slot
             self.label = label
             self.side = side
@@ -519,7 +519,7 @@ extension RolesBound {
         var reach: Double
 
         /// `contacts: :List(:Number integer)`.
-        var contacts: [Int]
+        var contacts: [Int64]
 
         /// `side: :Tag(#left, #right) optional`.
         var side: Side?
@@ -537,7 +537,7 @@ extension RolesBound {
         var depth: Double { reach - range * strength }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it, where nil takes the field it names.
-        init(range: Double = 500, reach: Double? = nil, contacts: [Int] = [], side: Side? = nil, lead: Side? = nil, active: Bool = true, strength: Double) {
+        init(range: Double = 500, reach: Double? = nil, contacts: [Int64] = [], side: Side? = nil, lead: Side? = nil, active: Bool = true, strength: Double) {
             self.range = range
             self.reach = reach ?? self.range
             self.contacts = contacts
@@ -583,7 +583,7 @@ extension RolesBound {
         var reach: Double
 
         /// `contacts: :List(:Number integer)`.
-        var contacts: [Int]
+        var contacts: [Int64]
 
         /// `side: :Tag(#left, #right) optional`.
         var side: Side?
@@ -595,7 +595,7 @@ extension RolesBound {
         var active: Bool
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it, where nil takes the field it names.
-        init(range: Double = 500, reach: Double? = nil, contacts: [Int] = [], side: Side? = nil, lead: Side? = nil, active: Bool = true) {
+        init(range: Double = 500, reach: Double? = nil, contacts: [Int64] = [], side: Side? = nil, lead: Side? = nil, active: Bool = true) {
             self.range = range
             self.reach = reach ?? self.range
             self.contacts = contacts
@@ -646,10 +646,10 @@ extension RolesBound {
         var tuning: Tuning
 
         /// `slot: :Number integer default 0`.
-        var slot: Int
+        var slot: Int64
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it, where nil takes the field it names.
-        init(note: String? = nil, level: Int = 1, spare: Tuning? = nil, tuning: Tuning, slot: Int = 0) {
+        init(note: String? = nil, level: Int = 1, spare: Tuning? = nil, tuning: Tuning, slot: Int64 = 0) {
             self.note = note
             self.level = level
             self.tuning = tuning
@@ -744,7 +744,7 @@ extension RolesBound {
         static let schemaName = "WorldView"
 
         /// `tick: :Number integer`.
-        var tick: Int
+        var tick: Int64
 
         /// `time: :Quantity(second)`.
         var time: Double
@@ -777,7 +777,7 @@ extension RolesBound {
         var boost: Tuning
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(tick: Int, time: Double, arena: GesVector, bots: [BotView] = [], badge: Panel_Badge? = nil, gear: [GearView] = [], preset: GearPreset? = nil, echo: RadarEcho? = nil, rig: Rig = Rig(tuning: Tuning(gain: 0.5)), tuning: Tuning = Tuning(), boost: Tuning = Tuning(gain: 1.5, mode: .hard, limit: 2000)) {
+        init(tick: Int64, time: Double, arena: GesVector, bots: [BotView] = [], badge: Panel_Badge? = nil, gear: [GearView] = [], preset: GearPreset? = nil, echo: RadarEcho? = nil, rig: Rig = Rig(tuning: Tuning(gain: 0.5)), tuning: Tuning = Tuning(), boost: Tuning = Tuning(gain: 1.5, mode: .hard, limit: 2000)) {
             self.tick = tick
             self.time = time
             self.arena = arena
@@ -893,7 +893,7 @@ extension RolesBound {
         var reach: Double { get }
 
         /// `contacts: :List(:Number integer)`.
-        var contacts: [Int] { get }
+        var contacts: [Int64] { get }
 
         /// `side: :Tag(#left, #right) optional`.
         var side: Side? { get }
@@ -1021,7 +1021,7 @@ extension RolesBound {
                 switch name {
                 case "range": .float(record.range, unit: .meter)
                 case "reach": .float(record.reach, unit: .meter)
-                case "contacts": .list(record.contacts.map { .integer(Int64($0), unit: .none) })
+                case "contacts": .list(record.contacts.map { .integer($0, unit: .none) })
                 case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "lead": __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "active": .boolean(record.active)
@@ -1040,7 +1040,7 @@ extension RolesBound {
                     let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, RadarViewValue.names),
                     let range = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
                     let reach = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
-                    let contacts = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer($0, .none) }),
+                    let contacts = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
                     let side = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                     let lead = __GesModels50c3c3e7054686ea.optional(fields.get("lead") ?? fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                     let active = __GesModels50c3c3e7054686ea.boolean(fields.get("active") ?? .boolean(true))
@@ -1070,7 +1070,7 @@ extension RolesBound {
 
             func field(_ name: String) throws -> GesValue? {
                 switch name {
-                case "bot": .integer(Int64(record.bot), unit: .none)
+                case "bot": .integer(record.bot, unit: .none)
                 case "name": .text(record.name)
                 case "alive": .boolean(record.alive)
                 case "health": .percentage(record.health)
@@ -1086,7 +1086,7 @@ extension RolesBound {
                 case "note": __GesModels50c3c3e7054686ea.present(record.note, { .text($0) })
                 case "marks": .list(record.marks.map { $0.value(unit: .meter) })
                 case "units": .list(record.units.map { GesTypes.value($0) })
-                case "grid": .list(record.grid.map { .list($0.map { .integer(Int64($0), unit: .none) }) })
+                case "grid": .list(record.grid.map { .list($0.map { .integer($0, unit: .none) }) })
                 case "rolls": __GesModels50c3c3e7054686ea.dice(record.rolls)
                 case "seal": .bytes(record.seal)
                 case "chunks": .list(record.chunks.map { .bytes($0) })
@@ -1109,7 +1109,7 @@ extension RolesBound {
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
                     let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, BotViewValue.names),
-                    let bot = __GesModels50c3c3e7054686ea.integer(fields.get("bot") ?? .nothing, .none),
+                    let bot = __GesModels50c3c3e7054686ea.integer64(fields.get("bot") ?? .nothing, .none),
                     let name = __GesModels50c3c3e7054686ea.text(fields.get("name") ?? .nothing),
                     let alive = __GesModels50c3c3e7054686ea.boolean(fields.get("alive") ?? .nothing),
                     let health = __GesModels50c3c3e7054686ea.percentage(fields.get("health") ?? .nothing),
@@ -1125,7 +1125,7 @@ extension RolesBound {
                     let note = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
                     let marks = __GesModels50c3c3e7054686ea.list(fields.get("marks") ?? .nothing, { GesPoint($0, unit: .meter) }),
                     let units = __GesModels50c3c3e7054686ea.list(fields.get("units") ?? .nothing, { GesTypes.decodeBotViewUnitsItemAlternative($0) }),
-                    let grid = __GesModels50c3c3e7054686ea.list(fields.get("grid") ?? .nothing, { __GesModels50c3c3e7054686ea.list($0, { __GesModels50c3c3e7054686ea.integer($0, .none) }) }),
+                    let grid = __GesModels50c3c3e7054686ea.list(fields.get("grid") ?? .nothing, { __GesModels50c3c3e7054686ea.list($0, { __GesModels50c3c3e7054686ea.integer64($0, .none) }) }),
                     let rolls = __GesModels50c3c3e7054686ea.dice(fields.get("rolls") ?? .nothing),
                     let seal = __GesModels50c3c3e7054686ea.bytes(fields.get("seal") ?? .nothing),
                     let chunks = __GesModels50c3c3e7054686ea.list(fields.get("chunks") ?? .nothing, { __GesModels50c3c3e7054686ea.bytes($0) }),
@@ -1239,7 +1239,7 @@ extension RolesBound {
 
             func field(_ name: String) throws -> GesValue? {
                 switch name {
-                case "slot": .integer(Int64(record.slot), unit: .none)
+                case "slot": .integer(record.slot, unit: .none)
                 case "label": .text(record.label)
                 case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "weight": .float(record.weight, unit: .kilogram)
@@ -1257,7 +1257,7 @@ extension RolesBound {
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
                     let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, GearViewValue.names),
-                    let slot = __GesModels50c3c3e7054686ea.integer(fields.get("slot") ?? .nothing, .none),
+                    let slot = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .nothing, .none),
                     let label = __GesModels50c3c3e7054686ea.text(fields.get("label") ?? .nothing),
                     let side = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                     let weight = __GesModels50c3c3e7054686ea.number(fields.get("weight") ?? .float(1, unit: .kilogram), .kilogram),
@@ -1440,7 +1440,7 @@ extension RolesBound {
                 switch name {
                 case "range": .float(record.range, unit: .meter)
                 case "reach": .float(record.reach, unit: .meter)
-                case "contacts": .list(record.contacts.map { .integer(Int64($0), unit: .none) })
+                case "contacts": .list(record.contacts.map { .integer($0, unit: .none) })
                 case "side": __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "lead": __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) })
                 case "active": .boolean(record.active)
@@ -1461,7 +1461,7 @@ extension RolesBound {
                     let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, RadarEchoValue.names),
                     let range = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
                     let reach = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
-                    let contacts = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer($0, .none) }),
+                    let contacts = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
                     let side = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                     let lead = __GesModels50c3c3e7054686ea.optional(fields.get("lead") ?? fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                     let active = __GesModels50c3c3e7054686ea.boolean(fields.get("active") ?? .boolean(true)),
@@ -1541,7 +1541,7 @@ extension RolesBound {
                 case "level": .integer(Int64(record.level), unit: .none)
                 case "spare": record.spare.externalValue()
                 case "tuning": record.tuning.externalValue()
-                case "slot": .integer(Int64(record.slot), unit: .none)
+                case "slot": .integer(record.slot, unit: .none)
                 case "fields": .map(keys: Self.names, values: [try field("note")!, try field("level")!, try field("spare")!, try field("tuning")!, try field("slot")!])
                 default: nil
                 }
@@ -1559,7 +1559,7 @@ extension RolesBound {
                     let level = __GesModels50c3c3e7054686ea.integer(fields.get("level") ?? .integer(Int64(1), unit: .none), .none),
                     let spare = Tuning(externalValue: fields.get("spare") ?? fields.get("tuning") ?? .nothing),
                     let tuning = Tuning(externalValue: fields.get("tuning") ?? .nothing),
-                    let slot = __GesModels50c3c3e7054686ea.integer(fields.get("slot") ?? .integer(Int64(0), unit: .none), .none)
+                    let slot = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .integer(0, unit: .none), .none)
                 else {
                     call.setNothing()
                     return
@@ -1584,7 +1584,7 @@ extension RolesBound {
 
             func field(_ name: String) throws -> GesValue? {
                 switch name {
-                case "tick": .integer(Int64(record.tick), unit: .none)
+                case "tick": .integer(record.tick, unit: .none)
                 case "time": .float(record.time, unit: .second)
                 case "arena": record.arena.value(unit: .meter)
                 case "bots": .list(record.bots.map { $0.externalValue() })
@@ -1615,7 +1615,7 @@ extension RolesBound {
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
                     let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, WorldViewValue.names),
-                    let tick = __GesModels50c3c3e7054686ea.integer(fields.get("tick") ?? .nothing, .none),
+                    let tick = __GesModels50c3c3e7054686ea.integer64(fields.get("tick") ?? .nothing, .none),
                     let time = __GesModels50c3c3e7054686ea.number(fields.get("time") ?? .nothing, .second),
                     let arena = GesVector(fields.get("arena") ?? .nothing, unit: .meter),
                     let bots = __GesModels50c3c3e7054686ea.list(fields.get("bots") ?? .nothing, { BotView(externalValue: $0) }),
@@ -1646,7 +1646,7 @@ extension RolesBound {
         static func value(_ record: BotView, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 23 : 26)
-            values.append(.integer(Int64(record.bot), unit: .none))
+            values.append(.integer(record.bot, unit: .none))
             values.append(.text(record.name))
             values.append(.boolean(record.alive))
             values.append(.percentage(record.health))
@@ -1662,7 +1662,7 @@ extension RolesBound {
             values.append(__GesModels50c3c3e7054686ea.present(record.note, { .text($0) }))
             values.append(.list(record.marks.map { $0.value(unit: .meter) }))
             values.append(.list(record.units.map { __GesModelValues50c3c3e7054686ea.value($0, stored: stored) }))
-            values.append(.list(record.grid.map { .list($0.map { .integer(Int64($0), unit: .none) }) }))
+            values.append(.list(record.grid.map { .list($0.map { .integer($0, unit: .none) }) }))
             values.append(__GesModels50c3c3e7054686ea.dice(record.rolls))
             values.append(.bytes(record.seal))
             values.append(.list(record.chunks.map { .bytes($0) }))
@@ -1722,7 +1722,7 @@ extension RolesBound {
                 value13 = __GesModels50c3c3e7054686ea.present(record.note, { .text($0) })
                 value14 = .list(record.marks.map { $0.value(unit: .meter) })
                 value15 = .list(record.units.map { __GesModelValues50c3c3e7054686ea.value($0, stored: false) })
-                value16 = .list(record.grid.map { .list($0.map { .integer(Int64($0), unit: .none) }) })
+                value16 = .list(record.grid.map { .list($0.map { .integer($0, unit: .none) }) })
                 value17 = __GesModels50c3c3e7054686ea.dice(record.rolls)
                 value18 = .bytes(record.seal)
                 value19 = .list(record.chunks.map { .bytes($0) })
@@ -1760,7 +1760,7 @@ extension RolesBound {
 
             func field(_ index: Int) -> GesValue {
                 switch index {
-                case 0: .integer(Int64(record.bot), unit: .none)
+                case 0: .integer(record.bot, unit: .none)
                 case 1: value1
                 case 2: .boolean(record.alive)
                 case 3: .percentage(record.health)
@@ -1795,7 +1795,7 @@ extension RolesBound {
             if let source = value.recordSource as? BotView__Source { return source.record }
             guard let fields = recordFields(value, "BotView", BotViewFields) else { throw failure(value, path) }
             let value0 = try required(fields, "bot", path)
-            guard let field0 = __GesModels50c3c3e7054686ea.integer(value0, .none) else { throw failure(value0, fieldPath(path, "bot")) }
+            guard let field0 = __GesModels50c3c3e7054686ea.integer64(value0, .none) else { throw failure(value0, fieldPath(path, "bot")) }
             let value1 = try required(fields, "name", path)
             guard let field1 = __GesModels50c3c3e7054686ea.text(value1) else { throw failure(value1, fieldPath(path, "name")) }
             let value2 = try required(fields, "alive", path)
@@ -1827,7 +1827,7 @@ extension RolesBound {
             let value15 = try required(fields, "units", path)
             let field15 = try readList(value15, fieldPath(path, "units")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelValues50c3c3e7054686ea.decodeBotViewUnitsItemAlternative(x0), x0, p0) }
             let value16 = try required(fields, "grid", path)
-            let field16 = try readList(value16, fieldPath(path, "grid")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels50c3c3e7054686ea.integer(x1, .none), x1, p1) } }
+            let field16 = try readList(value16, fieldPath(path, "grid")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try require(__GesModels50c3c3e7054686ea.integer64(x1, .none), x1, p1) } }
             let value17 = try required(fields, "rolls", path)
             guard let field17 = __GesModels50c3c3e7054686ea.dice(value17) else { throw failure(value17, fieldPath(path, "rolls")) }
             let value18 = try required(fields, "seal", path)
@@ -1847,7 +1847,7 @@ extension RolesBound {
             if let source = value.recordSource as? BotView__Source { return source.record }
             guard
                 let fields = recordFields(value, "BotView", BotViewFields),
-                let field0 = __GesModels50c3c3e7054686ea.integer(fields.get("bot") ?? .nothing, .none),
+                let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("bot") ?? .nothing, .none),
                 let field1 = __GesModels50c3c3e7054686ea.text(fields.get("name") ?? .nothing),
                 let field2 = __GesModels50c3c3e7054686ea.boolean(fields.get("alive") ?? .nothing),
                 let field3 = __GesModels50c3c3e7054686ea.percentage(fields.get("health") ?? .nothing),
@@ -1863,7 +1863,7 @@ extension RolesBound {
                 let field13 = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
                 let field14 = __GesModels50c3c3e7054686ea.list(fields.get("marks") ?? .nothing, { GesPoint($0, unit: .meter) }),
                 let field15 = __GesModels50c3c3e7054686ea.list(fields.get("units") ?? .nothing, { __GesModelValues50c3c3e7054686ea.decodeBotViewUnitsItemAlternative($0) }),
-                let field16 = __GesModels50c3c3e7054686ea.list(fields.get("grid") ?? .nothing, { __GesModels50c3c3e7054686ea.list($0, { __GesModels50c3c3e7054686ea.integer($0, .none) }) }),
+                let field16 = __GesModels50c3c3e7054686ea.list(fields.get("grid") ?? .nothing, { __GesModels50c3c3e7054686ea.list($0, { __GesModels50c3c3e7054686ea.integer64($0, .none) }) }),
                 let field17 = __GesModels50c3c3e7054686ea.dice(fields.get("rolls") ?? .nothing),
                 let field18 = __GesModels50c3c3e7054686ea.bytes(fields.get("seal") ?? .nothing),
                 let field19 = __GesModels50c3c3e7054686ea.list(fields.get("chunks") ?? .nothing, { __GesModels50c3c3e7054686ea.bytes($0) }),
@@ -1994,7 +1994,7 @@ extension RolesBound {
 
         static func value(_ record: GearView, stored: Bool) -> GesValue {
             present("GearView", GearViewFields, [
-                .integer(Int64(record.slot), unit: .none),
+                .integer(record.slot, unit: .none),
                 .text(record.label),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }),
                 .float(record.weight, unit: .kilogram),
@@ -2028,7 +2028,7 @@ extension RolesBound {
 
             func field(_ index: Int) -> GesValue {
                 switch index {
-                case 0: .integer(Int64(record.slot), unit: .none)
+                case 0: .integer(record.slot, unit: .none)
                 case 1: value1
                 case 2: __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) })
                 case 3: .float(record.weight, unit: .kilogram)
@@ -2042,7 +2042,7 @@ extension RolesBound {
             if let source = value.recordSource as? GearView__Source { return source.record }
             guard let fields = recordFields(value, "GearView", GearViewFields) else { throw failure(value, path) }
             let value0 = try required(fields, "slot", path)
-            guard let field0 = __GesModels50c3c3e7054686ea.integer(value0, .none) else { throw failure(value0, fieldPath(path, "slot")) }
+            guard let field0 = __GesModels50c3c3e7054686ea.integer64(value0, .none) else { throw failure(value0, fieldPath(path, "slot")) }
             let value1 = try required(fields, "label", path)
             guard let field1 = __GesModels50c3c3e7054686ea.text(value1) else { throw failure(value1, fieldPath(path, "label")) }
             let value2 = fields.get("side") ?? .nothing
@@ -2058,7 +2058,7 @@ extension RolesBound {
             if let source = value.recordSource as? GearView__Source { return source.record }
             guard
                 let fields = recordFields(value, "GearView", GearViewFields),
-                let field0 = __GesModels50c3c3e7054686ea.integer(fields.get("slot") ?? .nothing, .none),
+                let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .nothing, .none),
                 let field1 = __GesModels50c3c3e7054686ea.text(fields.get("label") ?? .nothing),
                 let field2 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                 let field3 = __GesModels50c3c3e7054686ea.number(fields.get("weight") ?? .float(1, unit: .kilogram), .kilogram),
@@ -2327,7 +2327,7 @@ extension RolesBound {
             values.reserveCapacity(stored ? 7 : 8)
             values.append(.float(record.range, unit: .meter))
             values.append(.float(record.reach, unit: .meter))
-            values.append(.list(record.contacts.map { .integer(Int64($0), unit: .none) }))
+            values.append(.list(record.contacts.map { .integer($0, unit: .none) }))
             values.append(__GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }))
             values.append(__GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) }))
             values.append(.boolean(record.active))
@@ -2355,7 +2355,7 @@ extension RolesBound {
 
             init(_ record: RadarEcho) {
                 self.record = record
-                value2 = .list(record.contacts.map { .integer(Int64($0), unit: .none) })
+                value2 = .list(record.contacts.map { .integer($0, unit: .none) })
                 computed0 = GesComputed.gesValue(GesComputed.read(record.depth), .meter)
                 var count = 5
                 if !value2.isNothing { count += 1 }
@@ -2392,7 +2392,7 @@ extension RolesBound {
             let value1 = fields.get("reach") ?? value0
             guard let field1 = __GesModels50c3c3e7054686ea.number(value1, .meter) else { throw failure(value1, fieldPath(path, "reach")) }
             let value2 = try required(fields, "contacts", path)
-            let field2 = try readList(value2, fieldPath(path, "contacts")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels50c3c3e7054686ea.integer(x0, .none), x0, p0) }
+            let field2 = try readList(value2, fieldPath(path, "contacts")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels50c3c3e7054686ea.integer64(x0, .none), x0, p0) }
             let value3 = fields.get("side") ?? .nothing
             guard let field3 = __GesModels50c3c3e7054686ea.optional(value3, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }) else { throw failure(value3, fieldPath(path, "side")) }
             let value4 = fields.get("lead") ?? value3
@@ -2412,7 +2412,7 @@ extension RolesBound {
                 let fields = recordFields(value, "RadarEcho", RadarEchoFields),
                 let field0 = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
                 let field1 = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
-                let field2 = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer($0, .none) }),
+                let field2 = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
                 let field3 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                 let field4 = __GesModels50c3c3e7054686ea.optional(fields.get("lead") ?? fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                 let field5 = __GesModels50c3c3e7054686ea.boolean(fields.get("active") ?? .boolean(true)),
@@ -2431,7 +2431,7 @@ extension RolesBound {
             present("RadarView", RadarViewFields, [
                 .float(record.range, unit: .meter),
                 .float(record.reach, unit: .meter),
-                .list(record.contacts.map { .integer(Int64($0), unit: .none) }),
+                .list(record.contacts.map { .integer($0, unit: .none) }),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }),
                 __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) }),
                 .boolean(record.active),
@@ -2453,7 +2453,7 @@ extension RolesBound {
 
             init(_ record: RadarView) {
                 self.record = record
-                value2 = .list(record.contacts.map { .integer(Int64($0), unit: .none) })
+                value2 = .list(record.contacts.map { .integer($0, unit: .none) })
                 var count = 3
                 if !value2.isNothing { count += 1 }
                 if record.side != nil { count += 1 }
@@ -2484,7 +2484,7 @@ extension RolesBound {
             let value1 = fields.get("reach") ?? value0
             guard let field1 = __GesModels50c3c3e7054686ea.number(value1, .meter) else { throw failure(value1, fieldPath(path, "reach")) }
             let value2 = try required(fields, "contacts", path)
-            let field2 = try readList(value2, fieldPath(path, "contacts")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels50c3c3e7054686ea.integer(x0, .none), x0, p0) }
+            let field2 = try readList(value2, fieldPath(path, "contacts")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels50c3c3e7054686ea.integer64(x0, .none), x0, p0) }
             let value3 = fields.get("side") ?? .nothing
             guard let field3 = __GesModels50c3c3e7054686ea.optional(value3, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }) else { throw failure(value3, fieldPath(path, "side")) }
             let value4 = fields.get("lead") ?? value3
@@ -2502,7 +2502,7 @@ extension RolesBound {
                 let fields = recordFields(value, "RadarView", RadarViewFields),
                 let field0 = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
                 let field1 = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
-                let field2 = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer($0, .none) }),
+                let field2 = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
                 let field3 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                 let field4 = __GesModels50c3c3e7054686ea.optional(fields.get("lead") ?? fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                 let field5 = __GesModels50c3c3e7054686ea.boolean(fields.get("active") ?? .boolean(true))
@@ -2522,7 +2522,7 @@ extension RolesBound {
                 .integer(Int64(record.level), unit: .none),
                 __GesModelValues50c3c3e7054686ea.value(record.spare, stored: stored),
                 __GesModelValues50c3c3e7054686ea.value(record.tuning, stored: stored),
-                .integer(Int64(record.slot), unit: .none),
+                .integer(record.slot, unit: .none),
             ], RigAbsentable)
         }
 
@@ -2561,7 +2561,7 @@ extension RolesBound {
                 case 1: .integer(Int64(record.level), unit: .none)
                 case 2: value2
                 case 3: value3
-                case 4: .integer(Int64(record.slot), unit: .none)
+                case 4: .integer(record.slot, unit: .none)
                 default: .nothing
                 }
             }
@@ -2578,8 +2578,8 @@ extension RolesBound {
             let field3 = try readTuning(value3, fieldPath(path, "tuning"))
             let value2 = fields.get("spare") ?? value3
             let field2 = try readTuning(value2, fieldPath(path, "spare"))
-            let value4 = fields.get("slot") ?? .integer(Int64(0), unit: .none)
-            guard let field4 = __GesModels50c3c3e7054686ea.integer(value4, .none) else { throw failure(value4, fieldPath(path, "slot")) }
+            let value4 = fields.get("slot") ?? .integer(0, unit: .none)
+            guard let field4 = __GesModels50c3c3e7054686ea.integer64(value4, .none) else { throw failure(value4, fieldPath(path, "slot")) }
             return Rig(note: field0, level: field1, spare: field2, tuning: field3, slot: field4)
         }
 
@@ -2591,7 +2591,7 @@ extension RolesBound {
                 let field1 = __GesModels50c3c3e7054686ea.integer(fields.get("level") ?? .integer(Int64(1), unit: .none), .none),
                 let field2 = __GesModelValues50c3c3e7054686ea.decodeTuning(fields.get("spare") ?? fields.get("tuning") ?? .nothing),
                 let field3 = __GesModelValues50c3c3e7054686ea.decodeTuning(fields.get("tuning") ?? .nothing),
-                let field4 = __GesModels50c3c3e7054686ea.integer(fields.get("slot") ?? .integer(Int64(0), unit: .none), .none)
+                let field4 = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .integer(0, unit: .none), .none)
             else { return nil }
             return Rig(note: field0, level: field1, spare: field2, tuning: field3, slot: field4)
         }
@@ -2676,7 +2676,7 @@ extension RolesBound {
 
         static func value(_ record: WorldView, stored: Bool) -> GesValue {
             present("WorldView", WorldViewFields, [
-                .integer(Int64(record.tick), unit: .none),
+                .integer(record.tick, unit: .none),
                 .float(record.time, unit: .second),
                 record.arena.value(unit: .meter),
                 .list(record.bots.map { __GesModelValues50c3c3e7054686ea.value($0, stored: stored) }),
@@ -2739,7 +2739,7 @@ extension RolesBound {
 
             func field(_ index: Int) -> GesValue {
                 switch index {
-                case 0: .integer(Int64(record.tick), unit: .none)
+                case 0: .integer(record.tick, unit: .none)
                 case 1: .float(record.time, unit: .second)
                 case 2: value2
                 case 3: value3
@@ -2759,7 +2759,7 @@ extension RolesBound {
             if let source = value.recordSource as? WorldView__Source { return source.record }
             guard let fields = recordFields(value, "WorldView", WorldViewFields) else { throw failure(value, path) }
             let value0 = try required(fields, "tick", path)
-            guard let field0 = __GesModels50c3c3e7054686ea.integer(value0, .none) else { throw failure(value0, fieldPath(path, "tick")) }
+            guard let field0 = __GesModels50c3c3e7054686ea.integer64(value0, .none) else { throw failure(value0, fieldPath(path, "tick")) }
             let value1 = try required(fields, "time", path)
             guard let field1 = __GesModels50c3c3e7054686ea.number(value1, .second) else { throw failure(value1, fieldPath(path, "time")) }
             let value2 = try required(fields, "arena", path)
@@ -2787,7 +2787,7 @@ extension RolesBound {
             if let source = value.recordSource as? WorldView__Source { return source.record }
             guard
                 let fields = recordFields(value, "WorldView", WorldViewFields),
-                let field0 = __GesModels50c3c3e7054686ea.integer(fields.get("tick") ?? .nothing, .none),
+                let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("tick") ?? .nothing, .none),
                 let field1 = __GesModels50c3c3e7054686ea.number(fields.get("time") ?? .nothing, .second),
                 let field2 = GesVector(fields.get("arena") ?? .nothing, unit: .meter),
                 let field3 = __GesModels50c3c3e7054686ea.list(fields.get("bots") ?? .nothing, { __GesModelValues50c3c3e7054686ea.decodeBotView($0) }),
@@ -2978,6 +2978,12 @@ extension RolesBound {
             guard value.unit == unit else { return nil }
             if let integer = value.integerValue { return Int(exactly: integer) }
             return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil
+        }
+
+        static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {
+            guard value.unit == unit else { return nil }
+            if let integer = value.integerValue { return integer }
+            return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil
         }
 
         static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {

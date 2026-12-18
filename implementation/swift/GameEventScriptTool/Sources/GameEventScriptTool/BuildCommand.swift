@@ -136,7 +136,7 @@ extension Tool {
         let file = try BuildFile.read(text, directory: directory, sources: sources)
         let invalid = BuildContext(file: file, display: display, directory: directory, current: current, check: false, keepGoing: false, io: io).report(file.diagnostics)
         if local.report(file, io) || invalid { return (nil, display, 1) }
-        for name in variables.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) })
+        for name in variables.keys.sorted(by: GesText.scalarLess)
         where file.findVariable(name) == nil || BuildFile.builtinVariables.contains(name) {
             io.line("error build.unknownVariable: \(display) declares no variable '\(name)'.", toError: true)
             return (nil, display, 2)
@@ -336,7 +336,7 @@ final class BuildContext {
     }
 
     private static func sortedNames(_ values: [String: String]) -> [(String, String)] {
-        values.sorted { $0.key.utf16.lexicographicallyPrecedes($1.key.utf16) }.map { ($0.key, $0.value) }
+        values.sorted { GesText.scalarLess($0.key, $1.key) }.map { ($0.key, $0.value) }
     }
 
     // Types the parameters of the sets that the steps to run use (specs/Build.md#parameters): each must be declared by a
@@ -1330,7 +1330,7 @@ final class BuildContext {
         return (try? FileManager.default.attributesOfItem(atPath: resolved)[.posixPermissions] as? NSNumber)?.intValue
     }
 
-    // The files and symbolic links below a folder that are not kept, as paths relative to the build file in ordinal order; links
+    // The files and symbolic links below a folder that are not kept, as paths relative to the build file in scalar order; links
     // are never followed.
     private static func surplus(_ root: String, _ folder: String, _ kept: Swift.Set<String>) -> [String] {
         var surplus: [String] = []
@@ -1351,7 +1351,7 @@ final class BuildContext {
         }
 
         walk(root, folder)
-        return surplus.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+        return surplus.sorted(by: GesText.scalarLess)
     }
 
     // Removes the directories below a folder that hold nothing, deepest first; the folder itself stays.

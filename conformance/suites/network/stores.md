@@ -2807,3 +2807,54 @@ network:
     - "client closed network.storeFailed peer \"Profile\""
     - "server closed network.storeFailed local \"Profile\" cause"
 ```
+
+---
+
+## Test: A receiver's cache orders its entries by the scalar value of their ids
+
+> **Since: Unreleased**
+
+The receiver's cache keeps its entries sorted by id in
+[scalar order](../../../specs/Semantics/Determinism.md#text-order): an id with U+FF01 before one with U+1F600, which
+UTF-16 code units would put first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-cache-scalar-order
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "😀", "state": ":Record(\"Composition\", [name: \"grin\"])"}, {"id": "z", "state": ":Record(\"Composition\", [name: \"zed\"])"}, {"id": "！", "state": ":Record(\"Composition\", [name: \"bang\"])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "😀"}, {"type": "Unit", "id": "z"}, {"type": "Unit", "id": "！"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client store 4"
+    - "client cacheAdded z"
+    - "client cacheAdded ！"
+    - "client cacheAdded 😀"
+    - "client cache Unit 3"
+    - "client entry ！ 25fc96510c9c4c5f4b193d9c073bbf7c03c7860ab0b093619cd169fd3fb71978 {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bang\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry 😀 5b3dc6222dfe27d613420776233895ec767d0ec5ddad3a95c895e9e95c5866d0 {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"grin\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry z f5eacc73d81be36554380086fc1666730d2439bc1a38a30aa9c41c2d2ae56580 {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"zed\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+```

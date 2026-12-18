@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
@@ -85,7 +86,7 @@ internal static partial class GesCodeFiles
         var text = new StringBuilder();
         Import(text, Array.ConvertAll(Array.FindAll(RuntimeNames, used.Contains), Typed), "@gameeventscript/runtime");
         Import(text, Array.ConvertAll(Array.FindAll(NetworkNames, used.Contains), Typed), "@gameeventscript/network");
-        var others = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        var others = new SortedDictionary<string, List<string>>(GesText.ScalarComparer);
         foreach (var (name, owner) in declaredBy)
         {
             if (owner == file || own.Contains(name) || !used.Contains(name)) continue;
@@ -95,7 +96,7 @@ internal static partial class GesCodeFiles
 
         foreach (var (owner, names) in others)
         {
-            names.Sort((left, right) => string.CompareOrdinal(Bare(left), Bare(right)));
+            names.Sort((left, right) => GesText.CompareScalarOrdinal(Bare(left), Bare(right)));
             Import(text, names.ToArray(), "./" + owner.Substring(0, owner.Length - 3) + ".js");
         }
 

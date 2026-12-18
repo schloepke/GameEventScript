@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
@@ -26,7 +27,7 @@ internal sealed class BuildWatch
     // The key of the build file and build.local.gesd among the watched steps.
     private const int BuildFileKey = -1;
 
-    // A settled change: the changed files relative to the build file in ordinal order, the steps that read one of them, and
+    // A settled change: the changed files relative to the build file in scalar order, the steps that read one of them, and
     // whether the build file or build.local.gesd changed.
     internal sealed record Change(SortedSet<string> Files, HashSet<int> Steps, bool BuildFile);
 
@@ -59,7 +60,7 @@ internal sealed class BuildWatch
         => new(file.Directory, () =>
         {
             var inputs = context.WatchedInputs(selection);
-            inputs[BuildFileKey] = new SortedSet<string>(StringComparer.Ordinal) { Path.GetFileName(buildFile), BuildLocal.FileName };
+            inputs[BuildFileKey] = new SortedSet<string>(GesText.ScalarComparer) { Path.GetFileName(buildFile), BuildLocal.FileName };
             return inputs;
         });
 
@@ -74,7 +75,7 @@ internal sealed class BuildWatch
             if (Poll() is { } change)
             {
                 _pending = _pending is null ? change : new Change(
-                    new SortedSet<string>(_pending.Files.Concat(change.Files), StringComparer.Ordinal),
+                    new SortedSet<string>(_pending.Files.Concat(change.Files), GesText.ScalarComparer),
                     [.. _pending.Steps, .. change.Steps],
                     _pending.BuildFile || change.BuildFile);
                 _last = DateTime.UtcNow;
@@ -106,7 +107,7 @@ internal sealed class BuildWatch
             _directories = directories;
         }
         var files = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        var changed = new SortedSet<string>(StringComparer.Ordinal);
+        var changed = new SortedSet<string>(GesText.ScalarComparer);
         foreach (var path in inputs.Values.SelectMany(paths => paths))
         {
             if (files.ContainsKey(path)) continue;

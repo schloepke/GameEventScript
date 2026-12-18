@@ -41,7 +41,7 @@ Options:
   --                  Treat remaining arguments as file names.
 
 Sources are compiled together in argument order. File-name patterns such as
-"scripts/*.ges" expand in ordinal order; directory wildcards and recursion are not supported.
+"scripts/*.ges" expand in scalar order; directory wildcards and recursion are not supported.
 Repeated paths are included once, keeping their first position.
 Output directories are created as needed. Existing output is replaced after
 successful compilation. Source files must be UTF-8, with an optional UTF-8 BOM.

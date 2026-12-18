@@ -102,6 +102,30 @@ public sealed class GesValueAccessTests
         Assert.AreEqual(0, GesText.CompareScalarOrdinal(new string(['\uD800', 'a']), "\uD800a"));
         Assert.AreEqual(0, GesText.CompareScalarOrdinal(new string(['\uD800']), "\uD800"));
         Assert.IsGreaterThan(0, GesText.CompareScalarOrdinal("\uD83D\uDE00", "\uFFFF"));
+        // A lone surrogate orders by its unit among the surrogates, after every BMP scalar.
+        Assert.IsGreaterThan(0, GesText.CompareScalarOrdinal("\uD800", "\uFFFF"));
+        Assert.IsLessThan(0, GesText.CompareScalarOrdinal("\uD800", "\uDC00"));
+        Assert.IsLessThan(0, GesText.CompareScalarOrdinal("\uD7FF", "\uD800"));
+    }
+
+    [TestMethod]
+    public void TextOrdersByScalarValueAtTheBoundaryPair()
+    {
+        // UTF-16 order puts U+1F600 before U+FF01; scalar order puts it after, also behind equal prefixes of any length.
+        foreach (var prefix in new[] { "", "a", "drone.heavy.unit.", new string('x', 37) })
+        {
+            Assert.IsLessThan(0, GesText.CompareScalarOrdinal(prefix + "\uFF01", prefix + "\U0001F600"));
+            Assert.IsGreaterThan(0, GesText.CompareScalarOrdinal(prefix + "\U0001F600", prefix + "\uFF01"));
+            Assert.IsLessThan(0, GesText.CompareScalarOrdinal(prefix + "\uE000", prefix + "\U00010000"));
+            Assert.IsLessThan(0, GesText.CompareScalarOrdinal(prefix + "\uD7FF", prefix + "\uE000"));
+            Assert.IsLessThan(0, GesText.CompareScalarOrdinal(prefix + "\U0001F600", prefix + "\U0001F601"));
+            Assert.IsLessThan(0, GesText.CompareScalarOrdinal(prefix, prefix + "\uFF01"));
+            Assert.AreEqual(0, GesText.CompareScalarOrdinal(prefix + "\U0001F600", string.Concat(prefix, "\U0001F600")));
+        }
+
+        var sorted = new[] { "\U0001F600", "z", "\uFF01", "a\U0001F600", "a\uFF01", "\uE000" };
+        Array.Sort(sorted, GesText.ScalarComparer);
+        CollectionAssert.AreEqual(new[] { "a\uFF01", "a\U0001F600", "z", "\uE000", "\uFF01", "\U0001F600" }, sorted);
     }
 
     [TestMethod]

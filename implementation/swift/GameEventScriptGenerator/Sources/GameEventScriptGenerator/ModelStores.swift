@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Generator) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // A typed store of a handle type whose state is a model root, whose id is Text and that has no root
 // (specs/Schemas.md#model-stores): the type `<Name>Store` and the handle types of the other stores its state reaches,
@@ -42,7 +43,7 @@ extension GesModelPlanner {
             var reached: Set<String> = []
             reach(layout, layout.type(handle.state), &visited, &reached)
             reached.remove(handle.name)
-            let dependencies = reached.intersection(typed).sorted(by: GesSchemaLayoutBuilder.ordinal)
+            let dependencies = reached.intersection(typed).sorted(by: GesText.scalarLess)
             for dependency in dependencies {
                 let parameter = GesSchemaPlanner.camel(dependency)
                 if ["roots", "files", "source", "resolver", "dependencies"].contains(parameter) {

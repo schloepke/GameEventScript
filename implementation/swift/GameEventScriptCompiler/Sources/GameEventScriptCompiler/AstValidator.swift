@@ -56,7 +56,7 @@ final class GesAstValidator {
         self.enumerableHandleTypes = enumerableHandleTypes
         self.catalog = catalog
         self.handleTypes = handleTypes
-        self.handleTypeOrder = handleTypeOrder ?? handleTypes.keys.sorted()
+        self.handleTypeOrder = handleTypeOrder ?? handleTypes.keys.sorted(by: GesText.scalarLess)
         self.diagnostics = diagnostics
     }
 
@@ -102,7 +102,7 @@ final class GesAstValidator {
         for type in catalog?.types ?? [] {
             if let record = records[type.name] { report("validate.duplicateType", record.location, symbol: type.name, kind: .type) }
         }
-        for name in known.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+        for name in known.keys.sorted(by: GesText.scalarLess) {
             if let record = records[name] {
                 let message = "Type '\(name)' is defined both as a script record and a schema type of a declared handle type."
                 report("validate.duplicateType", record.location, symbol: name, kind: .type, message: message)

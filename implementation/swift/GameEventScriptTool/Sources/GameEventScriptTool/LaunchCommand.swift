@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+@_spi(Syntax) import GameEventScriptSyntax
 import TerminalSupport
 
 // `launch`: builds a launch's target and starts its processes together (specs/Build.md#launches), with the launch's
@@ -738,7 +739,7 @@ final class LaunchProcess {
         var environment = ProcessInfo.processInfo.environment
         for (variable, value) in overrides { environment[variable] = value }
         let argv = ([program] + arguments).map { strdup($0) } + [nil]
-        let envp = environment.sorted { $0.key.utf16.lexicographicallyPrecedes($1.key.utf16) }.map { strdup($0.key + "=" + $0.value) } + [nil]
+        let envp = environment.sorted { GesText.scalarLess($0.key, $1.key) }.map { strdup($0.key + "=" + $0.value) } + [nil]
         defer {
             for pointer in argv { free(pointer) }
             for pointer in envp { free(pointer) }

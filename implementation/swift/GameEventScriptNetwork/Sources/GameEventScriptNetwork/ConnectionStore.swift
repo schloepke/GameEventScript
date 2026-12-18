@@ -788,7 +788,7 @@ extension GesNetworkConnection {
         candidates.sort { left, right in
             if left.use != right.use { return left.use < right.use }
             if left.index != right.index { return left.index < right.index }
-            return left.entry.id.utf16.lexicographicallyPrecedes(right.entry.id.utf16)
+            return GesStore.idLess(left.entry.id, right.entry.id)
         }
 
         var freed: Int64 = 0

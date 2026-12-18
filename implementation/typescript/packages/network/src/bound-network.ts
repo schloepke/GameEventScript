@@ -5,7 +5,7 @@
 // `ges schema layout <files> --root <Network>` prints: the network hash, the routes, the bound root of each route and
 // the stores (specs/Network.md#stores) with the bound view of each store the client receives.
 
-import { GesApiError, GesSchemaLayout, type GesBoundSchema, type GesLayoutHandleType, type GesLayoutRoute } from "@gameeventscript/runtime";
+import { GesApiError, GesSchemaLayout, GesWireRules, type GesBoundSchema, type GesLayoutHandleType, type GesLayoutRoute } from "@gameeventscript/runtime";
 
 /** One route of a bound network. */
 export interface GesNetworkRoute extends GesLayoutRoute {
@@ -141,7 +141,7 @@ export class GesBoundNetwork {
         const visited = new Set<string>();
         for (let next = 0; next < declarations.length; next++)
             for (const handle of schemas.reachedHandles(declarations[next]!, visited)) reach(schemas.handleType(handle));
-        for (const name of [...attached.keys()].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))) {
+        for (const name of [...attached.keys()].sort(GesWireRules.compareText)) {
             const type = attached.get(name)!;
             const root = owned.get(type.root)!;
             stores.push({

@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Runtime.Vm;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
@@ -41,7 +42,7 @@ public sealed partial class GameEventScriptHost
                 if (ReferenceEquals(store, Storage.Conflicts) && store.Count == 0) continue;
                 if (PrintedFields(store.Type.Name) is not null) names.Add(store.Type.Name);
             }
-            names.Sort(string.CompareOrdinal);
+            names.Sort(GesText.CompareScalarOrdinal);
         }
         else
         {

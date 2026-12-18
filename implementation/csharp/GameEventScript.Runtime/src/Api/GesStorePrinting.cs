@@ -7,6 +7,7 @@ using System.Text;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Runtime.Vm;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
@@ -65,7 +66,7 @@ public sealed partial class GesStore
             created.Add(new GesStoreEntry(id, identity, normalized, CreatedOrigin));
         }
 
-        created.Sort(static (left, right) => string.CompareOrdinal(left.Id, right.Id));
+        created.Sort(static (left, right) => GesText.CompareScalarOrdinal(left.Id, right.Id));
         return new GesStore(type, created.ToArray(), []);
     }
 

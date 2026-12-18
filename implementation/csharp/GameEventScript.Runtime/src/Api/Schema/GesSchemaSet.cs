@@ -832,7 +832,7 @@ internal sealed partial class GesFileScope
         foreach (var declaration in _messages.Values)
         {
             if (declaration.Kind != GesSchemaKind.Messages || declaration.Members.Length != handlers.Count) continue;
-            if (found is not null && string.CompareOrdinal(declaration.Name, found) >= 0) continue;
+            if (found is not null && GesText.CompareScalarOrdinal(declaration.Name, found) >= 0) continue;
             var equal = true;
             for (var index = 0; index < handlers.Count && equal; index++)
             {
@@ -1980,7 +1980,7 @@ internal static class GesSchemaCanonical
 
     internal static string Form(GesResolvedDeclaration root)
     {
-        var parameters = new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal);
+        var parameters = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
         var reach = new Reached([], parameters, []);
         Reach(root, reach);
         var builder = new StringBuilder("gess1\n");

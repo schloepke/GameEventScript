@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // TypeScript files: ES modules without namespaces. Each file imports exactly the names it uses, so that strict compilers
 // with unused-import checks accept it: the runtime's and the network's from their packages, and in split output the
 // declarations of other files from those files.
@@ -75,8 +77,8 @@ extension GesCodeFiles {
             if owner == file || own.contains(name) || !used.contains(name) { continue }
             others[owner, default: []].append(values.contains(name) ? name : "type " + name)
         }
-        for owner in others.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) }) {
-            let names = others[owner]!.sorted { bare($0).utf16.lexicographicallyPrecedes(bare($1).utf16) }
+        for owner in others.keys.sorted(by: GesText.scalarLess) {
+            let names = others[owner]!.sorted { GesText.scalarLess(bare($0), bare($1)) }
             importLine(&text, names, "./" + String(owner.dropLast(3)) + ".js")
         }
         return text.isEmpty ? "" : text + "\n"

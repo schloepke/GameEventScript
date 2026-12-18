@@ -269,7 +269,7 @@ public sealed class GesNetworkStore
         foreach (var route in network.Routes) declarations.Add(route.Root.Declaration);
         foreach (var owner in network.Owners)
             if (owner.Handle.Resolved.State is { } state) declarations.Add(owner.Projection?.Declaration ?? state);
-        var attached = new SortedDictionary<string, GesResolvedHandle>(StringComparer.Ordinal);
+        var attached = new SortedDictionary<string, GesResolvedHandle>(GesText.ScalarComparer);
         foreach (var type in network.Subscriptions)
         {
             var handle = type.Resolved;
@@ -537,7 +537,7 @@ internal sealed partial class GesFileScope
                         CheckView(root, owner.Handle.Resolved, owner.Projection.Declaration, route, new HashSet<GesResolvedDeclaration>());
             }
 
-            owners.Sort((left, right) => string.CompareOrdinal(left.Handle.Name, right.Handle.Name));
+            owners.Sort((left, right) => GesText.CompareScalarOrdinal(left.Handle.Name, right.Handle.Name));
             var subscriptions = Subscriptions(syntax, owners);
             var network = new GesNetwork(syntax.Name, routes.ToArray(), owners.ToArray(), subscriptions, parties);
             // An attached store would have to follow its root's visibility, which needs the root's state per entry.
@@ -599,7 +599,7 @@ internal sealed partial class GesFileScope
             subscriptions.Add(handle.Public);
         }
 
-        subscriptions.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
+        subscriptions.Sort((left, right) => GesText.CompareScalarOrdinal(left.Name, right.Name));
         return subscriptions.ToArray();
     }
 

@@ -3,6 +3,7 @@
 
 import Foundation
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 import TerminalSupport
 
 #if canImport(CommonCrypto)
@@ -171,7 +172,7 @@ final class BuildState {
         }
     }
 
-    // The canonical JSON: keys in ordinal order, no spaces, a final line break.
+    // The canonical JSON: keys in scalar order, no spaces, a final line break.
     private static func json(_ keys: [String: String]) -> String {
         let entries = sorted(Swift.Set(keys.keys)).map { "\"\(escape($0))\":\"\(keys[$0]!)\"" }
         return "{\"steps\":{" + entries.joined(separator: ",") + "},\"version\":\(version)}\n"
@@ -192,8 +193,8 @@ final class BuildState {
         return escaped
     }
 
-    // Paths in ordinal order of their UTF-16 code units, as C# sorts them.
-    static func sorted(_ paths: Swift.Set<String>) -> [String] { paths.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) } }
+    // Paths in Unicode scalar order, as C# sorts them.
+    static func sorted(_ paths: Swift.Set<String>) -> [String] { paths.sorted(by: GesText.scalarLess) }
 
     // A step's key: SHA-256 over its parts, each written as its UTF-8 length, `:`, the text and a line break.
     static func digest(_ parts: [String]) -> String {
@@ -213,7 +214,7 @@ final class BuildState {
     }
 
     // Adds a file to a key as its path (relative to the build file), its content hash and its permissions, a symbolic link as
-    // its target, a missing file as missing, and a directory as every entry below it in ordinal order but the state's folder,
+    // its target, a missing file as missing, and a directory as every entry below it in scalar order but the state's folder,
     // never following links inside it. With follow, a symbolic link at the path itself counts as the file it points to, with
     // that file's content and permissions, and as missing when it points to nothing: an input the step reads through the link.
     // False when a file cannot be read.

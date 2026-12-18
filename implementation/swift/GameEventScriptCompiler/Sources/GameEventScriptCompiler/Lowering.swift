@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 extension GesCompiler {
     // Nested blocks and expressions recurse through `statements` and `expression`. Each statement and expression form
@@ -681,7 +682,7 @@ extension GesCompiler {
             return value ?? .init(.literal(.nothing), r.location)
         }
         try stageExpressions(args, r, scope)
-        r.emit(.createRecord, d, builder.recordIDs[type] ?? records.keys.sorted().firstIndex(of: type)!)
+        r.emit(.createRecord, d, builder.recordIDs[type] ?? records.keys.sorted(by: GesText.scalarLess).firstIndex(of: type)!)
         r.dependencies.insert(callableSignature(type, record.fields.compactMap(\.label)))
     }
 

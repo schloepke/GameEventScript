@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
@@ -43,7 +44,7 @@ internal static partial class GesModelPlanner
             // The store declares its entry type Entry, which would hide a state type of that name inside it.
             if (handle.State == "Entry")
                 throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The store type '{name}' declares the type Entry, which hides the state type :Entry.");
-            var reached = new SortedSet<string>(StringComparer.Ordinal);
+            var reached = new SortedSet<string>(GesText.ScalarComparer);
             Reach(layout, layout.Type(handle.State), new HashSet<string>(StringComparer.Ordinal), reached);
             reached.Remove(handle.Name);
             reached.IntersectWith(typed);

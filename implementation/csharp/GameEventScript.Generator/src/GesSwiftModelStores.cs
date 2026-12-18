@@ -21,8 +21,8 @@ internal static partial class GesSwiftModelEmitter
         var dependencies = store.Dependencies.ConvertAll(dependency => (Name: dependency, Label: Label(dependency), Use: Member(dependency), Type: dependency + "Store"));
         var parameters = string.Concat(dependencies.ConvertAll(dependency => $", {dependency.Label}: {dependency.Type}? = nil"));
         var passed = dependencies.Count == 0 ? "" : ", dependencies: dependencies(" + string.Join(", ", dependencies.ConvertAll(dependency => $"{dependency.Label}: {dependency.Use}")) + ")";
-        code.Line($"/// The store of `@{handle.Name}`: the entries of `:{state}` read from GES store documents, sorted by id in UTF-16");
-        code.Line("/// order. It is the handle resolver of its type: register it with a host for `store.type`.");
+        code.Line($"/// The store of `@{handle.Name}`: the entries of `:{state}` read from GES store documents, sorted by id in Unicode");
+        code.Line("/// scalar order. It is the handle resolver of its type: register it with a host for `store.type`.");
         code.Open($"{access}final class {name}: GesHandleResolver {{");
         code.Line("/// One entry of the store: its id, its handle, its state and where it is declared.");
         code.Open($"{access}struct Entry {{");
@@ -193,7 +193,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("var high = entries.count");
         code.Open("while low < high {");
         code.Line("let middle = (low + high) / 2");
-        code.Open("if entries[middle].id.utf16.lexicographicallyPrecedes(id.utf16) {");
+        code.Open("if entries[middle].id.utf8.lexicographicallyPrecedes(id.utf8) {");
         code.Line("low = middle + 1");
         code.Close("} else {");
         code.Line("    high = middle");

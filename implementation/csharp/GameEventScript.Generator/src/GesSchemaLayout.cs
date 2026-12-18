@@ -446,13 +446,13 @@ internal static class GesSchemaLayoutBuilder
     internal static GesSchemaLayout Build(GesSchemaSet set, IReadOnlyList<string> roots, GesSchemaParameters parameters, string messageSuffix = "")
     {
         if (roots.Count == 0) throw new GesGeneratorException(GesGeneratorException.Usage, "Specify at least one root.");
-        var reached = new SortedDictionary<string, GesSchema>(StringComparer.Ordinal);
+        var reached = new SortedDictionary<string, GesSchema>(GesText.ScalarComparer);
         var rootKeys = new List<string>();
         var rootTypes = new List<string>();
         var rootNames = new List<string>();
-        var parameterInfos = new SortedDictionary<string, GesSchemaParameterInfo>(StringComparer.Ordinal);
+        var parameterInfos = new SortedDictionary<string, GesSchemaParameterInfo>(GesText.ScalarComparer);
         var networks = new List<GesNetwork>();
-        var handles = new SortedDictionary<string, GesHandleType>(StringComparer.Ordinal);
+        var handles = new SortedDictionary<string, GesHandleType>(GesText.ScalarComparer);
         foreach (var root in roots)
         {
             if (FindNetwork(set, root) is { } network)
@@ -544,7 +544,7 @@ internal static class GesSchemaLayoutBuilder
                 route.Root.Name, TypeName(route.Root, messageSuffix), set.RootName(route.Root), route.Root.Kind == GesSchemaKind.Schema, GesBoundNetwork.ClassName(route.DeliveryClass), route.RateMicroseconds));
         var owners = new List<GesLayoutOwner>();
         foreach (var owner in network.Owners) owners.Add(new GesLayoutOwner(owner.Side == GesNetworkSide.Client ? "client" : "server", owner.Handle.Name, owner.Projection?.Name ?? "", owner.SendsState, owner.AcceptsChanges, owner.Visibility));
-        owners.Sort((first, second) => string.CompareOrdinal(first.Handle, second.Handle));
+        owners.Sort((first, second) => GesText.CompareScalarOrdinal(first.Handle, second.Handle));
         var subscriptions = new List<GesLayoutSubscription>();
         foreach (var type in network.Subscriptions)
         {
@@ -645,7 +645,7 @@ internal static class GesSchemaLayoutBuilder
             PackedBits = schema.PackedBits
         };
         foreach (var parameter in schema.Parameters) type.BindingHashDepends.Add(parameter.Name);
-        var depends = new SortedSet<string>(StringComparer.Ordinal);
+        var depends = new SortedSet<string>(GesText.ScalarComparer);
         if (schema.Kind == GesSchemaKind.Messages)
         {
             foreach (var member in schema.Members)
@@ -844,7 +844,7 @@ internal static class GesSchemaLayoutBuilder
             case GesSchemaTypeKind.Reference:
                 encoding.Kind = GesLayoutKind.Schema;
                 encoding.Schema = node.SchemaName;
-                var depends = new SortedSet<string>(StringComparer.Ordinal);
+                var depends = new SortedSet<string>(GesText.ScalarComparer);
                 foreach (var parameter in type.Schema!.Parameters) depends.Add(parameter.Name);
                 encoding.Depends.AddRange(depends);
                 index = node.Next;
@@ -923,7 +923,7 @@ internal static class GesSchemaLayoutBuilder
             encoding.UpperValue = node.UpperValue;
         }
 
-        var depends = new SortedSet<string>(StringComparer.Ordinal);
+        var depends = new SortedSet<string>(GesText.ScalarComparer);
         if (lower is { IsParameter: true } from) depends.Add(from.Parameter);
         if (upper is { IsParameter: true } to) depends.Add(to.Parameter);
         encoding.Depends.AddRange(depends);

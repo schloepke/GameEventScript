@@ -92,7 +92,7 @@ module rules apply, including agreement of explicit module identifiers.
 
 Explicit inputs retain their argument order. A file-name wildcard such as
 `"scripts/*.ges"` or `"part?.ges"` expands at its argument position, with matches
-sorted using ordinal string comparison. Wildcards in directory components and
+sorted in Unicode scalar order. Wildcards in directory components and
 recursive `**` patterns are rejected; unmatched patterns are errors. Quote a
 pattern to have the CLI expand it. If the shell expands it first, the CLI keeps
 the order supplied by the shell. Matching uses the platform's file-name rules.

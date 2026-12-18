@@ -590,7 +590,7 @@ public sealed class GesSchema
     // Declarations can refer to each other, so the sets are filled once every declaration has its object.
     internal void Complete()
     {
-        var parameters = new SortedDictionary<string, GesSchemaTypeSyntax>(System.StringComparer.Ordinal);
+        var parameters = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
         GesSchemaCanonical.Reach(_declaration, [], parameters);
         var infos = new List<GesSchemaParameterInfo>();
         foreach (var parameter in parameters) infos.Add(new GesSchemaParameterInfo(parameter.Key, parameter.Value.Kind, parameter.Value.Unit));

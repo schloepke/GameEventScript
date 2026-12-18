@@ -323,7 +323,7 @@ public final class GesNetworkStore: @unchecked Sendable {
             }
             next += 1
         }
-        attached.sort { $0.name.utf16.lexicographicallyPrecedes($1.name.utf16) }
+        attached.sort { GesText.scalarLess($0.name, $1.name) }
         return attached
     }
 }
@@ -538,7 +538,7 @@ extension GesFileScope {
                     try checkView(root, owner.handle.resolved, projection.declaration, route, &visited)
                 }
             }
-            owners.sort { Array($0.handle.name.utf8).lexicographicallyPrecedes(Array($1.handle.name.utf8)) }
+            owners.sort { GesText.scalarLess($0.handle.name, $1.handle.name) }
             let subscriptions = try subscriptions(syntax, owners)
             // An attached store would have to follow its root's visibility, which needs the root's state per entry.
             for attached in GesNetworkStore.attached(routes, owners, subscriptions) {
@@ -602,7 +602,7 @@ extension GesFileScope {
             }
             subscriptions.append(handle.publicType!)
         }
-        subscriptions.sort { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
+        subscriptions.sort { GesText.scalarLess($0.name, $1.name) }
         return subscriptions
     }
 

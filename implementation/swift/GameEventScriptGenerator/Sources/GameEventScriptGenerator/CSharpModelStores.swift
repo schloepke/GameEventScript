@@ -3,7 +3,7 @@
 
 // The C# type of a model store (specs/Schemas.md#model-stores): a sealed class that reads a GesStore of its handle type,
 // converts every entry's state to the model once and keeps the untyped store's order, so that lookups search the typed
-// entries by ordinal id like GesStore does. It is the resolver of its type by delegating to the untyped store.
+// entries by id in scalar order like GesStore does. It is the resolver of its type by delegating to the untyped store.
 extension GesCSharpModelEmitter {
     // `set` is the expression of the schema set that declares the handle type; `qualifier` qualifies model types.
     static func store(_ code: inout Code, _ store: GesModelStore, _ access: String, _ qualifier: String, _ set: String) {
@@ -15,7 +15,7 @@ extension GesCSharpModelEmitter {
         let parameters = dependencies.map { ", \($0.type)? \($0.parameter) = null" }.joined()
         let passed = dependencies.isEmpty ? "null" : "__Dependencies(" + dependencies.map(\.parameter).joined(separator: ", ") + ")"
         code.line("/// <summary>The store of <c>@\(handle.name)</c>: the entries of <c>:\(handle.state)</c> read from GES store documents, sorted by id in")
-        code.line("/// ordinal order. It is the handle resolver of its type: register it with a host for the type of <see cref=\"Store\"/>.</summary>")
+        code.line("/// Unicode scalar order. It is the handle resolver of its type: register it with a host for the type of <see cref=\"Store\"/>.</summary>")
         code.line("\(access) sealed class \(name) : IGesHandleResolver")
         code.open("{")
         code.line("private readonly Entry[] _entries;")
@@ -211,11 +211,12 @@ extension GesCSharpModelEmitter {
         code.line("while (low < high)")
         code.open("{")
         code.line("var middle = (low + high) >> 1;")
-        code.line("if (string.CompareOrdinal(_entries[middle].Id, id) < 0) low = middle + 1;")
+        code.line("if (CompareScalars(_entries[middle].Id, id) < 0) low = middle + 1;")
         code.line("else high = middle;")
         code.close()
         code.line("return low;")
         code.close()
+        compareScalars(&code)
         code.blank()
         code.line("/// <summary>One entry of the store: its id, its handle, its state and where it is declared.</summary>")
         code.line("public sealed class Entry")

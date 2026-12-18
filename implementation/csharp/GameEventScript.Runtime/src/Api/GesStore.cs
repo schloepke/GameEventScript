@@ -247,9 +247,12 @@ public sealed partial class GesStore : IGesHandleResolver
         foreach (var entry in _entries)
             if (!removed.Contains(entry.Id) && !replaced.ContainsKey(entry.Id)) entries.Add(entry);
         foreach (var put in replaced.Values) entries.Add(put);
-        entries.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
+        entries.Sort((left, right) => CompareIds(left.Id, right.Id));
         return new GesStore(Type, entries.ToArray(), _sources, View);
     }
+
+    // Orders entry ids by Unicode scalar value, the order of a store's entries (specs/Semantics/Determinism.md#text-order).
+    internal static int CompareIds(string left, string right) => GesText.CompareScalarOrdinal(left, right);
 
     // The id of an entry for a handle: the handle's text after `@Name:`, without version or projection.
     internal static string EntryId(GesHandle handle)
@@ -267,7 +270,7 @@ public sealed partial class GesStore : IGesHandleResolver
     /// </summary>
     public IReadOnlyList<GesHandle> Sources => _sources;
 
-    /// <summary>Gets every entry, sorted by id in ordinal order.</summary>
+    /// <summary>Gets every entry, sorted by id in scalar order.</summary>
     public IReadOnlyList<GesStoreEntry> Entries => _entries;
 
     /// <summary>Gets the entry with an id.</summary>
@@ -631,7 +634,7 @@ public sealed partial class GesStore : IGesHandleResolver
         while (low < high)
         {
             var middle = (low + high) >>> 1;
-            if (string.CompareOrdinal(_entries[middle].Id, id) < 0) low = middle + 1;
+            if (GesText.CompareScalarOrdinal(_entries[middle].Id, id) < 0) low = middle + 1;
             else high = middle;
         }
 
@@ -882,7 +885,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 var reading = _reading[_names[index]];
                 var entries = new GesStoreEntry[reading.Pending.Count];
                 for (var entry = 0; entry < entries.Length; entry++) entries[entry] = reading.Pending[entry].Entry!;
-                Array.Sort(entries, (left, right) => string.CompareOrdinal(left.Id, right.Id));
+                Array.Sort(entries, (left, right) => GesText.CompareScalarOrdinal(left.Id, right.Id));
                 result[index] = new GesStore(_types[index], entries, read);
             }
 
@@ -1193,7 +1196,7 @@ public sealed partial class GesStore : IGesHandleResolver
             {
                 var sorted = new string[reading.Ids.Count];
                 reading.Ids.Keys.CopyTo(sorted, 0);
-                Array.Sort(sorted, StringComparer.Ordinal);
+                Array.Sort(sorted, GesText.ScalarComparer);
                 reading.SortedIds = sorted;
             }
 
@@ -1316,7 +1319,7 @@ public sealed partial class GesStore : IGesHandleResolver
         {
             if (types.Count > 1)
             {
-                types.Sort(StringComparer.Ordinal);
+                types.Sort(GesText.ScalarComparer);
                 Fail(pending, offset, GesStoreException.AmbiguousReference, $"@{name} may name an entry of @{string.Join(", @", types)}; write the complete handle.");
                 return;
             }

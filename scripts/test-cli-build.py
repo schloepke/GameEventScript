@@ -141,6 +141,18 @@ steps: [run #show, program: 'python3', arguments: ['-c', 'import sys; print(" ".
 
 SHOW_COMMAND = "python3 -c 'import sys; print(\" \".join(sys.argv[1:]))'"
 
+# File names in scalar order (specs/Semantics/Determinism.md#text-order): U+FF01 before U+1F600, which UTF-16 code units
+# would put first, in the expanded sources of a plan and the outdated files of a check.
+ORDER = HEADER + """:Schema(:GesBuild)
+steps: [
+  compile #programs, files: ['bots/*.ges'], folder: 'out'
+  copy #dist, files: ['content/*.txt'], folder: 'dist'
+]
+"""
+
+ORDER_FILES = {"build.gesd": ORDER, **{f"bots/{name}.ges": BOT for name in ("😀", "z", "！")},
+               **{f"content/{name}.txt": name + "\n" for name in ("😀", "z", "！")}}
+
 # Ctrl-C while a run step's program runs: the CLI ends it, removes the temporary folder of the compile step before it and
 # exits with 130 without a message.
 INTERRUPT = HEADER + """:Schema(:GesBuild)
@@ -676,6 +688,25 @@ build.local.gesd(4,34): error build.unknownVariable: The build file declares no 
         (["--plan", "--set", "nope=1"], 2, "", "error build.unknownVariable: build.gesd declares no variable 'nope'.\n"),
         (["--plan", "--set", "system=1"], 2, "", "error build.unknownVariable: build.gesd declares no variable 'system'.\n"),
         (["--set", "tool"], 2, "", "error cli.usage: A variable is written name=value. Run 'ges build --help' for usage.\n"),
+    ]),
+    ("order", ORDER_FILES, ".", [
+        (["--plan"], 0, """ges compile bots/z.ges -q -o out/z.gesb
+ges compile 'bots/！.ges' -q -o 'out/！.gesb'
+ges compile 'bots/😀.ges' -q -o 'out/😀.gesb'
+copy dist: 'content/*.txt' into dist.
+""", ""),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+compile programs: 3 files written to out.
+copy dist: 3 files copied to dist.
+Built all steps: 2 steps done (T).
+""", ""),
+        ("write", "dist/😀.txt", "changed\n"),
+        ("write", "dist/！.txt", "changed\n"),
+        (["dist", "--check"], 1, "Check build.gesd, step dist: 1 step.\n", """copy dist: outdated (2 files).
+error cli.outdated: dist/！.txt differs from content/！.txt.
+error cli.outdated: dist/😀.txt differs from content/😀.txt.
+build.gesd: error build.stepFailed: Check failed: 1 step outdated (copy dist).
+"""),
     ]),
     ("interrupt", {"build.gesd": INTERRUPT, "bot.ges": BOT}, ".", [
         ("interrupt", ["build", "slow"], "slow | ready\n", 130, """Build build.gesd, step slow: 2 steps.

@@ -1,12 +1,14 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using GameEventScript.Syntax;
+
 namespace GameEventScript.Tool;
 
 // The paths and file patterns of a build file (specs/Build.md#paths-and-patterns): `/`-separated paths relative to the
 // build file's directory, normalized lexically, and patterns whose segments may hold `*` and `?`, and whose whole segment
 // `**` matches any number of directories. Matching compares names ordinally and case-sensitively; the walk never follows
-// symbolic links and returns the matches in ordinal order of their paths.
+// symbolic links and returns the matches in scalar order of their paths.
 internal static class BuildGlob
 {
     // A file a pattern matched: its path relative to the build file's directory and the pattern's literal directory, below
@@ -107,7 +109,7 @@ internal static class BuildGlob
         return nameIndex == name.Length;
     }
 
-    // The files a pattern matches below the root, as normalized paths in ordinal order; a pattern without wildcards names
+    // The files a pattern matches below the root, as normalized paths in scalar order; a pattern without wildcards names
     // one file, which must exist (a symbolic link must point to one). Directories and symbolic links that a wildcard would
     // reach are skipped.
     internal static List<string> Expand(string root, string pattern)
@@ -126,7 +128,7 @@ internal static class BuildGlob
         var directory = prefix.Length == 0 ? root : Join(root, prefix);
         if (!Directory.Exists(directory) || IsLink(directory)) return found;
         Walk(directory, prefix, rest, new List<string>(), found, rest.Contains("**") ? int.MaxValue : rest.Count);
-        found.Sort(StringComparer.Ordinal);
+        found.Sort(GesText.ScalarComparer);
         return found;
     }
 

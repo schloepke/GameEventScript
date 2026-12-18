@@ -83,7 +83,7 @@ enum ToolStores {
     // The store export of the stores (specs/Documents.md#store-exports): compact JSON with properties in code-point order,
     // the stores in code-point order of their type names and the entries in id order, followed by a line feed.
     static func export(_ stores: [GesStore]) throws -> String {
-        let ordered = stores.sorted { $0.type.name.unicodeScalars.lexicographicallyPrecedes($1.type.name.unicodeScalars) }
+        let ordered = stores.sorted { GesText.scalarLess($0.type.name, $1.type.name) }
         var output = "{\"stores\":["
         for (storeIndex, store) in ordered.enumerated() {
             if storeIndex > 0 { output += "," }

@@ -259,7 +259,7 @@ export type GesStoreListener = (event: GesStoreEvent) => void;
 
 /**
  * What a view reads: the entries of one store and their changes. A connection's {@link GesNetworkCache} implements it;
- * so does a store loaded from a document export. Entries are sorted by id in UTF-16 code unit order.
+ * so does a store loaded from a document export. Entries are sorted by id in Unicode scalar order.
  */
 export interface GesStoreSource {
     /** The handle type's name, without `@`. */

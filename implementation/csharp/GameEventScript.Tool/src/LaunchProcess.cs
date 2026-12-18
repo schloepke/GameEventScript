@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
@@ -231,7 +232,7 @@ internal sealed class LaunchProcess
             // POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK, equal on macOS and Linux.
             Check(Native.posix_spawnattr_setflags(attributes, 0x02 | 0x04 | 0x08));
             var arguments = argv.Select(Text).Append(IntPtr.Zero).ToArray();
-            var variables = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var variables = new SortedDictionary<string, string>(GesText.ScalarComparer);
             foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables()) variables[(string)entry.Key] = (string?)entry.Value ?? "";
             foreach (var (name, value) in overrides) variables[name] = value;
             var environment = variables.Select(entry => Text(entry.Key + "=" + entry.Value)).Append(IntPtr.Zero).ToArray();

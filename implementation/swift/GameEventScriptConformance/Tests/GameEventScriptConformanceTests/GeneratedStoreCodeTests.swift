@@ -95,6 +95,17 @@ final class GeneratedStoreCodeTests: XCTestCase {
         XCTAssertTrue(try StoreModel.HullStore(entries: []).entries.isEmpty)
     }
 
+    func testOrdersAndLooksUpIdsByScalarValue() throws {
+        // U+FF01 orders before U+1F600 by scalar value, where UTF-16 code units would put U+1F600 first; the generated
+        // lookup must search the entries in the order the untyped store sorts them.
+        let ids = ["\u{1F600}", "z", "\u{FF01}", "m.\u{1F600}", "m.\u{FF01}", "m.z"]
+        let hulls = try StoreModel.HullStore(entries: ids.map { (handle: StoreModel.HullHandle(uncheckedId: $0), state: StoreModel.Hull(name: $0, armor: 1)) })
+        XCTAssertEqual(hulls.entries.map(\.value.name), ["m.z", "m.\u{FF01}", "m.\u{1F600}", "z", "\u{FF01}", "\u{1F600}"])
+        for entry in hulls.entries { XCTAssertEqual(hulls[entry.id]?.value.name, entry.value.name, entry.id) }
+        XCTAssertEqual(hulls.module("m").map(\.value.name), ["m.z", "m.\u{FF01}", "m.\u{1F600}"])
+        XCTAssertNil(hulls["\u{FFFF}"])
+    }
+
     func testNarrowsEntriesToProjectionsAndIndexesTheirVersions() throws {
         let files = Files(
             (

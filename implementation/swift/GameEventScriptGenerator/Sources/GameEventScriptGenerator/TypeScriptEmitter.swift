@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Writes TypeScript ES modules for strict compilers: an exported class per schema, message and message set with properties in
 // wire order and write and read over the runtime's bit primitives, constants inlined as literals. Integers are `number`s where
@@ -139,7 +140,7 @@ extension GesTypeScriptEmitter {
     static func checkTopLevel(_ names: Set<String>) throws(GesGeneratorError) {
         try GesSchemaPlanner.checkTopLevel(names, swift: false)
         let imported = GesCodeFiles.typeScriptImported()
-        for name in names.sorted(by: { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }) {
+        for name in names.sorted(by: GesText.scalarLess) {
             if globals.contains(name) {
                 throw GesGeneratorError(GesGeneratorError.nameCollision, "The type '\(name)' takes the name of a JavaScript global that generated code uses.")
             }

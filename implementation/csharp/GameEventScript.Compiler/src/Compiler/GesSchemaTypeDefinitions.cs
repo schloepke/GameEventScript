@@ -22,7 +22,7 @@ internal static class GesSchemaTypeDefinitions
         var result = new Dictionary<string, GesTypeDefinitionNode>(StringComparer.Ordinal);
         var origins = new Dictionary<string, string>(StringComparer.Ordinal);
         var names = new List<string>(handleTypes.Keys);
-        names.Sort(StringComparer.Ordinal);
+        names.Sort(GesText.ScalarComparer);
         var pending = new Stack<(GesResolvedDeclaration Declaration, string Origin)>();
         foreach (var name in names)
         {
@@ -33,7 +33,7 @@ internal static class GesSchemaTypeDefinitions
         }
 
         var visited = new HashSet<GesResolvedDeclaration>();
-        var conflicting = new SortedDictionary<string, Conflict>(StringComparer.Ordinal);
+        var conflicting = new SortedDictionary<string, Conflict>(GesText.ScalarComparer);
         while (pending.Count > 0)
         {
             var (declaration, origin) = pending.Pop();

@@ -889,7 +889,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
     }
 
     /// <summary>The store of <c>@Hull</c>: the entries of <c>:Hull</c> read from GES store documents, sorted by id in
-    /// ordinal order. It is the handle resolver of its type: register it with a host for the type of <see cref="Store"/>.</summary>
+    /// Unicode scalar order. It is the handle resolver of its type: register it with a host for the type of <see cref="Store"/>.</summary>
     internal sealed class HullStore : IGesHandleResolver
     {
         private readonly Entry[] _entries;
@@ -1049,10 +1049,27 @@ namespace GameEventScript.Tests.Generator.Store.Model
             while (low < high)
             {
                 var middle = (low + high) >> 1;
-                if (string.CompareOrdinal(_entries[middle].Id, id) < 0) low = middle + 1;
+                if (CompareScalars(_entries[middle].Id, id) < 0) low = middle + 1;
                 else high = middle;
             }
             return low;
+        }
+
+        // Orders two texts by Unicode scalars, as GES orders text ids.
+        private static int CompareScalars(string? left, string? right)
+        {
+            if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
+            var length = Math.Min(left.Length, right.Length);
+            for (var index = 0; index < length; index++)
+            {
+                int a = left[index], b = right[index];
+                if (a == b) continue;
+                // A surrogate encodes a scalar above every UTF-16 unit from U+E000.
+                a = a >= 0xE000 ? a - 0x800 : a >= 0xD800 ? a + 0x2000 : a;
+                b = b >= 0xE000 ? b - 0x800 : b >= 0xD800 ? b + 0x2000 : b;
+                return a - b;
+            }
+            return left.Length - right.Length;
         }
 
         /// <summary>One entry of the store: its id, its handle, its state and where it is declared.</summary>
@@ -1081,7 +1098,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
     }
 
     /// <summary>The store of <c>@Unit</c>: the entries of <c>:Unit</c> read from GES store documents, sorted by id in
-    /// ordinal order. It is the handle resolver of its type: register it with a host for the type of <see cref="Store"/>.</summary>
+    /// Unicode scalar order. It is the handle resolver of its type: register it with a host for the type of <see cref="Store"/>.</summary>
     internal sealed class UnitStore : IGesHandleResolver
     {
         private readonly Entry[] _entries;
@@ -1300,10 +1317,27 @@ namespace GameEventScript.Tests.Generator.Store.Model
             while (low < high)
             {
                 var middle = (low + high) >> 1;
-                if (string.CompareOrdinal(_entries[middle].Id, id) < 0) low = middle + 1;
+                if (CompareScalars(_entries[middle].Id, id) < 0) low = middle + 1;
                 else high = middle;
             }
             return low;
+        }
+
+        // Orders two texts by Unicode scalars, as GES orders text ids.
+        private static int CompareScalars(string? left, string? right)
+        {
+            if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
+            var length = Math.Min(left.Length, right.Length);
+            for (var index = 0; index < length; index++)
+            {
+                int a = left[index], b = right[index];
+                if (a == b) continue;
+                // A surrogate encodes a scalar above every UTF-16 unit from U+E000.
+                a = a >= 0xE000 ? a - 0x800 : a >= 0xD800 ? a + 0x2000 : a;
+                b = b >= 0xE000 ? b - 0x800 : b >= 0xD800 ? b + 0x2000 : b;
+                return a - b;
+            }
+            return left.Length - right.Length;
         }
 
         /// <summary>One entry of the store: its id, its handle, its state and where it is declared.</summary>

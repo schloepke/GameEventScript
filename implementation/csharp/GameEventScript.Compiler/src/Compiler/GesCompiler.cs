@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Vm;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 
@@ -42,8 +43,8 @@ internal static partial class GesCompiler
 
         public GameEventScriptProgram Build()
         {
-            var callables = Ordered(module.Callables, static (left, right) => string.CompareOrdinal(left.SignatureId, right.SignatureId));
-            var types = Ordered(module.TypeDefinitions, static (left, right) => string.CompareOrdinal(left.Name, right.Name));
+            var callables = Ordered(module.Callables, static (left, right) => GesText.CompareScalarOrdinal(left.SignatureId, right.SignatureId));
+            var types = Ordered(module.TypeDefinitions, static (left, right) => GesText.CompareScalarOrdinal(left.Name, right.Name));
             for (var index = 0; index < callables.Length; index++)
             {
                 var callable = callables[index];
@@ -261,7 +262,7 @@ internal static partial class GesCompiler
         private void EmitHandlers()
         {
             // Groups are keyed by their handlers' message name and never empty.
-            var orderedHandlerGroups = Ordered(module.Handlers, static (left, right) => string.CompareOrdinal(left[0].Message, right[0].Message));
+            var orderedHandlerGroups = Ordered(module.Handlers, static (left, right) => GesText.CompareScalarOrdinal(left[0].Message, right[0].Message));
             for (var groupIndex = 0; groupIndex < orderedHandlerGroups.Length; groupIndex++)
             {
                 var handlerGroup = orderedHandlerGroups[groupIndex];

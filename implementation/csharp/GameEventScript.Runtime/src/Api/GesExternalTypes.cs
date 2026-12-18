@@ -665,7 +665,7 @@ public sealed class GesExternalTypeConstructorDefinition
 public sealed class GesExternalTypeConstructorReference
 {
     /// <summary>
-    /// Creates a reference, normalizing the type name and copying the argument labels in ordinal order.
+    /// Creates a reference, normalizing the type name and copying the argument labels in scalar order.
     /// </summary>
     /// <param name="typeName">The type name, with or without a leading <c>:</c>.</param>
     /// <param name="argumentLabels">The argument labels; <see langword="null"/> means none.</param>
@@ -694,7 +694,7 @@ public sealed class GesExternalTypeConstructorReference
 
     /// <summary>
     /// Formats the canonical constructor signature <c>TypeName(label,...)</c>: the normalized type name followed by
-    /// the normalized labels in ordinal order, separated by commas. The function is pure.
+    /// the normalized labels in scalar order, separated by commas. The function is pure.
     /// </summary>
     /// <param name="typeName">The type name, with or without a leading <c>:</c>.</param>
     /// <param name="argumentLabels">The argument labels in any order; <see langword="null"/> means none.</param>
@@ -761,7 +761,7 @@ public sealed class GesExternalTypeConstructorReference
             }
         }
 
-        Array.Sort(values, StringComparer.Ordinal);
+        Array.Sort(values, GesText.ScalarComparer);
         return values;
     }
 }

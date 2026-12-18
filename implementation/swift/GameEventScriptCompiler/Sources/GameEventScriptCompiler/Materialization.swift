@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 extension GesBinaryBuilder {
     func materialize(
@@ -56,8 +57,8 @@ extension GesBinaryBuilder {
             _ = rawList([])
             bindings.append(.init(kind: .handleType, name: UInt16(truncatingIfNeeded: text(handle.name)), argumentNames: handle.words, entryAddress: handle.entryAddress, id: 0xFFFF))
         }
-        // Store type declarations follow the handle type imports in ordinal name order, without an entry address.
-        for name in storeTypes.keys.sorted(by: GesBinaryBuilder.ordinal) {
+        // Store type declarations follow the handle type imports in scalar name order, without an entry address.
+        for name in storeTypes.keys.sorted(by: GesText.scalarLess) {
             let plan = storeTypes[name]!
             var flags: UInt16 = plan.rootName == nil ? 0 : GesStoreTypeLayout.hasRoot
             if plan.hasPart { flags |= GesStoreTypeLayout.hasPart }

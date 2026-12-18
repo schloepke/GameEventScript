@@ -699,7 +699,7 @@ wire data of its own: the markers and the index already carry it. The changes th
 
 When an apply would take the store bytes past their [limit](#limits), the receiver evicts the least recently used
 entries of all its caches first, until the new entries fit: an entry is used when it is received or read, and entries
-of equal use go in store index and then entry id order. It keeps the entries it is applying, entries a held message
+of equal use go in store index and then [scalar order](Semantics/Determinism.md#text-order) of their entry ids. It keeps the entries it is applying, entries a held message
 waits for and entries it has requested and not yet received. A snapshot of a held message and the states a running
 handler reads are copies, so eviction never changes them. For the evicted entries of each store the receiver queues
 forget frames in identity order and reports `storeUpdated` for every other store it changed, with its evicted

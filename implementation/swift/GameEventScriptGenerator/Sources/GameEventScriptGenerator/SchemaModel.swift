@@ -266,7 +266,7 @@ enum GesModelLayoutBuilder {
         }
         var types: [GesModelType] = []
         var unions: [String: GesModelField] = [:]
-        for name in reached.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
+        for name in reached.keys.sorted(by: GesText.scalarLess) {
             let schema = reached[name]!
             var type = GesModelType(
                 name: GesSchemaLayoutBuilder.typeName(schema, messageSuffix),
@@ -300,7 +300,7 @@ enum GesModelLayoutBuilder {
         var layout = GesModelLayout(roots: rootNames, types: types)
         layout.messageSuffix = messageSuffix
         layout.unions = unions
-        for name in handles.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
+        for name in handles.keys.sorted(by: GesText.scalarLess) {
             let handle = handles[name]!
             var model = GesModelHandle.of(handle)
             model.projections = handle.projections.filter { reached[$0.name] === $0 }.map(\.name)
@@ -314,7 +314,7 @@ enum GesModelLayoutBuilder {
         layout.isBuiltin = set.isBuiltin
         var protocols: [String: GesSchema] = [:]
         for schema in reached.values { collectProtocols(schema, &protocols) }
-        for name in protocols.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
+        for name in protocols.keys.sorted(by: GesText.scalarLess) {
             let schema = protocols[name]!
             var protocolType = GesModelProtocol(name: schema.name, isAbstract: schema.isAbstract)
             var inherited: Set<String> = []
@@ -437,7 +437,7 @@ enum GesModelLayoutBuilder {
     // Model types share one namespace: a message beside a schema or set of its generated name has no second type name.
     private static func checkNames(_ reached: [String: GesSchema], _ messageSuffix: String) throws {
         var names: [String: GesSchema] = [:]
-        for key in reached.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
+        for key in reached.keys.sorted(by: GesText.scalarLess) {
             let schema = reached[key]!
             let name = GesSchemaLayoutBuilder.typeName(schema, messageSuffix)
             guard let known = names[name] else {
@@ -494,10 +494,10 @@ enum GesModelLayoutBuilder {
             for (name, union) in layout.unions where unions[name] == nil { unions[name] = union }
         }
         if types.isEmpty { return nil }
-        var converted = GesModelLayout(roots: [], types: types.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { types[$0]! })
+        var converted = GesModelLayout(roots: [], types: types.keys.sorted(by: GesText.scalarLess).map { types[$0]! })
         converted.messageSuffix = messageSuffix
-        converted.protocols = protocols.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { protocols[$0]! }
-        converted.handles = handles.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { handles[$0]! }
+        converted.protocols = protocols.keys.sorted(by: GesText.scalarLess).map { protocols[$0]! }
+        converted.handles = handles.keys.sorted(by: GesText.scalarLess).map { handles[$0]! }
         converted.unions = unions
         return converted
     }
@@ -843,7 +843,7 @@ enum GesModelLayoutJson {
         // Likewise only a model that names a named type of one alternative lists it.
         if !layout.namedTypes.isEmpty {
             json.beginArray("namedTypes")
-            for name in layout.namedTypes.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
+            for name in layout.namedTypes.keys.sorted(by: GesText.scalarLess) {
                 let named = layout.namedTypes[name]!
                 json.beginObject()
                 json.string("name", named.name)

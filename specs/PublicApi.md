@@ -923,7 +923,7 @@ a one-type overload reads exactly that type. A dependency is a store
 read before; its entries are the targets of handles and pinned references of its type.
 A file source returns null (Swift nil) for a file it does not have. `Origin` is a
 `GesSourceLocation` whose module name is the root name and whose source name is the
-root-relative path. Entries and module lists are sorted by id in ordinal order; an
+root-relative path. Entries and module lists are sorted by id in [scalar order](Semantics/Determinism.md#text-order); an
 unknown id yields null (Swift nil), an unknown module an empty list. `Index(projection)` returns the handles of all
 entries in id order, through a [filtered projection](Schemas.md#filtered-projections) only those whose state passes its rule, each carrying the projection and its version; a projection of another state schema throws
 `ArgumentException` (Swift `GesApiError.invalidArgument`).

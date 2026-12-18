@@ -223,7 +223,7 @@ public sealed class GesHandleType
         var projections = new List<GesSchema>();
         foreach (var declaration in _declarations.Values)
             if (declaration.Narrows(_handle.State)) projections.Add(declaration.Public);
-        projections.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
+        projections.Sort((left, right) => GesText.CompareScalarOrdinal(left.Name, right.Name));
         Projections = new GesReadOnlyArray<GesSchema>(projections);
         var text = new StringBuilder(CanonicalForm).Append("state ").Append(GesSchemaCanonical.Hex(_handle.State.Public.Hash)).Append('\n');
         foreach (var projection in projections) text.Append("projection ").Append(projection.Name).Append(' ').Append(GesSchemaCanonical.Hex(projection.Hash)).Append('\n');

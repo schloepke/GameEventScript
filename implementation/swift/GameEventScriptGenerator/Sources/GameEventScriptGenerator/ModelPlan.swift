@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Generator) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // What both model emitters generate: per field its value in language-neutral terms with the names of the nested types it
 // declares. A union with a :Nothing alternative becomes a nullable value without it, and a union that then holds one
@@ -645,7 +646,7 @@ enum GesModelPlanner {
             for name in layout.sharedTagSets where layout.tagSetGroups[name] == group { shared.insert(":" + name) }
             for name in layout.sharedUnions where layout.unionGroups[name] == group { shared.insert(":" + name) }
             for handle in layout.handles where handle.shared && handle.group == group { shared.insert("@" + handle.name) }
-            let names = shared.sorted(by: GesSchemaLayoutBuilder.ordinal)
+            let names = shared.sorted(by: GesText.scalarLess)
             text += (used.isEmpty ? "//     Uses the top-level models for " : "//     Uses the models in '\(used)' for ") + "\(names.isEmpty ? "none of its parts" : names.joined(separator: ", ")).\n"
         }
         text += "// </auto-generated>\n"

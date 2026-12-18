@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
@@ -806,7 +807,7 @@ internal static partial class GesModelPlanner
         for (var group = 0; group < (layout.UsedModels?.Count ?? 0); group++)
         {
             var used = layout.UsedModels![group];
-            var shared = new SortedSet<string>(System.StringComparer.Ordinal);
+            var shared = new SortedSet<string>(GesText.ScalarComparer);
             foreach (var type in layout.Types)
                 if (type.Shared && type.Group == group) shared.Add(":" + type.Declared);
             foreach (var protocol in layout.Protocols)

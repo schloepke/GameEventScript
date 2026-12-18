@@ -741,7 +741,7 @@ nothing. Once every root file was read, a read type that no root file's header n
 `store.typeNotInHeader` at the header of the first root file. A read type in a header
 without any entry is an empty store.
 
-The result holds one store per read type, in the given order. A store holds its type and every entry, sorted by id in ordinal order. An entry has
+The result holds one store per read type, in the given order. A store holds its type and every entry, sorted by id in [scalar order](Semantics/Determinism.md#text-order). An entry has
 its id, its handle, its state and its origin. The handle carries the id, and for a type
 `versioned by hash(#ges)` the content hash of the state. The state is a Record of
 the state type with the schema's defaults applied, exactly as a resolver's state. The

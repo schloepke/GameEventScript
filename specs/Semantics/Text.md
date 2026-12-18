@@ -106,6 +106,8 @@ binary. No case folding or normalization occurs.
 - Equality is exact scalar-sequence equality.
 - Ordering is lexicographic by Unicode scalar value. For valid Unicode this is
   also the order obtained by lexicographically comparing canonical UTF-8 bytes.
+  The same [text order](Determinism.md#text-order) applies to every order of
+  text in GES formats, generated code and tools.
 - Text length and `:count` count Unicode scalar values.
 - Positional text indexing is 1-based and selects one Unicode scalar value.
 - Text iteration and text-to-list conversion yield one text value per Unicode

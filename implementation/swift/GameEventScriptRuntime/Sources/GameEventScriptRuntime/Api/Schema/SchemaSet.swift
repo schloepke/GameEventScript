@@ -1853,7 +1853,7 @@ enum GesSchemaCanonical {
         try reach(root, &reached)
         var output = "gess1\n"
         let parameters = reached.parameters
-        for name in parameters.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) { output += "parameter \(name) \(parameterKind(parameters[name]!))\n" }
+        for name in parameters.keys.sorted(by: GesText.scalarLess) { output += "parameter \(name) \(parameterKind(parameters[name]!))\n" }
         for declaration in reached.order! {
             switch declaration {
             case .schema(let schema): write(schema, &output)
@@ -2283,7 +2283,7 @@ extension GesSchemaSet {
         func messageSetOf(_ handlers: [GesMessageSignature]) -> String? {
             var found: String?
             for declaration in messages.values where declaration.kind == .messages && declaration.members.count == handlers.count {
-                if let current = found, !declaration.name.unicodeScalars.lexicographicallyPrecedes(current.unicodeScalars) { continue }
+                if let current = found, !GesText.scalarLess(declaration.name, current) { continue }
                 var equal = true
                 for (index, member) in declaration.members.enumerated() where equal {
                     let signature = try? GesMessageSignature(name: member.name, parameters: member.fields.map { $0.unlabeled ? "_" : $0.name })

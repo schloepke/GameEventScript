@@ -4,6 +4,7 @@
 import Foundation
 import GameEventScriptCompiler
 import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Discovery and atomic replacement belong to the executable, never the portable libraries.
 enum ToolFiles {
@@ -34,7 +35,7 @@ enum ToolFiles {
                 var isDirectory: ObjCBool = false
                 let path = directory.isEmpty ? name : (directory as NSString).appendingPathComponent(name)
                 return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
-            }.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+            }.sorted(by: GesText.scalarLess)
             guard !matches.isEmpty else { throw ToolError.io("No source files match '\(argument)'.") }
             for name in matches { try add(directory.isEmpty ? name : (directory as NSString).appendingPathComponent(name)) }
         }

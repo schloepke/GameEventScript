@@ -107,6 +107,20 @@ public sealed class GesStoreGeneratedCodeTests
     }
 
     [TestMethod]
+    public void OrdersAndLooksUpIdsByScalarValue()
+    {
+        // U+FF01 orders before U+1F600 by scalar value, where UTF-16 code units would put U+1F600 first; the generated
+        // lookup must search the entries in the order the untyped store sorts them.
+        string[] ids = ["\U0001F600", "z", "\uFF01", "m.\U0001F600", "m.\uFF01", "m.z"];
+        var hulls = Model.HullStore.Create(ids.Select(id => (new Model.HullHandle(id), new Model.Hull(id, 1))));
+        var sorted = hulls.Entries.Select(entry => entry.Value.Name).ToArray();
+        CollectionAssert.AreEqual(new[] { "m.z", "m.\uFF01", "m.\U0001F600", "z", "\uFF01", "\U0001F600" }, sorted);
+        foreach (var entry in hulls.Entries) Assert.AreSame(entry, hulls[entry.Id], entry.Id);
+        CollectionAssert.AreEqual(new[] { "m.z", "m.\uFF01", "m.\U0001F600" }, hulls.Module("m").Select(entry => entry.Value.Name).ToArray());
+        Assert.IsNull(hulls["\uFFFF"]);
+    }
+
+    [TestMethod]
     public void NarrowsEntriesToProjectionsAndIndexesTheirVersions()
     {
         var files = new Files(("content", "units.gesd", ":Store(@Unit)\nscout: [name: 'Scout', hull: @Hull:light~, escorts: [], speed: 120m/s, look: [icon: 'eye']]\n"

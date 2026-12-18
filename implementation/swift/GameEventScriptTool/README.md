@@ -103,7 +103,7 @@ ges run --interactive --color
 ```
 
 `compile` and `check` compile all supplied source documents together, preserving
-input order. Filename wildcards expand in ordinal order and duplicate paths are
+input order. Filename wildcards expand in scalar order and duplicate paths are
 included once. `check` writes no binary and executes no handlers. `compile`
 includes debug symbols, source map and source archive unless `--no-debug` is used.
 Multiple source files require an explicit output path. Outputs are replaced only

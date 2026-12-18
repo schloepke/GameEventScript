@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Lowering of handle types: parameter and field checks, `is @Name`, identity members and state reads, as
 // GesCompilerHandles of the C# compiler (specs/Language.md#handles, specs/Bytecode.md#handles).
@@ -333,7 +334,7 @@ extension GesExpression {
 }
 
 extension GesBinaryBuilder {
-    // Handle type imports follow all other bindings in ordinal name order, each with its hash as four raw words, least
+    // Handle type imports follow all other bindings in scalar name order, each with its hash as four raw words, least
     // significant first, and the address of the first state read or the sentinel (specs/BinaryFormat.md#bindings).
     // State reads carry the 1-based index of their type list in the payload until here; this clears it.
     func handleTypeBinds(_ code: inout [GesBytecodeInstruction]) -> [(name: String, words: [UInt16], entryAddress: UInt16)] {
@@ -346,13 +347,11 @@ extension GesBinaryBuilder {
                 code[address] = .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: instruction.word0, word1: instruction.word1, word2: instruction.word2, payload: 0)
             }
         }
-        return handleTypes.keys.sorted(by: GesBinaryBuilder.ordinal).map { name in
+        return handleTypes.keys.sorted(by: GesText.scalarLess).map { name in
             let hash = handleTypes[name]!.hash
             let words = [UInt16(truncatingIfNeeded: hash), UInt16(truncatingIfNeeded: hash >> 16), UInt16(truncatingIfNeeded: hash >> 32), UInt16(truncatingIfNeeded: hash >> 48)]
             return (name, words, firstReads[name] ?? 0xFFFF)
         }
     }
 
-    // Ordinal order of UTF-16 code units, as C# StringComparer.Ordinal sorts.
-    static func ordinal(_ left: String, _ right: String) -> Bool { left.utf16.lexicographicallyPrecedes(right.utf16) }
 }

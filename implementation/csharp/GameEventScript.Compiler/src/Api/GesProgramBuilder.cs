@@ -372,7 +372,7 @@ public sealed class GesProgramBuilder
         }
 
         var schemaNames = new List<string>(schemaTypes.Keys);
-        schemaNames.Sort(StringComparer.Ordinal);
+        schemaNames.Sort(GesText.ScalarComparer);
         foreach (var name in schemaNames)
         {
             if (map.ContainsKey(name))

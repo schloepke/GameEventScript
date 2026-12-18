@@ -466,7 +466,7 @@ enum GesSchemaBinder {
         try GesSchemaCanonical.reach(root, &declarations, &reached)
         let hash = GesSchemaCanonical.hash(try GesSchemaCanonical.form(root))
         var lines = GesSchemaCanonical.hex(hash) + "\n"
-        for name in reached.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+        for name in reached.keys.sorted(by: GesText.scalarLess) {
             guard let value = parameters.value(name) else { throw root.scope.error(Code.unknownName, root.offset, "Parameter '\(name)' has no value.") }
             try checkKind(root, name, reached[name]!, value)
             lines += "\(name) \(value.number.canonical)\n"
@@ -503,7 +503,7 @@ enum GesSchemaBinder {
         var declarations: [GesResolvedDeclaration] = []
         var reached: [String: GesSchemaTypeSyntax] = [:]
         try GesSchemaCanonical.reach(root, &declarations, &reached)
-        for name in reached.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+        for name in reached.keys.sorted(by: GesText.scalarLess) {
             if let value = parameters.value(name) { try checkKind(root, name, reached[name]!, value) }
         }
     }

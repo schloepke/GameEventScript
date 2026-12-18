@@ -49,3 +49,27 @@ test("texts are the same on the wire exactly when their bytes are", () => {
     assert.equal(GesWireRules.sameText("😀", "��"), false);
     assert.equal(GesWireRules.sameText("\u00e9", "e\u0301"), false);
 });
+
+test("texts order by Unicode scalar value, also at the boundary pair", () => {
+    // UTF-16 order puts U+1F600 before U+FF01; scalar order, which the UTF-8 bytes have too, puts it after.
+    for (const prefix of ["", "a", "drone.heavy.unit."]) {
+        const pairs: [string, string][] = [
+            [prefix + "！", prefix + "😀"],
+            [prefix + "", prefix + "\u{10000}"],
+            [prefix + "퟿", prefix + ""],
+            [prefix + "😀", prefix + "😁"],
+            [prefix, prefix + "！"],
+        ];
+        for (const [less, more] of pairs) {
+            assert.ok(GesWireRules.compareText(less, more) < 0, `${less} < ${more}`);
+            assert.ok(GesWireRules.compareText(more, less) > 0, `${more} > ${less}`);
+            assert.ok(GesWireRules.compareBytes(utf8Encode(less), utf8Encode(more)) < 0);
+        }
+    }
+    const sorted = ["😀", "z", "！", "a😀", "a！", ""].sort(GesWireRules.compareText);
+    assert.deepEqual(sorted, ["a！", "a😀", "z", "", "！", "😀"]);
+    // A lone surrogate orders by its unit among the surrogates, after every BMP scalar, as in C#.
+    assert.ok(GesWireRules.compareText("\ud800", "￿") > 0);
+    assert.ok(GesWireRules.compareText("\ud800", "\udc00") < 0);
+    assert.ok(GesWireRules.compareText("퟿", "\ud800") < 0);
+});

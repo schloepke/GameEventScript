@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
@@ -847,7 +848,7 @@ internal static class GesSchemaPlanner
     internal static void CheckTopLevel(ICollection<string> names, bool swift)
     {
         var sorted = new List<string>(names);
-        sorted.Sort(System.StringComparer.Ordinal);
+        sorted.Sort(GesText.ScalarComparer);
         foreach (var name in sorted)
         {
             if (IsRuntimeName(name))

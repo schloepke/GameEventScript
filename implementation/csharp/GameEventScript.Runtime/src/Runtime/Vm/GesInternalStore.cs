@@ -307,7 +307,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private static Dictionary<string, GesResolvedComputed[]>? ReachedComputed(GesResolvedDeclaration schema)
     {
         var declarations = new List<GesResolvedDeclaration>();
-        GesSchemaCanonical.Reach(schema, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal));
+        GesSchemaCanonical.Reach(schema, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer));
         Dictionary<string, GesResolvedComputed[]>? computed = null;
         foreach (var declaration in declarations)
             if (declaration.Computed.Length > 0) (computed ??= new(StringComparer.Ordinal))[declaration.Name] = declaration.Computed;

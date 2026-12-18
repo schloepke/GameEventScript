@@ -21,7 +21,7 @@ internal static partial class GesCSharpModelEmitter
         var parameters = string.Concat(dependencies.ConvertAll(dependency => $", {dependency.Type}? {dependency.Parameter} = null"));
         var passed = dependencies.Count == 0 ? "null" : "__Dependencies(" + string.Join(", ", dependencies.ConvertAll(dependency => dependency.Parameter)) + ")";
         code.Line($"/// <summary>The store of <c>@{handle.Name}</c>: the entries of <c>:{handle.State}</c> read from GES store documents, sorted by id in");
-        code.Line("/// ordinal order. It is the handle resolver of its type: register it with a host for the type of <see cref=\"Store\"/>.</summary>");
+        code.Line("/// Unicode scalar order. It is the handle resolver of its type: register it with a host for the type of <see cref=\"Store\"/>.</summary>");
         code.Line($"{access} sealed class {name} : IGesHandleResolver");
         code.Open("{");
         code.Line("private readonly Entry[] _entries;");
@@ -222,11 +222,12 @@ internal static partial class GesCSharpModelEmitter
         code.Line("while (low < high)");
         code.Open("{");
         code.Line("var middle = (low + high) >> 1;");
-        code.Line("if (string.CompareOrdinal(_entries[middle].Id, id) < 0) low = middle + 1;");
+        code.Line("if (CompareScalars(_entries[middle].Id, id) < 0) low = middle + 1;");
         code.Line("else high = middle;");
         code.Close();
         code.Line("return low;");
         code.Close();
+        CompareScalars(code);
         code.Blank();
         code.Line($"/// <summary>One entry of the store: its id, its handle, its state and where it is declared.</summary>");
         code.Line("public sealed class Entry");

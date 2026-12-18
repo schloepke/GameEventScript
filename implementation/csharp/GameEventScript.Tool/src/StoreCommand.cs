@@ -5,6 +5,7 @@ using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
@@ -153,7 +154,7 @@ is replaced only after a successful read.
     // the stores in code-point order of their type names and the entries in id order, followed by a line feed.
     internal static string Export(IReadOnlyList<GesStore> stores)
     {
-        var ordered = stores.OrderBy(store => store.Type.Name, StringComparer.Ordinal).ToList();
+        var ordered = stores.OrderBy(store => store.Type.Name, GesText.ScalarComparer).ToList();
         var builder = new StringBuilder("{\"stores\":[");
         for (var storeIndex = 0; storeIndex < ordered.Count; storeIndex++)
         {

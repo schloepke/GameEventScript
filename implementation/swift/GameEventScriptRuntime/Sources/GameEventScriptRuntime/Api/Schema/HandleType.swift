@@ -176,7 +176,7 @@ public final class GesHandleType: @unchecked Sendable {
 
     // The projections that narrow a state, in ascending name order; type names are ASCII, so bytes order them like C#.
     private static func projections(of state: GesResolvedDeclaration, _ declarations: [String: GesResolvedDeclaration]) -> [GesSchema] {
-        declarations.values.filter { $0.narrows(state) }.compactMap(\.schema).sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
+        declarations.values.filter { $0.narrows(state) }.compactMap(\.schema).sorted { GesText.scalarLess($0.name, $1.name) }
     }
 
     /// The fields of an external type's state in declaration order, as a transaction block writes them: each field's
@@ -218,7 +218,7 @@ public final class GesHandleType: @unchecked Sendable {
         var result: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]] = [:]
         var origins: [String: String] = [:]
         var pending: [(declaration: GesResolvedDeclaration, origin: String)] = []
-        for name in types.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+        for name in types.keys.sorted(by: GesText.scalarLess) {
             guard let type = types[name], !type.isInternal, let state = type.resolved.state else { continue }
             pending.append((state, name))
             for projection in type.projections { pending.append((projection.declaration, name)) }
@@ -262,7 +262,7 @@ public final class GesHandleType: @unchecked Sendable {
                 origins[declaration.name] = origin
             }
         }
-        return (result, conflicts.values.sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) })
+        return (result, conflicts.values.sorted { GesText.scalarLess($0.name, $1.name) })
     }
 
     private static func sameFields(

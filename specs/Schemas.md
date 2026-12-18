@@ -3223,7 +3223,7 @@ in C# and `A.B.Name` in Swift, together with its nested types, and declares no t
 with `--values` and `--documents` this generation still reads, converts and builds values of the used parts, through
 their initializers, and writes them through their own `ToGesValue` and `ToStoredValue` (Swift `toGesValue()` and
 `toStoredValue()`), so their computed fields keep the other generation's helpers. The other generation must therefore
-declare `--values` whenever this one does. The header names the other namespace and the used parts in ordinal order
+declare `--values` whenever this one does. The header names the other namespace and the used parts in [scalar order](Semantics/Determinism.md#text-order)
 (`Uses the models in 'A.B' for :Named, :Shape, @Map.`), or says `for none of its parts`, one line per used generation in
 the order given; the [split](#split-output) manifest names `useModels` only when given.
 
@@ -3278,7 +3278,7 @@ The directory holds the manifest `.ges-generated.json`, canonical JSON with the 
 `model`), `language`, `split` (`schema` or `file`), `namespace`, `access`, `values` (also `true` with `documents`, whose
 code includes the value conversions, so that equal code has an equal manifest), `bindings`, `documents` only when given, `checkedExclusivity`,
 `extendNamespace` (the part that `--extend-namespace` names) only when given, `schemaSet`, `useSchemaSet` and `imports` only when given, `useModels` only when given (a list of objects with the `namespace` and the `roots` of each used generation), `roots` (each with `name`, `hash` and for wire code `bindingHash`, which a network leaves out), `parameters` (as in the
-[generation layout](#generation-layout); empty for models) and `files`, the generated file names in ordinal order without
+[generation layout](#generation-layout); empty for models) and `files`, the generated file names in [scalar order](Semantics/Determinism.md#text-order) without
 the manifest. Without `--check`, `generate` writes every file whose bytes changed, keeps unchanged files with their time
 stamps, removes the files that the previous manifest lists and that are no longer generated, and leaves every other file
 alone with the warning `cli.unowned`; a missing or unreadable manifest owns nothing. It removes before it writes, so a
@@ -3917,7 +3917,7 @@ exact decimals. Hashes are 16 lowercase hexadecimal digits, and a binary64 value
 - A parameter has `name`, `type` (`Number`, `Quantity` or `Percentage`), `unit` (the portable
   unit name, or `none`) and `value`, the exact decimal of its value in base units as the binding
   hash spells it. Parameters are reached by any root and ordered by name.
-- Types are ordered by name, comparing UTF-16 code units. A type has `name`, `kind` (`schema`,
+- Types are ordered by name in [scalar order](Semantics/Determinism.md#text-order). A type has `name`, `kind` (`schema`,
   `message` or `messages`), `hash`, `bindingHash`, `bindingHashDepends` (the parameters the type
   reaches), `maxByteCount` and `maxByteCountDepends` (the parameters named in the bounds of its
   fields and of the types it reaches). A message set adds `fields`, its [parameters](#set-parameters), only when it has

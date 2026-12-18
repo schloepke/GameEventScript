@@ -922,7 +922,7 @@ public sealed partial class GesNetworkConnection
         {
             var order = left.Use.CompareTo(right.Use);
             if (order == 0) order = left.Index.CompareTo(right.Index);
-            return order != 0 ? order : string.CompareOrdinal(left.Entry.Id, right.Entry.Id);
+            return order != 0 ? order : GesStore.CompareIds(left.Entry.Id, right.Entry.Id);
         });
 
         var freed = 0L;

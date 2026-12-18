@@ -178,7 +178,7 @@ public sealed class GesBoundSchema
         BindingHash = bindingHash;
         for (var index = 0; index < nodes.Length; index++) _fields[nodes[index].Path] = index;
         var declarations = new List<GesResolvedDeclaration>();
-        GesSchemaCanonical.Reach(schema.Declaration, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal));
+        GesSchemaCanonical.Reach(schema.Declaration, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer));
         foreach (var declaration in declarations)
             if (declaration.Computed.Length > 0) Computed[declaration.Name] = declaration.Computed;
     }
@@ -481,7 +481,7 @@ internal static class GesSchemaBinder
     // The values a document check uses must have their declared kind and unit, as at binding; others stay unchecked.
     internal static void CheckParameters(GesResolvedDeclaration root, GesSchemaParameters parameters)
     {
-        var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal);
+        var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
         GesSchemaCanonical.Reach(root, [], reached);
         foreach (var parameter in reached)
             if (parameters.TryGet(parameter.Key, out var value)) CheckKind(root, parameter.Key, parameter.Value, value);
@@ -540,7 +540,7 @@ internal static class GesSchemaBinder
         if (root.Abstract) throw root.Scope.Error(Code.InvalidAbstract, root.Offset, $"'{root.Name}' is abstract; it is never encoded.");
         if (asRoot) GesSchemaAnchors.CheckRoot(root);
         var declarations = new List<GesResolvedDeclaration>();
-        var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal);
+        var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
         GesSchemaCanonical.Reach(root, declarations, reached);
         var hash = GesSchemaCanonical.Hash(GesSchemaCanonical.Form(root));
         var lines = new StringBuilder(GesSchemaCanonical.Hex(hash)).Append('\n');

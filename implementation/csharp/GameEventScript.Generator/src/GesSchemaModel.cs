@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
@@ -299,8 +300,8 @@ internal static class GesModelLayoutBuilder
     internal static GesModelLayout Build(GesSchemaSet set, IReadOnlyList<string> roots, string messageSuffix = "", bool checkNames = true)
     {
         if (roots.Count == 0) throw new GesGeneratorException(GesGeneratorException.Usage, "Specify at least one root.");
-        var reached = new SortedDictionary<string, GesSchema>(StringComparer.Ordinal);
-        var handles = new SortedDictionary<string, GesHandleType>(StringComparer.Ordinal);
+        var reached = new SortedDictionary<string, GesSchema>(GesText.ScalarComparer);
+        var handles = new SortedDictionary<string, GesHandleType>(GesText.ScalarComparer);
         var rootNames = new List<string>();
         foreach (var root in roots)
         {
@@ -321,7 +322,7 @@ internal static class GesModelLayoutBuilder
                 Reach(handle, handles);
 
         var types = new List<GesModelType>();
-        var unions = new SortedDictionary<string, GesModelField>(StringComparer.Ordinal);
+        var unions = new SortedDictionary<string, GesModelField>(GesText.ScalarComparer);
         foreach (var schema in reached.Values)
         {
             var type = new GesModelType
@@ -367,7 +368,7 @@ internal static class GesModelLayoutBuilder
 
         foreach (var source in set.Sources) layout.Sources.Add(new GesSchemaSource(source.Name.Substring(source.Name.LastIndexOfAny(['/', '\\']) + 1), source.Text));
         layout.Builtin = set.Builtin;
-        var protocols = new SortedDictionary<string, GesSchema>(StringComparer.Ordinal);
+        var protocols = new SortedDictionary<string, GesSchema>(GesText.ScalarComparer);
         foreach (var schema in reached.Values) Protocols(schema, protocols);
         foreach (var schema in protocols.Values)
         {
@@ -493,11 +494,11 @@ internal static class GesModelLayoutBuilder
         var groups = new List<string>();
         foreach (var schema in set.Schemas)
             if (schema.ModelGroup is { } group && !groups.Contains(group)) groups.Add(group);
-        var types = new SortedDictionary<string, GesModelType>(StringComparer.Ordinal);
-        var protocols = new SortedDictionary<string, GesModelProtocol>(StringComparer.Ordinal);
-        var handles = new SortedDictionary<string, GesModelHandle>(StringComparer.Ordinal);
+        var types = new SortedDictionary<string, GesModelType>(GesText.ScalarComparer);
+        var protocols = new SortedDictionary<string, GesModelProtocol>(GesText.ScalarComparer);
+        var handles = new SortedDictionary<string, GesModelHandle>(GesText.ScalarComparer);
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
-        var unions = new SortedDictionary<string, GesModelField>(StringComparer.Ordinal);
+        var unions = new SortedDictionary<string, GesModelField>(GesText.ScalarComparer);
         foreach (var group in groups)
         {
             var roots = GesSchemaGenerator.ModelRoots(set, group);

@@ -3,6 +3,7 @@
 
 import Foundation
 import GameEventScriptGenerator
+@_spi(Syntax) import GameEventScriptSyntax
 
 /// A directory that `schema generate --out-dir` owns. Writing replaces changed files, removes the files that the previous
 /// manifest names and that are no longer generated, and leaves other files alone with a warning. Hidden files, Unity's
@@ -72,7 +73,7 @@ struct ToolGeneratedDirectory {
         guard FileManager.default.fileExists(atPath: root, isDirectory: &isDirectory), isDirectory.boolValue else { return [] }
         return try FileManager.default.contentsOfDirectory(atPath: root)
             .filter { !$0.hasPrefix(".") && !$0.hasSuffix(".meta") && !$0.hasSuffix(".uid") }
-            .sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+            .sorted(by: GesText.scalarLess)
     }
 
     // The plain file names that a previous manifest lists; none when it is missing or unreadable, so that nothing is removed.

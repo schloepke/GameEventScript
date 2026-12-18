@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 extension GameEventScriptHost {
     /// The storage limit: the logical bytes all internal stores of this host may hold together
     /// (specs/HostRuntime.md#storage). A transaction that would exceed it is rejected with `#storageLimit`.
@@ -54,7 +56,7 @@ extension GameEventScriptHost {
             let records = (0..<store.count).map { store.record($0) }
             stores.append(GesStoreSnapshot(typeName: store.type.name, fieldNames: fields, handles: handles, records: records, bytes: store.bytes))
         }
-        stores.sort { $0.typeName.utf16.lexicographicallyPrecedes($1.typeName.utf16) }
+        stores.sort { GesText.scalarLess($0.typeName, $1.typeName) }
         return stores
     }
 }

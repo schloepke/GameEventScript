@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 using static GameEventScript.Api.GesBindingSegment;
 
 namespace GameEventScript.Compiler;
@@ -297,7 +298,7 @@ internal sealed partial class GesBinaryBuilder
         return result;
     }
 
-    // Handle type imports follow all other bindings in ordinal name order, each with its hash as four raw words, least
+    // Handle type imports follow all other bindings in scalar name order, each with its hash as four raw words, least
     // significant first, and the address of the first state read or the sentinel (specs/BinaryFormat.md#bindings).
     private void AddHandleTypeBinds(BinaryMaterializer builder, IReadOnlyList<PlanItem> items)
     {
@@ -316,7 +317,7 @@ internal sealed partial class GesBinaryBuilder
         }
 
         string[] names = [.. _handleTypes.Keys];
-        Array.Sort(names, StringComparer.Ordinal);
+        Array.Sort(names, GesText.ScalarComparer);
         foreach (var name in names)
         {
             var hash = _handleTypes[name].Hash;
@@ -328,12 +329,12 @@ internal sealed partial class GesBinaryBuilder
         }
     }
 
-    // Store type declarations follow the handle type imports in ordinal name order, without an entry address.
+    // Store type declarations follow the handle type imports in scalar name order, without an entry address.
     private void AddStoreTypeBinds(BinaryMaterializer builder)
     {
         if (_storeTypes.Count == 0) return;
         string[] names = [.. _storeTypes.Keys];
-        Array.Sort(names, StringComparer.Ordinal);
+        Array.Sort(names, GesText.ScalarComparer);
         foreach (var name in names)
         {
             var plan = _storeTypes[name];

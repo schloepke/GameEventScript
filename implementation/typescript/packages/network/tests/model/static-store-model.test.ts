@@ -29,7 +29,8 @@ test("the export holds every store of the fixture in type order", () => {
     assert.deepEqual(stores.map((candidate) => candidate.typeName), ["Crew", "Hull", "Slot", "Unit"]);
     assert.deepEqual(store("Crew").entries.map((entry) => entry.id), ["-3", "12", "7"]);
     assert.deepEqual(store("Slot").entries.map((entry) => entry.id), ["-3/belt", "7/'left hand'", "7/belt"]);
-    assert.deepEqual(store("Unit").entries.map((entry) => entry.id), ["'b c'", "drone.gnabblo", "scout"]);
+    // Ids order by scalar value: U+FF01 before U+1F600, which UTF-16 code units would put first.
+    assert.deepEqual(store("Unit").entries.map((entry) => entry.id), ["'b c'", "'！'", "'😀'", "drone.gnabblo", "scout"]);
     assert.deepEqual(store("Slot").handles(GesHandle.create("Crew", GesValue.integer(7n))).map(String), ["@Slot:7/'left hand'", "@Slot:7/belt"]);
     // A default applied by the read, and an optional field left out.
     const ada = store("Crew").entry("-3")!.value;

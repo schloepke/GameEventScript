@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
@@ -86,7 +87,7 @@ public sealed partial class GameEventScriptHost
             stores.Add(new GesStoreSnapshot(store.Type.Name, fields, keys, records, store.Bytes));
         }
 
-        stores.Sort(static (left, right) => string.CompareOrdinal(left.TypeName, right.TypeName));
+        stores.Sort(static (left, right) => GesText.CompareScalarOrdinal(left.TypeName, right.TypeName));
         return stores;
     }
 }

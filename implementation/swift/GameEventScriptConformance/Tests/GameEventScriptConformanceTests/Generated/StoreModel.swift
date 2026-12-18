@@ -500,8 +500,8 @@ extension StoreModel {
         func toValue(versioned: Bool) -> GesValue { .handle((versioned ? self : withoutVersion()).toHandle()) }
     }
 
-    /// The store of `@Hull`: the entries of `:Hull` read from GES store documents, sorted by id in UTF-16
-    /// order. It is the handle resolver of its type: register it with a host for `store.type`.
+    /// The store of `@Hull`: the entries of `:Hull` read from GES store documents, sorted by id in Unicode
+    /// scalar order. It is the handle resolver of its type: register it with a host for `store.type`.
     final class HullStore: GesHandleResolver {
         /// One entry of the store: its id, its handle, its state and where it is declared.
         struct Entry {
@@ -641,7 +641,7 @@ extension StoreModel {
             var high = entries.count
             while low < high {
                 let middle = (low + high) / 2
-                if entries[middle].id.utf16.lexicographicallyPrecedes(id.utf16) {
+                if entries[middle].id.utf8.lexicographicallyPrecedes(id.utf8) {
                     low = middle + 1
                 } else {
                     high = middle
@@ -651,8 +651,8 @@ extension StoreModel {
         }
     }
 
-    /// The store of `@Unit`: the entries of `:Unit` read from GES store documents, sorted by id in UTF-16
-    /// order. It is the handle resolver of its type: register it with a host for `store.type`.
+    /// The store of `@Unit`: the entries of `:Unit` read from GES store documents, sorted by id in Unicode
+    /// scalar order. It is the handle resolver of its type: register it with a host for `store.type`.
     final class UnitStore: GesHandleResolver {
         /// One entry of the store: its id, its handle, its state and where it is declared.
         struct Entry {
@@ -852,7 +852,7 @@ extension StoreModel {
             var high = entries.count
             while low < high {
                 let middle = (low + high) / 2
-                if entries[middle].id.utf16.lexicographicallyPrecedes(id.utf16) {
+                if entries[middle].id.utf8.lexicographicallyPrecedes(id.utf8) {
                     low = middle + 1
                 } else {
                     high = middle

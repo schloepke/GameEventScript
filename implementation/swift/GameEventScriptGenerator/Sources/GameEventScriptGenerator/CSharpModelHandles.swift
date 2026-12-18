@@ -332,7 +332,7 @@ extension GesCSharpModelEmitter {
     }
 
     // Orders two texts by Unicode scalars, as GES orders text ids.
-    private static func compareScalars(_ code: inout Code) {
+    static func compareScalars(_ code: inout Code) {
         code.blank()
         code.line("// Orders two texts by Unicode scalars, as GES orders text ids.")
         code.line("private static int CompareScalars(string? left, string? right)")

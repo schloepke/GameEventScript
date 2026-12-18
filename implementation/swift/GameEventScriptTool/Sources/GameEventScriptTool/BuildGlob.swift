@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+@_spi(Syntax) import GameEventScriptSyntax
 
 // The paths and file patterns of a build file (specs/Build.md#paths-and-patterns): `/`-separated paths relative to the
 // build file's directory, normalized lexically, and patterns whose segments may hold `*` and `?`, and whose whole segment
 // `**` matches any number of directories. Matching compares names by Unicode scalars and case-sensitively; the walk never
-// follows symbolic links and returns the matches in ordinal order of their UTF-16 paths, as the C# CLI does.
+// follows symbolic links and returns the matches in Unicode scalar order of their paths, as the C# CLI does.
 enum BuildGlob {
     // A file a pattern matched: its path relative to the build file's directory and the pattern's literal directory, below
     // which compile keeps its path.
@@ -94,7 +95,7 @@ enum BuildGlob {
         return nameIndex == name.count
     }
 
-    // The files a pattern matches below the root, as normalized paths in ordinal order; a pattern without wildcards names
+    // The files a pattern matches below the root, as normalized paths in scalar order; a pattern without wildcards names
     // one file, which must exist (a symbolic link must point to one). Directories and symbolic links that a wildcard would
     // reach are skipped.
     static func expand(_ root: String, _ pattern: String) -> [String] {
@@ -114,7 +115,7 @@ enum BuildGlob {
         guard FileManager.default.fileExists(atPath: directory, isDirectory: &isDirectory), isDirectory.boolValue, !isLink(directory) else { return found }
         var relative: [String] = []
         walk(directory, prefix, rest, &relative, &found, rest.contains("**") ? Int.max : rest.count)
-        return found.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+        return found.sorted(by: GesText.scalarLess)
     }
 
     private static func walk(_ directory: String, _ prefix: String, _ pattern: [String], _ relative: inout [String], _ found: inout [String], _ depth: Int) {

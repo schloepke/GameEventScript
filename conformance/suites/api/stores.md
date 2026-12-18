@@ -3503,3 +3503,212 @@ schema:
           column: 40
         fieldPath: "list.sections"
 ```
+
+---
+
+## Test: entries order by the scalar value of their ids
+
+> **Since: Unreleased**
+
+Entries come sorted by id in [scalar order](../../../specs/Semantics/Determinism.md#text-order), not in UTF-16 code unit
+order: an id with U+FF01 orders before one with U+1F600 at the same position, also behind a shared prefix.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-scalar-order
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16 }\nhandle @Tag of :Contact with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "tags.gesd"
+        text: ":Store(@Tag)\n'😀': [label: 'grin']\nz: [label: 'zed']\n'！': [label: 'bang']\n'a😀': [label: 'a grin']\n'a！': [label: 'a bang']\n"
+    stores:
+      - type: "Tag"
+        roots:
+          - name: "content"
+            path: "tags.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "a！"
+        handle: "@Tag:'a！'"
+        origin:
+          root: "content"
+          path: "tags.gesd"
+          line: 6
+          column: 1
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "a bang"
+      - id: "a😀"
+        handle: "@Tag:'a😀'"
+        origin:
+          root: "content"
+          path: "tags.gesd"
+          line: 5
+          column: 1
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "a grin"
+      - id: "z"
+        handle: "@Tag:z"
+        origin:
+          root: "content"
+          path: "tags.gesd"
+          line: 3
+          column: 1
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "zed"
+      - id: "！"
+        handle: "@Tag:'！'"
+        origin:
+          root: "content"
+          path: "tags.gesd"
+          line: 4
+          column: 1
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "bang"
+      - id: "😀"
+        handle: "@Tag:'😀'"
+        origin:
+          root: "content"
+          path: "tags.gesd"
+          line: 2
+          column: 1
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "grin"
+```
+
+---
+
+## Test: printed entries order by the scalar value of their ids
+
+> **Since: Unreleased**
+
+A printed store writes its entries in [scalar order](../../../specs/Semantics/Determinism.md#text-order) of their ids.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-scalar-order-print
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16 }\nhandle @Tag of :Contact with id :Text max 16\n"]
+  store:
+    files:
+      - root: "content"
+        path: "tags.gesd"
+        text: ":Store(@Tag)\n'😀': [label: 'grin']\nz: [label: 'zed']\n'！': [label: 'bang']\n'a😀': [label: 'a grin']\n'a！': [label: 'a bang']\n"
+    stores:
+      - type: "Tag"
+        roots:
+          - name: "content"
+            path: "tags.gesd"
+    print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@Tag)\n'a！': [label: \"a bang\"]\n'a😀': [label: \"a grin\"]\nz: [label: \"zed\"]\n'！': [label: \"bang\"]\n'😀': [label: \"grin\"]\n"
+```
+
+---
+
+## Test: created entries order by the scalar value of their ids
+
+> **Since: Unreleased**
+
+A store created from handles sorts its entries as a read does, in
+[scalar order](../../../specs/Semantics/Determinism.md#text-order) of their ids.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-scalar-order-created
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16 }\nhandle @Tag of :Contact with id :Text max 16\n"]
+  store:
+    files: []
+    stores: []
+    create:
+      - type: "Tag"
+        entries:
+          - handle: "@Tag:'😀'"
+            state:
+              type: ":Contact"
+              entries:
+                - key: "label"
+                  value:
+                    type: ":Text"
+                    value: "grin"
+          - handle: "@Tag:'a！'"
+            state:
+              type: ":Contact"
+              entries:
+                - key: "label"
+                  value:
+                    type: ":Text"
+                    value: "a bang"
+          - handle: "@Tag:'！'"
+            state:
+              type: ":Contact"
+              entries:
+                - key: "label"
+                  value:
+                    type: ":Text"
+                    value: "bang"
+          - handle: "@Tag:'a😀'"
+            state:
+              type: ":Contact"
+              entries:
+                - key: "label"
+                  value:
+                    type: ":Text"
+                    value: "a grin"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@Tag)\n'a！': [label: \"a bang\"]\n'a😀': [label: \"a grin\"]\n'！': [label: \"bang\"]\n'😀': [label: \"grin\"]\n"
+```

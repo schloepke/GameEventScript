@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 
@@ -14,7 +15,7 @@ internal static partial class GesCompiler
     private sealed partial class BinaryCompiler
     {
         // The handle types the Program names, imported as HandleType bindings.
-        private readonly SortedSet<string> _namedHandleTypes = new(StringComparer.Ordinal);
+        private readonly SortedSet<string> _namedHandleTypes = new(GesText.ScalarComparer);
 
         private void NameHandleType(string name) => _namedHandleTypes.Add(name);
 

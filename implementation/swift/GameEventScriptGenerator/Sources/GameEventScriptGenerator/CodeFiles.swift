@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // One top-level declaration of generated code and the declaration it belongs to. An empty owner is the shared part, such
 // as the embedded schema sources; an outside unit stands after the namespace, at file level. The types `<Name>Handle` and
 // `<Name>Store` of a handle type are owned by their own names and name the handle type, whose source places them in a
@@ -152,7 +154,7 @@ enum GesCodeFiles {
             }
             folded[fold(file.path)] = file.path
         }
-        files.sort { $0.path.utf16.lexicographicallyPrecedes($1.path.utf16) }
+        files.sort { GesText.scalarLess($0.path, $1.path) }
         files.append(GesGeneratedFile(Self.manifest, manifest(files.map(\.path))))
         return files
     }

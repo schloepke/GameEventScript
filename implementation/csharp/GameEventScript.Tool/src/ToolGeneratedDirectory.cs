@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json;
 using GameEventScript.Generator;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
@@ -86,7 +87,7 @@ internal static class ToolGeneratedDirectory
             names.Add(name);
         }
 
-        names.Sort(StringComparer.Ordinal);
+        names.Sort(GesText.ScalarComparer);
         return names;
     }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // What every emitter generates, independent of the language: per type its members in wire order with their node offsets,
 // the field paths in node order for errors, and the nested types it declares. Names are bases in PascalCase that each
@@ -777,7 +778,7 @@ enum GesSchemaPlanner {
 
     // The types declared beside the records must not take a name that the generated code uses for another type.
     static func checkTopLevel(_ names: Set<String>, swift: Bool) throws(GesGeneratorError) {
-        for name in names.sorted(by: { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }) {
+        for name in names.sorted(by: GesText.scalarLess) {
             if isRuntimeName(name) {
                 throw GesGeneratorError(GesGeneratorError.nameCollision, "The type '\(name)' takes a name of the runtime types that generated code uses.")
             }

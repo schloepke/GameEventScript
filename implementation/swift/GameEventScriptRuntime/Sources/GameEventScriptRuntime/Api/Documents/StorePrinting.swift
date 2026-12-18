@@ -41,7 +41,7 @@ extension GesStore {
             if hashed { identity = try identity.withVersion(.bytes(try GesSchemaValues.contentHash(type, state: normalized).bytes)) }
             created.append(GesStoreEntry(id: id, handle: identity, value: normalized, origin: Self.createdOrigin))
         }
-        created.sort { Self.ordinalLess($0.id, $1.id) }
+        created.sort { Self.idLess($0.id, $1.id) }
         self.init(type, created, [])
     }
 

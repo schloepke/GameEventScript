@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
@@ -22,7 +23,7 @@ internal sealed class BuildState
     private readonly string _folder;
     private readonly string _display;
     private readonly HashSet<string> _declared;
-    private SortedDictionary<string, string> _keys = new(StringComparer.Ordinal);
+    private SortedDictionary<string, string> _keys = new(GesText.ScalarComparer);
     private bool _warned;
 
     private BuildState(string folder, string display, IEnumerable<string> steps)
@@ -54,7 +55,7 @@ internal sealed class BuildState
             var files = Directory.GetFiles(AppContext.BaseDirectory, "GameEventScript.*.dll").ToList();
             if (files.Count == 0 && Environment.ProcessPath is { } executable) files.Add(executable);
             if (files.Count == 0) return null;
-            files.Sort(StringComparer.Ordinal);
+            files.Sort(GesText.ScalarComparer);
             var parts = new List<string>();
             foreach (var file in files)
             {
@@ -85,7 +86,7 @@ internal sealed class BuildState
     // The keys of a state file in canonical form, or null when it is missing, cannot be read or is in another form.
     private static SortedDictionary<string, string>? Load(string folder)
     {
-        var keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var keys = new SortedDictionary<string, string>(GesText.ScalarComparer);
         try
         {
             var path = Path.Combine(folder, "state.json");
@@ -125,7 +126,7 @@ internal sealed class BuildState
             using var gate = Lock(Path.Combine(_folder, LockName));
             if (Load(_folder) is { } stored)
             {
-                _keys = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                _keys = new SortedDictionary<string, string>(GesText.ScalarComparer);
                 foreach (var (name, value) in stored)
                     if (_declared.Contains(name)) _keys[name] = value;
             }
@@ -164,7 +165,7 @@ internal sealed class BuildState
         }
     }
 
-    // The canonical JSON: keys in ordinal order, no spaces, a final line break.
+    // The canonical JSON: keys in scalar order, no spaces, a final line break.
     private static string Json(SortedDictionary<string, string> keys)
     {
         var json = new StringBuilder("{\"steps\":{");
@@ -199,7 +200,7 @@ internal sealed class BuildState
     }
 
     // Adds a file to a key as its path (relative to the build file), its content hash and its permissions, a symbolic link as
-    // its target, a missing file as missing, and a directory as every entry below it in ordinal order but the state's folder,
+    // its target, a missing file as missing, and a directory as every entry below it in scalar order but the state's folder,
     // never following links inside it. With follow, a symbolic link at the path itself counts as the file it points to, with
     // that file's content and permissions, and as missing when it points to nothing: an input the step reads through the link.
     internal static void AddFile(List<string> parts, string label, string relative, string path, bool follow = false)
@@ -223,7 +224,7 @@ internal sealed class BuildState
         if (Directory.Exists(path))
         {
             var entries = Directory.EnumerateFileSystemEntries(path).Select(entry => Path.GetFileName(entry)).Where(entry => entry != FolderName).ToList();
-            entries.Sort(StringComparer.Ordinal);
+            entries.Sort(GesText.ScalarComparer);
             foreach (var entry in entries) AddFile(parts, label, relative + "/" + entry, Path.Combine(path, entry));
             return;
         }

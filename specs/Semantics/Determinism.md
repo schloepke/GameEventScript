@@ -260,7 +260,29 @@ never exposed as ordinary script values.
 
 ## Ordering and stable sorting
 
-Text and map-key order is Unicode-scalar ordinal as defined by
+### Text order
+
+> **Since: Unreleased — one text order everywhere**
+
+Every order of text in GES is *scalar order*: ascending lexicographic order of
+the Unicode scalar values, a text that is a prefix of another first. This is
+the rule for text values and map keys, and equally for every order of text
+that a format, generated code or a tool defines: store entries by id, store
+documents and exports, network items and eviction, schema canonical forms and
+hashes, generation layouts, generated file names, compiled Program sections,
+and the paths, variables and state of the build tool. Scalar order is the order
+of the canonical UTF-8 bytes. It differs from the order of UTF-16 code units
+only where a scalar above U+FFFF meets one in U+E000..U+FFFF at the first
+difference: U+FF01 orders before U+1F600. Names of the GES
+identifier grammars are ASCII, so their order is the same under either rule.
+Equality of text stays exact scalar-sequence equality. An implementation may
+compare UTF-16 code units and lift the first differing pair when both are
+surrogates or in U+E000..U+FFFF; a lookup key with an unpaired surrogate, which
+no valid text contains, orders consistently but otherwise unspecified.
+
+### Values
+
+Text and map-key order is [scalar order](#text-order) as defined by
 [Text semantics](Text.md). Maps and map-backed records expose keys, values,
 entries, iteration, `first`, and `last` in ascending key order, independent of
 insertion order or hash-table behavior. Duplicate map construction keys use
@@ -270,8 +292,8 @@ last-entry-wins before the final key sort.
 Items whose comparison keys are equal retain source order. Implementations may
 use any sorting algorithm only if it preserves this observable rule.
 
-Comparable numeric values require compatible units. Text and tags use scalar
-ordinal order. Boolean values order `false` before `true`; vector and point
+Comparable numeric values require compatible units. Text and tags use
+[scalar order](#text-order). Boolean values order `false` before `true`; vector and point
 values use lexicographic `x`, then `y`, then `z` order when their kinds and units
 are compatible. Incompatible units or an invalid comparison make the sort
 result `nothing`. If both operands have numeric views, numeric comparison takes

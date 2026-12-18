@@ -91,7 +91,7 @@ the segment before it and may lead outside the directory. A segment of a file-li
 run of characters, and `?`, one Unicode scalar; the whole segment `**` matches any number of directories. Names
 compare case-sensitively by Unicode scalars, on every file system. An entry without wildcards names one file, which must
 exist. Expansion walks the directory before the first wildcard segment, never follows symbolic links, matches names
-that begin with `.` like any other, and returns the files in ordinal order of their UTF-16 paths; each file is taken
+that begin with `.` like any other, and returns the files in [scalar order](Semantics/Determinism.md#text-order) of their paths; each file is taken
 once, in the order of the entries, and `exclude` patterns remove files from the result. An entry that matches nothing is
 `build.noMatch` unless it is optional, and so is a `files` list that `exclude` empties.
 
@@ -262,7 +262,7 @@ over
   of `--set`): for a CLI step the arguments of the commands it runs, as `--plan` prints them but with paths relative to
   the build file, and the files they write; for a `run` step its program, arguments, directory and `environment`
   entries; for a `copy` step its folder, `clean` and each file with its destination;
-- its input files in ordinal order of their paths, each with its content hash and permissions: the sources of its set
+- its input files in scalar order of their paths, each with its content hash and permissions: the sources of its set
   and of the sets that set builds on, for a `generate` step also those of its `useSchemas` and `useModels` steps; the
   files of `files` less `exclude`; a `run` step's `inputs`; a `copy` step's files;
 - its output files with the same: an `output`; the files of a generated `folder` that its manifest lists, and the
@@ -296,7 +296,7 @@ the entry of that step, keeping the other entries of a state in canonical form a
 the new state replaced the old one, so that builds of one build file running at the same time, also of both CLIs, keep
 each other's steps; when two of them record the same step, the last writer wins. The lock file stays and counts as no
 input or output of any step. Beside it the CLI writes `.ges-build/.gitignore` with `*`, which keeps the folder out of version
-control. The state is canonical JSON: an object `steps` with one entry per step name in ordinal order, each a key of 64
+control. The state is canonical JSON: an object `steps` with one entry per step name in scalar order, each a key of 64
 lowercase hexadecimal digits, and `version` 1, without spaces, ending with a line break:
 
 ```json
@@ -526,7 +526,7 @@ the next poll and form the next round. Polling needs no file-system events and b
 
 ### Rounds
 
-A settled change prints the first changed file in ordinal order, as the CLI shows paths, and the number of the others:
+A settled change prints the first changed file in scalar order, as the CLI shows paths, and the number of the others:
 
 ```text
 watch: notes.txt and 1 more file changed, rebuilding.

@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 extension GameEventScriptHost {
     /// Prints the entries of handle types the host owns as one store document (specs/HostRuntime.md#printing-stores),
     /// which ``loadStores(_:types:)`` reads back: entries in key order, without fields equal to their default or computed
@@ -26,7 +28,7 @@ extension GameEventScriptHost {
         } else {
             // `@Conflict` always exists, but is printed by default only while it holds parked conflicts.
             names = storage.allStores.filter { $0 !== storage.conflicts || $0.count > 0 }.map(\.type.name).filter { printedFields($0) != nil }
-            names.sort { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }
+            names.sort(by: GesText.scalarLess)
         }
 
         try requireStoreAccess("print stores")

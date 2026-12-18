@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
@@ -185,7 +186,7 @@ internal static partial class GesCodeFiles
             folded.Add(Fold(file.Path), file.Path);
         }
 
-        files.Sort((left, right) => string.CompareOrdinal(left.Path, right.Path));
+        files.Sort((left, right) => GesText.CompareScalarOrdinal(left.Path, right.Path));
         var names = files.ConvertAll(file => file.Path);
         files.Add(new GesGeneratedFile(Manifest, manifest(names)));
         return files;

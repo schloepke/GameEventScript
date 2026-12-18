@@ -263,8 +263,9 @@ function inModule(id: string, module: string): boolean {
     return module.length === 0 || (id.length > module.length && id[module.length] === "." && id.startsWith(module));
 }
 
+// Entry ids order by Unicode scalar value (specs/Semantics/Determinism.md#text-order), not by UTF-16 code units.
 function compareIds(left: string, right: string): number {
-    return left < right ? -1 : left > right ? 1 : 0;
+    return GesWireRules.compareText(left, right);
 }
 
 function sortHandles(handles: GesHandle[]): GesHandle[] {

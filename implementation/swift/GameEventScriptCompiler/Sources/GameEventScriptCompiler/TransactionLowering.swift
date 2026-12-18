@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Lowering of transaction blocks, their verbs and `@X(key)` (specs/Language.md#transactions, specs/Bytecode.md#transactions).
 // Each transaction opcode names its internal store by the bare type name in its StringIndex.
@@ -91,7 +92,7 @@ extension GesCompiler {
     }
 
     private func createRecord(_ d: Int, _ record: GesRecord, _ r: GesRoutine) {
-        r.emit(.createRecord, d, builder.recordIDs[record.name] ?? records.keys.sorted().firstIndex(of: record.name)!)
+        r.emit(.createRecord, d, builder.recordIDs[record.name] ?? records.keys.sorted(by: GesText.scalarLess).firstIndex(of: record.name)!)
         r.dependencies.insert(callableSignature(record.name, record.fields.compactMap(\.label)))
     }
 

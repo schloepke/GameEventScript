@@ -390,7 +390,7 @@ enum GesSchemaLayoutBuilder {
             self.root(schema, &reached, &handles, &parameterInfos)
         }
         var layoutParameters: [GesLayoutParameter] = []
-        for name in parameterInfos.keys.sorted(by: ordinal) {
+        for name in parameterInfos.keys.sorted(by: GesText.scalarLess) {
             let parameter = parameterInfos[name]!
             let value = parameters.value(name)?.number.canonical ?? ""
             layoutParameters.append(
@@ -398,9 +398,9 @@ enum GesSchemaLayoutBuilder {
             )
         }
         var types: [GesLayoutType] = []
-        for name in reached.keys.sorted(by: ordinal) { types.append(try type(set, reached[name]!, parameters, messageSuffix, root: rootKeys.contains(name))) }
+        for name in reached.keys.sorted(by: GesText.scalarLess) { types.append(try type(set, reached[name]!, parameters, messageSuffix, root: rootKeys.contains(name))) }
         var layoutHandles: [GesLayoutHandle] = []
-        for name in handles.keys.sorted(by: ordinal) { layoutHandles.append(try handle(handles[name]!)) }
+        for name in handles.keys.sorted(by: GesText.scalarLess) { layoutHandles.append(try handle(handles[name]!)) }
         let layoutNetworks = try networks.map { try network(set, $0, parameters, messageSuffix) }
         let sources = set.sources.map { source in
             let scalars = source.name.unicodeScalars
@@ -463,7 +463,7 @@ enum GesSchemaLayoutBuilder {
                 visibility: owner.visibility
             )
         }
-        owners.sort { ordinal($0.handle, $1.handle) }
+        owners.sort { GesText.scalarLess($0.handle, $1.handle) }
         var subscriptions: [GesLayoutSubscription] = []
         for type in network.subscriptions {
             // The side that does not own the store, or the root of an attached type, subscribes to it.
@@ -482,9 +482,6 @@ enum GesSchemaLayoutBuilder {
             partyPlans: network.partyDescriptions.map(GesPartyPlan.init)
         )
     }
-
-    // Names order by their UTF-16 code units, as the C# port's ordinal comparison does.
-    static func ordinal(_ left: String, _ right: String) -> Bool { left.utf16.lexicographicallyPrecedes(right.utf16) }
 
     private static func reach(_ schema: GesSchema, _ reached: inout [String: GesSchema], _ handles: inout [String: GesHandleType]) {
         let key = key(schema)
@@ -584,7 +581,7 @@ enum GesSchemaLayoutBuilder {
             for field in type.fields { collect(field, &depends) }
             type.tags = schema.tags
         }
-        type.maxByteCountDepends = depends.sorted(by: ordinal)
+        type.maxByteCountDepends = depends.sorted(by: GesText.scalarLess)
         return type
     }
 
@@ -741,7 +738,7 @@ enum GesSchemaLayoutBuilder {
         case .reference:
             encoding.kind = .schema
             encoding.schema = bound.infos[index].schemaName
-            encoding.depends = (type.schema?.parameters.map(\.name) ?? []).sorted(by: ordinal)
+            encoding.depends = (type.schema?.parameters.map(\.name) ?? []).sorted(by: GesText.scalarLess)
             index = node.next
             return encoding
         default:
@@ -811,7 +808,7 @@ enum GesSchemaLayoutBuilder {
         var depends = Set<String>()
         if let lower, lower.isParameter { depends.insert(lower.parameter) }
         if let upper, upper.isParameter { depends.insert(upper.parameter) }
-        encoding.depends = depends.sorted(by: ordinal)
+        encoding.depends = depends.sorted(by: GesText.scalarLess)
     }
 
     // A Percentage holds a fraction, so its literal moves the exponent by two; a Quantity takes the symbol of its unit.

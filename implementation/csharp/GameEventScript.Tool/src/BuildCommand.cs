@@ -441,7 +441,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             foreach (var name in used)
             {
                 declared[name] = Declarations(name);
-                var values = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                var values = new SortedDictionary<string, string>(GesText.ScalarComparer);
                 foreach (var set in file.SetChain(name))
                     foreach (var (parameter, literal, kind, offset) in set.Parameters)
                     {
@@ -747,7 +747,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
         // null when a file cannot be read.
         private string? OutputPrint(BuildFile.Step step)
         {
-            var paths = new SortedSet<string>(StringComparer.Ordinal);
+            var paths = new SortedSet<string>(GesText.ScalarComparer);
             if (step.OutputPath is { } output) paths.Add(output);
             if (step.FolderPath is { } folder) paths.Add(folder);
             foreach (var pattern in step.OutputPatterns)
@@ -779,7 +779,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             {
                 var step = file.Steps[index];
                 if (!step.RunsHere) continue;
-                var inputs = new SortedSet<string>(StringComparer.Ordinal);
+                var inputs = new SortedSet<string>(GesText.ScalarComparer);
                 try
                 {
                     switch (step.Model)
@@ -854,7 +854,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
             var key = new KeyParts(step);
             var parts = key.Parts;
             parts.AddRange(["ges build key 1", tool, step.Kind, step.Name]);
-            var inputs = new SortedSet<string>(StringComparer.Ordinal);
+            var inputs = new SortedSet<string>(GesText.ScalarComparer);
             try
             {
                 switch (step.Model)
@@ -931,7 +931,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
         {
             if (key is null) return null;
             var parts = new List<string>(key.Parts);
-            var outputs = new SortedSet<string>(key.Outputs, StringComparer.Ordinal);
+            var outputs = new SortedSet<string>(key.Outputs, GesText.ScalarComparer);
             try
             {
                 foreach (var pattern in key.Patterns)
@@ -1508,14 +1508,14 @@ and a changed build file is read again, an invalid one leaving the previous in u
         private static bool SameMode(string source, string target)
             => OperatingSystem.IsWindows() || File.GetUnixFileMode(source) == File.GetUnixFileMode(target);
 
-        // The files and symbolic links below a folder that are not kept, as paths relative to the build file in ordinal order;
+        // The files and symbolic links below a folder that are not kept, as paths relative to the build file in scalar order;
         // links are never followed.
         private static List<string> Surplus(string root, string folder, HashSet<string> kept)
         {
             var surplus = new List<string>();
             if (!Directory.Exists(root) || new FileInfo(root).LinkTarget is not null) return surplus;
             Walk(root, folder);
-            surplus.Sort(StringComparer.Ordinal);
+            surplus.Sort(GesText.ScalarComparer);
             return surplus;
 
             void Walk(string path, string relative)

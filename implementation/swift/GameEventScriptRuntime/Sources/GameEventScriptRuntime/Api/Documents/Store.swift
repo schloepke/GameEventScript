@@ -211,7 +211,7 @@ public final class GesStore: GesHandleResolver {
     /// The root handles a store read from handles was read from, each with the version it was read at, in the given
     /// order; empty for a store read from named roots.
     public let sources: [GesHandle]
-    /// Every entry, sorted by id in ordinal UTF-16 order.
+    /// Every entry, sorted by id in Unicode scalar order.
     public let entries: [GesStoreEntry]
 
     /// The view a network cache holds, the owner's projection or the full state; nil for a store read from documents.
@@ -253,7 +253,7 @@ public final class GesStore: GesHandleResolver {
             if !removed.contains(key) && replaced[key] == nil { result.append(entry) }
         }
         for key in order { result.append(replaced[key]!) }
-        result.sort { Self.ordinalLess($0.id, $1.id) }
+        result.sort { Self.idLess($0.id, $1.id) }
         return GesStore(type, result, sources, view)
     }
 
@@ -539,12 +539,18 @@ public final class GesStore: GesHandleResolver {
         var high = entries.count
         while low < high {
             let middle = (low + high) >> 1
-            if Self.ordinalLess(entries[middle].id, id) { low = middle + 1 } else { high = middle }
+            if Self.idLess(entries[middle].id, id) { low = middle + 1 } else { high = middle }
         }
         return low
     }
 
-    static func ordinalLess(_ left: String, _ right: String) -> Bool { left.utf16.lexicographicallyPrecedes(right.utf16) }
+    /// Orders entry ids by Unicode scalar value, the order of a store's entries (specs/Semantics/Determinism.md#text-order).
+    /// - Parameters:
+    ///   - left: The first id.
+    ///   - right: The second id.
+    /// - Returns: Whether `left` orders before `right`.
+    @_spi(Network)
+    public static func idLess(_ left: String, _ right: String) -> Bool { GesText.scalarLess(left, right) }
 
     /// An entry id or other text as a dictionary key that compares and hashes its exact scalars over UTF-8. A `String` key
     /// compares by canonical equivalence and would take `é` and `e` with a combining acute for one id.
@@ -845,7 +851,7 @@ public final class GesStore: GesHandleResolver {
             if !diagnostics.isEmpty { throw GesStoreError(diagnostics: sorted()) }
             let read = try sources?.read() ?? []
             return types.map { type in
-                let entries = reading[type.name]!.pending.map { $0.entry! }.sorted { ordinalLess($0.id, $1.id) }
+                let entries = reading[type.name]!.pending.map { $0.entry! }.sorted { idLess($0.id, $1.id) }
                 return GesStore(type, entries, read)
             }
         }
@@ -1109,7 +1115,7 @@ public final class GesStore: GesHandleResolver {
 
         // Step 3: references resolve, pinned entries are checked before the entries that pin them, every state is checked.
         private mutating func checkEntries() throws {
-            for owner in reading.values { owner.sortedIds = owner.ids.keys.sorted(by: ordinalLess) }
+            for owner in reading.values { owner.sortedIds = owner.ids.keys.sorted(by: idLess) }
             for pending in pendingEntries where pending.kept {
                 checkRoot(pending)
                 var counter = 0
@@ -1224,7 +1230,7 @@ public final class GesStore: GesHandleResolver {
         // when none is declared. Within the own type a name without `.` names the entry of the referring module first.
         private mutating func resolve(_ pending: Pending, _ site: Site, _ name: String, _ offset: Int, _ pinned: Bool, _ types: [String]) {
             if types.count > 1 {
-                let sorted = types.sorted(by: ordinalLess)
+                let sorted = types.sorted(by: GesText.scalarLess)
                 fail(pending, offset, GesStoreError.ambiguousReference, "@\(name) may name an entry of @\(sorted.joined(separator: ", @")); write the complete handle.")
                 return
             }

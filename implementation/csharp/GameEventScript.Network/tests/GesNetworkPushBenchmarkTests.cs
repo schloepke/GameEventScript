@@ -18,7 +18,9 @@ namespace GameEventScript.Tests.Native.Network;
 // run once per change. A fourth variant gives every connection the same party values: one group, one resolve per change.
 // Each row prints the owner's push and
 // the delivery (transmit, the receiver's apply: delta, entry hash check and decode) per push, per connection and per entry
-// and connection; the bytes per entry and connection are ratchets. A breakdown measures the owner's steps for one
+// and connection; the bytes per entry and connection are ratchets. Few-changed rows (artifacts/design/push-per-connection-draft.md,
+// R14) change only 5 of the 64 entries per push, at 100 and 1000 connections, each with a group per connection and in one
+// group, so that the fixed cost per connection and round shows. A breakdown measures the owner's steps for one
 // connection's push (resolve and check, entry hash, native version, encode, delta), the receiver's steps per entry, and
 // the content hash against the entry hash, SHA-256 over the encoded view bytes. Times are printed, not asserted. Mirrors the Swift tests
 // (NetworkPushBenchmarkTests).
@@ -82,6 +84,22 @@ public sealed class GesNetworkPushBenchmarkTests
         ["one group"] = ([5_320, 535, 56, 8], 4_070),
     };
 
+    // The few-changed rows: 5 changed entries per push, 100 and 1000 connections, a group per connection and one group.
+    private const int FewChanged = 5;
+
+    private static readonly int[] FewCounts = [100, 1000];
+
+    private static readonly (string Name, string Type, bool OneGroup)[] FewVariants = [("group per connection", "BotCard", false), ("one group", "BotCard", true)];
+
+    // Upper bounds of the bytes the owner's push of the few-changed rows allocates per changed entry and connection (100,
+    // 1000 connections), and of the delivery's, about 1 % above the measured ones; lowered in the change that allocates less.
+    // Phase 0 of the push-per-connection draft: 67.0 and 19.7 bytes per push, 4 453 per delivery.
+    private static readonly Dictionary<string, (double[] Push, double Delivery)> FewBounds = new()
+    {
+        ["group per connection"] = ([67.7, 19.9], 4_500),
+        ["one group"] = ([67.7, 19.9], 4_500),
+    };
+
     private readonly record struct Sample(double PushMicroseconds, double PushBytes, double DeliveryMicroseconds, double DeliveryBytes);
 
     [TestMethod]
@@ -118,6 +136,47 @@ public sealed class GesNetworkPushBenchmarkTests
             var perEntry = 1.0 / count / Entries;
             Assert.IsLessThanOrEqualTo(Bounds[name].Push[Array.IndexOf(Counts, count)], sample.PushBytes * perEntry, $"{name} {count} push");
             Assert.IsLessThanOrEqualTo(Bounds[name].Delivery, sample.DeliveryBytes * perEntry, $"{name} {count} delivery");
+        }
+    }
+
+    // The owner's push of 5 changed of 64 entries to 100 and 1000 connections, with a group per connection and in one group.
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    public void StorePushFewChanged()
+    {
+        var set = GesSchemaSet.Parse(Source);
+        var network = set.Network("Arena").Bind();
+        var states = new States(set.Schema("BotCard").Bind());
+        var lines = new List<string>();
+        var samples = new Dictionary<(string, int), Sample>();
+        foreach (var (_, type, oneGroup) in FewVariants) Measure(network, states, type, oneGroup, 1, 300, 1, FewChanged);
+        // A first pass with fewer pushes lets tiered compilation settle the code of many connections; the second is reported.
+        for (var pass = 0; pass < 2; pass++)
+        {
+            lines.Clear();
+            foreach (var count in FewCounts)
+            {
+                foreach (var (name, type, oneGroup) in FewVariants)
+                {
+                    var sample = Measure(network, states, type, oneGroup, count, 5, pass == 0 ? 5 : 40, FewChanged);
+                    samples[(name, count)] = sample;
+                    var perConnection = 1.0 / count;
+                    var perEntry = perConnection / FewChanged;
+                    lines.Add($"{name,-20} {count,5} conn: push {sample.PushMicroseconds:0.0} µs ({sample.PushMicroseconds * perConnection:0.000} µs/conn, "
+                        + $"{sample.PushMicroseconds * perEntry:0.000} µs and {sample.PushBytes * perEntry:0.0} bytes/entry/conn); "
+                        + $"delivery {sample.DeliveryMicroseconds:0.0} µs ({sample.DeliveryMicroseconds * perConnection:0.0} µs/conn, "
+                        + $"{sample.DeliveryMicroseconds * perEntry:0.000} µs and {sample.DeliveryBytes * perEntry:0} bytes/entry/conn)");
+                }
+            }
+        }
+
+        Console.WriteLine($"Store pushes of {FewChanged} of {Entries} entries changed per push (C#):\n" + string.Join('\n', lines));
+        foreach (var ((name, count), sample) in samples)
+        {
+            var perEntry = 1.0 / count / FewChanged;
+            Assert.IsLessThanOrEqualTo(FewBounds[name].Push[Array.IndexOf(FewCounts, count)], sample.PushBytes * perEntry, $"{name} {count} push");
+            Assert.IsLessThanOrEqualTo(FewBounds[name].Delivery, sample.DeliveryBytes * perEntry, $"{name} {count} delivery");
         }
     }
 
@@ -271,9 +330,9 @@ public sealed class GesNetworkPushBenchmarkTests
 
     private static byte[] Encode(GesBoundSchema bound, GesValue state, byte[] scratch) => scratch.AsSpan(0, GesSchemaValues.Encode(bound, state, scratch)).ToArray();
 
-    // Pushes all entries of one store to `count` connections `warmup + measured` times; returns the measured push and delivery
-    // per push.
-    private static Sample Measure(GesBoundNetwork network, States states, string typeName, bool oneGroup, int count, int warmup, int measured)
+    // Pushes the first `changedCount` entries of one store to `count` connections `warmup + measured` times; returns the measured
+    // push and delivery per push.
+    private static Sample Measure(GesBoundNetwork network, States states, string typeName, bool oneGroup, int count, int warmup, int measured, int changedCount = Entries)
     {
         var type = network.FindStore(typeName)!.Type;
         var owner = new Owner(states, typeName);
@@ -295,7 +354,7 @@ public sealed class GesNetworkPushBenchmarkTests
         // The static subscriptions take the initial state.
         now = Math.Max(now, loops.Max(loop => loop.Now));
         Deliver(loops, ref now, typeName);
-        var changed = states.Handles[typeName];
+        var changed = states.Handles[typeName][..changedCount];
         var empty = Array.Empty<GesHandle>();
         double pushTicks = 0, pushBytes = 0, deliveryTicks = 0, deliveryBytes = 0;
         for (var push = 0; push < warmup + measured; push++)

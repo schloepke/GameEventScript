@@ -15,7 +15,9 @@ import XCTest
 /// run once per change. A fourth variant gives every connection the same party values: one group, one resolve per change.
 /// Each row prints the owner's push and
 /// the delivery (transmit, the receiver's apply: delta, entry hash check and decode) per push, per connection and per entry
-/// and connection; the allocations per entry and connection are ratchets. A breakdown measures the owner's steps for one
+/// and connection; the allocations per entry and connection are ratchets. Few-changed rows
+/// (artifacts/design/push-per-connection-draft.md, R14) change only 5 of the 64 entries per push, at 100 and 1000 connections,
+/// each with a group per connection and in one group, so that the fixed cost per connection and round shows. A breakdown measures the owner's steps for one
 /// connection's push (resolve and check, entry hash, native version, encode, delta), the receiver's steps per entry, and the
 /// content hash against the entry hash, SHA-256 over the encoded view bytes. Times are printed, not asserted. The tests live here rather than in the Network
 /// package, whose tests run in Debug without the allocation counter. Mirrors the C# tests (GesNetworkPushBenchmarkTests).
@@ -77,6 +79,21 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         "one group": ([64.3, 6.5, 0.7, 0.2], 30),
     ]
 
+    // The few-changed rows: 5 changed entries per push, 100 and 1000 connections, a group per connection and one group.
+    private static let fewChanged = 5
+
+    private static let fewCounts = [100, 1000]
+
+    private static let fewVariants: [(name: String, type: String, oneGroup: Bool)] = [("group per connection", "BotCard", false), ("one group", "BotCard", true)]
+
+    // Upper bounds of the allocations of the owner's push of the few-changed rows per changed entry and connection (100, 1000
+    // connections), and of the delivery's, about 2 % above the measured ones; lowered in the change that allocates less.
+    // Phase 0 of the push-per-connection draft: 0.63 and 0.063 allocations per push, 47 per delivery.
+    private static let fewBounds: [String: (push: [Double], delivery: Double)] = [
+        "group per connection": ([0.643, 0.0643], 47.9),
+        "one group": ([0.643, 0.0643], 47.9),
+    ]
+
     private struct Sample {
         var pushMicroseconds = 0.0
         var pushAllocations = 0.0
@@ -120,6 +137,45 @@ final class NetworkPushBenchmarkTests: XCTestCase {
                 let perEntry = 1 / Double(count) / Double(Self.entries)
                 XCTAssertLessThanOrEqual(sample.pushAllocations * perEntry, Self.bounds[name]!.push[Self.counts.firstIndex(of: count)!], "\(name) \(count) push")
                 XCTAssertLessThanOrEqual(sample.deliveryAllocations * perEntry, Self.bounds[name]!.delivery, "\(name) \(count) delivery")
+            }
+        #endif
+    }
+
+    // The owner's push of 5 changed of 64 entries to 100 and 1000 connections, with a group per connection and in one group.
+    func testStorePushFewChanged() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            let set = try GesSchemaSet(parsing: Self.source)
+            let network = try set.network("Arena").bind()
+            let states = try States(try set.schema("BotCard").bind())
+            var lines: [String] = []
+            var samples: [(name: String, count: Int, sample: Sample)] = []
+            for variant in Self.fewVariants {
+                _ = try measure(network, states, variant.type, oneGroup: variant.oneGroup, count: 1, warmup: 50, measured: 1, changedCount: Self.fewChanged)
+            }
+            for count in Self.fewCounts {
+                for variant in Self.fewVariants {
+                    let sample = try measure(network, states, variant.type, oneGroup: variant.oneGroup, count: count, warmup: 5, measured: 40, changedCount: Self.fewChanged)
+                    samples.append((variant.name, count, sample))
+                    let perConnection = 1 / Double(count)
+                    let perEntry = perConnection / Double(Self.fewChanged)
+                    let label = variant.name.padding(toLength: 20, withPad: " ", startingAt: 0)
+                    lines.append(
+                        "\(label) \(count) conn: push \(format(sample.pushMicroseconds, 1)) µs (\(format(sample.pushMicroseconds * perConnection, 3)) µs/conn, "
+                            + "\(format(sample.pushMicroseconds * perEntry, 3)) µs, \(format(sample.pushAllocations * perEntry, 3)) allocations and "
+                            + "\(format(sample.pushBytes * perEntry, 0)) bytes/entry/conn); delivery \(format(sample.deliveryMicroseconds, 1)) µs "
+                            + "(\(format(sample.deliveryMicroseconds * perConnection, 1)) µs/conn, \(format(sample.deliveryMicroseconds * perEntry, 3)) µs, "
+                            + "\(format(sample.deliveryAllocations * perEntry, 1)) allocations and \(format(sample.deliveryBytes * perEntry, 0)) bytes/entry/conn)"
+                    )
+                }
+            }
+            print("Store pushes of \(Self.fewChanged) of \(Self.entries) entries changed per push (Swift):\n" + lines.joined(separator: "\n"))
+            for (name, count, sample) in samples {
+                let perEntry = 1 / Double(count) / Double(Self.fewChanged)
+                XCTAssertLessThanOrEqual(sample.pushAllocations * perEntry, Self.fewBounds[name]!.push[Self.fewCounts.firstIndex(of: count)!], "\(name) \(count) push")
+                XCTAssertLessThanOrEqual(sample.deliveryAllocations * perEntry, Self.fewBounds[name]!.delivery, "\(name) \(count) delivery")
             }
         #endif
     }
@@ -294,9 +350,18 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         return "\(format(Double(end - start) / 1000 / count, 3)) µs, \(format(Double(sample.allocations) / count, 1)) allocations, \(format(Double(sample.bytes) / count, 0)) bytes"
     }
 
-    // Pushes all entries of one store to `count` connections `warmup + measured` times; returns the measured push and delivery
-    // per push.
-    private func measure(_ network: GesBoundNetwork, _ states: States, _ typeName: String, oneGroup: Bool, count: Int, warmup: Int, measured: Int) throws -> Sample {
+    // Pushes the first `changedCount` entries of one store to `count` connections `warmup + measured` times; returns the measured
+    // push and delivery per push.
+    private func measure(
+        _ network: GesBoundNetwork,
+        _ states: States,
+        _ typeName: String,
+        oneGroup: Bool,
+        count: Int,
+        warmup: Int,
+        measured: Int,
+        changedCount: Int = NetworkPushBenchmarkTests.entries
+    ) throws -> Sample {
         let type = network.findStore(typeName)!.type
         let owner = Owner(states, typeName)
         var loops: [GesNetworkSimulator] = []
@@ -313,7 +378,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         // The static subscriptions take the initial state.
         var now = loops.map(\.now).max()!
         try deliver(loops, &now, typeName)
-        let changed = states.handles[typeName]!
+        let changed = Array(states.handles[typeName]![..<changedCount])
         var total = Sample()
         for push in 0..<(warmup + measured) {
             states.advance()

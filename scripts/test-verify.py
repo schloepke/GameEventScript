@@ -173,6 +173,18 @@ class VerificationTiers(unittest.TestCase):
         for tier in TIERS:
             self.assertIn(f"scripts/verify.sh {tier}", section)
 
+    def test_standard_verification_states_when_and_how_long(self):
+        text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        section = text.split("Standard verification", 1)[1].split("\n## ", 1)[0]
+        for tier in TIERS:
+            comment = re.search(rf"^scripts/verify\.sh {tier} +# (.+)$", section, re.MULTILINE)
+            self.assertIsNotNone(comment, f"no comment on the {tier} line")
+            if tier != "ci":
+                self.assertRegex(comment[1], r"\d+(–\d+)? (s|min)\b", f"no time for {tier}")
+            self.assertIn(f"- Run `{tier}`", section, f"no rule for {tier}")
+        self.assertIn("once per phase or change", section)
+        self.assertIn("review", section)
+
     def test_every_workflow_script_runs_in_its_tier_or_is_ci_only(self):
         covered = {tier: self.covered_text(tier) for tier in TIERS}
         for workflow, job, script in workflow_scripts():

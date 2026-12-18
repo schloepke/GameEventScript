@@ -35,14 +35,31 @@
 - Deferred work: `BACKLOG.md`.
 
 Standard verification runs in tiers through one entry point; each tier contains
-the one before:
+the one before. Times are incremental (M3 Max); the first run in a fresh checkout
+compiles everything: `test-swift.sh` alone takes about 11 min, `full` an estimated 20 min.
 
 ```bash
-scripts/verify.sh fast   # while working, about 2 min incremental
-scripts/verify.sh full   # the standard verification before every commit, about 10–12 min incremental
-scripts/verify.sh pr     # full plus the Website workflow, about 15 min
-scripts/verify.sh ci     # pr plus the release, packaging and Linux checks CI runs
+scripts/verify.sh fast   # while working: docs only ~20 s, one port's module ~20–50 s, Runtime or everything ~2 min
+scripts/verify.sh full   # once per phase or change before its commit, 44 checks, about 10–11 min
+scripts/verify.sh pr     # before opening or updating a pull request: full plus the Website workflow, about 12–13 min
+scripts/verify.sh ci     # release, packaging, Linux or Docker changes and before a release
 ```
+
+- Run `fast` as often as useful; it selects its checks by the changed files and
+  builds incrementally.
+- Run `full` exactly once per phase or change, before its commit; never repeat it
+  for review follow-ups. After review fixes run `fast` plus the checks it skips
+  that the fixes touch (for example `./scripts/test-swift.sh packages`,
+  `./scripts/format-swift.sh`, `verify-swift-api.py --reuse-local-builds` or a
+  changed script's controls), then commit; only when the fixes together touch more
+  than one port or module, run `full` once more after the last fix.
+- Run `pr` before opening or updating a pull request.
+- Run `ci` only when release, packaging, Linux or Docker paths change, or before a
+  release. It adds about 5 GB of Linux, Wasm/Android and release trees, so the
+  10 GB budget warning follows; `clean.sh --stale` keeps these listed caches, so remove
+  `artifacts/swift/{linux,linux-build,wasm,android}` by hand when the space is needed.
+
+What each tier runs:
 
 - `full` runs everything C# CI, the native Swift CI jobs and TypeScript CI run,
   and the cheap controls of the other workflows, one check at a time (dotnet test
@@ -69,12 +86,11 @@ scripts/verify.sh ci     # pr plus the release, packaging and Linux checks CI ru
   (`artifacts/swift/conformance-debug`), TypeScript and the cheap gates. It skips
   `test-swift.sh` (Release Conformance, mutants, fuzzing, cross-port generation and
   roundtrips), formatting, the API gate, the runner, adapter and CLI process tests,
-  the guide examples and the controls, names every skipped check, and requires
-  `full` before a commit. It runs only the checks its changed files select: those
-  differing between the merge base of HEAD with `origin/main` (or `--changed-since
-  REV`) and the working tree, plus untracked files; `--all` disables the selection,
-  `GES_VERIFY_CHANGED_FILES` (one path per line) replaces the files. It prints which
-  files drove the selection and the checks it skipped. Specs, corpus, scripts,
+  the guide examples and the controls, and names every skipped check. It runs
+  only the checks its changed files select: those differing between the merge
+  base of HEAD with `origin/main` (or `--changed-since REV`) and the working tree,
+  plus untracked files; `--all` disables the selection, `GES_VERIFY_CHANGED_FILES`
+  (one path per line) replaces the files. It prints which files drove the selection and the checks it skipped. Specs, corpus, scripts,
   workflows, build files, unknown paths and an empty change set select everything;
   `full`, `pr` and `ci` always run everything.
 - `pr` adds the Website workflow: both API references, the card game (native
@@ -609,11 +625,8 @@ package reproduction. Performance references are regression gates for the
 current C# implementation, not cross-platform benchmark claims.
 
 Every non-performance test, including the independent zero-allocation hot path,
-must pass in Release:
-
-```bash
-dotnet test GameEventScript.sln --configuration Release --filter "TestCategory!=Performance|TestCategory=Allocation"
-```
+must pass in Release (`--filter "TestCategory!=Performance|TestCategory=Allocation"`;
+`fast` and `full` run it).
 
 Elapsed-time benchmarks are a separate, profile-matched performance gate. Test
 and case counts are not recorded here; the runner's own tests pin the corpus
@@ -722,7 +735,8 @@ This regenerates build planning, not compiled objects. Swift Build (6.4) needs i
 not, but the native build system (Swift 6.1/6.2) does, and it costs no measurable time. Keep the same option in
 new native SwiftPM entry points. `python3 scripts/test-swift-incremental.py`
 verifies source discovery and unchanged-build object reuse through the build script.
-Run `./scripts/test-swift.sh` and `python3 scripts/verify-swift-api.py`.
+`verify.sh full` runs `./scripts/test-swift.sh` and `python3 scripts/verify-swift-api.py --reuse-local-builds`;
+run them directly to check only the Swift port.
 `./scripts/test-swift-linux.sh` runs the Swift port on Linux without .NET (package tests, the supported corpus,
 CLI process checks); Swift CI runs it in the digest-pinned `swift:6.4.0-jammy` release image.
 `./scripts/build-swift-linux.sh` builds every library package and a disposable consumer of the root package with

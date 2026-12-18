@@ -67,23 +67,59 @@ final class GesNetworkStoreLink {
     weak var host: GameEventScriptHost?
 
     // Owner: the accepted subscriptions of the receiver by their number, with the encoded bytes of their initial state.
-    var subscribers: [UInt64: (target: GesSubscriptionTarget, bytes: Int64)] = [:] {
-        didSet { cover() }
-    }
+    private(set) var subscribers: [UInt64: (target: GesSubscriptionTarget, bytes: Int64)] = [:]
 
     // Owner: the coverage of the subscriptions, which a push round tests each changed entry against: whether one covers the whole
-    // store, else the targets of all of them; kept up to date as subscriptions start and end.
-    private(set) var coversStore = false
-    private(set) var targets: [GesSubscriptionTarget] = []
+    // store, else the targets of all of them. Kept up to date as subscriptions start and end without walking all of them: a
+    // count of the store-wide ones, and the other targets, which an end marks stale and the next push round rebuilds once, unless
+    // the ended target was the last one added.
+    private var coveredTargets: [GesSubscriptionTarget] = []
+    private var storeSubscribers = 0
+    private var targetsStale = false
 
-    private func cover() {
-        targets.removeAll(keepingCapacity: true)
-        coversStore = false
-        for subscriber in subscribers.values {
-            coversStore = coversStore || subscriber.target.kind == .store
-            targets.append(subscriber.target)
+    var coversStore: Bool { storeSubscribers > 0 }
+
+    var targets: [GesSubscriptionTarget] {
+        if targetsStale {
+            coveredTargets.removeAll(keepingCapacity: true)
+            for subscriber in subscribers.values where subscriber.target.kind != .store { coveredTargets.append(subscriber.target) }
+            targetsStale = false
         }
-        if coversStore { targets.removeAll(keepingCapacity: true) }
+        return coveredTargets
+    }
+
+    // Owner: starts, ends or ends all subscriptions of the receiver.
+    func addSubscriber(_ number: UInt64, _ target: GesSubscriptionTarget, _ bytes: Int64) {
+        if let replaced = subscribers.updateValue((target, bytes), forKey: number) { uncover(replaced.target) }
+        if target.kind == .store {
+            storeSubscribers += 1
+        } else if !targetsStale {
+            coveredTargets.append(target)
+        }
+    }
+
+    @discardableResult
+    func removeSubscriber(_ number: UInt64) -> (target: GesSubscriptionTarget, bytes: Int64)? {
+        guard let removed = subscribers.removeValue(forKey: number) else { return nil }
+        uncover(removed.target)
+        return removed
+    }
+
+    func clearSubscribers() {
+        subscribers.removeAll()
+        coveredTargets.removeAll(keepingCapacity: true)
+        storeSubscribers = 0
+        targetsStale = false
+    }
+
+    private func uncover(_ target: GesSubscriptionTarget) {
+        if target.kind == .store {
+            storeSubscribers -= 1
+        } else if !targetsStale, coveredTargets.last == target {
+            coveredTargets.removeLast()
+        } else {
+            targetsStale = true
+        }
     }
 
     // Owner: whether the static subscription of the store waits for own to name a resolver.

@@ -87,41 +87,60 @@ internal sealed class GesNetworkStoreLink
     internal SortedDictionary<ulong, (GesSubscriptionTarget Target, long Bytes)> Subscribers { get; } = new();
 
     // Owner: the coverage of the subscriptions, which a push round tests each changed entry against: whether one covers the
-    // whole store, else the targets of all of them; kept up to date as subscriptions start and end.
-    internal bool CoversStore { get; private set; }
+    // whole store, else the targets of all of them. Kept up to date as subscriptions start and end without walking all of
+    // them: a count of the store-wide ones, and the other targets, which an end marks stale and the next push round rebuilds
+    // once, unless the ended target was the last one added.
+    private readonly List<GesSubscriptionTarget> _targets = [];
+    private int _storeSubscribers;
+    private bool _targetsStale;
 
-    internal List<GesSubscriptionTarget> Targets { get; } = [];
+    internal bool CoversStore => _storeSubscribers > 0;
+
+    internal List<GesSubscriptionTarget> Targets
+    {
+        get
+        {
+            if (_targetsStale)
+            {
+                _targets.Clear();
+                foreach (var subscriber in Subscribers.Values)
+                    if (subscriber.Target.Kind != GesSubscriptionKind.Store) _targets.Add(subscriber.Target);
+                _targetsStale = false;
+            }
+
+            return _targets;
+        }
+    }
 
     // Owner: starts, ends or ends all subscriptions of the receiver.
     internal void AddSubscriber(ulong number, GesSubscriptionTarget target, long bytes)
     {
+        if (Subscribers.TryGetValue(number, out var replaced)) Uncover(replaced.Target);
         Subscribers[number] = (target, bytes);
-        Cover();
+        if (target.Kind == GesSubscriptionKind.Store) _storeSubscribers++;
+        else if (!_targetsStale) _targets.Add(target);
     }
 
     internal void RemoveSubscriber(ulong number)
     {
+        if (!Subscribers.TryGetValue(number, out var removed)) return;
         Subscribers.Remove(number);
-        Cover();
+        Uncover(removed.Target);
     }
 
     internal void ClearSubscribers()
     {
         Subscribers.Clear();
-        Cover();
+        _targets.Clear();
+        _storeSubscribers = 0;
+        _targetsStale = false;
     }
 
-    private void Cover()
+    private void Uncover(GesSubscriptionTarget target)
     {
-        Targets.Clear();
-        CoversStore = false;
-        foreach (var subscriber in Subscribers.Values)
-        {
-            CoversStore |= subscriber.Target.Kind == GesSubscriptionKind.Store;
-            Targets.Add(subscriber.Target);
-        }
-
-        if (CoversStore) Targets.Clear();
+        if (target.Kind == GesSubscriptionKind.Store) _storeSubscribers--;
+        else if (!_targetsStale && _targets.Count > 0 && _targets[_targets.Count - 1].Equals(target)) _targets.RemoveAt(_targets.Count - 1);
+        else _targetsStale = true;
     }
 
     // Owner: whether the static subscription of the store waits for Own to name a resolver.

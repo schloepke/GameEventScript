@@ -228,7 +228,13 @@ export class GesWireRules {
         for (let bit = 0; bit < width; bit++) if (Math.floor(count / 2 ** bit) % 2 === 1) writer.setBit(countBit + bit);
     }
 
-    /** Compares two texts in Unicode scalar order, which is the order of their UTF-8 bytes: below 0, 0 when equal, or above 0. */
+    /**
+     * Compares two texts: below 0, 0 when they are the same string, or above 0. Well-formed texts compare in Unicode scalar
+     * order, which is the order of their UTF-8 bytes. A lone surrogate compares by its UTF-16 unit after every scalar of the
+     * Basic Multilingual Plane, among the scalars above U+FFFF, as in the C# port: such text orders consistently, but the
+     * order is otherwise unspecified (specs/Semantics/Determinism.md#text-order). Unlike {@link GesWireRules.sameText}, which
+     * sees the U+FFFD a lone surrogate writes, only the same string compares equal, so a Map keyed by the string agrees with it.
+     */
     static compareText(a: string, b: string): number {
         return a === b ? 0 : scalarCompare(a, b);
     }

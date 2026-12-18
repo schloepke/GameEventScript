@@ -22,8 +22,12 @@ public sealed class GameEventScriptTextOrderTests
         + @"|(?:OrderBy|OrderByDescending|ThenBy|ThenByDescending)\([^;]*(?:System\.)?StringComparer\.Ordinal\)",
         RegexOptions.CultureInvariant);
 
+    // UTF-16 or GesText-bypassing scalar orders, and String's canonical `<` where it is recognizable: an operator order and a
+    // comparison of members that hold names, signatures, labels, text or paths.
     private static readonly Regex SwiftOrder = new(
-        @"utf16\.lexicographicallyPrecedes|unicodeScalars\.lexicographicallyPrecedes",
+        @"utf16\.lexicographicallyPrecedes|unicodeScalars\.lexicographicallyPrecedes"
+        + @"|\.(?:sorted|sort|min|max)\(by: <\)"
+        + @"|(?:\$0|\b[a-z]\w*)\.(?:\w+\.)*(?:name|signature|label|text|path|typeName)\s*<\s*(?:\$1|\b[a-z]\w*)\.",
         RegexOptions.CultureInvariant);
 
     /// <summary>Verifies the C# product sources, generated code emitted by them included.</summary>

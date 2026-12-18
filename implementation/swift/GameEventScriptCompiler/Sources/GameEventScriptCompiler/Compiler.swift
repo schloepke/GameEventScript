@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // One element of a routine's plan, as C# GesBinaryBuilder.PlanItem: a label, or an instruction with the index of its
 // source location. Jumps address labels by ID and calls address their callee by call ID, so passes move and
@@ -201,11 +202,13 @@ final class GesCompiler {
         for index in definitions.values.indices { if let definition = optimizer.definition(definitions.values[index]) { definitions.values[index] = definition } }
         for index in records.values.indices { if let record = optimizer.record(records.values[index]) { records.values[index] = record } }
         var routines: [GesRoutine] = []
-        let callables = definitions.values.sorted { $0.signature < $1.signature }
+        let callables = definitions.values.sorted { GesText.scalarLess($0.signature, $1.signature) }
         for definition in callables { routines.append(try routine(definition)) }
-        for (id, record) in records.values.sorted(by: { $0.name < $1.name }).enumerated() { builder.recordIDs[record.name] = id }
-        for record in records.values.sorted(by: { $0.name < $1.name }) { routines.append(try recordRoutine(record)) }
-        let handlers = modules.flatMap(\.definitions).enumerated().filter { $0.element.kind.hasSuffix("andler") }.sorted { $0.element.name == $1.element.name ? $0.offset < $1.offset : $0.element.name < $1.element.name }
+        for (id, record) in records.values.sorted(by: { GesText.scalarLess($0.name, $1.name) }).enumerated() { builder.recordIDs[record.name] = id }
+        for record in records.values.sorted(by: { GesText.scalarLess($0.name, $1.name) }) { routines.append(try recordRoutine(record)) }
+        let handlers = modules.flatMap(\.definitions).enumerated().filter { $0.element.kind.hasSuffix("andler") }.sorted {
+            GesText.scalarEqual($0.element.name, $1.element.name) ? $0.offset < $1.offset : GesText.scalarLess($0.element.name, $1.element.name)
+        }
         for entry in handlers { routines.append(try routine(entry.element)) }
         let order = ["handler": 0, "messageNameHandler": 0, "changeRequestHandler": 0, "record": 1, "predicate": 2, "function": 3]
         routines = routines.enumerated().sorted { a, b in

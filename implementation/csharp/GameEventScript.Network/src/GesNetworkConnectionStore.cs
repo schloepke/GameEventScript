@@ -483,6 +483,10 @@ public sealed partial class GesNetworkConnection
         {
             // A party change resolved without the held version: the entry keeps the version answered now.
             if (_retesting) held.Answer = answerVersion;
+            // Equal bytes under another encoding object: the held map takes the table's current one, so the reference fast
+            // path and the group memo hit for this connection and the older bytes can go. A send taken back needs no undo
+            // record for it, because both encodings describe the bytes the receiver holds.
+            held.Encoding = encoding;
             write = !changedOnly;
             if (write) GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
             return _storeEntry.Span;

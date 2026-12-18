@@ -373,6 +373,10 @@ extension GesNetworkConnection {
         if let held, held.encoding === encoding || held.encoding.hash == encoding.hash {
             // A party change resolved without the held version: the entry keeps the version answered now.
             if retesting { held.answer = answerVersion }
+            // Equal bytes under another encoding object: the held map takes the table's current one, so the reference fast
+            // path and the group memo hit for this connection and the older bytes can go. A send taken back needs no undo
+            // record for it, because both encodings describe the bytes the receiver holds.
+            held.encoding = encoding
             if changedOnly { return nil }
             GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
             return storeEntry.bytes[0..<storeEntry.length]

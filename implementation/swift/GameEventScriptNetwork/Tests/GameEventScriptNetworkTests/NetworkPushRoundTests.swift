@@ -63,6 +63,26 @@ final class NetworkPushRoundTests: XCTestCase {
         for loop in loops { XCTAssertEqual(drain(loop.client), []) }
     }
 
+    func testAnAnswerOfTheStateAConnectionHoldsRefreshesItsHeldEncoding() throws {
+        let (network, type) = try arena()
+        let bots = Bots()
+        for bot in 0..<3 { try bots.set(bot, 50) }
+        var (loops, servers, now) = try connect(network, type, bots, [1, 2])
+        let table = servers[0].ownerShare!.entries(network.findStore("Bot")!, frameLimit: Int.max)
+        let slot = try XCTUnwrap(table.find(.init("1")))
+        let before = try XCTUnwrap(servers[0].storeLinks[0].heldOf(slot)).encoding
+
+        // A new answer object of the same state: equal bytes under a new encoding of the table.
+        try bots.set(1, 50)
+        GesNetworkConnection.pushRound(servers, "Bot", [], [try GesHandle(typeName: "Bot", id: .integer(1))], [])
+        let current = try table.encode(XCTUnwrap(slot.owned))
+        XCTAssertFalse(before === current)
+        XCTAssertEqual(before.hash, current.hash)
+        for server in servers { XCTAssertTrue(try XCTUnwrap(server.storeLinks[0].heldOf(slot)).encoding === current) }
+        try settle(loops, &now)
+        for loop in loops { XCTAssertEqual(drain(loop.client), []) }
+    }
+
     func testAFailingResolverClosesEveryConnectionOfItsGroup() throws {
         let (network, type) = try arena()
         let bots = Bots()
@@ -122,6 +142,40 @@ final class NetworkPushRoundTests: XCTestCase {
         try settle(loops, &now)
         XCTAssertEqual(try loops[1].client.store(type)["3"]?.value.asMap?.value(at: 0).description, "80")
         XCTAssertFalse(first.held.values.contains { $0.slot.id.text == "3" })
+    }
+
+    func testTheCoverageOfManySubscriptionsFollowsEachStartAndEnd() throws {
+        let (network, _) = try arena()
+        let link = GesNetworkStoreLink(network.findStore("Bot")!, owner: true, frameLimit: Int64(Int32.max))
+        let identities = try (0..<100).map { try GesHandle(typeName: "Bot", id: .integer(Int64($0))) }
+        var number: UInt64 = 0
+        var seed: UInt64 = 12_345
+        for step in 0..<2000 {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let pick = Int(seed >> 33)
+            if step == 1000 {
+                link.clearSubscribers()
+            } else if !link.subscribers.isEmpty && pick % 3 == 0 {
+                // Ends the newest or another subscription.
+                let numbers = link.subscribers.keys.sorted()
+                link.removeSubscriber(pick % 2 == 0 ? numbers[numbers.count - 1] : numbers[pick / 3 % numbers.count])
+            } else {
+                let target = pick % 97 == 0 ? try GesSubscriptionTarget.forStore("Bot") : try GesSubscriptionTarget.forHandle(identities[pick / 7 % identities.count], root: false)
+                number += 1
+                link.addSubscriber(number, target, 0)
+            }
+            XCTAssertEqual(link.coversStore, link.subscribers.values.contains { $0.target.kind == .store }, "Step \(step).")
+            if link.coversStore { continue }
+            let targets = link.targets
+            for identity in identities {
+                XCTAssertEqual(
+                    targets.contains { GesNetworkStoreLink.covers($0, identity) },
+                    link.subscribers.values.contains { GesNetworkStoreLink.covers($0.target, identity) },
+                    "Step \(step), \(identity)."
+                )
+            }
+            XCTAssertEqual(targets.count, link.subscribers.count, "Step \(step).")
+        }
     }
 
     private func arena() throws -> (GesBoundNetwork, GesHandleType) {

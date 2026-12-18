@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // Collects the lowered routines and the string, list and binding pools of one compilation, then optimizes,
 // allocates, analyzes and encodes them into a Program, as GesBinaryBuilder of the C# builder.
@@ -340,8 +341,8 @@ final class GesBinaryBuilder {
         try rejectForbiddenInChangeRequest(routinesByName)
         // C# register creation order: routines are emitted callables first, then records, then handlers, and each
         // creates its arguments when it begins, followed by its locals.
-        let callables = routines.filter { ["function", "predicate"].contains($0.definition.kind) }.sorted { $0.definition.signature < $1.definition.signature }
-        let recordRoutines = routines.filter { $0.definition.kind == "record" }.sorted { $0.definition.name < $1.definition.name }
+        let callables = routines.filter { ["function", "predicate"].contains($0.definition.kind) }.sorted { GesText.scalarLess($0.definition.signature, $1.definition.signature) }
+        let recordRoutines = routines.filter { $0.definition.kind == "record" }.sorted { GesText.scalarLess($0.definition.name, $1.definition.name) }
         for r in callables + recordRoutines + routines.filter({ $0.definition.kind.hasSuffix("andler") }) { symbols += routineSymbols[r.key, default: []] }
         try checkLimits()
         let handleTypeBinds = handleTypeBinds(&code)

@@ -333,7 +333,7 @@ struct GesExtensionMacro: MemberMacro {
                 values.append((external == "_" ? "" : "\(external): ") + "a\(index)")
             }
             conditions.insert("call.arguments.count == \(labels.count)", at: 0)
-            if let unknown = Set(parameterUnits.keys).subtracting(used).sorted().first { throw BindingError("units names \(unknown), which is no parameter.") }
+            if let unknown = Set(parameterUnits.keys).subtracting(used).sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) }).first { throw BindingError("units names \(unknown), which is no parameter.") }
             let signature = name + "(" + labels.joined(separator: ",") + ")"
             guard signatures.insert(signature).inserted else { throw BindingError("@GesExtension declares :\(namespace).\(signature) twice.") }
             let throwing = function.signature.effectSpecifiers?.throwsClause != nil

@@ -688,8 +688,11 @@ extension GesCompiler {
 
     func externalConstructor(_ type: String, _ external: GesExternalTypeDefinition, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         let labels = arguments.map(\.label)
-        guard let ctor = external.constructors.first(where: { $0.parameters.map(\.name).sorted() == labels.sorted() }) else { throw compileError("validate.invalidTypeConstructor", r.location, symbol: type, kind: .type) }
-        let ordered = ctor.parameters.map { p in arguments.first { $0.label == p.name }! }
+        let sortedLabels = labels.sorted(by: GesText.scalarLess)
+        guard let ctor = external.constructors.first(where: { $0.parameters.map(\.name).sorted(by: GesText.scalarLess).elementsEqual(sortedLabels, by: GesText.scalarEqual) }) else {
+            throw compileError("validate.invalidTypeConstructor", r.location, symbol: type, kind: .type)
+        }
+        let ordered = ctor.parameters.map { p in arguments.first { GesText.scalarEqual($0.label, p.name) }! }
         try stageExpressions(ordered.map(\.value), r, scope)
         r.emit(.createExternalType, d, builder.importBinding(.externalType, type, ctor.parameters.map(\.name)), builder.textList(ctor.parameters.map(\.name)))
     }

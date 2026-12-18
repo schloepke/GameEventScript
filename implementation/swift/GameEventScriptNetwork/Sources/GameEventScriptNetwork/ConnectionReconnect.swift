@@ -105,7 +105,7 @@ extension GesNetworkConnection {
         unholdAll()
         for link in storeLinks {
             for subscriber in link.subscribers.values { releaseSubscriber(link, subscriber) }
-            link.subscribers.removeAll()
+            link.clearSubscribers()
             link.pending.removeAll()
             link.staticPending = false
             link.lastNumber = 0

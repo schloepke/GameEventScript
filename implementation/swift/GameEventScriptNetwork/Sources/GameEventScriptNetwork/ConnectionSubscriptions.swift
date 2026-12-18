@@ -192,7 +192,7 @@ extension GesNetworkConnection {
 
         if subscriberCount + pendingSubscriberCount >= maxSubscriptions || subscribedBytes + bytes > maxSubscribedBytes { return writeSubscriptionAnswer(index, number, Self.subscriptionLimit) }
         guard try serveEntries(index, link, identities, false, Link.entries, resolved: true), writeSubscriptionAnswer(index, number, Self.subscriptionAccepted) else { return false }
-        link.subscribers[number] = (target, bytes)
+        link.addSubscriber(number, target, bytes)
         subscriberCount += 1
         subscribedBytes += bytes
         link.host?.holdOwned(target)
@@ -224,7 +224,7 @@ extension GesNetworkConnection {
         var cursor = GesWireCursor(Array(message[1...]))
         let number = try cursor.readVarint()
         if !cursor.atEnd || number > link.lastNumber { return fail(GesNetworkCodes.malformed) }
-        if let subscriber = link.subscribers.removeValue(forKey: number) {
+        if let subscriber = link.removeSubscriber(number) {
             releaseSubscriber(link, subscriber)
         } else if let position = link.pending.firstIndex(where: { $0.number == number }) {
             link.pending.remove(at: position)
@@ -352,7 +352,7 @@ extension GesNetworkConnection {
         unholdAll()
         for link in storeLinks {
             for number in link.subscribers.keys.sorted() { releaseSubscriber(link, link.subscribers[number]!) }
-            link.subscribers.removeAll()
+            link.clearSubscribers()
             link.pending.removeAll()
             link.subscriptions.removeAll()
             link.pushedPages.removeAll()

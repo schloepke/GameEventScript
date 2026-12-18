@@ -67,9 +67,10 @@ public sealed class GesNetworkPushBenchmarkTests
     private static readonly (string Name, string Type, bool OneGroup)[] Variants =
         [("revision", "BotCard", false), ("hash(#ges)", "BotHash", false), ("visibility", "BotSeen", false), ("one group", "BotCard", true)];
 
-    // Upper bounds of the bytes the owner's push allocates per entry and connection, per variant and number of connections
-    // (1, 10, 100, 1000), and of the delivery's, about 1 % above the measured ones. A benchmark that allocates less lowers its
-    // bound in the same change. Phase A: the owner's content hash of every entry for every connection (21 KB) dominated the
+    // The bytes the owner's push allocates per entry and connection, per variant and number of connections (1, 10, 100, 1000),
+    // and the delivery's, as measured (rounded up); a benchmark that allocates less lowers them in the same change. Each row's
+    // bound adds 1 % and an absolute margin of 512 bytes per push (Bound), which tolerates allocations of the runtime on the
+    // measuring thread but still fails, from 100 connections on, for a regression of a few dozen bytes per connection and push. Phase A: the owner's content hash of every entry for every connection (21 KB) dominated the
     // push, the receiver's content hash check the delivery (26.4 / 25.1 KB). Phase B: the entry hash over the encoded bytes
     // allocates nothing; the resolver's Record answer and its check dominate the push, the decode the delivery; a hash(#ges)
     // push also decodes its own record and hashes that state for the carried content hash (Q4). Phase C: the owner entry table
@@ -79,10 +80,10 @@ public sealed class GesNetworkPushBenchmarkTests
     // Push per connection phase 2b: the coverage the link keeps saves the enumeration of its subscribers per connection and push.
     private static readonly Dictionary<string, (double[] Push, double Delivery)> Bounds = new()
     {
-        ["revision"] = ([5_320, 535, 55, 7], 4_070),
-        ["hash(#ges)"] = ([8_300, 840, 85, 10], 4_160),
-        ["visibility"] = ([5_320, 535, 55, 7], 4_070),
-        ["one group"] = ([5_320, 535, 55, 7], 4_070),
+        ["revision"] = ([5_281, 528.1, 52.81, 5.281], 4_021),
+        ["hash(#ges)"] = ([8_210, 821.1, 82.13, 8.213], 4_108),
+        ["visibility"] = ([5_281, 528.1, 52.81, 5.281], 4_021),
+        ["one group"] = ([5_281, 528.1, 52.81, 5.281], 4_021),
     };
 
     // The few-changed rows: 5 changed entries per push, 100 and 1000 connections, a group per connection and one group.
@@ -92,16 +93,20 @@ public sealed class GesNetworkPushBenchmarkTests
 
     private static readonly (string Name, string Type, bool OneGroup)[] FewVariants = [("group per connection", "BotCard", false), ("one group", "BotCard", true)];
 
-    // Upper bounds of the bytes the owner's push of the few-changed rows allocates per changed entry and connection (100,
-    // 1000 connections), and of the delivery's, about 1 % above the measured ones; lowered in the change that allocates less.
+    // The bytes the owner's push of the few-changed rows allocates per changed entry and connection (100, 1000 connections),
+    // and the delivery's, as measured (rounded up), with the bound of Bound; lowered in the change that allocates less.
     // Phase 0 of the push-per-connection draft: 67.0 and 19.7 bytes per push, 4 453 per delivery. Phase 2: the owner slots and
     // held values by slot number allocate nothing per push; the shared encoding object of each changed entry adds 67.2 / 19.7.
     // Phase 2b: the coverage the link keeps no longer enumerates the subscribers per connection and round: 52.8 / 5.3.
     private static readonly Dictionary<string, (double[] Push, double Delivery)> FewBounds = new()
     {
-        ["group per connection"] = ([53.3, 5.4], 4_500),
-        ["one group"] = ([53.3, 5.4], 4_500),
+        ["group per connection"] = ([52.82, 5.282], 4_453),
+        ["one group"] = ([52.82, 5.282], 4_453),
     };
+
+    // The upper bound of a measured value per entry and connection: 1 % above it, and 512 bytes per push of that many entries
+    // to that many connections above that. A regression of 72 bytes per connection and push exceeds it at 100 connections.
+    private static double Bound(double measured, int entries, int connections) => measured * 1.01 + 512.0 / ((double)entries * connections);
 
     private readonly record struct Sample(double PushMicroseconds, double PushBytes, double DeliveryMicroseconds, double DeliveryBytes);
 
@@ -137,8 +142,8 @@ public sealed class GesNetworkPushBenchmarkTests
         foreach (var ((name, count), sample) in samples)
         {
             var perEntry = 1.0 / count / Entries;
-            Assert.IsLessThanOrEqualTo(Bounds[name].Push[Array.IndexOf(Counts, count)], sample.PushBytes * perEntry, $"{name} {count} push");
-            Assert.IsLessThanOrEqualTo(Bounds[name].Delivery, sample.DeliveryBytes * perEntry, $"{name} {count} delivery");
+            Assert.IsLessThanOrEqualTo(Bound(Bounds[name].Push[Array.IndexOf(Counts, count)], Entries, count), sample.PushBytes * perEntry, $"{name} {count} push");
+            Assert.IsLessThanOrEqualTo(Bound(Bounds[name].Delivery, Entries, count), sample.DeliveryBytes * perEntry, $"{name} {count} delivery");
         }
     }
 
@@ -178,8 +183,8 @@ public sealed class GesNetworkPushBenchmarkTests
         foreach (var ((name, count), sample) in samples)
         {
             var perEntry = 1.0 / count / FewChanged;
-            Assert.IsLessThanOrEqualTo(FewBounds[name].Push[Array.IndexOf(FewCounts, count)], sample.PushBytes * perEntry, $"{name} {count} push");
-            Assert.IsLessThanOrEqualTo(FewBounds[name].Delivery, sample.DeliveryBytes * perEntry, $"{name} {count} delivery");
+            Assert.IsLessThanOrEqualTo(Bound(FewBounds[name].Push[Array.IndexOf(FewCounts, count)], FewChanged, count), sample.PushBytes * perEntry, $"{name} {count} push");
+            Assert.IsLessThanOrEqualTo(Bound(FewBounds[name].Delivery, FewChanged, count), sample.DeliveryBytes * perEntry, $"{name} {count} delivery");
         }
     }
 

@@ -75,6 +75,28 @@ public sealed class GesNetworkPushRoundTests
     }
 
     [TestMethod]
+    public void AnAnswerOfTheStateAConnectionHoldsRefreshesItsHeldEncoding()
+    {
+        var (network, type) = Arena();
+        var bots = new Bots();
+        for (var bot = 0; bot < 3; bot++) bots.Set(bot, 50);
+        var (loops, servers, now) = Connect(network, type, bots, [1, 2]);
+        var table = servers[0].OwnerShare!.Entries(network.FindStore("Bot")!, int.MaxValue);
+        var slot = table.Find("1")!;
+        var before = servers[0].StoreLinkAt(0).HeldOf(slot)!.Encoding;
+
+        // A new answer object of the same state: equal bytes under a new encoding of the table.
+        bots.Set(1, 50);
+        GesNetworkConnection.PushRound(servers, "Bot", [], [GesHandle.Create("Bot", GesValue.GesInteger(1))], []);
+        var current = table.Encode(slot.Owned!);
+        Assert.AreNotSame(before, current);
+        Assert.AreEqual(before.Hash, current.Hash);
+        foreach (var server in servers) Assert.AreSame(current, server.StoreLinkAt(0).HeldOf(slot)!.Encoding);
+        Settle(loops, ref now);
+        foreach (var loop in loops) CollectionAssert.AreEqual(Array.Empty<string>(), Drain(loop.Client));
+    }
+
+    [TestMethod]
     public void AFailingResolverClosesEveryConnectionOfItsGroup()
     {
         var (network, type) = Arena();
@@ -139,6 +161,42 @@ public sealed class GesNetworkPushRoundTests
         Settle(loops, ref now);
         Assert.AreEqual("80", loops[1].Client.Store(type)["3"]!.Value.AsMap()!.ValueAt(0).ToString());
         Assert.IsFalse(first.Held.Values.Any(held => held.Slot.Id == "3"));
+    }
+
+    [TestMethod]
+    public void TheCoverageOfManySubscriptionsFollowsEachStartAndEnd()
+    {
+        var (network, _) = Arena();
+        var link = new GesNetworkStoreLink(network.FindStore("Bot")!, true, int.MaxValue);
+        var identities = Enumerable.Range(0, 100).Select(bot => GesHandle.Create("Bot", GesValue.GesInteger(bot))).ToArray();
+        var number = 0UL;
+        var seed = 12345UL;
+        for (var step = 0; step < 2000; step++)
+        {
+            seed = seed * 6364136223846793005UL + 1442695040888963407UL;
+            var pick = (int)(seed >> 33);
+            if (step == 1000) link.ClearSubscribers();
+            else if (link.Subscribers.Count > 0 && pick % 3 == 0)
+            {
+                // Ends the newest or another subscription.
+                var numbers = link.Subscribers.Keys.ToArray();
+                link.RemoveSubscriber(pick % 2 == 0 ? numbers[^1] : numbers[pick / 3 % numbers.Length]);
+            }
+            else
+            {
+                var target = pick % 97 == 0 ? GesSubscriptionTarget.ForStore("Bot") : GesSubscriptionTarget.ForHandle(identities[pick / 7 % identities.Length], false);
+                link.AddSubscriber(++number, target, 0);
+            }
+
+            Assert.AreEqual(link.Subscribers.Values.Any(subscriber => subscriber.Target.Kind == GesSubscriptionKind.Store), link.CoversStore, $"Step {step}.");
+            if (link.CoversStore) continue;
+            foreach (var identity in identities)
+                Assert.AreEqual(
+                    link.Subscribers.Values.Any(subscriber => GesNetworkStoreLink.Covers(subscriber.Target, identity)),
+                    link.Targets.Any(target => GesNetworkStoreLink.Covers(target, identity)),
+                    $"Step {step}, {identity}.");
+            Assert.HasCount(link.Subscribers.Count, link.Targets, $"Step {step}.");
+        }
     }
 
     private static (GesBoundNetwork Network, GesHandleType Type) Arena()

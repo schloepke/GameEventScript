@@ -594,16 +594,16 @@ form add a delay. Duration is evaluated first, then additional tags and message
 arguments using the existing send argument order; each is evaluated once. The
 message and tags are captured immediately. Duration must be a numeric Quantity(s),
 not a unitless number or another unit. Unit-preserving computations such as
-`abs (-0.2s)`, `floor 1.5s` or `abs` of a time Vector are valid durations; a
+`abs (-0.2s)`, `floor 1.5s` or `abs` of a time Vector (*Since: 0.5.0* — rounded and Vector durations) are valid durations; a
 numeric result must not be assumed unitless when its unit is unknown, for
-example an untyped function parameter. `:Number(value, unit)` with a literal
+example an untyped function parameter. *Since: 0.5.0:* `:Number(value, unit)` with a literal
 unit Text has that unit's Quantity type, so `:Number(0, "s")` is a valid
 duration; with a computed unit its type is unknown, and an unknown unit name
 yields `nothing`. Statically established wrong types, such
 as `10m`, `floor 1.5m`, `:Number(0, "m")` or a rounded Vector, produce
 `validate.invalidTypeConstructor`; dynamically invalid values, nothing, negative
 values, nonfinite values or unrepresentable delays produce false without sending.
-A zero duration is identical to the same result-bearing send without `after`:
+*Since: 0.5.0:* a zero duration is identical to the same result-bearing send without `after`:
 the message is not delayed and has the same result, acceptance, ordering,
 queue-limit behavior and observations. Timing, rounding, delivery snapshots and
 initialization staging are defined in HostRuntime. Emit/publish do not become

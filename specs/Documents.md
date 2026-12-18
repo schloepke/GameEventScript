@@ -58,7 +58,7 @@ only trivia, with or without a schema header, is an empty root.
 ```text
 document   = [ header ] { entry }
 entry      = key ":" [ value ]
-key        = LowerName | quoted Text | handle
+key        = LowerName | quoted Text | handle     ; handle: Since: Unreleased
 ```
 
 - Keys follow the Map literal rules of `parse`: a bare
@@ -316,7 +316,8 @@ to a file and its root schema. Plain reading stays as specified here; the separa
 operation [`CheckDocument`](Schemas.md#document-checking) of a schema set reports missing,
 unknown and mistyped fields and values out of range with their document positions, without
 implicit unit casts. A handle whose type, id or version does not fit its field is `document.fieldType`; a version or
-a ref on a handle of an `@Name` field, which takes neither, is `document.unexpectedVersion`. A document never sets a schema's [computed fields](Schemas.md#computed-fields); one that does fails
+a ref on a handle of an `@Name` field, which takes neither, is `document.unexpectedVersion` (*Since: Unreleased* —
+handles). A document never sets a schema's [computed fields](Schemas.md#computed-fields); one that does fails
 with `document.unknownField`.
 
 ## Errors
@@ -347,7 +348,7 @@ order, which evaluates arguments before their form and siblings left to right.
 | `document.unclosedText` | the text ends inside quoted Text | the opening delimiter |
 | `document.invalidSchemaHeader` | the header has no, a non-schema or a labeled argument, or a built-in type name | start of the offending argument |
 | `document.misplacedSchemaHeader` | a header follows the first entry or another header | the `:` of that header |
-| `document.invalidHandle` | a value or key starting with `@` is not a well-formed handle, or a handle key has a version or ref | the `@` |
+| `document.invalidHandle` | a value or key starting with `@` is not a well-formed handle, or a handle key has a version or ref *Since: Unreleased.* | the `@` |
 | `document.unexpectedModule` | a `module` block appears outside a [store](#stores) file *Since: Unreleased.* | the word `module` |
 | `document.invalidBlock` | the [schema check](Schemas.md#block-documents) finds a positional value or a body in a block whose schema has no `block value` or `block body` field *Since: Unreleased.* | the positional value; the `{` |
 | `document.limitExceeded` | a literal parsing limit is exceeded | see below |
@@ -373,7 +374,7 @@ Documents use the fixed [literal parsing limits](HostRuntime.md#literal-parsing-
 of the public literal parsing API: at most 1,048,576 input scalars, 64 nested
 containers, 65,536 entries and items in total and a total of 10,000 Range items
 materialized into Lists. Root entries count as items; the root itself does not
-consume a nesting level. A [block](#blocks) with parts or a body counts like its Map and List spelling: the
+consume a nesting level. *Since: Unreleased — blocks:* a [block](#blocks) with parts or a body counts like its Map and List spelling: the
 block one nesting level and its head one item, the positional value and each labelled value one item, the body one
 further nesting level and one item, and each element one item; a lone word counts as one item, like any value. Exceeding a limit fails with `document.limitExceeded`,
 which additionally exposes the stable limit name and its value. The position is
@@ -464,7 +465,7 @@ Printed text must satisfy these rules so that every implementation can read it:
   header, then the entries of a single type at the root, or each type with entries as
   a section `@Type {` … `}` whose entries are indented one level, each entry as
   `key: [fields]` with the key in the text of its handle without type and version.
-  A type with a state schema writes its entries by the schema-directed rule below.
+  A type with a state schema writes its entries by the schema-directed rule below. *Since: Unreleased.*
 - Print a document checked against the schema its header names by the schema-directed rule. *Since: Unreleased.*
 - The schema-directed rule writes a value by its [bare name](#type-directed-names) where its field reads one and the
   name reads back as that value: a type, a handler, a Text or Tag with an anchor, and a handler set that a message set

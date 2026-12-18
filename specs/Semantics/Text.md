@@ -385,7 +385,7 @@ inside Text. This includes Number with an optional unit, Percentage, Boolean,
 Text, Tag, Nothing, List, Map, Dice, Range, built-in Series, Handler, Message and
 Record data. Existing literals remain accepted, and guessing/fallback behavior is
 unchanged. Explicit forms allow disambiguation such as `:Text("123")`.
-As in source, the type name follows its `:` directly: `: Number(5)` and
+*Since: 0.5.0 — the rules of this paragraph.* As in source, the type name follows its `:` directly: `: Number(5)` and
 `[: Text("a")]` are not typed forms and fail recognition of the complete input.
 A form is selected by its complete type name: `:VectorClock(1)` and `:Point_Of(2)`
 are Record constructors, not Vector or Point forms.
@@ -406,9 +406,9 @@ Record constructor. Recognition first checks the complete input, including neste
 syntax and argument labels. A malformed suffix or nested value returns the original
 Text without executing any constructor. Unknown type constructors also preserve
 Text, and so does a Message form without its argument list, such as
-`:Message(Done)`. No native/external constructor registry is consulted.
+`:Message(Done)` (*Since: 0.5.0*). No native/external constructor registry is consulted.
 
-A complete built-in form whose values are invalid is recognized and yields
+*Since: 0.5.0:* a complete built-in form whose values are invalid is recognized and yields
 `nothing` in both `parse` and `parse strict`: `:Record("hit", [a: 1])`, whose Text
 is no `TypeName`, `:Record("Hit", 1)` or `:Range(1, "x")`. A message or handler
 name is syntax rather than a value, so an invalid one is a malformed form.

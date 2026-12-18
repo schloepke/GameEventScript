@@ -2370,7 +2370,8 @@ to a `GesSchema`, which ignores it, and takes optional parameters.
   among those that took its kind and failed with another error than `document.fieldType` at the value itself, the one
   whose error stands furthest in the document, the first written at the same place, at its own position and path. For a
   bare name, an alternative that takes no name reports the plain reading error and counts like `document.fieldType`.
-  Without one it is `document.fieldType` at the value. A Map
+  Without one it is `document.fieldType` at the value (*Since: Unreleased* — the error of the alternative that got
+  furthest). A Map
   or a Record of that type satisfies a schema alternative when all its fields check. A
   model reads the alternative the check chose, also for each element of an explicit form
   such as `:List(...)`: a Map that a schema alternative of a union accepted reads as a Record

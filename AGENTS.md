@@ -1053,11 +1053,16 @@ Use `> **Since: 0.1.0**` or `> **Since: Unreleased**` as informative availabilit
 notes in owning specs and relevant explanations. Document-level notes establish
 a baseline; specific feature notes override it. Qualify mixed sections with
 ` — feature name`. Mark the version of the currently described behavior, without
-preserving obsolete contracts or building a compatibility matrix. Verify release
+preserving obsolete contracts or building a compatibility matrix. A note gives the
+version in which the feature arrived, also where the section uses later names; a
+rename is a CHANGELOG matter and appears in the note only when the old name was
+public in a release, briefly: `> **Since: 0.2.0** (renamed in 0.5.0)`. Verify release
 claims against tags; update applicable Unreleased notes during release preparation.
 
 Maintain `CHANGELOG.md` under `Unreleased` for user-visible features, fixes and
-breaking changes. At release preparation, move those entries into a versioned,
+breaking changes. `Fixed` and `Changed` list only changes to behavior a release
+shipped (verify against the tags); a change to an unreleased feature updates that
+feature's `Added` entry to the final behavior instead. At release preparation, move those entries into a versioned,
 dated section and use them as the basis for GitHub release notes. Deferred ideas
 remain in `BACKLOG.md`, not the changelog.
 

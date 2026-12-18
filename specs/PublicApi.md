@@ -335,7 +335,8 @@ fails as an argument/index error before applying the storage offset.
 
 ### Instruction and numeric identifier types
 
-`BytecodeInstruction` exposes opcode, unit/flag byte, three `u16` words, and a
+`BytecodeInstruction` exposes opcode, the `Modifiers` byte (*Since: 0.1.0, renamed from `UnitAndFlags` in
+Unreleased*), three `u16` words, and a
 `u64` payload with the semantic aliases specified by [Bytecode](Bytecode.md).
 The aliases read and write the same logical words/bits. C# struct layout and
 native endianness do not define the binary format.
@@ -1189,15 +1190,15 @@ nesting depth, dice count, dice sides, named timers, the transaction log, pendin
 | `MaxRandomScopeDepth` | 16 |
 | `MaxRangeItems` | 10,000 |
 | `MaxGeneratedCollectionItems` | 10,000 |
-| `MaxValueDepth` | 64 |
+| `MaxValueDepth` *(Since: 0.5.0)* | 64 |
 | `MaxDiceCount` | 1,000 |
 | `MaxDiceSides` | 1,000,000 |
-| `MaxNamedTimers` | 0 (unlimited) |
-| `MaxTransactionLog` | 64 |
-| `MaxPendingTransactions` | 64 |
-| `MaxIdempotencyKeys` | 1,024 |
-| `MaxIdempotencyKeysPerParty` | 256 |
-| `MaxCompensationImages` | 4,096 |
+| `MaxNamedTimers` *(Since: Unreleased)* | 0 (unlimited) |
+| `MaxTransactionLog` *(Since: Unreleased)* | 64 |
+| `MaxPendingTransactions` *(Since: Unreleased)* | 64 |
+| `MaxIdempotencyKeys` *(Since: Unreleased)* | 1,024 |
+| `MaxIdempotencyKeysPerParty` *(Since: Unreleased)* | 256 |
+| `MaxCompensationImages` *(Since: Unreleased)* | 4,096 |
 
 A nonpositive value disables the processed-event, queue, execution-step, loop,
 range, generated-item, value-depth, dice-count, dice-side, named-timer, pending-transaction, idempotency-key or compensation-image limit. A nonpositive register
@@ -1428,7 +1429,7 @@ above.
 
 ### Opcode instrumentation
 
-> **Since: 0.5.0**
+> **Since: 0.4.0** (renamed in 0.5.0)
 
 `WithProfiler` / `withProfiler` selects an optional synchronous
 `IGesProfiler` / `GesProfiler` factory. The Host calls
@@ -2086,7 +2087,7 @@ struct roots follow Swift value semantics. Unwrapping requires the exact binding
 descriptor that created the external value. Runtime field coercion and map
 materialization retain the external-value contract above.
 
-> **Since: 0.2.0 — Swift binding macros and unit conversion helpers**
+> **Since: 0.2.0 — Swift binding macros and unit conversion helpers** (renamed in 0.5.0)
 
 `@GesType` generates a throwing static `createGesType()` factory on a nongeneric
 struct or final class. Each invocation creates a distinct descriptor; callers
@@ -2309,7 +2310,7 @@ reflection objects remain private or embedding-specific.
 
 ## Monotonic scheduling API
 
-> **Since: 0.2.0**
+> **Since: 0.2.0** (renamed in 0.5.0)
 
 C# `IGesClock.ElapsedMicroseconds` and Swift
 `GesClock.elapsedMicroseconds` provide a borrowed monotonic Int64
@@ -2352,7 +2353,7 @@ input representation, not a promise of unnormalized internal storage.
 
 ## Idle duration API
 
-> **Since: 0.3.0**
+> **Since: 0.3.0** (renamed in 0.5.0)
 
 The C# Host and `GesBridgeHostRunner` expose `long? IdleDurationMicroseconds`; the Swift Host
 and `GesBridgeHostRunner` expose `Int64? idleDurationMicroseconds`. These are read-only
@@ -2370,6 +2371,6 @@ The public bytecode opcode enumeration assigns `Cartesian` the stable value
 Iterator modes and component output reuse existing instruction words and the
 UInt16 list pool; no mutable iterator is added to the portable Program API.
 
-Every bit of `Modifiers` is defined per opcode, such as the Numeric flag of `Add` or the unit field of `LoadInteger`;
+*Since: Unreleased* — per-opcode `Modifiers`. Every bit of `Modifiers` is defined per opcode, such as the Numeric flag of `Add` or the unit field of `LoadInteger`;
 bits an opcode does not define are zero. The layouts are owned by [Bytecode](Bytecode.md#modifiers); interpret the byte
 by opcode.

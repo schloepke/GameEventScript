@@ -117,7 +117,8 @@ is rejected; paused execution between frames does not prohibit host-side loading
 Scripts and extension contexts have no loading API.
 
 The initial lifecycle is summarized below. The readiness barrier completes
-initializations before ordinary message dispatch begins.
+initializations before ordinary message dispatch begins. The two Reset
+transitions are *Since: Unreleased* ([host reset](#host-reset)).
 
 ```mermaid
 flowchart TD
@@ -150,7 +151,7 @@ and publish counters; these exclude subsequent ordinary dispatch. A runtime faul
 `RuntimeLimitReached`, with a structured diagnostic. Failure removes the group's
 registrations and discards all its queued outputs, reporting each discarded
 message as defined in [Send IDs](#send-ids). The host remains not ready and
-cannot be started again until a [reset](#host-reset). Repeating Start returns its
+cannot be started again until a [reset](#host-reset) (*Since: Unreleased*). Repeating Start returns its
 original result without executing code. Reentrant Start and pump calls are rejected.
 
 ### Later instances

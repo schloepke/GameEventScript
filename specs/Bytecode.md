@@ -384,6 +384,8 @@ The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this
 
 ### Experimental opcode reservation
 
+> **Since: 0.4.0**
+
 `0xF8..0xFF` (eight values) is reserved exclusively for local experimental
 opcodes, within the reserved tail of Group 3. It must not be allocated to
 permanent standard opcodes. `0xF3..0xF7` remains available for future standard

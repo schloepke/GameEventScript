@@ -277,16 +277,16 @@ initialization, context, effect and resource checks.
 | `HasValue` | Direct; typed operands |
 | `IsEmpty` | Direct; typed operands |
 | `Default` | Direct; typed operands |
-| `CountStore` | Symbolic text pool reference |
-| `KeysOfStore` | Symbolic text pool reference |
-| `ValuesOfStore` | Symbolic text pool reference |
-| `EntriesOfStore` | Symbolic text pool reference |
-| `CountParts` | Symbolic text pool reference |
-| `KeysOfParts` | Symbolic text pool reference |
-| `ValuesOfParts` | Symbolic text pool reference |
-| `EntriesOfParts` | Symbolic text pool reference |
-| `LoadType` | Symbolic expansion |
-| `TypeOf` | Direct; typed operands |
+| `CountStore` | Symbolic text pool reference (*Since: Unreleased*) |
+| `KeysOfStore` | Symbolic text pool reference (*Since: Unreleased*) |
+| `ValuesOfStore` | Symbolic text pool reference (*Since: Unreleased*) |
+| `EntriesOfStore` | Symbolic text pool reference (*Since: Unreleased*) |
+| `CountParts` | Symbolic text pool reference (*Since: Unreleased*) |
+| `KeysOfParts` | Symbolic text pool reference (*Since: Unreleased*) |
+| `ValuesOfParts` | Symbolic text pool reference (*Since: Unreleased*) |
+| `EntriesOfParts` | Symbolic text pool reference (*Since: Unreleased*) |
+| `LoadType` | Symbolic expansion (*Since: Unreleased*) |
+| `TypeOf` | Direct; typed operands (*Since: Unreleased*) |
 | `Or` | Direct; typed operands |
 | `And` | Direct; typed operands |
 | `Xor` | Direct; typed operands |
@@ -423,15 +423,15 @@ initialization, context, effect and resource checks.
 | `PublishAfter` | Symbolic expansion |
 | `ConstructData` | Symbolic expansion |
 | `SplitText` | Direct; typed operands |
-| `Cartesian` | Direct; typed operands |
-| `EmitNamed` | Symbolic expansion |
-| `PublishNamed` | Symbolic expansion |
-| `CancelTimers` | Direct; typed operands |
-| `EmitOn` | Symbolic expansion |
-| `PublishOn` | Symbolic expansion |
-| `Subscribe` | Direct; typed operands |
-| `Unsubscribe` | Direct; typed operands |
-| `CheckSignature` | Symbolic expansion |
+| `Cartesian` | Direct; typed operands (*Since: Unreleased*; the opcode since 0.4.0) |
+| `EmitNamed` | Symbolic expansion (*Since: Unreleased*) |
+| `PublishNamed` | Symbolic expansion (*Since: Unreleased*) |
+| `CancelTimers` | Direct; typed operands (*Since: Unreleased*) |
+| `EmitOn` | Symbolic expansion (*Since: Unreleased*) |
+| `PublishOn` | Symbolic expansion (*Since: Unreleased*) |
+| `Subscribe` | Direct; typed operands (*Since: Unreleased*) |
+| `Unsubscribe` | Direct; typed operands (*Since: Unreleased*) |
+| `CheckSignature` | Symbolic expansion (*Since: Unreleased*) |
 
 Inventory: 214 defined opcodes; reserved numeric values are forbidden.
 The [experimental range 0xF8..0xFF](Bytecode.md#experimental-opcode-reservation)

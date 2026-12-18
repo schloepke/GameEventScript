@@ -105,6 +105,22 @@ Host itself. SwiftNIO SSL does not build for WASI, so `GameEventScriptNetworkSoc
 is empty there; the Network session core and its simulator are available. Safari/Chrome UI checks performed locally are
 not an automated browser support matrix. There is no distributed WASM CLI.
 
+The Swift Package Index also built 0.6.0 for Wasm successfully. wasm32 has a 32-bit `Int`. After 0.6.0, a quantity
+factor beyond Int32 briefly broke the Syntax build for Wasm in development; it is fixed, and a one-off run of the
+supported corpus through a wasm32 Conformance adapter passes after the 32-bit fixes listed in the
+[changelog](../../../CHANGELOG.md). That run is not a CI job; CI only builds for WASI.
+
+## Apple platforms other than macOS
+
+The root package declares only macOS **10.15**, so iOS, tvOS, watchOS and visionOS builds use the deployment target
+defaults of SwiftPM and Xcode. No CI job builds or tests these platforms, and no Conformance runs on them.
+
+The Swift Package Index reported failed iOS, tvOS and watchOS builds of 0.6.0 with Swift 6.2 and 6.3. Locally, with
+Xcode 27.3 (Swift 6.4.4), every library product of the root package builds with `xcodebuild` for generic iOS, tvOS and
+watchOS (arm64 and arm64_32), both at the 0.6.0 tag and at the current revision, and with `swift build` for iOS 12,
+tvOS 12 and watchOS 5. The Swift 6.2 and 6.3 failures were not reproduced, and their cause is still open. Apple Watch's
+arm64_32 has a 32-bit `Int` like wasm32, so the 32-bit fixes apply there too.
+
 ## Android
 
 > **Since: 0.6.0** — Android builds of the root package

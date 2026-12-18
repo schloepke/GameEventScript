@@ -228,7 +228,7 @@ Runtime uses these stable codes:
   `runtime.invalidExternalTypeBinding`, `runtime.invalidMessageShape`, and
   `runtime.invalidSeriesKind`;
 - `runtime.unhandledFailure`, `runtime.nativeHandlerFailure`,
-  `runtime.publishSinkFailure`, and `runtime.storeListenerFailure`;
+  `runtime.publishSinkFailure`, and `runtime.storeListenerFailure` (**Since: Unreleased**);
 - `runtime.extensionCallFailed`, `runtime.externalConstructorFailed`, and
   `runtime.externalFieldAccessFailed`;
 - `runtime.handleResolveFailed` (a handle resolver threw a non-fatal error or
@@ -309,7 +309,7 @@ absent.
 A publish-sink exception remains a rejected outbound attempt: local dispatch is
 unchanged, the observer receives `runtime.publishSinkFailure`, and the sink
 failure alone does not turn the execution result into `RuntimeError`. A store
-listener's exception likewise leaves the commit and the sends it fires unchanged;
+listener's exception (**Since: Unreleased**) likewise leaves the commit and the sends it fires unchanged;
 the observer receives `runtime.storeListenerFailure`
 (specs/HostRuntime.md#store-listeners).
 

@@ -143,7 +143,7 @@ Compiler or bridge macros.
 
 ## Bind native data with annotations
 
-> **Since: 0.2.0**
+> **Since: 0.2.0** (renamed in 0.5.0)
 
 SwiftBridge macros generate explicit field descriptors:
 

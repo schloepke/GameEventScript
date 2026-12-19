@@ -272,10 +272,10 @@ enum GesCSharpModelEmitter {
         var names: Names = [(type.name, "the type itself")] + reserved.map { ($0, "the inherited member " + $0) }
         names.append(("SchemaHash", "the generated member SchemaHash"))
         if bindings { names += ["ToExternalValue", "FromExternalValue"].map { ($0, "the generated member " + $0) } }
-        if values != nil { names += ["ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName"].map { ($0, "the generated member " + $0) } }
+        if values != nil { names += ["ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName", "ModelReader"].map { ($0, "the generated member " + $0) } }
         if documents != nil { for reserved in ["FromDocument", "ToDocument"] { names.append((reserved, "the generated member " + reserved)) } }
         if values != nil && !type.conversions.isEmpty { names.append(("From", "the generated member From")) }
-        if messageValues != nil { names += messageMembers.map { ($0, "the generated member " + $0) } }
+        if messageValues != nil { names += (messageMembers + messageIdentityMembers).map { ($0, "the generated member " + $0) } }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
         }
@@ -296,7 +296,7 @@ enum GesCSharpModelEmitter {
                 ? "/// <summary>The model of the message <c>\(type.declared)</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>"
                 : "/// <summary>The model of the schema <c>:\(type.name)</c>: a plain value that is never encoded and compares by value.</summary>"
         )
-        code.line("\(access) sealed class \(type.name) : IEquatable<\(type.name)>\(GesModelPlanner.adopted(layout, type, swift: false).map { ", " + $0 }.joined())\(values != nil && type.kind != .message ? ", IGesModel" : "")")
+        code.line("\(access) sealed class \(type.name) : IEquatable<\(type.name)>\(GesModelPlanner.adopted(layout, type, swift: false).map { ", " + $0 }.joined())\(type.kind == .message ? ", IGesMessageModel" : values != nil ? ", IGesModel" : "")")
         code.open("{")
         code.line(
             type.kind == .message
@@ -304,7 +304,7 @@ enum GesCSharpModelEmitter {
                 : "/// <summary>The hash of the schema <c>:\(type.name)</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>"
         )
         code.line("public const ulong SchemaHash = 0x\(GesSchemaLayoutJson.hex(type.hash))UL;")
-        if values != nil, type.kind != .message { modelIdentity(&code, type.name) }
+        if type.kind == .message { messageIdentity(&code, type) } else if values != nil { modelIdentity(&code, type.name) }
         GesCSharpEmitter.lets(&code, type.constants)
         code.blank()
         let order = GesModelPlanner.readOrder(fields)
@@ -470,7 +470,7 @@ enum GesCSharpModelEmitter {
         // A packed wire root that the wire code declares itself also holds the wire members.
         if members != nil { names += packedWireMembers.map { ($0, "the wire member " + $0) } }
         if bindings { names += ["ToExternalValue", "FromExternalValue"].map { ($0, "the generated member " + $0) } }
-        if values != nil { names += ["ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName"].map { ($0, "the generated member " + $0) } }
+        if values != nil { names += ["ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName", "ModelReader"].map { ($0, "the generated member " + $0) } }
         if documents != nil { for reserved in ["FromDocument", "ToDocument"] { names.append((reserved, "the generated member " + reserved)) } }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
@@ -1653,7 +1653,8 @@ enum GesCSharpModelEmitter {
         }
     }
 
-    // The schema a model with values names as an IGesModel, which a resolver may answer (specs/HostRuntime.md#model-answers).
+    // The schema a model with values names as an IGesModel, which a resolver may answer (specs/HostRuntime.md#model-answers),
+    // and the reader by which generic code reads the model back.
     private static func modelIdentity(_ code: inout Code, _ name: String) {
         code.blank()
         code.line("/// <summary>The name of the schema <c>:\(name)</c>, which a resolver that answers this model names.</summary>")
@@ -1664,6 +1665,25 @@ enum GesCSharpModelEmitter {
         code.blank()
         code.line("/// <inheritdoc />")
         code.line("ulong IGesModel.SchemaHash => SchemaHash;")
+        modelReader(&code, name, "GesModelReader", "GesValue value", "FromGesValue(value)", "values of the schema")
+    }
+
+    // The one object by which generic code reads the model, since a C# 9 interface cannot require a static member. The
+    // constants come as arguments, as the reader's inherited members would hide them in its own scope.
+    static func modelReader(_ code: inout Code, _ name: String, _ reader: String, _ parameter: String, _ call: String, _ what: String) {
+        let constant = reader == "GesModelReader" ? "SchemaName" : "MessageName"
+        code.blank()
+        code.line("/// <summary>Reads this model from \(what) in generic code, which takes the reader as an argument.</summary>")
+        code.line("public static readonly \(reader)<\(name)> ModelReader = new __ModelReader(\(constant), SchemaHash);")
+        code.blank()
+        code.line("private sealed class __ModelReader : \(reader)<\(name)>")
+        code.open("{")
+        code.line("internal __ModelReader(string name, ulong hash) : base(name, hash)")
+        code.open("{")
+        code.close()
+        code.blank()
+        code.line("public override \(name) Read(\(parameter)) => \(call);")
+        code.close()
     }
 
     // Prints a model root as the document that its FromDocument reads back (specs/Schemas.md#model-documents).

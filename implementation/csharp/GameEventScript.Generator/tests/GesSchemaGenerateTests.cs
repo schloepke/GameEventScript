@@ -400,6 +400,92 @@ public sealed class GesSchemaGenerateTests
     }
 
     [TestMethod]
+    public void ModelsReserveTheirMessageNameAndReader()
+    {
+        static string? Generate(string source, GesSchemaLanguage language, bool values)
+        {
+            var set = GesSchemaSet.Parse(source);
+            try
+            {
+                GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "default"), new GesSchemaGenerateOptions { Language = language, Values = values });
+                return null;
+            }
+            catch (GesGeneratorException exception)
+            {
+                return exception.Code;
+            }
+        }
+
+        const string collision = "generate.nameCollision";
+        // The model of a message and of a set with parameters, also without values: (source, the code in C#, the code in Swift).
+        foreach (var (source, csharp, swift) in new[]
+                 {
+                     ("message M(messageName: :Boolean)\nmodel messages S as (M)\n", collision, collision),
+                     ("message M(modelReader: :Boolean)\nmodel messages S as (M)\n", collision, null),
+                     ("message M()\nmodel messages S(messageName: :Boolean) as (M)\n", collision, collision),
+                     ("message M()\nmodel messages S(modelReader: :Boolean) as (M)\n", collision, null),
+                     // A C# member cannot take the name of its type, but a set without parameters has neither member.
+                     ("message ModelReader()\nmodel messages S as (ModelReader)\n", collision, null),
+                     ("message M()\nmodel messages MessageName as (M)\n", null, null)
+                 })
+        {
+            Assert.AreEqual(csharp, Generate(source, GesSchemaLanguage.CSharp, values: false), source);
+            Assert.AreEqual(swift, Generate(source, GesSchemaLanguage.Swift, values: false), source);
+        }
+
+        // The model of a schema has a reader with values only, plain or packed, and only in C#.
+        foreach (var source in new[] { "model schema :S as { modelReader: :Boolean }\n", "model packed schema :S as { modelReader: :Boolean }\n" })
+        {
+            Assert.AreEqual(collision, Generate(source, GesSchemaLanguage.CSharp, values: true), source);
+            Assert.IsNull(Generate(source, GesSchemaLanguage.CSharp, values: false), source);
+            Assert.IsNull(Generate(source, GesSchemaLanguage.Swift, values: true), source);
+        }
+    }
+
+    [TestMethod]
+    public void EveryMessageModelOfTheFixturesNamesItsMessage()
+    {
+        // Every model message and every set with parameters conforms under its declared name, whatever suffix its type takes; a
+        // set without parameters does not.
+        var fixtures = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration");
+        var inputs = Directory.GetFiles(fixtures, "*.gess").Select(path => new[] { path }).Concat(Directory.GetDirectories(fixtures).Select(folder => Directory.GetFiles(folder, "*.gess"))).ToList();
+        var csharp = new System.Text.RegularExpressions.Regex("The model of the message (set )?<c>(\\w+)</c>: (its parameters)?(?:(?!sealed class)[\\s\\S])*sealed class \\w+ : ([^\\n]*)\\n(?:(?!\\n    }\\n)[\\s\\S])*");
+        var swift = new System.Text.RegularExpressions.Regex("The model of the message (set )?`(\\w+)`: (its parameters)?[^\\n]*\\n(?:[^\\n]*\\n)??public struct \\w+: ([^\\n]*) \\{\\n(?:(?!\\n}\\n)[\\s\\S])*");
+        var named = 0;
+        foreach (var files in inputs)
+        {
+            var sources = files.Order(StringComparer.Ordinal).Select(path => new GesSchemaSource(Path.GetFileName(path), File.ReadAllText(path))).ToArray();
+            var set = GesSchemaSet.Parse(sources);
+            var groups = sources.SelectMany(source => System.Text.RegularExpressions.Regex.Matches(source.Text, @"\bmodel\((\w+)\)").Select(match => match.Groups[1].Value)).Append("default").Distinct();
+            foreach (var group in groups)
+            {
+                var roots = GesSchemaGenerator.ModelRoots(set, group);
+                if (roots.Count == 0) continue;
+                foreach (var (language, pattern, conformance, name) in new[]
+                         {
+                             (GesSchemaLanguage.CSharp, csharp, "IGesMessageModel", "const string MessageName = "),
+                             (GesSchemaLanguage.Swift, swift, "GesMessageModel", "static let messageName = ")
+                         })
+                {
+                    var text = GesSchemaGenerator.GenerateModels(set, roots, new GesSchemaGenerateOptions { Language = language, MessageSuffix = "Message" });
+                    foreach (System.Text.RegularExpressions.Match match in pattern.Matches(text))
+                    {
+                        var expected = !match.Groups[1].Success || match.Groups[3].Success;
+                        var what = $"{files[0]} {group} {language} {match.Groups[2].Value}";
+                        Assert.AreEqual(expected, match.Groups[4].Value.EndsWith(", " + conformance, StringComparison.Ordinal), what);
+                        Assert.AreEqual(expected, match.Value.Contains($"{name}\"{match.Groups[2].Value}\"", StringComparison.Ordinal), what);
+                        if (expected) named++;
+                    }
+
+                    Assert.HasCount(pattern.Matches(text).Count, System.Text.RegularExpressions.Regex.Matches(text, "The model of the message (?:set )?[<`]"), files[0]);
+                }
+            }
+        }
+
+        Assert.IsGreaterThan(20, named);
+    }
+
+    [TestMethod]
     public void SharedTypesAreGeneratedOnce()
     {
         const string source = "schema :Inner as {\n  a: :Boolean\n}\nschema :A as {\n  i: :Inner\n}\nschema :B as {\n  i: :Inner\n}\n";

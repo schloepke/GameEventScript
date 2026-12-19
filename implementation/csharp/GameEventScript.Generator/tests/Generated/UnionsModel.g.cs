@@ -28,6 +28,18 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Bound> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Bound>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Bound Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Bound()
         {
@@ -291,10 +303,31 @@ namespace GameEventScript.Tests.Generator.Unions.Model
     }
 
     /// <summary>The model of the message <c>Cruise</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Cruise : IEquatable<Cruise>
+    internal sealed class Cruise : IEquatable<Cruise>, IGesMessageModel
     {
         /// <summary>The hash of the message <c>Cruise</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xb7f15b3e823977acUL;
+
+        /// <summary>The name of the message <c>Cruise</c>, which its GES message has.</summary>
+        public const string MessageName = "Cruise";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Cruise> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Cruise>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Cruise Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Cruise()
@@ -747,10 +780,31 @@ namespace GameEventScript.Tests.Generator.Unions.Model
     }
 
     /// <summary>The model of the message <c>Head</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Head : IEquatable<Head>
+    internal sealed class Head : IEquatable<Head>, IGesMessageModel
     {
         /// <summary>The hash of the message <c>Head</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x1c4af66e978679daUL;
+
+        /// <summary>The name of the message <c>Head</c>, which its GES message has.</summary>
+        public const string MessageName = "Head";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Head> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Head>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Head Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Head()
@@ -847,10 +901,31 @@ namespace GameEventScript.Tests.Generator.Unions.Model
     }
 
     /// <summary>The model of the message <c>Patrol</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Patrol : IEquatable<Patrol>
+    internal sealed class Patrol : IEquatable<Patrol>, IGesMessageModel
     {
         /// <summary>The hash of the message <c>Patrol</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xc0e0269688dc2495UL;
+
+        /// <summary>The name of the message <c>Patrol</c>, which its GES message has.</summary>
+        public const string MessageName = "Patrol";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Patrol> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Patrol>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Patrol Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Patrol()

@@ -690,7 +690,36 @@ fields itself. A resolver may also answer the model itself, which the host keeps
 try call.setState(unit, version: .integer(revision))   // C#: call.SetState(unit, GesValue.GesInteger(revision))
 ```
 
-See [Model answers](../../specs/HostRuntime.md#model-answers), [Roles](../../specs/Schemas.md#roles) and [Model types](../../specs/Schemas.md#model-types).
+Libraries handle the models of any schema through the Runtime's protocols. `GesModel` (C# `IGesModel`) is a schema model
+with values, `GesMessageModel` (C# `IGesMessageModel`) the model of a [message](#17-carry-values-with-every-message-of-a-set). It knows
+its message's name, so a registry of handlers needs only the type:
+
+```swift
+struct Registry {
+    var handlers: [String: (GameEventScriptMessage) throws -> Void] = [:]
+
+    mutating func on<Message: GesMessageModel>(_: Message.Type, _ handle: @escaping (Message) throws -> Void) {
+        handlers[Message.messageName] = { message in try handle(try Message(message: message)) }
+    }
+}
+
+registry.on(Model.MoveTo.self) { move in fly(to: move.target) }
+```
+
+A C# interface cannot require a static method here, so C# code passes the reader that every model declares:
+
+```csharp
+public void On<TModel>(GesMessageModelReader<TModel> reader, Action<TModel> handle) where TModel : IGesMessageModel
+    => _handlers.Add(reader.MessageName, message => handle(reader.Read(message)));
+
+registry.On(Model.MoveTo.ModelReader, move => FlyTo(move.Target));
+```
+
+`GesModelReader<TModel>` (Swift `init(gesValue:)`) does the same for schema models. Where generic code compares models, it
+asks for `GesModel & Equatable` (C# `where TModel : IGesModel, IEquatable<TModel>`), which every generated model meets.
+
+See [Model answers](../../specs/HostRuntime.md#model-answers), [Roles](../../specs/Schemas.md#roles),
+[Model types](../../specs/Schemas.md#model-types) and [Generic code over models](../../specs/Schemas.md#generic-code-over-models).
 
 ## 15. Pack dense data into words
 

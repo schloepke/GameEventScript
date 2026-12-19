@@ -606,6 +606,11 @@ which evaluates computed fields once and gives the eager `Value(record, false)` 
 entry gives nothing (`GesModelPlanner.ChecksLazy`); nested records and `ToStoredValue()` stay eager. Both generator ports emit
 it for both languages; `GesLazyModelValueTests`/`GeneratedLazyModelValueTests` compare lazy with eager.
 
+Message models and sets with parameters adopt `IGesMessageModel` (Swift `GesMessageModel`) under their declared name, schema
+models with values `IGesModel`/`GesModel` (specs/Schemas.md#generic-code-over-models). Generic C# takes the generated static
+`ModelReader` (`GesMessageModelReader<T>`, `GesModelReader<T>`), since static interface members need .NET 7; Swift requires the
+initializers. `GesModelReaderTests`/`GeneratedModelProtocolTests` run generic code over every checked-in message model.
+
 ## Conformance and verification
 
 The authoritative executable corpus lives under `conformance`. Markdown is the

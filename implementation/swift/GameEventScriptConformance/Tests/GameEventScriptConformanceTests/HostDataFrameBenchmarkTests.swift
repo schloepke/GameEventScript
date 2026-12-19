@@ -278,6 +278,11 @@ final class HostDataFrameBenchmarkTests: XCTestCase {
         static let fields = ["heading", "heat", "position", "reach", "speed", "velocity"]
         let tick: Int64
 
+        init(tick: Int64) { self.tick = tick }
+
+        // Nothing reads this model back.
+        init(gesValue: GesValue) throws(GesWireError) { throw GesWireError(code: GesWireError.typeMismatch, path: "") }
+
         static func values(_ tick: Int64) -> (x: Double, y: Double, velocityX: Double, speed: Double, heading: Double, reach: Double, heat: Double) {
             (Double(tick % 1000), Double((tick * 3) % 1000), Double(tick % 50), Double(tick % 100), Double(tick % 360), Double(tick % 500), Double(300 + tick % 200))
         }

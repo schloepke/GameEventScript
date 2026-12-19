@@ -14,9 +14,11 @@ enum SetsModel {}
 
 extension SetsModel {
     /// The model of the message set `DroneCommands`: its parameters and the message it carries, a plain value that is never encoded.
-    struct DroneCommands: Hashable, Sendable, Codable {
+    struct DroneCommands: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message set `DroneCommands`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xb269071afe082067
+        /// The name of the message `DroneCommands`, which its GES message has.
+        static let messageName = "DroneCommands"
 
         /// `ids: :List(:DroneId) max 64 default []`.
         var ids: [DroneId]
@@ -120,9 +122,11 @@ extension SetsModel {
     }
 
     /// The model of the message `Land`: its arguments and a Boolean per tag, a plain value that is never encoded.
-    struct Land: Hashable, Sendable, Codable {
+    struct Land: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message `Land`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xa0ea083563b16602
+        /// The name of the message `Land`, which its GES message has.
+        static let messageName = "Land"
 
         /// `slow: :Boolean default false`.
         var slow: Bool
@@ -148,9 +152,11 @@ extension SetsModel {
     }
 
     /// The model of the message set `Landing`: its parameters and the message it carries, a plain value that is never encoded.
-    struct Landing: Hashable, Sendable, Codable {
+    struct Landing: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message set `Landing`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x2793fbabaed9d793
+        /// The name of the message `Landing`, which its GES message has.
+        static let messageName = "Landing"
 
         /// `meta: :Map default [:]`.
         var meta: GesDataMap
@@ -222,9 +228,11 @@ extension SetsModel {
     }
 
     /// The model of the message `MoveTo`: its arguments and a Boolean per tag, a plain value that is never encoded.
-    struct MoveTo: Hashable, Sendable, Codable {
+    struct MoveTo: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message `MoveTo`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x64d93f94e7201d18
+        /// The name of the message `MoveTo`, which its GES message has.
+        static let messageName = "MoveTo"
 
         /// `target: :Point(meter)`.
         var target: GesPoint
@@ -258,9 +266,11 @@ extension SetsModel {
     }
 
     /// The model of the message set `Squads`: its parameters and the message it carries, a plain value that is never encoded.
-    struct Squads: Hashable, Sendable, Codable {
+    struct Squads: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message set `Squads`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x9a90a8149306db5a
+        /// The name of the message `Squads`, which its GES message has.
+        static let messageName = "Squads"
 
         /// `squad: :Number integer between 0 and 15`.
         var squad: Int
@@ -344,9 +354,11 @@ extension SetsModel {
     }
 
     /// The model of the message `Stop`: its arguments and a Boolean per tag, a plain value that is never encoded.
-    struct Stop: Hashable, Sendable, Codable {
+    struct Stop: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message `Stop`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x44a4ba36abe21015
+        /// The name of the message `Stop`, which its GES message has.
+        static let messageName = "Stop"
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init() {

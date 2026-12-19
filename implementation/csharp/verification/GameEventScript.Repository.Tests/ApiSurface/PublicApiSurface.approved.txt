@@ -1141,6 +1141,10 @@ sealed class GameEventScript.Api.GesMessageArguments
 sealed class GameEventScript.Api.GesMessageFormatException
   ctor GesMessageFormatException(System.String code)
   property System.String Code { get }
+abstract class GameEventScript.Api.GesMessageModelReader`1
+  method TModel Read(GameEventScript.Api.GameEventScriptMessage message)
+  property System.String MessageName { get }
+  property System.UInt64 SchemaHash { get }
 sealed class GameEventScript.Api.GesMessageSignature
   field static GameEventScript.Api.GesMessageSignature Empty
   field static System.String UnlabeledParameterName
@@ -1170,6 +1174,10 @@ sealed class GameEventScript.Api.GesMessageTags
   property GameEventScript.Api.GesMessageTags Empty { get }
   property System.Int32 Count { get }
   property System.String Item { get }
+abstract class GameEventScript.Api.GesModelReader`1
+  method TModel Read(GameEventScript.Runtime.Values.GesValue value)
+  property System.String SchemaName { get }
+  property System.UInt64 SchemaHash { get }
 sealed class GameEventScript.Api.GesNetwork
   method GameEventScript.Api.GesBoundNetwork Bind(GameEventScript.Api.GesSchemaParameters parameters)
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkOwner> Owners { get }
@@ -2114,6 +2122,10 @@ interface GameEventScript.Api.IGesHandleSource
   method System.Void Commit(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
 interface GameEventScript.Api.IGesHandleWaiter
   method System.Void Arrived()
+interface GameEventScript.Api.IGesMessageModel
+  method GameEventScript.Api.GameEventScriptMessage ToMessage()
+  property System.String MessageName { get }
+  property System.UInt64 SchemaHash { get }
 interface GameEventScript.Api.IGesModel
   method GameEventScript.Runtime.Values.GesValue ToGesValue()
   method GameEventScript.Runtime.Values.GesValue ToStoredValue()

@@ -3618,12 +3618,12 @@ for a record of its schema, so that wire records and models meet there, also whe
   ([handles](HostRuntime.md#handles)); `toGesValue()` carries the computed fields and fails there.
 - *Since: Unreleased —* A model type of a schema (not of a message) adopts C# `IGesModel` (Swift `GesModel`) and names
   its schema with `SchemaName` (Swift `static let schemaName`) beside `SchemaHash`, so a resolver may answer the model
-  itself ([model answers](HostRuntime.md#model-answers)).
+  itself ([model answers](HostRuntime.md#model-answers)) and [generic code](#generic-code-over-models) may read it back.
 - `--values` is independent of `--bindings`; both may be given.
 
 A generated name that collides, such as a field named `id` beside a key named otherwise, fails with
 `generate.nameCollision`, as in wire code. With `--values`, that includes `toGesValue`, `toStoredValue` and `schemaName` (C# `ToGesValue`, `ToStoredValue`,
-`FromGesValue` and `SchemaName`). Swift
+`FromGesValue`, `SchemaName` and `ModelReader`). Swift
 models are `Hashable`, so they reserve `hashValue` and `hash`, as C# models reserve the members every object inherits:
 a stored `hashValue` would otherwise satisfy the deprecated requirement in place of the synthesized hash.
 
@@ -3678,6 +3678,32 @@ it reaches, which every model set of the generation shares. Neither reads nor wr
   message `Move` beside a schema `:Move` without a suffix, is `generate.nameCollision`; its message suggests
   `--message-suffix` where a message is involved, or putting the roots that reach them into different model groups,
   generated into different namespaces. The [model layout](#model-layout) lists both under their declared names.
+
+### Generic code over models
+
+> **Since: Unreleased**
+
+A library can read, build and dispatch the models of any generation without naming their members, through the Runtime's
+[model protocols](PublicApi.md#handle-api).
+
+- **Message models.** A type that is the model of exactly one GES message adopts Swift `GesMessageModel` (C#
+  `IGesMessageModel`): every model message, and every model set with parameters, whose message is the envelope named after
+  the set. A set without parameters is the message it carries and adopts nothing. No option is needed.
+- **The name.** Swift `static let messageName`, C# `const string MessageName` hold the declared name of the message or set,
+  the name of the message that `toMessage()` gives. The [message suffix](#message-type-names), the namespace and the types
+  around the model do not change it: `ShieldMessage` of a message `Shield` has the name `Shield`.
+- **Schema models** with values adopt `GesModel` (C# `IGesModel`). Both values a model gives, `toGesValue()` and
+  `toStoredValue()`, read back to an equal model, since a model stores no computed field.
+- **Reading.** Swift reads through the protocols' `init(message:)` and `init(gesValue:)`. A C# interface cannot require a
+  constructor or static method in C# 9, so every such model declares one shared reader, `public static readonly
+  GesMessageModelReader<T> ModelReader` or `GesModelReader<T> ModelReader`, which generic code takes as an argument and
+  whose `Read` is the model's `FromMessage` or `FromGesValue`.
+- **Equality** is no part of the protocols. Every generated model is `Hashable` (C# `IEquatable<T>`), so generic code that
+  compares models asks for both, such as `GesModel & Equatable` (C# `where T : IGesModel, IEquatable<T>`).
+- In a model message or a set with parameters, a name generated as `messageName` (C# `MessageName` or `ModelReader`) is
+  `generate.nameCollision`.
+
+TypeScript models adopt nothing: a client dispatches a set by its `member`.
 
 ### Lazy model values
 

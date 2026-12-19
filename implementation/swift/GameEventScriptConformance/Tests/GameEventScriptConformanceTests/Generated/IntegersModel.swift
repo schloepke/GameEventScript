@@ -80,9 +80,11 @@ extension IntegersModel {
     }
 
     /// The model of the message set `Tallies`: its parameters and the message it carries, a plain value that is never encoded.
-    struct Tallies: Hashable, Sendable, Codable {
+    struct Tallies: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message set `Tallies`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x2af3406773c2b5f2
+        /// The name of the message `Tallies`, which its GES message has.
+        static let messageName = "Tallies"
 
         /// `round: :Number integer between 1 and 2147483648`.
         var round: Int64
@@ -131,9 +133,11 @@ extension IntegersModel {
     }
 
     /// The model of the message `Tally`: its arguments and a Boolean per tag, a plain value that is never encoded.
-    struct Tally: Hashable, Sendable, Codable {
+    struct Tally: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message `Tally`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x7ae2b8c2c1d62aa2
+        /// The name of the message `Tally`, which its GES message has.
+        static let messageName = "Tally"
 
         /// `narrow: :Number integer between -2147483648 and 2147483647`.
         var narrow: Int

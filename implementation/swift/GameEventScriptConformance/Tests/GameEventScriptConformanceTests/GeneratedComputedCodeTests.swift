@@ -314,6 +314,10 @@ final class GeneratedComputedCodeTests: XCTestCase {
         static let schemaName = "Reactor"
         static let schemaHash = ComputedModel.Reactor.schemaHash ^ 1
 
+        init() {}
+
+        init(gesValue: GesValue) {}
+
         func toGesValue() -> GesValue { .nothing }
 
         func toStoredValue() -> GesValue { .nothing }

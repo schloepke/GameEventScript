@@ -258,12 +258,13 @@ internal static partial class GesCSharpModelEmitter
         if (bindings)
             foreach (var reserved in new[] { "ToExternalValue", "FromExternalValue" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null)
-            foreach (var reserved in new[] { "ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName" }) names.Add((reserved, "the generated member " + reserved));
+            foreach (var reserved in new[] { "ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName", "ModelReader" }) names.Add((reserved, "the generated member " + reserved));
         if (documents is not null)
             foreach (var reserved in new[] { "FromDocument", "ToDocument" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null && type.Conversions.Count > 0) names.Add(("From", "the generated member From"));
         if (messageValues is not null)
-            foreach (var reserved in MessageMembers) names.Add((reserved, "the generated member " + reserved));
+            foreach (var reserved in new[] { MessageMembers, MessageIdentityMembers })
+                foreach (var name in reserved) names.Add((name, "the generated member " + name));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
         // The values of the record defaults are held by a class named after the type.
@@ -282,13 +283,14 @@ internal static partial class GesCSharpModelEmitter
         code.Line(type.Kind == GesSchemaKind.Message
             ? $"/// <summary>The model of the message <c>{type.Declared}</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>"
             : $"/// <summary>The model of the schema <c>:{type.Name}</c>: a plain value that is never encoded and compares by value.</summary>");
-        code.Line($"{access} sealed class {type.Name} : IEquatable<{type.Name}>{string.Concat(GesModelPlanner.Adopted(layout, type, swift: false).ConvertAll(name => ", " + name))}{(values is not null && type.Kind != GesSchemaKind.Message ? ", IGesModel" : "")}");
+        code.Line($"{access} sealed class {type.Name} : IEquatable<{type.Name}>{string.Concat(GesModelPlanner.Adopted(layout, type, swift: false).ConvertAll(name => ", " + name))}{(type.Kind == GesSchemaKind.Message ? ", IGesMessageModel" : values is not null ? ", IGesModel" : "")}");
         code.Open("{");
         code.Line(type.Kind == GesSchemaKind.Message
             ? $"/// <summary>The hash of the message <c>{type.Declared}</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>"
             : $"/// <summary>The hash of the schema <c>:{type.Name}</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>");
         code.Line($"public const ulong SchemaHash = 0x{GesSchemaLayoutJson.Hex(type.Hash)}UL;");
-        if (values is not null && type.Kind != GesSchemaKind.Message) ModelIdentity(code, type.Name);
+        if (type.Kind == GesSchemaKind.Message) MessageIdentity(code, type);
+        else if (values is not null) ModelIdentity(code, type.Name);
         GesCSharpEmitter.Lets(code, type.Constants);
         code.Blank();
         var order = GesModelPlanner.ReadOrder(fields);
@@ -461,7 +463,7 @@ internal static partial class GesCSharpModelEmitter
         if (bindings)
             foreach (var reserved in new[] { "ToExternalValue", "FromExternalValue" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null)
-            foreach (var reserved in new[] { "ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName" }) names.Add((reserved, "the generated member " + reserved));
+            foreach (var reserved in new[] { "ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName", "ModelReader" }) names.Add((reserved, "the generated member " + reserved));
         if (documents is not null)
             foreach (var reserved in new[] { "FromDocument", "ToDocument" }) names.Add((reserved, "the generated member " + reserved));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
@@ -1642,7 +1644,8 @@ internal static partial class GesCSharpModelEmitter
         return fits;
     }
 
-    // The schema a model with values names as an IGesModel, which a resolver may answer (specs/HostRuntime.md#model-answers).
+    // The schema a model with values names as an IGesModel, which a resolver may answer (specs/HostRuntime.md#model-answers),
+    // and the reader by which generic code reads the model back.
     private static void ModelIdentity(GesSchemaPlanner.Code code, string name)
     {
         code.Blank();
@@ -1654,6 +1657,26 @@ internal static partial class GesCSharpModelEmitter
         code.Blank();
         code.Line("/// <inheritdoc />");
         code.Line("ulong IGesModel.SchemaHash => SchemaHash;");
+        ModelReader(code, name, "GesModelReader", "GesValue value", "FromGesValue(value)", "values of the schema");
+    }
+
+    // The one object by which generic code reads the model, since a C# 9 interface cannot require a static member. The
+    // constants come as arguments, as the reader's inherited members would hide them in its own scope.
+    private static void ModelReader(GesSchemaPlanner.Code code, string name, string reader, string parameter, string call, string what)
+    {
+        var constant = reader == "GesModelReader" ? "SchemaName" : "MessageName";
+        code.Blank();
+        code.Line($"/// <summary>Reads this model from {what} in generic code, which takes the reader as an argument.</summary>");
+        code.Line($"public static readonly {reader}<{name}> ModelReader = new __ModelReader({constant}, SchemaHash);");
+        code.Blank();
+        code.Line($"private sealed class __ModelReader : {reader}<{name}>");
+        code.Open("{");
+        code.Line("internal __ModelReader(string name, ulong hash) : base(name, hash)");
+        code.Open("{");
+        code.Close();
+        code.Blank();
+        code.Line($"public override {name} Read({parameter}) => {call};");
+        code.Close();
     }
 
     // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).

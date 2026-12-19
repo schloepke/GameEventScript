@@ -194,7 +194,7 @@ final class ContentHashTests: XCTestCase {
         let state = Self.probe([("inner", Self.bound(1, 2))])
         let hash = GesValue.bytes(try GesSchemaValues.contentHash(Self.probed, state: state).bytes)
         let other = GesValue.bytes(Array(repeating: 0, count: 32))
-        let model = ProbeModel(state: state)
+        let model = ProbeModel(gesValue: state)
         let handle = try GesHandle(typeName: "Probed", id: .integer(5))
         let view = try Self.set.schema("ProbeView")
         for checks in [false, true] {
@@ -225,6 +225,8 @@ final class ContentHashTests: XCTestCase {
         static var schemaName: String { "Probe" }
         static var schemaHash: UInt64 { try! ContentHashTests.set.schema("Probe").hash }
         let state: GesValue
+
+        init(gesValue: GesValue) { state = gesValue }
 
         func toGesValue() -> GesValue { state }
 

@@ -29,6 +29,18 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Program> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Program>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Program Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Program()
         {
@@ -261,6 +273,18 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Scene> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Scene>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Scene Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Scene()

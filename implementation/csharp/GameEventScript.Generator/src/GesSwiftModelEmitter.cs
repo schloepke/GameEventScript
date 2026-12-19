@@ -221,7 +221,8 @@ internal static partial class GesSwiftModelEmitter
         if (values is not null)
             foreach (var reserved in new[] { "toGesValue", "toStoredValue", "schemaName" }) names.Add((reserved, "the generated member " + reserved));
         if (documents is not null) names.Add(("document", "the generated member document"));
-        if (messageValues is not null) names.Add(("toMessage", "the generated member toMessage"));
+        if (messageValues is not null)
+            foreach (var reserved in new[] { "toMessage", "messageName" }) names.Add((reserved, "the generated member " + reserved));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
         // The values of the record defaults are held by a class named after the type.
@@ -232,13 +233,14 @@ internal static partial class GesSwiftModelEmitter
         code.Line(type.Kind == GesSchemaKind.Message
             ? $"/// The model of the message `{type.Declared}`: its arguments and a Boolean per tag, a plain value that is never encoded."
             : $"/// The model of the schema `:{type.Name}`: a plain value that is never encoded.");
-        var adopted = string.Concat(GesModelPlanner.Adopted(layout, type, swift: true).ConvertAll(name => ", " + name)) + (values is not null && type.Kind != GesSchemaKind.Message ? ", GesModel" : "");
+        var adopted = string.Concat(GesModelPlanner.Adopted(layout, type, swift: true).ConvertAll(name => ", " + name)) + (type.Kind == GesSchemaKind.Message ? ", GesMessageModel" : values is not null ? ", GesModel" : "");
         code.Open($"{access}struct {type.Name}: Hashable, Sendable, Codable{(key is null ? "" : ", Identifiable")}{adopted} {{");
         code.Line(type.Kind == GesSchemaKind.Message
             ? $"/// The hash of the message `{type.Declared}`, which wire code of it carries too; a test that compares it notices stale generated code."
             : $"/// The hash of the schema `:{type.Name}`, which wire records of it carry too; a test that compares it notices stale generated code.");
         code.Line($"{access}static let schemaHash: UInt64 = 0x{GesSchemaLayoutJson.Hex(type.Hash)}");
-        if (values is not null && type.Kind != GesSchemaKind.Message)
+        if (type.Kind == GesSchemaKind.Message) MessageIdentity(code, type, access);
+        else if (values is not null)
         {
             code.Line($"/// The name of the schema `:{type.Name}`, which a resolver that answers this model names.");
             code.Line($"{access}static let schemaName = {GesSchemaPlanner.Literal(type.Declared, true)}");

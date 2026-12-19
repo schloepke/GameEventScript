@@ -232,7 +232,7 @@ enum GesSwiftModelEmitter {
         if bindings { names.append(("externalValue", "the generated member externalValue")) }
         if values != nil { names += ["toGesValue", "toStoredValue", "schemaName"].map { ($0, "the generated member " + $0) } }
         if documents != nil { names.append(("document", "the generated member document")) }
-        if messageValues != nil { names.append(("toMessage", "the generated member toMessage")) }
+        if messageValues != nil { names += ["toMessage", "messageName"].map { ($0, "the generated member " + $0) } }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
         }
@@ -247,7 +247,7 @@ enum GesSwiftModelEmitter {
                 ? "/// The model of the message `\(type.declared)`: its arguments and a Boolean per tag, a plain value that is never encoded."
                 : "/// The model of the schema `:\(type.name)`: a plain value that is never encoded."
         )
-        let adopted = GesModelPlanner.adopted(layout, type, swift: true).map { ", " + $0 }.joined() + (values != nil && type.kind != .message ? ", GesModel" : "")
+        let adopted = GesModelPlanner.adopted(layout, type, swift: true).map { ", " + $0 }.joined() + (type.kind == .message ? ", GesMessageModel" : values != nil ? ", GesModel" : "")
         code.open("\(access)struct \(type.name): Hashable, Sendable, Codable\(key == nil ? "" : ", Identifiable")\(adopted) {")
         code.line(
             type.kind == .message
@@ -255,7 +255,9 @@ enum GesSwiftModelEmitter {
                 : "/// The hash of the schema `:\(type.name)`, which wire records of it carry too; a test that compares it notices stale generated code."
         )
         code.line("\(access)static let schemaHash: UInt64 = 0x\(GesSchemaLayoutJson.hex(type.hash))")
-        if values != nil, type.kind != .message {
+        if type.kind == .message {
+            messageIdentity(&code, type, access)
+        } else if values != nil {
             code.line("/// The name of the schema `:\(type.name)`, which a resolver that answers this model names.")
             code.line("\(access)static let schemaName = \(GesSchemaPlanner.literal(type.declared, swift: true))")
         }

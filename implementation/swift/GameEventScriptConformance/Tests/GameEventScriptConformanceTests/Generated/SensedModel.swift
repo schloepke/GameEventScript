@@ -13,9 +13,11 @@ enum SensedModel {}
 
 extension SensedModel {
     /// The model of the message `Sensed`: its arguments and a Boolean per tag, a plain value that is never encoded.
-    struct Sensed: Hashable, Sendable, Codable {
+    struct Sensed: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message `Sensed`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x57e4c57e9de5632d
+        /// The name of the message `Sensed`, which its GES message has.
+        static let messageName = "Sensed"
 
         /// `part: :Text`.
         var part: String

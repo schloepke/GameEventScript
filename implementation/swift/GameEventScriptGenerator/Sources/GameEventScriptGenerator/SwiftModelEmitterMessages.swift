@@ -6,6 +6,12 @@
 // The Swift model messages and model message sets: a message is a struct of its arguments and a Boolean per tag, a set holds
 // its parameters and the carried message as a case of its members, and both convert to and from GES messages.
 extension GesSwiftModelEmitter {
+    // The message a model names as a GesMessageModel, under its declared name.
+    static func messageIdentity(_ code: inout Code, _ type: GesModelType, _ access: String) {
+        code.line("/// The name of the message `\(type.declared)`, which its GES message has.")
+        code.line("\(access)static let messageName = \(GesSchemaPlanner.literal(type.declared, swift: true))")
+    }
+
     // toMessage, init(message:) and init(lenientMessage:) of a model message or set.
     static func messageConversions(_ code: inout Code, _ type: GesModelType, _ access: String, _ values: String, _ schemas: String) {
         let set = type.kind == .messages
@@ -47,6 +53,8 @@ extension GesSwiftModelEmitter {
         names.append(("hash", "the Hashable member hash(into:)"))
         names.append(("toMessage", "the generated member toMessage"))
         names.append(("message", "the generated member message"))
+        // A set without parameters is the message it carries and has no name of its own.
+        if !fields.isEmpty { names.append(("messageName", "the generated member messageName")) }
         names.append(("Case", GesSchemaPlanner.nestedTypeOrigin + "Case"))
         names.append(("Member", GesSchemaPlanner.nestedTypeOrigin + "Member"))
         try GesSchemaPlanner.unique(type.name, names, GesModelPlanner.topLevel(layout, swift: true))
@@ -55,9 +63,10 @@ extension GesSwiftModelEmitter {
         try GesSchemaPlanner.unique(type.name + ".Case", cases)
 
         code.line("/// The model of the message set `\(type.name)`: \(!fields.isEmpty ? "its parameters and " : "")the message it carries, a plain value that is never encoded.")
-        code.open("\(access)struct \(type.name): Hashable, Sendable, Codable {")
+        code.open("\(access)struct \(type.name): Hashable, Sendable, Codable\(fields.isEmpty ? "" : ", GesMessageModel") {")
         code.line("/// The hash of the message set `\(type.name)`, which wire code of it carries too; a test that compares it notices stale generated code.")
         code.line("\(access)static let schemaHash: UInt64 = 0x\(GesSchemaLayoutJson.hex(type.hash))")
+        if !fields.isEmpty { messageIdentity(&code, type, access) }
         for field in fields {
             code.blank()
             code.line("/// `\(field.field.name): \(GesModelPlanner.describe(layout, field.field))`.")

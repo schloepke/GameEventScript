@@ -11,6 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Generic code over generated models (specs/Schemas.md#generic-code-over-models): every generated message model and every
+  model of a message set with parameters adopts `IGesMessageModel` (Swift `GesMessageModel`) and names its message with
+  `MessageName` (Swift `static let messageName`), the declared name without message suffix or namespace, so a library can
+  register handlers by model type. Swift `GesModel` requires `init(gesValue:)`. In C# every message model and every schema
+  model with values has a static `ModelReader`, a `GesMessageModelReader<T>` or `GesModelReader<T>`, which generic code
+  takes as an argument, because a C# 9 interface cannot require a static method. A message argument or set parameter named
+  `messageName`, and in C# also a field, argument or parameter `modelReader`, is `generate.nameCollision`. Regenerate
+  checked-in models; hashes, layouts and bytes stay, and TypeScript output does not change.
 - `GameEventScriptHost.Wants(name, tags)` and `HandlerRevision` (Swift `wants(_:tags:)` and `handlerRevision`,
   specs/HostRuntime.md#message-semantics):
   asks whether a current registration of the name, or an `undeliverable` one, accepts the tags by dispatch's tag filters,

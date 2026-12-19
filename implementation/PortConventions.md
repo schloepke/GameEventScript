@@ -48,6 +48,7 @@ class files append an aspect (`GesBinaryBuilderOpcodes.cs`). Swift file names ar
 |---|---|---|---|---|
 | Error type | `GesXException` | `GesXError` | `GesXError` class | `GesXException` |
 | Common base of error types | abstract class | protocol | abstract class `GesError` extending `Error` | abstract class or interface |
+| Creating an instance through an interface | abstract reader class, `GesModelReader<T>`, `GesMessageModelReader<T>`, with one static instance per type | `init` requirement of the protocol | — (no model protocols in the client) | abstract reader class |
 | Platform argument/state errors | BCL `ArgumentException`, `InvalidOperationException` | `GesApiError` | `GesApiError` with a `reason` | platform exceptions |
 | Interface | `IGesX` | `GesX` (protocol) | `GesX` (interface) | `GesX` |
 | Direct creation of data types | constructor or `Create(...)` | throwing or plain `init` | constructor | constructor |

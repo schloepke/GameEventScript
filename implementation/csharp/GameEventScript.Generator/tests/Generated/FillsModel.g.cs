@@ -28,6 +28,18 @@ namespace GameEventScript.Tests.Generator.Fills.Model
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Gear> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Gear>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Gear Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Gear()
         {

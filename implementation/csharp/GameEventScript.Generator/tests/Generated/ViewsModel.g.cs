@@ -29,6 +29,18 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<UI_Argument> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<UI_Argument>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override UI_Argument Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public UI_Argument()
         {
@@ -127,6 +139,18 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<UI_Binding> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<UI_Binding>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override UI_Binding Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public UI_Binding()
@@ -266,6 +290,18 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<UI_Node> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<UI_Node>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override UI_Node Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public UI_Node()
         {
@@ -386,6 +422,18 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<UI_Variable> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<UI_Variable>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override UI_Variable Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public UI_Variable()
         {
@@ -491,6 +539,18 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<UI_View> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<UI_View>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override UI_View Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public UI_View()

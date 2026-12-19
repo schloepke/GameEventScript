@@ -29,6 +29,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<BotView> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<BotView>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override BotView Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public BotView()
         {
@@ -472,6 +484,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<GearPreset> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<GearPreset>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override GearPreset Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public GearPreset()
         {
@@ -593,6 +617,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<GearView> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<GearView>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override GearView Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public GearView()
@@ -723,6 +759,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Panel_Badge> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Panel_Badge>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Panel_Badge Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Panel_Badge()
         {
@@ -814,6 +862,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Panel_Entry> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Panel_Entry>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Panel_Entry Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Panel_Entry()
@@ -913,6 +973,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Panel_Report> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Panel_Report>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Panel_Report Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Panel_Report()
@@ -1148,6 +1220,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<RadarEcho> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<RadarEcho>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override RadarEcho Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public RadarEcho()
         {
@@ -1288,6 +1372,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<RadarView> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<RadarView>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override RadarView Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public RadarView()
         {
@@ -1418,6 +1514,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Rig> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Rig>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Rig Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Rig()
         {
@@ -1539,6 +1647,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Tuning> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Tuning>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Tuning Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Tuning()
@@ -1662,6 +1782,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<WorldView> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<WorldView>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override WorldView Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public WorldView()
@@ -1829,6 +1961,18 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<World_Body> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<World_Body>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override World_Body Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary><c>let heaviest be 1000kg</c></summary>
         public const double Heaviest = 1000;

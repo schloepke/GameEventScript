@@ -283,6 +283,9 @@ GOLDENS = (
     (SETS_FIXTURE.parent, [SETS_FIXTURE.name], ["--model", "sets", "--values"], "swift", "SetsModel", SWIFT_GENERATED / "SetsModel.swift"),
     (SETS_FIXTURE.parent, [SETS_FIXTURE.name], ["--wire", "sets", "--values", "--models", "GameEventScript.Tests.Generator.Sets.Model"], "csharp", "GameEventScript.Tests.Generator.Sets.Wire", CSHARP_GENERATED / "SetsWire.g.cs"),
     (SETS_FIXTURE.parent, [SETS_FIXTURE.name], ["--wire", "sets", "--values", "--models", "SetsModel"], "swift", "SetsWire", SWIFT_GENERATED / "SetsWire.swift"),
+    # A message model whose type takes a suffix that its message's name does not.
+    (SHIELD_FIXTURE.parent, [SHIELD_FIXTURE.name], ["--model", "commands", "--values", "--message-suffix", "Message"], "csharp", "GameEventScript.Tests.Generator.Shield.Model", CSHARP_GENERATED / "ShieldModel.g.cs"),
+    (SHIELD_FIXTURE.parent, [SHIELD_FIXTURE.name], ["--model", "commands", "--values", "--message-suffix", "Message"], "swift", "ShieldModel", SWIFT_GENERATED / "ShieldModel.swift"),
     (SHARED_FIXTURE.parent, [SHARED_FIXTURE.name], ["--model", "view", "--values"], "csharp", "GameEventScript.Tests.Generator.Shared.View", CSHARP_GENERATED / "SharedView.g.cs"),
     (SHARED_FIXTURE.parent, [SHARED_FIXTURE.name], ["--model", "data", "--documents", "--use-models", "view=GameEventScript.Tests.Generator.Shared.View"], "csharp",
      "GameEventScript.Tests.Generator.Shared.Data", CSHARP_GENERATED / "SharedData.g.cs"),

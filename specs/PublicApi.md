@@ -1067,6 +1067,8 @@ roots, where `Values` adds their plain values; any other root fails with `genera
 `Stores` (*Since: Unreleased*) adds the [model stores](Schemas.md#model-stores) and includes `Documents`. With `Values`, a model's
 `ToStoredValue()` (Swift `toStoredValue()`, *Since: Unreleased*) gives its value without computed fields, which a store
 resolver, `Commit` or `Put` takes as it is; `ToGesValue()` carries them ([handles](HostRuntime.md#handles)).
+Message models and, with `Values`, schema models implement the Runtime's model protocols, so that libraries handle them
+generically ([generic code](Schemas.md#generic-code-over-models), *Since: Unreleased*).
 
 > **Since: Unreleased** — integer types
 
@@ -1665,7 +1667,9 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | authority | `enum GesHandleAuthority` with `Authoritative` and `Cache` | `enum GesHandleAuthority` with `authoritative` and `cache` |
 | waiter | `interface IGesHandleWaiter` with `Arrived()` | `protocol GesHandleWaiter: AnyObject` with `arrived()` |
 | resolve call | `sealed class GesHandleResolveCall` with `Handle`, `HandleType`, `Projection` (`GesSchema` or null), `Party` (0 for the local host), `Repeated`, `SetState(record)`, `SetState(record, version)`, `SetState(model)`, `SetState(model, version)`, `Model` (`IGesModel` or null), `HeldVersion`, `PartyValues` (a Map, empty without party values), `SetUnchanged()`, `Unchanged`, a public constructor `(handle, handleType, projection = null, party = 0, heldVersion = default, partyValues = default)` for native callers, `SetDocument(text)`, `SetDocument(text, version)`, `SetMissing()`, `SetNotVisible()`, `SetPending()` | `final class GesHandleResolveCall` with `handle`, `handleType`, `projection`, `party`, `isRepeated`, `setState(_:version:)` for a Record or a `GesModel`, `model(as:)`, `heldVersion`, `partyValues`, `setUnchanged()`, `isUnchanged`, `init(handle:handleType:projection:party:heldVersion:partyValues:)`, `setDocument(_:version:)`, `setMissing()`, `setNotVisible()`, `setPending()` |
-| model | `interface IGesModel` with `SchemaName`, `SchemaHash`, `ToGesValue()` and `ToStoredValue()`, which generated models with values implement *Since: Unreleased.* | `protocol GesModel` with `static var schemaName`, `static var schemaHash`, `toGesValue()` and `toStoredValue()` |
+| model | `interface IGesModel` with `SchemaName`, `SchemaHash`, `ToGesValue()` and `ToStoredValue()`, which generated models with values implement *Since: Unreleased.* | `protocol GesModel` with `static var schemaName`, `static var schemaHash`, `toGesValue()`, `toStoredValue()` and `init(gesValue:) throws(GesWireError)` |
+| message model | `interface IGesMessageModel` with `MessageName`, `SchemaHash` and `ToMessage()`, which generated [message models](Schemas.md#generic-code-over-models) implement *Since: Unreleased.* | `protocol GesMessageModel` with `static var messageName`, `static var schemaHash`, `init(message:) throws(GesWireError)` and `toMessage()` |
+| model readers | `abstract class GesModelReader<TModel>` with `SchemaName`, `SchemaHash` and `Read(GesValue)`, and `abstract class GesMessageModelReader<TModel>` with `MessageName`, `SchemaHash` and `Read(GameEventScriptMessage)`, both with a protected constructor `(name, schemaHash)`; every generated model declares its own as the static field `ModelReader`, since a C# interface cannot require a static member here *Since: Unreleased.* | the protocols' initializers |
 | resolve batch | `sealed class GesHandleResolveBatch` with `Count` and `this[index]` returning a `GesHandleResolveCall` | `final class GesHandleResolveBatch` with `count` and `subscript(_:)` |
 | host builder | `WithHandleResolver(type, resolver)` | `withHandleResolver(_:for:)` |
 | refs | `GameEventScriptHost.ResolveRef(handle)` returning `GesHandle?` | `GameEventScriptHost.resolveRef(_:) throws -> GesHandle?` |

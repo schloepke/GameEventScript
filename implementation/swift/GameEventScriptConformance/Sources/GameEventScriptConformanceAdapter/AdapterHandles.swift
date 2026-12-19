@@ -302,6 +302,8 @@ private struct ScriptedModel: GesModel {
 
     let record: GesValue
 
+    init(gesValue: GesValue) { record = gesValue }
+
     func toGesValue() -> GesValue { RecordForms.lazy(record) }
 
     func toStoredValue() -> GesValue { record }
@@ -528,7 +530,7 @@ private final class ScriptedResolver: GesHandleResolver {
                 throw ConformanceExecutionError.invalidInput("The model answer is no Record literal.")
             }
             ScriptedModel.schema = (name, (try? schemas.schema(name).hash) ?? 0)
-            try call.setState(ScriptedModel(record: record), version: passed)
+            try call.setState(ScriptedModel(gesValue: record), version: passed)
         case "missing":
             try call.setMissing()
         case "notVisible":

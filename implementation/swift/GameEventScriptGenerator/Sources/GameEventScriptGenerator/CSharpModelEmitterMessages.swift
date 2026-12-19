@@ -9,6 +9,9 @@ extension GesCSharpModelEmitter {
     // The members that converting to and from messages adds to a model message or set.
     static let messageMembers = ["ToMessage", "FromMessage", "FromMessageLenient"]
 
+    // The members that name the one message of a model message or of a set with parameters.
+    static let messageIdentityMembers = ["MessageName", "ModelReader"]
+
     // The names a member of a set's Case cannot take: its own members and those of a subclass.
     private static let caseMembers = ["Case", "Selected", "From", "Value", "Equals", "GetHashCode", "ToString", "GetType"]
 
@@ -55,6 +58,21 @@ extension GesCSharpModelEmitter {
             assignments.append("\(field.base) = \(parameter(field.base))\(fallback);")
         }
         return (documentation, parameters, assignments)
+    }
+
+    // The message a model names as an IGesMessageModel, under its declared name, and the reader by which generic code reads
+    // the model back.
+    static func messageIdentity(_ code: inout Code, _ type: GesModelType) {
+        code.blank()
+        code.line("/// <summary>The name of the message <c>\(type.declared)</c>, which its GES message has.</summary>")
+        code.line("public const string MessageName = \(GesSchemaPlanner.literal(type.declared, swift: false));")
+        code.blank()
+        code.line("/// <inheritdoc />")
+        code.line("string IGesMessageModel.MessageName => MessageName;")
+        code.blank()
+        code.line("/// <inheritdoc />")
+        code.line("ulong IGesMessageModel.SchemaHash => SchemaHash;")
+        modelReader(&code, type.name, "GesMessageModelReader", "GameEventScriptMessage message", "FromMessage(message)", "GES messages")
     }
 
     // ToMessage, FromMessage and FromMessageLenient of a model message or set.
@@ -108,6 +126,8 @@ extension GesCSharpModelEmitter {
         var names: Names = [(type.name, "the type itself")] + reserved.map { ($0, "the inherited member " + $0) }
         names.append(("SchemaHash", "the generated member SchemaHash"))
         names += messageMembers.map { ($0, "the generated member " + $0) }
+        // A set without parameters is the message it carries and has no name of its own.
+        if !fields.isEmpty { names += messageIdentityMembers.map { ($0, "the generated member " + $0) } }
         names.append(("Message", "the generated member Message"))
         names.append(("Case", GesSchemaPlanner.nestedTypeOrigin + "Case"))
         names.append(("Member", GesSchemaPlanner.nestedTypeOrigin + "Member"))
@@ -122,10 +142,11 @@ extension GesCSharpModelEmitter {
         let order = GesModelPlanner.readOrder(fields)
         code.line("/// <summary>The model of the message set <c>\(type.name)</c>: \(fields.isEmpty ? "" : "its parameters and ")the message it carries, a plain value that is never")
         code.line("/// encoded and compares by value.</summary>")
-        code.line("\(access) sealed class \(type.name) : IEquatable<\(type.name)>")
+        code.line("\(access) sealed class \(type.name) : IEquatable<\(type.name)>\(fields.isEmpty ? "" : ", IGesMessageModel")")
         code.open("{")
         code.line("/// <summary>The hash of the message set <c>\(type.name)</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>")
         code.line("public const ulong SchemaHash = 0x\(GesSchemaLayoutJson.hex(type.hash))UL;")
+        if !fields.isEmpty { messageIdentity(&code, type) }
         code.blank()
         code.line("/// <summary>Creates a set that carries a message\(fields.isEmpty ? "" : ", with its parameters").</summary>")
         code.line("/// <param name=\"message\">The carried message.</param>")

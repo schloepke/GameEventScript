@@ -322,6 +322,11 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         static var schemaHash: UInt64 { hash }
         let tick: Int64
 
+        init(tick: Int64) { self.tick = tick }
+
+        // Nothing reads this model back.
+        init(gesValue: GesValue) throws(GesWireError) { throw GesWireError(code: GesWireError.typeMismatch, path: "") }
+
         func toGesValue() -> GesValue { HostDataReadBenchmarkTests.body(tick: tick, energy: true) }
 
         func toStoredValue() -> GesValue { HostDataReadBenchmarkTests.body(tick: tick) }
@@ -341,6 +346,11 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         static let names = ["speed", "heading"] + (1...HostDataReadBenchmarkTests.slotCount).map { "slot\($0)" }
         static let absentable = Array(2..<(2 + HostDataReadBenchmarkTests.slotCount))
         let tick: Int64
+
+        init(tick: Int64) { self.tick = tick }
+
+        // Nothing reads this model back.
+        init(gesValue: GesValue) throws(GesWireError) { throw GesWireError(code: GesWireError.typeMismatch, path: "") }
 
         func toGesValue() -> GesValue {
             let state = HostDataReadBenchmarkTests.state(tick)

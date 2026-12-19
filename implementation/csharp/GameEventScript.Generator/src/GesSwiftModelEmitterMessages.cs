@@ -11,6 +11,13 @@ namespace GameEventScript.Generator;
 // its parameters and the carried message as a case of its members, and both convert to and from GES messages.
 internal static partial class GesSwiftModelEmitter
 {
+    // The message a model names as a GesMessageModel, under its declared name.
+    private static void MessageIdentity(GesSchemaPlanner.Code code, GesModelType type, string access)
+    {
+        code.Line($"/// The name of the message `{type.Declared}`, which its GES message has.");
+        code.Line($"{access}static let messageName = {GesSchemaPlanner.Literal(type.Declared, true)}");
+    }
+
     // toMessage, init(message:) and init(lenientMessage:) of a model message or set.
     private static void MessageConversions(GesSchemaPlanner.Code code, GesModelType type, string access, string values, string schemas)
     {
@@ -52,6 +59,8 @@ internal static partial class GesSwiftModelEmitter
         names.Add(("hash", "the Hashable member hash(into:)"));
         names.Add(("toMessage", "the generated member toMessage"));
         names.Add(("message", "the generated member message"));
+        // A set without parameters is the message it carries and has no name of its own.
+        if (fields.Count > 0) names.Add(("messageName", "the generated member messageName"));
         names.Add(("Case", GesSchemaPlanner.NestedTypeOrigin + "Case"));
         names.Add(("Member", GesSchemaPlanner.NestedTypeOrigin + "Member"));
         GesSchemaPlanner.Unique(type.Name, names, GesModelPlanner.TopLevel(layout, swift: true));
@@ -60,9 +69,10 @@ internal static partial class GesSwiftModelEmitter
         GesSchemaPlanner.Unique(type.Name + ".Case", cases);
 
         code.Line($"/// The model of the message set `{type.Name}`: {(fields.Count > 0 ? "its parameters and " : "")}the message it carries, a plain value that is never encoded.");
-        code.Open($"{access}struct {type.Name}: Hashable, Sendable, Codable {{");
+        code.Open($"{access}struct {type.Name}: Hashable, Sendable, Codable{(fields.Count > 0 ? ", GesMessageModel" : "")} {{");
         code.Line($"/// The hash of the message set `{type.Name}`, which wire code of it carries too; a test that compares it notices stale generated code.");
         code.Line($"{access}static let schemaHash: UInt64 = 0x{GesSchemaLayoutJson.Hex(type.Hash)}");
+        if (fields.Count > 0) MessageIdentity(code, type, access);
         foreach (var field in fields)
         {
             code.Blank();

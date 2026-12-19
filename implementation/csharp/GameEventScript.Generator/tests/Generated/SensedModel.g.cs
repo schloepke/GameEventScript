@@ -15,10 +15,31 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Tests.Generator.Sensed.Model
 {
     /// <summary>The model of the message <c>Sensed</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Sensed : IEquatable<Sensed>
+    internal sealed class Sensed : IEquatable<Sensed>, IGesMessageModel
     {
         /// <summary>The hash of the message <c>Sensed</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x57e4c57e9de5632dUL;
+
+        /// <summary>The name of the message <c>Sensed</c>, which its GES message has.</summary>
+        public const string MessageName = "Sensed";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Sensed> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Sensed>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Sensed Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Sensed()
@@ -251,6 +272,18 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<SensorContact> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<SensorContact>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override SensorContact Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public SensorContact()

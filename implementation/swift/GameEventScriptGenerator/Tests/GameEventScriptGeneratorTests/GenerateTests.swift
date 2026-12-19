@@ -492,6 +492,40 @@ final class GenerateTests: XCTestCase {
         }
     }
 
+    func testModelsReserveTheirMessageNameAndReader() throws {
+        func generate(_ source: String, _ language: GesSchemaLanguage, values: Bool) throws -> String? {
+            let set = try GesSchemaSet(parsing: source)
+            do {
+                _ = try GesSchemaGenerator.generateModels(set, roots: GesSchemaGenerator.modelRoots(set, group: "default"), options: GesSchemaGenerateOptions(language: language, values: values))
+                return nil
+            } catch let error as GesGeneratorError {
+                return error.code
+            }
+        }
+
+        let collision = "generate.nameCollision"
+        // The model of a message and of a set with parameters, also without values: (source, the code in C#, the code in Swift).
+        let messages: [(source: String, csharp: String?, swift: String?)] = [
+            ("message M(messageName: :Boolean)\nmodel messages S as (M)\n", collision, collision),
+            ("message M(modelReader: :Boolean)\nmodel messages S as (M)\n", collision, nil),
+            ("message M()\nmodel messages S(messageName: :Boolean) as (M)\n", collision, collision),
+            ("message M()\nmodel messages S(modelReader: :Boolean) as (M)\n", collision, nil),
+            // A C# member cannot take the name of its type, but a set without parameters has neither member.
+            ("message ModelReader()\nmodel messages S as (ModelReader)\n", collision, nil),
+            ("message M()\nmodel messages MessageName as (M)\n", nil, nil),
+        ]
+        for (source, csharp, swift) in messages {
+            XCTAssertEqual(try generate(source, .csharp, values: false), csharp, source)
+            XCTAssertEqual(try generate(source, .swift, values: false), swift, source)
+        }
+        // The model of a schema has a reader with values only, plain or packed, and only in C#.
+        for source in ["model schema :S as { modelReader: :Boolean }\n", "model packed schema :S as { modelReader: :Boolean }\n"] {
+            XCTAssertEqual(try generate(source, .csharp, values: true), collision, source)
+            XCTAssertNil(try generate(source, .csharp, values: false), source)
+            XCTAssertNil(try generate(source, .swift, values: true), source)
+        }
+    }
+
     func testSharedTypesAreGeneratedOnce() throws {
         let source = "schema :Inner as {\n  a: :Boolean\n}\nschema :A as {\n  i: :Inner\n}\nschema :B as {\n  i: :Inner\n}\n"
         let text = try GesSchemaGenerator.generate(try GesSchemaSet(parsing: source), roots: ["A", "B"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions())

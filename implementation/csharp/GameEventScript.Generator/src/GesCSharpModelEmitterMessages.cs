@@ -14,6 +14,9 @@ internal static partial class GesCSharpModelEmitter
     // The members that converting to and from messages adds to a model message or set.
     private static readonly string[] MessageMembers = ["ToMessage", "FromMessage", "FromMessageLenient"];
 
+    // The members that name the one message of a model message or of a set with parameters.
+    private static readonly string[] MessageIdentityMembers = ["MessageName", "ModelReader"];
+
     // The names a member of a set's Case cannot take: its own members and those of a subclass.
     private static readonly string[] CaseMembers = ["Case", "Selected", "From", "Value", "Equals", "GetHashCode", "ToString", "GetType"];
 
@@ -64,6 +67,22 @@ internal static partial class GesCSharpModelEmitter
         return (documentation, parameters, assignments);
     }
 
+    // The message a model names as an IGesMessageModel, under its declared name, and the reader by which generic code reads
+    // the model back.
+    private static void MessageIdentity(GesSchemaPlanner.Code code, GesModelType type)
+    {
+        code.Blank();
+        code.Line($"/// <summary>The name of the message <c>{type.Declared}</c>, which its GES message has.</summary>");
+        code.Line($"public const string MessageName = {GesSchemaPlanner.Literal(type.Declared, false)};");
+        code.Blank();
+        code.Line("/// <inheritdoc />");
+        code.Line("string IGesMessageModel.MessageName => MessageName;");
+        code.Blank();
+        code.Line("/// <inheritdoc />");
+        code.Line("ulong IGesMessageModel.SchemaHash => SchemaHash;");
+        ModelReader(code, type.Name, "GesMessageModelReader", "GameEventScriptMessage message", "FromMessage(message)", "GES messages");
+    }
+
     // ToMessage, FromMessage and FromMessageLenient of a model message or set.
     private static void MessageConversions(GesSchemaPlanner.Code code, GesModelType type, string values, string schemas)
     {
@@ -102,6 +121,9 @@ internal static partial class GesCSharpModelEmitter
         foreach (var reserved in Reserved) names.Add((reserved, "the inherited member " + reserved));
         names.Add(("SchemaHash", "the generated member SchemaHash"));
         foreach (var reserved in MessageMembers) names.Add((reserved, "the generated member " + reserved));
+        // A set without parameters is the message it carries and has no name of its own.
+        if (fields.Count > 0)
+            foreach (var reserved in MessageIdentityMembers) names.Add((reserved, "the generated member " + reserved));
         names.Add(("Message", "the generated member Message"));
         names.Add(("Case", GesSchemaPlanner.NestedTypeOrigin + "Case"));
         names.Add(("Member", GesSchemaPlanner.NestedTypeOrigin + "Member"));
@@ -120,10 +142,11 @@ internal static partial class GesCSharpModelEmitter
         var order = GesModelPlanner.ReadOrder(fields);
         code.Line($"/// <summary>The model of the message set <c>{type.Name}</c>: {(fields.Count > 0 ? "its parameters and " : "")}the message it carries, a plain value that is never");
         code.Line("/// encoded and compares by value.</summary>");
-        code.Line($"{access} sealed class {type.Name} : IEquatable<{type.Name}>");
+        code.Line($"{access} sealed class {type.Name} : IEquatable<{type.Name}>{(fields.Count > 0 ? ", IGesMessageModel" : "")}");
         code.Open("{");
         code.Line($"/// <summary>The hash of the message set <c>{type.Name}</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>");
         code.Line($"public const ulong SchemaHash = 0x{GesSchemaLayoutJson.Hex(type.Hash)}UL;");
+        if (fields.Count > 0) MessageIdentity(code, type);
         code.Blank();
         code.Line($"/// <summary>Creates a set that carries a message{(fields.Count > 0 ? ", with its parameters" : "")}.</summary>");
         code.Line("/// <param name=\"message\">The carried message.</param>");

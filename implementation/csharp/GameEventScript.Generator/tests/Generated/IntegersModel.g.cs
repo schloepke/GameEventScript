@@ -30,6 +30,18 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Counts> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Counts>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Counts Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary><c>let most be 2147483647</c></summary>
         public const long Most = 2147483647;
 
@@ -169,10 +181,31 @@ namespace GameEventScript.Tests.Generator.Integers.Model
 
     /// <summary>The model of the message set <c>Tallies</c>: its parameters and the message it carries, a plain value that is never
     /// encoded and compares by value.</summary>
-    internal sealed class Tallies : IEquatable<Tallies>
+    internal sealed class Tallies : IEquatable<Tallies>, IGesMessageModel
     {
         /// <summary>The hash of the message set <c>Tallies</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x2af3406773c2b5f2UL;
+
+        /// <summary>The name of the message <c>Tallies</c>, which its GES message has.</summary>
+        public const string MessageName = "Tallies";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Tallies> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Tallies>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Tallies Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a set that carries a message, with its parameters.</summary>
         /// <param name="message">The carried message.</param>
@@ -312,10 +345,31 @@ namespace GameEventScript.Tests.Generator.Integers.Model
     }
 
     /// <summary>The model of the message <c>Tally</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Tally : IEquatable<Tally>
+    internal sealed class Tally : IEquatable<Tally>, IGesMessageModel
     {
         /// <summary>The hash of the message <c>Tally</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x7ae2b8c2c1d62aa2UL;
+
+        /// <summary>The name of the message <c>Tally</c>, which its GES message has.</summary>
+        public const string MessageName = "Tally";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Tally> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Tally>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Tally Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Tally()
@@ -411,6 +465,18 @@ namespace GameEventScript.Tests.Generator.Integers.Model
 
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<Word> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<Word>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Word Read(GesValue value) => FromGesValue(value);
+        }
 
         /// <summary>The bits that the fields take, those of the record on the wire; the word's other bits are zero.</summary>
         public const int Bits = 64;

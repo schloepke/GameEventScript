@@ -17,10 +17,31 @@ namespace GameEventScript.Tests.Generator.Sets.Model
 {
     /// <summary>The model of the message set <c>DroneCommands</c>: its parameters and the message it carries, a plain value that is never
     /// encoded and compares by value.</summary>
-    internal sealed class DroneCommands : IEquatable<DroneCommands>
+    internal sealed class DroneCommands : IEquatable<DroneCommands>, IGesMessageModel
     {
         /// <summary>The hash of the message set <c>DroneCommands</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xb269071afe082067UL;
+
+        /// <summary>The name of the message <c>DroneCommands</c>, which its GES message has.</summary>
+        public const string MessageName = "DroneCommands";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<DroneCommands> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<DroneCommands>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override DroneCommands Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a set that carries a message, with its parameters.</summary>
         /// <param name="message">The carried message.</param>
@@ -224,6 +245,18 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         /// <inheritdoc />
         ulong IGesModel.SchemaHash => SchemaHash;
 
+        /// <summary>Reads this model from values of the schema in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesModelReader<DroneId> ModelReader = new __ModelReader(SchemaName, SchemaHash);
+
+        private sealed class __ModelReader : GesModelReader<DroneId>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override DroneId Read(GesValue value) => FromGesValue(value);
+        }
+
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public DroneId()
         {
@@ -293,10 +326,31 @@ namespace GameEventScript.Tests.Generator.Sets.Model
     }
 
     /// <summary>The model of the message <c>Land</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Land : IEquatable<Land>
+    internal sealed class Land : IEquatable<Land>, IGesMessageModel
     {
         /// <summary>The hash of the message <c>Land</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xa0ea083563b16602UL;
+
+        /// <summary>The name of the message <c>Land</c>, which its GES message has.</summary>
+        public const string MessageName = "Land";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Land> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Land>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Land Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Land()
@@ -372,10 +426,31 @@ namespace GameEventScript.Tests.Generator.Sets.Model
 
     /// <summary>The model of the message set <c>Landing</c>: its parameters and the message it carries, a plain value that is never
     /// encoded and compares by value.</summary>
-    internal sealed class Landing : IEquatable<Landing>
+    internal sealed class Landing : IEquatable<Landing>, IGesMessageModel
     {
         /// <summary>The hash of the message set <c>Landing</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x2793fbabaed9d793UL;
+
+        /// <summary>The name of the message <c>Landing</c>, which its GES message has.</summary>
+        public const string MessageName = "Landing";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Landing> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Landing>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Landing Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a set that carries a message, with its parameters.</summary>
         /// <param name="message">The carried message.</param>
@@ -558,10 +633,31 @@ namespace GameEventScript.Tests.Generator.Sets.Model
     }
 
     /// <summary>The model of the message <c>MoveTo</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
-    internal sealed class MoveTo : IEquatable<MoveTo>
+    internal sealed class MoveTo : IEquatable<MoveTo>, IGesMessageModel
     {
         /// <summary>The hash of the message <c>MoveTo</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x64d93f94e7201d18UL;
+
+        /// <summary>The name of the message <c>MoveTo</c>, which its GES message has.</summary>
+        public const string MessageName = "MoveTo";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<MoveTo> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<MoveTo>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override MoveTo Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public MoveTo()
@@ -651,10 +747,31 @@ namespace GameEventScript.Tests.Generator.Sets.Model
 
     /// <summary>The model of the message set <c>Squads</c>: its parameters and the message it carries, a plain value that is never
     /// encoded and compares by value.</summary>
-    internal sealed class Squads : IEquatable<Squads>
+    internal sealed class Squads : IEquatable<Squads>, IGesMessageModel
     {
         /// <summary>The hash of the message set <c>Squads</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x9a90a8149306db5aUL;
+
+        /// <summary>The name of the message <c>Squads</c>, which its GES message has.</summary>
+        public const string MessageName = "Squads";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Squads> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Squads>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Squads Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a set that carries a message, with its parameters.</summary>
         /// <param name="message">The carried message.</param>
@@ -858,10 +975,31 @@ namespace GameEventScript.Tests.Generator.Sets.Model
     }
 
     /// <summary>The model of the message <c>Stop</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Stop : IEquatable<Stop>
+    internal sealed class Stop : IEquatable<Stop>, IGesMessageModel
     {
         /// <summary>The hash of the message <c>Stop</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x44a4ba36abe21015UL;
+
+        /// <summary>The name of the message <c>Stop</c>, which its GES message has.</summary>
+        public const string MessageName = "Stop";
+
+        /// <inheritdoc />
+        string IGesMessageModel.MessageName => MessageName;
+
+        /// <inheritdoc />
+        ulong IGesMessageModel.SchemaHash => SchemaHash;
+
+        /// <summary>Reads this model from GES messages in generic code, which takes the reader as an argument.</summary>
+        public static readonly GesMessageModelReader<Stop> ModelReader = new __ModelReader(MessageName, SchemaHash);
+
+        private sealed class __ModelReader : GesMessageModelReader<Stop>
+        {
+            internal __ModelReader(string name, ulong hash) : base(name, hash)
+            {
+            }
+
+            public override Stop Read(GameEventScriptMessage message) => FromMessage(message);
+        }
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Stop()

@@ -99,6 +99,11 @@ final class LazyHandleStateTests: XCTestCase {
         static let schemaHash = try! LazyHandleStateTests.set.schema("Probe").hash
         let owner: Models
 
+        init(owner: Models) { self.owner = owner }
+
+        // Nothing reads this model back.
+        init(gesValue: GesValue) throws(GesWireError) { throw GesWireError(code: GesWireError.typeMismatch, path: "") }
+
         func toGesValue() -> GesValue { try! .record(ProbeSource(owner)) }
 
         func toStoredValue() -> GesValue { toGesValue() }

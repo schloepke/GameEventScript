@@ -101,9 +101,11 @@ extension UnionsModel {
     }
 
     /// The model of the message `Cruise`: its arguments and a Boolean per tag, a plain value that is never encoded.
-    struct Cruise: Hashable, Sendable, Codable {
+    struct Cruise: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message `Cruise`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xb7f15b3e823977ac
+        /// The name of the message `Cruise`, which its GES message has.
+        static let messageName = "Cruise"
 
         /// `speed: :Percentage | :Quantity(meterPerSecond) | :Tag(#max, #stop, #reverse, #fullReverse)`.
         var speed: Speed
@@ -183,9 +185,11 @@ extension UnionsModel {
     }
 
     /// The model of the message `Head`: its arguments and a Boolean per tag, a plain value that is never encoded.
-    struct Head: Hashable, Sendable, Codable {
+    struct Head: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message `Head`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x1c4af66e978679da
+        /// The name of the message `Head`, which its GES message has.
+        static let messageName = "Head"
 
         /// `bearing: :Quantity(degree) | :Tag max 16`.
         var bearing: Bearing
@@ -223,9 +227,11 @@ extension UnionsModel {
     }
 
     /// The model of the message `Patrol`: its arguments and a Boolean per tag, a plain value that is never encoded.
-    struct Patrol: Hashable, Sendable, Codable {
+    struct Patrol: Hashable, Sendable, Codable, GesMessageModel {
         /// The hash of the message `Patrol`, which wire code of it carries too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xc0e0269688dc2495
+        /// The name of the message `Patrol`, which its GES message has.
+        static let messageName = "Patrol"
 
         /// `legs: :List(:Percentage | :Quantity(meterPerSecond) | :Tag(#max, #stop, #reverse, #fullReverse)) max 4`.
         var legs: [Speed]

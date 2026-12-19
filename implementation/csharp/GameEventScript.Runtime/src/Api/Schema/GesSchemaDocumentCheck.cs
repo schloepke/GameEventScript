@@ -531,6 +531,7 @@ internal sealed partial class GesSchemaDocumentCheck
             case GesSchemaTypeKind.Handle:
                 Require(value, value.Kind == GesDocumentNodeKind.Handle);
                 Rule(GesSchemaRules.Handle(type.Handle!, _parameters, type.Versioned, GesHandle.Parse(value.Name)), value.Start);
+                if (type.Within is not null && (type.When.Length == 0 || !_frame!.Foreign)) Collect(type, value);
                 break;
             case GesSchemaTypeKind.Map when type.Handle is { } key:
                 HandleMap(type, key, value);

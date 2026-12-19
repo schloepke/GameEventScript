@@ -1942,6 +1942,7 @@ symbol {"access":"public","declaration":"let version: GesValue","kind":"swift.pr
 symbol {"access":"public","declaration":"let version: GesValue","kind":"swift.property","path":"GameEventScriptRuntime.GesStoreFile.version"}
 symbol {"access":"public","declaration":"let view: GesSchema","kind":"swift.property","path":"GameEventScriptRuntime.GesNetworkStore.view"}
 symbol {"access":"public","declaration":"let wireGroup: String?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.wireGroup"}
+symbol {"access":"public","declaration":"let within: GesSchema?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.within"}
 symbol {"access":"public","declaration":"let without: [String]","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaTakeInfo.without"}
 symbol {"access":"public","declaration":"let word0: UInt16","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.word0"}
 symbol {"access":"public","declaration":"let word1: UInt16","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.word1"}

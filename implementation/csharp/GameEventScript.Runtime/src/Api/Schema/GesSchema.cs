@@ -213,6 +213,7 @@ public sealed class GesSchemaType
         HandleType = type.Handle?.Public;
         IsVersioned = type.Versioned;
         Projection = type.Projection?.Public;
+        Within = type.Within?.Public;
         Bound = type.Bound;
         if (type.BoundHandle is { } boundHandle) HandleType = boundHandle.Public;
         if (type.BoundSchema is { } boundSchema) Schema = boundSchema.Public;
@@ -405,6 +406,11 @@ public sealed class GesSchemaType
     /// <summary>Gets the projection a handle written <c>@Name(:P)</c> reads through; null for every other type
     /// (specs/Schemas.md#projections).</summary>
     public GesSchema? Projection { get; }
+
+    /// <summary>Gets the filtered projection of a handle written <c>@Name in :P</c>, whose rule the entry a document names
+    /// passes when a store is read; the handle itself keeps its full view. Null for every other type
+    /// (specs/Schemas.md#restricted-handles).</summary>
+    public GesSchema? Within { get; }
 }
 
 /// <summary>A field of a schema or an argument of a message.</summary>

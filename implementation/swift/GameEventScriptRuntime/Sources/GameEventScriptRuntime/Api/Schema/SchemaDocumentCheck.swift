@@ -558,6 +558,7 @@ struct GesSchemaDocumentCheck {
         case .handle:
             guard case .handle(let text, _, _) = value else { return try require(false) }
             try handle(type.handle!, versioned: type.versioned, text, start)
+            if type.within != nil && (type.when.isEmpty || !attempts.frame!.foreign) { collect(type, start, text: text) }
         case .nothing:
             if case .nothing = value { return }
             try require(false)

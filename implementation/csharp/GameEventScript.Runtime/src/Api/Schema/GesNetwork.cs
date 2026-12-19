@@ -844,7 +844,7 @@ internal sealed partial class GesFileScope
             var valid = type.Kind switch
             {
                 GesSchemaTypeKind.Boolean => true,
-                GesSchemaTypeKind.Handle => type.Projection is null && !type.Versioned,
+                GesSchemaTypeKind.Handle => type.Projection is null && type.Within is null && !type.Versioned,
                 GesSchemaTypeKind.Tag => type.Tags is not null && type.Anchor == GesSchemaAnchorKind.None,
                 GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity or GesSchemaTypeKind.Percentage => !constraints.Wrapping && constraints.Step is null && constraints.Delta is null
                     && constraints.Lower is not { IsParameter: true } && constraints.Upper is not { IsParameter: true },
@@ -852,7 +852,7 @@ internal sealed partial class GesFileScope
             };
             if (!valid)
                 throw Error(Code.InvalidRoute, party.Type.Offset,
-                    "A party value is a handle without '~' and projection, a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants.");
+                    "A party value is a handle without '~', projection and 'in', a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants.");
             parties.Add(new GesResolvedParty { Name = party.Name, Type = type, Offset = party.Offset });
         }
 

@@ -225,6 +225,12 @@ internal sealed class GesSchemaTypeSyntax
 
     internal int ProjectionOffset { get; init; }
 
+    // The filtered projection of a handle type written `@Name in :P`, without ':', whose rule the entry it names passes, and
+    // where it starts; empty otherwise (specs/Schemas.md#restricted-handles).
+    internal string Within { get; init; } = "";
+
+    internal int WithinOffset { get; init; }
+
     // The key handle type of a handle Map `:Map(@Name → T)`, empty for any other type, and where it starts.
     internal string Key { get; init; } = "";
 
@@ -295,7 +301,8 @@ internal sealed class GesSchemaTypeSyntax
     internal GesSchemaTagStartSyntax[] TagStarts { get; init; } = [];
 
     // Whether `or first` follows the anchor, so that a value left out stands for the first name, and the Tag field `t` of
-    // `when t (#a, ...)` with its listed tags, where each starts (specs/Schemas.md#dependent-fields); empty without the clause.
+    // `when t (#a, ...)`, also after `in :P`, with its listed tags, where each starts (specs/Schemas.md#dependent-fields); empty
+    // without the clause.
     internal bool OrFirst { get; init; }
 
     internal string When { get; init; } = "";

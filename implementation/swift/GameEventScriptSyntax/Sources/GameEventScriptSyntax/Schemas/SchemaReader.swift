@@ -1026,6 +1026,16 @@
             if position < bytes.count && bytes[position] == 40 { (result.projection, result.projectionOffset) = try handleProjection() }
             result.versioned = consume(126)
             skipSpaces()
+            // `in :P [when t (#a, ...)]`: the entry the handle names passes the rule of a filtered projection; `in :P` belongs to
+            // the type and stays on its line.
+            if atWord("in") {
+                _ = word()
+                skipSpaces()
+                result.withinOffset = position
+                result.within = try typeName()
+                skipSpaces()
+                try when(&result)
+            }
             return result
         }
         try expect(58)
@@ -1142,6 +1152,7 @@
                 if !key.projection.isEmpty {
                     throw Failure(offset: key.projectionOffset, message: "A Map key is a handle type without a projection.", code: Code.invalidProjection)
                 }
+                if !key.within.isEmpty { throw Failure(offset: key.withinOffset, message: "A Map key is a handle type without 'in'.", code: Code.invalidProjection) }
                 result.key = key.name
                 skipTrivia()
                 // `→` is E2 86 92.

@@ -3,14 +3,18 @@
 
 @_spi(Syntax) import GameEventScriptSyntax
 
-// The names a document gives to entries of a List in another store entry (specs/Schemas.md#names-in-another-entry): `name in h.l`
-// and `covering h.l by ...`. The check of a document only collects where they stand, without choosing an alternative by them;
-// reading a store compares them once every entry is checked, because entries may name each other in a circle.
+// What a document asks of other store entries: names of entries of a List there (specs/Schemas.md#names-in-another-entry),
+// `name in h.l` and `covering h.l by ...`, and the rule an entry passes (specs/Schemas.md#restricted-handles), `@X in :P`. The
+// check of a document only collects where they stand, without choosing an alternative by them; reading a store compares them once
+// every entry is checked, because entries may name each other in a circle.
 extension GesSchemaDocumentCheck {
     typealias Written = (keys: [String], values: [GesDocumentNode], offsets: [Int])
 
-    // What the entry a handle names declares in a List: its handle, the key of each List entry in order with whether `unless b`
-    // lets it be left out, whether the keys are Tags, and where a file declares the entry; no location for an entry without a file.
+    // The entry a handle names, or nil for one that is missing, failed its own check or has no known store, which is not compared.
+    typealias EntryLookup = (_ handle: String) -> GesSchemaNamedEntry?
+
+    // What an entry declares in a List: the key of each List entry in order with whether `unless b` lets it be left out, and
+    // whether the keys are Tags.
     struct EntryNames {
         let handle: String
         let keys: [(name: String, optional: Bool)]
@@ -22,10 +26,6 @@ extension GesSchemaDocumentCheck {
         // The place of the first List entry with that key.
         func index(of name: String) -> Int? { keys.firstIndex { GesText.scalarEqual($0.name, name) } }
     }
-
-    // The names that the List of a clause holds in the entry a handle names, or nil for an entry that is missing, failed its own
-    // check or has no known store, which is not compared.
-    typealias EntryLookup = (_ handle: String, _ type: GesResolvedHandle, _ list: GesSchemaEntryListSyntax) -> EntryNames?
 
     // A clause on a value the document holds, the text of a name or the elements of a List, or on a field it leaves out, with
     // neither, where `start` is the record or the `nothing`, with the exact path of the value and the place of its field in the
@@ -92,10 +92,23 @@ extension GesSchemaDocumentCheck {
         var errors: [(error: GesDocumentError, entry: GesSourceLocation?)] = []
         for index in order {
             let clause = clauses[index]
-            let found = clause.type.anchor == .covering ? coveringEntry(clause, entry) : nameInEntry(clause, entry)
+            let found = clause.type.within != nil ? entryWithin(clause, entry) : clause.type.anchor == .covering ? coveringEntry(clause, entry) : nameInEntry(clause, entry)
             for (failure, origin) in found { errors.append((Self.error(syntax, failure), origin)) }
         }
         return errors
+    }
+
+    // `@X in :P`: the entry the handle names passes the rule of the filtered projection P.
+    private func entryWithin(_ clause: EntryClause, _ entry: EntryLookup) -> [(Failure, GesSourceLocation?)] {
+        let projection = clause.type.within!
+        guard applies(clause.type, clause.frame), let named = entry(clause.text!), !named.isWithin(projection) else { return [] }
+        return [(fail(Self.invalidEntry, clause.start, path: clause.path, detail: "\(named.handle) is no :\(projection.name)"), named.origin)]
+    }
+
+    private func names(_ handle: String, _ type: GesResolvedHandle, _ list: GesSchemaEntryListSyntax, _ entry: EntryLookup) -> EntryNames? {
+        guard let named = entry(handle) else { return nil }
+        let (names, tags) = named.declaredNames(type, list)
+        return EntryNames(handle: named.handle, keys: names, tags: tags, origin: named.origin)
     }
 
     // `name in h.l`: a key of the List l in the entry h names; one left out under `or first` is the first, which must exist.
@@ -106,7 +119,7 @@ extension GesSchemaDocumentCheck {
             guard let text = clause.text else { return [] }
             return [(nameless(clause.type, EntryKey(text: text, start: clause.start, path: clause.path, tag: clause.type.kind == .tag), true), nil)]
         }
-        guard let handle, let names = entry(handle.text, type!, clause.type.entryList!) else { return [] }
+        guard let handle, let names = names(handle.text, type!, clause.type.entryList!, entry) else { return [] }
         let declared = clause.text.map { names.index(of: $0) != nil } ?? !names.keys.isEmpty
         return declared ? [] : [(undeclared(clause.type, names, clause.text, clause.start, clause.path), names.origin)]
     }
@@ -122,7 +135,7 @@ extension GesSchemaDocumentCheck {
             return given.filter { $0.text != nil }.map { (nameless(clause.type, $0, applies), nil) }
         }
         // A value other than a handle names its entry only when the program runs.
-        guard let handle, let names = entry(handle.text, type!, clause.type.entryList!) else { return [] }
+        guard let handle, let names = names(handle.text, type!, clause.type.entryList!, entry) else { return [] }
         var errors: [(Failure, GesSourceLocation?)] = []
         var seen: Set<Int> = []
         var first = false

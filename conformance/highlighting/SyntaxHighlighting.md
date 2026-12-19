@@ -246,6 +246,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name": "schema handles restricted by their entry", "language": "gess", "source": "schema :N as {\n  kind: :Tag(#list, #row)\n  in: @View\n  view: @View in :Page when kind (#list) optional\n  open: view: @View(:Head)~ in :Page | in: :Number\n}\n", "expect": [{"text": "in", "occurrence": 1, "kind": "identifier"}, {"text": "@View", "occurrence": 0, "kind": "type"}, {"text": "in", "occurrence": 2, "kind": "keyword"}, {"text": ":Page", "occurrence": 0, "kind": "type"}, {"text": "when", "kind": "keyword"}, {"text": "kind", "occurrence": 1, "kind": "identifier"}, {"text": "#list", "occurrence": 1, "kind": "tag"}, {"text": "@View(:Head)~", "kind": "type"}, {"text": "in", "occurrence": 4, "kind": "keyword"}, {"text": "in", "occurrence": 5, "kind": "identifier"}], "diagnostics": []}
+```
+
+```highlight
 {"name":"schema named type without space","language":"gess","source":"type:Speed as :Percentage | :Boolean\n","expect":[{"text":"type","kind":"keyword"},{"text":":Speed","kind":"type"}],"diagnostics":[]}
 ```
 

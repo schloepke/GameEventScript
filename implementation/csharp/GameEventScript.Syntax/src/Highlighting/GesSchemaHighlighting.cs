@@ -25,7 +25,7 @@ internal static class GesSchemaHighlighting
     {
         var position = 0;
         var previous = "";
-        // Whether the token before the current one, spaces aside, is the type `:Handler`, which `in` may follow.
+        // Whether the token before the current one, spaces aside, is the type `:Handler` or a handle type, which `in` may follow.
         var afterHandler = false;
         // Whether that token is the type `:Type`, which `named` may follow.
         var afterType = false;
@@ -59,6 +59,11 @@ internal static class GesSchemaHighlighting
                 position = GesText.HandleProjectionEnd(text, GesText.UpperNameEnd(text, WordEnd(text, position + 1)));
                 if (position < text.Length && text[position] == '~') position++;
                 kind = GesSyntaxKind.Type;
+                spans.Add(start, position - start, kind);
+                previous = "";
+                afterHandler = true;
+                afterType = false;
+                continue;
             }
             else if (c == '@' && start > 0 && text[start - 1] == '.' && position + 1 < text.Length && GesText.IsAsciiLower(text[position + 1]))
             {
@@ -106,7 +111,7 @@ internal static class GesSchemaHighlighting
                 // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`;
                 // `on`, `remove` and a removal policy only in `on remove keep`, `on remove cascade` and `on remove restrict`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
-                // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
+                // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`, `@Name in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;

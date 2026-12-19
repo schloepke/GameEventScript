@@ -325,6 +325,10 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The projection of a handle type written `@Name(:P)`, without `:`, and where it starts; empty otherwise.
     @_spi(Syntax) public var projection = ""
     @_spi(Syntax) public var projectionOffset = 0
+    /// The filtered projection of a handle type written `@Name in :P`, without `:`, whose rule the entry it names passes, and
+    /// where it starts; empty otherwise (specs/Schemas.md#restricted-handles).
+    @_spi(Syntax) public var within = ""
+    @_spi(Syntax) public var withinOffset = 0
     /// The key handle type of a handle Map `:Map(@Name → T)`, empty for any other type, and where it starts.
     @_spi(Syntax) public var key = ""
     @_spi(Syntax) public var keyOffset = 0
@@ -370,7 +374,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var enclosingTagOffset = 0
     @_spi(Syntax) public var tagStarts: [GesSchemaTagStartSyntax] = []
     /// Whether `or first` follows the anchor, so that a value left out stands for the first name, and the Tag field `t` of
-    /// `when t (#a, ...)` with its listed tags, where each starts (specs/Schemas.md#dependent-fields); empty without the clause.
+    /// `when t (#a, ...)`, also after `in :P`, with its listed tags, where each starts (specs/Schemas.md#dependent-fields); empty
+    /// without the clause.
     @_spi(Syntax) public var orFirst = false
     @_spi(Syntax) public var when = ""
     @_spi(Syntax) public var whenOffset = 0

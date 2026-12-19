@@ -136,7 +136,8 @@ the C# CLI prints the same text.
 also checks each document against the schema its header names. Store files (`:Store(@Type, ...)` headers, with
 `--schema` or `--program`) are read together as the roots of one store read, of every type their headers name or only of
 the types of `--store @Type` (repeatable), where a line `path(line,column): note: The entry is declared here.` follows an
-error about a [name in another entry](../../../specs/Schemas.md#names-in-another-entry); the internal types of a `--program` Program are read as its host loads them.
+error about a [name in another entry](../../../specs/Schemas.md#names-in-another-entry) or a
+[restricted handle](../../../specs/Schemas.md#restricted-handles); the internal types of a `--program` Program are read as its host loads them.
 A document whose header names the state of a type read as a store is read after the stores as a
 [state document](../../../specs/Documents.md#state-documents), its references naming their entries, and `--param
 name=literal` binds the parameters of the schemas of `--schema` (Since: Unreleased). `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like

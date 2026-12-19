@@ -84,7 +84,7 @@ enum ToolStores {
         return (failed + 1, nil)
     }
 
-    // The second position of an error, on a line of its own: the entry whose List a name does not fit. The message of a repeated
+    // The second position of an error, on a line of its own: the entry that a name or handle does not fit. The message of a repeated
     // id names its first position itself.
     private static func note(_ diagnostic: GesStoreDiagnostic, _ io: ToolIO) {
         guard let other = diagnostic.other, diagnostic.code != GesStoreError.duplicateId else { return }

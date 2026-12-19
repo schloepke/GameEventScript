@@ -166,6 +166,11 @@ final class ToolTests: XCTestCase {
                 covering view.slots by kind (#fill: slot, #row: longSlot) or first unless optional when kind (#row)
                 optional
               use: :Tag name in view.slots or first optional
+              page: @View in :Page optional
+              open: view: @View~ in :Page when kind (#row, #slot) | path: :Text max 32 optional
+              targets: :List(view: @View in :Page | back: :Tag(#back, #home, #overview, #previous))
+                max 4
+                optional
               amount: :Quantity(m)
                 wrapping between -1000000m and 1000000m step 1cm delta within 1000m
                 optional
@@ -215,6 +220,10 @@ final class ToolTests: XCTestCase {
               fills: :List(:N) max 64 depth 24 covering view.slots by kind ( // two
                 #fill:slot,#row : longSlot) or first unless  optional when kind (#row) optional
               use: :Tag name in view.slots  or  first optional
+              page: @View  in :Page optional
+              open: view:@View~ in  :Page
+                when kind ( #row,#slot)|path: :Text max 32 optional
+              targets: :List( view: @View in :Page|back: :Tag(#back, #home, #overview, #previous) ) max 4 optional
               amount: :Quantity(m) wrapping between -1000000m and 1000000m step 1cm delta within 1000m optional default 1m
               roll: :Dice max 30 integer between 1000000000 and 2000000000 optional default [firstName: 1, secondName: 2]
               shape: :Text max 64 | area: :Poly(m) max 16 { x between 0m and 9m } | pathOfTheOther: :Text max 128 path in source with roots state, parameters relative to other optional

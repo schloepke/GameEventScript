@@ -151,6 +151,10 @@ public struct GesSchemaType: Sendable {
     /// The projection a handle written `@Name(:P)` reads through; nil for every other type (specs/Schemas.md#projections).
     public let projection: GesSchema?
 
+    /// The filtered projection of a handle written `@Name in :P`, whose rule the entry a document names passes when a store is
+    /// read; the handle itself keeps its full view. Nil for every other type (specs/Schemas.md#restricted-handles).
+    public let within: GesSchema?
+
     init(_ type: GesResolvedType) {
         kind = type.kind
         unit = type.unit
@@ -175,6 +179,7 @@ public struct GesSchemaType: Sendable {
         handleType = type.handle?.publicType ?? type.boundHandle?.publicType
         isVersioned = type.versioned
         projection = type.projection?.schema
+        within = type.within?.schema
         bound = type.bound
         boundType = type.boundNamed
         anchorKind = type.anchor

@@ -1208,6 +1208,14 @@ public enum GesSchemaValues {
         return scope.reset(state, projection.source!.computed, nil, nil) && GesComputedEvaluation.evaluate(filter.expression, scope, nil).kind == .true
     }
 
+    // Whether the checked state of an entry passes every rule of a projection that narrows its schema, as projecting it does
+    // (specs/Schemas.md#restricted-handles).
+    static func isWithin(_ projection: GesResolvedDeclaration, _ state: GesValue) -> Bool {
+        guard let source = projection.source, source.isProjection else { return passes(projection, state) }
+        guard let state = try? project(source, state) else { return false }
+        return !state.isNothing && passes(projection, state)
+    }
+
     /// Tests the visibility rule of a network store (specs/Network.md#visibility-rules) for one entry, as the store's owner
     /// tests it before it shows the entry to the other side: true without a rule, else whether the rule is true for the
     /// entry's full state, its handle and the party values; false and nothing hide the entry.
@@ -1635,4 +1643,16 @@ final class GesResolvedRecord: @unchecked Sendable {
         }
     }
     private(set) var value: GesValue = .map(keys: [], values: [])
+}
+
+/// The entry a handle of a document names while a store is read (SchemaDocumentEntries.swift): its handle, its checked state with
+/// defaults, and where a file declares it; no location for an entry without a file.
+struct GesSchemaNamedEntry {
+    let handle: String
+    let state: GesValue
+    let origin: GesSourceLocation?
+
+    func declaredNames(_ type: GesResolvedHandle, _ list: GesSchemaEntryListSyntax) -> (names: [(name: String, optional: Bool)], tags: Bool) { GesSchemaValues.declaredNames(state, type, list) }
+
+    func isWithin(_ projection: GesResolvedDeclaration) -> Bool { GesSchemaValues.isWithin(projection, state) }
 }

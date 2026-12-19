@@ -183,6 +183,7 @@ enum SchemaApiObservations {
         }
         if let schema = type.schema { result["schema"] = schema.name }
         if type.kind == .type, let handle = type.handleType { result["handleType"] = handle.name }
+        if let within = type.within { result["within"] = within.name }
         if type.bound != .any { result["bound"] = type.bound.rawValue }
         if !type.boundType.isEmpty { result["boundType"] = type.boundType }
         if type.anchorKind != .none {

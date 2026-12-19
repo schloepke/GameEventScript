@@ -1215,7 +1215,34 @@ internal sealed partial class GesSchemaSourceReader
             var projection = _position < _text.Length && _text[_position] == '(' ? ReadHandleProjection(out projectionOffset) : "";
             var versioned = Consume('~');
             SkipSpaces();
-            return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Handle, Name = handle, Versioned = versioned, Projection = projection, ProjectionOffset = projectionOffset, Offset = offset };
+            // `in :P [when t (#a, ...)]`: the entry the handle names passes the rule of a filtered projection; `in :P` belongs to
+            // the type and stays on its line.
+            var within = "";
+            var withinOffset = 0;
+            if (AtWord("in"))
+            {
+                ReadWord();
+                SkipSpaces();
+                withinOffset = _position;
+                within = ReadTypeName();
+                SkipSpaces();
+            }
+
+            var (withinWhen, withinWhenOffset, withinWhenTags) = within.Length > 0 ? ReadWhen() : ("", 0, []);
+            return new GesSchemaTypeSyntax
+            {
+                Kind = GesSchemaTypeKind.Handle,
+                Name = handle,
+                Versioned = versioned,
+                Projection = projection,
+                ProjectionOffset = projectionOffset,
+                Within = within,
+                WithinOffset = withinOffset,
+                When = withinWhen,
+                WhenOffset = withinWhenOffset,
+                WhenTags = withinWhenTags,
+                Offset = offset
+            };
         }
 
         Expect(':');
@@ -1344,6 +1371,7 @@ internal sealed partial class GesSchemaSourceReader
                 var key = ReadType();
                 if (key.Versioned) throw new SyntaxFailure(keyOffset, "A Map key is a handle type without '~'.", Code.InvalidHandle);
                 if (key.Projection.Length > 0) throw new SyntaxFailure(key.ProjectionOffset, "A Map key is a handle type without a projection.", Code.InvalidProjection);
+                if (key.Within.Length > 0) throw new SyntaxFailure(key.WithinOffset, "A Map key is a handle type without 'in'.", Code.InvalidProjection);
                 SkipTrivia();
                 if (!Consume('→'))
                 {

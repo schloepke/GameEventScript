@@ -846,7 +846,7 @@ extension GesFileScope {
             let valid: Bool
             switch type.kind {
             case .boolean: valid = true
-            case .handle: valid = type.projection == nil && !type.versioned
+            case .handle: valid = type.projection == nil && type.within == nil && !type.versioned
             case .tag: valid = type.tags != nil && type.anchor == .none
             case .number, .quantity, .percentage:
                 valid = !constraints.wrapping && constraints.step == nil && constraints.delta == nil && !(constraints.lower?.isParameter ?? false) && !(constraints.upper?.isParameter ?? false)
@@ -856,7 +856,7 @@ extension GesFileScope {
                 throw error(
                     Code.invalidRoute,
                     party.type.offset,
-                    "A party value is a handle without '~' and projection, a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants."
+                    "A party value is a handle without '~', projection and 'in', a Boolean, a closed Tag, or a Number, Quantity or Percentage with at most integer and a range of literals or constants."
                 )
             }
             parties.append(GesResolvedParty(name: party.name, type: type, offset: party.offset))

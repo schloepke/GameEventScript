@@ -13,6 +13,7 @@ extension GesSchemaDocumentCheck {
     static let duplicateName = "document.duplicateName"
     static let ambiguousName = "document.ambiguousName"
     static let ambiguousUnion = "document.ambiguousUnion"
+    static let invalidEntry = "document.invalidEntry"
 
     // A record being checked at its exact path, inside the records that enclose it: the values of its fields checked so far
     // with where they start, and what each of its path, name and argument fields selects.
@@ -28,6 +29,8 @@ extension GesSchemaDocumentCheck {
         var current = ""
         var currentValue: GesDocumentNode?
         var currentStart = -1
+        // Whether the value is checked against types an anchor selects, so that a `when` of theirs does not read this record.
+        var foreign = false
 
         init(_ written: (keys: [String], values: [GesDocumentNode], offsets: [Int]), _ schema: GesResolvedDeclaration, _ outer: Frame?, _ position: String) {
             self.written = written
@@ -227,10 +230,19 @@ extension GesSchemaDocumentCheck {
             guard let selection else {
                 throw given ? fail(Self.missingAnchor, start, detail: "'\(type.anchorName)' names nothing here") : missing(type.anchorName, start)
             }
-            return selection.failed ? () : try union(selection.types, value, start)
+            return selection.failed ? () : try foreign(selection.types, value, start)
         }
         guard let held = nearest(type.anchorName).value else { throw missing(type.anchorName, start) }
-        try union(typesFor(Self.text(held.node)), value, start)
+        try foreign(typesFor(Self.text(held.node)), value, start)
+    }
+
+    // Checks a value against the types an anchor selects, which belong to a field of another record.
+    private func foreign(_ types: [GesResolvedType], _ value: GesDocumentNode, _ start: Int) throws {
+        let frame = attempts.frame!
+        let outer = frame.foreign
+        frame.foreign = true
+        defer { frame.foreign = outer }
+        try union(types, value, start)
     }
 
     // A union with a dependent alternative whose selected types repeat a type name of another alternative, by the rule the schema

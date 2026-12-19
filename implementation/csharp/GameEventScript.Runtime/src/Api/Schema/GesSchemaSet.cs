@@ -527,6 +527,10 @@ internal sealed class GesResolvedType
     // The projection of a handle written `@Name(:P)`, which it reads; null without one.
     internal GesResolvedDeclaration? Projection { get; init; }
 
+    // The filtered projection of a handle written `@Name in :P`, whose rule the entry it names passes and which only reading a
+    // store checks (GesSchemaDocumentEntries.cs); null without one. `When` may restrict it to some records.
+    internal GesResolvedDeclaration? Within { get; init; }
+
     internal string ReferenceName { get; init; } = "";
 
     // The named tag set a Tag takes its members from, or empty.
@@ -1797,6 +1801,7 @@ internal sealed partial class GesFileScope
         Handle = type.Handle,
         Versioned = type.Versioned,
         Projection = type.Projection,
+        Within = type.Within,
         ReferenceName = type.ReferenceName,
         TagSet = type.TagSet,
         Label = type.Label,
@@ -1867,6 +1872,32 @@ internal sealed partial class GesFileScope
         throw Error(Code.InvalidProjection, type.ProjectionOffset, $"':{type.Projection}' is no projection of '@{type.Name}', whose state is ':{handle.State.Name}'.");
     }
 
+    // `@Name in :P` names a projection of the handle type that has a rule, its own or that of a projection it selects from. Like
+    // the sources, the rules are read as written, since projections are composed only later.
+    private GesResolvedDeclaration HandleWithin(GesResolvedHandle handle, GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        if (!all.TryGetValue(type.Within, out var projection) || projection.Kind != GesSchemaKind.Schema)
+        {
+            if (!_tagSets.ContainsKey(type.Within)) throw Error(Code.UnknownName, type.WithinOffset, $"Projection ':{type.Within}' is not declared.");
+        }
+        else if (handle.State is { } state)
+        {
+            var filtered = false;
+            var source = projection;
+            for (var steps = 0; source.IsProjection && steps <= all.Count; steps++)
+            {
+                filtered |= source.Syntax.Filter is not null;
+                if (!all.TryGetValue(source.Syntax.State, out var next)) break;
+                source = next;
+                if (source != state) continue;
+                if (filtered) return projection;
+                break;
+            }
+        }
+
+        throw Error(Code.InvalidProjection, type.WithinOffset, $"':{type.Within}' is no filtered projection of '@{type.Name}', whose rule an entry could pass.");
+    }
+
     private GesResolvedType ResolveType(GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
     {
         if (type.Kind == GesSchemaTypeKind.Handle)
@@ -1875,7 +1906,19 @@ internal sealed partial class GesFileScope
             if (type.Versioned && !handle.Versioned)
                 throw Error(Code.InvalidHandle, type.Offset, $"'@{type.Name}' has no version, so '@{type.Name}~' does not exist.");
             var projection = type.Projection.Length > 0 ? HandleProjection(handle, type, all) : null;
-            return new GesResolvedType { Kind = GesSchemaTypeKind.Handle, Handle = handle, Versioned = type.Versioned, Projection = projection, ReferenceName = type.Name, Offset = type.Offset };
+            return new GesResolvedType
+            {
+                Kind = GesSchemaTypeKind.Handle,
+                Handle = handle,
+                Versioned = type.Versioned,
+                Projection = projection,
+                Within = type.Within.Length > 0 ? HandleWithin(handle, type, all) : null,
+                ReferenceName = type.Name,
+                When = type.When,
+                WhenOffset = type.WhenOffset,
+                WhenTags = WhenTags(type.WhenTags),
+                Offset = type.Offset
+            };
         }
 
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
@@ -2513,6 +2556,8 @@ internal static class GesSchemaCanonical
                 builder.Append('@').Append(type.Handle!.Name);
                 if (type.Projection is { } projected) builder.Append('(').Append(projected.Name).Append(')');
                 if (type.Versioned) builder.Append('~');
+                if (type.Within is { } within) builder.Append(" in ").Append(within.Name);
+                WriteWhen(type, builder);
                 break;
             case GesSchemaTypeKind.Map when type.Handle is { } key:
                 builder.Append("Map(@").Append(key.Name).Append(" -> ");
@@ -2564,6 +2609,11 @@ internal static class GesSchemaCanonical
         }
         else if (type.OrFirst) builder.Append(" or first");
 
+        WriteWhen(type, builder);
+    }
+
+    private static void WriteWhen(GesResolvedType type, StringBuilder builder)
+    {
         if (type.When.Length > 0)
             builder.Append(" when ").Append(type.When).Append(" (").Append(string.Join(" ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
     }

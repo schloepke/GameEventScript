@@ -7,21 +7,22 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
-// The names a document gives to entries of a List in another store entry (specs/Schemas.md#names-in-another-entry): `name in h.l`
-// and `covering h.l by ...`. The check of a document only collects where they stand, without choosing an alternative by them;
-// reading a store compares them once every entry is checked, because entries may name each other in a circle.
+// What a document asks of other store entries: names of entries of a List there (specs/Schemas.md#names-in-another-entry), `name in
+// h.l` and `covering h.l by ...`, and the rule an entry passes (specs/Schemas.md#restricted-handles), `@X in :P`. The check of a
+// document only collects where they stand, without choosing an alternative by them; reading a store compares them once every entry
+// is checked, because entries may name each other in a circle.
 internal sealed partial class GesSchemaDocumentCheck
 {
-    // What the entry a handle names declares in a List: its handle, the key of each List entry in order with whether `unless b`
-    // lets it be left out, whether the keys are Tags, and where a file declares the entry; no location for an entry without a file.
-    internal sealed record EntryNames(string Handle, List<(string Name, bool Optional)> Keys, bool Tags, GesSourceLocation? Origin)
+    // The entry a handle names, or null for one that is missing, failed its own check or has no known store, which is not
+    // compared.
+    internal delegate GesSchemaNamedEntry? EntryLookup(string handle);
+
+    // What an entry declares in a List: the key of each List entry in order with whether `unless b` lets it be left out, and
+    // whether the keys are Tags.
+    private sealed record EntryNames(string Handle, List<(string Name, bool Optional)> Keys, bool Tags, GesSourceLocation? Origin)
     {
         internal string Shown(string name) => Tags ? "#" + name : name;
     }
-
-    // The names that the List of a clause holds in the entry a handle names, or null for an entry that is missing, failed its own
-    // check or has no known store, which is not compared.
-    internal delegate EntryNames? EntryLookup(string handle, GesResolvedHandle type, GesSchemaEntryListSyntax list);
 
     // A clause on a value the document holds, or on a field it leaves out, where `Value` is null and `Start` is the record or the
     // `nothing`, with the exact path of the value and the place of its field in the schema.
@@ -56,11 +57,27 @@ internal sealed partial class GesSchemaDocumentCheck
         foreach (var index in order)
         {
             var clause = clauses[index];
-            foreach (var (failure, origin) in clause.Type.Anchor == GesSchemaAnchorKind.Covering ? CoveringEntry(clause, entry) : NameInEntry(clause, entry))
-                errors.Add((Error(text, failure), origin));
+            var failures = clause.Type.Within is not null ? EntryWithin(clause, entry)
+                : clause.Type.Anchor == GesSchemaAnchorKind.Covering ? CoveringEntry(clause, entry)
+                : NameInEntry(clause, entry);
+            foreach (var (failure, origin) in failures) errors.Add((Error(text, failure), origin));
         }
 
         return errors;
+    }
+
+    // `@X in :P`: the entry the handle names passes the rule of the filtered projection P.
+    private IEnumerable<(Failure, GesSourceLocation?)> EntryWithin(EntryClause clause, EntryLookup entry)
+    {
+        if (!Applies(clause.Type, clause.Frame) || entry(clause.Value!.Name) is not { } named || named.IsWithin(clause.Type.Within!)) yield break;
+        yield return (Fail(InvalidEntry, clause.Start, clause.Path, $"{named.Handle} is no :{clause.Type.Within!.Name}"), named.Origin);
+    }
+
+    private static EntryNames? Names(GesDocumentNode? handle, GesResolvedHandle type, GesSchemaEntryListSyntax list, EntryLookup entry)
+    {
+        if (handle is null || entry(handle.Name) is not { } named) return null;
+        var (names, tags) = named.DeclaredNames(type, list);
+        return new EntryNames(named.Handle, names, tags, named.Origin);
     }
 
     // `name in h.l`: a key of the List l in the entry h names; one left out under `or first` is the first, which must exist.
@@ -74,7 +91,7 @@ internal sealed partial class GesSchemaDocumentCheck
             yield break;
         }
 
-        if (node is null || entry(node.Name, type!, clause.Type.EntryList!) is not { } names) yield break;
+        if (Names(node, type!, clause.Type.EntryList!, entry) is not { } names) yield break;
         var keys = names.Keys;
         if (clause.Value is null ? keys.Count == 0 : !keys.Exists(key => key.Name == clause.Text))
             yield return (Undeclared(clause.Type, names, clause.Value is null ? null : clause.Text, clause.Start, clause.Path), names.Origin);
@@ -96,7 +113,7 @@ internal sealed partial class GesSchemaDocumentCheck
         }
 
         // A value other than a handle names its entry only when the program runs.
-        if (node is null || entry(node.Name, type!, clause.Type.EntryList!) is not { } names) yield break;
+        if (Names(node, type!, clause.Type.EntryList!, entry) is not { } names) yield break;
         var keys = names.Keys;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var first = false;
@@ -119,7 +136,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
         foreach (var (name, optional) in keys)
             if (!optional && seen.Add(name))
-                yield return (Fail(MissingArgument, node.Start, clause.Path, $"{names.Handle} needs '{names.Shown(name)}' of '{clause.Type.EntryList!.List}'"), names.Origin);
+                yield return (Fail(MissingArgument, node!.Start, clause.Path, $"{names.Handle} needs '{names.Shown(name)}' of '{clause.Type.EntryList!.List}'"), names.Origin);
     }
 
     // A name where the clause does not apply or its handle is absent, so that it names nothing.

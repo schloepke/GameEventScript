@@ -20,6 +20,8 @@ internal sealed partial class GesSchemaDocumentCheck
 
     internal const string AmbiguousUnion = "document.ambiguousUnion";
 
+    internal const string InvalidEntry = "document.invalidEntry";
+
     // A record being checked at its exact path, inside the records that enclose it: the values of its fields checked so far,
     // and what each of its path, name and argument fields selects.
     private sealed class Frame(GesDocumentNode map, GesResolvedDeclaration schema, Frame? outer, string position)
@@ -42,6 +44,9 @@ internal sealed partial class GesSchemaDocumentCheck
         internal GesDocumentNode? CurrentValue { get; set; }
 
         internal int CurrentStart { get; set; } = -1;
+
+        // Whether the value is checked against types an anchor selects, so that a `when` of theirs does not read this record.
+        internal bool Foreign { get; set; }
     }
 
     // What a path, name or argument selects: the union a `type at` value checks against, the record type a path continues
@@ -229,13 +234,29 @@ internal sealed partial class GesSchemaDocumentCheck
             var selection = Selecting(type.AnchorName, out var given);
             if (selection is null)
                 throw given ? Fail(MissingAnchor, value.Start, detail: $"'{type.AnchorName}' names nothing here") : Missing(type.AnchorName, value);
-            if (selection != Failed) Union(selection.Types, value);
+            if (selection != Failed) Foreign(selection.Types, value);
             return;
         }
 
         var (held, _, _) = Anchor(type.AnchorName);
         if (held is null) throw Missing(type.AnchorName, value);
-        Union(TypesFor(held.Name), value);
+        Foreign(TypesFor(held.Name), value);
+    }
+
+    // Checks a value against the types an anchor selects, which belong to a field of another record.
+    private void Foreign(GesResolvedType[] types, GesDocumentNode value)
+    {
+        var frame = _frame!;
+        var outer = frame.Foreign;
+        frame.Foreign = true;
+        try
+        {
+            Union(types, value);
+        }
+        finally
+        {
+            frame.Foreign = outer;
+        }
     }
 
     // A union with a dependent alternative whose selected types repeat a type name of another alternative, by the rule the schema

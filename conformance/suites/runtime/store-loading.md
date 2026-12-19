@@ -1242,3 +1242,57 @@ steps:
         args:
           - { name: count, value: { type: ":Number.int64", value: "3" } }
 ```
+
+---
+
+## Test: a restricted handle takes every entry when a document loads
+
+A load takes a handle whose entry does not pass the rule of its projection, as a printed store may hold it after a commit;
+only reading a store tests the rule. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-restricted-handles
+sources:
+  - name: store-load-restricted-handles.ges
+    program: main
+handles:
+  schemas: ["schema :View as {\n  size: :Number default 0\n  view: @View in :Big optional\n}\nprojection :Big of :View where size > 10\nhandle @View of :View with id :Number integer between 0 and 99\n"]
+  resolvers: []
+  storage: [View]
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@View)\n1: [size: 5]\n2: [view: @1]\n3: [size: 20, view: @3]\n" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look {
+  emit Out(count: @View[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "3" } }
+```

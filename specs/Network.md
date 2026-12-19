@@ -250,7 +250,7 @@ route: it carries no payload, has no class, rate, route index or channel and doe
 Party values belong to the network, not to a side: a rule on a `client owns` route reads the values the client's
 embedding sets for its connection to the server.
 
-The type is a declared handle type `@Name` without `~` and projection, `:Boolean`, a closed Tag (`:Tag(#a, …)`, a tag
+The type is a declared handle type `@Name` without `~`, projection and [`in`](Schemas.md#restricted-handles), `:Boolean`, a closed Tag (`:Tag(#a, …)`, a tag
 set or a named type of one), or a `:Number`, `:Quantity(unit)` or `:Percentage` with at most `integer` and a range
 whose bounds are literals or constants. A party value is one type: no union, no `optional`, no `default`. Any other
 type, such as a Text, an open Tag, a List, a Record, a step, `delta within`, `wrapping` or a parameter bound, is

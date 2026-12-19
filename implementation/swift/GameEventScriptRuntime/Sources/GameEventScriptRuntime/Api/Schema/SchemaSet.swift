@@ -492,6 +492,9 @@ final class GesResolvedType {
     var versioned = false
     // The projection of a handle written `@Name(:P)`, which it reads; nil without one.
     var projection: GesResolvedDeclaration?
+    // The filtered projection of a handle written `@Name in :P`, whose rule the entry it names passes and which only reading a
+    // store checks (SchemaDocumentEntries.swift); nil without one. `when` may restrict it to some records.
+    var within: GesResolvedDeclaration?
     // The label of a union alternative, or empty.
     var label = ""
     // The named union of a field, List element or Map value that is that union written by name, on each of its alternatives;
@@ -1598,6 +1601,7 @@ final class GesFileScope {
         copy.handle = type.handle
         copy.versioned = type.versioned
         copy.projection = type.projection
+        copy.within = type.within
         copy.label = type.label
         copy.union = type.union
         copy.named = type.named
@@ -1666,6 +1670,29 @@ final class GesFileScope {
         throw error(Code.invalidProjection, type.projectionOffset, "':\(type.projection)' is no projection of '@\(type.name)', whose state is ':\(state.name)'.")
     }
 
+    // `@Name in :P` names a projection of the handle type that has a rule, its own or that of a projection it selects from. Like
+    // the sources, the rules are read as written, since projections are composed only later.
+    private func handleWithin(_ handle: GesResolvedHandle, _ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
+        if let projection = all[type.within], projection.kind == .schema {
+            var filtered = false
+            var source = projection
+            var steps = 0
+            while let state = handle.state, source.isProjection && steps <= all.count {
+                if source.syntax.filter != nil { filtered = true }
+                guard let next = all[source.syntax.state] else { break }
+                source = next
+                steps += 1
+                if source === state {
+                    if filtered { return projection }
+                    break
+                }
+            }
+        } else if tagSets[type.within] == nil {
+            throw error(Code.unknownName, type.withinOffset, "Projection ':\(type.within)' is not declared.")
+        }
+        throw error(Code.invalidProjection, type.withinOffset, "':\(type.within)' is no filtered projection of '@\(type.name)', whose rule an entry could pass.")
+    }
+
     /// The type of a network's party value, resolved like a field type without lets.
     func resolvePartyType(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedType {
         lets.removeAll()
@@ -1693,6 +1720,10 @@ final class GesFileScope {
             resolved.handle = handle
             resolved.versioned = type.versioned
             resolved.projection = type.projection.isEmpty ? nil : try handleProjection(handle, type, all)
+            resolved.within = type.within.isEmpty ? nil : try handleWithin(handle, type, all)
+            resolved.when = type.when
+            resolved.whenOffset = type.whenOffset
+            resolved.whenTags = try whenTags(type.whenTags)
             return resolved
         }
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
@@ -2236,6 +2267,10 @@ enum GesSchemaCanonical {
         } else if type.orFirst {
             output += " or first"
         }
+        writeWhen(type, &output)
+    }
+
+    private static func writeWhen(_ type: GesResolvedType, _ output: inout String) {
         if !type.when.isEmpty { output += " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: " ") + ")" }
     }
 
@@ -2311,6 +2346,8 @@ enum GesSchemaCanonical {
             output += "@" + type.handle!.name
             if let projected = type.projection { output += "(\(projected.name))" }
             if type.versioned { output += "~" }
+            if let within = type.within { output += " in " + within.name }
+            writeWhen(type, &output)
         case .map:
             guard let key = type.handle else {
                 output += type.kind.rawValue

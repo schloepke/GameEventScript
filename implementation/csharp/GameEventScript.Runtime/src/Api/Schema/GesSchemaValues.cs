@@ -1343,6 +1343,14 @@ public static class GesSchemaValues
         return Select(projection, state);
     }
 
+    // Whether the checked state of an entry passes every rule of a projection that narrows its schema, as projecting it does
+    // (specs/Schemas.md#restricted-handles).
+    internal static bool IsWithin(GesResolvedDeclaration projection, GesValue state)
+    {
+        if (projection.Source is { IsProjection: true } source) state = Project(source, state);
+        return !state.IsNothing && Passes(projection, state);
+    }
+
     // Whether a value of a projection's immediate source passes the projection's rule (specs/Schemas.md#filtered-projections);
     // true without a rule. The rule reads the value's fields and the source's computed fields, derived where the value
     // lacks them.
@@ -1801,4 +1809,13 @@ internal sealed class GesResolvedRecord
     }
 
     internal GesValue Value { get; private set; } = GesValue.GesMap([], []);
+}
+
+// The entry a handle of a document names while a store is read (GesSchemaDocumentEntries.cs): its handle, its checked state with
+// defaults, and where a file declares it; no location for an entry without a file.
+internal sealed record GesSchemaNamedEntry(string Handle, GesValue State, GesSourceLocation? Origin)
+{
+    internal (List<(string Name, bool Optional)> Names, bool Tags) DeclaredNames(GesResolvedHandle type, GesSchemaEntryListSyntax list) => GesSchemaValues.DeclaredNames(State, type, list);
+
+    internal bool IsWithin(GesResolvedDeclaration projection) => GesSchemaValues.IsWithin(projection, State);
 }

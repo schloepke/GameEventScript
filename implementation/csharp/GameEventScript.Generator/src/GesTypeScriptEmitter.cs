@@ -810,10 +810,10 @@ internal sealed partial class GesTypeScriptEmitter
                 code.Line($"{target} = {ValueExpression(value, ReadWire(code, value))};");
                 break;
             case GesLayoutKind.Text when encoding.TagName:
-                code.Line($"{target} = GesWireRules.readTagName(reader, {width}, {max}, {target}, {Path(value)});");
+                code.Line($"{target} = GesWireRules.readTagName(reader, {width}, {max}, {Held(target)}, {Path(value)});");
                 break;
             case GesLayoutKind.Text:
-                code.Line($"{target} = GesWireRules.readText(reader, {width}, {max}, {target}, {Path(value)});");
+                code.Line($"{target} = GesWireRules.readText(reader, {width}, {max}, {Held(target)}, {Path(value)});");
                 break;
             case GesLayoutKind.Bytes:
                 code.Line($"{target} = GesWireRules.readBytes(reader, {width}, {max}, {Path(value)});");
@@ -1052,12 +1052,15 @@ internal sealed partial class GesTypeScriptEmitter
         else code.Line($"GesWireRules.writeText(writer, {target}, {N(key.Encoding.Width)}, {key.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, {Path(key)});");
     }
 
+    // The text a read may keep when the bytes say the same; a List's elements start without one.
+    private static string Held(string target, string member = "") => target.StartsWith("item", StringComparison.Ordinal) ? "undefined" : target + member;
+
     // Reads a handle into locals and builds it; a text id that equals the held one keeps its string.
     private void ReadHandle(GesSchemaPlanner.Code code, GesPlanValue value, string target)
     {
         var (id, version, part) = HandleParts(value);
         var node = N(value.Node);
-        ReadHandleKey(code, id, "id" + node, target + (value.HandleRoot is not null ? ".root.id" : ".id"));
+        ReadHandleKey(code, id, "id" + node, Held(target, value.HandleRoot is not null ? ".root.id" : ".id"));
         if (version is not null)
         {
             if (version.Encoding.Kind == GesLayoutKind.Bytes)
@@ -1072,7 +1075,7 @@ internal sealed partial class GesTypeScriptEmitter
             }
         }
 
-        if (part is not null) ReadHandleKey(code, part, "part" + node, target + ".part");
+        if (part is not null) ReadHandleKey(code, part, "part" + node, Held(target, ".part"));
         code.Line($"{target} = {HandleConstruction(value, version is not null, node)};");
     }
 

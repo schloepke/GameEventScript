@@ -702,6 +702,8 @@ internal static class GesSchemaFormatter
                 builder.Append('@').Append(type.Name);
                 if (type.Projection.Length > 0) builder.Append("(:").Append(type.Projection).Append(')');
                 if (type.Versioned) builder.Append('~');
+                if (type.Within.Length > 0) builder.Append(" in :").Append(type.Within);
+                When(type, builder, lead);
                 return;
             case GesSchemaTypeKind.Map when type.Key.Length > 0:
                 builder.Append(":Map(@").Append(type.Key).Append(" → ");
@@ -771,8 +773,14 @@ internal static class GesSchemaFormatter
         }
         else if (type.OrFirst) builder.Append(" or first");
 
+        When(type, builder, " ");
+    }
+
+    // `when t (#a, ...)` behind the lead, when written.
+    private static void When(GesSchemaTypeSyntax type, StringBuilder builder, string lead)
+    {
         if (type.When.Length > 0)
-            builder.Append(" when ").Append(type.When).Append(" (").Append(string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
+            builder.Append(lead).Append("when ").Append(type.When).Append(" (").Append(string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
     }
 
     // The number constraints as one group behind the lead.

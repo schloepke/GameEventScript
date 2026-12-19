@@ -545,6 +545,8 @@
             output += "@" + type.name
             if !type.projection.isEmpty { output += "(:\(type.projection))" }
             if type.versioned { output += "~" }
+            if !type.within.isEmpty { output += " in :" + type.within }
+            when(type, &output, lead)
             return
         case .map where !type.key.isEmpty:
             output += ":Map(@\(type.key) → "
@@ -595,7 +597,12 @@
         } else if type.orFirst {
             output += " or first"
         }
-        if !type.when.isEmpty { output += " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: ", ") + ")" }
+        when(type, &output, " ")
+    }
+
+    // `when t (#a, ...)` behind the lead, when written.
+    private static func when(_ type: GesSchemaTypeSyntax, _ output: inout String, _ lead: String) {
+        if !type.when.isEmpty { output += lead + "when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: ", ") + ")" }
     }
 
     // The number constraints as one group behind the lead.

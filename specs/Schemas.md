@@ -102,7 +102,7 @@ type        = ":Boolean"
             | ":List" [ "(" union ")" [ ( "max" | "exactly" ) maximum ] [ "depth" depth ] [ covering ] ]
             | ":" TypeName
             | ":Dice" [ "max" maximum ] constraints
-            | "@" TypeName [ "(" ":" TypeName ")" ] [ "~" ]
+            | "@" TypeName [ "(" ":" TypeName ")" ] [ "~" ] [ "in" ":" TypeName [ when ] ]
             | ":Map" "(" "@" TypeName ( "→" | "->" ) union ")" [ "max" maximum ]
             | ":Map" | ":Range" | ":Series" | ":Message" | ":Handler" [ "in" LowerName ] | ":Nothing"
             | ":Type" [ "handle" | "schema" | "named" | "of" ( "@" TypeName | ":" TypeName ) ] | ":HandlerSet"
@@ -237,7 +237,7 @@ schema :Menu_Node as {
 Order and meaning are those of the field on one line, and so are the canonical form and the hash. The rule holds wherever
 the type and its clauses stand: in fields, message arguments, set parameters, alternatives and axes, and in named types, `party`
 values and the id or part of a handle type. A clause itself stays on its line, as `max 8` and `path in f` do; so
-do the words that belong to a type, `in f` after `:Handler` and those after `:Type`. A `computed by` expression keeps its
+do the words that belong to a type, `in f` after `:Handler`, `in :P` after a handle type and those after `:Type`. A `computed by` expression keeps its
 [own line breaks](#computed-fields) and ends the field. At the start of a line, a word followed by `:`, also after spaces, is always
 the next field, so fields may be named `optional`, `key` or `max`; a line that starts with `with :Name` takes fields, while
 `with roots` continues a path. *Since: Unreleased — clauses across lines.*
@@ -1223,7 +1223,8 @@ projection's name. The conversion belongs to the schemas, not to handles, so scr
 
 **Projected handles.** `@Unit(:UnitDisplay)` is a handle of `@Unit` that can read only `:UnitDisplay`, and
 `@Unit(:UnitDisplay)~` one that carries the version of that projection. It stands wherever `@Unit` stands: as a field,
-argument or List element type and as a union alternative; a Map key is a handle type without projection. A projection
+argument or List element type and as a union alternative; a Map key is a handle type without projection. To restrict which
+entry a document may name instead of what is read, write [`@Unit in :P`](#restricted-handles). A projection
 that is no projection of the handle type, a projection of an attached or a stateless type, and a projection with
 `@Name` beside `@Name(:P)` of the same type in one union are `schema.invalidProjection`. The projection is part of the
 static type only: the wire form, the identity, equality, Map keys and the [handle text form](Language.md#handle-text-form)
@@ -1556,7 +1557,8 @@ schema :UI_Argument as {
   that fails is an error of the document once the outermost union has chosen, at the first such value, and never leads to
   another alternative. Without either clause a name the List does not declare still does.
   *Since: Unreleased — `or first` and `when`.*
-- `name in h.l` and `covering h.l by …` name entries of a List in another entry, see [below](#names-in-another-entry).
+- `name in h.l` and `covering h.l by …` name entries of a List in another entry, see [below](#names-in-another-entry), and
+  `@X in :P` names an entry that passes a rule, see [restricted handles](#restricted-handles).
 - `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
   in that entry's type. A root list is a keyed List of one schema, never of a union, whose schema also has one `:Type`
   field (the type). Roots are
@@ -1754,6 +1756,90 @@ The schema check reports, where the schema is reached:
 | `schema.invalidAnchor` | `h` has no handle alternative or several, or a type without a state schema; a field that gives a key is no single Text or Tag as the key of `l` is, or is `optional` without `or first`; without `or first` and tags, an element is no schema with the field after `by`; no element is a schema; `t` is no closed Tag, cannot hold a listed tag or a tag is listed twice; `b` is no Boolean | the name or the tag |
 | `schema.invalidRoot` | `l` is no keyed List | `l` |
 
+### Restricted handles
+
+> **Since: Unreleased**
+
+`@X in :P` is a handle that a document may point only at an entry whose state passes the rule of the [filtered
+projection](#filtered-projections) `:P`. Where nothing can fill the slots of a view, a schema asks for one that needs none:
+
+```gess
+tags :UI_Kind as (#view, #list, #row)
+
+handle @UI_View of :UI_View with id :Text max 64
+handle @UI_Route of :UI_Route with id :Text max 64
+
+schema :UI_View as {
+  parameters: :List(:UI_Parameter) max 8 default []
+  slots: :List(:UI_Slot) max 8 default []
+  body: :UI_Node
+}
+
+schema :UI_Parameter as { name: :Tag max 32 key, optional: :Boolean default false }
+schema :UI_Slot as { name: :Tag max 32 key, optional: :Boolean default false }
+
+// Needs no slot filled.
+projection :UI_Page of :UI_View as { slots } where slots[:sum s => 0 when s.optional, otherwise 1] = 0
+
+// Needs neither a slot nor an argument.
+projection :UI_Plain of :UI_View as { slots, parameters } where
+  slots[:sum s => 0 when s.optional, otherwise 1] = 0 and
+  parameters[:sum p => 0 when p.optional, otherwise 1] = 0
+
+schema :UI_Route as { path: :Text max 128 key, view: @UI_View in :UI_Page }
+
+schema :UI_Node as {
+  kind: :UI_Kind block word
+  view: @UI_View in :UI_Page when kind (#list) optional
+  navigate: view: @UI_View in :UI_Page | path: :Text max 128 | back: :Tag(#back) optional
+  children: :List(view: @UI_View in :UI_Plain | node: :UI_Node) max 64 depth 24 optional block body
+}
+```
+
+- `in :P` follows the handle type and its `~` on the same line. `:P` is a projection that narrows the state schema of the
+  handle type and has a `where`, its own or that of a projection it selects from, all of which the entry passes; the type may
+  have a root. A rule reads Lists only when they are no `optional` fields, so declare them with `default []`.
+- It stands wherever a handle type stands in a field or an argument: alone, as a union alternative, as a List element, as a
+  handle Map's value and in a named type. It stands neither on a Map's key nor on a [party
+  value](Network.md#party-values), which no document gives.
+- It restricts only which entry a document may name. The handle reads the full state, unlike a [projected
+  handle](#projections) `@X(:P)`, so `:P` need not stand in an [`owns` block](Network.md#owns-blocks). Its values, printed
+  form, encoding, generated code and [generation layout](#generation-layout) are those of `@X`. Both may stand together:
+  `@X(:Q) in :P`.
+- `when t (#a, …)` after it restricts the rule to the records whose closed Tag `t` holds a listed tag, as it does for [a `name
+  in`](#conditions-of-a-name); in any other record the handle may name every entry. `t` is a field of the record whose schema
+  declares the handle field, so a value that a `type at` or `value of` field takes from such a field is not restricted by it,
+  while one without `when` is.
+- A union's alternative is chosen by the type alone, whatever entry the handle names. The rule is tested afterwards and never
+  leads to another alternative, so `@X in :P | @X` is `schema.invalidUnion` as every repeated type name is.
+- The rule is tested with the [names in another entry](#names-in-another-entry), in the last step of [reading a
+  store](Documents.md#reading-a-store) and when a [state document](Documents.md#state-documents) is read against stores, on
+  the checked state of the named entry, defaults and computed fields included. Entries may name each other and themselves. A
+  handle whose entry is missing, has an error of its own or belongs to a type without a known store is not tested, and neither
+  is an absent one. Checking a document against its schema alone, creating a store, loading one into a host, commits, resolver
+  answers and decoding test no rule, so a host may hold a handle whose entry passed once.
+
+An entry that fails is an error of the document, and the second position is the key of that entry when it comes from a file:
+
+| Code | Reported when | Position |
+| --- | --- | --- |
+| `document.invalidEntry` | the named entry does not pass the rule of `:P` | the `@` |
+
+A bare handle among the children of a `#view` node is also an element of a [covering](#names-in-another-entry) List; it gives no
+key and stands for the first slot under `or first`. With `card` that declares a required slot `body`:
+
+```gesd
+:Store(@UI_Route)
+home: [path: "", view: @home]
+card: [path: "card", view: @card]
+```
+
+`view: @card` is `document.invalidEntry` at 3:28, for `@card` is no `:UI_Page`.
+
+The schema check reports at the projection `schema.unknownName` when `:P` is not declared, and `schema.invalidProjection` when
+it is declared but is no filtered projection of the handle type or stands on a Map's key. A `when` that does not fit has the
+codes of the other clauses with `when`.
+
 ### Encodable and document-only types
 
 Every type is valid in a schema. Only a type with a known width or a hard limit can
@@ -1789,7 +1875,7 @@ the other declaration.*
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, or a schema, message or message set takes the name of a built-in type or `Record` |
-| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) is not declared (both *Since: Unreleased*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
+| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: Unreleased*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
 | `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: Unreleased.* |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, or sibling `relative to` paths do |
@@ -1816,7 +1902,7 @@ the other declaration.*
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
-| `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in a view the network does not [list](Network.md#reading-handles) *Since: Unreleased.* |
+| `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; `@Name in :P` names no [filtered projection](#restricted-handles) of the handle type or is a Map's key; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in a view the network does not [list](Network.md#reading-handles) *Since: Unreleased.* |
 | `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set, is a tag or text longer than `max`, has another kind than its field, stands on a key, a union, a dependent field or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
 
 `schema.notEncodable`, `schema.invalidRange`, `schema.invalidStep`, `schema.invalidBound`,
@@ -1995,6 +2081,7 @@ The variable of a projection is not written, so renaming it keeps the hash.
 | `:TypeName`, `:Map`, ... | `TypeName`, `Map`, ... |
 | `@Name`, `@Name~` | `@Name`, `@Name~` |
 | `@Name(:P)`, `@Name(:P)~` | `@Name(P)`, `@Name(P)~` *Since: Unreleased.* |
+| `@Name in :P when t (#a, …)` | the handle type as above, ` in <P>`, and ` when <t> (<#tag> …)` when written; the rule of `P` is not written, so it changes only the hash of `P` *Since: Unreleased.* |
 | `:Map(@Name → T) max n` | `Map(@Name -> <T>) max <n>`; `Map(@Name -> <T>)` without `max` |
 | `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type named`, `Type of @Name`, `Type of Name`, where `Name` is a schema, a named type or a tag set *Since: Unreleased.* |
 | `:HandlerSet`, `:Handler in f` | `HandlerSet`, `Handler in <f>` |

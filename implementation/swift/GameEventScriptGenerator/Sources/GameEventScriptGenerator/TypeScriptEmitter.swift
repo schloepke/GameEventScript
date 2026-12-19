@@ -747,9 +747,9 @@ extension GesTypeScriptEmitter {
             let wire = readWire(&code, value)
             code.line("\(target) = \(valueExpression(value, wire));")
         case .text where encoding.tagName:
-            code.line("\(target) = GesWireRules.readTagName(reader, \(width), \(max), \(target), \(Self.path(value)));")
+            code.line("\(target) = GesWireRules.readTagName(reader, \(width), \(max), \(Self.held(target)), \(Self.path(value)));")
         case .text:
-            code.line("\(target) = GesWireRules.readText(reader, \(width), \(max), \(target), \(Self.path(value)));")
+            code.line("\(target) = GesWireRules.readText(reader, \(width), \(max), \(Self.held(target)), \(Self.path(value)));")
         case .bytes:
             code.line("\(target) = GesWireRules.readBytes(reader, \(width), \(max), \(Self.path(value)));")
         case .list:
@@ -954,11 +954,14 @@ extension GesTypeScriptEmitter {
         }
     }
 
+    // The text a read may keep when the bytes say the same; a List's elements start without one.
+    static func held(_ target: String, _ member: String = "") -> String { target.hasPrefix("item") ? "undefined" : target + member }
+
     // Reads a handle into locals and builds it; a text id that equals the held one keeps its string.
     func readHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
         let (id, version, part) = handleParts(value)
         let node = Self.n(value.node)
-        readHandleKey(&code, id, "id" + node, target + (value.handleRoot != nil ? ".root.id" : ".id"))
+        readHandleKey(&code, id, "id" + node, Self.held(target, value.handleRoot != nil ? ".root.id" : ".id"))
         if let version {
             if version.encoding.kind == .bytes {
                 code.line("const version\(node) = new Uint8Array(\(version.encoding.maxCount));")
@@ -968,7 +971,7 @@ extension GesTypeScriptEmitter {
                 read(&code, version, "version" + node)
             }
         }
-        if let part { readHandleKey(&code, part, "part" + node, target + ".part") }
+        if let part { readHandleKey(&code, part, "part" + node, Self.held(target, ".part")) }
         code.line("\(target) = \(Self.handleConstruction(value, version != nil, node));")
     }
 

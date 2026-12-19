@@ -146,8 +146,9 @@ public sealed class GesStoreDiagnostic
     /// <summary>Gets the field path of a schema error, such as <c>weapons[].range</c>; otherwise empty.</summary>
     public string FieldPath { get; }
 
-    /// <summary>Gets the second position of an error: the first key of a <c>store.duplicateId</c>, or the key of the entry whose List a
-    /// name does not fit (specs/Schemas.md#names-in-another-entry); otherwise <see langword="null"/>.</summary>
+    /// <summary>Gets the second position of an error: the first key of a <c>store.duplicateId</c>, or the key of the entry that a
+    /// name does not fit (specs/Schemas.md#names-in-another-entry) or that fails the rule of a restricted handle
+    /// (specs/Schemas.md#restricted-handles); otherwise <see langword="null"/>.</summary>
     public GesSourceLocation? Other { get; }
 
     /// <summary>Gets the suggested id of a <c>store.unknownReference</c>, or <see langword="null"/> when no id is close.</summary>
@@ -1220,17 +1221,17 @@ public sealed partial class GesStore : IGesHandleResolver
             foreach (var pending in _pending) CheckNames(pending);
         }
 
-        // Step 4: what an entry names in the states of other entries fits them (specs/Schemas.md#names-in-another-entry). It runs
-        // after every entry, so entries may name each other in a circle, and every misfit is an error.
+        // Step 4: what an entry names in the states of other entries fits them (specs/Schemas.md#names-in-another-entry,
+        // #restricted-handles). It runs after every entry, so entries may name each other in a circle, and every misfit is an error.
         private void CheckNames(Pending pending)
         {
             if (pending.Names is null) return;
             foreach (var (error, entry) in pending.Names.CheckEntries(pending.ValueFile.Text!, Named)) ReportException(pending.ValueFile, error, entry);
         }
 
-        // What the entry a handle names declares in a List; null when the entry is missing, failed its check or has no store here, and
+        // The entry a handle names; null when the entry is missing, failed its check or has no store here, and
         // for a network cache that holds only a part of it.
-        private GesSchemaDocumentCheck.EntryNames? Named(string text, GesResolvedHandle type, GesSchemaEntryListSyntax list)
+        private GesSchemaNamedEntry? Named(string text)
         {
             if (!GesHandle.TryRead(text, out var handle)) return null;
             GesStoreEntry? entry = null;
@@ -1240,9 +1241,7 @@ public sealed partial class GesStore : IGesHandleResolver
             }
             else if (_dependencies.TryGetValue(handle.TypeName, out var store) && (store.View is null || store.View == store.Type.Resolved.State))
                 entry = IdOf(store.Type, handle) is { } id ? store[id] : null;
-            if (entry is null) return null;
-            var (names, tags) = GesSchemaValues.DeclaredNames(entry.Value, type, list);
-            return new GesSchemaDocumentCheck.EntryNames(entry.Handle.WithView(default, "").ToString(), names, tags, entry.Origin.Line is null ? null : entry.Origin);
+            return entry is null ? null : new GesSchemaNamedEntry(entry.Handle.WithView(default, "").ToString(), entry.Value, entry.Origin.Line is null ? null : entry.Origin);
         }
 
         // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or known as

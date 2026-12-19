@@ -46,7 +46,11 @@ enum GesSchemaHighlighting {
                 // A handle type `@Name`, with a directly following projection `(:Name)` and `~` for its version.
                 position = GesNames.handleProjectionEnd(bytes, GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1)))
                 if position < bytes.count && bytes[position] == 126 { position += 1 }
-                kind = .type
+                spans.add(start, position, .type)
+                previous = ""
+                afterHandler = true
+                afterType = false
+                continue
             } else if byte == 64 && GesNames.lower(next) && start > 0 && bytes[start - 1] == 46 {
                 // A meta member of a handle in a visibility rule, `self.@root`.
                 position = wordEnd(bytes, position + 1)
@@ -79,7 +83,7 @@ enum GesSchemaHighlighting {
                 // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`;
                 // `on`, `remove` and a removal policy only in `on remove keep`, `on remove cascade` and `on remove restrict`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
-                // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
+                // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`, `@Name in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;

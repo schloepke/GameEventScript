@@ -454,12 +454,16 @@ schema :Node as {
     block body
 }
 handle @View of :View with id :Text max 32
+schema :Route as { view: @View in :Page }
+handle @Route of :Route with id :Text max 32
+projection :Page of :View as { slots } where slots[:sum s => 0 when s.optional, otherwise 1] = 0
 """
 NAMES_CARD = ":Store(@View)\ncard: [slots: [[name: #body], [name: #aside, optional: true]], body: row]\n"
 NAMES = {
     "ui.gess": NAMES_SCHEMA,
     "ui/components.gesd": NAMES_CARD,
     "ui/views.gesd": ":Store(@View)\nhome: [body: view view: @card { row, fill slot: #aside }]\n",
+    "ui/routes.gesd": ":Store(@Route)\nhome: [view: @home]\n",
     "build.gesd": """:Schema(:GesBuild)
 sets: [set #ui, files: ['ui.gess']]
 steps: [
@@ -468,6 +472,11 @@ steps: [
 ]
 """,
 }
+# A route whose view needs a slot filled fails the rule of its projection.
+NAMES_ROUTE_ERROR = """ui/routes.gesd(3,14): error document.invalidEntry: Invalid GES document (document.invalidEntry) at line 3, column 14, \
+field 'view': @View:card is no :Page.
+ui/components.gesd(2,1): note: The entry is declared here.
+"""
 NAMES_ERROR = """ui/views.gesd(2,49): error document.unknownName: Invalid GES document (document.unknownName) at line 2, column 49, \
 field 'body.children[].slot': @View:card declares no '#aside' in 'slots' (#body).
 ui/components.gesd(2,1): note: The entry is declared here.
@@ -574,7 +583,7 @@ ges schema generate schemas/World.gess --root Pose --param worldWidth=2km --lang
     ]),
     ("names", NAMES, ".", [
         ([], 0, """Build build.gesd, all steps: 2 steps.
-documents views: 2 documents checked.
+documents views: 3 documents checked.
 export json: out/ui.json written.
 Built all steps: 2 steps done (T).
 """, ""),
@@ -589,10 +598,14 @@ build.gesd: error build.stepFailed: Build failed: 2 steps failed (documents view
 """),
         ("write", "ui/components.gesd", NAMES_CARD),
         ([], 0, """Build build.gesd, all steps: 2 steps.
-documents views: 2 documents checked.
+documents views: 3 documents checked.
 export json: out/ui.json unchanged.
 Built all steps: 2 steps done (T).
 """, ""),
+        ("write", "ui/routes.gesd", NAMES["ui/routes.gesd"] + "card: [view: @card]\n"),
+        (["--keep-going"], 1, "Build build.gesd, all steps: 2 steps.\n", NAMES_ROUTE_ERROR + "documents views: failed.\n" + NAMES_ROUTE_ERROR + """export json: failed.
+build.gesd: error build.stepFailed: Build failed: 2 steps failed (documents views, export json).
+"""),
     ]),
     ("outside", GAME, "..", [
         (["game/build.gesd", "--plan", "clientWire"], 0,

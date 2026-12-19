@@ -615,6 +615,41 @@ views.gesd(2,1): note: The entry is declared here.
 A single name works the same way: `number: :Tag max 32 name in view.slots`. See
 [names in another entry](../../specs/Schemas.md#names-in-another-entry).
 
+Some places cannot fill a slot, such as the route that opens a view. There `@View in :Page` takes only views that pass the
+rule of a [filtered projection](../../specs/Schemas.md#filtered-projections). With `:View` and `:Slot` as above, reduced to
+what matters here:
+
+```gess
+handle @View of :View with id :Text max 32
+handle @Route of :Route with id :Text max 32
+
+schema :View as { slots: :List(:Slot) max 8 default [] }
+
+schema :Slot as { name: :Tag max 32 key, optional: :Boolean default false }
+
+schema :Route as { view: @View in :Page }
+
+// A view that needs no slot filled.
+projection :Page of :View as { slots } where slots[:sum s => 0 when s.optional, otherwise 1] = 0
+```
+
+```gesd
+:Store(@Route)
+home: [view: @home]
+card: [view: @card]
+```
+
+`home` is fine, but `card` has the required slot `#body`:
+
+```text
+routes.gesd(3,14): error document.invalidEntry: Invalid GES document (document.invalidEntry) at line 3, column 14, field 'view': @View:card is no :Page.
+views.gesd(2,1): note: The entry is declared here.
+```
+
+The same clause restricts one alternative of a union or a list, as in `children: :List(view: @View in :Page | node: :Node)`, and
+`when kind (#view)` after it restricts it to some records. The handle itself still reads the whole view. See
+[restricted handles](../../specs/Schemas.md#restricted-handles).
+
 ## 11. Look into encoded data
 
 `ges schema dump` makes bytes readable through the schema and names the first error with its bit:

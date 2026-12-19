@@ -707,7 +707,8 @@ entry of the type, with these differences:
   `store.unknownReference`.
 - Pins carry the content hash of the named entry; the given stores are complete, so pins cannot form a cycle.
 - Its errors are reported together as for a store read, positioned in the document, without root or path.
-- What it names in [Lists of other entries](Schemas.md#names-in-another-entry) is compared with the given stores.
+- What it names in [Lists of other entries](Schemas.md#names-in-another-entry) is compared with the given stores, and the
+  entries its [restricted handles](Schemas.md#restricted-handles) name are tested there.
 
 The result is the state, its references read as handles of the named entries. `document check` reads a document whose
 header names the state of a type it reads as a store this way.
@@ -770,10 +771,11 @@ no error:
    unknown reference or schema error of another entry are reported together. *Since:
    Unreleased — one pass.*
 3. The names that entries give to [Lists of other entries](Schemas.md#names-in-another-entry) are compared with the
-   checked states of those entries, defaults included, whatever file or order they come from; entries may name each other
-   in a circle. This step also runs when entries failed in the second one and reports every error of an entry. An entry
-   with an error of the second step is neither compared nor compared with, and a handle whose entry is missing, or whose
-   type has no known store, is not compared. *Since: Unreleased.*
+   checked states of those entries, defaults included, and the entry each [restricted handle](Schemas.md#restricted-handles)
+   names is tested by the rule of its projection (`document.invalidEntry`), whatever file or order they come from; entries
+   may name each other in a circle. This step also runs when entries failed in the second one and reports every error of an
+   entry. An entry with an error of the second step is neither checked here nor checked against, and neither is a handle
+   whose entry is missing or whose type has no known store. *Since: Unreleased.*
 
 Errors of all types of a read share this order and fail the whole read.
 

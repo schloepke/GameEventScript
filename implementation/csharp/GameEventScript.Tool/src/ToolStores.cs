@@ -107,7 +107,7 @@ internal static class ToolStores
         }
     }
 
-    // The second position of an error, on a line of its own: the entry whose List a name does not fit. The message of a repeated id
+    // The second position of an error, on a line of its own: the entry that a name or handle does not fit. The message of a repeated id
     // names its first position itself.
     private static void Note(GesStoreDiagnostic diagnostic)
     {

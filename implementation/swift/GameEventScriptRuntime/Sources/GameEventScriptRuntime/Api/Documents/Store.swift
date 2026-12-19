@@ -143,7 +143,9 @@ public struct GesStoreDiagnostic: Sendable, CustomStringConvertible {
     public let location: GesSourceLocation
     /// The field path of a schema error, such as `weapons[].range`; otherwise empty.
     public let fieldPath: String
-    /// The second position of an error, the first key of a `store.duplicateId`; otherwise nil.
+    /// The second position of an error, the first key of a `store.duplicateId` or the key of the entry that a name does not
+    /// fit (specs/Schemas.md#names-in-another-entry) or that fails the rule of a restricted handle
+    /// (specs/Schemas.md#restricted-handles); otherwise nil.
     public let other: GesSourceLocation?
     /// The suggested id of a `store.unknownReference`, or nil when no id is close.
     public let suggestion: String?
@@ -1130,16 +1132,16 @@ public final class GesStore: GesHandleResolver {
             for pending in pendingEntries { checkNames(pending) }
         }
 
-        // Step 4: what an entry names in the states of other entries fits them (specs/Schemas.md#names-in-another-entry). It runs
-        // after every entry, so entries may name each other in a circle, and every misfit is an error.
+        // Step 4: what an entry names in the states of other entries fits them (specs/Schemas.md#names-in-another-entry,
+        // #restricted-handles). It runs after every entry, so entries may name each other in a circle, and every misfit is an error.
         private mutating func checkNames(_ pending: Pending) {
             guard let (check, syntax) = pending.names else { return }
             for (error, entry) in check.checkEntries(syntax, named) { reportError(pending.valueFile, error, other: entry) }
         }
 
-        // What the entry a handle names declares in a List; nil when the entry is missing, failed its check or has no store here,
+        // The entry a handle names; nil when the entry is missing, failed its check or has no store here,
         // and for a network cache that holds only a part of it.
-        private func named(_ text: String, _ type: GesResolvedHandle, _ list: GesSchemaEntryListSyntax) -> GesSchemaDocumentCheck.EntryNames? {
+        private func named(_ text: String) -> GesSchemaNamedEntry? {
             guard let handle = GesHandle.read(text) else { return nil }
             var entry: GesStoreEntry?
             if let owner = reading[handle.typeName] {
@@ -1148,11 +1150,9 @@ public final class GesStore: GesHandleResolver {
                 entry = GesStore.idOf(store.type, handle).flatMap { store[$0] }
             }
             guard let entry else { return nil }
-            let (names, tags) = GesSchemaValues.declaredNames(entry.value, type, list)
-            return GesSchemaDocumentCheck.EntryNames(
+            return GesSchemaNamedEntry(
                 handle: entry.handle.withView(.nothing, "").description,
-                keys: names,
-                tags: tags,
+                state: entry.value,
                 origin: entry.origin.line == nil ? nil : entry.origin
             )
         }

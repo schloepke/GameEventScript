@@ -17,10 +17,11 @@ enum NetworkApiObservations {
     static func validate(_ input: Input) throws {
         try Validation.fields(input, ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps"], optional: ["serverEnd", "clientEnd"])
         if let serverEnd = input["serverEnd"] {
-            try Validation.fields(serverEnd, ["subscribeAll"], optional: ["maxSuspended", "resume"])
+            try Validation.fields(serverEnd, ["subscribeAll"], optional: ["maxSuspended", "resume", "values"])
             _ = try boolean(serverEnd.required("subscribeAll"))
             if let maxSuspended = serverEnd["maxSuspended"] { _ = try integer(maxSuspended) }
             if let resume = serverEnd["resume"] { _ = try boolean(resume) }
+            if let values = serverEnd["values"] { _ = try boolean(values) }
         }
         if let clientEnd = input["clientEnd"] {
             try Validation.fields(clientEnd, [], optional: ["reconnect"])
@@ -136,6 +137,7 @@ enum NetworkApiObservations {
         }
         defer { end?.release() }
         let resumes = try input["serverEnd"]?["resume"].map(boolean) ?? false
+        let decodes = try input["serverEnd"]?["values"].map(boolean) ?? false
         // The server connection of the session's API steps: the case's or a later attempt's, or after a resumption the
         // resumed one, whose transport the later attempt's connection carries (specs/Network.md#resuming).
         var serverSession = server
@@ -340,7 +342,12 @@ enum NetworkApiObservations {
                 var resumed: GesNetworkConnection?
                 // A connecting client whose hello presented a resume key names the previous client, which the end resumes when
                 // the case asks for it.
-                try end.poll { next in
+                let handle: (GesNetworkEndEvent, GesValue) throws -> Void = { next, value in
+                    // A case with values traces the decoded value of a message in place of its bytes.
+                    if decodes && next.kind == .message {
+                        trace.append("server message \(next.route) \(try value.json())")
+                        return
+                    }
                     let lines = endLines(next)
                     trace.append(contentsOf: lines)
                     if next.kind == .connecting && resumes && next.previous >= 0 {
@@ -350,6 +357,7 @@ enum NetworkApiObservations {
                         try sessionLines("server", next, &trace, &requests, &compensations, deciders, try end.connection(client: next.client))
                     }
                 }
+                if decodes { try end.pollValues(handle) } else { try end.poll { try handle($0, .nothing) } }
                 if let resumed { serverSession = resumed }
             } else {
                 try drain(server, "server", &trace, &requests, &compensations, deciders)

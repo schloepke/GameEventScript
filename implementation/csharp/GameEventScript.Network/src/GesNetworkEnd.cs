@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.Network;
 
@@ -361,6 +362,18 @@ public interface IGesNetworkEndHandler
     /// <summary>Handles one event. It may send, publish, close and open or close ticks on the end.</summary>
     /// <param name="networkEvent">The event; its payload is valid until the method returns.</param>
     void Handle(GesNetworkEndEvent networkEvent);
+}
+
+/// <summary>Receives the events of a server end during <see cref="GesNetworkServerEnd.PollValues{THandler}"/>, each message decoded.</summary>
+public interface IGesNetworkValueHandler
+{
+    /// <summary>Handles one event. It may send, publish, close and open or close ticks on the end.</summary>
+    /// <param name="networkEvent">The event; its payload is valid until the method returns.</param>
+    /// <param name="value">
+    /// The decoded root of a <see cref="GesNetworkEndEventKind.Message"/> event, which may be kept: a Message for a message or
+    /// message set, whose set with parameters is its envelope, and a Record for a schema; Nothing for every other event.
+    /// </param>
+    void Handle(GesNetworkEndEvent networkEvent, GesValue value);
 }
 
 // Translates connection events into end events.

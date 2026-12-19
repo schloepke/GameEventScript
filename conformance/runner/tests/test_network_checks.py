@@ -61,10 +61,12 @@ class NetworkInputTests(unittest.TestCase):
         request = prepare(self.cases['server-end-subscribe-replays'])
         self.assertEqual({'subscribeAll': False}, request['serverEnd'])
         self.assertNotIn('serverEnd', prepare(self.cases['handshake-loopback']))
+        self.assertIs(True, prepare(self.cases['decoded-messages'])['serverEnd']['values'])
         steps = prepare(self.case('server-end-unpublished', steps=[{'unpublish': {'side': 'server', 'route': 0}}]))['steps']
         self.assertEqual([{'action': 'unpublish', 'side': 'server', 'route': 0}], steps)
         end = {'subscribeAll': True}
         for changes in ({'serverEnd': {}}, {'serverEnd': {'subscribeAll': 1}}, {'serverEnd': {'subscribeAll': True, 'clients': 2}},
+                        {'serverEnd': {'subscribeAll': True, 'values': 1}},
                         {'serverEnd': end, 'link': 'loopback'}, {'serverEnd': end, 'steps': [{'accept': True}]},
                         {'serverEnd': end, 'steps': [{'fetch': {'side': 'client', 'type': 'Unit'}}]},
                         {'serverEnd': end, 'steps': [{'unpublish': {'side': 'client', 'route': 0}}]}):

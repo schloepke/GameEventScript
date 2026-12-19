@@ -419,6 +419,56 @@ public sealed class GesNetworkServerEnd : IDisposable
     /// <exception cref="InvalidOperationException">The handler polls the end again.</exception>
     public void Poll<THandler>(ref THandler handler) where THandler : IGesNetworkEndHandler => PollCore(ref handler, report: true);
 
+    /// <summary>
+    /// Polls the end as <see cref="Poll{THandler}"/> does and hands the handler each message decoded, for code that serves any
+    /// network without generated types (specs/Network.md#decoded-messages). The events and their order are the same. A message
+    /// whose bytes do not decode as its route's root closes that client with the detail <c>undecodable Root</c>
+    /// (<c>undecodable :Root</c> for a schema) and never reaches the handler. Decoding allocates for every message.
+    /// </summary>
+    /// <typeparam name="THandler">The handler type.</typeparam>
+    /// <param name="handler">The handler of the events and values.</param>
+    /// <exception cref="ObjectDisposedException">The end is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The handler polls the end again.</exception>
+    public void PollValues<THandler>(ref THandler handler) where THandler : IGesNetworkValueHandler
+    {
+        var adapter = new ValueAdapter<THandler>(this, handler);
+        try
+        {
+            PollCore(ref adapter, report: true);
+        }
+        finally
+        {
+            handler = adapter.Handler;
+        }
+    }
+
+    // Decodes the messages of a poll for a value handler.
+    private struct ValueAdapter<THandler>(GesNetworkServerEnd end, THandler handler) : IGesNetworkEndHandler where THandler : IGesNetworkValueHandler
+    {
+        internal THandler Handler = handler;
+
+        public void Handle(GesNetworkEndEvent networkEvent)
+        {
+            var value = default(GesValue);
+            if (networkEvent.Kind == GesNetworkEndEventKind.Message)
+            {
+                try
+                {
+                    value = GesSchemaValues.Decode(end._network.Roots[networkEvent.Route], networkEvent.Payload).Value;
+                }
+                catch (GesWireException)
+                {
+                    // As the generated typed ends close it; the route spells a schema with a colon.
+                    var root = end._network.Network.Routes[networkEvent.Route].Root;
+                    end.Close(networkEvent.Client, (root.Kind == GesSchemaKind.Schema ? "undecodable :" : "undecodable ") + root.Name);
+                    return;
+                }
+            }
+
+            Handler.Handle(networkEvent, value);
+        }
+    }
+
     internal void PollCore<THandler>(ref THandler handler, bool report) where THandler : IGesNetworkEndHandler
     {
         if (_disposed) throw new ObjectDisposedException(GetType().Name);

@@ -54,10 +54,11 @@ internal static class NetworkApiObservations
         RuntimeValues.Fields(input, [.. fields.Where(field => field is not ("serverEnd" or "clientEnd") || input.TryGetProperty(field, out _))]);
         if (input.TryGetProperty("serverEnd", out var serverEnd))
         {
-            RuntimeValues.Fields(serverEnd, [.. new[] { "subscribeAll", "maxSuspended", "resume" }.Where(field => field == "subscribeAll" || serverEnd.TryGetProperty(field, out _))]);
+            RuntimeValues.Fields(serverEnd, [.. new[] { "subscribeAll", "maxSuspended", "resume", "values" }.Where(field => field == "subscribeAll" || serverEnd.TryGetProperty(field, out _))]);
             _ = serverEnd.GetProperty("subscribeAll").GetBoolean();
             if (serverEnd.TryGetProperty("maxSuspended", out var maxSuspended)) _ = maxSuspended.GetInt64();
             if (serverEnd.TryGetProperty("resume", out var resume)) _ = resume.GetBoolean();
+            if (serverEnd.TryGetProperty("values", out var values)) _ = values.GetBoolean();
         }
 
         if (input.TryGetProperty("clientEnd", out var clientEnd))
@@ -170,6 +171,7 @@ internal static class NetworkApiObservations
         var deciders = new Dictionary<string, GameEventScriptConformanceChangeOwner>(StringComparer.Ordinal);
         var endTrace = new EndTrace(trace, end, input.TryGetProperty("serverEnd", out var resumeInput) && resumeInput.TryGetProperty("resume", out var resumes) && resumes.GetBoolean(),
             requests, compensations, deciders);
+        var decodes = input.TryGetProperty("serverEnd", out var valuesInput) && valuesInput.TryGetProperty("values", out var values) && values.GetBoolean();
         var clientTrace = new ClientEndTrace(trace, requests, compensations, deciders, client);
         // The first attempt of the client end gets the case's server connection; each later one a new server connection at the
         // time of the attempt, with a new simulator over it, and the packets of the last transmit steps are gone.
@@ -400,7 +402,8 @@ internal static class NetworkApiObservations
             if (end is null) Drain(server, "server", trace, requests, compensations, deciders);
             else
             {
-                end.Poll(ref endTrace);
+                if (decodes) end.PollValues(ref endTrace);
+                else end.Poll(ref endTrace);
                 if (endTrace.Resumed is { } resumed) serverSession = resumed;
                 endTrace.Resumed = null;
             }
@@ -621,10 +624,17 @@ internal static class NetworkApiObservations
         bool resume,
         Dictionary<string, GesChangeRequest> requests,
         Dictionary<string, GesCompensationRequest> compensations,
-        Dictionary<string, GameEventScriptConformanceChangeOwner> deciders) : IGesNetworkEndHandler
+        Dictionary<string, GameEventScriptConformanceChangeOwner> deciders) : IGesNetworkEndHandler, IGesNetworkValueHandler
     {
         // The connection a resumption continued during the last poll.
         internal GesNetworkConnection? Resumed;
+
+        // A case with values traces the decoded value of a message in place of its bytes.
+        public void Handle(GesNetworkEndEvent next, GesValue value)
+        {
+            if (next.Kind == GesNetworkEndEventKind.Message) trace.Add($"server message {next.Route} {value.ToJson()}");
+            else Handle(next);
+        }
 
         public void Handle(GesNetworkEndEvent next)
         {

@@ -1350,7 +1350,8 @@ and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 after its `connecting` event and serves the server's `send` and `publish` (to every client), `subscribe` and `unsubscribe`
 (of that client), `unpublish` (`side` and `route`, only in such a case), `beginTick`, `include`, `endTick` and `close`
 steps; `transmit`, `receive`, `transportClosed` and `advance` keep moving the connection's packets and time. Such a case
-uses no other steps. The end's events are traced as the server connection's: `connecting`, `connected` for
+uses no other steps. With `values: true` the end is polled with its [decoding poll](../Network.md#decoded-messages), and a
+message is traced as `server message <route> <value JSON>`, its value as canonical [product JSON](../MessageFormat.md). The end's events are traced as the server connection's: `connecting`, `connected` for
 `clientConnected`, `closed` for `clientDisconnected`, `message`, `tick`, `progress` and `cancelled`, and the store and
 change events as a connection's; `received` adds no line.
 

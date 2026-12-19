@@ -410,6 +410,29 @@ public final class GesNetworkServerEnd {
         try poll(handler, report: true)
     }
 
+    /// Polls the end as `poll(_:)` does and hands the handler each message decoded, for code that serves any network without
+    /// generated types (specs/Network.md#decoded-messages). The events and their order are the same. A message whose bytes
+    /// do not decode as its route's root closes that client with the detail `undecodable Root` (`undecodable :Root` for a
+    /// schema) and never reaches the handler. Decoding allocates for every message.
+    /// - Parameter handler: The handler of the events. Its value is the decoded root of a `message` event, which may be kept:
+    ///   a Message for a message or message set, whose set with parameters is its envelope, and a Record for a schema; it is
+    ///   `nothing` for every other event. An event's payload is valid only until the handler returns.
+    /// - Throws: As `poll(_:)`; never for the bytes of a message.
+    public func pollValues(_ handler: (GesNetworkEndEvent, GesValue) throws -> Void) throws {
+        try poll(
+            { event in
+                guard event.kind == .message else { return try handler(event, .nothing) }
+                guard let decoded = try? GesSchemaValues.decode(network.roots[event.route], [UInt8](event.payload)) else {
+                    // As the generated typed ends close it; the route spells a schema with a colon.
+                    let root = network.network.routes[event.route].root
+                    return try close(client: event.client, detail: (root.kind == .schema ? "undecodable :" : "undecodable ") + root.name)
+                }
+                try handler(event, decoded.value)
+            },
+            report: true
+        )
+    }
+
     func poll(_ handler: (GesNetworkEndEvent) throws -> Void, report: Bool) throws {
         if released { throw GesApiError.invalidOperation("The end is released.") }
         if polling { throw GesApiError.invalidOperation("The end is polled already.") }

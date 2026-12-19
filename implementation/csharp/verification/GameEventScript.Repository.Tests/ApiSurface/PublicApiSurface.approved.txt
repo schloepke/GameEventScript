@@ -2586,6 +2586,7 @@ sealed class GameEventScript.Network.GesNetworkServerEnd
   method System.Void Dispose()
   method System.Void Include(System.Int32 route)
   method System.Void Poll<THandler>(THandler& handler)
+  method System.Void PollValues<THandler>(THandler& handler)
   method System.Void Refuse(System.Int32 client, System.String detail)
   method System.Void Resume(System.Int32 client, System.Int32 previous)
   method System.Void SetParty(System.Int32 client, GameEventScript.Runtime.Values.GesValue values)
@@ -2644,6 +2645,8 @@ interface GameEventScript.Network.IGesNetworkLink
   method System.Void Receive(System.Int64 now)
   method System.Void Transmit()
   property GameEventScript.Network.GesNetworkConnection Connection { get }
+interface GameEventScript.Network.IGesNetworkValueHandler
+  method System.Void Handle(GameEventScript.Network.GesNetworkEndEvent networkEvent, GameEventScript.Runtime.Values.GesValue value)
 sealed class GameEventScript.Network.Sockets.GesNetworkSocketConnector
   method GameEventScript.Network.IGesNetworkLink Connect(GameEventScript.Network.GesNetworkConnection connection)
   method static GameEventScript.Network.Sockets.GesNetworkSocketConnector Tcp(System.String host, System.Int32 port)

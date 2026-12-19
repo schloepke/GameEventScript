@@ -194,6 +194,7 @@ only	csharp	Compiler	GesVariadicTaggedExpressionNode
 only	csharp	Compiler	GesVerbStatementNode
 only	csharp	Network	GesNetworkEndHandler
 only	csharp	Network	GesNetworkEnds
+only	csharp	Network	GesNetworkValueHandler
 only	csharp	Runtime	GesCallbackFailureError
 only	csharp	Runtime	GesCustomObject
 only	csharp	Runtime	GesEmptyExternalTypeCatalog

@@ -19,6 +19,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   takes as an argument, because a C# 9 interface cannot require a static method. A message argument or set parameter named
   `messageName`, and in C# also a field, argument or parameter `modelReader`, is `generate.nameCollision`. Regenerate
   checked-in models; hashes, layouts and bytes stay, and TypeScript output does not change.
+- `GesNetworkServerEnd.PollValues` with `IGesNetworkValueHandler` (Swift `pollValues(_:)`,
+  specs/Network.md#decoded-messages): a second poll of the untyped server end that reports the events of `Poll` with each
+  message decoded as a `GesValue`, so a library can serve any network without generated wire code. A message that does not
+  decode closes its client, as on a typed end, and never reaches the handler. The guide shows a
+  [generic server](docs/guide/Network.md#11-generic-servers).
 - `GameEventScriptHost.Wants(name, tags)` and `HandlerRevision` (Swift `wants(_:tags:)` and `handlerRevision`,
   specs/HostRuntime.md#message-semantics):
   asks whether a current registration of the name, or an `undeliverable` one, accepts the tags by dispatch's tag filters,

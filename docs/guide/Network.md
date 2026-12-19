@@ -540,7 +540,8 @@ let network = try GesSchemaSet(parsing: source).network("Game").bind()
 route indexes and payload bytes instead of records. The position of a route in the declaration,
 counting from 0, is its index; generated code names them, such as `Game.ClientSendsCommands`. A handler
 implements `IGesNetworkEndHandler` (Swift: a closure) and receives `GesNetworkEndEvent`s whose payload
-is borrowed until it returns. A typed end exposes its untyped end as `End` (Swift `end`).
+is borrowed until it returns. A typed end exposes its untyped end as `End` (Swift `end`). `PollValues` (Swift
+`pollValues`) of the server end decodes each message for code that serves [any network](#11-generic-servers).
 
 ```csharp
 var status = pair.Client.Send(route: 0, payload);
@@ -1429,6 +1430,144 @@ key and can take the session over, so resume only over encrypted sessions or ove
 uses `wss`, and a native client [encrypts](#7-protect-the-connection) with a pinned server key. Keys are
 rotated with every resumption, compared in constant time and never resume an encrypted session over a
 weaker one. [Resuming](../../specs/Network.md#resuming) defines the exact rules.
+
+## 11. Generic servers
+
+> **Since: Unreleased**
+
+A typed end belongs to one network. A library that runs the sessions of *many* networks, such as a server kit shared by
+several apps, polls the untyped server end with `PollValues` (Swift `pollValues`) instead. It reports the events of `Poll`
+in the same order and decodes every message: the handler receives the event and a `GesValue`, which is the Message or Record
+the client sent and Nothing for every other event. With the [model protocols](Schemas.md#14-mark-roots-and-generate-models) the library needs no
+generated wire code; the application hands it the bound network, the models it handles and the stores it owns.
+
+```csharp
+public sealed class AppServer(GesNetworkServerEnd end, Func<string, string?> userOf, Func<string, GesValue> partyOf)
+    : IGesNetworkValueHandler
+{
+    private readonly Dictionary<string, Action<GameEventScriptMessage, int>> _commands = new();
+    private readonly Dictionary<string, (GesHandleType Type, IGesHandleResolver Source, GameEventScriptHost Host)> _parts = new();
+    private readonly Dictionary<int, string> _users = new();
+
+    public void On<TModel>(GesMessageModelReader<TModel> reader, Action<TModel, int> handle) where TModel : IGesMessageModel
+        => _commands.Add(reader.MessageName, (message, client) => handle(reader.Read(message), client));
+
+    public void Own(GesHandleType type, IGesHandleResolver source, GameEventScriptHost host)
+        => _parts.Add(type.Name, (type, source, host));
+
+    public void Poll()
+    {
+        var handler = this;
+        end.PollValues(ref handler);
+    }
+
+    public void Handle(GesNetworkEndEvent networkEvent, GesValue value)
+    {
+        var client = networkEvent.Client;
+        var previous = networkEvent.Previous;
+        switch (networkEvent.Kind)
+        {
+            case GesNetworkEndEventKind.Connecting:
+                var user = userOf(Encoding.UTF8.GetString(networkEvent.Payload)); // your check of the token
+                if (user is null) end.Refuse(client, "login");
+                else if (previous >= 0 && _users.GetValueOrDefault(previous) == user) end.Resume(client, previous);
+                else _users[client] = user;
+                break;
+            case GesNetworkEndEventKind.ClientConnected:                          // a resumed client keeps all this
+                end.SetParty(client, partyOf(_users[client]));
+                foreach (var (type, source, host) in _parts.Values)
+                    end.Connection(client).Own(type, source, party: client + 1, host);
+                break;
+            case GesNetworkEndEventKind.ClientDisconnected:
+                _users.Remove(client);
+                break;
+            case GesNetworkEndEventKind.Message when value.Message is { } message:
+                if (_commands.TryGetValue(message.Name, out var command)) command(message, client);
+                break;
+            case GesNetworkEndEventKind.ChangeRequested:
+                var request = networkEvent.ChangeRequest!;
+                if (_parts.TryGetValue(request.Operations[0].TypeName, out var owner))
+                    owner.Host.SubmitChangeRequest(request, end.Connection(client).ChangeAnswers);
+                break;
+        }
+    }
+}
+
+var server = new AppServer(end, logins.UserOf, user => new Account.Party(viewer: new ProfileHandle(user)).ToGesValue());
+server.On(Model.Rename.ModelReader, (rename, client) => game.Rename(client, rename.Name));
+server.Own(profile, profiles, host); // host: an owner host without a Program, as above, pumped beside server.Poll()
+```
+
+```swift
+public final class AppServer {
+    private let end: GesNetworkServerEnd
+    private let userOf: (String) -> String?
+    private let partyOf: (String) throws -> GesValue
+    private var commands: [String: (GameEventScriptMessage, Int) throws -> Void] = [:]
+    private var parts: [String: (type: GesHandleType, source: any GesHandleResolver, host: GameEventScriptHost)] = [:]
+    private var users: [Int: String] = [:]
+
+    public init(end: GesNetworkServerEnd, userOf: @escaping (String) -> String?, partyOf: @escaping (String) throws -> GesValue) {
+        (self.end, self.userOf, self.partyOf) = (end, userOf, partyOf)
+    }
+
+    public func on<Model: GesMessageModel>(_: Model.Type, _ handle: @escaping (Model, Int) throws -> Void) {
+        commands[Model.messageName] = { message, client in try handle(Model(message: message), client) }
+    }
+
+    public func own(_ type: GesHandleType, source: any GesHandleResolver, host: GameEventScriptHost) {
+        parts[type.name] = (type, source, host)
+    }
+
+    public func poll() throws { try end.pollValues { event, value in try handle(event, value) } }
+
+    private func handle(_ event: GesNetworkEndEvent, _ value: GesValue) throws {
+        let client = event.client
+        switch event.kind {
+        case .connecting:
+            guard let user = userOf(String(decoding: event.payload, as: UTF8.self)) else { // your check of the token
+                return try end.refuse(client: client, detail: "login")
+            }
+            if event.previous >= 0 && users[event.previous] == user {
+                try end.resume(client: client, previous: event.previous)
+            } else {
+                users[client] = user
+            }
+        case .clientConnected: // a resumed client keeps all this
+            guard let user = users[client] else { return }
+            try end.setParty(partyOf(user), client: client)
+            for part in parts.values {
+                try end.connection(client: client).own(part.type, resolver: part.source, party: client + 1, host: part.host)
+            }
+        case .clientDisconnected: users[client] = nil
+        case .message:
+            if let message = value.messageValue { try commands[message.name]?(message, client) }
+        case .changeRequested:
+            guard let request = event.changeRequest, let part = parts[request.operations[0].typeName] else { return }
+            part.host.submitChangeRequest(request, sink: try end.connection(client: client).changeAnswers)
+        default: break
+        }
+    }
+}
+
+let server = AppServer(end: end, userOf: logins.user, partyOf: { try Net.Account.Party(viewer: Net.ProfileHandle(id: $0)).toGesValue() })
+server.on(Model.Rename.self) { rename, client in game.rename(client, rename.name) }
+server.own(profile, source: profiles, host: host) // host: an owner host without a Program, as above, pumped beside server.poll()
+```
+
+- **Client bytes.** A message that does not decode never reaches the handler. The end closes that client with the detail a
+  typed end gives, such as `undecodable Commands`, and goes on with the others. A decoded message always reads into the model
+  of the same declaration; an error your own handler throws leaves the poll, as with every end.
+- **Message sets.** The message names its handler. A set with [parameters](Schemas.md#17-carry-values-with-every-message-of-a-set)
+  arrives as its envelope, named after the set, so register the set's model. The payloads of a schema route are Records, and
+  the event's `Route` tells them apart: `end.Network.Network.Routes[route].Root` is its schema.
+- **Change requests.** Find the owner by the `TypeName` of an operation, not by the event's `Route`, which counts the
+  [views](../../specs/Network.md#choosing-a-view) of a store: one resolver serves all views of its type, and the request keeps
+  the view of each operation in `Projection`. A request holds at least one operation.
+- **Sending.** The application can wrap the same end in its typed end and send with it while the library polls. Take events
+  from one of them only, since each event goes to the poll that took it.
+- **Cost.** The value belongs to you and may outlive the handler, while the event's payload is borrowed. Decoding allocates
+  for every message, so a game that receives each client's input many times a second keeps its typed end.
 
 ## Next steps
 

@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using GameEventScript.Api;
 using GameEventScript.Generator;
 using GameEventScript.Network;
+using GameEventScript.Runtime.Values;
 
 // Records the server side of the networkApi cases for a client-only port (the TypeScript client). Each case runs twice:
 // once as the C# adapter runs it, with GesNetworkSimulator, and once with a copy of that simulator over endpoints whose
@@ -879,12 +880,13 @@ internal static class NetworkExport
     // each. The transport calls act on the connection of the last attempt, which after a resumption carries the resumed
     // session (specs/Network.md#resuming); the session steps act through the end or on the session's connection, and each
     // poll's events become the trace lines of the C# adapter, which a replay finds as one event with lines.
-    private sealed class EndServer : IEndpoint, IGesNetworkEndHandler
+    private sealed class EndServer : IEndpoint, IGesNetworkEndHandler, IGesNetworkValueHandler
     {
         private readonly GesNetworkServerEnd _end;
         private readonly Queue<GesNetworkConnection> _waiting = [];
         private readonly NetworkStoreSteps _stores;
         private readonly bool _resume;
+        private readonly bool _values;
         private readonly List<string> _lines = [];
         private GesNetworkConnection _transport;
         private GesNetworkConnection _session;
@@ -896,6 +898,7 @@ internal static class NetworkExport
             _transport = _session = server;
             _stores = new NetworkStoreSteps(server, set);
             _resume = input.TryGetProperty("resume", out var resume) && resume.GetBoolean();
+            _values = input.TryGetProperty("values", out var values) && values.GetBoolean();
             _end = new GesNetworkServerEnd(network, new Acceptor(_waiting), clock, input.GetProperty("subscribeAll").GetBoolean(),
                 input.TryGetProperty("maxSuspended", out var maxSuspended) ? checked((int)maxSuspended.GetInt64()) : 256);
         }
@@ -943,7 +946,8 @@ internal static class NetworkExport
             {
                 _lines.Clear();
                 var handler = this;
-                _end.Poll(ref handler);
+                if (_values) _end.PollValues(ref handler);
+                else _end.Poll(ref handler);
                 if (_resumed is { } resumed)
                 {
                     _session = resumed;
@@ -970,6 +974,13 @@ internal static class NetworkExport
                 ["total"] = 0,
                 ["tickNumber"] = -1,
             };
+        }
+
+        // A case with values traces the decoded value of a message in place of its bytes.
+        public void Handle(GesNetworkEndEvent next, GesValue value)
+        {
+            if (next.Kind == GesNetworkEndEventKind.Message) _lines.Add($"server message {next.Route} {value.ToJson()}");
+            else Handle(next);
         }
 
         // Traces the end's events as the C# adapter does; a connecting client whose hello presented a resume key names the

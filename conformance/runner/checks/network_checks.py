@@ -415,17 +415,19 @@ def prepare(case):
     if 'serverEnd' in raw:
         # The server connection belongs to a server end, which accepts the client and serves the server's topic steps. With
         # maxSuspended the end keeps at most that many suspended clients; with resume its handler resumes every connecting
-        # client whose hello presented a resume key (specs/Network.md#resuming).
-        closed(raw['serverEnd'], {'subscribeAll', 'maxSuspended', 'resume'}, 'server end')
+        # client whose hello presented a resume key (specs/Network.md#resuming). With values the end decodes its messages and
+        # the trace holds their values (specs/Network.md#decoded-messages).
+        closed(raw['serverEnd'], {'subscribeAll', 'maxSuspended', 'resume', 'values'}, 'server end')
         if type(raw['serverEnd'].get('subscribeAll')) is not bool:
             raise InvalidDocument('subscribeAll is true or false')
         request['serverEnd'] = {'subscribeAll': raw['serverEnd']['subscribeAll']}
         if 'maxSuspended' in raw['serverEnd']:
             request['serverEnd']['maxSuspended'] = integer(raw['serverEnd']['maxSuspended'], 'maxSuspended', -1, 2**31 - 1)
-        if 'resume' in raw['serverEnd']:
-            if type(raw['serverEnd']['resume']) is not bool:
-                raise InvalidDocument('resume is true or false')
-            request['serverEnd']['resume'] = raw['serverEnd']['resume']
+        for field in ('resume', 'values'):
+            if field in raw['serverEnd']:
+                if type(raw['serverEnd'][field]) is not bool:
+                    raise InvalidDocument(f'{field} is true or false')
+                request['serverEnd'][field] = raw['serverEnd'][field]
         if 'clientEnd' in raw:
             # Both ends: the link moves the packets, the server end accepts every client and the case's steps serve both.
             if any(item['action'] in ('accept', 'refuse', 'cookie') for item in request['steps']):

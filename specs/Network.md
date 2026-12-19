@@ -2179,6 +2179,23 @@ the server owns to every client's connection in one [push round](#push-work), ea
 After `received` every state of the latest complete tick and every message of the `poll`
 has been reported, so a host commits its view there.
 
+<a id="decoded-messages"></a>
+
+**Decoded messages** *(Since: Unreleased)*. The untyped server end has a second poll, `PollValues` (Swift
+`pollValues`), for a host that serves a network it does not know at compile time. It does all `poll` does and reports the
+same events in the same order, each with a value. For a `message` event the value is the payload decoded with the route's
+root, as `GesSchemaValues.Decode` (Swift `decode`) gives it: a Message for a message set, for a set with
+[parameters](Schemas.md#set-parameters) its envelope, and a Record for a schema. For every other event it is
+Nothing. The payload stays borrowed until the handler returns, while the value belongs to the host and may be kept.
+
+A payload that does not decode never reaches the handler: the end closes that client with `network.closed` and the detail
+`undecodable <root>`, the declared name of the route's root, with its `:` for a schema, as a typed end does, and skips its
+remaining events up to `clientDisconnected`. The other clients of the `poll` are not affected. Whether a payload decodes
+follows the [value path](Schemas.md#value-path), which also rejects what it cannot hold as a value. An error of the
+handler leaves the call as from `poll`. A host may use `poll`, the decoding poll and a typed end over the same end in
+turn; each event goes to the one that took it. Decoding allocates the values of each message, so `poll` and the typed ends
+remain the polls without allocation.
+
 **Resuming.** A server end resumes clients of a server with a [resume window](#resuming)
 through `Resume` (Swift `resume(client:previous:)`) during their `connecting` event; it
 reports `clientSuspended` once per drop and `clientResumed` once the client's first packet

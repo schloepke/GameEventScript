@@ -96,19 +96,25 @@ internal static partial class GesCSharpEmitter
         code.Line($"public {(type.MembersAreClasses ? "" : "readonly ")}{name} ToModel()");
         code.Open("{");
         code.Line($"if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type {model.Name} was generated from another state of the schema than this wire record.\");");
-        code.Line($"var model = new {name}(Selected switch");
+        code.Line($"{name}.Case message = Selected switch");
         code.Open("{");
         foreach (var (member, _) in type.MemberPairs) code.Line($"Member.{member} => new {name}.Case.{member}({member}.ToModel()),");
         code.Line("_ => throw new GesWireException(GesWireException.OutOfRange, \"\"),");
-        code.Close("});");
+        code.Close("};");
+        // The parameters pass through the constructor, which requires those without a default. A parameter that is optional
+        // takes no default, so the constructor keeps what the set holds.
         conversion.Reset();
-        foreach (var field in type.Fields)
+        var arguments = new List<string> { "message" };
+        foreach (var field in fields)
         {
-            var match = fields.Find(candidate => candidate.Field.Name == field.Layout.Name) ?? throw Unconvertible(type, field.Layout.Name);
-            ToModelField(code, field, match, model.Name, "this", "", $"model.{match.Base}", conversion);
+            var wire = type.Fields.Find(candidate => candidate.Layout.Name == field.Field.Name) ?? throw Unconvertible(type, field.Field.Name);
+            var local = conversion.Local("field");
+            code.Line($"{GesCSharpModelEmitter.Type(field.Value, conversion.Qualifier, model.Name)} {local};");
+            ToModelField(code, wire, field, model.Name, "this", "", local, conversion);
+            arguments.Add(local);
         }
 
-        code.Line("return model;");
+        code.Line($"return new {name}({string.Join(", ", arguments)});");
         code.Close();
         code.Blank();
         code.Line($"/// <summary>Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.</summary>");

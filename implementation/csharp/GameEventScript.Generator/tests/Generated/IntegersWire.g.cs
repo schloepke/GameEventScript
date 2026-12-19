@@ -3,7 +3,7 @@
 //     Do not edit it; generate it again when a schema or a parameter changes.
 //     Counts: schema hash 625e4bae3d57306f, binding hash 9fff5ec3d95f9227.
 //     Word: schema hash 45bf6db7ab760458, binding hash 957803b4bb59c1ca.
-//     Tallies: schema hash 6c9e460bf86147e1, binding hash 8b4a06b19eb25ca6.
+//     Tallies: schema hash 2af3406773c2b5f2, binding hash c76de093564c3780.
 // </auto-generated>
 
 #nullable enable
@@ -1050,14 +1050,14 @@ namespace GameEventScript.Tests.Generator.Integers.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemase06fae404fad11f3.Bind("Counts", BindingHash), ToBytes()).Value;
+        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemascde13a258f942013.Bind("Counts", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
         public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
-            var schema = __valueSchema ??= __GesSchemase06fae404fad11f3.Bind("Counts", BindingHash);
+            var schema = __valueSchema ??= __GesSchemascde13a258f942013.Bind("Counts", BindingHash);
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
@@ -1269,10 +1269,10 @@ namespace GameEventScript.Tests.Generator.Integers.Wire
     internal partial struct Tallies
     {
         /// <summary>The schema hash, independent of parameter values.</summary>
-        public const ulong SchemaHash = 0x6c9e460bf86147e1UL;
+        public const ulong SchemaHash = 0x2af3406773c2b5f2UL;
 
         /// <summary>The hash over the schema hash and the parameter values this code was generated with.</summary>
-        public const ulong BindingHash = 0x8b4a06b19eb25ca6UL;
+        public const ulong BindingHash = 0xc76de093564c3780UL;
 
         /// <summary>The size of the largest encoding in bytes.</summary>
         public const int MaxByteCount = 12;
@@ -1377,22 +1377,17 @@ namespace GameEventScript.Tests.Generator.Integers.Wire
         /// <summary>Converts this record into a message, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The message.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemase06fae404fad11f3.Bind("Tallies", BindingHash), ToBytes()).Value.Message!;
+        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemascde13a258f942013.Bind("Tallies", BindingHash), ToBytes()).Value.Message!;
 
         /// <summary>Reads a message into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="message">The message.</param>
         /// <exception cref="GesWireException">The message does not fit.</exception>
         public void ReadMessage(GameEventScriptMessage message)
         {
-            var schema = __valueSchema ??= __GesSchemase06fae404fad11f3.Bind("Tallies", BindingHash);
+            var schema = __valueSchema ??= __GesSchemascde13a258f942013.Bind("Tallies", BindingHash);
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, global::GameEventScript.Runtime.Values.GesValue.GesMessage(message), buffer)));
         }
-
-        /// <summary>Reads a message that may leave out arguments with a schema default and optional ones, as <see cref="GesSchemaValues.CompleteMessage"/> completes it; this allocates.</summary>
-        /// <param name="message">The message, whose arguments follow the declared order.</param>
-        /// <exception cref="GesWireException">An argument without a default is missing, a label is unknown, repeated or out of order, or the message does not fit.</exception>
-        public void ReadMessageLenient(GameEventScriptMessage message) => ReadMessage(GesSchemaValues.CompleteMessage(__valueSchema ??= __GesSchemase06fae404fad11f3.Bind("Tallies", BindingHash), message));
 
         // Whether the model type was generated from the same schema; generated code of another schema state never converts.
         private static readonly bool __modelMatches = global::GameEventScript.Tests.Generator.Integers.Model.Tallies.SchemaHash == SchemaHash;
@@ -1404,13 +1399,14 @@ namespace GameEventScript.Tests.Generator.Integers.Wire
         public readonly global::GameEventScript.Tests.Generator.Integers.Model.Tallies ToModel()
         {
             if (!__modelMatches) throw new global::System.InvalidOperationException("The model type Tallies was generated from another state of the schema than this wire record.");
-            var model = new global::GameEventScript.Tests.Generator.Integers.Model.Tallies(Selected switch
+            global::GameEventScript.Tests.Generator.Integers.Model.Tallies.Case message = Selected switch
             {
                 Member.Tally => new global::GameEventScript.Tests.Generator.Integers.Model.Tallies.Case.Tally(Tally.ToModel()),
                 _ => throw new GesWireException(GesWireException.OutOfRange, ""),
-            });
-            model.Round = this.Round;
-            return model;
+            };
+            long field0;
+            field0 = this.Round;
+            return new global::GameEventScript.Tests.Generator.Integers.Model.Tallies(message, field0);
         }
 
         /// <summary>Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.</summary>
@@ -1639,14 +1635,14 @@ namespace GameEventScript.Tests.Generator.Integers.Wire
         /// <summary>Converts this record into a message, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The message.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemase06fae404fad11f3.Bind("Tally", BindingHash), ToBytes()).Value.Message!;
+        public readonly GameEventScriptMessage ToMessage() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemascde13a258f942013.Bind("Tally", BindingHash), ToBytes()).Value.Message!;
 
         /// <summary>Reads a message into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="message">The message.</param>
         /// <exception cref="GesWireException">The message does not fit.</exception>
         public void ReadMessage(GameEventScriptMessage message)
         {
-            var schema = __valueSchema ??= __GesSchemase06fae404fad11f3.Bind("Tally", BindingHash);
+            var schema = __valueSchema ??= __GesSchemascde13a258f942013.Bind("Tally", BindingHash);
             var buffer = new byte[MaxByteCount];
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, global::GameEventScript.Runtime.Values.GesValue.GesMessage(message), buffer)));
         }
@@ -1806,7 +1802,7 @@ namespace GameEventScript.Tests.Generator.Integers.Wire
     }
 
     /// <summary>The schema sources of this file, which the conversion to and from GES values binds once per type.</summary>
-    internal static class __GesSchemase06fae404fad11f3
+    internal static class __GesSchemascde13a258f942013
     {
         private static GesSchemaSet? __set;
 
@@ -1844,7 +1840,7 @@ namespace GameEventScript.Tests.Generator.Integers.Wire
                     "",
                     "message Tally(narrow: :Number integer between -2147483648 and 2147483647, wide: :Number integer between -2147483649 and 2147483647)",
                     "",
-                    "wire(integers) model(integers) messages Tallies(round: :Number integer between 1 and 2147483648 default 2147483648) as (Tally)",
+                    "wire(integers) model(integers) messages Tallies(round: :Number integer between 1 and 2147483648) as (Tally)",
                     "",
                 })));
             var bound = set.Schema(root).BindReached(new GesSchemaParameters());

@@ -114,7 +114,17 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         (ROOT / "conformance/fixtures/SchemaGeneration", ["unions.gess"], ["--wire", "commands", "--values", "--models", "UnionsModel"], "UnionsWire", "UnionsWire", None),
         # Quantities that differ by unit, named after their units, and wire code that converts to their models.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["unitunions.gess"], ["--model", "ui", "--values", "--documents"], "UnitUnionsModel", "UnitUnionsModel", None),
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["unitunions.gess"], ["--wire", "ui", "--values", "--models", "UnitUnionsModel"], "UnitUnionsWire", "UnitUnionsWire", None))
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["unitunions.gess"], ["--wire", "ui", "--values", "--models", "UnitUnionsModel"], "UnitUnionsWire", "UnitUnionsWire", None),
+        # Message sets whose parameters are required, defaulted and optional, and wire code that passes them to the models.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets", "--values"], "SetsModel", "SetsModel", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--wire", "sets", "--values", "--models", "SetsModel"], "SetsWire", "SetsWire", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers", "--values"], "IntegersModel", "IntegersModel", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers", "--values", "--models", "IntegersModel"], "IntegersWire", "IntegersWire", None))
+# The message set fixtures as TypeScript models and wire code: (directory, files, selection, file name).
+TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets"], "SetsModel"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--wire", "sets"], "SetsWire"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers"], "IntegersModel"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers"], "IntegersWire"))
 GENERATED_SWIFT = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 # A schema and a message of one name, told apart in generated code by a message suffix: two generations with different
 # suffixes are the same code apart from the message type names, and each reads the other's bytes.
@@ -785,6 +795,11 @@ def main():
         if code is None:
             raise SystemExit(f"The {name} schema does not generate as TypeScript: {error}")
         (typescript / f"{name}.ts").write_text(code, encoding="utf-8")
+    for directory, files, selection, name in TYPESCRIPT_SETS:
+        run = subprocess.run(["dotnet", str(CSHARP_CLI), "schema", "generate", *files, *selection, "--language", "typescript", "-o", str(typescript / f"{name}.ts")],
+                             cwd=directory, capture_output=True, check=False)
+        if run.returncode != 0:
+            raise SystemExit(f"The schema set {name} does not generate as TypeScript: {run.stderr.decode('utf-8', 'replace').strip()}")
     # The checked-in party values and visibility rules of a network, which compare-schema-generation.py keeps current.
     shutil.copy(ROOT / "implementation/typescript/Generated/VisibilityWire.ts", typescript / "VisibilityWire.ts")
     for split, selection, space in SPLITS:

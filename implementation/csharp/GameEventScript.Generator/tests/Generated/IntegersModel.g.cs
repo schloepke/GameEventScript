@@ -3,7 +3,7 @@
 //     Do not edit it; generate it again when a schema changes.
 //     Counts: schema hash 625e4bae3d57306f.
 //     Word: schema hash 45bf6db7ab760458.
-//     Tallies: schema hash 6c9e460bf86147e1.
+//     Tallies: schema hash 2af3406773c2b5f2.
 // </auto-generated>
 
 #nullable enable
@@ -110,10 +110,10 @@ namespace GameEventScript.Tests.Generator.Integers.Model
                 && EqualityComparer<long>.Default.Equals(Below, other.Below)
                 && EqualityComparer<long>.Default.Equals(Unbounded, other.Unbounded)
                 && EqualityComparer<long?>.Default.Equals(Maybe, other.Maybe)
-                && __GesModelsbc1ce984546e5ac2.ListEquals(Small, other.Small, (x0, y0) => EqualityComparer<long>.Default.Equals(x0, y0))
-                && __GesModelsbc1ce984546e5ac2.ListEquals(Large, other.Large, (x0, y0) => EqualityComparer<long>.Default.Equals(x0, y0))
-                && __GesModelsbc1ce984546e5ac2.MapEquals(Narrow, other.Narrow, (x0, y0) => EqualityComparer<long>.Default.Equals(x0, y0))
-                && __GesModelsbc1ce984546e5ac2.MapEquals(Wide, other.Wide, (x0, y0) => EqualityComparer<long>.Default.Equals(x0, y0));
+                && __GesModels9148ff68226d4428.ListEquals(Small, other.Small, (x0, y0) => EqualityComparer<long>.Default.Equals(x0, y0))
+                && __GesModels9148ff68226d4428.ListEquals(Large, other.Large, (x0, y0) => EqualityComparer<long>.Default.Equals(x0, y0))
+                && __GesModels9148ff68226d4428.MapEquals(Narrow, other.Narrow, (x0, y0) => EqualityComparer<long>.Default.Equals(x0, y0))
+                && __GesModels9148ff68226d4428.MapEquals(Wide, other.Wide, (x0, y0) => EqualityComparer<long>.Default.Equals(x0, y0));
         }
 
         /// <inheritdoc />
@@ -130,10 +130,10 @@ namespace GameEventScript.Tests.Generator.Integers.Model
                 hash = (hash * 31) + Below.GetHashCode();
                 hash = (hash * 31) + Unbounded.GetHashCode();
                 hash = (hash * 31) + (Maybe?.GetHashCode() ?? 0);
-                hash = (hash * 31) + __GesModelsbc1ce984546e5ac2.ListHash(Small, x0 => x0.GetHashCode());
-                hash = (hash * 31) + __GesModelsbc1ce984546e5ac2.ListHash(Large, x0 => x0.GetHashCode());
-                hash = (hash * 31) + __GesModelsbc1ce984546e5ac2.MapHash(Narrow, x0 => x0.GetHashCode());
-                hash = (hash * 31) + __GesModelsbc1ce984546e5ac2.MapHash(Wide, x0 => x0.GetHashCode());
+                hash = (hash * 31) + __GesModels9148ff68226d4428.ListHash(Small, x0 => x0.GetHashCode());
+                hash = (hash * 31) + __GesModels9148ff68226d4428.ListHash(Large, x0 => x0.GetHashCode());
+                hash = (hash * 31) + __GesModels9148ff68226d4428.MapHash(Narrow, x0 => x0.GetHashCode());
+                hash = (hash * 31) + __GesModels9148ff68226d4428.MapHash(Wide, x0 => x0.GetHashCode());
                 return hash;
             }
         }
@@ -153,18 +153,18 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValuesbc1ce984546e5ac2.LazyValue(this);
+        public GesValue ToGesValue() => __GesModelValues9148ff68226d4428.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
         /// <returns>The Record, without computed fields.</returns>
-        public GesValue ToStoredValue() => __GesModelValuesbc1ce984546e5ac2.Value(this, true);
+        public GesValue ToStoredValue() => __GesModelValues9148ff68226d4428.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Counts FromGesValue(GesValue value) => __GesModelValuesbc1ce984546e5ac2.ReadCounts(value, "");
+        public static Counts FromGesValue(GesValue value) => __GesModelValues9148ff68226d4428.ReadCounts(value, "");
     }
 
     /// <summary>The model of the message set <c>Tallies</c>: its parameters and the message it carries, a plain value that is never
@@ -172,12 +172,12 @@ namespace GameEventScript.Tests.Generator.Integers.Model
     internal sealed class Tallies : IEquatable<Tallies>
     {
         /// <summary>The hash of the message set <c>Tallies</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>
-        public const ulong SchemaHash = 0x6c9e460bf86147e1UL;
+        public const ulong SchemaHash = 0x2af3406773c2b5f2UL;
 
         /// <summary>Creates a set that carries a message, with its parameters.</summary>
         /// <param name="message">The carried message.</param>
         /// <param name="round">The parameter <c>round</c>.</param>
-        public Tallies(Case message, long round = 2147483648)
+        public Tallies(Case message, long round)
         {
             Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
             Round = round;
@@ -186,7 +186,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <summary>The carried message.</summary>
         public Case Message { get; set; }
 
-        /// <summary><c>round: :Number integer between 1 and 2147483648 default 2147483648</c></summary>
+        /// <summary><c>round: :Number integer between 1 and 2147483648</c></summary>
         public long Round { get; set; }
 
         /// <summary>Compares the carried message and every parameter by value.</summary>
@@ -228,7 +228,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
 
         /// <summary>Converts the set into its GES message <c>Tallies</c>: its parameters, then the carried message as <c>message</c>.</summary>
         /// <returns>The message.</returns>
-        public GameEventScriptMessage ToMessage() => __GesModelValuesbc1ce984546e5ac2.Message(this);
+        public GameEventScriptMessage ToMessage() => __GesModelValues9148ff68226d4428.Message(this);
 
         /// <summary>Reads a GES message of the message set <c>Tallies</c> as <see cref="GesSchemaValues"/> encodes it: every argument in
         /// declared order with its label.</summary>
@@ -236,7 +236,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <returns>The set.</returns>
         /// <exception cref="GesWireException">The message does not convert, with the code and path of the value path; another message is
         /// <c>wire.typeMismatch</c> at the empty path.</exception>
-        public static Tallies FromMessage(GameEventScriptMessage message) => __GesModelValuesbc1ce984546e5ac2.ReadTalliesMessage(message ?? throw new global::System.ArgumentNullException(nameof(message)), "");
+        public static Tallies FromMessage(GameEventScriptMessage message) => __GesModelValues9148ff68226d4428.ReadTalliesMessage(message ?? throw new global::System.ArgumentNullException(nameof(message)), "");
 
         /// <summary>Reads a GES message of the message set <c>Tallies</c> after completing it with the lenient read: arguments it
         /// leaves out take their defaults or absence.</summary>
@@ -244,7 +244,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <returns>The set.</returns>
         /// <exception cref="GesWireException">The message does not convert, with the code and path of the value path.</exception>
         /// <exception cref="GesSchemaException">The runtime no longer parses the embedded schema sources.</exception>
-        public static Tallies FromMessageLenient(GameEventScriptMessage message) => FromMessage(GesSchemaValues.CompleteMessage(__GesModelSchemasbc1ce984546e5ac2.Tallies, message ?? throw new global::System.ArgumentNullException(nameof(message))));
+        public static Tallies FromMessageLenient(GameEventScriptMessage message) => FromMessage(GesSchemaValues.CompleteMessage(__GesModelSchemas9148ff68226d4428.Tallies, message ?? throw new global::System.ArgumentNullException(nameof(message))));
 
         /// <summary>The members of the set, in declared order.</summary>
         public enum Member
@@ -377,7 +377,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
 
         /// <summary>Converts the record into its GES message: its arguments in declared order and the tags that are true.</summary>
         /// <returns>The message.</returns>
-        public GameEventScriptMessage ToMessage() => __GesModelValuesbc1ce984546e5ac2.Message(this);
+        public GameEventScriptMessage ToMessage() => __GesModelValues9148ff68226d4428.Message(this);
 
         /// <summary>Reads a GES message of the message <c>Tally</c> as <see cref="GesSchemaValues"/> encodes it: every argument in
         /// declared order with its label.</summary>
@@ -385,7 +385,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">The message does not convert, with the code and path of the value path; another message is
         /// <c>wire.typeMismatch</c> at the empty path.</exception>
-        public static Tally FromMessage(GameEventScriptMessage message) => __GesModelValuesbc1ce984546e5ac2.ReadTallyMessage(message ?? throw new global::System.ArgumentNullException(nameof(message)), "");
+        public static Tally FromMessage(GameEventScriptMessage message) => __GesModelValues9148ff68226d4428.ReadTallyMessage(message ?? throw new global::System.ArgumentNullException(nameof(message)), "");
 
         /// <summary>Reads a GES message of the message <c>Tally</c> after completing it with the lenient read: arguments it
         /// leaves out take their defaults or absence.</summary>
@@ -393,7 +393,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">The message does not convert, with the code and path of the value path.</exception>
         /// <exception cref="GesSchemaException">The runtime no longer parses the embedded schema sources.</exception>
-        public static Tally FromMessageLenient(GameEventScriptMessage message) => FromMessage(GesSchemaValues.CompleteMessage(__GesModelSchemasbc1ce984546e5ac2.Tally, message ?? throw new global::System.ArgumentNullException(nameof(message))));
+        public static Tally FromMessageLenient(GameEventScriptMessage message) => FromMessage(GesSchemaValues.CompleteMessage(__GesModelSchemas9148ff68226d4428.Tally, message ?? throw new global::System.ArgumentNullException(nameof(message))));
     }
 
     /// <summary>The model of the packed schema <c>:Word</c>: one 64-bit word, whose fields lie at their bits from the least
@@ -521,18 +521,18 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a copy of the record; a List of many packed records is faster through their words.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToGesValue() => __GesModelValuesbc1ce984546e5ac2.LazyValue(this);
+        public GesValue ToGesValue() => __GesModelValues9148ff68226d4428.LazyValue(this);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
         /// <returns>The Record, without computed fields.</returns>
-        public GesValue ToStoredValue() => __GesModelValuesbc1ce984546e5ac2.Value(this, true);
+        public GesValue ToStoredValue() => __GesModelValues9148ff68226d4428.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Word FromGesValue(GesValue value) => __GesModelValuesbc1ce984546e5ac2.ReadWord(value, "");
+        public static Word FromGesValue(GesValue value) => __GesModelValues9148ff68226d4428.ReadWord(value, "");
     }
 
     /// <summary>A handle <c>@Slot</c>: the identity of an object without state outside the host.
@@ -622,7 +622,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
     }
 
     /// <summary>The plain GES values of the models of this file, as <see cref="GesSchemaValues"/> reads and writes them.</summary>
-    internal static class __GesModelValuesbc1ce984546e5ac2
+    internal static class __GesModelValues9148ff68226d4428
     {
         private static readonly string[] CountsFields = { "full", "above", "below", "unbounded", "maybe", "small", "large", "narrow", "wide" };
 
@@ -636,10 +636,10 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             values[2] = GesValue.GesInteger(record.Below, GesQuantityUnit.UnitNone);
             values[3] = GesValue.GesInteger(record.Unbounded, GesQuantityUnit.UnitNone);
             values[4] = record.Maybe is { } value4_0 ? GesValue.GesInteger(value4_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[5] = __GesModelsbc1ce984546e5ac2.List(record.Small, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[6] = __GesModelsbc1ce984546e5ac2.List(record.Large, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[7] = __GesModelsbc1ce984546e5ac2.HandleMap(record.Narrow, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[8] = __GesModelsbc1ce984546e5ac2.HandleMap(record.Wide, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[5] = __GesModels9148ff68226d4428.List(record.Small, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[6] = __GesModels9148ff68226d4428.List(record.Large, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[7] = __GesModels9148ff68226d4428.HandleMap(record.Narrow, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[8] = __GesModels9148ff68226d4428.HandleMap(record.Wide, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
             return Present("Counts", CountsFields, values, CountsAbsentable);
         }
 
@@ -668,10 +668,10 @@ namespace GameEventScript.Tests.Generator.Integers.Model
                 Field2 = record.Below;
                 Field3 = record.Unbounded;
                 Field4 = record.Maybe;
-                Value5 = __GesModelsbc1ce984546e5ac2.List(record.Small, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-                Value6 = __GesModelsbc1ce984546e5ac2.List(record.Large, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-                Value7 = __GesModelsbc1ce984546e5ac2.HandleMap(record.Narrow, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-                Value8 = __GesModelsbc1ce984546e5ac2.HandleMap(record.Wide, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+                Value5 = __GesModels9148ff68226d4428.List(record.Small, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+                Value6 = __GesModels9148ff68226d4428.List(record.Large, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+                Value7 = __GesModels9148ff68226d4428.HandleMap(record.Narrow, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+                Value8 = __GesModels9148ff68226d4428.HandleMap(record.Wide, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
                 PresentFieldCount = 4 + (Field4.HasValue ? 1 : 0) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1) + (Value7.IsNothing ? 0 : 1) + (Value8.IsNothing ? 0 : 1);
             }
 
@@ -699,23 +699,23 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             if (value.RecordSource is Counts__Source source && DecodeCounts(source, out var held)) return held;
             var fields = RecordFields(value, "Counts", CountsFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "full", path);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "full"));
+            if (!__GesModels9148ff68226d4428.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "full"));
             var value1 = Required(fields, "above", path);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value1, GesQuantityUnit.UnitNone, out var field1)) throw Failure(value1, Path(path, "above"));
+            if (!__GesModels9148ff68226d4428.Integer(value1, GesQuantityUnit.UnitNone, out var field1)) throw Failure(value1, Path(path, "above"));
             var value2 = Required(fields, "below", path);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value2, GesQuantityUnit.UnitNone, out var field2)) throw Failure(value2, Path(path, "below"));
+            if (!__GesModels9148ff68226d4428.Integer(value2, GesQuantityUnit.UnitNone, out var field2)) throw Failure(value2, Path(path, "below"));
             var value3 = Required(fields, "unbounded", path);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value3, GesQuantityUnit.UnitNone, out var field3)) throw Failure(value3, Path(path, "unbounded"));
-            var value4 = __GesModelsbc1ce984546e5ac2.Field(fields, "maybe");
-            if (!__GesModelsbc1ce984546e5ac2.OptionalValue(value4, (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field4)) throw Failure(value4, Path(path, "maybe"));
+            if (!__GesModels9148ff68226d4428.Integer(value3, GesQuantityUnit.UnitNone, out var field3)) throw Failure(value3, Path(path, "unbounded"));
+            var value4 = __GesModels9148ff68226d4428.Field(fields, "maybe");
+            if (!__GesModels9148ff68226d4428.OptionalValue(value4, (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field4)) throw Failure(value4, Path(path, "maybe"));
             var value5 = Required(fields, "small", path);
-            var field5 = ReadList(value5, Path(path, "small"), (in GesValue x0, string p0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out var y0) ? y0 : throw Failure(x0, p0));
+            var field5 = ReadList(value5, Path(path, "small"), (in GesValue x0, string p0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out var y0) ? y0 : throw Failure(x0, p0));
             var value6 = Required(fields, "large", path);
-            var field6 = ReadList(value6, Path(path, "large"), (in GesValue x0, string p0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out var y0) ? y0 : throw Failure(x0, p0));
+            var field6 = ReadList(value6, Path(path, "large"), (in GesValue x0, string p0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out var y0) ? y0 : throw Failure(x0, p0));
             var value7 = Required(fields, "narrow", path);
-            if (!__GesModelsbc1ce984546e5ac2.HandleMap(value7, (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field7)) throw Failure(value7, Path(path, "narrow"));
+            if (!__GesModels9148ff68226d4428.HandleMap(value7, (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field7)) throw Failure(value7, Path(path, "narrow"));
             var value8 = Required(fields, "wide", path);
-            if (!__GesModelsbc1ce984546e5ac2.HandleMap(value8, (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field8)) throw Failure(value8, Path(path, "wide"));
+            if (!__GesModels9148ff68226d4428.HandleMap(value8, (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field8)) throw Failure(value8, Path(path, "wide"));
             return new global::GameEventScript.Tests.Generator.Integers.Model.Counts(field0, field1, field2, field3, field4, field5, field6, field7, field8);
         }
 
@@ -725,15 +725,15 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             result = null!;
             var fields = RecordFields(value, "Counts", CountsFields);
             if (fields is null
-                || !__GesModelsbc1ce984546e5ac2.Integer(__GesModelsbc1ce984546e5ac2.Field(fields, "full"), GesQuantityUnit.UnitNone, out var field0)
-                || !__GesModelsbc1ce984546e5ac2.Integer(__GesModelsbc1ce984546e5ac2.Field(fields, "above"), GesQuantityUnit.UnitNone, out var field1)
-                || !__GesModelsbc1ce984546e5ac2.Integer(__GesModelsbc1ce984546e5ac2.Field(fields, "below"), GesQuantityUnit.UnitNone, out var field2)
-                || !__GesModelsbc1ce984546e5ac2.Integer(__GesModelsbc1ce984546e5ac2.Field(fields, "unbounded"), GesQuantityUnit.UnitNone, out var field3)
-                || !__GesModelsbc1ce984546e5ac2.OptionalValue(__GesModelsbc1ce984546e5ac2.Field(fields, "maybe"), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field4)
-                || !__GesModelsbc1ce984546e5ac2.List(__GesModelsbc1ce984546e5ac2.Field(fields, "small"), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field5)
-                || !__GesModelsbc1ce984546e5ac2.List(__GesModelsbc1ce984546e5ac2.Field(fields, "large"), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field6)
-                || !__GesModelsbc1ce984546e5ac2.HandleMap(__GesModelsbc1ce984546e5ac2.Field(fields, "narrow"), (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field7)
-                || !__GesModelsbc1ce984546e5ac2.HandleMap(__GesModelsbc1ce984546e5ac2.Field(fields, "wide"), (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field8)) return false;
+                || !__GesModels9148ff68226d4428.Integer(__GesModels9148ff68226d4428.Field(fields, "full"), GesQuantityUnit.UnitNone, out var field0)
+                || !__GesModels9148ff68226d4428.Integer(__GesModels9148ff68226d4428.Field(fields, "above"), GesQuantityUnit.UnitNone, out var field1)
+                || !__GesModels9148ff68226d4428.Integer(__GesModels9148ff68226d4428.Field(fields, "below"), GesQuantityUnit.UnitNone, out var field2)
+                || !__GesModels9148ff68226d4428.Integer(__GesModels9148ff68226d4428.Field(fields, "unbounded"), GesQuantityUnit.UnitNone, out var field3)
+                || !__GesModels9148ff68226d4428.OptionalValue(__GesModels9148ff68226d4428.Field(fields, "maybe"), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field4)
+                || !__GesModels9148ff68226d4428.List(__GesModels9148ff68226d4428.Field(fields, "small"), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field5)
+                || !__GesModels9148ff68226d4428.List(__GesModels9148ff68226d4428.Field(fields, "large"), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field6)
+                || !__GesModels9148ff68226d4428.HandleMap(__GesModels9148ff68226d4428.Field(fields, "narrow"), (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field7)
+                || !__GesModels9148ff68226d4428.HandleMap(__GesModels9148ff68226d4428.Field(fields, "wide"), (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field8)) return false;
             result = new global::GameEventScript.Tests.Generator.Integers.Model.Counts(field0, field1, field2, field3, field4, field5, field6, field7, field8);
             return true;
         }
@@ -741,10 +741,10 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         private static bool DecodeCounts(Counts__Source source, out global::GameEventScript.Tests.Generator.Integers.Model.Counts result)
         {
             result = null!;
-            if (!__GesModelsbc1ce984546e5ac2.List(source.Value5, (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field5)
-                || !__GesModelsbc1ce984546e5ac2.List(source.Value6, (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field6)
-                || !__GesModelsbc1ce984546e5ac2.HandleMap(source.Value7, (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field7)
-                || !__GesModelsbc1ce984546e5ac2.HandleMap(source.Value8, (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModelsbc1ce984546e5ac2.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field8)) return false;
+            if (!__GesModels9148ff68226d4428.List(source.Value5, (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field5)
+                || !__GesModels9148ff68226d4428.List(source.Value6, (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field6)
+                || !__GesModels9148ff68226d4428.HandleMap(source.Value7, (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field7)
+                || !__GesModels9148ff68226d4428.HandleMap(source.Value8, (in GesValue k0, out global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle h0) => global::GameEventScript.Tests.Generator.Integers.Model.SlotHandle.Read(k0, false, out h0), (in GesValue x0, out long y0) => __GesModels9148ff68226d4428.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field8)) return false;
             result = new global::GameEventScript.Tests.Generator.Integers.Model.Counts(source.Field0, source.Field1, source.Field2, source.Field3, source.Field4, field5, field6, field7, field8);
             return true;
         }
@@ -754,8 +754,8 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         internal static global::GameEventScript.Tests.Generator.Integers.Model.Tallies ReadTallies(in GesValue value, string path, global::GameEventScript.Tests.Generator.Integers.Model.Tallies.Case message)
         {
             var fields = RecordFields(value, "Tallies", TalliesFields) ?? throw Failure(value, path);
-            var value0 = fields.Get("round") ?? GesValue.GesInteger(2147483648, GesQuantityUnit.UnitNone);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "round"));
+            var value0 = Required(fields, "round", path);
+            if (!__GesModels9148ff68226d4428.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "round"));
             return new global::GameEventScript.Tests.Generator.Integers.Model.Tallies(message, field0);
         }
 
@@ -809,9 +809,9 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         {
             var fields = RecordFields(value, "Tally", TallyFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "narrow", path);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "narrow"));
+            if (!__GesModels9148ff68226d4428.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "narrow"));
             var value1 = Required(fields, "wide", path);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value1, GesQuantityUnit.UnitNone, out var field1)) throw Failure(value1, Path(path, "wide"));
+            if (!__GesModels9148ff68226d4428.Integer(value1, GesQuantityUnit.UnitNone, out var field1)) throw Failure(value1, Path(path, "wide"));
             return new global::GameEventScript.Tests.Generator.Integers.Model.Tally(field0, field1);
         }
 
@@ -882,10 +882,10 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             if (value.RecordSource is Word__Source source && DecodeWord(source, out var held)) return held;
             var fields = RecordFields(value, "Word", WordFields) ?? throw Failure(value, path);
             var value0 = Required(fields, "narrow", path);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "narrow"));
+            if (!__GesModels9148ff68226d4428.Integer(value0, GesQuantityUnit.UnitNone, out var field0)) throw Failure(value0, Path(path, "narrow"));
             if (!(field0 >= -2147483648L && unchecked((ulong)field0 - 18446744071562067968UL) <= 4294967295UL)) throw new GesWireException(GesWireException.OutOfRange, Path(path, "narrow"));
             var value1 = Required(fields, "wide", path);
-            if (!__GesModelsbc1ce984546e5ac2.Integer(value1, GesQuantityUnit.UnitNone, out var field1)) throw Failure(value1, Path(path, "wide"));
+            if (!__GesModels9148ff68226d4428.Integer(value1, GesQuantityUnit.UnitNone, out var field1)) throw Failure(value1, Path(path, "wide"));
             if (!(field1 >= 0L && unchecked((ulong)field1 - 0UL) <= 4294967295UL)) throw new GesWireException(GesWireException.OutOfRange, Path(path, "wide"));
             return new global::GameEventScript.Tests.Generator.Integers.Model.Word(field0, field1);
         }
@@ -896,9 +896,9 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             result = default;
             var fields = RecordFields(value, "Word", WordFields);
             if (fields is null
-                || !__GesModelsbc1ce984546e5ac2.Integer(__GesModelsbc1ce984546e5ac2.Field(fields, "narrow"), GesQuantityUnit.UnitNone, out var field0)
+                || !__GesModels9148ff68226d4428.Integer(__GesModels9148ff68226d4428.Field(fields, "narrow"), GesQuantityUnit.UnitNone, out var field0)
                 || !(field0 >= -2147483648L && unchecked((ulong)field0 - 18446744071562067968UL) <= 4294967295UL)
-                || !__GesModelsbc1ce984546e5ac2.Integer(__GesModelsbc1ce984546e5ac2.Field(fields, "wide"), GesQuantityUnit.UnitNone, out var field1)
+                || !__GesModels9148ff68226d4428.Integer(__GesModels9148ff68226d4428.Field(fields, "wide"), GesQuantityUnit.UnitNone, out var field1)
                 || !(field1 >= 0L && unchecked((ulong)field1 - 0UL) <= 4294967295UL)) return false;
             result = new global::GameEventScript.Tests.Generator.Integers.Model.Word(field0, field1);
             return true;
@@ -935,7 +935,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             var fields = value.AsMap();
             if (fields is null) return null;
             if (value.CustomTypeName is { } type) return type == name ? fields : null;
-            return __GesModelsbc1ce984546e5ac2.Known(fields, names) ? fields : null;
+            return __GesModels9148ff68226d4428.Known(fields, names) ? fields : null;
         }
 
         private static string Path(string path, string field) => path.Length == 0 ? field : path + "." + field;
@@ -970,7 +970,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
     }
 
     /// <summary>The schemas of the model messages and sets of this file, which the lenient read completes messages against.</summary>
-    internal static class __GesModelSchemasbc1ce984546e5ac2
+    internal static class __GesModelSchemas9148ff68226d4428
     {
         private static GesSchema? __Tallies;
         private static GesSchema? __Tally;
@@ -1008,7 +1008,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
                 "",
                 "message Tally(narrow: :Number integer between -2147483648 and 2147483647, wide: :Number integer between -2147483649 and 2147483647)",
                 "",
-                "wire(integers) model(integers) messages Tallies(round: :Number integer between 1 and 2147483648 default 2147483648) as (Tally)",
+                "wire(integers) model(integers) messages Tallies(round: :Number integer between 1 and 2147483648) as (Tally)",
                 "",
             })));
 
@@ -1018,7 +1018,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>
-    internal static class __GesModelsbc1ce984546e5ac2
+    internal static class __GesModels9148ff68226d4428
     {
         /// <summary>Hashes a number so that 0 and -0, which compare equal, hash alike.</summary>
         internal static int Hash(double value) => value == 0 ? 0 : value.GetHashCode();

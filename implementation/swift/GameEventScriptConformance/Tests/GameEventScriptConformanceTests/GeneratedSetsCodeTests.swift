@@ -87,8 +87,8 @@ final class GeneratedSetsCodeTests: XCTestCase {
         let landing = SetsModel.Landing.Case(move)
         guard case .moveTo = landing else { return XCTFail("expected MoveTo") }
         XCTAssertEqual(SetsModel.DroneCommands.Case(landing!), move)
-        XCTAssertNil(SetsModel.Landing.Case(.stop(SetsModel.Stop())))
-        XCTAssertNil(SetsModel.DroneCommands.Case(.land(SetsModel.Land(slow: true))))
+        XCTAssertNil(SetsModel.Landing.Case(SetsModel.DroneCommands.Case.stop(SetsModel.Stop())))
+        XCTAssertNil(SetsModel.DroneCommands.Case(SetsModel.Landing.Case.land(SetsModel.Land(slow: true))))
     }
 
     func testWireConvertsToTheModel() throws {
@@ -106,5 +106,21 @@ final class GeneratedSetsCodeTests: XCTestCase {
         let fromMessage = SetsWire.DroneCommands()
         try fromMessage.read(message: commands.toMessage())
         XCTAssertEqual(try fromMessage.encoded(), try wire.encoded())
+    }
+
+    func testWirePassesRequiredParametersToTheModel() throws {
+        for squads in [
+            SetsModel.Squads(squad: 15, size: 8, call: "red", escort: false, .land(SetsModel.Land(slow: true))),
+            SetsModel.Squads(squad: 3, call: "", .stop(SetsModel.Stop())),
+        ] {
+            let wire = SetsWire.Squads()
+            wire.read(model: squads)
+            XCTAssertEqual(wire.toModel(), squads)
+
+            let read = SetsWire.Squads()
+            _ = try read.read(from: wire.encoded())
+            XCTAssertEqual(read.toModel(), squads)
+            XCTAssertEqual(try SetsModel.Squads(message: read.toMessage()), squads)
+        }
     }
 }

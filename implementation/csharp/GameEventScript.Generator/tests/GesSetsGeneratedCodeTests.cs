@@ -136,4 +136,24 @@ public sealed class GesSetsGeneratedCodeTests
         fromMessage.ReadMessage(commands.ToMessage());
         CollectionAssert.AreEqual(wire.ToBytes(), fromMessage.ToBytes());
     }
+
+    [TestMethod]
+    public void WirePassesRequiredParametersToTheModel()
+    {
+        foreach (var squads in new[]
+                 {
+                     new Model.Squads(new Model.Squads.Case.Land(new Model.Land(slow: true)), squad: 15, size: 8, call: "red", escort: false),
+                     new Model.Squads(new Model.Squads.Case.Stop(new Model.Stop()), squad: 3, size: 4, call: "", escort: null),
+                 })
+        {
+            var wire = new Wire.Squads();
+            wire.CopyFrom(squads);
+            Assert.AreEqual(squads, wire.ToModel());
+
+            var read = new Wire.Squads();
+            read.Read(wire.ToBytes());
+            Assert.AreEqual(squads, read.ToModel());
+            Assert.AreEqual(squads, Model.Squads.FromMessage(read.ToMessage()));
+        }
+    }
 }

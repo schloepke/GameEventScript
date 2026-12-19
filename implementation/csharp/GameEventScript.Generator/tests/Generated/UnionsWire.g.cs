@@ -479,14 +479,14 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
         public global::GameEventScript.Tests.Generator.Unions.Model.Commands ToModel()
         {
             if (!__modelMatches) throw new global::System.InvalidOperationException("The model type Commands was generated from another state of the schema than this wire record.");
-            var model = new global::GameEventScript.Tests.Generator.Unions.Model.Commands(Selected switch
+            global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case message = Selected switch
             {
                 Member.Head => new global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Head(Head.ToModel()),
                 Member.Cruise => new global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Cruise(Cruise.ToModel()),
                 Member.Patrol => new global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Patrol(Patrol.ToModel()),
                 _ => throw new GesWireException(GesWireException.OutOfRange, ""),
-            });
-            return model;
+            };
+            return new global::GameEventScript.Tests.Generator.Unions.Model.Commands(message);
         }
 
         /// <summary>Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.</summary>

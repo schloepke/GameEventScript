@@ -3,7 +3,7 @@
 //     Do not edit it; generate it again when a schema or a parameter changes.
 //     Counts: schema hash 625e4bae3d57306f, binding hash 9fff5ec3d95f9227.
 //     Word: schema hash 45bf6db7ab760458, binding hash 957803b4bb59c1ca.
-//     Tallies: schema hash 6c9e460bf86147e1, binding hash 8b4a06b19eb25ca6.
+//     Tallies: schema hash 2af3406773c2b5f2, binding hash c76de093564c3780.
 // </auto-generated>
 // swift-format-ignore-file
 
@@ -898,7 +898,7 @@ extension IntegersWire {
             return changed
         }
 
-        private static let __valueSchema = __GesSchemase06fae404fad11f3.bind("Counts", bindingHash)
+        private static let __valueSchema = __GesSchemascde13a258f942013.bind("Counts", bindingHash)
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
@@ -1025,9 +1025,9 @@ extension IntegersWire {
     /// The message set `Tallies`: its parameters and one of its messages, read and written without allocation.
     struct Tallies: Sendable {
         /// The schema hash, independent of parameter values.
-        static let schemaHash: UInt64 = 0x6c9e460bf86147e1
+        static let schemaHash: UInt64 = 0x2af3406773c2b5f2
         /// The hash over the schema hash and the parameter values this code was generated with.
-        static let bindingHash: UInt64 = 0x8b4a06b19eb25ca6
+        static let bindingHash: UInt64 = 0xc76de093564c3780
         /// The size of the largest encoding in bytes.
         static let maxByteCount = 12
         static let __paths: [String] = [
@@ -1123,7 +1123,7 @@ extension IntegersWire {
             }
         }
 
-        private static let __valueSchema = __GesSchemase06fae404fad11f3.bind("Tallies", bindingHash)
+        private static let __valueSchema = __GesSchemascde13a258f942013.bind("Tallies", bindingHash)
 
         /// Converts this record into a message, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
@@ -1135,12 +1135,6 @@ extension IntegersWire {
         /// - Throws: `GesWireError` when the message does not fit, or the error of binding the embedded sources.
         mutating func read(message: GameEventScriptMessage) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), .message(message)))
-        }
-
-        /// Reads a message that may leave out arguments with a schema default and optional ones, as `GesSchemaValues.completeMessage` completes it; this allocates.
-        /// - Throws: `GesWireError` when an argument without a default is missing, a label is unknown, repeated or out of order, or the message does not fit, or the error of binding the embedded sources.
-        mutating func read(lenientMessage message: GameEventScriptMessage) throws {
-            try read(message: GesSchemaValues.completeMessage(Self.__valueSchema.get(), message))
         }
 
         /// The selected message as a case.
@@ -1310,7 +1304,7 @@ extension IntegersWire {
             try __quantize(Self.__paths, 0)
         }
 
-        private static let __valueSchema = __GesSchemase06fae404fad11f3.bind("Tally", bindingHash)
+        private static let __valueSchema = __GesSchemascde13a258f942013.bind("Tally", bindingHash)
 
         /// Converts this record into a message, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
@@ -1617,7 +1611,7 @@ extension IntegersModel.Tally {
 }
 
 /// The schema sources of this file, which the conversion to and from GES values binds once per type.
-private enum __GesSchemase06fae404fad11f3 {
+private enum __GesSchemascde13a258f942013 {
     /// The embedded sources no longer bind like the generated code.
     struct Mismatch: Error {}
 
@@ -1653,7 +1647,7 @@ private enum __GesSchemase06fae404fad11f3 {
                 "",
                 "message Tally(narrow: :Number integer between -2147483648 and 2147483647, wide: :Number integer between -2147483649 and 2147483647)",
                 "",
-                "wire(integers) model(integers) messages Tallies(round: :Number integer between 1 and 2147483648 default 2147483648) as (Tally)",
+                "wire(integers) model(integers) messages Tallies(round: :Number integer between 1 and 2147483648) as (Tally)",
                 "",
             ].joined(separator: "\n")),
         ])

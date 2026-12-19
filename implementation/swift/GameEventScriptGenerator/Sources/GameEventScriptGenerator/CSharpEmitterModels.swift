@@ -88,17 +88,23 @@ extension GesCSharpEmitter {
         code.line("public \(type.membersAreClasses ? "" : "readonly ")\(name) ToModel()")
         code.open("{")
         code.line("if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type \(model.name) was generated from another state of the schema than this wire record.\");")
-        code.line("var model = new \(name)(Selected switch")
+        code.line("\(name).Case message = Selected switch")
         code.open("{")
         for (member, _) in type.memberPairs { code.line("Member.\(member) => new \(name).Case.\(member)(\(member).ToModel()),") }
         code.line("_ => throw new GesWireException(GesWireException.OutOfRange, \"\"),")
-        code.close("});")
+        code.close("};")
+        // The parameters pass through the constructor, which requires those without a default. A parameter that is optional
+        // takes no default, so the constructor keeps what the set holds.
         conversion.reset()
-        for field in type.fields {
-            guard let match = fields.first(where: { $0.field.name == field.layout.name }) else { throw unconvertible(type, field.layout.name) }
-            toModelField(&code, field, match, model.name, "this", "", "model.\(match.base)", conversion)
+        var arguments = ["message"]
+        for field in fields {
+            guard let wire = type.fields.first(where: { $0.layout.name == field.field.name }) else { throw unconvertible(type, field.field.name) }
+            let local = conversion.local("field")
+            code.line("\(GesCSharpModelEmitter.type(field.value, conversion.qualifier, model.name)) \(local);")
+            toModelField(&code, wire, field, model.name, "this", "", local, conversion)
+            arguments.append(local)
         }
-        code.line("return model;")
+        code.line("return new \(name)(\(arguments.joined(separator: ", ")));")
         code.close()
         code.blank()
         code.line("/// <summary>Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.</summary>")

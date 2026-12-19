@@ -10,7 +10,7 @@ let socketPlatforms: [Platform] = [.macOS, .macCatalyst, .iOS, .tvOS, .watchOS, 
 
 let package = Package(
     name: "GameEventScriptNetworkSockets",
-    platforms: [.macOS(.v10_15)],
+    platforms: [.macOS(.v10_15), .iOS(.v13), .tvOS(.v13), .watchOS(.v6)],
     products: [.library(name: "GameEventScriptNetworkSockets", targets: ["GameEventScriptNetworkSockets"])],
     dependencies: [
         .package(path: "../GameEventScriptRuntime"),

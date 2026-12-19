@@ -9,10 +9,12 @@ import PackageDescription
 // `canImport(NIOSSL)`, so the module stays empty, not broken, on any platform outside this list.
 let socketPlatforms: [Platform] = [.macOS, .macCatalyst, .iOS, .tvOS, .watchOS, .visionOS, .linux, .windows, .android, .openbsd]
 
-// One versioned distribution; the local packages remain independent development entry points.
+// One versioned distribution; the local packages remain independent development entry points. The socket transports use
+// Swift Concurrency, available from iOS 13, tvOS 13 and watchOS 6; without these declarations Xcode 26 builds for the
+// toolchain minimums iOS 12, tvOS 12 and watchOS 5 and rejects them. The local SwiftBridge and NetworkSockets match.
 let package = Package(
     name: "GameEventScript",
-    platforms: [.macOS("10.15")],
+    platforms: [.macOS("10.15"), .iOS(.v13), .tvOS(.v13), .watchOS(.v6)],
     products: [
         .library(name: "GameEventScriptSyntax", targets: ["GameEventScriptSyntax"]),
         .library(name: "GameEventScriptRuntime", targets: ["GameEventScriptRuntime"]),

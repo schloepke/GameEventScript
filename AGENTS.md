@@ -654,7 +654,8 @@ GameEventScriptNetwork and GameEventScriptNetworkSockets. Only NetworkSockets de
 SwiftNIO (swift-nio, swift-nio-ssl). They use existing sources and share a Git tag/version;
 local development packages remain separate. CLI and TerminalSupport belong only to the
 separate GameEventScriptTool package; Conformance remains internal.
-The root package requires macOS 10.15 for the SwiftSyntax macro dependency. Three root test targets reuse the existing SwiftBridge,
+The root package requires macOS 10.15 for the SwiftSyntax macro dependency and iOS 13, tvOS 13 and watchOS 6 for
+the Swift Concurrency of NetworkSockets; `test-swift-package.py` requires exactly this set. Three root test targets reuse the existing SwiftBridge,
 bridge-macro and Syntax test directories; never duplicate their sources
 or add test products. `python3 scripts/test-swift-package.py` checks tagged Git
 consumption, the product/dependency graph, the root tests and Runtime-only builds in disposable
@@ -852,7 +853,8 @@ dependency to it. Its internal `GameEventScriptSwiftBridgeMacros` target depends
 SwiftSyntax at build time and generates the existing descriptors for `@GesType`,
 `@GesField` and `@GesConstruct`; it is not a separate public library product.
 Keep the root distribution and local Bridge manifests aligned, including the
-explicit macOS 10.15 minimum required by SwiftSyntax. Macro diagnostics
+explicit macOS 10.15 minimum required by SwiftSyntax and the iOS 13, tvOS 13 and watchOS 6 minimums
+(NetworkSockets declares the same set). Macro diagnostics
 and native conversion tests belong in the Bridge package. Compiler integration tests live in Conformance's native test
 target; native Bridge tests live in the Bridge package. Run
 `scripts/test-swift-bridge.sh` without .NET, or the full `scripts/test-swift.sh`.

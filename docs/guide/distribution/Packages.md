@@ -273,7 +273,7 @@ but a Runtime-only dependency does not build or link Compiler or SwiftBridge.
 For a consuming Swift package, after the corresponding version has been released:
 
 ```swift
-platforms: [.macOS("10.15")],
+platforms: [.macOS("10.15"), .iOS(.v13), .tvOS(.v13), .watchOS(.v6)],
 dependencies: [
     .package(url: "https://github.com/schloepke/GameEventScript.git", from: "0.1.0")
 ],
@@ -291,8 +291,9 @@ Use `import GameEventScriptRuntime` and optionally the Compiler/SwiftBridge impo
 
 Swift 6.1 or newer is required. CI runs the Swift port on macOS and on Linux, and builds the libraries with Swift 6.1;
 other platform support must be verified before being advertised. The root package and local
-SwiftBridge package require macOS 10.15 for the SwiftSyntax macro dependency. Consuming packages must declare this or a newer
-macOS target. This is a macOS deployment minimum, not an Apple-only restriction.
+SwiftBridge package require macOS 10.15 for the SwiftSyntax macro dependency, and iOS 13, tvOS 13 and watchOS 6 for the
+Swift Concurrency of `GameEventScriptNetworkSockets`. Consuming packages must declare these or newer targets for the
+Apple platforms they build for. These are Apple deployment minimums, not an Apple-only restriction.
 The CLI package separately requires macOS 13 and the Conformance tools macOS 10.15.4.
 
 There is no upload to Apple or a Swift registry in this flow. Publishing a Git

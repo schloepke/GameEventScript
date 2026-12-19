@@ -1219,6 +1219,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   layout of valid names, wire byte or network recording changes.
 
 ### Fixed
+- The root Swift package and the local SwiftBridge and NetworkSockets packages declare the minimums iOS 13, tvOS 13 and
+  watchOS 6 beside macOS 10.15. 0.6.0 declared only macOS, so Xcode 26 (Swift 6.2 and 6.3) built iOS, tvOS and watchOS
+  for its toolchain minimums iOS 12, tvOS 12 and watchOS 5, and `GameEventScriptNetworkSockets` failed there because its
+  Swift Concurrency (`Task`, `CheckedContinuation`) needs iOS 13, tvOS 13 and watchOS 6. Consumers that build for these
+  platforms must declare these or newer minimums.
 - Swift on 32-bit platforms, WebAssembly (wasm32) and Apple Watch (arm64_32), behaves as on 64-bit platforms: the compiler keeps the operand
   layouts of different opcodes apart (their cache key lost the opcode above bit 31, which broke optimizing some
   programs), `roll dice NdM` with a huge count or side count fails with `compile.numericLimitExceeded`, the assembler

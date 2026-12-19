@@ -36,10 +36,15 @@ def run(arguments, cwd, log):
         raise RuntimeError(f"Command failed: {arguments!r}\nSee {log}\n{log.read_text()[-8000:]}")
 
 
-def require_macos_minimum(description, owner, minimum="10.15"):
+# Every manifest that builds the public libraries declares the same Apple minimums: macOS 10.15 for the SwiftSyntax
+# macros, iOS 13, tvOS 13 and watchOS 6 for the Swift Concurrency of the socket transports.
+PLATFORM_MINIMUMS = {"macos": "10.15", "ios": "13.0", "tvos": "13.0", "watchos": "6.0"}
+
+
+def require_platform_minimums(description, owner):
     platforms = {item["name"]: item["version"] for item in description.get("platforms", [])}
-    if platforms.get("macos") != minimum:
-        raise RuntimeError(f"{owner} must explicitly declare macOS {minimum}.")
+    if platforms != PLATFORM_MINIMUMS:
+        raise RuntimeError(f"{owner} must explicitly declare exactly {PLATFORM_MINIMUMS}, not {platforms}.")
 
 
 def main():
@@ -69,12 +74,13 @@ def verify(workspace):
         "swift", "package", "--package-path", str(repository),
         "--scratch-path", str(workspace / "describe"), "describe", "--type", "json",
     ], text=True))
-    require_macos_minimum(description, "Root distribution")
-    bridge_description = json.loads(subprocess.check_output([
-        "swift", "package", "--package-path", str(ROOT / "implementation/swift/GameEventScriptSwiftBridge"),
-        "--scratch-path", str(workspace / "bridge-describe"), "describe", "--type", "json",
-    ], text=True))
-    require_macos_minimum(bridge_description, "Local SwiftBridge package")
+    require_platform_minimums(description, "Root distribution")
+    for local in ("GameEventScriptSwiftBridge", "GameEventScriptNetworkSockets"):
+        local_description = json.loads(subprocess.check_output([
+            "swift", "package", "--package-path", str(ROOT / "implementation/swift" / local),
+            "--scratch-path", str(workspace / (local + "-describe")), "describe", "--type", "json",
+        ], text=True))
+        require_platform_minimums(local_description, f"Local {local} package")
     products = {item["name"]: item for item in description["products"]}
     targets = {item["name"]: item for item in description["targets"]}
     if set(products) - {MACROS} != set(MODULES) or set(targets) != {*MODULES, MACROS, *TESTS}:

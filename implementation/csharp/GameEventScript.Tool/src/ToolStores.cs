@@ -71,7 +71,10 @@ internal static class ToolStores
         catch (GesStoreException exception)
         {
             foreach (var diagnostic in exception.Diagnostics)
+            {
                 Console.Error.WriteLine($"{Place(diagnostic.Location)}: error {diagnostic.Code}: {diagnostic.Message}");
+                Note(diagnostic);
+            }
             failed++;
         }
         catch (ArgumentException exception)
@@ -98,9 +101,17 @@ internal static class ToolStores
                 var location = diagnostic.Location;
                 var place = location.Line > 0 ? $"{path}({location.Line},{location.Column})" : path;
                 Console.Error.WriteLine($"{place}: error {diagnostic.Code}: {diagnostic.Message}");
+                Note(diagnostic);
             }
             return false;
         }
+    }
+
+    // The second position of an error, on a line of its own: the entry whose List a name does not fit. The message of a repeated id
+    // names its first position itself.
+    private static void Note(GesStoreDiagnostic diagnostic)
+    {
+        if (diagnostic.Other is { } other && diagnostic.Code != GesStoreException.DuplicateId) Console.Error.WriteLine($"{Place(other)}: note: The entry is declared here.");
     }
 
     private static string Count(int entries) => entries == 1 ? "1 entry" : $"{entries} entries";

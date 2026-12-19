@@ -24,7 +24,10 @@ internal enum GesAnchorNeedKind : byte
 
     // `or t (...)` after `relative to enclosing g`: a Tag field t in the enclosing records, which may be absent; some record
     // that can enclose a field of the clause holds each listed tag.
-    EnclosingTag
+    EnclosingTag,
+
+    // `name in h.l` and `covering h.l by ...`: a field with one handle alternative, whose type's state declares the keyed List l.
+    Entry
 }
 
 // One anchor a dependent field looks up, where its name stands.
@@ -42,6 +45,9 @@ internal sealed class GesAnchorNeed
     internal GesResolvedTagStart[] TagStarts { get; init; } = [];
 
     internal GesTagClause? TagClause { get; init; }
+
+    // The type with the clause of a name in another entry.
+    internal GesResolvedType? EntryType { get; init; }
 
     internal string Declaration { get; init; } = "";
 
@@ -158,6 +164,21 @@ internal static class GesSchemaAnchors
             => new() { Kind = kind, Name = name, PathAnchor = pathAnchor, Declaration = declaration.Name, Offset = offset, Scope = field.Scope };
 
         if (type.When.Length > 0) CheckWhen(declaration, field, type);
+        if (type.EntryList is not null)
+        {
+            needs.Add(new GesAnchorNeed
+            {
+                Kind = GesAnchorNeedKind.Entry,
+                Name = type.AnchorName,
+                EntryType = type,
+                Declaration = declaration.Name,
+                Offset = type.AnchorOffset,
+                Scope = field.Scope
+            });
+            foreach (var element in type.Element ?? []) Collect(declaration, field, element, needs);
+            return;
+        }
+
         switch (type.Anchor)
         {
             case GesSchemaAnchorKind.Path:
@@ -243,8 +264,86 @@ internal static class GesSchemaAnchors
         }
     }
 
+    // A List in another entry: the handle field names one handle type with a state schema, which declares the keyed List, and a
+    // covering List names the keys of that List by fields of its elements.
+    private static void VerifyEntry(GesAnchorNeed need, GesResolvedField field)
+    {
+        var type = need.EntryType!;
+        var clause = type.EntryList!;
+        var handles = Array.FindAll(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Handle);
+        if (handles is not [{ Handle: { } handle }])
+            throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' holds no handle of exactly one type, whose entry declares '{clause.List}'.");
+        if (handle.State is not { } state)
+            throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'@{handle.Name}' has no state schema, whose List '{clause.List}' would declare names.");
+        var list = Find(state, clause.List)
+            ?? throw need.Scope.Error(Code.UnknownName, clause.ListOffset, $"'{clause.List}' is no field of ':{state.Name}', the state of '@{handle.Name}'.");
+        if (KeyedListProblem(list, typed: false) is { } problem)
+            throw need.Scope.Error(Code.InvalidRoot, clause.ListOffset, $"'{clause.List}' is not a keyed List, whose entries declare names: {problem}.");
+        if (type.Anchor != GesSchemaAnchorKind.Covering) return;
+
+        var entries = list.Alternatives[0].Element!;
+        var key = Array.Find(entries[0].Reference!.Fields, candidate => candidate.Marker == GesSchemaFieldMarker.Key)!.Alternatives[0].Kind;
+        var elements = new List<GesResolvedDeclaration>();
+        foreach (var element in type.Element!)
+            if (element.Reference is { } schema) elements.Add(schema);
+        if (elements.Count == 0) throw need.Scope.Error(Code.InvalidAnchor, clause.ByOffset, $"No element of a List covering '{need.Name}.{clause.List}' is a schema, whose '{clause.By}' 'by' reads.");
+        if (!elements.Exists(element => Find(element, clause.By) is not null))
+            throw need.Scope.Error(Code.UnknownName, clause.ByOffset, $"'{clause.By}' is no field of an element, which 'by' reads.");
+        if (clause.ByTags.Length == 0)
+        {
+            if (!type.OrFirst && (elements.Count < type.Element!.Length || elements.Exists(element => Find(element, clause.By) is null)))
+                throw need.Scope.Error(Code.InvalidAnchor, clause.ByOffset, $"Each element of the List is a schema with a field '{clause.By}'; with 'or first' another one stands for the first name.");
+            foreach (var element in elements)
+                if (Find(element, clause.By) is { } named) CheckKey(need, type, named, clause.ByOffset, key);
+        }
+        else
+        {
+            foreach (var element in elements)
+                if (Find(element, clause.By) is { } tag && tag.Alternatives is not [{ Kind: GesSchemaTypeKind.Tag, Tags: not null }])
+                    throw need.Scope.Error(Code.InvalidAnchor, clause.ByOffset, $"'{clause.By}' is not a closed :Tag field, whose tag 'by' reads.");
+            for (var index = 0; index < clause.ByTags.Length; index++)
+            {
+                var pair = clause.ByTags[index];
+                for (var earlier = 0; earlier < index; earlier++)
+                    if (clause.ByTags[earlier].Tag == pair.Tag) throw need.Scope.Error(Code.InvalidAnchor, pair.Offset, $"Tag '#{pair.Tag}' is listed twice.");
+                var held = elements.FindAll(element => Find(element, clause.By) is { } tag && Array.IndexOf(tag.Alternatives[0].Tags!, pair.Tag) >= 0);
+                if (held.Count == 0) throw need.Scope.Error(Code.InvalidAnchor, pair.Offset, $"'{clause.By}' holds no '#{pair.Tag}'.");
+                foreach (var element in held)
+                {
+                    var named = Find(element, pair.Field)
+                        ?? throw need.Scope.Error(Code.UnknownName, pair.FieldOffset, $"'{pair.Field}' is no field of '{element.Name}', which 'by' reads.");
+                    CheckKey(need, type, named, pair.FieldOffset, key);
+                }
+            }
+        }
+
+        if (clause.Unless.Length == 0) return;
+        foreach (var entry in entries)
+        {
+            var optional = Find(entry.Reference!, clause.Unless)
+                ?? throw need.Scope.Error(Code.UnknownName, clause.UnlessOffset, $"'{clause.Unless}' is no field of '{entry.Reference!.Name}', which 'unless' reads.");
+            if (optional.Alternatives is not [{ Kind: GesSchemaTypeKind.Boolean }])
+                throw need.Scope.Error(Code.InvalidAnchor, clause.UnlessOffset, $"'{clause.Unless}' is no :Boolean, which 'unless' reads.");
+        }
+    }
+
+    // A field that names a key of a covered List: a Text or Tag as that key is, and never absent unless `or first` says what that means.
+    private static void CheckKey(GesAnchorNeed need, GesResolvedType type, GesResolvedField field, int offset, GesSchemaTypeKind key)
+    {
+        if (field.Alternatives is not [{ } only] || only.Kind != key)
+            throw need.Scope.Error(Code.InvalidAnchor, offset, $"'{field.Name}' is no :{key}, as the key of '{type.EntryList!.List}' is.");
+        if (!type.OrFirst && field.Marker == GesSchemaFieldMarker.Optional)
+            throw need.Scope.Error(Code.InvalidAnchor, offset, $"'{field.Name}' may be absent; 'or first' lets it stand for the first name.");
+    }
+
     private static void Verify(GesAnchorNeed need, GesResolvedField field)
     {
+        if (need.Kind == GesAnchorNeedKind.Entry)
+        {
+            VerifyEntry(need, field);
+            return;
+        }
+
         var valid = need.Kind switch
         {
             GesAnchorNeedKind.Path => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Type
@@ -253,9 +352,9 @@ internal static class GesSchemaAnchors
             GesAnchorNeedKind.Name => KeyedListProblem(field, typed: false) is null,
             GesAnchorNeedKind.Argument or GesAnchorNeedKind.Covering => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Handler && type.Anchor == GesSchemaAnchorKind.Handler),
             GesAnchorNeedKind.Handler => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.HandlerSet),
-            GesAnchorNeedKind.TypeAt => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Text
+            GesAnchorNeedKind.TypeAt => Array.TrueForAll(field.Alternatives, type => type.EntryList is null && (type.Kind == GesSchemaTypeKind.Text
                 && type.Anchor is GesSchemaAnchorKind.Path or GesSchemaAnchorKind.Name or GesSchemaAnchorKind.Argument
-                || type.Kind == GesSchemaTypeKind.Tag && type.Anchor == GesSchemaAnchorKind.Name),
+                || type.Kind == GesSchemaTypeKind.Tag && type.Anchor == GesSchemaAnchorKind.Name)),
             _ => PathOf(field) is { } path && path.AnchorName == need.PathAnchor
         };
         if (valid)

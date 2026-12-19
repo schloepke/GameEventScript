@@ -99,7 +99,7 @@ type        = ":Boolean"
             | ":Tag" [ tagset | [ "max" maximum ] [ namein ] ]
             | ":Text" [ "max" maximum ] [ textanchor ]
             | ":Bytes" [ "max" maximum ]
-            | ":List" [ "(" union ")" [ ( "max" | "exactly" ) maximum ] [ "depth" depth ] [ "covering" LowerName ] ]
+            | ":List" [ "(" union ")" [ ( "max" | "exactly" ) maximum ] [ "depth" depth ] [ covering ] ]
             | ":" TypeName
             | ":Dice" [ "max" maximum ] constraints
             | "@" TypeName [ "(" ":" TypeName ")" ] [ "~" ]
@@ -110,7 +110,9 @@ type        = ":Boolean"
 textanchor  = "path" "in" LowerName [ "with" "roots" LowerName { "," LowerName } ]
               [ "relative" [ "to" ( LowerName | "enclosing" LowerName [ tagstarts ] ) ] ]
             | namein | "argument" "of" LowerName
-namein      = "name" "in" LowerName [ "or" "first" ] [ when ]
+namein      = "name" "in" LowerName [ "." LowerName ] [ "or" "first" ] [ when ]
+covering    = "covering" LowerName [ "." LowerName by [ "or" "first" ] [ "unless" LowerName ] [ when ] ]
+by          = "by" LowerName [ "(" "#" TagName ":" LowerName { "," "#" TagName ":" LowerName } ")" ]
 when        = "when" LowerName "(" "#" TagName { "," "#" TagName } ")"
 numeric     = ( ":Number" | ":Percentage" | quantity ) constraints
 quantity    = ":Quantity" "(" unit ")"
@@ -191,7 +193,7 @@ does not is `schema.syntax`. *Since: Unreleased — text defaults.*
 line. A source may start with a BOM. Fields, lets, axes and routes are separated by commas or line breaks,
 and repeated or trailing separators are allowed. Arguments, members and tags are separated by
 exactly one comma. A line break is allowed only in these places: between declarations, after
-`as`, inside the parentheses of an argument list, a member list, a tag set, the tag starts of `or t (…)`, the tags of `when t (…)` (both *Since: Unreleased*) or a `:List`, inside
+`as`, inside the parentheses of an argument list, a member list, a tag set, the tag starts of `or t (…)`, the tags of `when t (…)`, the pairs of `by t (…)` (all *Since: Unreleased*) or a `:List`, inside
 the braces of a schema, an axis block, a network or a handle, before or after each `|` of a union, and before each
 [clause](#clauses-across-lines) of a field and its type. Each field and each route otherwise stays on one line.
 
@@ -215,7 +217,7 @@ An error inside a continued alternative has the line and column of that alternat
 
 <a id="clauses-across-lines"></a>**Clauses across lines.** A line break, comments and blank lines may precede each clause of
 a field and its type. These clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `or first`,
-`when t (…)`, `argument of`, `with roots`, `relative`, `or t (…)`, `integer`, `between`, `wrapping`, `step`, `delta within`, `optional`, `key`, `block`,
+`unless`, `when t (…)`, `argument of`, `with roots`, `relative`, `or t (…)`, `integer`, `between`, `wrapping`, `step`, `delta within`, `optional`, `key`, `block`,
 `default` and `computed by`:
 
 ```gess
@@ -1445,10 +1447,12 @@ schema :UI_Argument as {
 | `:Text … name in f`, `:Tag … name in f` | a name that an entry of the keyed List `f` declares | a keyed List, also of a union of schemas |
 | `… name in f or first` | the same; left out, it stands for the first name `f` declares *Since: Unreleased.* | a keyed List |
 | `… name in f when t (#a, …)` | such a name where the own record's Tag `t` holds a listed tag, elsewhere a plain Text or Tag *Since: Unreleased.* | a keyed List, and a closed `:Tag` field of the same record |
+| `… name in h.l` | the same in the List `l` of the entry that the handle `h` names; also with `or first` and `when` *Since: Unreleased.* | a handle field of one type whose state declares the keyed List `l` |
 | `:Text … argument of f` | a label of the handler that `f` holds | a `:Handler in` field |
 | `type at f` | a value of the type that `f` selects | a `path in`, `name in` or `argument of` field |
 | `value of f` | a value of the type that `f` holds | a `:Type` field of the same record |
 | `:List(T) … covering f` | one element for each label of the handler that `f` holds | a `:Handler in` field |
+| `:List(T) … covering h.l by …` | one element for each name that the List `l` declares in the entry that the handle `h` names *Since: Unreleased.* | a handle field of one type whose state declares the keyed List `l` |
 
 - A type value names a built-in type, a schema or projection, a handle type, a [named type](#declarations) or a tag set
   of the set; schemas, named types and tag sets share the data namespace, so `:Name` names whichever the set declares,
@@ -1552,6 +1556,7 @@ schema :UI_Argument as {
   that fails is an error of the document once the outermost union has chosen, at the first such value, and never leads to
   another alternative. Without either clause a name the List does not declare still does.
   *Since: Unreleased — `or first` and `when`.*
+- `name in h.l` and `covering h.l by …` name entries of a List in another entry, see [below](#names-in-another-entry).
 - `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
   in that entry's type. A root list is a keyed List of one schema, never of a union, whose schema also has one `:Type`
   field (the type). Roots are
@@ -1605,7 +1610,7 @@ schema :UI_Argument as {
   Like `with roots` and `relative`, `or t` and its `(` stay on the line of the path, so a line starting with `or` is
   `schema.syntax`; line breaks and comments may stand only between the parentheses and the pairs. *Since:
   Unreleased — tag starts of enclosing records.*
-- `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
+- `covering f` without a `.` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
   when the set is read, any other when it is bound or checks a document as a root. A type that a root reaches is checked
@@ -1647,6 +1652,108 @@ schema :UI_Argument as {
   encodes as its Text or Tag, and `covering` does not change a List's encoding. The [canonical form](#canonical-form)
   writes every constraint as written, so it belongs to the hash.
 
+### Names in another entry
+
+> **Since: Unreleased**
+
+A value may name something that another entry of a store declares: a view passes arguments to the parameters of the view it
+uses and fills that view's slots. `h.l` stands for the keyed List `l` in the state of the entry that the handle field `h` names:
+
+```gess
+tags :UI_Kind as (#view, #fill, #slot, #row, #text)
+
+handle @UI_View of :UI_View with id :Text max 64
+
+schema :UI_View as {
+  parameters: :List(:UI_Parameter) max 8 default []
+  slots: :List(:UI_Slot) max 8 default []
+  body: :UI_Node
+}
+
+schema :UI_Parameter as { name: :Tag max 32 key, optional: :Boolean default false }
+schema :UI_Slot as { name: :Tag max 32 key, optional: :Boolean default false }
+schema :UI_Pass as { name: :Tag max 32, value: :Text max 64 }
+
+schema :UI_Node as {
+  kind: :UI_Kind block word
+  view: @UI_View optional
+  passing: :List(:UI_Pass) max 8 covering view.parameters by name unless optional optional
+  number: :Tag max 32 name in view.parameters optional
+  slot: :Tag max 32 name in slots or first when kind (#slot) optional
+  children: :List(:UI_Node) max 64 depth 24
+    covering view.slots by kind (#fill: slot) or first unless optional when kind (#view)
+    optional
+    block body
+}
+```
+
+- `h` is looked up as every anchor is: in the own record, then outward, where the nearest record whose schema declares the
+  field decides, even when the document leaves it out there. Exactly one of its alternatives is a handle, whose type has a
+  state schema; `l` is a keyed List of that state, as `name in` needs one. A name follows one handle only, so `h.a.b` is
+  `schema.syntax`, and the `.` stands between the two names without spaces.
+- `name in h.l` is the key of an entry of that List. It is always written with its sign, `#title` or `'title'`: the bare
+  spelling belongs to Lists of the own entry. It selects no type, so a `type at` it is `schema.invalidAnchor`. With `or
+  first` a name left out, or `nothing`, means the first key, which must exist.
+- `covering h.l by n` reads a key from the field `n` of each element, as written or by its `default`. `by t (#a: n, …)`
+  reads it in `n` only from elements whose Tag `t` holds `#a`; every other element gives no key. An element that gives a
+  key no entry of the List has, and one that gives a key a second time, are errors, and every key of the List must be
+  given. `unless b` excepts the keys of entries whose Boolean `b` is true. With `or first` all elements that give no key,
+  bare handles among them, stand together once for the first key; so loose children beside a `fill slot: #body` fill a
+  first slot `#body` twice. Without `or first` every element gives a key, or is outside the listed tags of `by t (…)` and
+  counts for nothing.
+- A List that the document leaves out, or that holds `nothing`, has no elements and is checked: `view view: @card` alone
+  lacks every required parameter. This differs from `covering f`.
+- `when t (#a, …)` restricts either clause as it does [a `name in`](#conditions-of-a-name), by the Tag `t` of the own
+  record.
+- Where the clause does not apply, or the document gives `h` no value, there is nothing to name: an element or a `name in`
+  under a clause that applies that gives a key is `document.missingAnchor`, one that gives none is fine. A `name in` whose
+  `when` does not apply is a plain Text or Tag. While `h` holds another alternative than a handle, its entry is known only
+  when the program runs, and nothing is compared.
+- None of this takes part in choosing a union's alternative, and the values keep their types, encodings and generated
+  code. The entry a handle names is not known while a document is read alone: these names are compared only by the last
+  step of [reading a store](Documents.md#reading-a-store), which therefore reports all errors of an entry, and by reading a
+  [state document](Documents.md#state-documents) against stores. Checking a document against its schema alone, creating a
+  store, [loading](HostRuntime.md#loading-stores) one into a host, commits, resolver answers and decoding compare none of
+  them, so a host may hold names that fitted once.
+
+With a view `card` that declares the parameter `title`, the slot `body` and the optional slot `aside`:
+
+```gesd
+:Store(@UI_View)
+home: [
+  body: view view: @card, passing: [[name: #titel, value: "Home"]] {
+    row
+    fill slot: #body
+    row { fill slot: #aside }
+  }
+]
+```
+
+| Position | Code | Why |
+| --- | --- | --- |
+| 3:20, `@card` | `document.missingArgument` | the required parameter `#title` is not passed |
+| 3:44, `#titel` | `document.unknownName` | `card` declares no such parameter |
+| 5:16, `#body` | `document.duplicateArgument` | the loose `row` fills the first slot already |
+| 6:22, `#aside` | `document.missingAnchor` | a `row` uses no view |
+
+| Code | Reported when | Position |
+| --- | --- | --- |
+| `document.unknownName` | the List declares no such key, or no first one that `or first` stands for | the key; for a default the element; the first element without a key; the record or `nothing` for a name left out |
+| `document.duplicateArgument` | an element gives a key that an earlier one gave | the same |
+| `document.missingArgument` | no element gives a key of the List that `unless` does not except, one error for each | the handle |
+| `document.missingAnchor` | a key is given where the clause does not apply or `h` has no value | the key |
+
+The second position of each error but `document.missingAnchor` is the key of the entry that the handle names, when that
+entry comes from a file. Errors at one position follow the fields of their record and then the List of the entry.
+
+The schema check reports, where the schema is reached:
+
+| Code | Reported when | Position |
+| --- | --- | --- |
+| `schema.unknownName` | `h`, `l`, `b`, a field after a tag, or a field after `by` that no element declares, is not found | the name |
+| `schema.invalidAnchor` | `h` has no handle alternative or several, or a type without a state schema; a field that gives a key is no single Text or Tag as the key of `l` is, or is `optional` without `or first`; without `or first` and tags, an element is no schema with the field after `by`; no element is a schema; `t` is no closed Tag, cannot hold a listed tag or a tag is listed twice; `b` is no Boolean | the name or the tag |
+| `schema.invalidRoot` | `l` is no keyed List | `l` |
+
 ### Encodable and document-only types
 
 Every type is valid in a schema. Only a type with a known width or a hard limit can
@@ -1682,7 +1789,7 @@ the other declaration.*
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, or a schema, message or message set takes the name of a built-in type or `Record` |
-| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record (*Since: Unreleased*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
+| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) is not declared (both *Since: Unreleased*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
 | `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: Unreleased.* |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, or sibling `relative to` paths do |
@@ -1692,8 +1799,8 @@ the other declaration.*
 | `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number below 10^12, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
 | `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
-| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or lists a tag that the `t` of no record that can enclose a field of the clause can hold, or a `when t (...)` whose `t` is no closed Tag, lists a tag that `t` cannot hold, or repeats a tag *Since: Unreleased.* |
-| `schema.invalidRoot` | a field that `name in` names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: Unreleased.* |
+| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or lists a tag that the `t` of no record that can enclose a field of the clause can hold, or a `when t (...)` whose `t` is no closed Tag, lists a tag that `t` cannot hold, or repeats a tag, or a [name in another entry](#names-in-another-entry) whose handle, `by` or `unless` field does not fit *Since: Unreleased.* |
+| `schema.invalidRoot` | a field that `name in`, or `l` of `h.l`, names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: Unreleased.* |
 | `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word |
 | `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: Unreleased.* |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |
@@ -1891,9 +1998,10 @@ The variable of a projection is not written, so renaming it keeps the hash.
 | `:Map(@Name → T) max n` | `Map(@Name -> <T>) max <n>`; `Map(@Name -> <T>)` without `max` |
 | `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type named`, `Type of @Name`, `Type of Name`, where `Name` is a schema, a named type or a tag set *Since: Unreleased.* |
 | `:HandlerSet`, `:Handler in f` | `HandlerSet`, `Handler in <f>` |
-| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written, the last followed by ` or <t> (<#tag> <type> …)` for a tag clause, each pair in written order and a named type as the type it stands for, such as ` or kind (#empty GridCell #stack List(GridCell) max 4)`; a listed schema is written by name and not reached (*Since: Unreleased — tag starts of enclosing records*); `Text … name in <f>`, `Tag … name in <f>`, each followed by ` or first` and ` when <t> (<#tag> <#tag> …)` when written, the tags in written order (*Since: Unreleased*); `Text … argument of <f>` |
+| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written, the last followed by ` or <t> (<#tag> <type> …)` for a tag clause, each pair in written order and a named type as the type it stands for, such as ` or kind (#empty GridCell #stack List(GridCell) max 4)`; a listed schema is written by name and not reached (*Since: Unreleased — tag starts of enclosing records*); `Text … name in <f>`, `Tag … name in <f>`, each followed by ` or first` and ` when <t> (<#tag> <#tag> …)` when written, the tags in written order (*Since: Unreleased*); `<f>` is `<h>.<l>` for a List in another entry; `Text … argument of <f>` |
 | `type at f`, `value of f` | `type at <f>`, `value of <f>` |
 | `covering f` | after a List, ` covering <f>` |
+| `covering h.l by t (#a: n, …) or first unless b when k (#c, …)` | after a List, ` covering <h>.<l> by <n>` or ` covering <h>.<l> by <t> (<#tag> <n> …)`, then ` or first`, ` unless <b>` and ` when <k> (<#tag> …)` when written; pairs and tags in written order, separated by a space *Since: Unreleased.* |
 
 A numeric type is followed by its constraints, and any field or argument then by its
 marker, in this order: `integer`, `between <a> <b>` or `wrapping between <a> <b>`,

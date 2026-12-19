@@ -15,8 +15,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (#a, …)` and `or first`, such as `slot: :Tag max 32 name in slots or first when kind (#slot) optional`. With `when` only a
   record whose closed Tag `t` holds a listed tag names an entry of the List, while every other record holds a plain Text
   or Tag; with `or first` a name left out stands for the first entry, which must exist. Documents, stores and host loads
-  check both, neither decides which alternative a union takes, and bytes and generated types do not change. Schemas without the
-  clauses keep their canonical form and hash.
+  check both, neither decides which alternative a union takes, and bytes and generated types do not change. `h.l` names a List
+  in the entry that the handle field `h` names (specs/Schemas.md#names-in-another-entry): `number: :Tag max 32 name in
+  view.parameters` is a parameter of the used view, and `children: :List(…) covering view.slots by kind (#fill: slot) or first
+  unless optional when kind (#view)` has the children fill its slots, each once and every one that is not `optional`. Reading a
+  store compares these names after all entries, across files and in circles, and reports every misfit at its position with the
+  place of the used entry, in `GesStore.Read`, `ReadState`, `ges document check`, `store export` and `build`; hosts, commits
+  and the wire compare nothing. `GesSchemaType.AnchorList` holds the List. Schemas without the clauses keep their canonical form
+  and hash.
 - Long fields in schemas (specs/Schemas.md#clauses-across-lines): in `.gess` a line break, comments and blank lines may
   precede each clause of a field and its type, such as `max`, `covering`, `path in`, `between`, `optional`, `block`, `default`
   and `computed by`, also in message arguments, named types and handle ids. A word before `:` at the start of a line stays

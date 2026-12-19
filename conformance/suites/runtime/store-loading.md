@@ -1188,3 +1188,57 @@ steps:
         args:
           - { name: count, value: { type: ":Number.int64", value: "2" } }
 ```
+
+---
+
+## Test: names in other entries are not checked when a document loads
+
+A load takes a document whose names no longer fit the entries they are meant for, as a printed store may hold them after
+a commit; only reading a store compares them. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-entry-names
+sources:
+  - name: store-load-entry-names.ges
+    program: main
+handles:
+  schemas: ["schema :View as {\n  slots: :List(:Slot) max 4 default []\n  view: @View optional\n  fills: :List(:Slot) max 4 covering view.slots by name optional\n}\nschema :Slot as { name: :Tag max 8 key }\nhandle @View of :View with id :Number integer between 0 and 99\n"]
+  resolvers: []
+  storage: [View]
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@View)\n1: [slots: [[name: #a]]]\n2: [view: @1, fills: [[name: #b]]]\n3: [fills: [[name: #c]]]\n" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look {
+  emit Out(count: @View[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "3" } }
+```

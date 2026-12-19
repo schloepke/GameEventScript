@@ -1092,6 +1092,7 @@
                     _ = word()
                     result.anchor = .name
                     (result.anchorName, result.anchorOffset) = try anchorName("name", "in")
+                    result.entryList = try entryList()
                     try conditions(&result)
                 }
             }
@@ -1124,6 +1125,7 @@
                 if atFieldClause("covering") {
                     result.anchor = .covering
                     (result.anchorName, result.anchorOffset) = try anchorName("covering", nil)
+                    try coveredList(&result)
                 }
             }
         case .map:
@@ -1213,7 +1215,10 @@
         let first = word()
         type.anchor = anchor
         (type.anchorName, type.anchorOffset) = try anchorName(first, first == "argument" ? "of" : "in")
-        if anchor == .name { try conditions(&type) }
+        if anchor == .name {
+            type.entryList = try entryList()
+            try conditions(&type)
+        }
         if anchor != .path { return }
         if atFieldClause("with", "roots") {
             _ = word()
@@ -1249,13 +1254,58 @@
     // `or first` and `when t (#a, #b)` after an anchor: a value left out stands for the first name, and the Tag field t of the own
     // record with the tags that make the anchor apply.
     private mutating func conditions(_ type: inout GesSchemaTypeSyntax) throws {
-        if atFieldClause("or", "first") {
-            _ = word()
+        type.orFirst = orFirst()
+        try when(&type)
+    }
+
+    private mutating func orFirst() -> Bool {
+        if !atFieldClause("or", "first") { return false }
+        _ = word()
+        skipSpaces()
+        _ = word()
+        skipSpaces()
+        return true
+    }
+
+    // `.l` directly after the anchor `h`: a List in the entry that the handle field h names; nil without it.
+    private mutating func entryList() throws -> GesSchemaEntryListSyntax? {
+        if position >= bytes.count || bytes[position] != 46 || position == 0 || bytes[position - 1] == 32 || bytes[position - 1] == 9 { return nil }
+        position += 1
+        let offset = position
+        let list = try name(GesNames.plain, "field name")
+        skipSpaces()
+        return GesSchemaEntryListSyntax(list: list, listOffset: offset)
+    }
+
+    // `.l by n` or `.l by t (#a: n, ...)`, `[or first] [unless b] [when t (#a, ...)]` after `covering h`; nothing after
+    // `covering f`, which takes no further clause.
+    private mutating func coveredList(_ type: inout GesSchemaTypeSyntax) throws {
+        guard var list = try entryList() else { return }
+        if !atWord("by") { throw failure("Expected 'by'.") }
+        (list.by, list.byOffset) = try anchorName("by", nil)
+        if consume(40) {
+            repeat {
+                skipTrivia()
+                let offset = position
+                try expect(35)
+                let tag = try name(GesNames.plain, "tag name")
+                skipSpaces()
+                try expect(58)
+                skipSpaces()
+                let fieldOffset = position
+                list.byTags.append(GesSchemaByTagSyntax(tag: tag, offset: offset, field: try name(GesNames.plain, "field name"), fieldOffset: fieldOffset))
+                skipTrivia()
+            } while consume(44)
+            try expect(41)
             skipSpaces()
-            _ = word()
-            skipSpaces()
-            type.orFirst = true
         }
+        type.orFirst = orFirst()
+        if atFieldClause("unless") { (list.unless, list.unlessOffset) = try anchorName("unless", nil) }
+        type.entryList = list
+        try when(&type)
+    }
+
+    private mutating func when(_ type: inout GesSchemaTypeSyntax) throws {
         if !atFieldClause("when") { return }
         (type.when, type.whenOffset) = try anchorName("when", nil)
         try expect(40)

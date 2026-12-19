@@ -59,7 +59,7 @@ public struct GesSchemaDocument {
         let chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType]
         let names: [Int: GesDocumentNode]
         do {
-            (failure, chosen, names) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: schemas.names)
+            (failure, chosen, names, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: schemas.names)
         } catch {
             throw GesDocumentError(code: Self.schemaMismatch, line: 1, column: 1, message: "The schema set cannot check :\(name): \(error).")
         }

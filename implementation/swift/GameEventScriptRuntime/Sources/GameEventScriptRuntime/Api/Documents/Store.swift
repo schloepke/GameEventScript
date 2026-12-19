@@ -655,6 +655,8 @@ public final class GesStore: GesHandleResolver {
         // 0 unvisited, 1 on the current pin chain, 2 checked, 3 failed or skipped.
         var state = 0
         var entry: GesStoreEntry?
+        // The check of an entry whose values name entries of a List in another entry, with its text, compared after every entry.
+        var names: (check: GesSchemaDocumentCheck, syntax: GesDocumentSyntax)?
 
         init(_ owner: TypeReading, _ keyFile: SourceFile, _ item: GesStoreItem, _ valueFile: SourceFile, _ value: GesDocumentNode, _ valueStart: Int) {
             self.owner = owner
@@ -879,7 +881,7 @@ public final class GesStore: GesHandleResolver {
                     entry.kept = true
                     var counter = 0
                     collect(entry, entry.value, owner.stateTypes, &counter)
-                    if !entry.broken { _ = try check(entry) }
+                    if !entry.broken, try check(entry) { checkNames(entry) }
                     pending = entry
                 }
             } else {
@@ -1123,6 +1125,36 @@ public final class GesStore: GesHandleResolver {
                 collect(pending, pending.value, pending.owner.stateTypes, &counter)
             }
             for pending in pendingEntries where pending.kept { try visit(pending) }
+            // A host snapshot may hold names that a later change of the other entry left without meaning.
+            if missingRoots { return }
+            for pending in pendingEntries { checkNames(pending) }
+        }
+
+        // Step 4: what an entry names in the states of other entries fits them (specs/Schemas.md#names-in-another-entry). It runs
+        // after every entry, so entries may name each other in a circle, and every misfit is an error.
+        private mutating func checkNames(_ pending: Pending) {
+            guard let (check, syntax) = pending.names else { return }
+            for (error, entry) in check.checkEntries(syntax, named) { reportError(pending.valueFile, error, other: entry) }
+        }
+
+        // What the entry a handle names declares in a List; nil when the entry is missing, failed its check or has no store here,
+        // and for a network cache that holds only a part of it.
+        private func named(_ text: String, _ type: GesResolvedHandle, _ list: GesSchemaEntryListSyntax) -> GesSchemaDocumentCheck.EntryNames? {
+            guard let handle = GesHandle.read(text) else { return nil }
+            var entry: GesStoreEntry?
+            if let owner = reading[handle.typeName] {
+                entry = GesStore.idOf(owner.type, handle).flatMap { owner.ids[$0] }?.entry
+            } else if let store = dependencies[handle.typeName], store.view == nil || store.view === store.type.resolved.state {
+                entry = GesStore.idOf(store.type, handle).flatMap { store[$0] }
+            }
+            guard let entry else { return nil }
+            let (names, tags) = GesSchemaValues.declaredNames(entry.value, type, list)
+            return GesSchemaDocumentCheck.EntryNames(
+                handle: entry.handle.withView(.nothing, "").description,
+                keys: names,
+                tags: tags,
+                origin: entry.origin.line == nil ? nil : entry.origin
+            )
         }
 
         // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or
@@ -1372,7 +1404,7 @@ public final class GesStore: GesHandleResolver {
             let declaration = type.resolved.state!
             do {
                 var value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName)
-                let (failure, chosen, names) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart)
+                let (failure, chosen, names, entries) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart)
                 if let failure {
                     reportError(file, failure)
                     return false
@@ -1380,6 +1412,7 @@ public final class GesStore: GesHandleResolver {
                 // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
                 if GesDocumentNode.firstName(root) != nil { value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName, names: names) }
                 let state = try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations)
+                pending.names = entries.map { ($0, syntax) }
                 if pending.alone {
                     pending.aloneState = state
                     return true
@@ -1561,9 +1594,9 @@ public final class GesStore: GesHandleResolver {
         }
 
         // A document error, which carries its line and column; it sorts by them within its file.
-        private mutating func reportError(_ file: SourceFile, _ error: GesDocumentError) {
+        private mutating func reportError(_ file: SourceFile, _ error: GesDocumentError, other: GesSourceLocation? = nil) {
             let location = GesSourceLocation(sourceName: file.path, line: error.line, column: error.column, moduleName: file.root)
-            diagnostics.append((file, GesStoreDiagnostic(code: error.code, message: error.message, location: location, fieldPath: error.path, other: nil, suggestion: nil)))
+            diagnostics.append((file, GesStoreDiagnostic(code: error.code, message: error.message, location: location, fieldPath: error.path, other: other, suggestion: nil)))
         }
 
         private func sorted() -> [GesStoreDiagnostic] {

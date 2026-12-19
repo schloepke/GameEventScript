@@ -130,7 +130,8 @@ internal sealed partial class GesSchemaDocumentCheck
     // A relative path continues an enclosing field, which is always outside its own record.
     private static void Anchors(GesResolvedType type, List<string> names, HashSet<GesResolvedDeclaration>? visited)
     {
-        if (type.Anchor != GesSchemaAnchorKind.None) names.Add(type.AnchorName);
+        // The handle of a List in another entry is read only once the document is checked.
+        if (type.Anchor != GesSchemaAnchorKind.None && type.EntryList is null) names.Add(type.AnchorName);
         if (type.When.Length > 0) names.Add(type.When);
         names.AddRange(type.Roots);
         if (type.RelativeTo.Length > 0) names.Add(type.RelativeTo);
@@ -216,25 +217,8 @@ internal sealed partial class GesSchemaDocumentCheck
     private bool Applies(GesResolvedType type, Frame frame)
     {
         if (type.When.Length == 0) return true;
-        for (var name = type.When; ;)
-        {
-            var index = Array.IndexOf(frame.Map.Labels, name);
-            string held;
-            if (index >= 0)
-            {
-                if (Resolved(frame.Map.Children[index]) is not { Kind: GesDocumentNodeKind.Tag } written) return false;
-                held = written.Name;
-            }
-            else if (Array.Find(frame.Schema.Fields, field => field.Name == name)?.Default is not { } standing) return false;
-            else if (standing.Kind == GesSchemaDefaultKind.Field)
-            {
-                name = standing.Name;
-                continue;
-            }
-            else held = standing.Name;
-
-            return Array.Exists(type.WhenTags, listed => listed.Tag == held);
-        }
+        var held = Text(Held(frame.Map, frame.Schema, type.When));
+        return Array.Exists(type.WhenTags, listed => listed.Tag == held);
     }
 
     // `type at f` takes the type f selects; `value of t` the type t holds.
@@ -286,6 +270,14 @@ internal sealed partial class GesSchemaDocumentCheck
     // with an anchor: a declared name.
     private void Anchored(GesResolvedType type, GesDocumentNode value, string text)
     {
+        if (type.EntryList is not null)
+        {
+            // Another entry declares the name, which selects no type here.
+            _frame!.Selected.Remove(_frame.Current);
+            Collect(type, value, text);
+            return;
+        }
+
         if (type.ChecksLater && !Applies(type, _frame!))
         {
             // The value is one of the plain type, which takes no bare name and selects nothing.
@@ -303,11 +295,18 @@ internal sealed partial class GesSchemaDocumentCheck
         _frame!.Selected[_frame.Current] = selection;
     }
 
-    // A field left out, or holding nothing, under `or first`: the first name its List declares, which must exist.
+    // A field left out, or holding nothing, under `or first`: the first name its List declares, which must exist. One whose List
+    // covers names of another entry covers none.
     private void First(GesResolvedField field, int start)
     {
         foreach (var type in field.Alternatives)
         {
+            if (type.EntryList is not null)
+            {
+                if (type.ReadsAbsence) CollectAbsent(type, field, start);
+                continue;
+            }
+
             if (!type.OrFirst || !Applies(type, _frame!)) continue;
             Declared(type.AnchorName, _frame!, start, null, Join(_path, field.Name), out var failure);
             if (failure is not null) Later(failure);

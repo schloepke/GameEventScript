@@ -221,7 +221,7 @@ enum GesDocumentFormatter {
             if type.kind == .reference && type.reference === schema { return (schema, true) }
             let takes: Bool
             switch type.kind {
-            case .text, .tag: takes = type.anchor != .none
+            case .text, .tag: takes = type.takesName
             case .handlerSet: takes = names.messageNamed(head) != nil
             case .reference: takes = type.reference?.headWords?.contains(head) == true
             case .dependent: takes = true
@@ -485,7 +485,7 @@ enum GesDocumentFormatter {
     // explicit form everywhere.
     private static func takenAsLeaf(_ types: [GesResolvedType], _ word: String, _ kind: GesSchemaTypeKind) -> Bool {
         for type in types {
-            if type.kind == kind && (kind == .handlerSet || type.anchor != .none) { return !type.when.isEmpty }
+            if type.kind == kind && (kind == .handlerSet || type.takesName) { return !type.when.isEmpty }
             if type.kind == .reference, let words = type.reference?.headWords, words.contains(word) { return true }
             if type.kind == .dependent { return true }
         }
@@ -495,7 +495,7 @@ enum GesDocumentFormatter {
     private static func has(_ types: [GesResolvedType], _ kind: GesSchemaTypeKind) -> Bool { types.contains { $0.kind == kind } }
 
     // Whether an alternative of that kind depends on an anchor, so that it reads a bare word.
-    private static func anchored(_ types: [GesResolvedType], _ kind: GesSchemaTypeKind) -> Bool { types.contains { $0.kind == kind && $0.anchor != .none } }
+    private static func anchored(_ types: [GesResolvedType], _ kind: GesSchemaTypeKind) -> Bool { types.contains { $0.kind == kind && $0.takesName } }
 
     // The schema of a record value, when its types hold exactly one record and it has that name (any name for a Map).
     private static func recordOf(_ types: [GesResolvedType]?, _ typeName: String?) -> GesResolvedDeclaration? {

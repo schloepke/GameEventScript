@@ -20,7 +20,7 @@ enum GesSchemaHighlighting {
         var afterHandler = false
         // Whether that token is the type `:Type`, which `named` may follow.
         var afterType = false
-        // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` may follow.
+        // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` and `unless` may follow.
         var names = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
@@ -82,7 +82,7 @@ enum GesSchemaHighlighting {
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
-                // `first` only in `or first` after `name in f` or `covering f`;
+                // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member. Separate
                 // typed locals keep the expression below the type checker's limit.
                 let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
@@ -93,11 +93,11 @@ enum GesSchemaHighlighting {
                     word == "visible" && nextWord(bytes, position) == "where" || (word == "self" || word == "party") && !followedByColon(bytes, position) && !afterDot
                 let policy: Bool = word == "keep" || word == "cascade" || word == "restrict"
                 let removal: Bool = word == "on" && nextWord(bytes, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && policy
-                let first: Bool = previous == "or" && word == "first" && names && !followedByColon(bytes, position)
+                let first: Bool = (previous == "or" && word == "first" || word == "unless") && names && !followedByColon(bytes, position)
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
-                    || previous == "attached" && word == "to" || previous == "with" && (word == "id" || word == "part") || previous == "by" && (word == "revision" || word == "hash")
+                    || previous == "attached" && word == "to" || previous == "with" && (word == "id" || word == "part") || previous == "by" && (word == "revision" || word == "hash") && !names
                     || previous == "conflicts" && (word == "keep" || word == "reject") || previous == "without" && word == "overwrite"
                     || word == "type" && declaresName(bytes, position)
                     || (word == "path" || word == "name") && nextWord(bytes, position) == "in"

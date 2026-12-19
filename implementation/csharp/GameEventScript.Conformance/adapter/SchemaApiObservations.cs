@@ -235,6 +235,7 @@ internal static class SchemaApiObservations
         {
             result["anchorKind"] = type.AnchorKind.ToString();
             result["anchor"] = type.Anchor;
+            if (type.AnchorList.Length > 0) result["anchorList"] = type.AnchorList;
         }
 
         if (type.Roots.Count > 0) result["roots"] = type.Roots.ToArray();

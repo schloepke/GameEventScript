@@ -589,7 +589,12 @@
         case .covering: output += lead + "covering " + type.anchorName
         case .none, .typeAt, .valueOf: break
         }
-        if type.orFirst { output += " or first" }
+        if let list = type.entryList {
+            output += "." + list.list
+            list.writeBy(&output, orFirst: type.orFirst, fieldMark: ": ", pairMark: ", ")
+        } else if type.orFirst {
+            output += " or first"
+        }
         if !type.when.isEmpty { output += " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: ", ") + ")" }
     }
 

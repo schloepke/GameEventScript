@@ -119,7 +119,8 @@ extension GesSchemaDocumentCheck {
     }
 
     private static func anchors(_ type: GesResolvedType, _ names: inout [String], _ visited: inout Set<ObjectIdentifier>) {
-        if type.anchor != .none { names.append(type.anchorName) }
+        // The handle of a List in another entry is read only once the document is checked.
+        if type.anchor != .none && type.entryList == nil { names.append(type.anchorName) }
         if !type.when.isEmpty { names.append(type.when) }
         names.append(contentsOf: type.roots)
         if !type.relativeTo.isEmpty { names.append(type.relativeTo) }
@@ -165,7 +166,7 @@ extension GesSchemaDocumentCheck {
     }
 
     // A value as checked: a bare name's given value, a block's record, a form's constructed one.
-    private func given(_ value: GesDocumentNode, _ start: Int) -> GesDocumentNode {
+    func given(_ value: GesDocumentNode, _ start: Int) -> GesDocumentNode {
         if case .name(_, _, _, _, let offset) = value { return attempts.names[offset] ?? value }
         if case .block(let block) = value { return attempts.names[block.offset] ?? value }
         return Self.resolved(value, start)
@@ -213,18 +214,10 @@ extension GesSchemaDocumentCheck {
     }
 
     // Whether `when t (#a, ...)` holds in a record: its Tag t, written or by default, is a listed tag. Always without the clause.
-    private func applies(_ type: GesResolvedType, _ frame: Frame) -> Bool {
+    func applies(_ type: GesResolvedType, _ frame: Frame) -> Bool {
         if type.when.isEmpty { return true }
-        var name = type.when
-        while true {
-            if let index = frame.written.keys.firstIndex(of: name) {
-                guard case .tag(let held) = Self.resolved(frame.written.values[index], frame.written.offsets[index]) else { return false }
-                return type.whenTags.contains { GesText.scalarEqual($0.tag, held) }
-            }
-            guard let standing = frame.schema.fields.first(where: { $0.name == name })?.defaultValue else { return false }
-            if standing.kind != .field { return type.whenTags.contains { $0.tag == standing.name } }
-            name = standing.name
-        }
+        guard let held = text(of: held(frame.written, frame.schema, type.when)) else { return false }
+        return type.whenTags.contains { GesText.scalarEqual($0.tag, held) }
     }
 
     // `type at f` takes the type f selects; `value of t` the type t holds.
@@ -269,6 +262,12 @@ extension GesSchemaDocumentCheck {
     // with an anchor: a declared name. `pending` is the error plain reading reports for a bare name.
     func anchored(_ type: GesResolvedType, _ start: Int, _ text: String, pending: GesDocumentDiagnostic? = nil) throws {
         let frame = attempts.frame!
+        if type.entryList != nil {
+            // Another entry declares the name, which selects no type here.
+            frame.selected[frame.current] = nil
+            collect(type, start, text: text)
+            return
+        }
         if type.checksLater && !applies(type, frame) {
             // The value is one of the plain type, which takes no bare name and selects nothing.
             frame.selected[frame.current] = nil
@@ -284,10 +283,16 @@ extension GesSchemaDocumentCheck {
         frame.selected[frame.current] = selection
     }
 
-    // A field left out, or holding nothing, under `or first`: the first name its List declares, which must exist.
+    // A field left out, or holding nothing, under `or first`: the first name its List declares, which must exist. One whose List
+    // covers names of another entry covers none.
     func first(_ field: GesResolvedField, _ start: Int) throws {
         let frame = attempts.frame!
-        for type in field.alternatives where type.orFirst && applies(type, frame) {
+        for type in field.alternatives where type.readsAbsence {
+            if type.entryList != nil {
+                collectAbsent(type, field, start)
+                continue
+            }
+            if !applies(type, frame) { continue }
             if let failure = declared(type.anchorName, frame, start, nil, Self.join(attempts.path, field.name)).failure { try later(failure) }
         }
     }
@@ -326,7 +331,7 @@ extension GesSchemaDocumentCheck {
     // The schema an entry of a keyed List is: the only one, else the alternative the check chose for the entry at its exact
     // path; an entry not checked yet is the alternative its head word names when it is a block or lone word, else the first
     // that declares each of its labels and whose required fields it gives. Nil for none.
-    private func entrySchema(_ item: GesDocumentNode, _ start: Int, _ element: [GesResolvedType], _ position: String) -> GesResolvedDeclaration? {
+    func entrySchema(_ item: GesDocumentNode, _ start: Int, _ element: [GesResolvedType], _ position: String) -> GesResolvedDeclaration? {
         if element.count == 1 { return element[0].reference }
         if let chosen = attempts.chosen[Choice(position, element)] { return chosen.reference }
         let given = given(item, start)
@@ -356,7 +361,7 @@ extension GesSchemaDocumentCheck {
 
     // An entry as checked; one that a block or a lone word spells and that is not checked yet, because a value inside the List
     // looks it up, is read as the record it spells.
-    private func entryRecord(_ item: GesDocumentNode, _ start: Int, _ schema: GesResolvedDeclaration) -> GesDocumentNode {
+    func entryRecord(_ item: GesDocumentNode, _ start: Int, _ schema: GesResolvedDeclaration) -> GesDocumentNode {
         let given = given(item, start)
         guard schema.headWords != nil else { return given }
         let head: String

@@ -242,6 +242,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name": "schema names in another entry", "language": "gess", "source": "schema :N as {\n  slot: :Tag name in view.slots or first optional\n  children: :List(:N) max 4\n    covering view.slots by kind (#fill: slot) or first unless open when kind (#view)\n  unless: :Number\n  by: :Number\n  revision: :List(:N) max 4 covering view.slots by revision unless hash\n}\n", "expect": [{"text": "in", "occurrence": 0, "kind": "keyword"}, {"text": "view", "occurrence": 0, "kind": "identifier"}, {"text": "slots", "occurrence": 0, "kind": "identifier"}, {"text": "covering", "occurrence": 0, "kind": "keyword"}, {"text": "by", "occurrence": 0, "kind": "keyword"}, {"text": "#fill", "kind": "tag"}, {"text": "or", "occurrence": 1, "kind": "keyword"}, {"text": "first", "occurrence": 1, "kind": "keyword"}, {"text": "unless", "occurrence": 0, "kind": "keyword"}, {"text": "open", "kind": "identifier"}, {"text": "when", "kind": "keyword"}, {"text": "unless", "occurrence": 1, "kind": "identifier"}, {"text": "revision", "occurrence": 1, "kind": "identifier"}, {"text": "unless", "occurrence": 2, "kind": "keyword"}, {"text": "hash", "kind": "identifier"}], "diagnostics": []}
+```
+
+```highlight
 {"name":"schema named type without space","language":"gess","source":"type:Speed as :Percentage | :Boolean\n","expect":[{"text":"type","kind":"keyword"},{"text":":Speed","kind":"type"}],"diagnostics":[]}
 ```
 

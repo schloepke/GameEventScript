@@ -595,6 +595,16 @@ internal sealed class GesResolvedType
 
     internal GesSchemaWhenTagSyntax[] WhenTags { get; init; } = [];
 
+    // The List in the entry that the anchor's handle names, of `name in h.l` and `covering h.l by ...`, which only reading a
+    // store checks (GesSchemaDocumentEntries.cs); null for an anchor of the own entry.
+    internal GesSchemaEntryListSyntax? EntryList { get; init; }
+
+    // Whether a field left out still has something to check: `or first`, and a List that covers names of another entry.
+    internal bool ReadsAbsence => OrFirst || Anchor == GesSchemaAnchorKind.Covering && EntryList is not null;
+
+    // Whether a bare word may stand for a Text or Tag: it names something in the own entry.
+    internal bool TakesName => Anchor != GesSchemaAnchorKind.None && EntryList is null;
+
     // Whether the anchor is checked only after the unions around the value have chosen: `or first` and `when` never choose.
     internal bool ChecksLater => OrFirst || When.Length > 0;
 
@@ -1814,6 +1824,7 @@ internal sealed partial class GesFileScope
         When = type.When,
         WhenOffset = offset,
         WhenTags = Array.ConvertAll(type.WhenTags, tag => tag with { Offset = offset }),
+        EntryList = type.EntryList?.At(offset),
         Offset = offset
     };
 
@@ -1947,6 +1958,7 @@ internal sealed partial class GesFileScope
             When = type.When,
             WhenOffset = type.WhenOffset,
             WhenTags = WhenTags(type.WhenTags),
+            EntryList = type.EntryList,
             Offset = type.Offset
         };
     }
@@ -2545,7 +2557,13 @@ internal static class GesSchemaCanonical
             case GesSchemaAnchorKind.Covering: builder.Append(" covering ").Append(type.AnchorName); break;
         }
 
-        if (type.OrFirst) builder.Append(" or first");
+        if (type.EntryList is { } list)
+        {
+            builder.Append('.').Append(list.List);
+            list.WriteBy(builder, type.OrFirst, " ", " ");
+        }
+        else if (type.OrFirst) builder.Append(" or first");
+
         if (type.When.Length > 0)
             builder.Append(" when ").Append(type.When).Append(" (").Append(string.Join(" ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
     }

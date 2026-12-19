@@ -1354,6 +1354,22 @@ public enum GesSchemaValues {
         return .record(typeName: projection.name, keys: keys, values: values)
     }
 
+    /// The names that the keyed List of a clause `h.l` holds in the checked state of the entry h names, in order, each with whether
+    /// `unless b` lets it be left out, and whether they are Tags; none for an absent List
+    /// (specs/Schemas.md#names-in-another-entry).
+    static func declaredNames(_ state: GesValue, _ type: GesResolvedHandle, _ clause: GesSchemaEntryListSyntax) -> (names: [(name: String, optional: Bool)], tags: Bool) {
+        let list = type.state!.fields.first { $0.name == clause.list }!
+        let key = list.alternatives[0].element![0].reference!.fields.first { $0.marker == .key }!
+        let tags = key.alternatives[0].kind == .tag
+        guard let entries = state.asMap?.get(clause.list), entries.valueKind == .list else { return ([], tags) }
+        var names: [(name: String, optional: Bool)] = []
+        for item in entries.asList {
+            guard let fields = item.asMap, let name = fields.get(key.name) else { continue }
+            names.append((name.asText, !clause.unless.isEmpty && fields.get(clause.unless)?.asBoolean == true))
+        }
+        return (names, tags)
+    }
+
     /// The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared
     /// keys left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a
     /// state a script reads (specs/HostRuntime.md#handles).

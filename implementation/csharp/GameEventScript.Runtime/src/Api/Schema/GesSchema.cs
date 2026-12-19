@@ -219,13 +219,30 @@ public sealed class GesSchemaType
         BoundType = type.BoundNamed;
         AnchorKind = type.Anchor;
         Anchor = type.AnchorName;
+        AnchorList = type.EntryList?.List ?? "";
         Roots = new GesReadOnlyArray<string>(type.Roots);
         IsRelative = type.Relative;
         RelativeTo = type.RelativeTo;
         RelativeToEnclosing = type.Enclosing;
         EnclosingTagClause = TagClause(type);
-        ConditionClause = (type.OrFirst ? " or first" : "")
-            + (type.When.Length > 0 ? " when " + type.When + " (" + string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag)) + ")" : "");
+        ConditionClause = Conditions(type);
+    }
+
+    // The clauses after an anchor's name as a reader writes them, such as `.slots by kind (#fill: slot) or first unless optional
+    // when kind (#view)`, or an empty string.
+    private static string Conditions(GesResolvedType type)
+    {
+        var builder = new System.Text.StringBuilder();
+        if (type.EntryList is { } list)
+        {
+            builder.Append('.').Append(list.List);
+            list.WriteBy(builder, type.OrFirst, ": ", ", ");
+        }
+        else if (type.OrFirst) builder.Append(" or first");
+
+        if (type.When.Length > 0)
+            builder.Append(" when ").Append(type.When).Append(" (").Append(string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
+        return builder.ToString();
     }
 
     // The enclosing tag clause as a reader writes it, ` or t (#a: :A, #b: :List(:B) max 4)`, or an empty string.
@@ -356,6 +373,11 @@ public sealed class GesSchemaType
     /// <summary>Gets the field the constraint names, looked up in the own record and then outward, or an empty string.</summary>
     public string Anchor { get; }
 
+    /// <summary>Gets the List <c>l</c> of a name written <c>name in h.l</c> or a List written <c>covering h.l by ...</c>: a keyed
+    /// List in the state of the entry that the handle field <see cref="Anchor"/> names (specs/Schemas.md#names-in-another-entry), or
+    /// an empty string for an anchor of the own entry.</summary>
+    public string AnchorList { get; }
+
     /// <summary>Gets the root lists of a path written <c>with roots r, s</c>, in written order; empty for every other type.</summary>
     public GesReadOnlyArray<string> Roots { get; }
 
@@ -373,8 +395,8 @@ public sealed class GesSchemaType
     // model comments describe the field with it.
     internal string EnclosingTagClause { get; }
 
-    // The clauses `or first` and `when t (#a, ...)` after an anchor as a reader writes them, or an empty string; for the same
-    // comments.
+    // The List `.l` in another entry and the clauses `by`, `or first`, `unless b` and `when t (#a, ...)` after an anchor as a reader
+    // writes them, or an empty string; for the same comments.
     internal string ConditionClause { get; }
 
     /// <summary>Gets whether a handle is written <c>@Name~</c> and carries its version.</summary>

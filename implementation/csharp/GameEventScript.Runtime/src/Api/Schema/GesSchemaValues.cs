@@ -1623,6 +1623,22 @@ public static class GesSchemaValues
         return hash;
     }
 
+    // The names that the keyed List of a clause `h.l` holds in the checked state of the entry h names, in order, each with whether
+    // `unless b` lets it be left out, and whether they are Tags; none for an absent List (specs/Schemas.md#names-in-another-entry).
+    internal static (List<(string Name, bool Optional)> Names, bool Tags) DeclaredNames(GesValue state, GesResolvedHandle type, GesSchemaEntryListSyntax clause)
+    {
+        var names = new List<(string, bool)>();
+        var list = Array.Find(type.State!.Fields, field => field.Name == clause.List)!;
+        var key = Array.Find(list.Alternatives[0].Element![0].Reference!.Fields, field => field.Marker == GesSchemaFieldMarker.Key)!;
+        var tags = key.Alternatives[0].Kind == GesSchemaTypeKind.Tag;
+        if (state.AsMap()?.Get(clause.List) is not { ValueKind: GesBytecodeTypeKind.List } entries) return (names, tags);
+        var items = entries.AsList();
+        for (var index = 0; index < items.Length; index++)
+            if (items[index].AsMap() is { } fields && fields.Get(key.Name) is { } name)
+                names.Add((name.AsText(), clause.Unless.Length > 0 && fields.Get(clause.Unless) is { } optional && optional.AsBoolean()));
+        return (names, tags);
+    }
+
     // The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared keys
     // left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a state a
     // script reads (specs/HostRuntime.md#handles).

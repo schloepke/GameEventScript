@@ -561,6 +561,60 @@ body: row {
 `slot slot: #action` would be `document.unknownName` at the name. See
 [dependent fields](../../specs/Schemas.md#conditions-of-a-name) for the exact rules.
 
+Names also reach into the entry that a handle names. When views are entries of a store, a node can use another view, and
+`h.l` stands for the list `l` in the entry of the handle `h`:
+
+```gess
+tags :Kind as (#view, #fill, #slot, #row, #text)
+
+handle @View of :View with id :Text max 32
+
+schema :Node as {
+  kind: :Kind block word
+  view: @View optional
+  text: :Text max 64 optional block value
+  slot: :Tag max 32 name in slots or first when kind (#slot) optional
+  children: :List(:Node) max 16 depth 8
+    covering view.slots by kind (#fill: slot) or first unless optional when kind (#view)
+    optional
+    block body
+}
+
+schema :Slot as { name: :Tag max 32 key, optional: :Boolean default false }
+
+schema :View as {
+  slots: :List(:Slot) max 8 default []
+  body: :Node
+}
+```
+
+```gesd
+:Store(@View)
+card: [
+  slots: [[name: #body], [name: #aside, optional: true]]
+  body: row { slot slot: #aside, slot }
+]
+home: [
+  body: view view: @card {
+    text "Welcome"
+    fill slot: #aside { text "Today" }
+  }
+]
+```
+
+The clauses on `children` read: each child names a slot of the view in `view`. A `#fill` names it in its field `slot`, any
+other child means the first slot, and every slot must be named unless it is `optional`. Reading the store, as `ges document
+check views.gesd --schema view.gess` does, compares the views after all of them are read. A mistyped slot, a slot filled
+twice, a forgotten one and a `fill` outside a `view` are errors, and a second line shows where the used view is declared:
+
+```text
+views.gesd(9,16): error document.unknownName: Invalid GES document (document.unknownName) at line 9, column 16, field 'body.children[].slot': @View:card declares no '#asid' in 'slots' (#body, #aside).
+views.gesd(2,1): note: The entry is declared here.
+```
+
+A single name works the same way: `number: :Tag max 32 name in view.slots`. See
+[names in another entry](../../specs/Schemas.md#names-in-another-entry).
+
 ## 11. Look into encoded data
 
 `ges schema dump` makes bytes readable through the schema and names the first error with its bit:

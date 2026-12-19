@@ -707,6 +707,7 @@ entry of the type, with these differences:
   `store.unknownReference`.
 - Pins carry the content hash of the named entry; the given stores are complete, so pins cannot form a cycle.
 - Its errors are reported together as for a store read, positioned in the document, without root or path.
+- What it names in [Lists of other entries](Schemas.md#names-in-another-entry) is compared with the given stores.
 
 The result is the state, its references read as handles of the named entries. `document check` reads a document whose
 header names the state of a type it reads as a store this way.
@@ -754,9 +755,10 @@ name and `.`, in the same order.
 
 Reading reports every error instead of the first one. Each error has a code, a message
 that is not part of the contract, the root, path, line and column of its position, the
-field path of a schema error, optionally a second position and, for an unknown
+field path of a schema error, optionally a second position, which `document check`, `store export` and `build` print on
+a line of its own as `path(line,column): note: The entry is declared here.` unless the message names it, and, for an unknown
 reference, the suggested id. Errors are ordered by file in reading order and by position
-within a file. Reading proceeds in two steps; the second runs only when the first found
+within a file. Reading proceeds in three steps; the others run only when the first found
 no error:
 
 1. Every file is read. A file reports at most its first reading error, with the codes and
@@ -767,6 +769,11 @@ no error:
    type without modules, or an id that repeats an earlier one. So a repeated id and an
    unknown reference or schema error of another entry are reported together. *Since:
    Unreleased — one pass.*
+3. The names that entries give to [Lists of other entries](Schemas.md#names-in-another-entry) are compared with the
+   checked states of those entries, defaults included, whatever file or order they come from; entries may name each other
+   in a circle. This step also runs when entries failed in the second one and reports every error of an entry. An entry
+   with an error of the second step is neither compared nor compared with, and a handle whose entry is missing, or whose
+   type has no known store, is not compared. *Since: Unreleased.*
 
 Errors of all types of a read share this order and fail the whole read.
 

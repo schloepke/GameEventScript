@@ -121,6 +121,10 @@ struct GesSchemaDocumentCheck {
         var later: [Failure] = []
         var madeLater: [Attempt: [Failure]] = [:]
         var trying = 0
+        // The clauses on names of other entries found so far, taken back with an alternative that fails and repeated with one
+        // whose answer is cached (SchemaDocumentEntries.swift).
+        var entryClauses: [EntryClause] = []
+        var madeEntryClauses: [Attempt: [EntryClause]] = [:]
         // The argument each element of a covering List names, innermost List last.
         var arguments: [(anchor: String, found: [(label: String, start: Int)])] = []
         // The path of the value being checked, and its exact path with list indices.
@@ -155,31 +159,36 @@ struct GesSchemaDocumentCheck {
     }
 
     // The first error, or nil with the alternative that held for each union of several and the value each bare name takes,
-    // by its offset (specs/Documents.md#type-directed-names).
+    // by its offset (specs/Documents.md#type-directed-names), and the check of the names that other entries declare, which
+    // `checkEntries` compares once those entries are checked, nil when the document holds none.
     static func choosing(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, names: GesSchemaSet.Names, rootStart: Int = 0) throws -> (
-        failure: GesDocumentError?, chosen: [Choice: GesResolvedType], names: [Int: GesDocumentNode]
+        failure: GesDocumentError?, chosen: [Choice: GesResolvedType], names: [Int: GesDocumentNode], entries: GesSchemaDocumentCheck?
     ) {
-        let (failure, chosen, given) = try run(syntax, schema, parameters, names, rootStart: rootStart)
-        guard let failure else { return (nil, chosen, given) }
-        let (line, column) = syntax.location(failure.offset)
-        if failure.detail.isEmpty { return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path), [:], [:]) }
-        let field = failure.path.isEmpty ? "" : ", field '\(failure.path)'"
-        let message = "Invalid GES document (\(failure.code)) at line \(line), column \(column)\(field): \(failure.detail(syntax))."
-        return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path, message: message), [:], [:])
+        let (failure, check) = try run(syntax, schema, parameters, names, rootStart: rootStart)
+        guard let failure else { return (nil, check.attempts.chosen, check.attempts.names, check.attempts.entryClauses.isEmpty ? nil : check) }
+        return (error(syntax, failure), [:], [:], nil)
     }
 
-    // The first failure, or nil with the alternative that held for each union of several and the value of each bare name.
+    static func error(_ syntax: GesDocumentSyntax, _ failure: Failure) -> GesDocumentError {
+        let (line, column) = syntax.location(failure.offset)
+        if failure.detail.isEmpty { return GesDocumentError(code: failure.code, line: line, column: column, path: failure.path) }
+        let field = failure.path.isEmpty ? "" : ", field '\(failure.path)'"
+        let message = "Invalid GES document (\(failure.code)) at line \(line), column \(column)\(field): \(failure.detail(syntax))."
+        return GesDocumentError(code: failure.code, line: line, column: column, path: failure.path, message: message)
+    }
+
+    // The first failure, or nil, with the check that ran.
     private static func run(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, _ names: GesSchemaSet.Names, rootStart: Int) throws -> (
-        failure: Failure?, chosen: [Choice: GesResolvedType], names: [Int: GesDocumentNode]
+        failure: Failure?, check: GesSchemaDocumentCheck
     ) {
         if let parameters { try GesSchemaBinder.checkParameters(schema, parameters) }
         let check = Self(parameters: parameters, names: names)
         do {
-            guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _)? = syntax.root else { return (nil, [:], [:]) }
+            guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _)? = syntax.root else { return (nil, check) }
             try check.fields(keys, values, keyOffsets, valueOffsets, start: rootStart, schema)
-            return (nil, check.attempts.chosen, check.attempts.names)
+            return (nil, check)
         } catch let failure as Failure {
-            return (failure, [:], [:])
+            return (failure, check)
         }
     }
 
@@ -261,7 +270,7 @@ struct GesSchemaDocumentCheck {
             if !seen.contains(field.name) {
                 if GesSchemaRules.required(field) { throw fail(Self.missingField, start, path: Self.join(attempts.path, field.name)) }
                 try first(field, start)
-            } else if field.alternatives.contains(where: { $0.orFirst }), let (written, at) = frame.values[field.name], Self.resolved(written, at) == .nothing {
+            } else if field.alternatives.contains(where: { $0.readsAbsence }), let (written, at) = frame.values[field.name], Self.resolved(written, at) == .nothing {
                 try first(field, at)
             }
         }
@@ -306,11 +315,13 @@ struct GesSchemaDocumentCheck {
                 repeatChoices(attempts.made[attempt]!)
                 for (name, given) in attempts.madeNames[attempt]! { give(name, given) }
                 if let found = attempts.madeLater[attempt] { attempts.later += found }
+                if let named = attempts.madeEntryClauses[attempt] { attempts.entryClauses += named }
             } else {
                 let mark = attempts.choices.count
                 let direct = attempts.direct.count
                 let named = attempts.named.count
                 let later = attempts.later.count
+                let clauses = attempts.entryClauses.count
                 attempts.trying += 1
                 defer { attempts.trying -= 1 }
                 do {
@@ -320,11 +331,13 @@ struct GesSchemaDocumentCheck {
                     attempts.direct.removeSubrange(direct...)
                     attempts.madeNames[attempt] = attempts.named[named...].map { ($0.name, attempts.names[$0.name]!) }
                     if attempts.later.count > later { attempts.madeLater[attempt] = Array(attempts.later[later...]) }
+                    if attempts.entryClauses.count > clauses { attempts.madeEntryClauses[attempt] = Array(attempts.entryClauses[clauses...]) }
                 } catch let failure as Failure {
                     // The next alternative may hold; the unions inside this one chose nothing and gave no name a value.
                     revert(mark)
                     revertNames(named)
                     attempts.later.removeSubrange(later...)
+                    attempts.entryClauses.removeSubrange(clauses...)
                     if failure.code == GesSchemaRules.tooDeep { attempts.deep[attempt] = failure }
                     attempts.failures[attempt] = failure
                     attempts.direct.removeSubrange(direct...)
@@ -489,11 +502,12 @@ struct GesSchemaDocumentCheck {
                 if failure == GesSchemaRules.tooDeep { deep.detail = "deeper than depth \(type.depth)" }
                 throw deep
             }
-            if type.anchor == .covering {
+            if type.anchor == .covering && type.entryList == nil {
                 try covering(type, items, offsets, start, type.element!)
             } else if let element = type.element {
                 for (index, item) in items.enumerated() { try under("[]", index: index) { try union(element, item, offsets[index]) } }
             }
+            if type.entryList != nil { collect(type, start, list: (items, offsets)) }
         case .reference:
             var fields = value
             if case .form("record", let labels, let arguments, _) = value {
@@ -565,14 +579,14 @@ struct GesSchemaDocumentCheck {
         case .handler where form == .signature:
             give(offset, .handler(name: name, labels: labels))
             if type.anchor == .handler { try handlerIn(type, name, labels, offset) }
-        case .text where form == .word && type.anchor != .none:
+        case .text where form == .word && type.takesName:
             if let failure = GesSchemaRules.utf8(type, name) { throw fail(failure, offset) }
             give(offset, .text(name))
             try anchored(type, offset, name, pending: pending)
         case .reference where form == .word && type.reference?.headWords != nil:
             // A lone word is a leaf block of a schema with a block form (specs/Schemas.md#block-forms).
             try spelled(type, name, nil, offset: offset, pending: pending)
-        case .tag where form == .word && type.anchor != .none:
+        case .tag where form == .word && type.takesName:
             // A declared name written bare, `showHistory` for `#showHistory`.
             if name.contains(".") { throw fail(Self.fieldType, offset, detail: "'\(name)' is no tag name") }
             if let failure = GesSchemaRules.tag(type, name) { throw fail(failure, offset) }

@@ -763,7 +763,8 @@ imports stay within each root's directory. Entries may pin the entries of every
 type of the read; a pin into a type that is not read is `store.invalidPin`. Every
 store error is reported as `path(line,column): error store.code: message`, an
 unknown reference with a suggested id; a file that cannot be read is
-`store.importMissing`. A valid read prints `Checked store @Type: N entries.` per
+`store.importMissing`. An error about a [name in another entry](../../../specs/Schemas.md#names-in-another-entry) is
+followed by `path(line,column): note: The entry is declared here.` with the place of that entry. A valid read prints `Checked store @Type: N entries.` per
 type unless `-q` is given. A type that neither the schemas nor the Programs
 declare is `schema.unknownName`.
 

@@ -796,7 +796,7 @@ enum GesModelLayoutBuilder {
         case .name: " name in " + type.anchor + type.conditionClause
         case .argument: " argument of " + type.anchor
         case .handler: " in " + type.anchor
-        case .covering: " covering " + type.anchor
+        case .covering: " covering " + type.anchor + type.conditionClause
         default: ""
         }
     }

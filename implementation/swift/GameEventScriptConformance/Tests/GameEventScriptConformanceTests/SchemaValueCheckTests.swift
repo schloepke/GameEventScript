@@ -90,7 +90,7 @@ final class SchemaValueCheckTests: XCTestCase {
             let text = try GesDocument(shapeDocuments(declaration, record, type.declarations)).text()
             let syntax = GesDocumentReader.read(text)
             let value = try GesDocumentReading.read(syntax).0
-            let (failure, chosen, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names)
+            let (failure, chosen, _, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names)
             if failure != nil { return nil }
             return try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations)
         } catch {

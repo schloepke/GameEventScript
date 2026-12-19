@@ -375,6 +375,57 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var when = ""
     @_spi(Syntax) public var whenOffset = 0
     @_spi(Syntax) public var whenTags: [GesSchemaWhenTagSyntax] = []
+    /// The List in the entry the anchor's handle names, of `name in h.l` and `covering h.l by ...`; nil for an anchor of the own
+    /// entry.
+    @_spi(Syntax) public var entryList: GesSchemaEntryListSyntax?
+}
+
+/// The keyed List `l` of `h.l` in the entry a handle names and, for a covering List, the fields that name its entries: `n` of
+/// `by n`, or the Tag `t` of `by t (#a: n, ...)` with a field for each listed tag, and the Boolean field `b` of `unless b`; empty
+/// without the clause (specs/Schemas.md#names-in-another-entry).
+@_spi(Syntax) public struct GesSchemaEntryListSyntax: Sendable {
+    @_spi(Syntax) public let list: String
+    @_spi(Syntax) public var listOffset: Int
+    @_spi(Syntax) public var by = ""
+    @_spi(Syntax) public var byOffset = 0
+    @_spi(Syntax) public var byTags: [GesSchemaByTagSyntax] = []
+    @_spi(Syntax) public var unless = ""
+    @_spi(Syntax) public var unlessOffset = 0
+
+    init(list: String, listOffset: Int) {
+        self.list = list
+        self.listOffset = listOffset
+    }
+
+    /// The clause where a named type is used, at whose position its errors stand.
+    @_spi(Syntax) public func at(_ offset: Int) -> GesSchemaEntryListSyntax {
+        var copy = self
+        copy.listOffset = offset
+        copy.byOffset = offset
+        for index in copy.byTags.indices {
+            copy.byTags[index].offset = offset
+            copy.byTags[index].fieldOffset = offset
+        }
+        copy.unlessOffset = offset
+        return copy
+    }
+
+    /// ` by n` or ` by t (#a: n, ...)`, and ` or first` and ` unless b`, with the marks between a tag and its field and between
+    /// two pairs that the reader or the canonical form writes.
+    @_spi(Syntax) public func writeBy(_ output: inout String, orFirst: Bool, fieldMark: String, pairMark: String) {
+        if !by.isEmpty { output += " by " + by }
+        if !byTags.isEmpty { output += " (" + byTags.map { "#" + $0.tag + fieldMark + $0.field }.joined(separator: pairMark) + ")" }
+        if orFirst { output += " or first" }
+        if !unless.isEmpty { output += " unless " + unless }
+    }
+}
+
+/// One pair of `by t (#a: n, ...)`: the tag without `#` and the field that names an entry under it, and where each starts.
+@_spi(Syntax) public struct GesSchemaByTagSyntax: Sendable {
+    @_spi(Syntax) public let tag: String
+    @_spi(Syntax) public var offset: Int
+    @_spi(Syntax) public let field: String
+    @_spi(Syntax) public var fieldOffset: Int
 }
 
 /// One tag of a `when t (#a, ...)` clause, without `#`, and where it starts.

@@ -309,7 +309,7 @@ internal static class GesDocumentFormatter
             if (type == target) return schema;
             var takes = type.Kind switch
             {
-                GesSchemaTypeKind.Text or GesSchemaTypeKind.Tag => type.Anchor != GesSchemaAnchorKind.None,
+                GesSchemaTypeKind.Text or GesSchemaTypeKind.Tag => type.TakesName,
                 GesSchemaTypeKind.HandlerSet => scope.MessageNamed(head) is not null,
                 GesSchemaTypeKind.Reference => type.Reference?.HeadWords is { } other && Array.IndexOf(other, head) >= 0,
                 GesSchemaTypeKind.Dependent => true,
@@ -596,7 +596,7 @@ internal static class GesDocumentFormatter
     {
         foreach (var type in types)
         {
-            if (type.Kind == kind && (kind == GesSchemaTypeKind.HandlerSet || type.Anchor != GesSchemaAnchorKind.None)) return type.When.Length > 0;
+            if (type.Kind == kind && (kind == GesSchemaTypeKind.HandlerSet || type.TakesName)) return type.When.Length > 0;
             if (type.Kind == GesSchemaTypeKind.Reference && type.Reference?.HeadWords is { } words && Array.IndexOf(words, word) >= 0) return true;
             if (type.Kind == GesSchemaTypeKind.Dependent) return true;
         }
@@ -615,7 +615,7 @@ internal static class GesDocumentFormatter
     private static bool Anchored(GesResolvedType[] types, GesSchemaTypeKind kind)
     {
         foreach (var type in types)
-            if (type.Kind == kind && type.Anchor != GesSchemaAnchorKind.None)
+            if (type.Kind == kind && type.TakesName)
                 return true;
         return false;
     }

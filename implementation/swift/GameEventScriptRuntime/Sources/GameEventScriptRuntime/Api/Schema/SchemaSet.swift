@@ -271,7 +271,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         case .none: throw GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: "The document names no schema.")
         }
         try Self.check(syntax, schema, nil, names)
-        let (_, chosen, given) = try GesSchemaDocumentCheck.choosing(syntax, schema, nil, names: names)
+        let (_, chosen, given, _) = try GesSchemaDocumentCheck.choosing(syntax, schema, nil, names: names)
         let value = GesSchemaValues.documentShapes(schema, try GesDocumentReading.read(syntax, names: given).0, chosen: chosen)
         return GesDocumentFormatter.printChecked(typeHeader: typeHeader, schemaName, value, schema, names, syntax.root!, format)
     }
@@ -534,6 +534,13 @@ final class GesResolvedType {
     var when = ""
     var whenOffset = 0
     var whenTags: [GesSchemaWhenTagSyntax] = []
+    // The List in the entry that the anchor's handle names, of `name in h.l` and `covering h.l by ...`, which only reading a
+    // store checks (SchemaDocumentEntries.swift); nil for an anchor of the own entry.
+    var entryList: GesSchemaEntryListSyntax?
+    // Whether a field left out still has something to check: `or first`, and a List that covers names of another entry.
+    var readsAbsence: Bool { orFirst || anchor == .covering && entryList != nil }
+    // Whether a bare word may stand for a Text or Tag: it names something in the own entry.
+    var takesName: Bool { anchor != .none && entryList == nil }
     // Whether the anchor is checked only after the unions around the value have chosen: `or first` and `when` never choose.
     var checksLater: Bool { orFirst || !when.isEmpty }
     // The schema a List with depth holds itself through: its element, alone or as the one schema alternative of a union.
@@ -1617,6 +1624,7 @@ final class GesFileScope {
         copy.whenOffset = offset
         copy.whenTags = type.whenTags
         for index in copy.whenTags.indices { copy.whenTags[index].offset = offset }
+        copy.entryList = type.entryList?.at(offset)
         return copy
     }
 
@@ -1790,6 +1798,7 @@ final class GesFileScope {
         resolved.when = type.when
         resolved.whenOffset = type.whenOffset
         resolved.whenTags = try whenTags(type.whenTags)
+        resolved.entryList = type.entryList
         return resolved
     }
 
@@ -2221,7 +2230,12 @@ enum GesSchemaCanonical {
         case .covering: output += " covering " + type.anchorName
         case .none, .typeAt, .valueOf: break
         }
-        if type.orFirst { output += " or first" }
+        if let list = type.entryList {
+            output += "." + list.list
+            list.writeBy(&output, orFirst: type.orFirst, fieldMark: " ", pairMark: " ")
+        } else if type.orFirst {
+            output += " or first"
+        }
         if !type.when.isEmpty { output += " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: " ") + ")" }
     }
 

@@ -188,6 +188,7 @@ enum SchemaApiObservations {
         if type.anchorKind != .none {
             result["anchorKind"] = type.anchorKind.rawValue
             result["anchor"] = type.anchor
+            if !type.anchorList.isEmpty { result["anchorList"] = type.anchorList }
         }
         if !type.roots.isEmpty { result["roots"] = type.roots }
         if type.isRelative { result["relative"] = true }

@@ -19,6 +19,8 @@ enum GesAnchorNeedKind {
     /// `or t (...)` after `relative to enclosing g`: a Tag field t in the enclosing records, which may be absent; some record
     /// that can enclose a field of the clause holds each listed tag.
     case enclosingTag
+    /// `name in h.l` and `covering h.l by ...`: a field with one handle alternative, whose type's state declares the keyed List l.
+    case entry
 
     /// Whether a record around the field may lack the anchor: an enclosing path or Tag that only gives a start where present.
     var isOptional: Bool { self == .relative || self == .enclosingTag }
@@ -37,6 +39,8 @@ final class GesAnchorNeed {
     /// record must be able to hold.
     let tagStarts: [GesResolvedTagStart]
     let tagClause: GesTagClause?
+    /// The type with the clause of a name in another entry.
+    let entryType: GesResolvedType?
 
     init(
         kind: GesAnchorNeedKind,
@@ -46,7 +50,8 @@ final class GesAnchorNeed {
         offset: Int,
         scope: GesFileScope,
         tagStarts: [GesResolvedTagStart] = [],
-        tagClause: GesTagClause? = nil
+        tagClause: GesTagClause? = nil,
+        entryType: GesResolvedType? = nil
     ) {
         self.kind = kind
         self.name = name
@@ -56,6 +61,7 @@ final class GesAnchorNeed {
         self.scope = scope
         self.tagStarts = tagStarts
         self.tagClause = tagClause
+        self.entryType = entryType
     }
 }
 
@@ -157,6 +163,13 @@ enum GesSchemaAnchors {
         }
 
         if !type.when.isEmpty { try checkWhen(declaration, field, type) }
+        if type.entryList != nil {
+            needs.append(
+                GesAnchorNeed(kind: .entry, name: type.anchorName, pathAnchor: "", declaration: declaration.name, offset: type.anchorOffset, scope: field.scope, entryType: type)
+            )
+            for element in type.element ?? [] { try collect(declaration, field, element, &needs) }
+            return
+        }
         switch type.anchor {
         case .path:
             needs.append(need(.path, type.anchorName, type.anchorOffset))
@@ -244,7 +257,92 @@ enum GesSchemaAnchors {
         }
     }
 
+    /// A List in another entry: the handle field names one handle type with a state schema, which declares the keyed List, and a
+    /// covering List names the keys of that List by fields of its elements.
+    private static func verifyEntry(_ need: GesAnchorNeed, _ field: GesResolvedField) throws {
+        let type = need.entryType!
+        let clause = type.entryList!
+        let handles = field.alternatives.filter { $0.kind == .handle }
+        guard handles.count == 1, let handle = handles[0].handle else {
+            throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' holds no handle of exactly one type, whose entry declares '\(clause.list)'.")
+        }
+        guard let state = handle.state else {
+            throw need.scope.error(Code.invalidAnchor, need.offset, "'@\(handle.name)' has no state schema, whose List '\(clause.list)' would declare names.")
+        }
+        guard let list = find(state, clause.list) else {
+            throw need.scope.error(Code.unknownName, clause.listOffset, "'\(clause.list)' is no field of ':\(state.name)', the state of '@\(handle.name)'.")
+        }
+        if let problem = keyedListProblem(list, typed: false) {
+            throw need.scope.error(Code.invalidRoot, clause.listOffset, "'\(clause.list)' is not a keyed List, whose entries declare names: \(problem).")
+        }
+        if type.anchor != .covering { return }
+
+        let entries = list.alternatives[0].element!
+        let key = entries[0].reference!.fields.first { $0.marker == .key }!.alternatives[0].kind
+        let elements = type.element!.compactMap { $0.reference }
+        if elements.isEmpty {
+            throw need.scope.error(Code.invalidAnchor, clause.byOffset, "No element of a List covering '\(need.name).\(clause.list)' is a schema, whose '\(clause.by)' 'by' reads.")
+        }
+        if !elements.contains(where: { find($0, clause.by) != nil }) {
+            throw need.scope.error(Code.unknownName, clause.byOffset, "'\(clause.by)' is no field of an element, which 'by' reads.")
+        }
+        if clause.byTags.isEmpty {
+            if !type.orFirst && (elements.count < type.element!.count || elements.contains { find($0, clause.by) == nil }) {
+                throw need.scope.error(
+                    Code.invalidAnchor,
+                    clause.byOffset,
+                    "Each element of the List is a schema with a field '\(clause.by)'; with 'or first' another one stands for the first name."
+                )
+            }
+            for element in elements {
+                if let named = find(element, clause.by) { try checkKey(need, type, named, clause.byOffset, key) }
+            }
+        } else {
+            for element in elements {
+                if let tag = find(element, clause.by), tag.alternatives.count != 1 || tag.alternatives[0].kind != .tag || tag.alternatives[0].tags == nil {
+                    throw need.scope.error(Code.invalidAnchor, clause.byOffset, "'\(clause.by)' is not a closed :Tag field, whose tag 'by' reads.")
+                }
+            }
+            for (index, pair) in clause.byTags.enumerated() {
+                if clause.byTags[..<index].contains(where: { $0.tag == pair.tag }) {
+                    throw need.scope.error(Code.invalidAnchor, pair.offset, "Tag '#\(pair.tag)' is listed twice.")
+                }
+                let held = elements.filter { find($0, clause.by)?.alternatives[0].tags!.contains(pair.tag) == true }
+                if held.isEmpty { throw need.scope.error(Code.invalidAnchor, pair.offset, "'\(clause.by)' holds no '#\(pair.tag)'.") }
+                for element in held {
+                    guard let named = find(element, pair.field) else {
+                        throw need.scope.error(Code.unknownName, pair.fieldOffset, "'\(pair.field)' is no field of '\(element.name)', which 'by' reads.")
+                    }
+                    try checkKey(need, type, named, pair.fieldOffset, key)
+                }
+            }
+        }
+
+        if clause.unless.isEmpty { return }
+        for entry in entries {
+            let schema = entry.reference!
+            guard let optional = find(schema, clause.unless) else {
+                throw need.scope.error(Code.unknownName, clause.unlessOffset, "'\(clause.unless)' is no field of '\(schema.name)', which 'unless' reads.")
+            }
+            if optional.alternatives.count != 1 || optional.alternatives[0].kind != .boolean {
+                throw need.scope.error(Code.invalidAnchor, clause.unlessOffset, "'\(clause.unless)' is no :Boolean, which 'unless' reads.")
+            }
+        }
+    }
+
+    /// A field that names a key of a covered List: a Text or Tag as that key is, and never absent unless `or first` says what that
+    /// means.
+    private static func checkKey(_ need: GesAnchorNeed, _ type: GesResolvedType, _ field: GesResolvedField, _ offset: Int, _ key: GesSchemaTypeKind) throws {
+        if field.alternatives.count != 1 || field.alternatives[0].kind != key {
+            throw need.scope.error(Code.invalidAnchor, offset, "'\(field.name)' is no \(key == .tag ? ":Tag" : ":Text"), as the key of '\(type.entryList!.list)' is.")
+        }
+        if !type.orFirst && field.marker == .optional {
+            throw need.scope.error(Code.invalidAnchor, offset, "'\(field.name)' may be absent; 'or first' lets it stand for the first name.")
+        }
+    }
+
     private static func verify(_ need: GesAnchorNeed, _ field: GesResolvedField, _ declaration: GesResolvedDeclaration) throws {
+        if need.kind == .entry { return try verifyEntry(need, field) }
         let alternatives = field.alternatives
         let valid: Bool
         switch need.kind {
@@ -255,9 +353,9 @@ enum GesSchemaAnchors {
         case .handler: valid = alternatives.allSatisfy { $0.kind == .handlerSet }
         case .typeAt:
             valid = alternatives.allSatisfy {
-                $0.kind == .text && ($0.anchor == .path || $0.anchor == .name || $0.anchor == .argument) || $0.kind == .tag && $0.anchor == .name
+                $0.entryList == nil && ($0.kind == .text && ($0.anchor == .path || $0.anchor == .name || $0.anchor == .argument) || $0.kind == .tag && $0.anchor == .name)
             }
-        case .relative, .enclosingTag: valid = pathOf(field)?.anchorName == need.pathAnchor
+        case .relative, .enclosingTag, .entry: valid = pathOf(field)?.anchorName == need.pathAnchor
         }
         if valid {
             // A document gives each entry of a root list a distinct name.

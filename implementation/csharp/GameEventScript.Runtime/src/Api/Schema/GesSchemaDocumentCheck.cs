@@ -97,7 +97,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
     internal static void Check(string text, GesDocumentNode root, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
     {
-        if (Run(root, schema, parameters, 0, out _) is not { } failure) return;
+        if (Run(root, schema, parameters, 0, out _, out _) is not { } failure) return;
         var (line, column) = GesDocumentSyntax.Location(text, failure.Offset);
         var detail = failure.Detail.Length == 0 ? "" : ": " + Detail(text, failure);
         throw new GesSchemaException(failure.Code, "", line, column, $"The document breaks its schema ({failure.Code}) at line {line}, column {column}{detail}.");
@@ -116,8 +116,22 @@ internal sealed partial class GesSchemaDocumentCheck
         GesSchemaParameters? parameters,
         out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen,
         int rootStart = 0)
+        => Failing(text, root, schema, parameters, out chosen, out _, rootStart);
+
+    // As above, with the check of the names that other entries declare, which `CheckEntries` compares once those entries are
+    // checked; null when the document holds none.
+    internal static GesDocumentException? Failing(
+        string text,
+        GesDocumentNode root,
+        GesResolvedDeclaration schema,
+        GesSchemaParameters? parameters,
+        out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen,
+        out GesSchemaDocumentCheck? entries,
+        int rootStart = 0)
+        => Run(root, schema, parameters, rootStart, out chosen, out entries) is { } failure ? Error(text, failure) : null;
+
+    private static GesDocumentException Error(string text, Failure failure)
     {
-        if (Run(root, schema, parameters, rootStart, out chosen) is not { } failure) return null;
         var (line, column) = GesDocumentSyntax.Location(text, failure.Offset);
         if (failure.Detail.Length == 0) return new GesDocumentException(failure.Code, line, column, path: failure.Path);
         var field = failure.Path.Length == 0 ? "" : $", field '{failure.Path}'";
@@ -139,8 +153,10 @@ internal sealed partial class GesSchemaDocumentCheck
         GesResolvedDeclaration schema,
         GesSchemaParameters? parameters,
         int rootStart,
-        out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen)
+        out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen,
+        out GesSchemaDocumentCheck? entries)
     {
+        entries = null;
         if (parameters is not null) GesSchemaBinder.CheckParameters(schema, parameters);
         var check = new GesSchemaDocumentCheck(parameters, schema.Scope);
         chosen = check._chosen;
@@ -149,6 +165,7 @@ internal sealed partial class GesSchemaDocumentCheck
             check.Fields(root, schema, rootStart);
             // Each bare name takes the value the check gave it (specs/Documents.md#type-directed-names).
             foreach (var name in check._names) name.Key.Resolved = name.Value;
+            if (check._entryClauses.Count > 0) entries = check;
             return null;
         }
         catch (Failure failure)
@@ -249,7 +266,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 if (GesSchemaRules.Required(field)) throw Fail(MissingField, start, Join(_path, field.Name));
                 First(field, start);
             }
-            else if (Array.Exists(field.Alternatives, type => type.OrFirst) && Given(frame.Values[field.Name]).Kind == GesDocumentNodeKind.Nothing)
+            else if (Array.Exists(field.Alternatives, type => type.ReadsAbsence) && Given(frame.Values[field.Name]).Kind == GesDocumentNodeKind.Nothing)
             {
                 First(field, frame.Values[field.Name].Start);
             }
@@ -310,6 +327,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 var direct = _direct.Count;
                 var named = _named.Count;
                 var later = _later.Count;
+                var clauses = _entryClauses.Count;
                 _trying++;
                 try
                 {
@@ -322,6 +340,7 @@ internal sealed partial class GesSchemaDocumentCheck
                     for (var index = 0; index < names.Length; index++) names[index] = (_named[named + index].Name, _names[_named[named + index].Name]);
                     _madeNames[key] = names;
                     if (_later.Count > later) _madeLater[key] = _later.GetRange(later, _later.Count - later).ToArray();
+                    if (_entryClauses.Count > clauses) _madeEntryClauses[key] = _entryClauses.GetRange(clauses, _entryClauses.Count - clauses).ToArray();
                 }
                 catch (Failure failure)
                 {
@@ -329,6 +348,7 @@ internal sealed partial class GesSchemaDocumentCheck
                     Revert(mark);
                     RevertNames(named);
                     _later.RemoveRange(later, _later.Count - later);
+                    _entryClauses.RemoveRange(clauses, _entryClauses.Count - clauses);
                     if (failure.Code == GesSchemaRules.TooDeep) _deep[key] = failure;
                     _failures[key] = failure;
                 }
@@ -345,6 +365,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 Repeat(_made[key]);
                 foreach (var (name, given) in _madeNames[key]) Name(name, given);
                 if (_madeLater.TryGetValue(key, out var found)) _later.AddRange(found);
+                if (_madeEntryClauses.TryGetValue(key, out var named)) _entryClauses.AddRange(named);
             }
 
             if (holds)
@@ -492,7 +513,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 var reached = type.Recursion is { } recursion && _levels.TryGetValue(recursion, out var level) ? level : 0;
                 if (GesSchemaRules.List(type, value.Children.Length, reached, _filled.Contains(type)) is { } failure)
                     throw Fail(failure, value.Start, detail: failure == GesSchemaRules.TooDeep ? $"deeper than depth {type.Depth}" : "");
-                if (type.Anchor == GesSchemaAnchorKind.Covering) Covering(type, value, type.Element!);
+                if (type.Anchor == GesSchemaAnchorKind.Covering && type.EntryList is null) Covering(type, value, type.Element!);
                 else if (type.Element is { } element)
                 {
                     for (var index = 0; index < value.Children.Length; index++)
@@ -501,6 +522,8 @@ internal sealed partial class GesSchemaDocumentCheck
                         Under("[]", () => Union(element, item), index);
                     }
                 }
+
+                if (type.EntryList is not null) Collect(type, value);
                 break;
             case GesSchemaTypeKind.Reference:
                 Reference(type, value);
@@ -578,7 +601,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 Name(name, handler);
                 if (type.Anchor == GesSchemaAnchorKind.Handler) HandlerIn(type, handler);
                 break;
-            case GesSchemaTypeKind.Text when name.NameForm == GesDocumentNameForm.Word && type.Anchor != GesSchemaAnchorKind.None:
+            case GesSchemaTypeKind.Text when name.NameForm == GesDocumentNameForm.Word && type.TakesName:
                 Rule(GesSchemaRules.Utf8(type, name.Name), name.Start);
                 var text = GesDocumentNode.Text(name.Name);
                 text.Start = name.Start;
@@ -589,7 +612,7 @@ internal sealed partial class GesSchemaDocumentCheck
             case GesSchemaTypeKind.Reference when name.NameForm == GesDocumentNameForm.Word && type.Reference?.HeadWords is not null:
                 Spelled(type, name);
                 break;
-            case GesSchemaTypeKind.Tag when name.NameForm == GesDocumentNameForm.Word && type.Anchor != GesSchemaAnchorKind.None:
+            case GesSchemaTypeKind.Tag when name.NameForm == GesDocumentNameForm.Word && type.TakesName:
                 // A declared name written bare, `showHistory` for `#showHistory`.
                 if (name.Name.IndexOf('.') >= 0) throw Fail(FieldType, name.Start, detail: $"'{name.Name}' is no tag name");
                 Rule(GesSchemaRules.Tag(type, name.Name), name.Start);

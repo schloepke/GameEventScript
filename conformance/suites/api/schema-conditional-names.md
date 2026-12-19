@@ -1153,13 +1153,13 @@ schema: {"error": {"code": "schema.syntax", "line": 5, "column": 41, "source": "
 
 ## Test: a List of another entry
 
-A name with a dot is not read yet.
+Before the dot stands a handle field, whose entry declares the List.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: syntax-other-entry
+id: other-entry
 schemaApi: {"sources": ["schema :S as {\n  names: :List(:Name) max 4\n  kind: :Tag(#a, #b)\n  open: :Tag max 8 optional\n  x: :Text max 8 name in names.other\n}\nschema :Name as { name: :Text max 8 key }\n"], "bind": false}
 ```
 
@@ -1167,7 +1167,7 @@ schemaApi: {"sources": ["schema :S as {\n  names: :List(:Name) max 4\n  kind: :T
 
 ```yaml
 gesBlock: expect
-schema: {"error": {"code": "schema.syntax", "line": 5, "column": 31, "source": "schema0.gess"}}
+schema: {"error": {"code": "schema.invalidAnchor", "line": 5, "column": 26, "source": "schema0.gess"}}
 ```
 
 ---

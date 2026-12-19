@@ -38,6 +38,7 @@ enum ToolStores {
                 let location = diagnostic.location
                 let place = (location.line ?? 0) > 0 ? "\(path)(\(location.line!),\(location.column!))" : path
                 io.line("\(place): error \(diagnostic.code): \(diagnostic.message)", toError: true)
+                note(diagnostic, io)
             }
             return false
         } catch {
@@ -72,12 +73,22 @@ enum ToolStores {
         do {
             return (failed, try host.map { try $0.readStores(types, roots: roots, files: Files()) } ?? GesStore.read(types, roots: roots, files: Files()))
         } catch let error as GesStoreError {
-            for diagnostic in error.diagnostics { io.line("\(place(diagnostic.location)): error \(diagnostic.code): \(diagnostic.message)", toError: true) }
+            for diagnostic in error.diagnostics {
+                io.line("\(place(diagnostic.location)): error \(diagnostic.code): \(diagnostic.message)", toError: true)
+                note(diagnostic, io)
+            }
         } catch GesApiError.invalidArgument(let message) {
             // The parameter suffix matches the C# CLI, whose argument errors name the types parameter.
             io.line("\(files[0].path): error cli.usage: \(message) (Parameter 'types')", toError: true)
         }
         return (failed + 1, nil)
+    }
+
+    // The second position of an error, on a line of its own: the entry whose List a name does not fit. The message of a repeated
+    // id names its first position itself.
+    private static func note(_ diagnostic: GesStoreDiagnostic, _ io: ToolIO) {
+        guard let other = diagnostic.other, diagnostic.code != GesStoreError.duplicateId else { return }
+        io.line("\(place(other)): note: The entry is declared here.", toError: true)
     }
 
     // The store export of the stores (specs/Documents.md#store-exports): compact JSON with properties in code-point order,

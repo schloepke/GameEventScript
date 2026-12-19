@@ -965,7 +965,7 @@ internal static class GesModelLayoutBuilder
         GesSchemaAnchorKind.Name => " name in " + type.Anchor + type.ConditionClause,
         GesSchemaAnchorKind.Argument => " argument of " + type.Anchor,
         GesSchemaAnchorKind.Handler => " in " + type.Anchor,
-        GesSchemaAnchorKind.Covering => " covering " + type.Anchor,
+        GesSchemaAnchorKind.Covering => " covering " + type.Anchor + type.ConditionClause,
         _ => ""
     };
 

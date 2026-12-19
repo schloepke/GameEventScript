@@ -1536,6 +1536,7 @@ symbol {"access":"public","declaration":"let acceptsChanges: Bool","kind":"swift
 symbol {"access":"public","declaration":"let alternatives: [GesSchemaType]","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaFieldInfo.alternatives"}
 symbol {"access":"public","declaration":"let anchor: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.anchor"}
 symbol {"access":"public","declaration":"let anchorKind: GesSchemaAnchorKind","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.anchorKind"}
+symbol {"access":"public","declaration":"let anchorList: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.anchorList"}
 symbol {"access":"public","declaration":"let argumentLabels: [String]","kind":"swift.property","path":"GameEventScriptRuntime.GesExtensionReference.argumentLabels"}
 symbol {"access":"public","declaration":"let argumentLabels: [String]","kind":"swift.property","path":"GameEventScriptRuntime.GesExternalTypeConstructorReference.argumentLabels"}
 symbol {"access":"public","declaration":"let argumentNames: [UInt16]","kind":"swift.property","path":"GameEventScriptRuntime.GesBindingSegment.Entry.argumentNames"}

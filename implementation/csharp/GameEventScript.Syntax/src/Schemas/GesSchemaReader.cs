@@ -610,8 +610,8 @@ internal sealed partial class GesSchemaSourceReader
 
     // Whether a clause of a field or its type follows, on this line or after line breaks and comments; the reader stays before
     // it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`, `with roots`,
-    // `relative`, `or t (...)`, `or first`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`, `key`, `block`,
-    // `default` and `computed`.
+    // `relative`, `or t (...)`, `or first`, `unless`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
+    // `key`, `block`, `default` and `computed`.
     // On a later line a word before ':' names the next field: no clause is followed by ':', every field name is.
     private bool AtFieldClause(string word, string? second = null)
     {
@@ -1243,8 +1243,9 @@ internal sealed partial class GesSchemaSourceReader
             {
                 var tags = _position < _text.Length && _text[_position] == '(' ? ReadTagSet() : null;
                 var tagMax = tags is null ? ReadMax() : (null, "", 0);
-                // An open Tag may name an entry of a keyed List: `:Tag max 32 name in f`.
+                // An open Tag may name an entry of a keyed List: `:Tag max 32 name in f` or `name in h.l`.
                 var (tagAnchor, tagAnchorOffset) = tags is null && AtFieldClause("name", "in") ? ReadAnchor("name", "in") : ("", 0);
+                var tagList = tagAnchor.Length > 0 && ReadEntryList() is var (tagEntry, tagEntryOffset) ? new GesSchemaEntryListSyntax { List = tagEntry, ListOffset = tagEntryOffset } : null;
                 var tagFirst = tagAnchor.Length > 0 && ReadOrFirst();
                 var (tagWhen, tagWhenOffset, tagWhenTags) = tagAnchor.Length > 0 ? ReadWhen() : ("", 0, []);
                 return new GesSchemaTypeSyntax
@@ -1261,6 +1262,7 @@ internal sealed partial class GesSchemaSourceReader
                     When = tagWhen,
                     WhenOffset = tagWhenOffset,
                     WhenTags = tagWhenTags,
+                    EntryList = tagList,
                     Offset = offset
                 };
             }
@@ -1308,6 +1310,8 @@ internal sealed partial class GesSchemaSourceReader
                 }
 
                 var (covering, coveringOffset) = element is not null && AtFieldClause("covering") ? ReadAnchor("covering", null) : ("", 0);
+                var (list, listFirst) = covering.Length > 0 ? ReadCoveredList() : (null, false);
+                var (listWhen, listWhenOffset, listWhenTags) = list is not null ? ReadWhen() : ("", 0, []);
                 return new GesSchemaTypeSyntax
                 {
                     Kind = GesSchemaTypeKind.List,
@@ -1321,6 +1325,11 @@ internal sealed partial class GesSchemaSourceReader
                     Anchor = covering.Length > 0 ? GesSchemaAnchorKind.Covering : GesSchemaAnchorKind.None,
                     AnchorName = covering,
                     AnchorOffset = coveringOffset,
+                    EntryList = list,
+                    OrFirst = listFirst,
+                    When = listWhen,
+                    WhenOffset = listWhenOffset,
+                    WhenTags = listWhenTags,
                     Offset = offset
                 };
             }
@@ -1400,7 +1409,7 @@ internal sealed partial class GesSchemaSourceReader
     }
 
     // `:Text max n` with at most one anchor: `path in f [with roots r, s] [relative [to [enclosing] g]]`,
-    // `name in f [or first] [when t (#a, ...)]` or `argument of f`.
+    // `name in f [or first] [when t (#a, ...)]`, with `f` or `h.l`, or `argument of f`.
     private GesSchemaTypeSyntax ReadText(int offset)
     {
         var max = ReadMax();
@@ -1456,6 +1465,7 @@ internal sealed partial class GesSchemaSourceReader
             if (enclosing.Length > 0 && AtFieldClause("or")) (enclosingTag, enclosingTagOffset, tagStarts) = ReadTagStarts();
         }
 
+        var list = anchor == GesSchemaAnchorKind.Name && ReadEntryList() is var (entryList, entryListOffset) ? new GesSchemaEntryListSyntax { List = entryList, ListOffset = entryListOffset } : null;
         var orFirst = anchor == GesSchemaAnchorKind.Name && ReadOrFirst();
         var (when, whenOffset, whenTags) = anchor == GesSchemaAnchorKind.Name ? ReadWhen() : ("", 0, []);
         return new GesSchemaTypeSyntax
@@ -1481,8 +1491,62 @@ internal sealed partial class GesSchemaSourceReader
             When = when,
             WhenOffset = whenOffset,
             WhenTags = whenTags,
+            EntryList = list,
             Offset = offset
         };
+    }
+
+    // `.l` directly after the anchor `h`: a List in the entry that the handle field h names; null without it.
+    private (string List, int Offset)? ReadEntryList()
+    {
+        if (_position >= _text.Length || _text[_position] != '.' || _position == 0 || _text[_position - 1] is ' ' or '\t') return null;
+        _position++;
+        var offset = _position;
+        var list = ReadName(GesText.IsFieldName, "field name");
+        SkipSpaces();
+        return (list, offset);
+    }
+
+    // `.l by n` or `.l by t (#a: n, ...)`, `[or first] [unless b]` after `covering h`; null after `covering f`, which takes no
+    // further clause.
+    private (GesSchemaEntryListSyntax? List, bool OrFirst) ReadCoveredList()
+    {
+        if (ReadEntryList() is not var (list, listOffset)) return (null, false);
+        if (!AtWord("by")) throw Failure("Expected 'by'.");
+        var (by, byOffset) = ReadAnchor("by", null);
+        var tags = new List<GesSchemaByTagSyntax>();
+        if (Consume('('))
+        {
+            do
+            {
+                SkipTrivia();
+                var offset = _position;
+                Expect('#');
+                var tag = ReadName(GesText.IsTagName, "tag name");
+                SkipSpaces();
+                Expect(':');
+                SkipSpaces();
+                var fieldOffset = _position;
+                tags.Add(new GesSchemaByTagSyntax(tag, offset, ReadName(GesText.IsFieldName, "field name"), fieldOffset));
+                SkipTrivia();
+            }
+            while (Consume(','));
+            Expect(')');
+            SkipSpaces();
+        }
+
+        var orFirst = ReadOrFirst();
+        var (unless, unlessOffset) = AtFieldClause("unless") ? ReadAnchor("unless", null) : ("", 0);
+        return (new GesSchemaEntryListSyntax
+        {
+            List = list,
+            ListOffset = listOffset,
+            By = by,
+            ByOffset = byOffset,
+            ByTags = tags.ToArray(),
+            Unless = unless,
+            UnlessOffset = unlessOffset
+        }, orFirst);
     }
 
     // `or first` after an anchor: a value left out stands for the first name.

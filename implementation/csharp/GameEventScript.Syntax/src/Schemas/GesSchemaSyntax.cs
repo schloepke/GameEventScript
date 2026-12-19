@@ -304,6 +304,10 @@ internal sealed class GesSchemaTypeSyntax
 
     internal GesSchemaWhenTagSyntax[] WhenTags { get; init; } = [];
 
+    // The List in the entry the anchor's handle names, of `name in h.l` and `covering h.l by ...`; null for an anchor of the own
+    // entry.
+    internal GesSchemaEntryListSyntax? EntryList { get; init; }
+
     // The label of a union alternative, such as `bind` in `bind: :Loadout_UnitBind`, or empty, and where it starts.
     internal string Label { get; set; } = "";
 
@@ -319,6 +323,53 @@ internal sealed class GesSchemaTagStartSyntax
 
     internal GesSchemaTypeSyntax Type { get; init; } = null!;
 }
+
+// The keyed List `l` of `h.l` in the entry a handle names and, for a covering List, the fields that name its entries: `n` of
+// `by n`, or the Tag `t` of `by t (#a: n, ...)` with a field for each listed tag, and the Boolean field `b` of `unless b`; empty
+// without the clause (specs/Schemas.md#names-in-another-entry).
+internal sealed class GesSchemaEntryListSyntax
+{
+    internal string List { get; init; } = "";
+
+    internal int ListOffset { get; init; }
+
+    internal string By { get; init; } = "";
+
+    internal int ByOffset { get; init; }
+
+    internal GesSchemaByTagSyntax[] ByTags { get; init; } = [];
+
+    internal string Unless { get; init; } = "";
+
+    internal int UnlessOffset { get; init; }
+
+    // The clause where a named type is used, at whose position its errors stand.
+    internal GesSchemaEntryListSyntax At(int offset) => new()
+    {
+        List = List,
+        ListOffset = offset,
+        By = By,
+        ByOffset = offset,
+        ByTags = System.Array.ConvertAll(ByTags, tag => tag with { Offset = offset, FieldOffset = offset }),
+        Unless = Unless,
+        UnlessOffset = offset
+    };
+
+    // ` by n` or ` by t (#a: n, ...)`, and ` or first` and ` unless b`, with the marks between a tag and its field and between two
+    // pairs that the reader or the canonical form writes.
+    internal void WriteBy(System.Text.StringBuilder builder, bool orFirst, string fieldMark, string pairMark)
+    {
+        if (By.Length > 0) builder.Append(" by ").Append(By);
+        for (var index = 0; index < ByTags.Length; index++)
+            builder.Append(index == 0 ? " (#" : pairMark + "#").Append(ByTags[index].Tag).Append(fieldMark).Append(ByTags[index].Field);
+        if (ByTags.Length > 0) builder.Append(')');
+        if (orFirst) builder.Append(" or first");
+        if (Unless.Length > 0) builder.Append(" unless ").Append(Unless);
+    }
+}
+
+// One pair of `by t (#a: n, ...)`: the tag without '#' and the field that names an entry under it, and where each starts.
+internal readonly record struct GesSchemaByTagSyntax(string Tag, int Offset, string Field, int FieldOffset);
 
 // One tag of a `when t (#a, ...)` clause, without '#', and where it starts.
 internal readonly record struct GesSchemaWhenTagSyntax(string Tag, int Offset);

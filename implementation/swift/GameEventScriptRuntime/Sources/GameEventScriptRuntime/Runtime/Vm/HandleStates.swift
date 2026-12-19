@@ -371,7 +371,7 @@ public enum GesHandleStates {
             guard let declaration = answerDeclaration(type, projection, named) else {
                 throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state document of \(symbol) does not name \(expected(type, projection)).", symbol)
             }
-            let (failure, chosen, names) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names)
+            let (failure, chosen, names, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names)
             if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
             if syntax.hasNames { value = try GesDocumentReading.read(syntax, names: names).0 }
             return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations, derive: derive))

@@ -439,6 +439,40 @@ ges store export 'prototype/ui/views/*.gesd' prototype/ui/themes.gesd prototype/
 ges document check prototype/server/workflows.gesd --schema prototype/schemas/Account.gess --schema prototype/schemas/Workflow.gess --schema prototype/schemas/Server.gess -q
 """
 
+# Views that fill the slots of other views: a change of only the component's file runs the checks of the views again, whose
+# errors name both files.
+NAMES_SCHEMA = """tags :Kind as (#view, #fill, #row)
+schema :View as { slots: :List(:Slot) max 8 default [], body: :Node }
+schema :Slot as { name: :Tag max 32 key, optional: :Boolean default false }
+schema :Node as {
+  kind: :Kind block word
+  view: @View optional
+  slot: :Tag max 32 optional
+  children: :List(:Node) max 16 depth 8
+    covering view.slots by kind (#fill: slot) or first unless optional when kind (#view)
+    optional
+    block body
+}
+handle @View of :View with id :Text max 32
+"""
+NAMES_CARD = ":Store(@View)\ncard: [slots: [[name: #body], [name: #aside, optional: true]], body: row]\n"
+NAMES = {
+    "ui.gess": NAMES_SCHEMA,
+    "ui/components.gesd": NAMES_CARD,
+    "ui/views.gesd": ":Store(@View)\nhome: [body: view view: @card { row, fill slot: #aside }]\n",
+    "build.gesd": """:Schema(:GesBuild)
+sets: [set #ui, files: ['ui.gess']]
+steps: [
+  documents #views, set: ui, files: ['ui/*.gesd']
+  export #json, set: ui, files: ['ui/*.gesd'], output: 'out/ui.json'
+]
+""",
+}
+NAMES_ERROR = """ui/views.gesd(2,49): error document.unknownName: Invalid GES document (document.unknownName) at line 2, column 49, \
+field 'body.children[].slot': @View:card declares no '#aside' in 'slots' (#body).
+ui/components.gesd(2,1): note: The entry is declared here.
+"""
+
 # Each case: a name, the project (a fixture directory or files; `.sh` files become executable), the directory the
 # commands run in, and its commands: (arguments, exit code, stdout, stderr), or ("write", path, text) / ("remove", path)
 # / ("link", path, target) to change the project in between, ("environment", {name: value or None}) for the commands
@@ -537,6 +571,28 @@ ges schema generate schemas/World.gess --root Pose --param worldWidth=2km --lang
         (["--check", "--plan"], 2, "", "error cli.usage: --check runs the steps and --plan prints them; give one of them. Run 'ges build --help' for usage.\n"),
         (["--fast"], 2, "", "error cli.usage: Unknown build option '--fast'. Run 'ges build --help' for usage.\n"),
         (["other.gesd"], 1, "", "other.gesd: error build.notFound: The build file does not exist.\n"),
+    ]),
+    ("names", NAMES, ".", [
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+documents views: 2 documents checked.
+export json: out/ui.json written.
+Built all steps: 2 steps done (T).
+""", ""),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+documents views: up to date.
+export json: up to date.
+Built all steps: 0 steps done, 2 up to date (T).
+""", ""),
+        ("write", "ui/components.gesd", NAMES_CARD.replace(", [name: #aside, optional: true]", "")),
+        (["--keep-going"], 1, "Build build.gesd, all steps: 2 steps.\n", NAMES_ERROR + "documents views: failed.\n" + NAMES_ERROR + """export json: failed.
+build.gesd: error build.stepFailed: Build failed: 2 steps failed (documents views, export json).
+"""),
+        ("write", "ui/components.gesd", NAMES_CARD),
+        ([], 0, """Build build.gesd, all steps: 2 steps.
+documents views: 2 documents checked.
+export json: out/ui.json unchanged.
+Built all steps: 2 steps done (T).
+""", ""),
     ]),
     ("outside", GAME, "..", [
         (["game/build.gesd", "--plan", "clientWire"], 0,

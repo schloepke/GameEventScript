@@ -146,7 +146,8 @@ public sealed class GesStoreDiagnostic
     /// <summary>Gets the field path of a schema error, such as <c>weapons[].range</c>; otherwise empty.</summary>
     public string FieldPath { get; }
 
-    /// <summary>Gets the second position of an error, the first key of a <c>store.duplicateId</c>; otherwise <see langword="null"/>.</summary>
+    /// <summary>Gets the second position of an error: the first key of a <c>store.duplicateId</c>, or the key of the entry whose List a
+    /// name does not fit (specs/Schemas.md#names-in-another-entry); otherwise <see langword="null"/>.</summary>
     public GesSourceLocation? Other { get; }
 
     /// <summary>Gets the suggested id of a <c>store.unknownReference</c>, or <see langword="null"/> when no id is close.</summary>
@@ -707,6 +708,9 @@ public sealed partial class GesStore : IGesHandleResolver
         internal int State { get; set; }
 
         internal GesStoreEntry? Entry { get; set; }
+
+        // The check of an entry whose values name entries of a List in another entry, compared after every entry.
+        internal GesSchemaDocumentCheck? Names { get; set; }
     }
 
     // A reference or complete handle with its target: an own entry or one of a dependency. A key replaces the label at
@@ -910,7 +914,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 var item = new GesStoreItem(GesStoreItemKind.EntryImport, type.Name, "", "", -1, null, "", -1);
                 pending = new Pending(owner, file, item, file, syntax.Root!) { Alone = true, Kept = true };
                 Collect(pending, pending.Value, owner.StateTypes);
-                if (!pending.Broken) Check(pending);
+                if (!pending.Broken && Check(pending)) CheckNames(pending);
             }
 
             if (_diagnostics.Count > 0) throw new GesStoreException(Sorted());
@@ -1211,6 +1215,34 @@ public sealed partial class GesStore : IGesHandleResolver
             var stack = new List<Pending>();
             foreach (var pending in _pending)
                 if (pending.Kept) Visit(pending, stack);
+            // A host snapshot may hold names that a later change of the other entry left without meaning.
+            if (_missingRoots) return;
+            foreach (var pending in _pending) CheckNames(pending);
+        }
+
+        // Step 4: what an entry names in the states of other entries fits them (specs/Schemas.md#names-in-another-entry). It runs
+        // after every entry, so entries may name each other in a circle, and every misfit is an error.
+        private void CheckNames(Pending pending)
+        {
+            if (pending.Names is null) return;
+            foreach (var (error, entry) in pending.Names.CheckEntries(pending.ValueFile.Text!, Named)) ReportException(pending.ValueFile, error, entry);
+        }
+
+        // What the entry a handle names declares in a List; null when the entry is missing, failed its check or has no store here, and
+        // for a network cache that holds only a part of it.
+        private GesSchemaDocumentCheck.EntryNames? Named(string text, GesResolvedHandle type, GesSchemaEntryListSyntax list)
+        {
+            if (!GesHandle.TryRead(text, out var handle)) return null;
+            GesStoreEntry? entry = null;
+            if (_reading.TryGetValue(handle!.TypeName, out var reading))
+            {
+                if (IdOf(reading.Type, handle) is { } id && reading.Ids.TryGetValue(id, out var pending)) entry = pending.Entry;
+            }
+            else if (_dependencies.TryGetValue(handle.TypeName, out var store) && (store.View is null || store.View == store.Type.Resolved.State))
+                entry = IdOf(store.Type, handle) is { } id ? store[id] : null;
+            if (entry is null) return null;
+            var (names, tags) = GesSchemaValues.DeclaredNames(entry.Value, type, list);
+            return new GesSchemaDocumentCheck.EntryNames(entry.Handle.WithView(default, "").ToString(), names, tags, entry.Origin.Line is null ? null : entry.Origin);
         }
 
         // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or known as
@@ -1505,23 +1537,23 @@ public sealed partial class GesStore : IGesHandleResolver
                 else keys[(link.Node, link.KeyIndex)] = handle.ToString();
             }
 
-            var names = new Dictionary<GesDocumentNode, GesDocumentNode>();
+            var typeNames = new Dictionary<GesDocumentNode, GesDocumentNode>();
             foreach (var reference in pending.TypeNames)
             {
                 var name = GesDocumentNode.BareName(GesDocumentNameForm.Type, "@" + reference.Name, [],
                     new GesDocumentDiagnostic(GesSchemaDocumentCheck.FieldType, reference.Start, reference.Start + 1));
                 name.Start = reference.Start;
-                names[reference] = name;
+                typeNames[reference] = name;
             }
 
-            var root = Replace(pending.Value, replacements, keys, names);
+            var root = Replace(pending.Value, replacements, keys, typeNames);
             var text = pending.ValueFile.Text!;
             if (type.IsInternal) return CheckInternal(pending, text, root);
             var declaration = type.Resolved.State!;
             try
             {
                 var value = GesDocumentReading.Entries(text, root, type.StateName);
-                if (GesSchemaDocumentCheck.Failing(text, root, declaration, null, out var chosen, pending.Value.Start) is { } failure)
+                if (GesSchemaDocumentCheck.Failing(text, root, declaration, null, out var chosen, out var names, pending.Value.Start) is { } failure)
                 {
                     ReportException(pending.ValueFile, failure);
                     return false;
@@ -1531,6 +1563,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 if (GesDocumentNode.FirstName(root) is not null) value = GesDocumentReading.Entries(text, root, type.StateName);
 
                 var state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations);
+                pending.Names = names;
                 if (pending.Alone)
                 {
                     pending.AloneState = state;
@@ -1723,10 +1756,10 @@ public sealed partial class GesStore : IGesHandleResolver
         }
 
         // A document error, which carries its line and column; it sorts by them within its file.
-        private void ReportException(SourceFile file, GesDocumentException exception)
+        private void ReportException(SourceFile file, GesDocumentException exception, GesSourceLocation? other = null)
         {
             var location = new GesSourceLocation(file.Path, exception.Line, exception.Column, ModuleName: file.Root);
-            _diagnostics.Add((file, -1, new GesStoreDiagnostic(exception.Code, exception.Message, location, exception.Path, null, null)));
+            _diagnostics.Add((file, -1, new GesStoreDiagnostic(exception.Code, exception.Message, location, exception.Path, other, null)));
         }
 
         private GesStoreDiagnostic[] Sorted()

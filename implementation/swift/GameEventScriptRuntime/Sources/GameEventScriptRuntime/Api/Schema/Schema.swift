@@ -127,6 +127,10 @@ public struct GesSchemaType: Sendable {
     public let anchorKind: GesSchemaAnchorKind
     /// The field the constraint names, looked up in the own record and then outward, or an empty string.
     public let anchor: String
+    /// The List `l` of a name written `name in h.l` or a List written `covering h.l by ...`: a keyed List in the state of the
+    /// entry that the handle field `anchor` names (specs/Schemas.md#names-in-another-entry), or an empty string for an anchor of
+    /// the own entry.
+    public let anchorList: String
     /// The root lists of a path written `with roots r, s`, in written order; empty for every other type.
     public let roots: [String]
     /// Whether a path is written `relative`, with or without `to`.
@@ -175,14 +179,27 @@ public struct GesSchemaType: Sendable {
         boundType = type.boundNamed
         anchorKind = type.anchor
         anchor = type.anchorName
+        anchorList = type.entryList?.list ?? ""
         roots = type.roots
         isRelative = type.relative
         relativeTo = type.relativeTo
         relativeToEnclosing = type.enclosing
         enclosingTagClause = Self.tagClause(type)
-        conditionClause =
-            (type.orFirst ? " or first" : "")
-            + (type.when.isEmpty ? "" : " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: ", ") + ")")
+        conditionClause = Self.conditions(type)
+    }
+
+    // The clauses after an anchor's name as a reader writes them, such as `.slots by kind (#fill: slot) or first unless optional
+    // when kind (#view)`, or an empty string.
+    private static func conditions(_ type: GesResolvedType) -> String {
+        var text = ""
+        if let list = type.entryList {
+            text += "." + list.list
+            list.writeBy(&text, orFirst: type.orFirst, fieldMark: ": ", pairMark: ", ")
+        } else if type.orFirst {
+            text += " or first"
+        }
+        if !type.when.isEmpty { text += " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: ", ") + ")" }
+        return text
     }
 
     // The enclosing tag clause as a reader writes it, ` or t (#a: :A, #b: :List(:B) max 4)`, or an empty string.

@@ -764,7 +764,13 @@ internal static class GesSchemaFormatter
             case GesSchemaAnchorKind.Covering: builder.Append(lead).Append("covering ").Append(type.AnchorName); break;
         }
 
-        if (type.OrFirst) builder.Append(" or first");
+        if (type.EntryList is { } list)
+        {
+            builder.Append('.').Append(list.List);
+            list.WriteBy(builder, type.OrFirst, ": ", ", ");
+        }
+        else if (type.OrFirst) builder.Append(" or first");
+
         if (type.When.Length > 0)
             builder.Append(" when ").Append(type.When).Append(" (").Append(string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
     }

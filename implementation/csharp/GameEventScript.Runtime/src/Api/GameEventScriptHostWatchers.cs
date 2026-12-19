@@ -31,13 +31,8 @@ public sealed partial class GameEventScriptHost
         var transaction = string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal);
         if (outcome != transaction || transaction && key is null || every && (outcome || name is null)) return false;
         var projection = key?.Projection ?? "";
-        if (!transaction && key is null && typeName.IndexOf('(') is var open and >= 0)
-        {
-            // The store form names a projection as `X(:P)`.
-            if (open + 3 > typeName.Length - 1 || typeName[open + 1] != ':' || typeName[typeName.Length - 1] != ')') return false;
-            projection = typeName.Substring(open + 2, typeName.Length - open - 3);
-            typeName = typeName.Substring(0, open);
-        }
+        // The store form names a projection as `X(:P)`.
+        if (!transaction && key is null && !SplitView(typeName, out typeName, out projection)) return false;
 
         var store = transaction ? null : Storage.Store(typeName);
         // A type the host neither owns nor caches through a route never fires, so its watch reports false and registers nothing.
@@ -50,7 +45,14 @@ public sealed partial class GameEventScriptHost
             : GesWatchMode.Entry;
         // A cached type fires only from the owner's pushes, so the host must hold a subscription that covers the watch
         // (specs/HostRuntime.md#subscriptions).
-        if (cached is not null && !SubscriptionCovers(typeName, mode, key) && !RouteSubscribesStore(cached.Route, typeName)) return false;
+        string? shared = null;
+        if (cached is not null)
+        {
+            // With several views the watch is of the view its projection reads, and only this view's changes fire it.
+            if (HasViews(cached) && (shared = ReadView(cached, projection)) is null) return false;
+            if (!SubscriptionCovers(cached, mode, key, shared) && !RouteSubscribesStore(cached.Route, typeName, shared ?? "")) return false;
+        }
+
         // Only a filtered projection changes what fires; an unfiltered one sees every entry.
         GesSchema? view = null;
         if (projection.Length > 0)
@@ -119,6 +121,8 @@ public sealed partial class GameEventScriptHost
         if (oldWatcher is not null) RemoveWatcher(oldWatcher, report: true);
         var added = new GesWatcher(sender, name, publish, message, _initializationInstance, condition, every, mode, typeName, key, boundIndex, store, view)
         {
+            SharedView = shared,
+            Projection = shared is null ? "" : projection,
             Watching = true,
             Member = member,
             Members = members
@@ -267,6 +271,7 @@ public sealed partial class GameEventScriptHost
             {
                 var change = ordered[index];
                 if (!string.Equals(change.Handle.TypeName, watcher.TypeName, StringComparison.Ordinal) || !Matches(watcher, change.Handle)) continue;
+                if (watcher.SharedView is { } shared && !string.Equals(change.Projection, shared, StringComparison.Ordinal)) continue;
                 var removal = change.Kind == GesHandleChangeKind.Removed;
                 if (watcher.View is { } view)
                 {
@@ -280,7 +285,7 @@ public sealed partial class GameEventScriptHost
                     GesWatchCondition.Creation => change.Kind == GesHandleChangeKind.Created,
                     _ => removal
                 };
-                if (fires) Fire(watcher, change.Handle, removal);
+                if (fires) Fire(watcher, watcher.Projection.Length == 0 ? change.Handle : change.Handle.WithView(default, watcher.Projection), removal);
                 else if (removal && watcher.Every && watcher.Mode == GesWatchMode.Entry && watcher.Condition == GesWatchCondition.Change) EndWatching(watcher);
             }
         }
@@ -328,6 +333,7 @@ public sealed partial class GameEventScriptHost
         foreach (var watcher in snapshot)
         {
             if (!watcher.Watching || watcher.Store is not null || watcher.View is not { } view || !string.Equals(watcher.TypeName, target.TypeName, StringComparison.Ordinal)) continue;
+            if (watcher.SharedView is { } shared && Storage.Routed(target.TypeName) is { } routed && TargetView(target, routed.Type) != shared) continue;
             if (watcher.Mode == GesWatchMode.Store)
             {
                 if (target.Kind == GesSubscriptionKind.Store && StoreMembers(watcher.TypeName, view) is { } listed) watcher.Members = listed;
@@ -340,16 +346,17 @@ public sealed partial class GameEventScriptHost
 
     // Whether an entry passes a filtered projection's rules with its current state: null when the source hides it or fails,
     // which a runtime error reports. A cache answers from what it holds; an entry it does not hold is no member and is not
-    // requested.
+    // requested. A resolver with several views answers the projection itself.
     private bool? InView(string typeName, GesSchema view, GesHandle key)
     {
         if (!HandleResolvers.TryGetValue(typeName, out var binding)) return null;
         try
         {
-            if (binding.Resolver.Authority == GesHandleAuthority.Cache && binding.Resolver.Contains(key.WithView(default, "")) == false) return false;
-            var state = GesHandleStates.Resolve(binding, _watchResolveCall ??= new GesHandleResolveCall(), key.WithView(default, ""), null, 0, ModelChecks);
+            var read = key.WithView(default, binding.HasViews ? view.Name : "");
+            if (binding.Resolver.Authority == GesHandleAuthority.Cache && binding.Resolver.Contains(read) == false) return false;
+            var state = GesHandleStates.Resolve(binding, _watchResolveCall ??= new GesHandleResolveCall(), read, binding.HasViews ? view : null, 0, ModelChecks);
             if (state.NotVisible) return null;
-            return !state.State.IsNothing && !GesSchemaValues.Project(view.Declaration, state.State).IsNothing;
+            return !state.State.IsNothing && (binding.HasViews || !GesSchemaValues.Project(view.Declaration, state.State).IsNothing);
         }
         catch (GesFatalRuntimeException exception) when (_activeHandler is null)
         {
@@ -371,7 +378,7 @@ public sealed partial class GameEventScriptHost
     {
         if (!HandleResolvers.TryGetValue(typeName, out var binding)) return null;
         IReadOnlyList<GesHandle>? handles;
-        try { handles = GesHandleStates.Handles(binding, null); }
+        try { handles = GesHandleStates.Handles(binding, null, view.Name); }
         catch (GesFatalRuntimeException exception) when (_activeHandler is null)
         {
             // Outside a handler the fault reaches the observer, as in InView.

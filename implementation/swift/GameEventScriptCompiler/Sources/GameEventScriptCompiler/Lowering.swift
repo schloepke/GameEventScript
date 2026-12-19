@@ -511,7 +511,10 @@ extension GesCompiler {
         var mode: UInt64 = 0
         if case .store(let typeName, let root, nil) = target.kind, root == nil || GesAstValidator.isRootSubscription(target, handleTypes) {
             x = r.temporary()
-            r.emit(.loadText, x, builder.text(GesHandleTypeNames.split(typeName).name))
+            // The name keeps a projection, which names the subscribed view: `X(:P)`.
+            let name = GesHandleTypeNames.split(typeName).name
+            let projection = GesHandleTypeNames.projection(typeName)
+            r.emit(.loadText, x, builder.text(projection.isEmpty ? name : "\(name)(:\(projection))"))
             mode = 1
             if let root {
                 y = try expression(root, r, scope)

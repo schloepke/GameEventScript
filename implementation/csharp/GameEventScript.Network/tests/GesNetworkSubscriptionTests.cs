@@ -123,14 +123,14 @@ public sealed class GesNetworkSubscriptionTests
         var set = GesSchemaSet.Parse(Source);
         var network = set.Network("Game").Bind();
         var client = GesNetworkConnection.CreateClient(network, "t"u8, 0, Plain);
-        Assert.IsTrue(client.ChangeRoute.SubscribesStore("Unit"));
-        Assert.IsFalse(client.ChangeRoute.SubscribesStore("Drone"));
+        Assert.IsTrue(client.ChangeRoute.SubscribesStore("Unit", ""));
+        Assert.IsFalse(client.ChangeRoute.SubscribesStore("Drone", ""));
 
         var loop = Connected(network);
-        Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Unit"));
-        Assert.IsFalse(loop.Server.ChangeRoute.SubscribesStore("Unit"), "The owner subscribes to none of its own stores.");
+        Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Unit", ""));
+        Assert.IsFalse(loop.Server.ChangeRoute.SubscribesStore("Unit", ""), "The owner subscribes to none of its own stores.");
         loop.Client.Close("done");
-        Assert.IsFalse(loop.Client.ChangeRoute.SubscribesStore("Unit"));
+        Assert.IsFalse(loop.Client.ChangeRoute.SubscribesStore("Unit", ""));
     }
 
     [TestMethod]
@@ -169,7 +169,7 @@ public sealed class GesNetworkSubscriptionTests
 
         // One call of Own serves the static subscriptions of both views, in view order.
         CollectionAssert.AreEqual(new[] { $"store {network.FindStore("Workflow")!.Index}", $"store {network.FindStore("Workflow", "WorkflowPublic")!.Index}" }, Drain(loop.Client));
-        Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Workflow"));
+        Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Workflow", ""));
     }
 
     [TestMethod]
@@ -188,7 +188,7 @@ public sealed class GesNetworkSubscriptionTests
         Settle(loop, ref now);
 
         CollectionAssert.AreEqual(new[] { $"store {network.FindStore("Unit")!.Index}" }, Drain(loop.Client));
-        Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Unit"));
+        Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Unit", ""));
     }
 
     [TestMethod]
@@ -208,7 +208,7 @@ public sealed class GesNetworkSubscriptionTests
 
         CollectionAssert.AreEqual(new[] { "@Unit Limit" }, observer.Seen);
         CollectionAssert.AreEqual(new[] { "refused @Unit Limit" }, Drain(loop.Client));
-        Assert.IsFalse(loop.Client.ChangeRoute.SubscribesStore("Unit"));
+        Assert.IsFalse(loop.Client.ChangeRoute.SubscribesStore("Unit", ""));
         Assert.IsFalse(host.RefuseSubscription(GesSubscriptionTarget.ForStore("Unit"), GesSubscriptionRefusal.Limit), "The host counted no static subscription.");
     }
 

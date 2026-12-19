@@ -209,8 +209,9 @@ subscribed: its `TypeName` without `@` and its `Kind`, `Store` for the whole sto
 or `Entry` for one entry, with the root or entry `Handle` (absent for a store), and by its `Projection` the
 [view](Network.md#choosing-a-view) it reads, named without `:`: a projection, the state schema for the full state, or empty
 when it names none. Two targets are equal when type, kind, `Projection` and handle identity are, so two views of one entry are
-two subscriptions with counts of their own; the version, reference and projection of the handle do not count. The targets of
-scripts name no view.
+two subscriptions with counts of their own; the version, reference and projection of the handle do not count. A script's
+store form `@X(:P)` names `P`, on every routed type; an entry handle names the projection it carries only on a type with
+[several views](#several-views). The targets of a type the host owns name no view.
 
 **Counting.** Each Program instance holds a set of targets; the host counts holders per target. `subscribe` of a target
 the instance already holds yields true and asks nothing. Otherwise, on a type with a route, the host calls the route's
@@ -255,7 +256,8 @@ without a route changes nothing and yields false.
 
 **Static subscriptions.** A route may keep a whole store current on its own, as a network connection does for a
 [`subscribes` route](Network.md#static-subscriptions), without any instance holding the store target. Its
-`SubscribesStore(typeName)` (Swift `subscribesStore(_:)`) answers whether it does; the host counts nothing for it and
+`SubscribesStore(typeName, projection)` (Swift `subscribesStore(_:projection:)`) answers whether it does, for a type with
+[several views](#several-views) for the view the watch reads and else with an empty projection; the host counts nothing for it and
 asks it for watches only. A thrown non-fatal exception counts as false.
 
 **Owned subscriptions.** A network connection counts the accepted subscriptions of the other side on a store this host
@@ -277,6 +279,42 @@ The cache's changes reach the watches through `ReportChanges` (Swift `reportChan
 changes a connection applied to a cache of a type the host caches through a route, and the next frame forgets the
 states read of those entries and fires the watches of the cache, sends in setup order and entries in key order, as for a
 commit of an owned store, without a transaction log entry.
+
+### Several views
+
+> **Since: Unreleased**
+
+The owner of a type may share it in several [views](Network.md#owns-blocks), each with entries, states and changes of its own.
+Two members tell the host; a [network connection](Network.md#stores) answers both, and by default there are no views:
+
+- The change route's `HasViews(typeName)` (Swift `hasViews(_:)`) tells that the type has several, and its `ReadView(typeName,
+  projection)` (Swift `readView(_:projection:)`) gives the view a handle with this projection [reads](Network.md#reading-handles): the view's
+  projection, empty for the full state, or none (C# null, Swift nil). The default gives the projection itself. A thrown
+  non-fatal exception counts as false and as none.
+- The resolver's `HasViews` (Swift `hasViews`) tells that it keeps them.
+
+Scripts then behave as follows; with a single view nothing changes.
+
+- **Reads.** The resolver answers every projection itself. The host derives no projection from a full state it read, neither for
+  reads nor for conversions such as `target as :P` and parameters of type `@X(:P)`: an unpinned handle passes to a filtered projection exactly when the
+  resolver answers a state through it. A pinned handle keeps the state of its version, which the projection is derived from.
+  Whether a [resolved argument](#resolved-arguments) is missing counts for the view of its handle, as do `@cached`, `@resolved` and `@missing`.
+- **Stores.** `@X(:P)[...]` lists through `Handles(root, projection)` (Swift `handles(root:projection:)`), called at most once per
+  projection, root and handler invocation, and reads the states through `P`; a read without a projection passes none. The
+  host never calls `Enumerate` of such a resolver.
+- **Subscriptions.** A subscription names exactly one view, and the route refuses one that the owner does not share.
+- **Watches.** A watch belongs to the view `ReadView` gives for its projection; without one it yields false. Only
+  subscriptions of this view cover it, where the state schema's name and no name both mean the full state, and only its acceptance takes the
+  membership afresh. The firing handle carries the watched projection.
+- **Reports.** A `GesHandleChange` names the view its entry changed in with `Projection` (Swift `projection`), empty for the full state, and fires only the
+  watches of this view. A network connection sets it for types with several views only.
+- **Changes.** An operation names the projection of the handle it is written through
+  (`GesChangeOperation.Projection`), whichever view the handle reads, so a projection the owner does not share is settled as
+  `#unreachable`; `remove` of the whole store names none. Its [base](#change-bases) comes from the state read through that
+  projection: a field the projection takes by its name, also a renamed one, has a base, while a whole entry has none, nor has an entry the
+  view does not hold, since it may exist all the same.
+
+`IsWatched` and `WatchedHandles` do not tell views apart.
 
 ### Host reset
 
@@ -473,7 +511,7 @@ handler builds or takes from other values resolve one by one.
 **Cache.** Each handler invocation owns one cache keyed by handle type, identity, carried version and projection. Every state
 read of the same object in that invocation, including across pauses, uses the first answer, so a handler sees one
 consistent state per object. A full state answer also serves later reads of the same object through any projection,
-which the host derives from it. The cache starts with the states of the message's
+which the host derives from it, unless the resolver keeps [several views](#several-views). The cache starts with the states of the message's
 [resolved arguments](#resolved-arguments) and ends with the invocation. Between handlers the host keeps only the
 [state cache](#state-cache), which lends no state without asking the resolver; nothing is shared between hosts. Cached
 states are immutable values, so entries, and the values a handler took from them, may share storage.

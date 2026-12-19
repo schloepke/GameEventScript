@@ -85,7 +85,7 @@ Validation uses the following semantic codes:
   deferred sends.
 - `validate.invalidSubscription` (the operand of a [subscription](Language.md#subscriptions) has a
   known type that cannot be subscribed: a value that is not a handle, an `@Transaction` or `@Conflict`,
-  a type without state, or the store form with a projection); **Since: Unreleased** — subscriptions.
+  or a type without state); **Since: Unreleased** — subscriptions.
 - `validate.forbiddenInChangeRequest` (a [change request handler](Language.md#change-requests)
   that writes stores, sends or cancels, or draws random values, in its body or a routine it
   calls), `validate.undecidedChangeRequest` (a path through such a handler that ends without

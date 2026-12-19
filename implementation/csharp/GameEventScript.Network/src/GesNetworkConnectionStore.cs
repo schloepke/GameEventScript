@@ -68,7 +68,7 @@ public sealed partial class GesNetworkConnection
     /// (specs/Network.md#push-work). A later call replaces the resolver.
     /// </summary>
     /// <param name="type">The handle type of a store this side owns.</param>
-    /// <param name="resolver">The resolver; its <see cref="IGesHandleResolver.Handles"/> lists the store's objects.</param>
+    /// <param name="resolver">The resolver; its <see cref="IGesHandleResolver.Handles(GesHandle?)"/> lists the store's objects.</param>
     /// <param name="party">The party passed to every resolve call.</param>
     /// <param name="host">
     /// The host that keeps the store, or <see langword="null"/>. The other side's accepted store subscriptions count as
@@ -838,6 +838,8 @@ public sealed partial class GesNetworkConnection
         if (received.Arrived) NotifyWaiters(link);
         if (received.Puts.Count == 0 && received.Removes.Count == 0) return true;
         List<GesHandleChange>? changes = null;
+        // A change names its view only where the type has several, so a host tells them apart.
+        var projection = Network.Views(link.Type.Name).Length > 1 ? link.Store.Projection?.Name ?? "" : "";
         List<GesHandle>? added = null;
         List<GesHandle>? changed = null;
         List<GesStoreRemoval>? removed = null;
@@ -848,7 +850,7 @@ public sealed partial class GesNetworkConnection
             if (cached is null) (added ??= []).Add(identity);
             else if (cached.EntryHash != put.EntryHash) (changed ??= []).Add(identity);
             if (cached is not null ? cached.EntryHash != put.EntryHash && (pushed || !Unanswered(link, identity)) : pushed)
-                (changes ??= []).Add(new GesHandleChange(cached is null ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed, identity));
+                (changes ??= []).Add(new GesHandleChange(cached is null ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed, identity, default, projection));
         }
 
         foreach (var pair in received.Removes)
@@ -857,7 +859,7 @@ public sealed partial class GesNetworkConnection
             // subscription, such as the initial state of an entry subscription to an entry that is not visible.
             if (link.Cache[pair.Key] is null && (pushed || pair.Value.Reason != GesStoreRemovalReason.NotVisible || !Unanswered(link, pair.Value.Handle))) continue;
             (removed ??= []).Add(pair.Value);
-            if (pushed) (changes ??= []).Add(new GesHandleChange(GesHandleChangeKind.Removed, pair.Value.Handle));
+            if (pushed) (changes ??= []).Add(new GesHandleChange(GesHandleChangeKind.Removed, pair.Value.Handle, default, projection));
         }
 
         changes?.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
@@ -1245,9 +1247,13 @@ public sealed partial class GesNetworkConnection
             Request();
         }
 
-        // Handles are listed without naming a view; without the full state among several views nothing is listed.
-        public IReadOnlyList<GesHandle>? Handles(GesHandle? root)
-            => connection.Network.FindStore(views[0].Type.Name) is { } store ? connection._storeLinks[store.Index].Cache.Handles(root) : null;
+        // Without a projection the unnamed view lists; without the full state among several views nothing is listed.
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => Handles(root, "");
+
+        public bool HasViews => views.Length > 1;
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root, string projection)
+            => connection.Network.ReadStore(views[0].Type.Name, projection) is { } store ? connection._storeLinks[store.Index].Cache.Handles(root) : null;
 
         public GesHandleAuthority Authority => GesHandleAuthority.Cache;
 

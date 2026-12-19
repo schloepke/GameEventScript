@@ -39,10 +39,8 @@ final class GesVirtualMachine {
     lazy var constructorCall = GesExternalTypeConstructorCall()
     // The states the running handler invocation has read; it survives pauses and ends with the invocation.
     @exclusivity(unchecked) var handleStates: [GesHandleStateComparer: GesHandleState] = [:]
-    // The handles of the running message's snapshot: its `resolved` arguments and the handles that came with it, each
-    // with whether it was answered missing (specs/HostRuntime.md#resolved-arguments).
-    @exclusivity(unchecked) var handleSnapshot: [GesHandle: Bool]?
-    // The snapshot itself, from which a commit drops the entries it wrote.
+    // The running message's snapshot: its `resolved` arguments and the handles that came with it, each with whether it was
+    // answered missing (specs/HostRuntime.md#resolved-arguments). A commit drops the entries it wrote.
     @exclusivity(unchecked) var heldSnapshot: GesHeldSnapshot?
     // The normalization loop's position among the pending rows and the row transactionNext read last.
     var transactionCursor = 0

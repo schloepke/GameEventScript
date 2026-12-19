@@ -426,7 +426,7 @@ public sealed class GesSubscriptionTests
             if (target.ToString() == FatalOn) throw new Fatal(new GesDiagnostic(GesDiagnosticPhase.Runtime, "route.fault", "The route fails."));
         }
 
-        public bool SubscribesStore(string typeName) => false;
+        public bool SubscribesStore(string typeName, string projection) => false;
     }
 
     // A network cache that cannot reach the owner: every read fails the reading handler.

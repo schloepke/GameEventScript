@@ -294,7 +294,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   not list is refused without a frame with the new `GesSubscriptionRefusal.NotShared`. The TypeScript client keeps a
   cache per view (`store(type, projection)`, `readStore(handle)`, `subscribeStore(target)`), reads the views from the
   generation layout, whose stores then list `readBy` and whose handle fields name their `projection`, and gets generated
-  getters such as `workflowAsWorkflowPublicStore`. Not yet available: scripts cannot name a view in `subscribe`, and
+  getters such as `workflowAsWorkflowPublicStore`. Scripts name a view too (specs/HostRuntime.md#several-views): `subscribe
+  @Workflow(:ArchivedWorkflow)` and a projected handle subscribe exactly that view, watches and store reads belong to the view
+  they name, and a change goes to the view of its handle. `IGesChangeRoute.SubscribesStore` takes the projection, the new
+  `IGesChangeRoute.HasViews` and `ReadView`, `IGesHandleResolver.HasViews` and `Handles(root, projection)` describe a route and
+  resolver with several views, and `GesHandleChange.Projection` names the view of a reported change. Not yet available:
   `attached` lines are rejected with `schema.invalidRoute`.
 - Rights to change state over a network (specs/Network.md#rights-to-change): each line of an `owns` block has its own `accepting
   changes from client`, and `accepting changes from client where rule` names the entries the other side may change, as in
@@ -760,7 +764,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   store the other side owns after every handshake, with its `owns` view and outside the host count; they enter the
   canonical form and the network hash, `schema.invalidRoute` rejects one the other side does not own, and the layout
   lists them as `subscriptions`. The limits and the refusal of store subscriptions apply; the new route member
-  `IGesChangeRoute.SubscribesStore` (Swift `subscribesStore(_:)`) lets a watch of such a cache count as covered
+  `IGesChangeRoute.SubscribesStore` (Swift `subscribesStore(_:projection:)`) lets a watch of such a cache count as covered
   (specs/Network.md#static-subscriptions, specs/Schemas.md#generation-layout).
 - Store listeners: `GesHostBuilder.WithStoreListener(type, listener)` (Swift `withStoreListener(_:for:)`) with
   `IGesStoreListener.StoreChanged` (Swift `GesStoreListener.storeChanged`) hears the entries each commit created,

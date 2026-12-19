@@ -37,6 +37,91 @@ final class NetworkAcceptanceTests: XCTestCase {
         on Probe(target as @Target) { emit Out(value: 'twice ' + (target.twice as :Text)) }
         """
 
+    private static let views = """
+        schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
+        projection :Named of :Contact as { label }
+        projection :Short of :Named as { label }
+        projection :Strong of :Contact as { label, strength } where strength > 50
+        handle @Target of :Contact with id :Number integer between 0 and 65535
+        wire schema :Note as { value: :Number integer between 0 and 9 }
+        network :Game as {
+          server sends :Note reliable
+          server owns @Target {
+            as :Named accepting changes from client
+            as :Strong
+          }
+          client subscribes @Target(:Strong)
+        }
+        """
+
+    private static let viewScript = """
+        module main
+        on Go {
+          let early be emit on change of @Target(:Named) Changed(target: nothing)
+          let strong be emit on every change of @Target(:Strong) as entry named 'strong' StrongChanged(target: entry)
+          let left be emit on every removal of @Target(:Strong) as entry named 'left' Left(target: entry)
+          let named be subscribe @Target(:Named)
+          let unlisted be subscribe @Target(:Short)
+          let unnamed be subscribe @Target
+          let short be emit on every change of @Target(:Short) as entry named 'short' Changed(target: entry)
+          emit Out(value: [early, strong, left, named, unlisted, unnamed, short] as :Text)
+        }
+        on Count { emit Out(value: [@Target(:Named)[:count], @Target(:Short)[:count], @Target(:Strong)[:count], @Target[:count] default -1] as :Text) }
+        on Changed(target as @Target(:Short)) { emit Out(value: 'short ' + target.label) }
+        on StrongChanged(target as @Target(:Strong)) { emit Out(value: 'strong ' + (target.strength as :Text)) }
+        on Left(target) { emit Out(value: 'left') }
+        on Rename(target as @Target(:Named)) { transaction { set target.label to 'Omega' } }
+        on Shorten(target as @Target(:Short)) {
+          let t be transaction { set target.label to 'Omega' }
+          emit Out(value: t.reason as :Text)
+        }
+        """
+
+    // Two views of one type on one script host (specs/HostRuntime.md#several-views): each is subscribed, watched, listed and
+    // changed for itself, :Strong by the network's static subscription. A handle through :Short, which is not listed, reads
+    // :Named, but neither subscribes nor changes through it.
+    func testScriptsOfAClientHostReadSubscribeAndChangeEachView() throws {
+        let started = try start(Self.views, Self.viewScript, access: .acceptsChanges)
+        var now: Int64 = 0
+        try send(started.host, "Go")
+        try settle(started.loop, &now)
+        try take(started.loop, started.host, &now)
+        XCTAssertEqual(started.seen.seen, ["refused @Target(:Short) notShared", "refused @Target notShared", "[false, true, true, true, false, false, true]"])
+        started.seen.seen.removeAll()
+        try send(started.host, "Count")
+        XCTAssertEqual(started.seen.seen, ["[2, 2, 2, -1]"])
+        started.seen.seen.removeAll()
+
+        // A change that only :Strong shows, then one that takes the entry out of :Strong and renames it in :Named.
+        started.objects.states[try target(4)] = contact("Beta", 90)
+        try started.loop.server.storeListener.storeChanged("Target", created: [], changed: [try target(4)], removed: [])
+        try settle(started.loop, &now)
+        try take(started.loop, started.host, &now)
+        started.objects.states[try target(5)] = contact("Delta", 10)
+        try started.loop.server.storeListener.storeChanged("Target", created: [], changed: [try target(5)], removed: [])
+        try settle(started.loop, &now)
+        try take(started.loop, started.host, &now)
+        XCTAssertEqual(started.seen.seen.sorted(), ["left", "short Delta", "strong 90"])
+        started.seen.seen.removeAll()
+        try send(started.host, "Count")
+        XCTAssertEqual(started.seen.seen, ["[2, 2, 1, -1]"])
+        started.seen.seen.removeAll()
+
+        try send(started.host, "Rename", 5)
+        try send(started.host, "Shorten", 5)
+        XCTAssertEqual(started.seen.seen, ["#unreachable"])
+        try settle(started.loop, &now)
+        var requests: [GesChangeRequest] = []
+        var next = started.loop.server.nextEvent()
+        while next.kind != .none {
+            if next.kind == .changeRequested, let request = next.changeRequest { requests.append(request) }
+            next = started.loop.server.nextEvent()
+        }
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.operations.first?.projection, "Named")
+        XCTAssertEqual(requests.first?.operations.first?.field, "label")
+    }
+
     func testAnAcceptanceWaitsBehindTheEventsReceivedBeforeIt() throws {
         let started = try start()
         var now: Int64 = 0
@@ -96,19 +181,19 @@ final class NetworkAcceptanceTests: XCTestCase {
         let objects: Objects
     }
 
-    private func start() throws -> Started {
-        let set = try GesSchemaSet(parsing: Self.source)
+    private func start(_ source: String = NetworkAcceptanceTests.source, _ script: String = NetworkAcceptanceTests.script, access: GesHandleAccess = .cached) throws -> Started {
+        let set = try GesSchemaSet(parsing: source)
         let type = try XCTUnwrap(set.handleTypes.first { $0.name == "Target" })
         let loop = try connected(set.network("Game").bind())
         let objects = Objects()
         objects.states[try target(4)] = contact("Beta", 80)
         objects.states[try target(5)] = contact("Gamma", 60)
-        try loop.server.own(type, resolver: objects)
+        try loop.server.own(type, resolver: objects, party: 1)
 
         let seen = SeenHandler()
         let host = try GameEventScriptHost.makeBuilder().withHandleResolver(loop.client.resolver(type), for: type).withChangeRoute(loop.client.changeRoute, for: type)
             .withRuntimeObserver(Errors(seen)).build()
-        _ = try host.load(GesProgramBuilder().withHandleTypes(set.handleTypes, access: .cached).addScript(Self.script).compile())
+        _ = try host.load(GesProgramBuilder().withHandleTypes(set.handleTypes, access: access).addScript(script).compile())
         _ = try host.startForTest()
         loop.client.receivingHost = host
         _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: seen)
@@ -189,6 +274,8 @@ final class NetworkAcceptanceTests: XCTestCase {
         init(_ seen: SeenHandler) { self.seen = seen }
 
         func runtimeError(_ diagnostic: GesDiagnostic) { seen.seen.append("error \(diagnostic.code)") }
+
+        func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal) { seen.seen.append("refused \(target) \(reason)") }
     }
 
     private final class SeenHandler: GesNativeMessageHandler {

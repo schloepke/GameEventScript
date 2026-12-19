@@ -24,8 +24,9 @@ internal partial class GesVirtualMachine
     private static readonly Comparison<GesHandle> HandleOrder = static (left, right) => left.CompareTo(right);
 
     // The handles each store or root's parts the running invocation listed, in key order; null for a type that does not
-    // enumerate. It survives pauses and ends with the invocation like the state cache.
-    private Dictionary<(string Type, GesHandle? Root), GesHandle[]?>? _storeHandles;
+    // enumerate. It survives pauses and ends with the invocation like the state cache. Of a resolver with several views each
+    // projection has handles of its own, which carry it; of any other the view is empty.
+    private Dictionary<(string Type, GesHandle? Root, string View), GesHandle[]?>? _storeHandles;
 
     // The enumerations of sources that run in the invocation, one per type and root.
     private Dictionary<(string Type, GesHandle? Root), StoreEnumeration>? _storeEnumerations;
@@ -87,7 +88,7 @@ internal partial class GesVirtualMachine
         var filtered = projection?.Declaration.IsFiltered == true;
         if ((flags & (byte)GesInstructionFlag.Iterate) == 0)
         {
-            var handles = StoreHandles(binding, root, filtered || selector is StoreSelector.Values or StoreSelector.Entries);
+            var handles = StoreHandles(binding, projection, root, filtered || selector is StoreSelector.Values or StoreSelector.Entries);
             if (projection is null || handles is null) WriteStore(destinationRegister, binding, handles, selector);
             else WriteStoreView(destinationRegister, binding, projection, handles, selector);
             return;
@@ -98,11 +99,11 @@ internal partial class GesVirtualMachine
         var key = (binding.Type.Name, root);
         StoreIterator? iterator = null;
         var states = filtered || selector != StoreSelector.Keys;
-        if ((states || _storeEnumerations?.ContainsKey(key) == true) && (_storeHandles is null || !_storeHandles.ContainsKey(key)) &&
+        if (!binding.HasViews && (states || _storeEnumerations?.ContainsKey(key) == true) && (_storeHandles is null || !_storeHandles.ContainsKey((key.Name, root, ""))) &&
             StoreEnumerationOf(binding, root) is { } enumeration)
             iterator = new StoreIterator(this, binding, projection, selector, null, enumeration);
 
-        if (iterator is null && StoreHandles(binding, root, states) is { } listed) iterator = new StoreIterator(this, binding, projection, selector, listed, null);
+        if (iterator is null && StoreHandles(binding, projection, root, states) is { } listed) iterator = new StoreIterator(this, binding, projection, selector, listed, null);
         if (iterator is null) SetNothing(destinationRegister);
         else SetIterator(destinationRegister, iterator);
     }
@@ -132,7 +133,7 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        if (filtered || selector != StoreSelector.Keys) StoreStates(binding, handles);
+        if (filtered || selector != StoreSelector.Keys) StoreStates(binding, handles, binding.HasViews ? projection : null);
         var elements = new List<GesValue>(handles.Length);
         foreach (var handle in handles)
         {
@@ -147,7 +148,7 @@ internal partial class GesVirtualMachine
     }
 
     // The state of an object through a projection, narrowed from the full state the invocation read and cached for the
-    // view's handle.
+    // view's handle; a resolver with several views answered it itself.
     private GesHandleState StoreView(GesHandleBinding binding, GesSchema projection, GesHandle handle)
     {
         var states = _handleStates!;
@@ -180,7 +181,7 @@ internal partial class GesVirtualMachine
             }
         }
 
-        var states = StoreStates(binding, handles);
+        var states = StoreStates(binding, handles, null);
         if (selector == StoreSelector.Values)
         {
             SetList(destinationRegister, states);
@@ -202,15 +203,16 @@ internal partial class GesVirtualMachine
     // The resolver's handles of the store, or of one root's parts, checked, without version or view and in key order; the
     // first answer of the invocation is reused. A read of states prefers the source's enumeration, a read of keys or the
     // count its listing, which reads no state.
-    private GesHandle[]? StoreHandles(GesHandleBinding binding, GesHandle? root, bool states)
+    private GesHandle[]? StoreHandles(GesHandleBinding binding, GesSchema? projection, GesHandle? root, bool states)
     {
-        var cache = _storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>();
-        var key = (binding.Type.Name, root);
+        var cache = _storeHandles ??= new Dictionary<(string Type, GesHandle? Root, string View), GesHandle[]?>();
+        var view = binding.HasViews && projection is not null ? projection.Name : "";
+        var key = (binding.Type.Name, root, view);
         if (cache.TryGetValue(key, out var cached)) return cached;
-        // A running enumeration answers every read of its store, so the invocation lists it once.
-        var running = _storeEnumerations?.ContainsKey(key) == true;
-        var listed = states || running ? null : GesHandleStates.Handles(binding, root);
-        if (listed is null && StoreEnumerationOf(binding, root) is { } enumeration)
+        // A running enumeration answers every read of its store, so the invocation lists it once. Several views are only listed.
+        var running = _storeEnumerations?.ContainsKey((binding.Type.Name, root)) == true;
+        var listed = (states || running) && !binding.HasViews ? null : GesHandleStates.Handles(binding, root, view);
+        if (listed is null && !binding.HasViews && StoreEnumerationOf(binding, root) is { } enumeration)
         {
             // An enumerating source lists its handles with their states; draining it caches both.
             using var drain = new StoreIterator(this, binding, null, StoreSelector.Keys, null, enumeration);
@@ -221,7 +223,7 @@ internal partial class GesVirtualMachine
             return cache[key];
         }
 
-        if (states) listed = GesHandleStates.Handles(binding, root);
+        if (states && !binding.HasViews) listed = GesHandleStates.Handles(binding, root);
         GesHandle[]? handles = null;
         if (listed is not null)
         {
@@ -236,7 +238,7 @@ internal partial class GesVirtualMachine
                     throw GesHandleStates.InvalidHandles(type, $"the handle {handle} of another type");
                 if (root is not null && !GesHandle.FromWire(root.TypeName, handle.Id, default, default, false).Equals(root))
                     throw GesHandleStates.InvalidHandles(type, $"the handle {handle} of another root");
-                handles[index] = handle.WithView(default, "");
+                handles[index] = handle.WithView(default, view);
             }
 
             Array.Sort(handles, HandleOrder);
@@ -249,8 +251,9 @@ internal partial class GesVirtualMachine
         return handles;
     }
 
-    // The full state of the handle at `index`, resolving it with up to StoreBatch uncached handles after it in one batch.
-    private GesValue StoreStateAt(GesHandleBinding binding, GesHandle[] handles, int index)
+    // The full state of the handle at `index`, or of its view with a projection, resolving it with up to StoreBatch uncached
+    // handles after it in one batch.
+    private GesValue StoreStateAt(GesHandleBinding binding, GesHandle[] handles, int index, GesSchema? projection)
     {
         var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
         if (states.TryGetValue(handles[index], out var known)) return known.State;
@@ -259,7 +262,7 @@ internal partial class GesVirtualMachine
         {
             for (var next = index; next < handles.Length && batch.Count < StoreBatch; next++)
                 if (!states.ContainsKey(handles[next]))
-                    AddCall(batch, binding, handles[next], null);
+                    AddCall(batch, binding, handles[next], projection);
             GesHandleStates.ResolveMany(binding, batch);
             for (var call = 0; call < batch.Count; call++) CacheChecked(states, binding, batch[call]);
         }
@@ -354,7 +357,7 @@ internal partial class GesVirtualMachine
                 {
                     if (_index >= _handles.Length) return default;
                     handle = _handles[_index];
-                    state = _selector == StoreSelector.Keys && !_filtered ? default : _vm.StoreStateAt(_binding, _handles, _index);
+                    state = _selector == StoreSelector.Keys && !_filtered ? default : _vm.StoreStateAt(_binding, _handles, _index, _binding.HasViews ? _projection : null);
                     _index++;
                 }
                 else
@@ -441,7 +444,7 @@ internal partial class GesVirtualMachine
             {
                 if (!MoveNext(out var listed, out var delivered))
                 {
-                    (_vm._storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>())[(_binding.Type.Name, _root)] = _handles.ToArray();
+                    (_vm._storeHandles ??= new Dictionary<(string Type, GesHandle? Root, string View), GesHandle[]?>())[(_binding.Type.Name, _root, "")] = _handles.ToArray();
                     End();
                     return false;
                 }
@@ -547,8 +550,9 @@ internal partial class GesVirtualMachine
         foreach (var enumeration in open) enumeration.End();
     }
 
-    // The full states of the handles, nothing for a missing or invisible one; uncached ones resolve in one batch.
-    private GesValue[] StoreStates(GesHandleBinding binding, GesHandle[] handles)
+    // The full states of the handles, or those of their view with a projection, nothing for a missing or invisible one;
+    // uncached ones resolve in one batch.
+    private GesValue[] StoreStates(GesHandleBinding binding, GesHandle[] handles, GesSchema? projection)
     {
         var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
         var batch = _handleResolveBatch ??= new GesHandleResolveBatch();
@@ -556,7 +560,7 @@ internal partial class GesVirtualMachine
         {
             foreach (var handle in handles)
                 if (!states.ContainsKey(handle))
-                    AddCall(batch, binding, handle, null);
+                    AddCall(batch, binding, handle, projection);
             if (batch.Count > 0)
             {
                 GesHandleStates.ResolveMany(binding, batch);

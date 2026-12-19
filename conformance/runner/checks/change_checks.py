@@ -11,6 +11,7 @@ VERBS = ('set', 'add', 'subtract', 'scale', 'raise', 'lower', 'append', 'removeF
 REASONS = ('storageLimit', 'indexOutOfBounds', 'typeMismatch', 'fieldRule', 'notOwned', 'readOnly', 'sourceFailed',
            'severalSources', 'noRight', 'refused', 'undecided', 'ownerLimit', 'unreachable', 'pendingLimit', 'conflict', 'overwriteForbidden')
 TYPE_NAME = re.compile(r'[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\Z')
+STORE = re.compile(r'@[A-Z][A-Za-z0-9_]*(?:\(:[A-Z][A-Za-z0-9_]*\))?\Z')
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
 TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 # Validators decide accept, reject, undecided (no decision) or fail (throw); participants accept, reject, decide later or fail.
@@ -191,20 +192,21 @@ def compensations(raw):
 
 def subscriptions(raw):
     """The subscriptions the host passed to its routes during one phase, in call order
-    (specs/HostRuntime.md#subscriptions): `subscribe` or `unsubscribe`, the route's name, the handle type without @ and
-    the target, `@X` for a whole store or a handle's text form."""
+    (specs/HostRuntime.md#subscriptions): `subscribe`, `unsubscribe` or `refuse` for a view the route does not
+    list, the route's name, the handle type without @ and the target, `@X` for a whole store or a handle's text form, with
+    `(:P)` when it names a view."""
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a subscription sequence')
     for item in raw:
         closed(item, {'event', 'route', 'type', 'target'}, 'subscription')
-        if item.get('event') not in ('subscribe', 'unsubscribe'):
-            raise InvalidDocument('A subscription event is subscribe or unsubscribe')
+        if item.get('event') not in ('subscribe', 'unsubscribe', 'refuse'):
+            raise InvalidDocument('A subscription event is subscribe, unsubscribe or refuse')
         if not isinstance(item.get('route'), str) or not TAG.fullmatch(item['route']):
             raise InvalidDocument('A subscription names its route')
         if not isinstance(item.get('type'), str) or not TYPE_NAME.fullmatch(item['type']):
             raise InvalidDocument('A subscription names a handle type without @')
         target = item.get('target')
-        if not isinstance(target, str) or not (target == '@' + item['type'] or HANDLE.fullmatch(target) and target.startswith('@' + item['type'] + ':')):
+        if not isinstance(target, str) or not (STORE.fullmatch(target) and target[1:].split('(')[0] == item['type'] or HANDLE.fullmatch(target) and target.startswith('@' + item['type'] + ':')):
             raise InvalidDocument('A subscription target is the store @' + item['type'] + ' or one of its handles in text form')
     return raw
 
@@ -264,8 +266,10 @@ def sends(raw, value):
             raise InvalidDocument('A change send has operations')
         normalized = []
         for raw_operation in operations:
-            closed(raw_operation, {'verb', 'type', 'entry', 'field', 'index', 'value', 'base'}, 'sent change operation')
-            operation({key: item for key, item in raw_operation.items() if key != 'value'})
+            closed(raw_operation, {'verb', 'type', 'projection', 'entry', 'field', 'index', 'value', 'base'}, 'sent change operation')
+            if 'projection' in raw_operation and (not isinstance(raw_operation['projection'], str) or not TYPE_NAME.fullmatch(raw_operation['projection'])):
+                raise InvalidDocument('A sent operation names its view without :')
+            operation({key: item for key, item in raw_operation.items() if key not in ('value', 'projection')})
             if ('value' in raw_operation) != (raw_operation['verb'] in OPERAND_VERBS):
                 raise InvalidDocument('A sent operation has a value exactly when its verb takes an operand')
             normalized.append({key: value(item) if key == 'value' else item for key, item in raw_operation.items()})

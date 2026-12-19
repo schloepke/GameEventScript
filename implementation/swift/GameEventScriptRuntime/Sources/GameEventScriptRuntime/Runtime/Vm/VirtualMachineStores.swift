@@ -16,10 +16,12 @@ extension GesVirtualMachine {
         case entries
     }
 
-    // Keys of the per-invocation listing cache: the type and the root of the parts, absent for the whole store.
+    // Keys of the per-invocation listing cache: the type and the root of the parts, absent for the whole store. Of a resolver
+    // with several views each projection has handles of its own, which carry it; of any other the view is empty.
     struct StoreKey: Hashable {
         let type: String
         let root: GesHandle?
+        var view = ""
     }
 
     func clearStoreHandles() {
@@ -69,7 +71,7 @@ extension GesVirtualMachine {
         // A filtered view lists only the objects that pass its rules, which its states tell.
         let filtered = projection?.declaration.isFiltered == true
         if flags & storeIterateFlag == 0 {
-            let handles = try listStoreHandles(binding, root, states: filtered || selector == .values || selector == .entries)
+            let handles = try listStoreHandles(binding, projection, root, states: filtered || selector == .values || selector == .entries)
             if let projection, let handles { try writeStoreView(destination, binding, projection, handles, selector) } else { try writeStore(destination, binding, handles, selector) }
             return
         }
@@ -79,10 +81,10 @@ extension GesVirtualMachine {
         var iterator: StoreIterator?
         let key = StoreKey(type: binding.type.name, root: root)
         let states = filtered || selector != .keys
-        if states || storeEnumerations[key] != nil, storeHandles[key] == nil, let enumeration = try storeEnumeration(binding, root) {
+        if !binding.hasViews, states || storeEnumerations[key] != nil, storeHandles[key] == nil, let enumeration = try storeEnumeration(binding, root) {
             iterator = StoreIterator(self, binding, projection, selector, nil, enumeration)
         }
-        if iterator == nil, let handles = try listStoreHandles(binding, root, states: states) { iterator = StoreIterator(self, binding, projection, selector, handles, nil) }
+        if iterator == nil, let handles = try listStoreHandles(binding, projection, root, states: states) { iterator = StoreIterator(self, binding, projection, selector, handles, nil) }
         if let iterator { setIterator(destination, iterator) } else { setNothing(destination) }
     }
 
@@ -107,7 +109,7 @@ extension GesVirtualMachine {
         }
 
         let states = filtered || selector != .keys
-        if states { _ = try storeStates(binding, handles) }
+        if states { _ = try storeStates(binding, handles, binding.hasViews ? projection : nil) }
         var elements: [GesValue] = []
         elements.reserveCapacity(handles.count)
         for handle in handles {
@@ -120,7 +122,7 @@ extension GesVirtualMachine {
     }
 
     // The state of an object through a projection, narrowed from the full state the invocation read and cached for the
-    // view's handle.
+    // view's handle; a resolver with several views answered it itself.
     fileprivate func storeView(_ binding: GesHandleBinding, _ projection: GesSchema, _ handle: GesHandle) throws -> GesHandleState {
         let view = handle.withView(.nothing, projection.name)
         let key = GesHandleStateComparer(view)
@@ -148,7 +150,7 @@ extension GesVirtualMachine {
             break
         }
 
-        let states = try storeStates(binding, handles)
+        let states = try storeStates(binding, handles, nil)
         if selector == .values {
             setList(destination, states)
             return
@@ -165,13 +167,14 @@ extension GesVirtualMachine {
     // The resolver's handles of the store, or of one root's parts, checked, without version or view and in key order; the
     // first answer of the invocation is reused. A read of states prefers the source's enumeration, a read of keys or the
     // count its listing, which reads no state.
-    private func listStoreHandles(_ binding: GesHandleBinding, _ root: GesHandle?, states: Bool) throws -> [GesHandle]? {
+    private func listStoreHandles(_ binding: GesHandleBinding, _ projection: GesSchema?, _ root: GesHandle?, states: Bool) throws -> [GesHandle]? {
         let type = binding.type
-        let key = StoreKey(type: type.name, root: root)
+        let view = binding.hasViews ? projection?.name ?? "" : ""
+        let key = StoreKey(type: type.name, root: root, view: view)
         if let cached = storeHandles[key] { return cached }
-        // A running enumeration answers every read of its store, so the invocation lists it once.
-        var listed = states || storeEnumerations[key] != nil ? nil : try GesHandleStates.handles(binding, root)
-        if listed == nil, let enumeration = try storeEnumeration(binding, root) {
+        // A running enumeration answers every read of its store, so the invocation lists it once. Several views are only listed.
+        var listed = !binding.hasViews && (states || storeEnumerations[key] != nil) ? nil : try GesHandleStates.handles(binding, root, projection: view)
+        if listed == nil, !binding.hasViews, let enumeration = try storeEnumeration(binding, root) {
             // An enumerating source lists its handles with their states; draining it caches both.
             let drain = StoreIterator(self, binding, nil, .keys, nil, enumeration)
             defer { drain.close() }
@@ -179,7 +182,7 @@ extension GesVirtualMachine {
             return storeHandles[key]!
         }
 
-        if states { listed = try GesHandleStates.handles(binding, root) }
+        if states && !binding.hasViews { listed = try GesHandleStates.handles(binding, root) }
         var handles: [GesHandle]?
         if let listed {
             let hasPart = type.part != nil
@@ -192,7 +195,7 @@ extension GesVirtualMachine {
                 if let root, GesHandle.fromWire(typeName: root.typeName, id: handle.id, version: .nothing, part: .nothing, isKeyed: false) != root {
                     throw GesHandleStates.invalidHandles(type, "the handle \(handle) of another root")
                 }
-                checked.append(handle.withView(.nothing, ""))
+                checked.append(handle.withView(.nothing, view))
             }
 
             checked.sort { GesHandle.compare($0, $1) < 0 }
@@ -207,15 +210,16 @@ extension GesVirtualMachine {
         return handles
     }
 
-    // The full state of the handle at `index`, resolving it with up to storeBatch uncached handles after it in one batch.
-    fileprivate func storeState(_ binding: GesHandleBinding, _ handles: [GesHandle], at index: Int) throws -> GesValue {
+    // The full state of the handle at `index`, or of its view with a projection, resolving it with up to storeBatch uncached
+    // handles after it in one batch.
+    fileprivate func storeState(_ binding: GesHandleBinding, _ handles: [GesHandle], at index: Int, _ projection: GesSchema?) throws -> GesValue {
         if let known = handleStates[GesHandleStateComparer(handles[index])] { return known.state }
         let batch = handleResolveBatch
         do {
             defer { batch.end() }
             var next = index
             while next < handles.count && batch.count < storeBatch {
-                if handleStates[GesHandleStateComparer(handles[next])] == nil { addHandleCall(batch, binding, handles[next], nil) }
+                if handleStates[GesHandleStateComparer(handles[next])] == nil { addHandleCall(batch, binding, handles[next], projection) }
                 next += 1
             }
             try GesHandleStates.resolveMany(binding, batch)
@@ -240,13 +244,14 @@ extension GesVirtualMachine {
         return handleStates[GesHandleStateComparer(handle)]!.state
     }
 
-    // The full states of the handles, nothing for a missing or invisible one; uncached ones resolve in one batch.
-    private func storeStates(_ binding: GesHandleBinding, _ handles: [GesHandle]) throws -> [GesValue] {
+    // The full states of the handles, or those of their view with a projection, nothing for a missing or invisible one;
+    // uncached ones resolve in one batch.
+    private func storeStates(_ binding: GesHandleBinding, _ handles: [GesHandle], _ projection: GesSchema?) throws -> [GesValue] {
         let batch = handleResolveBatch
         do {
             defer { batch.end() }
             for handle in handles where handleStates[GesHandleStateComparer(handle)] == nil {
-                addHandleCall(batch, binding, handle, nil)
+                addHandleCall(batch, binding, handle, projection)
             }
             if batch.count > 0 {
                 try GesHandleStates.resolveMany(binding, batch)
@@ -350,7 +355,7 @@ private final class StoreIterator: GesIterator {
             if let handles {
                 if index >= handles.count { return nil }
                 handle = handles[index]
-                state = selector == .keys && !filtered ? GesValue.nothing : try vm.storeState(binding, handles, at: index)
+                state = selector == .keys && !filtered ? GesValue.nothing : try vm.storeState(binding, handles, at: index, binding.hasViews ? projection : nil)
                 index += 1
             } else {
                 guard let entry = try enumeration?.read(index) else {

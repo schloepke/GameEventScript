@@ -17,6 +17,9 @@ internal sealed class GesHandleBinding(GesHandleType type, IGesHandleResolver re
 
     // Which source the host registered: a resolver (read-only when authoritative), its own storage or a writable source.
     internal GesHandleSourceKind Kind { get; } = kind;
+
+    // Whether the resolver keeps several views, each read through itself (specs/HostRuntime.md#several-views).
+    internal bool HasViews { get; } = resolver is { HasViews: true };
 }
 
 internal enum GesHandleSourceKind : byte
@@ -80,18 +83,44 @@ internal sealed class GesHeldSnapshot
     internal Dictionary<GesHandle, bool> Missing { get; } = new();
 
     // The failure of each handle whose resolver failed or answered invalidly; such a handle also counts as missing.
-    internal Dictionary<GesHandle, GesDiagnostic>? Failed { get; private set; }
+    private Dictionary<GesHandle, GesDiagnostic>? _failed;
 
-    internal void Add(GesHandle handle, GesHandleState state)
+    // The same for the types whose resolver keeps several views, by handle and view.
+    private Dictionary<(GesHandle Handle, string Projection), (bool Missing, GesDiagnostic? Failure)>? _views;
+
+    internal void Add(GesHandleBinding binding, GesHandle handle, GesHandleState state)
     {
         States[handle] = state;
-        Missing[handle] = state.State.IsNothing;
+        if (binding.HasViews) (_views ??= new())[(handle, handle.Projection)] = (state.State.IsNothing, null);
+        else Missing[handle] = state.State.IsNothing;
     }
 
-    internal void Fail(GesHandle handle, GesDiagnostic diagnostic)
+    internal void Fail(GesHandleBinding binding, GesHandle handle, GesDiagnostic diagnostic)
     {
-        (Failed ??= new())[handle] = diagnostic;
+        if (binding.HasViews)
+        {
+            (_views ??= new())[(handle, handle.Projection)] = (true, diagnostic);
+            return;
+        }
+
+        (_failed ??= new())[handle] = diagnostic;
         Missing[handle] = true;
+    }
+
+    // Whether the object was answered missing, in the handle's view where the resolver keeps several, with the failure; null
+    // when the snapshot does not hold it.
+    internal bool? Find(GesHandle handle, out GesDiagnostic? failure)
+    {
+        failure = null;
+        if (_views is { } views && views.TryGetValue((handle, handle.Projection), out var view))
+        {
+            failure = view.Failure;
+            return view.Missing;
+        }
+
+        if (!Missing.TryGetValue(handle, out var missing)) return null;
+        if (missing) _failed?.TryGetValue(handle, out failure);
+        return missing;
     }
 }
 
@@ -411,11 +440,12 @@ internal static class GesHandleStates
     }
 
     // Asks the type's resolver which handles it holds, of the store or of one root's parts; null when it does not enumerate.
-    internal static IReadOnlyList<GesHandle>? Handles(GesHandleBinding binding, GesHandle? root)
+    // Of a resolver with several views, those of the view the projection reads.
+    internal static IReadOnlyList<GesHandle>? Handles(GesHandleBinding binding, GesHandle? root, string projection = "")
     {
         try
         {
-            return binding.Resolver.Handles(root);
+            return binding.HasViews ? binding.Resolver.Handles(root, projection) : binding.Resolver.Handles(root);
         }
         catch (GesFatalRuntimeException)
         {

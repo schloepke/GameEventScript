@@ -705,8 +705,9 @@ error, since a cache never makes a side the owner ([ownership](Language.md#owner
 the receiver reads but does not own. Each change replaces the cache by a new store, and the connection reports
 `storeUpdated` with the store index and the [cache view](#cache-updates) of the change. The cache is the receiver's only copy; a host registers the connection's
 resolver of the type to let scripts read it. With several views the resolver answers each call from the cache of the view the
-call's projection [reads](#reading-handles), and a call that reads none as missing; it lists the entries of the
-[unnamed view](#choosing-a-view), and cannot list when there is none. That resolver answers from the cache; a handle the cache lacks answers
+call's projection [reads](#reading-handles), and a call that reads none as missing; it lists the entries of the view a
+projection reads, without one those of the full state, and cannot list when there is none. It then reports `HasViews`, and so does the change route for
+the type ([several views](HostRuntime.md#several-views)). That resolver answers from the cache; a handle the cache lacks answers
 *missing* and, while the connection is connected, queues a resolve request for it, so a later read finds it. Its
 authority is `cache`, and it answers `contains` for a handle the cache holds, a pinned handle only in exactly its version.
 To a call whose [held version](HostRuntime.md#unchanged-answers) is the version the cache answers for the entry, the
@@ -855,7 +856,8 @@ is `accepting changes from` its side. A connection's `ChangeRoute` (Swift `chang
 for each type whose store this side receives. Its send queues the operations of one block as one request frame on the
 channel of the first operation's store, in block order, with the overwrite flag, the block's idempotency key and each operation's base. An
 operation goes to the [view](#choosing-a-view) its `Projection` names (Swift `projection`), without one to the unnamed
-view; a script names none. It throws, which settles the transaction as `#unreachable`,
+view. A script's operation names the projection of the handle it is written through where the type has
+[several views](HostRuntime.md#several-views), and none otherwise. It throws, which settles the transaction as `#unreachable`,
 when the connection is not connected, an operation names a type or view without a store this side receives, or the request does
 not fit a store frame or the send queue's byte limit.
 
@@ -1066,8 +1068,8 @@ A store that the network marks `subscribed` with a [`subscribes` route](#declara
 itself, under the reserved subscription number `0` with the store target, without a subscribe frame and without
 counting in the receiver's host. When a connection becomes connected:
 
-- The receiver holds the subscription as unanswered at once. Its change route's `SubscribesStore(type)` (Swift
-  `subscribesStore(_:)`) answers true for the store's type from the connection's creation until the subscription ends,
+- The receiver holds the subscription as unanswered at once. Its change route's `SubscribesStore(type, projection)`
+  (Swift `subscribesStore(_:projection:)`) answers true for the store's view, [named](#choosing-a-view) as in a subscription, from the connection's creation until the subscription ends,
   so its host counts every [watch](HostRuntime.md#subscriptions) of the store as covered.
 - The owner serves the subscription as it answers a subscribe frame of a store target, before it queues any message of
   its own: the initial state and the answer `accepted` arrive before every message the owner sends after the handshake.

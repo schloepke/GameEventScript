@@ -46,7 +46,7 @@ public sealed partial class GameEventScriptHost
             if (Storage.Store(handle.TypeName) is not { Source: not null } && (Storage.Store(handle.TypeName) is not null || Storage.Routed(handle.TypeName) is null))
                 throw new ArgumentException($"The handle type {handle.TypeName} has neither a native source nor a change route in this host.", nameof(changes));
             var key = handle.HasVersion || !handle.Ref.IsNothing || handle.Projection.Length > 0 ? handle.WithView(default, "") : handle;
-            batch[index] = new GesHandleChange(change.Kind, key);
+            batch[index] = new GesHandleChange(change.Kind, key, default, change.Projection);
         }
 
         (_reports ??= []).Add((batch, null));

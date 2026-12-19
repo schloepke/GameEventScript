@@ -44,6 +44,9 @@ public struct GesHandleChange {
     /// The entry's new state Record, normalized to the state schema, in a commit; Nothing for a removal and in a report,
     /// whose states the host reads from the source.
     public let state: GesValue
+    /// The view the entry changed in, for a cached type with several views (`GesChangeRoute.hasViews(_:)`): its projection
+    /// without `:`, or empty for the full state. Only the sends that watch this view fire. Empty for every other type.
+    public let projection: String
 
     /// Creates a change, without a state as a report gives it or with the entry's new state.
     ///
@@ -51,10 +54,13 @@ public struct GesHandleChange {
     ///   - kind: How the entry changed.
     ///   - handle: The entry's handle, without version, ref or projection.
     ///   - state: The new state Record; Nothing for a removal and in a report.
-    public init(kind: GesHandleChangeKind, handle: GesHandle, state: GesValue = .nothing) {
+    ///   - projection: The view the entry changed in, for a type another host shares in several views, without `:`; empty for
+    ///     the full state.
+    public init(kind: GesHandleChangeKind, handle: GesHandle, state: GesValue = .nothing, projection: String = "") {
         self.kind = kind
         self.handle = handle
         self.state = state
+        self.projection = projection
     }
 }
 

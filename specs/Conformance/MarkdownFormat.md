@@ -538,6 +538,8 @@ actions, accepts `expectResult` and reports true.
 [`ReportChanges`](../HostRuntime.md#deferred-sends) call does. Its target is a nonempty list of changes instead of a
 string; each change is `{ handle: "@Target:3", kind: changed, record: "..." }` with `kind` one of `created`, `changed`
 or `removed`, and `record` a strict literal of the new state, required unless the kind is `removed`, where it is absent.
+For a type with `views` of the handle setup the optional `projection` names the view the entry changed in, left out for the
+full state, and the record is the view's.
 The adapter's scripted resolver and source answer later reads with the reported states. It is allowed in `stepActions`
 and native-handler actions, accepts `expectResult` and reports true; the batch is applied when the host's next pump
 starts, so all its changes fire each watcher at most once.
@@ -548,7 +550,8 @@ starts, so all its changes fire each watcher at most once.
 [`AcceptSubscription`](../HostRuntime.md#subscriptions) does. Its target is a map: `target` names the subscription as
 `@Target` for a store, as `root @Ship:1` for the parts of a root, written as the part type's handle without a part, or
 as a handle text for an entry, and `fill` lists the initial state the cache applied before the answer as
-`{ handle: "@Target:3", record: "..." }` with `record` a strict literal. The adapter's cache resolver then holds those
+`{ handle: "@Target:3", record: "..." }` with `record` a strict literal. The optional `projection` names the view of the target
+and of the filled states. The adapter's cache resolver then holds those
 handles and answers later reads with their states without reporting changes, and the host takes the membership of
 covered filtered watches from them. It is allowed in `stepActions` and native-handler actions, accepts `expectResult`
 and reports the host's result.
@@ -820,7 +823,8 @@ form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absen
 [portable value shape](#portable-message-and-value-shape)) and `fields`, the distinct field paths the request changes,
 `field` or `field[index]`, empty for a created or removed entry. A send is one request the host sent through a route:
 `id` (the host's transaction id), `route` (the route's name) and a nonempty `operations` list in block order, each with
-`verb`, `type` and the optional `entry`, `field` and `index` of a submitted operation, and `value`, the operand in the
+`verb`, `type` and the optional `entry`, `field` and `index` of a submitted operation, `projection` exactly when it names a
+view, and `value`, the operand in the
 portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`, and `base` in the
 text form of `submitChangeRequest` exactly when the operation carries one; `overwrite: true` appears exactly for an
 overwrite block. A change check is one result of `checkChangeRequest`: `status` (`accepted` or `rejected`), exactly
@@ -831,8 +835,9 @@ for a compensation the host sent through a route, `{ event: answered, author, tr
 for an answer its compensation sink received, and `{ event: failed, id, reason }` for an observer's
 `CompensationFailed`; a reason is one of those of `receiveCompensationAnswer`. They may assert `subscriptions`, the
 [subscriptions](../HostRuntime.md#subscriptions) the host passed to its routes in call order, each
-`{ event: subscribe | unsubscribe, route, type, target }` with the handle type without `@` and the target `@Type` for
-the whole store or a handle's text form; `storeChanges`, the calls of the adapter's
+`{ event: subscribe | unsubscribe | refuse, route, type, target }` with the handle type without `@` and the target `@Type` for
+the whole store or a handle's text form, followed by `(:P)` when it names a view; `refuse` is a subscribe call for a view
+the type's `views` do not list, which the route answers with false; `storeChanges`, the calls of the adapter's
 [store listeners](../HostRuntime.md#store-listeners) in call order, each `{ type, created, changed, removed }` with
 the entries' handle text forms in application order; and `sourceWatches`, what a scripted source read in each
 `WatchesChanged` call, `{ type, watched, handles }` with `IsWatched` and `WatchedHandles` (null for the whole
@@ -871,6 +876,7 @@ handles:
 | `lists` | sequence | no | handles the scripted resolvers list for [store reads](../Language.md#stores); only `scriptApi` cases |
 | `enumerable` | sequence of distinct type names without `@` | no | the types the compiler is told enumerate; omitted means the compiler is not told and does not warn |
 | `caches` | sequence of distinct type names without `@` | no | resolvers that are [caches](../HostRuntime.md#handles), not authoritative; only `scriptApi` cases |
+| `views` | mapping of type names without `@` to mappings of at least two view names without `:` to mappings of handle text forms to strict record literals | no | the [several views](../HostRuntime.md#several-views) of a type in `caches` and `routes`, each a projection or the state schema for the full state, with the entries its cache holds; its resolver and route report `HasViews`, and a projection without a view of its own reads none; default none; only `scriptApi` cases |
 | `held` | sequence of distinct handle text forms | no | handles the cache resolvers report as held; requires `caches`; only `scriptApi` cases |
 | `sources` | sequence of distinct type names without `@` | no | types whose resolver is a writable [source](../HostRuntime.md#sources) that keeps committed states; not in `caches`; only `scriptApi` cases |
 | `streams` | sequence of distinct type names without `@` | no | scripted resolvers and sources that also [enumerate](../HostRuntime.md#stores) their listed handles in key order with their states, reading each state as the host takes it: a committed or reported state, else the next `record` answer; a `missing` answer skips the handle and any other answer fails; not in `caches`; only `scriptApi` cases |

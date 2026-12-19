@@ -750,7 +750,9 @@ subscription covers every watch of the type, a root subscription the watches of 
 entries, and an entry subscription the watches of that entry. Otherwise the send yields false. Through a filtered
 projection a covered watch follows what the cache applies: an entry that enters the view is a creation, one that leaves
 it, is removed or becomes invisible to the host is a removal, and a change inside the view is a change; an eviction never
-fires.
+fires. Where the owner shares the type in [several views](HostRuntime.md#several-views), a watch belongs to the view its
+operand reads: only a subscription of that view covers it, only changes in that view fire it, and `as name` binds the entry's
+handle through the projection the operand names, also one without rules.
 
 Where the compiler knows the operand's type and it is wrong (an outcome of a non-`@Transaction`, `change`, `creation`
 or `removal` of a non-handle, of `@Transaction` or of a type without a state), the send is `validate.invalidWatch`; after `let y be x` the type is not known
@@ -1122,20 +1124,33 @@ the operand tokens of a [verb](#transactions). The operand uses unary precedence
 
 | Form | Covers |
 | --- | --- |
-| `@X` | every entry of the store, present and future |
+| `@X`, or `@X(:P)` through a [projection](#projections) of the type's state | every entry of the store, present and future |
 | `@X(root)`, where `@X` has a part | every part of that root, present and future |
 | an entry handle, such as `target` | that entry; a partless handle of a type with a part covers the root's parts |
 
 A subscription is an expression of type `:Boolean` and may stand as a statement. It yields true when the host holds the
 subscription afterwards (for `unsubscribe`: when the instance held it), and false otherwise, without effect. A
 subscription belongs to the subscribing Program instance and ends with it. The host's own store needs none: a
-subscription of a type the host owns does nothing and yields true. Version, reference and projection of a handle are
-ignored, since a subscription always covers whole entries. The owner may refuse a subscription, for example at a
+subscription of a type the host owns does nothing and yields true. Version and reference of a handle are ignored. The owner may refuse a subscription, for example at a
 limit; a refusal ends it for every instance of the host, and a later `subscribe` asks again.
 
+**Views.** A network may share a type in [several views](Network.md#owns-blocks). A subscription names one of them and never
+gets a wider one: `@Workflow(:ArchivedWorkflow)` is the view of that projection, `@Workflow` the full state or else the only
+view. A handle that carries a projection subscribes exactly the view of its projection; while the owner shares the type
+in a single view, the handle's projection is ignored and the entry is subscribed in that view. A view the network does not list is
+refused: the subscription yields false. `unsubscribe` ends the subscription of the view it names.
+
+```ges
+on Open(workflow as @Workflow(:WorkflowPublic)) {
+  subscribe @Workflow(:ArchivedWorkflow)  // the archive
+  subscribe workflow                      // one entry, as :WorkflowPublic
+  emit on every change of @Workflow(:ArchivedWorkflow) as entry named 'archive' Archived(workflow: entry)
+}
+```
+
 Where the compiler knows the operand's type and it cannot be subscribed (a value that is not a handle, `@Transaction`
-or `@Conflict`, a type without state, or the store form with a projection such as `@Target(:Named)`), the subscription
-is `validate.invalidSubscription`; an operand of unknown type compiles and subscribes nothing at run time unless it is
+or `@Conflict`, or a type without state), the subscription is `validate.invalidSubscription`; a store form with a projection
+the type's state does not have, or of a type with a root, is `validate.invalidProjection`; an operand of unknown type compiles and subscribes nothing at run time unless it is
 a handle. A transaction block cannot subscribe (`validate.forbiddenInTransaction`), nor can a
 [change request handler](#change-requests) (`validate.forbiddenInChangeRequest`).
 
@@ -2783,7 +2798,9 @@ on Inspect(fleet as @Fleet) {
   state: the handles carry the view and the states are Records named `P`, as `h as :P` gives them. Through a
   [filtered projection](#filtered-views) only the objects that pass the rule are listed, so `@Name(:P)[:count]`
   reads every state; through a projection without a rule `[:count]` reads none. A projection the type's state does not
-  have, of a type without state or with a root, is `validate.invalidProjection`.
+  have, of a type without state or with a root, is `validate.invalidProjection`. Of a cached type with
+  [several views](HostRuntime.md#several-views) the read lists the entries of the view it names, and without a name those of the
+  full state, or `nothing` where that is not shared.
 - **Scope.** A store covers the objects of the type in every loaded module, not only the reading Program's. Within one
   handler invocation every read of the same store, or of the parts of the same root, sees the same handles, also
   across a pause, and a state read once is read again from the same answer.

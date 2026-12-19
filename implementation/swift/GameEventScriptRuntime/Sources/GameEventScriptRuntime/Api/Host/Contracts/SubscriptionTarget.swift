@@ -85,7 +85,7 @@ public struct GesSubscriptionTarget: Hashable, Sendable, CustomStringConvertible
         return GesSubscriptionTarget(typeName: handle.typeName, kind: root ? .root : .entry, handle: plain, projection: projection)
     }
 
-    static func store(_ typeName: String) -> GesSubscriptionTarget { GesSubscriptionTarget(typeName: typeName, kind: .store, handle: nil, projection: "") }
+    static func store(_ typeName: String, projection: String) -> GesSubscriptionTarget { GesSubscriptionTarget(typeName: typeName, kind: .store, handle: nil, projection: projection) }
 
     /// `@X` for a store, otherwise the handle's text, followed by `(:P)` when the target names a view.
     public var description: String { (handle?.description ?? "@" + typeName) + (projection.isEmpty ? "" : "(:" + projection + ")") }

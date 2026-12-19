@@ -648,9 +648,30 @@ public interface IGesChangeRoute
     /// cached type.
     /// </summary>
     /// <param name="typeName">The cached type the watch names.</param>
-    /// <returns>Whether the owner pushes every change of the store; such a store covers every watch of the type.</returns>
+    /// <param name="projection">The view the watch reads, as <see cref="ReadView"/> gives it, without <c>:</c>; empty for the
+    /// full state and for a type without several views.</param>
+    /// <returns>Whether the owner pushes every change of the view's store; such a store covers every watch of the view.</returns>
     /// <remarks>An exception other than <see cref="GesFatalRuntimeException"/> counts as <see langword="false"/>.</remarks>
-    bool SubscribesStore(string typeName);
+    bool SubscribesStore(string typeName, string projection);
+
+    /// <summary>
+    /// Gets whether the owner shares a type in several views (specs/Network.md#owns-blocks), so that the subscriptions, watches
+    /// and changes of scripts name theirs. The default implementation returns <see langword="false"/>.
+    /// </summary>
+    /// <param name="typeName">A type of this route, without <c>@</c>.</param>
+    /// <returns>Whether the type has several views.</returns>
+    /// <remarks>An exception other than <see cref="GesFatalRuntimeException"/> counts as <see langword="false"/>.</remarks>
+    bool HasViews(string typeName) => false;
+
+    /// <summary>
+    /// Gets the view a handle of a type with several views reads (specs/Network.md#reading-handles); called when a script
+    /// watches the cached type. The default implementation returns the projection itself.
+    /// </summary>
+    /// <param name="typeName">A type of this route, without <c>@</c>.</param>
+    /// <param name="projection">The handle's projection without <c>:</c>; empty for a handle without one.</param>
+    /// <returns>The view's projection, empty for the full state, or <see langword="null"/> when no view covers the handle.</returns>
+    /// <remarks>An exception other than <see cref="GesFatalRuntimeException"/> counts as no view.</remarks>
+    string? ReadView(string typeName, string projection) => projection;
 }
 
 /// <summary>

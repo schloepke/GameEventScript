@@ -165,8 +165,14 @@ public sealed class GesStoreGeneratedCodeTests
         {
             var map = type.GetInterfaceMap(typeof(IGesHandleResolver));
             for (var index = 0; index < map.InterfaceMethods.Length; index++)
-                Assert.AreEqual(type, map.TargetMethods[index].DeclaringType, $"{type.Name} does not delegate {map.InterfaceMethods[index].Name}.");
+            {
+                // A store keeps one view, so both it and its generated wrapper leave the members of several views at their default.
+                var views = map.InterfaceMethods[index].Name == "get_HasViews" || map.InterfaceMethods[index].GetParameters().Length == 2 && map.InterfaceMethods[index].Name == "Handles";
+                Assert.AreEqual(views ? typeof(IGesHandleResolver) : type, map.TargetMethods[index].DeclaringType, $"{type.Name} does not delegate {map.InterfaceMethods[index].Name}.");
+            }
         }
+
+        Assert.IsFalse(((IGesHandleResolver)Hulls().Store).HasViews);
 
         // Swift has no interface map: each requirement of GesHandleResolver must be implemented by both generated stores.
         var swift = GesSchemaGenerator.GenerateModels(Set(), GesSchemaGenerator.ModelRoots(Set(), "store"), Options(GesSchemaLanguage.Swift, "StoreModel"));

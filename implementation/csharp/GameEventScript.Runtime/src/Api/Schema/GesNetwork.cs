@@ -554,13 +554,15 @@ public sealed class GesBoundNetwork
     }
 
     // The store a handle reads by the projection it carries; null without one, also for a projection its type does not have.
-    internal GesNetworkStore? ReadStore(GesHandle handle)
+    internal GesNetworkStore? ReadStore(GesHandle handle) => ReadStore(handle.TypeName, handle.Projection);
+
+    internal GesNetworkStore? ReadStore(string typeName, string projectionName)
     {
-        if (!_storesByType.TryGetValue(handle.TypeName, out var stores)) return null;
+        if (!_storesByType.TryGetValue(typeName, out var stores)) return null;
         if (stores.Views.Length == 1) return stores.Views[0];
         var type = stores.Views[0].Type;
-        if (handle.Projection.Length == 0) return ReadStore(type.Resolved, null);
-        return type.FindProjection(handle.Projection) is { } projection ? ReadStore(type.Resolved, projection.Declaration) : null;
+        if (projectionName.Length == 0) return ReadStore(type.Resolved, null);
+        return type.FindProjection(projectionName) is { } projection ? ReadStore(type.Resolved, projection.Declaration) : null;
     }
 
     // Whether a reliable or latest route's root reaches a handle of a store its side owns and sends the state of: the walker plan of

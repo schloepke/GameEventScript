@@ -350,6 +350,11 @@ private final class ScriptedRoute: GesChangeRoute {
     }
 
     func subscribe(_ target: GesSubscriptionTarget) throws -> Bool {
+        // A connection refuses a view its network does not list itself (specs/Network.md#choosing-a-view).
+        if let views = owner.handles!.views(target.typeName), !views.lists(target.projection) {
+            record("refuse", target)
+            return false
+        }
         record("subscribe", target)
         if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
         return true
@@ -360,7 +365,11 @@ private final class ScriptedRoute: GesChangeRoute {
         if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
     }
 
-    func subscribesStore(_ typeName: String) throws -> Bool { name == "subscribed" }
+    func subscribesStore(_ typeName: String, projection: String) throws -> Bool { name == "subscribed" }
+
+    func hasViews(_ typeName: String) throws -> Bool { owner.handles!.views(typeName) != nil }
+
+    func readView(_ typeName: String, projection: String) throws -> String? { owner.handles!.views(typeName)!.read(projection) }
 
     private func record(_ kind: String, _ target: GesSubscriptionTarget) {
         owner.subscriptions.append(["event": kind, "route": name, "type": target.typeName, "target": target.description])
@@ -368,6 +377,7 @@ private final class ScriptedRoute: GesChangeRoute {
 
     private static func sent(_ operation: GesChangeOperation) throws -> [String: Any] {
         var item: [String: Any] = ["verb": String(describing: operation.verb), "type": operation.typeName]
+        if !operation.projection.isEmpty { item["projection"] = operation.projection }
         if let entry = operation.entry { item["entry"] = entry.description }
         if let field = operation.field { item["field"] = field }
         if operation.index != 0 { item["index"] = operation.index }

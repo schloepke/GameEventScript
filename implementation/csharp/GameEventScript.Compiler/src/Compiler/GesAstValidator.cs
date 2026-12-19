@@ -1843,8 +1843,8 @@ internal static class GesAstValidator
             info.TypeName ?? info.Kind.ToString(), GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidWatch, watched);
     }
 
-    // The operand of a subscription (specs/Language.md#subscriptions): `@X` of a declared type with state, without a
-    // projection, `@X(root)` of such a type with a part, or a handle; any other operand is checked only where its type is
+    // The operand of a subscription (specs/Language.md#subscriptions): `@X` of a declared type with state, also through
+    // one of its projections, `@X(root)` of such a type with a part, or a handle; any other operand is checked only where its type is
     // known, and an Unknown one compiles.
     private static void ValidateSubscription(GesParsedScript parsedScriptContext, GesExpressionNode target, ValidationCallables callables,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
@@ -1852,8 +1852,15 @@ internal static class GesAstValidator
         if (target is GesStoreExpressionNode { Part: null } store && (store.Root is null || IsRootSubscription(store, callables.HandleTypes)))
         {
             var name = GesHandleTypeNames.Split(store.TypeName).Name;
-            if (GesHandleTypeNames.Projection(store.TypeName).Length == 0 && !IsLogType(name) && (!callables.HandleTypes.TryGetValue(name, out var stored) || MayOwn(stored)))
+            if (!IsLogType(name) && (!callables.HandleTypes.TryGetValue(name, out var stored) || MayOwn(stored)))
             {
+                var projection = GesHandleTypeNames.Projection(store.TypeName);
+                if (projection.Length > 0 && stored is not null && (stored.Root is not null || stored.FindProjection(projection) is null))
+                {
+                    errors.Add(parsedScriptContext, $"':{projection}' is no projection of '@{name}'.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidProjection, store);
+                    return;
+                }
+
                 if (store.Root is not null) ValidateExpressionReferences(parsedScriptContext, store.Root, callables, typeDefinitions, errors, declaredTypes);
                 return;
             }

@@ -16,9 +16,8 @@ internal partial class GesVirtualMachine
 
     // The states the running handler invocation has read; it survives pauses and ends with the invocation.
     private Dictionary<GesHandle, GesHandleState>? _handleStates;
-    // The handles of the running message's snapshot: its `resolved` arguments and the handles that came with it, each
-    // with whether it was answered missing (specs/HostRuntime.md#resolved-arguments).
-    private Dictionary<GesHandle, bool>? _handleSnapshot;
+    // The running message's snapshot: its `resolved` arguments and the handles that came with it, each with whether it was
+    // answered missing (specs/HostRuntime.md#resolved-arguments).
     private GesHeldSnapshot? _heldSnapshot;
     private GesHandleResolveCall? _handleResolveCall;
     private GesHandleResolveBatch? _handleResolveBatch;
@@ -57,7 +56,6 @@ internal partial class GesVirtualMachine
         _handleLists?.Clear();
         _handleListsCollected = false;
         _handleContext = null;
-        _handleSnapshot = null;
         _heldSnapshot = null;
         ClearStoreHandles();
         EndStoreEnumerations();
@@ -103,7 +101,6 @@ internal partial class GesVirtualMachine
     {
         HandleCache?.BeginInvocation();
         if (snapshot is null) return;
-        _handleSnapshot = snapshot.Missing;
         _heldSnapshot = snapshot;
         var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
         foreach (var entry in snapshot.States) Cache(states, entry.Key, entry.Value);
@@ -196,12 +193,18 @@ internal partial class GesVirtualMachine
         else if (!filtered && binding!.Type.Version != GesHandleVersionKind.GesHash) narrowed = handle.WithView(handle.Version, projection);
         else
         {
-            var wider = ResolveHandleState(handle);
-            var state = wider.State.IsNothing ? default : NarrowUncharged(binding!.Type, handle.WithView(default, projection), target, wider);
+            GesHandleState state;
+            if (binding!.HasViews && !handle.HasVersion) state = ResolveHandleState(handle.WithView(default, projection));
+            else
+            {
+                var wider = ResolveHandleState(handle);
+                state = wider.State.IsNothing ? default : NarrowUncharged(binding.Type, handle.WithView(default, projection), target, wider);
+            }
+
             if (state.State.IsNothing) narrowed = null!;
             else
             {
-                var version = !text.Versioned ? default : binding!.Type.Version == GesHandleVersionKind.GesHash ? state.Version : handle.Version;
+                var version = !text.Versioned ? default : binding.Type.Version == GesHandleVersionKind.GesHash ? state.Version : handle.Version;
                 narrowed = handle.WithView(version, projection);
                 (_handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance)).TryAdd(narrowed, state);
             }
@@ -404,7 +407,7 @@ internal partial class GesVirtualMachine
     // Whether this message's snapshot holds the object: false when it was resolved present, true when missing, null when
     // the snapshot does not hold it.
     private bool? SnapshotMissing(GesHandle handle)
-        => _handleSnapshot is { } snapshot && snapshot.TryGetValue(handle, out var missing) ? missing : null;
+        => _heldSnapshot?.Find(handle, out _);
 
     private static bool? ResolverContains(GesHandleBinding binding, GesHandle handle)
     {
@@ -426,7 +429,7 @@ internal partial class GesVirtualMachine
     // lists its objects.
     private bool Exists(GesHandleBinding binding, GesHandle handle)
     {
-        if (binding.Type.HasState) return !ResolveHandleState(handle.WithView(default, "")).State.IsNothing;
+        if (binding.Type.HasState) return !ResolveHandleState(handle.WithView(default, binding.HasViews ? handle.Projection : "")).State.IsNothing;
         IReadOnlyList<GesHandle>? handles;
         try
         {
@@ -467,6 +470,8 @@ internal partial class GesVirtualMachine
             return false;
         }
 
+        // A resolver with several views answers the projection itself; a pinned handle keeps the state of its version.
+        if (binding.HasViews && !handle.HasVersion && !string.Equals(handle.Projection, typeName, StringComparison.Ordinal)) handle = handle.WithView(default, typeName);
         var wider = ResolveHandleState(handle);
         var state = string.Equals(handle.Projection, typeName, StringComparison.Ordinal) || wider.State.IsNothing
             ? wider.State
@@ -507,7 +512,7 @@ internal partial class GesVirtualMachine
     }
 
     // The state of the object through the handle's view, or nothing when it is missing or not visible; the first answer
-    // of the invocation is reused, and a cached full state serves narrower views.
+    // of the invocation is reused, and a cached full state serves narrower views unless the resolver keeps several.
     private GesHandleState ResolveHandleState(GesHandle handle)
     {
         if (ReferenceEquals(handle, _lastHandle)) return _lastState;
@@ -541,7 +546,7 @@ internal partial class GesVirtualMachine
         {
             projection = binding.Type.FindProjection(handle.Projection) ?? throw new GesVmException(new GesDiagnostic(GesDiagnosticPhase.Runtime,
                 GesDiagnosticCodes.RuntimeInvalidHandleState, $"@{handle.TypeName} has no projection :{handle.Projection}.", Symbol: handle.ToString()));
-            if (CachedFull(states, handle) is { } wider)
+            if (!binding.HasViews && CachedFull(states, handle) is { } wider)
             {
                 var narrowed = GesHandleStates.Narrow(binding.Type, handle, projection, wider, ProjectionPlans);
                 TargetState(in narrowed);

@@ -530,7 +530,13 @@ extension GesNetworkConnection {
 
         func unsubscribe(_ target: GesSubscriptionTarget) throws { connection.sendUnsubscribe(target) }
 
-        func subscribesStore(_ typeName: String) throws -> Bool { connection.subscribesStore(typeName) }
+        func subscribesStore(_ typeName: String, projection: String) throws -> Bool { connection.subscribesStore(typeName, projection) }
+
+        func hasViews(_ typeName: String) throws -> Bool { connection.network.views(typeName).count > 1 }
+
+        func readView(_ typeName: String, projection: String) throws -> String? {
+            connection.network.readStore(typeName, projection).map { $0.projection?.name ?? "" }
+        }
 
         func storeChanged(_ typeName: String, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) throws {
             connection.pushChanges(typeName, created, changed, removed)

@@ -40,6 +40,46 @@ public sealed class GesNetworkAcceptanceTests
         on Probe(target as @Target) { emit Out(value: 'twice ' + (target.twice as :Text)) }
         """;
 
+    private const string Views = """
+        schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
+        projection :Named of :Contact as { label }
+        projection :Short of :Named as { label }
+        projection :Strong of :Contact as { label, strength } where strength > 50
+        handle @Target of :Contact with id :Number integer between 0 and 65535
+        wire schema :Note as { value: :Number integer between 0 and 9 }
+        network :Game as {
+          server sends :Note reliable
+          server owns @Target {
+            as :Named accepting changes from client
+            as :Strong
+          }
+          client subscribes @Target(:Strong)
+        }
+        """;
+
+    private const string ViewScript = """
+        module main
+        on Go {
+          let early be emit on change of @Target(:Named) Changed(target: nothing)
+          let strong be emit on every change of @Target(:Strong) as entry named 'strong' StrongChanged(target: entry)
+          let left be emit on every removal of @Target(:Strong) as entry named 'left' Left(target: entry)
+          let named be subscribe @Target(:Named)
+          let unlisted be subscribe @Target(:Short)
+          let unnamed be subscribe @Target
+          let short be emit on every change of @Target(:Short) as entry named 'short' Changed(target: entry)
+          emit Out(value: [early, strong, left, named, unlisted, unnamed, short] as :Text)
+        }
+        on Count { emit Out(value: [@Target(:Named)[:count], @Target(:Short)[:count], @Target(:Strong)[:count], @Target[:count] default -1] as :Text) }
+        on Changed(target as @Target(:Short)) { emit Out(value: 'short ' + target.label) }
+        on StrongChanged(target as @Target(:Strong)) { emit Out(value: 'strong ' + (target.strength as :Text)) }
+        on Left(target) { emit Out(value: 'left') }
+        on Rename(target as @Target(:Named)) { transaction { set target.label to 'Omega' } }
+        on Shorten(target as @Target(:Short)) {
+          let t be transaction { set target.label to 'Omega' }
+          emit Out(value: t.reason as :Text)
+        }
+        """;
+
     private static readonly GesNetworkOptions Plain = new() { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None };
 
     [TestMethod]
@@ -100,19 +140,64 @@ public sealed class GesNetworkAcceptanceTests
         CollectionAssert.AreEqual(new[] { "enter Beta" }, seen);
     }
 
-    private static (GesNetworkSimulator Loop, GameEventScriptHost Host, List<string> Seen, Objects Objects) Start()
+    // Two views of one type on one script host (specs/HostRuntime.md#several-views): each is subscribed, watched, listed and
+    // changed for itself, :Strong by the network's static subscription. A handle through :Short, which is not listed, reads
+    // :Named, but neither subscribes nor changes through it.
+    [TestMethod]
+    public void ScriptsOfAClientHostReadSubscribeAndChangeEachView()
     {
-        var set = GesSchemaSet.Parse(Source);
+        var (loop, host, seen, objects) = Start(Views, ViewScript, GesHandleAccess.AcceptsChanges);
+        var now = 0L;
+        Send(host, "Go");
+        Settle(loop, ref now);
+        Take(loop, host, ref now);
+        CollectionAssert.AreEqual(new[] { "refused @Target(:Short) NotShared", "refused @Target NotShared", "[false, true, true, true, false, false, true]" }, seen, string.Join("|", seen));
+        seen.Clear();
+        Send(host, "Count");
+        CollectionAssert.AreEqual(new[] { "[2, 2, 2, -1]" }, seen, string.Join("|", seen));
+        seen.Clear();
+
+        // A change that only :Strong shows, then one that takes the entry out of :Strong and renames it in :Named.
+        objects.States[Target(4)] = Contact("Beta", 90);
+        loop.Server.StoreListener.StoreChanged("Target", [], [Target(4)], []);
+        Settle(loop, ref now);
+        Take(loop, host, ref now);
+        objects.States[Target(5)] = Contact("Delta", 10);
+        loop.Server.StoreListener.StoreChanged("Target", [], [Target(5)], []);
+        Settle(loop, ref now);
+        Take(loop, host, ref now);
+        CollectionAssert.AreEquivalent(new[] { "strong 90", "short Delta", "left" }, seen, string.Join("|", seen));
+        seen.Clear();
+        Send(host, "Count");
+        CollectionAssert.AreEqual(new[] { "[2, 2, 1, -1]" }, seen, string.Join("|", seen));
+        seen.Clear();
+
+        Send(host, "Rename", 5);
+        Send(host, "Shorten", 5);
+        CollectionAssert.AreEqual(new[] { "#unreachable" }, seen, string.Join("|", seen));
+        Settle(loop, ref now);
+        var requests = new List<GesChangeRequest>();
+        for (var next = loop.Server.NextEvent(); next.Kind != GesNetworkEventKind.None; next = loop.Server.NextEvent())
+            if (next.Kind == GesNetworkEventKind.ChangeRequested) requests.Add(next.ChangeRequest!);
+        Assert.HasCount(1, requests);
+        Assert.AreEqual("Named", requests[0].Operations[0].Projection);
+        Assert.AreEqual("label", requests[0].Operations[0].Field);
+    }
+
+    private static (GesNetworkSimulator Loop, GameEventScriptHost Host, List<string> Seen, Objects Objects) Start(
+        string source = Source, string script = Script, GesHandleAccess access = GesHandleAccess.Cached)
+    {
+        var set = GesSchemaSet.Parse(source);
         var type = set.HandleTypes.Single(handle => handle.Name == "Target");
         var loop = Connected(set.Network("Game").Bind());
         var objects = new Objects();
         objects.States[Target(4)] = Contact("Beta", 80);
         objects.States[Target(5)] = Contact("Gamma", 60);
-        loop.Server.Own(type, objects);
+        loop.Server.Own(type, objects, 1);
 
         var seen = new List<string>();
         var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(type, loop.Client.Resolver(type)).WithChangeRoute(type, loop.Client.ChangeRoute).WithRuntimeObserver(new Errors(seen)).Build();
-        host.Load(new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Cached).AddScript(Script).Compile());
+        host.Load(new GesProgramBuilder().WithHandleTypes(set.HandleTypes, access).AddScript(script).Compile());
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         loop.Client.ReceivingHost = host;
         host.Subscribe(GesMessageSignature.Create("Out", ["value"]), new SeenHandler(seen));
@@ -185,6 +270,8 @@ public sealed class GesNetworkAcceptanceTests
     private sealed class Errors(List<string> seen) : IGesRuntimeObserver
     {
         public void RuntimeError(GesDiagnostic diagnostic) => seen.Add("error " + diagnostic.Code);
+
+        public void SubscriptionRefused(GesSubscriptionTarget target, GesSubscriptionRefusal reason) => seen.Add($"refused {target} {reason}");
     }
 
     private sealed class SeenHandler(List<string> seen) : IGesNativeMessageHandler

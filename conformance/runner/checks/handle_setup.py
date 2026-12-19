@@ -88,6 +88,23 @@ def listing(raw):
     return {'type': raw['type'], 'root': root, 'handles': list(handles)}
 
 
+def view_setup(raw, caches, routes):
+    """The views of cached and routed types: by type name and view, a projection or the state schema, the entries the view's
+    cache holds as handle texts with record literals (specs/HostRuntime.md#several-views)."""
+    if not isinstance(raw, dict):
+        raise InvalidDocument('views map handle types without @ to their views')
+    for name, views in raw.items():
+        if name not in caches or name not in routes:
+            raise InvalidDocument('Only a cached and routed type has several views')
+        if not isinstance(views, dict) or len(views) < 2 or any(not isinstance(view, str) or not TYPE_NAME.fullmatch(view) for view in views):
+            raise InvalidDocument('A type has at least two views, each named by its schema without :')
+        for entries in views.values():
+            if not isinstance(entries, dict) or any(not isinstance(text, str) or not HANDLE.fullmatch(text) or not text.startswith('@' + name + ':') or not isinstance(record, str)
+                                                    for text, record in entries.items()):
+                raise InvalidDocument('A view maps handles of its type to record texts')
+    return {name: {view: dict(entries) for view, entries in views.items()} for name, views in raw.items()}
+
+
 ACCESS = {'writable', 'acceptsChanges', 'readOnly', 'cached'}
 # A store listener records each call; a failing one throws after recording.
 LISTENERS = ('record', 'fail')
@@ -106,7 +123,7 @@ def prepare(case):
         return None
     if case.kind not in KINDS:
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
-    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held', 'access', 'sources',
+    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'views', 'held', 'access', 'sources',
                  'streams', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes',
                  'listeners'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
@@ -158,12 +175,13 @@ def prepare(case):
     routes = change_checks.routes(raw.get('routes', {}))
     if set(routes) & (set(sources) | set(validators) | set(participants)):
         raise InvalidDocument('A routed type is owned by another host')
+    views = view_setup(raw.get('views', {}), caches, routes)
     listeners = raw.get('listeners', {})
     if not isinstance(listeners, dict) or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) or mode not in LISTENERS for name, mode in listeners.items()):
         raise InvalidDocument('listeners map handle types without @ to record or fail')
     if set(listeners) & (set(routes) | set(caches)):
         raise InvalidDocument('A store listener belongs to a type the host owns')
-    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held or sources or streams or validators or participants or routes or listeners
+    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or views or held or sources or streams or validators or participants or routes or listeners
                                        or 'changeTimeoutMicroseconds' in raw or 'compensationWindowMicroseconds' in raw):
         raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches, sources or streams and decide or route change requests or listen to stores')
     expected = (case.expected or {}).get('resolvedRefs')
@@ -174,7 +192,7 @@ def prepare(case):
     return {'schemas': schemas, 'hostSchemas': host, 'resolvers': resolvers,
             'answers': [answer(item) for item in answers if 'ref' not in item],
             'refAnswers': [ref_answer(item) for item in answers if 'ref' in item], 'resolveRefs': list(refs),
-            'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'held': list(held),
+            'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'views': views, 'held': list(held),
             'access': dict(access), 'sources': sources, 'streams': streams, 'validators': validators, 'participants': participants,
             'changeTimeoutMicroseconds': timeout, 'compensationWindowMicroseconds': window, 'routes': routes,
             'listeners': dict(listeners)}

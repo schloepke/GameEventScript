@@ -118,14 +118,14 @@ final class NetworkSubscriptionTests: XCTestCase {
     func testTheRouteCoversAStaticallySubscribedStoreFromTheStart() throws {
         let network = try GesSchemaSet(parsing: Self.source).network("Game").bind()
         let client = try GesNetworkConnection.makeClient(network: network, token: Array("t".utf8), now: 0, options: .plain)
-        XCTAssertTrue(try client.changeRoute.subscribesStore("Unit"))
-        XCTAssertFalse(try client.changeRoute.subscribesStore("Drone"))
+        XCTAssertTrue(try client.changeRoute.subscribesStore("Unit", projection: ""))
+        XCTAssertFalse(try client.changeRoute.subscribesStore("Drone", projection: ""))
 
         let loop = try connected(network)
-        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Unit"))
-        XCTAssertFalse(try loop.server.changeRoute.subscribesStore("Unit"), "The owner subscribes to none of its own stores.")
+        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Unit", projection: ""))
+        XCTAssertFalse(try loop.server.changeRoute.subscribesStore("Unit", projection: ""), "The owner subscribes to none of its own stores.")
         loop.client.close("done")
-        XCTAssertFalse(try loop.client.changeRoute.subscribesStore("Unit"))
+        XCTAssertFalse(try loop.client.changeRoute.subscribesStore("Unit", projection: ""))
     }
 
     func testStoresAreFoundByTypeAndView() throws {
@@ -160,7 +160,7 @@ final class NetworkSubscriptionTests: XCTestCase {
 
         // One call of own serves the static subscriptions of both views, in view order.
         XCTAssertEqual(drain(loop.client), ["store \(network.findStore("Workflow")!.index)", "store \(network.findStore("Workflow", "WorkflowPublic")!.index)"])
-        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Workflow"))
+        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Workflow", projection: ""))
     }
 
     func testAStaticSubscriptionWaitsForTheOwnersSource() throws {
@@ -177,7 +177,7 @@ final class NetworkSubscriptionTests: XCTestCase {
         try settle(loop, &now)
 
         XCTAssertEqual(drain(loop.client), ["store \(network.findStore("Unit")!.index)"])
-        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Unit"))
+        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Unit", projection: ""))
     }
 
     func testAStaticRefusalReachesTheReceivingHostsObserver() throws {
@@ -195,7 +195,7 @@ final class NetworkSubscriptionTests: XCTestCase {
 
         XCTAssertEqual(observer.seen, ["@Unit limit"])
         XCTAssertEqual(drain(loop.client), ["refused @Unit limit"])
-        XCTAssertFalse(try loop.client.changeRoute.subscribesStore("Unit"))
+        XCTAssertFalse(try loop.client.changeRoute.subscribesStore("Unit", projection: ""))
         XCTAssertFalse(host.refuseSubscription(try .forStore("Unit"), reason: .limit), "The host counted no static subscription.")
     }
 

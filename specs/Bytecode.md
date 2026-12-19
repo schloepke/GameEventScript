@@ -1926,11 +1926,11 @@ to the destination register. `AU` selects the mode:
 | `AU` | Target |
 | --- | --- |
 | 0 | `X` holds an entry or root handle |
-| 1 | `X` holds the Text type name of a whole store, without `@` |
+| 1 | `X` holds the Text type name of a whole store, without `@`, as `Name` or, through a projection, `Name(:P)` |
 | 2 | `X` holds the Text type name of a type with a part and `Y` the handle of one of its roots: the parts of that root |
 
 Modes above 2, a nonzero `Y` outside mode 2, `BU`, `CU` and `DU` are `InvalidOperand`. A register
-that does not hold the value its mode needs, an empty type name or a root handle with a part yields `false` without
+that does not hold the value its mode needs, an empty or malformed type name, a projection the type's state does not have or a root handle with a part yields `false` without
 effect. The result and its effect on the host are owned by [HostRuntime](HostRuntime.md#subscriptions). No routine
 reachable from a change request handler may contain either opcode.
 

@@ -113,13 +113,20 @@ def type_names(raw):
             raise InvalidDocument('A store action lists distinct type names')
 
 
+def projection(raw):
+    # The view of a type with several, named by its projection without `:`; left out for the full state.
+    if 'projection' in raw and (not isinstance(raw['projection'], str) or not TYPE.fullmatch('@' + raw['projection'])):
+        raise InvalidDocument('A view is named by its projection without :')
+
+
 def changes(raw):
     # One reported batch: each change names a handle, its kind and, unless it removes the entry, the new state as a record
     # literal the source answers from then on.
     if not isinstance(raw, list) or not raw:
         raise InvalidDocument('Expected a non-empty batch of reported changes')
     for change in raw:
-        closed(change, {'handle', 'kind', 'record'}, 'reported change')
+        closed(change, {'handle', 'kind', 'record', 'projection'}, 'reported change')
+        projection(change)
         if not isinstance(change.get('handle'), str) or not HANDLE.fullmatch(change['handle']):
             raise InvalidDocument('A reported change names a handle in its text form')
         if change.get('kind') not in CHANGE_KINDS:
@@ -131,7 +138,8 @@ def changes(raw):
 def accepted(raw):
     # An accepted subscription: its target, `@Type` for a store, `root <handle>` for a root's parts or a handle text, and the initial state the cache applied
     # before the answer, without reporting it, as handles with record literals.
-    closed(raw, {'target', 'fill'}, 'accepted subscription')
+    closed(raw, {'target', 'fill', 'projection'}, 'accepted subscription')
+    projection(raw)
     target = raw.get('target')
     if isinstance(target, str) and target.startswith('root '):
         target = target[5:]

@@ -14,6 +14,9 @@ public final class GesHandleBinding {
     // Which source the host registered: a resolver (read-only when authoritative), its own storage or a writable source.
     let kind: GesHandleSourceKind
 
+    // Whether the resolver keeps several views, each read through itself (specs/HostRuntime.md#several-views).
+    let hasViews: Bool
+
     /// Creates a binding.
     /// - Parameters:
     ///   - type: The handle type.
@@ -24,6 +27,7 @@ public final class GesHandleBinding {
         self.type = type
         self.resolver = resolver
         self.kind = kind
+        hasViews = resolver.hasViews
     }
 }
 
@@ -382,11 +386,12 @@ public enum GesHandleStates {
     /// - Parameters:
     ///   - binding: The type and its resolver.
     ///   - root: nil for every handle, else the root whose parts are listed.
+    ///   - projection: Of a resolver with several views, the projection whose view to list; empty without one.
     /// - Returns: The handles; nil for a type that does not enumerate.
     /// - Throws: A runtime error when the resolver fails.
-    public static func handles(_ binding: GesHandleBinding, _ root: GesHandle?) throws -> [GesHandle]? {
+    public static func handles(_ binding: GesHandleBinding, _ root: GesHandle?, projection: String = "") throws -> [GesHandle]? {
         do {
-            return try binding.resolver.handles(root: root)
+            return try binding.hasViews ? binding.resolver.handles(root: root, projection: projection) : binding.resolver.handles(root: root)
         } catch let fault as any GesFatalRuntimeError {
             throw fault
         } catch {

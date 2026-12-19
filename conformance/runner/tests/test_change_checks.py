@@ -105,11 +105,12 @@ class ChangeCheckTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 change_checks.routes(broken)
         sent = {'id': 2, 'route': 'north', 'operations': [{'verb': 'set', 'type': 'Target', 'entry': '@Target:3', 'field': 'strength', 'value': 7},
-                                                          {'verb': 'remove', 'type': 'Target', 'entry': '@Target:4'}]}
+                                                          {'verb': 'remove', 'type': 'Target', 'projection': 'Named', 'entry': '@Target:4'}]}
         change_checks.validate({'changeSends': [sent]}, identity)
         for broken in (dict(sent, id=0), dict(sent, route='North'), dict(sent, operations=[]),
                        dict(sent, operations=[{'verb': 'set', 'type': 'Target', 'entry': '@Target:3'}]),
-                       dict(sent, operations=[{'verb': 'remove', 'type': 'Target', 'entry': '@Target:3', 'value': 1}])):
+                       dict(sent, operations=[{'verb': 'remove', 'type': 'Target', 'entry': '@Target:3', 'value': 1}]),
+                       dict(sent, operations=[{'verb': 'remove', 'type': 'Target', 'projection': ':Named', 'entry': '@Target:3'}])):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 change_checks.validate({'changeSends': [broken]}, identity)
         self.assertEqual({'reject': 'unreachable'}, change_checks.receive_action({'id': 2, 'decision': {'reject': 'unreachable'}}))
@@ -157,11 +158,15 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_subscriptions(self):
         items = [{'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit'},
-                 {'event': 'unsubscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit:3'}]
+                 {'event': 'unsubscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit:3'},
+                 {'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit:3(:Named)'},
+                 {'event': 'refuse', 'route': 'owner', 'type': 'Unit', 'target': '@Unit(:Named)'}]
         self.assertEqual(items, change_checks.subscriptions(items))
         for broken in ({'event': 'watch', 'route': 'owner', 'type': 'Unit', 'target': '@Unit'},
                        {'event': 'subscribe', 'route': 'Owner', 'type': 'Unit', 'target': '@Unit'},
                        {'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Other:3'},
+                       {'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Other(:Named)'},
+                       {'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit(Named)'},
                        {'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit', 'id': 1}):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 change_checks.subscriptions([broken])

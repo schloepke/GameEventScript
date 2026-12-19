@@ -26,7 +26,7 @@ class HandleSetupTests(unittest.TestCase):
 
     def test_corpus_setups_normalize_with_defaults(self):
         setup = handle_setup.prepare(self.script)
-        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'held', 'access', 'sources', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners'}, set(setup))
+        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners'}, set(setup))
         self.assertTrue(setup['answers'])
         for answer in setup['answers']:
             self.assertEqual({'handle', 'answer', 'text', 'version'}, set(answer))
@@ -41,6 +41,24 @@ class HandleSetupTests(unittest.TestCase):
         self.assertIsNone(defaulted['enumerable'])
         self.assertEqual([], defaulted['caches'])
         self.assertEqual([], defaulted['held'])
+        self.assertEqual({}, defaulted['views'])
+
+    def test_views_belong_to_cached_and_routed_types(self):
+        views = {'Drone': {'Full': {'@Drone:1': ":Record('Full', [])"}, 'Named': {}}}
+        base = {'caches': ['Drone'], 'routes': {'Drone': 'owner'}}
+        self.assertEqual(views, handle_setup.prepare(self.with_setup(self.script, **base, views=views))['views'])
+        invalid = [
+            {'views': views, 'caches': ['Drone']},
+            {'views': views},
+            {**base, 'views': ['Drone']},
+            {**base, 'views': {'Drone': {'Full': {}}}},
+            {**base, 'views': {'Drone': {'Full': {}, ':Named': {}}}},
+            {**base, 'views': {'Drone': {'Full': {'@Fleet:1': 'x'}, 'Named': {}}}},
+            {**base, 'views': {'Drone': {'Full': {'@Drone:1': 1}, 'Named': {}}}},
+        ]
+        for changes in invalid:
+            with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
+                handle_setup.prepare(self.with_setup(self.script, **changes))
 
     def test_store_listeners(self):
         setup = handle_setup.prepare(self.with_setup(self.script, listeners={'Drone': 'record', 'Fleet': 'fail'}))

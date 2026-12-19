@@ -30,6 +30,10 @@ final class GesWatcher {
     let boundIndex: Int
     /// The internal store whose commits fire the send, or nil for a transaction or a type the host does not store.
     let store: GesInternalStore?
+    /// The view of a cached type with several views whose changes fire the send, empty for the full state; nil for a type
+    /// without several views (specs/HostRuntime.md#several-views). The bound entry then carries the watched projection.
+    let sharedView: String?
+    let projection: String
     /// A filtered projection the send watches through: its conditions follow membership (specs/HostRuntime.md#deferred-sends).
     let view: GesSchema?
     /// Whether the watched entry passed the view's rules at the last look.
@@ -56,7 +60,9 @@ final class GesWatcher {
         key: GesHandle?,
         boundIndex: Int,
         store: GesInternalStore?,
-        view: GesSchema? = nil
+        view: GesSchema? = nil,
+        sharedView: String? = nil,
+        projection: String = ""
     ) {
         self.instance = instance
         self.name = name
@@ -71,5 +77,7 @@ final class GesWatcher {
         self.boundIndex = boundIndex
         self.store = store
         self.view = view
+        self.sharedView = sharedView
+        self.projection = projection
     }
 }

@@ -475,7 +475,7 @@ Instruction names are case-sensitive. Immediate integers are range-checked.
 | `CancelTimers result, key` | Cancel the executing instance's timer named by a Text or Tag register |
 | `CancelTimers result, #named` | Cancel all named timers; `#all` also cancels unnamed delayed sends |
 | `Subscribe result, handle` | Subscribe an entry or root handle; `Unsubscribe` takes the same forms |
-| `Subscribe result, #store, name` | Subscribe the store whose type name a Text register holds |
+| `Subscribe result, #store, name` | Subscribe the store whose type name a Text register holds, as `Name` or `Name(:P)` |
 | `Subscribe result, #root, name, root` | Subscribe the parts of the root handle in `root` of the type named in `name` |
 
 > **Since: Unreleased** — `EmitNamed`, `EmitNamedEvery` and `CancelTimers`

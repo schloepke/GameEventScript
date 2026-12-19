@@ -20,6 +20,9 @@ internal sealed class AdapterHandles
     // The handle texts the cache resolvers hold: the case's held handles and the initial states accepted subscriptions filled.
     private HashSet<string> _held = new(StringComparer.Ordinal);
 
+    // The types whose cache resolver keeps several views (specs/HostRuntime.md#several-views), by name.
+    private readonly Dictionary<string, ScriptedViews> _views = new(StringComparer.Ordinal);
+
     // The types the host owns through a store, a source or an authoritative resolver, with what reads them; the reader of
     // the change check (specs/HostRuntime.md#change-checks).
     private readonly Dictionary<string, (GesHandleType Type, IGesHandleResolver Resolver)> _owned = new(StringComparer.Ordinal);
@@ -45,6 +48,7 @@ internal sealed class AdapterHandles
             "lists",
             "enumerable",
             "caches",
+            "views",
             "held",
             "access",
             "sources",
@@ -90,6 +94,14 @@ internal sealed class AdapterHandles
 
         foreach (var handle in store.GetProperty("held").EnumerateArray()) _ = GesHandle.Parse(handle.GetString()!);
         if (store.GetProperty("caches").ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid cache list.");
+        foreach (var type in store.GetProperty("views").EnumerateObject())
+            foreach (var view in type.Value.EnumerateObject())
+                foreach (var entry in view.Value.EnumerateObject())
+                {
+                    _ = GesHandle.Parse(entry.Name);
+                    _ = GesValue.ParseLiteralStrict(entry.Value.GetString()!) ?? throw new ArgumentException("The view's record is no data literal.");
+                }
+
         if (store.GetProperty("enumerable").ValueKind is not (JsonValueKind.Null or JsonValueKind.Array)) throw new ArgumentException("Invalid enumerable list.");
         if (store.GetProperty("stores").ValueKind is not (JsonValueKind.Null or JsonValueKind.Object)) throw new ArgumentException("Invalid host stores.");
     }
@@ -147,7 +159,13 @@ internal sealed class AdapterHandles
         {
             // Another host owns a routed type, so only a cache resolver may serve it here.
             if (routed.TryGetProperty(type.Name, out _) && !caches.Contains(type.Name)) continue;
-            if (stores.TryGetValue(type.Name, out var store))
+            if (_store.GetProperty("views").TryGetProperty(type.Name, out var views))
+            {
+                var resolver = new ScriptedViews(type, views);
+                _views[type.Name] = resolver;
+                builder.WithHandleResolver(type, resolver);
+            }
+            else if (stores.TryGetValue(type.Name, out var store))
             {
                 builder.WithHandleResolver(type, store);
                 _owned[type.Name] = (type, store);
@@ -204,15 +222,22 @@ internal sealed class AdapterHandles
             return false;
         }
 
-        foreach (var change in batch) _states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
+        foreach (var change in batch)
+        {
+            var state = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
+            if (_views.TryGetValue(change.Handle.TypeName, out var views)) views.Set(change.Projection, change.Handle, state);
+            else _states[change.Handle] = state;
+        }
+
         return true;
     }
 
     // Checks one accepted subscription: its target as `@Type`, `root <handle>` or a handle text, and the initial state it fills.
     internal static void ValidateAccept(JsonElement accepted)
     {
-        Fields(accepted, "target", "fill");
-        _ = Target(accepted.GetProperty("target").GetString()!);
+        if (accepted.ValueKind != JsonValueKind.Object || accepted.EnumerateObject().Any(property => property.Name is not ("target" or "fill" or "projection")))
+            throw new ArgumentException("Invalid accepted subscription.");
+        _ = Target(accepted);
         foreach (var entry in accepted.GetProperty("fill").EnumerateArray())
         {
             Fields(entry, "handle", "record");
@@ -228,18 +253,27 @@ internal sealed class AdapterHandles
         foreach (var entry in accepted.GetProperty("fill").EnumerateArray())
         {
             var handle = GesHandle.Parse(entry.GetProperty("handle").GetString()!);
+            var record = GesValue.ParseLiteralStrict(entry.GetProperty("record").GetString()!)!.Value;
+            if (_views.TryGetValue(handle.TypeName, out var views))
+            {
+                views.Set(Projection(accepted), handle, record);
+                continue;
+            }
+
             _held.Add(handle.ToString());
-            _states[handle] = GesValue.ParseLiteralStrict(entry.GetProperty("record").GetString()!)!.Value;
+            _states[handle] = record;
         }
 
-        return host.AcceptSubscription(Target(accepted.GetProperty("target").GetString()!));
+        return host.AcceptSubscription(Target(accepted));
     }
 
     // A target text `root <handle>` names a root's parts, one without a key a store; otherwise the handle names an entry.
-    private static GesSubscriptionTarget Target(string text)
+    private static GesSubscriptionTarget Target(JsonElement accepted)
     {
-        if (text.StartsWith("root ", StringComparison.Ordinal)) return GesSubscriptionTarget.ForHandle(GesHandle.Parse(text.Substring(5)), true);
-        return text.Contains(':') ? GesSubscriptionTarget.ForHandle(GesHandle.Parse(text), false) : GesSubscriptionTarget.ForStore(text.StartsWith('@') ? text.Substring(1) : throw new ArgumentException("Invalid target."));
+        var text = accepted.GetProperty("target").GetString()!;
+        var projection = Projection(accepted);
+        if (text.StartsWith("root ", StringComparison.Ordinal)) return GesSubscriptionTarget.ForHandle(GesHandle.Parse(text.Substring(5)), true, projection);
+        return text.Contains(':') ? GesSubscriptionTarget.ForHandle(GesHandle.Parse(text), false, projection) : GesSubscriptionTarget.ForStore(text.StartsWith('@') ? text.Substring(1) : throw new ArgumentException("Invalid target."), projection);
     }
 
     // Writes the proposed states an accepting participant applies and reports them to the host: an entry without a current
@@ -257,7 +291,7 @@ internal sealed class AdapterHandles
 
     private static GesHandleChange Change(JsonElement change)
     {
-        if (change.ValueKind != JsonValueKind.Object || change.EnumerateObject().Any(property => property.Name is not ("handle" or "kind" or "record")))
+        if (change.ValueKind != JsonValueKind.Object || change.EnumerateObject().Any(property => property.Name is not ("handle" or "kind" or "record" or "projection")))
             throw new ArgumentException("Invalid reported change.");
         var handle = GesHandle.Parse(change.GetProperty("handle").GetString()!);
         var kind = change.GetProperty("kind").GetString() switch
@@ -269,10 +303,16 @@ internal sealed class AdapterHandles
         };
         var hasRecord = change.TryGetProperty("record", out var record);
         if (hasRecord == (kind == GesHandleChangeKind.Removed)) throw new ArgumentException("A reported change has a record exactly unless it removes.");
-        if (!hasRecord) return new GesHandleChange(kind, handle);
+        if (!hasRecord) return new GesHandleChange(kind, handle, default, Projection(change));
         var state = GesValue.ParseLiteralStrict(record.GetString()!) ?? throw new ArgumentException("The reported record is no data literal.");
-        return new GesHandleChange(kind, handle, state);
+        return new GesHandleChange(kind, handle, state, Projection(change));
     }
+
+    // The view a reported change or an accepted subscription names; none without the field.
+    private static string Projection(JsonElement element) => element.TryGetProperty("projection", out var projection) ? projection.GetString()! : "";
+
+    // The views of a type with several, for its route; null for any other type.
+    internal ScriptedViews? Views(string typeName) => _views.TryGetValue(typeName, out var views) ? views : null;
 
     // Reports to the host that every answer given as pending has arrived; the host asks again at its next pump.
     internal void Arrive()
@@ -319,6 +359,51 @@ internal sealed class AdapterHandles
         if (element.ValueKind != JsonValueKind.Object || element.EnumerateObject().Any(property => !allowed.Contains(property.Name, StringComparer.Ordinal)))
             throw new ArgumentException("Unknown field or invalid object.");
         foreach (var name in allowed) _ = element.GetProperty(name);
+    }
+
+    // A cache with several views of a type: each listed view holds the entries and states the case or its actions gave it, and
+    // a projection without a view of its own reads none. The state schema's name is the full state.
+    internal sealed class ScriptedViews : IGesHandleResolver
+    {
+        private readonly Dictionary<string, Dictionary<GesHandle, GesValue>> _entries = new(StringComparer.Ordinal);
+
+        internal ScriptedViews(GesHandleType type, JsonElement views)
+        {
+            foreach (var view in views.EnumerateObject())
+            {
+                var entries = new Dictionary<GesHandle, GesValue>();
+                foreach (var entry in view.Value.EnumerateObject()) entries[GesHandle.Parse(entry.Name)] = GesValue.ParseLiteralStrict(entry.Value.GetString()!)!.Value;
+                _entries.Add(view.Name == type.StateName ? "" : view.Name, entries);
+            }
+        }
+
+        // Whether a subscription that names this view has one, without a name the full state's or the only one.
+        internal bool Lists(string projection) => _entries.ContainsKey(projection) || projection.Length == 0 && _entries.Count == 1;
+
+        internal string? Read(string projection) => _entries.ContainsKey(projection) ? projection : null;
+
+        internal void Set(string projection, GesHandle handle, GesValue state)
+        {
+            if (state.IsNothing) _entries[projection].Remove(handle);
+            else _entries[projection][handle] = state;
+        }
+
+        public GesHandleAuthority Authority => GesHandleAuthority.Cache;
+
+        public bool HasViews => true;
+
+        public bool? Contains(GesHandle handle) => _entries.TryGetValue(handle.Projection, out var entries) && entries.ContainsKey(handle);
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => throw new InvalidOperationException("A resolver with several views lists one of them.");
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root, string projection) => _entries.TryGetValue(projection, out var entries) ? entries.Keys.ToArray() : null;
+
+        public void Resolve(GesHandleResolveCall call)
+        {
+            if (!_entries.TryGetValue(call.Projection?.Name ?? "", out var entries)) call.SetNotVisible();
+            else if (entries.TryGetValue(call.Handle, out var state)) call.SetState(state);
+            else call.SetMissing();
+        }
     }
 
     // Answers each object's reads in the authored order; the last answer repeats, and an object without one fails. The

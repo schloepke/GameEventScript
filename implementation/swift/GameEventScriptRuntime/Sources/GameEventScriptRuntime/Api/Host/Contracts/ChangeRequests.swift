@@ -205,7 +205,7 @@ public struct GesChangeOperation {
     }
 
     // An operation a routed block records, whose entry, field and index already fit the verb.
-    init(recorded verb: GesChangeVerb, _ typeName: String, _ entry: GesHandle?, _ field: String?, _ index: Int, _ operand: GesValue, _ base: GesChangeBase? = nil) {
+    init(recorded verb: GesChangeVerb, _ typeName: String, _ entry: GesHandle?, _ field: String?, _ index: Int, _ operand: GesValue, _ base: GesChangeBase? = nil, view: String = "") {
         self.verb = verb
         self.typeName = typeName
         self.entry = entry
@@ -213,7 +213,7 @@ public struct GesChangeOperation {
         self.index = index
         self.operand = operand
         self.base = base
-        projection = ""
+        projection = view
     }
 }
 
@@ -505,10 +505,47 @@ public protocol GesChangeRoute: AnyObject {
     /// `subscribes` route of a network does (specs/Network.md#static-subscriptions); called when a script watches the cached
     /// type.
     ///
-    /// - Parameter typeName: The cached type the watch names.
-    /// - Returns: Whether the owner pushes every change of the store; such a store covers every watch of the type.
+    /// - Parameters:
+    ///   - typeName: The cached type the watch names.
+    ///   - projection: The view the watch reads, as `readView(_:projection:)` gives it, without `:`; empty for the full state
+    ///     and for a type without several views.
+    /// - Returns: Whether the owner pushes every change of the view's store; such a store covers every watch of the view.
     /// - Throws: Any error, which counts as false; a `GesFatalRuntimeError` ends the handler.
-    func subscribesStore(_ typeName: String) throws -> Bool
+    func subscribesStore(_ typeName: String, projection: String) throws -> Bool
+
+    /// Tells whether the owner shares a type in several views (specs/Network.md#owns-blocks), so that the subscriptions,
+    /// watches and changes of scripts name theirs. The default implementation returns false.
+    ///
+    /// - Parameter typeName: A type of this route, without `@`.
+    /// - Returns: Whether the type has several views.
+    /// - Throws: Any error, which counts as false; a `GesFatalRuntimeError` ends the handler.
+    func hasViews(_ typeName: String) throws -> Bool
+
+    /// Returns the view a handle of a type with several views reads (specs/Network.md#reading-handles); called when a script
+    /// watches the cached type. The default implementation returns the projection itself.
+    ///
+    /// - Parameters:
+    ///   - typeName: A type of this route, without `@`.
+    ///   - projection: The handle's projection without `:`; empty for a handle without one.
+    /// - Returns: The view's projection, empty for the full state, or nil when no view covers the handle.
+    /// - Throws: Any error, which counts as no view; a `GesFatalRuntimeError` ends the handler.
+    func readView(_ typeName: String, projection: String) throws -> String?
+}
+
+extension GesChangeRoute {
+    /// The default: the owner shares no type in several views.
+    ///
+    /// - Parameter typeName: Ignored.
+    /// - Returns: Always false.
+    public func hasViews(_ typeName: String) throws -> Bool { false }
+
+    /// The default: every projection is a view of its own.
+    ///
+    /// - Parameters:
+    ///   - typeName: Ignored.
+    ///   - projection: The handle's projection without `:`.
+    /// - Returns: The projection.
+    public func readView(_ typeName: String, projection: String) throws -> String? { projection }
 }
 
 /// A writer's request that the owner undo a change request it applied (specs/HostRuntime.md#compensation), named by the

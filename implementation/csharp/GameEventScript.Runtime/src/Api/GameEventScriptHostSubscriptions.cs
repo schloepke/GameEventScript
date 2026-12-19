@@ -26,21 +26,56 @@ public sealed partial class GameEventScriptHost
     private long _subscriptionSequence;
 
     // Runs a `subscribe` or `unsubscribe` of the running instance: a store target has no handle, an entry target names
-    // its handle, and a root target (`@X(root)`) names the type and the root's handle.
+    // its handle, and a root target (`@X(root)`) names the type and the root's handle. The type's text may name a view as
+    // `X(:P)`, which a routed target keeps as written; an entry's handle names its projection only of a type with several views.
     internal bool SubscribeFromContext(string typeName, GesHandle? handle, bool root, bool subscribe)
     {
         if (_random.HasActiveScopeFault || _activeHandler?.Instance is not { } instance) return false;
-        var name = root ? typeName : handle?.TypeName ?? typeName;
+        var entry = handle is not null && !root;
+        if (!SplitView(entry ? handle!.TypeName : typeName, out var name, out var projection)) return false;
         var owned = Storage.Store(name);
         var routed = owned is null ? Storage.Routed(name) : null;
         var type = owned?.Type ?? routed?.Type;
         if (type is null) return false;
         if (root && (type.Part is null || type.Root is not { } rootType || !string.Equals(handle!.TypeName, rootType.Name, StringComparison.Ordinal)))
             return false;
-        var target = handle is null ? GesSubscriptionTarget.ForStore(name)
-            : root ? GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(name, handle) : GesHandle.CreateAttached(name, handle), true)
-            : GesSubscriptionTarget.ForHandle(handle, type.Part is not null && !handle.HasPart);
+        if (projection.Length > 0 && type.FindProjection(projection) is null) return false;
+        if (routed is null) projection = "";
+        else if (entry && handle!.Projection.Length > 0 && HasViews(routed)) projection = handle.Projection;
+        var target = handle is null ? GesSubscriptionTarget.ForStore(name, projection)
+            : root ? GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(name, handle) : GesHandle.CreateAttached(name, handle), true, projection)
+            : GesSubscriptionTarget.ForHandle(handle, type.Part is not null && !handle.HasPart, projection);
         return subscribe ? Subscribe(instance.RegistrationId, target, routed?.Route) : Unsubscribe(instance.RegistrationId, target);
+    }
+
+    // Splits a store's text `X` or `X(:P)` into the type name and the projection; false for any other text.
+    private static bool SplitView(string text, out string typeName, out string projection)
+    {
+        typeName = text;
+        projection = "";
+        var open = text.IndexOf('(');
+        if (open < 0) return true;
+        if (open + 3 > text.Length - 1 || text[open + 1] != ':' || text[text.Length - 1] != ')') return false;
+        projection = text.Substring(open + 2, text.Length - open - 3);
+        typeName = text.Substring(0, open);
+        return true;
+    }
+
+    // Whether the owner of a routed type shares it in several views; a failing route counts as false.
+    internal static bool HasViews(GesRoutedType routed)
+    {
+        try { return routed.Route.HasViews(routed.Type.Name); }
+        catch (GesFatalRuntimeException) { throw; }
+        catch (Exception) { return false; }
+    }
+
+    // The view a handle of a routed type with several views reads, empty for the full state; null when none covers it or the
+    // route fails.
+    private static string? ReadView(GesRoutedType routed, string projection)
+    {
+        try { return routed.Route.ReadView(routed.Type.Name, projection); }
+        catch (GesFatalRuntimeException) { throw; }
+        catch (Exception) { return null; }
     }
 
     // Holds a target for an instance; a target of a store the host owns has no route and is always accepted.
@@ -287,21 +322,24 @@ public sealed partial class GameEventScriptHost
 
     // Whether the route keeps the whole store of a cached type current on its own (a static subscription of a network); a
     // failing route counts as false.
-    private static bool RouteSubscribesStore(IGesChangeRoute route, string typeName)
+    private static bool RouteSubscribesStore(IGesChangeRoute route, string typeName, string projection)
     {
-        try { return route.SubscribesStore(typeName); }
+        try { return route.SubscribesStore(typeName, projection); }
         catch (GesFatalRuntimeException) { throw; }
         catch (Exception) { return false; }
     }
 
     // Whether a subscription the host holds covers a watch of a cached type: a store subscription covers everything, a root
-    // subscription the root's parts and entries, an entry subscription the entry.
-    private bool SubscriptionCovers(string typeName, GesWatchMode mode, GesHandle? key)
+    // subscription the root's parts and entries, an entry subscription the entry. With several views only a subscription of the
+    // watch's view counts; without (null) every one does.
+    private bool SubscriptionCovers(GesRoutedType routed, GesWatchMode mode, GesHandle? key, string? view)
     {
+        var typeName = routed.Type.Name;
         if (_subscriptionTypes is null || !_subscriptionTypes.TryGetValue(typeName, out var targets)) return false;
         for (var index = 0; index < targets.Count; index++)
         {
             var target = targets[index];
+            if (view is not null && TargetView(target, routed.Type) != view) continue;
             if (target.Kind == GesSubscriptionKind.Store) return true;
             if (mode == GesWatchMode.Store) continue;
             if (target.Kind == GesSubscriptionKind.Root ? GesHandle.KeyEquals(target.Handle!.Id, key!.Id) : mode == GesWatchMode.Entry && target.Handle!.Equals(key)) return true;
@@ -309,6 +347,10 @@ public sealed partial class GameEventScriptHost
 
         return false;
     }
+
+    // The view a target of a type with several views names: its projection, or empty for the full state.
+    private static string TargetView(GesSubscriptionTarget target, GesHandleType type)
+        => string.Equals(target.Projection, type.StateName, StringComparison.Ordinal) ? "" : target.Projection;
 
     // Whether a target covers one entry: a store target every entry, a root target the root's parts and entries, an entry
     // target the entry.

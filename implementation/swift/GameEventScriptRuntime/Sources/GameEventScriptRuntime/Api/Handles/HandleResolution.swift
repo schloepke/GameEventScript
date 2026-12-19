@@ -44,6 +44,22 @@ public protocol GesHandleResolver {
     ///   root or a repeated handle; a `GesFatalRuntimeError` keeps its own diagnostic.
     func handles(root: GesHandle?) throws -> [GesHandle]?
 
+    /// Whether the resolver keeps several views of the objects, each with entries and states of its own, as the cache of a
+    /// network with several views does (specs/HostRuntime.md#several-views). The host then reads each projection through the
+    /// resolver instead of deriving it from a full state, lists a store through `handles(root:projection:)` and never calls
+    /// `enumerate(root:)`. The value must not change; the default is false.
+    var hasViews: Bool { get }
+
+    /// Lists the objects of one view, as `handles(root:)` does; called only when `hasViews` is true. The default
+    /// implementation lists without regard to the view.
+    ///
+    /// - Parameters:
+    ///   - root: The root handle of a type with a part, whose parts to list; nil for every object of the type.
+    ///   - projection: The projection the script reads through, without `:`; empty without one.
+    /// - Returns: The handles without versions or views, or nil when the view does not enumerate or is not kept.
+    /// - Throws: Any error, which ends the read like an error of `handles(root:)`.
+    func handles(root: GesHandle?, projection: String) throws -> [GesHandle]?
+
     /// Enumerates the objects a script reads as the store `@Name`, or the parts of one root as `@Name(root)`, each with
     /// its full state Record, in ascending key order (specs/HostRuntime.md#stores). A handle that carries a version gives
     /// the version of its state. The host takes the entries one at a time as a lazy read reaches them, checks and caches
@@ -122,6 +138,18 @@ extension GesHandleResolver {
     /// - Parameter root: Ignored.
     /// - Returns: Always nil.
     public func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
+
+    /// The default: the resolver keeps no views of its own.
+    public var hasViews: Bool { false }
+
+    /// The default: lists through `handles(root:)`.
+    ///
+    /// - Parameters:
+    ///   - root: The root whose parts to list, or nil.
+    ///   - projection: Ignored.
+    /// - Returns: The handles `handles(root:)` gives.
+    /// - Throws: The error of `handles(root:)`.
+    public func handles(root: GesHandle?, projection: String) throws -> [GesHandle]? { try handles(root: root) }
 
     /// The default for sources that do not enumerate natively: the host lists through `handles(root:)`.
     ///

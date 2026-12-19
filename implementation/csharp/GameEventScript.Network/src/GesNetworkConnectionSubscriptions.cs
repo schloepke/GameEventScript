@@ -76,11 +76,11 @@ public sealed partial class GesNetworkConnection
             if (!Live || !Serving(link, () => Subscribe(index, link, number, target))) return;
     }
 
-    // Receiver: whether the static subscription of a type's store keeps it current, that of the full state or else of the only
-    // view: declared before the handshake, afterwards while the owner has not refused it and the connection lasts.
-    private bool SubscribesStore(string typeName)
+    // Receiver: whether the static subscription of a view's store keeps it current, without a name that of the full state or else
+    // of the only view: declared before the handshake, afterwards while the owner has not refused it and the connection lasts.
+    private bool SubscribesStore(string typeName, string projection)
     {
-        if (Network.FindStore(typeName) is not { } store) return false;
+        if (FindView(typeName, projection) is not { } store) return false;
         var link = _storeLinks[store.Index];
         if (link.Owner || !link.Store.Subscribed) return false;
         return State < GesNetworkState.Connected || link.Subscriptions.ContainsKey(0);

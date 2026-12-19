@@ -69,10 +69,22 @@ public readonly struct GesHandleChange
     /// <param name="state">The new state Record; Nothing for a removal.</param>
     /// <exception cref="ArgumentNullException"><paramref name="handle"/> is <see langword="null"/>.</exception>
     public GesHandleChange(GesHandleChangeKind kind, GesHandle handle, GesValue state)
+        : this(kind, handle, state, "")
+    {
+    }
+
+    /// <summary>Creates a change of one view of a type another host shares in several views.</summary>
+    /// <param name="kind">How the entry changed in the view.</param>
+    /// <param name="handle">The entry's handle, without version, ref or projection.</param>
+    /// <param name="state">The new state Record; Nothing for a removal and in a report.</param>
+    /// <param name="projection">The view's projection without <c>:</c>; empty for the full state.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="handle"/> or <paramref name="projection"/> is <see langword="null"/>.</exception>
+    public GesHandleChange(GesHandleChangeKind kind, GesHandle handle, GesValue state, string projection)
     {
         Kind = kind;
         Handle = handle ?? throw new ArgumentNullException(nameof(handle));
         State = state;
+        _projection = projection ?? throw new ArgumentNullException(nameof(projection));
     }
 
     /// <summary>Gets how the entry changed.</summary>
@@ -86,6 +98,14 @@ public readonly struct GesHandleChange
     /// report, whose states the host reads from the source.
     /// </summary>
     public GesValue State { get; }
+
+    private readonly string? _projection;
+
+    /// <summary>
+    /// Gets the view the entry changed in, for a cached type with several views (<see cref="IGesChangeRoute.HasViews"/>): its
+    /// projection without <c>:</c>, or empty for the full state. Only the sends that watch this view fire. Empty for every other type.
+    /// </summary>
+    public string Projection => _projection ?? "";
 }
 
 /// <summary>

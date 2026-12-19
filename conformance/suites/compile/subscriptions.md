@@ -257,17 +257,17 @@ error: { phase: validate, code: validate.invalidSubscription, sourceName: statel
 
 ---
 
-## Test: a store form with a projection is rejected
+## Test: the store form names a projection of the type's state
 
-A subscription always covers whole entries; the store form `@Target(:Named)` is rejected, while a handle that carries a projection subscribes without it.
+`@Target(:Named)` names the subscribed view. A name that is no projection of the type's state is `validate.invalidProjection`.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: store-projection-rejects
+id: unknown-store-projection-rejects
 sources:
-  - name: store-projection-rejects.ges
+  - name: unknown-store-projection-rejects.ges
     program: main
 handles:
   schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Named of :Contact as { label }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Ref with id :Number integer between 0 and 65535\n"]
@@ -281,6 +281,7 @@ handles:
 module main
 on Go {
   subscribe @Target(:Named)
+  subscribe @Target(:Other)
 }
 ```
 
@@ -288,7 +289,7 @@ on Go {
 
 ```yaml
 gesBlock: expect
-error: { phase: validate, code: validate.invalidSubscription, sourceName: store-projection-rejects.ges, line: 3, column: 13 }
+error: { phase: validate, code: validate.invalidProjection, sourceName: unknown-store-projection-rejects.ges, line: 4, column: 13 }
 ```
 
 ---

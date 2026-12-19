@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 /// Autonomous serial event host. Pumping is synchronous; embedding code serializes access.
 public final class GameEventScriptHost {
     let random: GesRandomGenerator
@@ -1527,7 +1529,7 @@ extension GameEventScriptHost {
             for index in 0..<batch.count {
                 let call = batch[index]
                 if let failure {
-                    snapshot.fail(call.handle, failure)
+                    snapshot.fail(binding, call.handle, failure)
                     continue
                 }
                 if call.answer == .pending {
@@ -1539,9 +1541,9 @@ extension GameEventScriptHost {
                     let state = try GesHandleStates.check(binding.type, call, modelChecks: modelChecks, held: holding?.state)
                     handleCache.store(binding.type, call.handle, 0, state, holding)
                     if state.notVisible { context.recordHandleNotVisible(call.handle.description) }
-                    snapshot.add(call.handle, state)
+                    snapshot.add(binding, call.handle, state)
                 } catch {
-                    snapshot.fail(call.handle, Self.diagnostic(error))
+                    snapshot.fail(binding, call.handle, Self.diagnostic(error))
                 }
             }
         }
@@ -1600,8 +1602,8 @@ extension GameEventScriptHost {
             guard Int(position) < arguments.count, let handle = arguments.valueAt(Int(position)).handleValue else { continue }
             let snapshot = active!.snapshot ?? GesHeldSnapshot()
             active!.snapshot = snapshot
-            if let missing = snapshot.missing[handle] {
-                if missing { return (Int(position), snapshot.failed[handle]) }
+            if let found = snapshot.find(handle) {
+                if found.missing { return (Int(position), found.failure) }
                 continue
             }
             guard let binding = heldBinding(handle) else { return (Int(position), nil) }
@@ -1613,11 +1615,11 @@ extension GameEventScriptHost {
                 handleCache.store(binding.type, handle, 0, state, holding)
             } catch {
                 let failure = Self.diagnostic(error)
-                snapshot.fail(handle, failure)
+                snapshot.fail(binding, handle, failure)
                 return (Int(position), failure)
             }
             if state.notVisible { context.recordHandleNotVisible(handle.description) }
-            snapshot.add(handle, state)
+            snapshot.add(binding, handle, state)
             if state.state.isNothing { return (Int(position), nil) }
         }
         return (-1, nil)
@@ -1647,13 +1649,10 @@ extension GameEventScriptHost {
         if outcome != transaction || transaction && key == nil || every && (outcome || name == nil) { return false }
         var typeName = typeName
         var projection = key?.projection ?? ""
-        if !transaction && key == nil, let open = typeName.utf8.firstIndex(of: UInt8(ascii: "(")) {
+        if !transaction && key == nil {
             // The store form names a projection as `X(:P)`.
-            let utf8 = Array(typeName.utf8)
-            let start = typeName.utf8.distance(from: typeName.utf8.startIndex, to: open)
-            if start + 3 > utf8.count - 1 || utf8[start + 1] != UInt8(ascii: ":") || utf8[utf8.count - 1] != UInt8(ascii: ")") { return false }
-            projection = String(decoding: utf8[(start + 2)..<(utf8.count - 1)], as: UTF8.self)
-            typeName = String(decoding: utf8[..<start], as: UTF8.self)
+            guard let view = Self.splitView(typeName) else { return false }
+            (typeName, projection) = view
         }
         let store = transaction ? nil : storage.store(typeName)
         // A type the host neither owns nor caches through a route never fires, so its watch reports false and registers nothing.
@@ -1670,7 +1669,16 @@ extension GameEventScriptHost {
                     : .entry
         // A cached type fires only from the owner's pushes, so the host must hold a subscription that covers the watch
         // (specs/HostRuntime.md#subscriptions).
-        if let cached, !subscriptionCovers(typeName, mode, key), try !Self.routeSubscribesStore(cached.route, typeName) { return false }
+        var shared: String?
+        if let cached {
+            // With several views the watch is of the view its projection reads, and only this view's changes fire it.
+            if try Self.hasViews(cached) {
+                guard let view = try Self.readView(cached, projection) else { return false }
+                shared = view
+            }
+            if !subscriptionCovers(cached, mode, key, shared), try !Self.routeSubscribesStore(cached.route, typeName, shared ?? "") { return false }
+        }
+
         // Only a filtered projection changes what fires; an unfiltered one sees every entry.
         var view: GesSchema?
         if !projection.isEmpty {
@@ -1753,7 +1761,9 @@ extension GameEventScriptHost {
             key: key,
             boundIndex: boundIndex,
             store: store,
-            view: view
+            view: view,
+            sharedView: shared,
+            projection: shared == nil ? "" : projection
         )
         added.watching = true
         added.member = member
@@ -1872,6 +1882,7 @@ extension GameEventScriptHost {
                 let change = ordered[index]
                 index += 1
                 if change.handle.typeName != watcher.typeName || !Self.matches(watcher, change.handle) { continue }
+                if let shared = watcher.sharedView, !GesText.scalarEqual(change.projection, shared) { continue }
                 let removal = change.kind == .removed
                 if let view = watcher.view {
                     fireView(watcher, watcher.typeName, view, change.handle, removal, change.kind == .created)
@@ -1884,7 +1895,7 @@ extension GameEventScriptHost {
                     default: removal
                     }
                 if fires {
-                    fire(watcher, change.handle, removal: removal)
+                    fire(watcher, watcher.projection.isEmpty ? change.handle : change.handle.withView(.nothing, watcher.projection), removal: removal)
                 } else if removal && watcher.every && watcher.mode == .entry && watcher.condition == .change {
                     endWatching(watcher)
                 }
@@ -1929,14 +1940,15 @@ extension GameEventScriptHost {
 
     // Whether an entry passes a filtered projection's rules with its current state: nil when the source hides it or fails,
     // which a runtime error reports. A cache answers from what it holds; an entry it does not hold is no member and is not
-    // requested.
+    // requested. A resolver with several views answers the projection itself.
     private func inView(_ typeName: String, _ view: GesSchema, _ key: GesHandle) -> Bool? {
         guard let binding = handleResolvers[typeName] else { return nil }
         do {
-            if binding.resolver.authority == .cache, try binding.resolver.contains(key.withView(.nothing, "")) == false { return false }
-            let state = try GesHandleStates.resolve(binding, watchResolveCall, key.withView(.nothing, ""), nil, 0, modelChecks: modelChecks)
+            let read = key.withView(.nothing, binding.hasViews ? view.name : "")
+            if binding.resolver.authority == .cache, try binding.resolver.contains(read) == false { return false }
+            let state = try GesHandleStates.resolve(binding, watchResolveCall, read, binding.hasViews ? view : nil, 0, modelChecks: modelChecks)
             if state.notVisible { return nil }
-            return try !state.state.isNothing && !GesSchemaValues.project(view.declaration, state.state).isNothing
+            return try !state.state.isNothing && (binding.hasViews || !GesSchemaValues.project(view.declaration, state.state).isNothing)
         } catch let fault as any GesFatalRuntimeError {
             watchFault(fault)
             return nil
@@ -1958,7 +1970,7 @@ extension GameEventScriptHost {
         guard let binding = handleResolvers[typeName] else { return nil }
         let handles: [GesHandle]
         do {
-            guard let listed = try GesHandleStates.handles(binding, nil) else { return nil }
+            guard let listed = try GesHandleStates.handles(binding, nil, projection: view.name) else { return nil }
             handles = listed
         } catch {
             // The listing wraps every resolver error into a fatal fault.
@@ -1989,6 +2001,7 @@ extension GameEventScriptHost {
         for position in firingWatchers.indices {
             let watcher = firingWatchers[position]
             guard watcher.watching, watcher.store == nil, let view = watcher.view, watcher.typeName == target.typeName else { continue }
+            if let shared = watcher.sharedView, let routed = storage.routed(target.typeName), !GesText.scalarEqual(Self.targetView(target, routed.type), shared) { continue }
             if watcher.mode == .store {
                 if target.kind == .store, let listed = storeMembers(watcher.typeName, view) { watcher.members = listed }
             } else if watcher.mode == .entry, Self.covers(target, watcher.key!), let known = inView(watcher.typeName, view, watcher.key!) {
@@ -2191,7 +2204,7 @@ extension GameEventScriptHost {
                 throw GesApiError.invalidArgument("The handle type \(handle.typeName) has neither a native source nor a change route in this host.")
             }
             let key = handle.hasVersion || !handle.ref.isNothing || !handle.projection.isEmpty ? handle.withView(.nothing, "") : handle
-            batch.append(GesHandleChange(kind: change.kind, handle: key))
+            batch.append(GesHandleChange(kind: change.kind, handle: key, projection: change.projection))
         }
         reports.append((batch, nil))
     }

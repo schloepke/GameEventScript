@@ -709,6 +709,8 @@ extension GesNetworkConnection {
         let entries = received.puts.compactMap { $0 }
         if entries.isEmpty && received.removes.isEmpty { return true }
         var changes: [GesHandleChange] = []
+        // A change names its view only where the type has several, so a host tells them apart.
+        let projection = network.views(link.store.type.name).count > 1 ? link.store.projection?.name ?? "" : ""
         var added: [GesHandle] = []
         var changed: [GesHandle] = []
         var removed: [GesStoreRemoval] = []
@@ -721,14 +723,14 @@ extension GesNetworkConnection {
                 changed.append(identity)
             }
             if cached.map({ $0.entryHash != put.entryHash && (pushed || !Self.unanswered(link, identity)) }) ?? pushed {
-                changes.append(GesHandleChange(kind: cached == nil ? .created : .changed, handle: identity))
+                changes.append(GesHandleChange(kind: cached == nil ? .created : .changed, handle: identity, projection: projection))
             }
         }
         // An entry the cache lacks is reported only when the owner answered it notVisible for an unanswered subscription,
         // such as the initial state of an entry subscription to an entry that is not visible.
         for (id, removal) in received.removes where link.cache[id.text] != nil || !pushed && removal.reason == .notVisible && Self.unanswered(link, removal.handle) {
             removed.append(removal)
-            if pushed { changes.append(GesHandleChange(kind: .removed, handle: removal.handle)) }
+            if pushed { changes.append(GesHandleChange(kind: .removed, handle: removal.handle, projection: projection)) }
         }
         changes.sort { GesEntryDelta.compare($0.handle, $1.handle) < 0 }
         added.sort { GesEntryDelta.compare($0, $1) < 0 }
@@ -1082,9 +1084,13 @@ private final class StoreResolver: GesHandleResolver {
         request(connection)
     }
 
-    // Handles are listed without naming a view; without the full state among several views nothing is listed.
-    func handles(root: GesHandle?) throws -> [GesHandle]? {
-        guard let connection, let store = connection.network.findStore(views[0].type.name) else { return nil }
+    // Without a projection the unnamed view lists; without the full state among several views nothing is listed.
+    func handles(root: GesHandle?) throws -> [GesHandle]? { try handles(root: root, projection: "") }
+
+    var hasViews: Bool { views.count > 1 }
+
+    func handles(root: GesHandle?, projection: String) throws -> [GesHandle]? {
+        guard let connection, let store = connection.network.readStore(views[0].type.name, projection) else { return nil }
         return connection.storeLinks[store.index].cache.handles(root: root)
     }
 

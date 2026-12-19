@@ -975,9 +975,11 @@ enum GameEventScript.Api.GesHandleAuthority
 struct GameEventScript.Api.GesHandleChange
   ctor GesHandleChange(GameEventScript.Api.GesHandleChangeKind kind, GameEventScript.Api.GesHandle handle)
   ctor GesHandleChange(GameEventScript.Api.GesHandleChangeKind kind, GameEventScript.Api.GesHandle handle, GameEventScript.Runtime.Values.GesValue state)
+  ctor GesHandleChange(GameEventScript.Api.GesHandleChangeKind kind, GameEventScript.Api.GesHandle handle, GameEventScript.Runtime.Values.GesValue state, System.String projection)
   property GameEventScript.Api.GesHandle Handle { get }
   property GameEventScript.Api.GesHandleChangeKind Kind { get }
   property GameEventScript.Runtime.Values.GesValue State { get }
+  property System.String Projection { get }
 enum GameEventScript.Api.GesHandleChangeKind
   enum-field Created = 0
   enum-field Changed = 1
@@ -2058,8 +2060,10 @@ interface GameEventScript.Api.IGesChangeReader
   method GameEventScript.Api.GesHandleType HandleType(System.String typeName)
   method GameEventScript.Api.IGesHandleResolver Resolver(GameEventScript.Api.GesHandleType type)
 interface GameEventScript.Api.IGesChangeRoute
+  method System.Boolean HasViews(System.String typeName)
   method System.Boolean Subscribe(GameEventScript.Api.GesSubscriptionTarget target)
-  method System.Boolean SubscribesStore(System.String typeName)
+  method System.Boolean SubscribesStore(System.String typeName, System.String projection)
+  method System.String ReadView(System.String typeName, System.String projection)
   method System.Void Compensate(System.Int64 transactionId, System.String typeName)
   method System.Void Send(System.Int64 transactionId, GameEventScript.Runtime.Values.GesValue key, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
   method System.Void Unsubscribe(GameEventScript.Api.GesSubscriptionTarget target)
@@ -2089,11 +2093,13 @@ interface GameEventScript.Api.IGesHandleResolver
   method System.Boolean? Contains(GameEventScript.Api.GesHandle handle)
   method System.Collections.Generic.IEnumerable<System.ValueTuple<GameEventScript.Api.GesHandle, GameEventScript.Runtime.Values.GesValue>> Enumerate(GameEventScript.Api.GesHandle root)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Handles(GameEventScript.Api.GesHandle root)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Handles(GameEventScript.Api.GesHandle root, System.String projection)
   method System.Void Resolve(GameEventScript.Api.GesHandleResolveCall call)
   method System.Void ResolveCurrent(GameEventScript.Api.GesHandleResolveBatch batch, GameEventScript.Api.IGesHandleWaiter waiter)
   method System.Void ResolveMany(GameEventScript.Api.GesHandleResolveBatch batch)
   method System.Void WatchesChanged(GameEventScript.Api.GameEventScriptHost host)
   property GameEventScript.Api.GesHandleAuthority Authority { get }
+  property System.Boolean HasViews { get }
 interface GameEventScript.Api.IGesHandleSource
   method System.Void Commit(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
 interface GameEventScript.Api.IGesHandleWaiter

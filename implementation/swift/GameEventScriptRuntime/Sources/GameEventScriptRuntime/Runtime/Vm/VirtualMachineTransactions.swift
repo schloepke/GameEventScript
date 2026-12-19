@@ -92,7 +92,7 @@ extension GesVirtualMachine {
         let storage = self.storage
         if storage.rejected { return }
         if let routed = storage.routed(text(instruction.word1)) {
-            recordArithmetic(storage, routed, instruction)
+            try recordArithmetic(storage, routed, instruction)
             return
         }
 
@@ -384,13 +384,14 @@ extension GesVirtualMachine {
     // the owner checks the state, so the writer rejects only what no request can carry.
     private func recordStore(_ storage: GesStorage, _ routed: GesRoutedType, _ instruction: GesBytecodeInstruction) throws {
         guard let entry = Self.routedEntry(storage, routed, value(Int(instruction.word2))) else { return }
+        let view = try Self.routedView(routed, value(Int(instruction.word2)))
         let value = self.value(Int(instruction.a))
         let field = instruction.c
         if field == Self.wholeRecord {
             if value.isNothing {
                 storage.reject(.typeMismatch)
             } else {
-                storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, nil, 0, value, try routedBase(storage, routed, entry, nil, 0)))
+                storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, nil, 0, value, try routedBase(storage, routed, entry, view, nil, 0), view: view))
             }
             return
         }
@@ -416,10 +417,10 @@ extension GesVirtualMachine {
         }
 
         let name = routed.fieldNames[Int(field)]
-        storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, name, index, written ? .nothing : value, try routedBase(storage, routed, entry, name, index)))
+        storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, name, index, written ? .nothing : value, try routedBase(storage, routed, entry, view, name, index), view: view))
     }
 
-    private func recordArithmetic(_ storage: GesStorage, _ routed: GesRoutedType, _ instruction: GesBytecodeInstruction) {
+    private func recordArithmetic(_ storage: GesStorage, _ routed: GesRoutedType, _ instruction: GesBytecodeInstruction) throws {
         guard let entry = Self.routedEntry(storage, routed, value(Int(instruction.word2))) else { return }
         let field = Int(instruction.c)
         if field >= routed.fieldNames.count {
@@ -441,7 +442,8 @@ extension GesVirtualMachine {
             case .raise: .raise
             default: .lower
             }
-        storage.record(routed, GesChangeOperation(recorded: verb, routed.type.name, entry, routed.fieldNames[field], index, value(Int(instruction.a))))
+        let view = try Self.routedView(routed, value(Int(instruction.word2)))
+        storage.record(routed, GesChangeOperation(recorded: verb, routed.type.name, entry, routed.fieldNames[field], index, value(Int(instruction.a)), view: view))
     }
 
     private func recordVerb(_ storage: GesStorage, _ routed: GesRoutedType, _ kind: GesTransactionVerbKind, _ instruction: GesBytecodeInstruction) throws {
@@ -455,7 +457,10 @@ extension GesVirtualMachine {
             storage.record(routed, GesChangeOperation(recorded: .removeAll, name, nil, nil, 0, .nothing))
             return
         case .removeEntry:
-            if let key = Self.routedEntry(storage, routed, value(y)) { storage.record(routed, GesChangeOperation(recorded: .remove, name, key, nil, 0, .nothing, try routedBase(storage, routed, key, nil, 0))) }
+            if let key = Self.routedEntry(storage, routed, value(y)) {
+                let view = try Self.routedView(routed, value(y))
+                storage.record(routed, GesChangeOperation(recorded: .remove, name, key, nil, 0, .nothing, try routedBase(storage, routed, key, view, nil, 0), view: view))
+            }
             return
         case .removeParts:
             guard let root = value(y).handleValue, !root.hasPart, let rootType = routed.type.root, root.typeName == rootType.name else {
@@ -475,26 +480,48 @@ extension GesVirtualMachine {
             return
         }
 
+        let view = try Self.routedView(routed, value(y))
         if kind == .append {
             let value = self.value(Int(instruction.a))
             if value.isNothing {
                 storage.reject(.typeMismatch)
             } else {
-                storage.record(routed, GesChangeOperation(recorded: .append, name, entry, routed.fieldNames[field], 0, value))
+                storage.record(routed, GesChangeOperation(recorded: .append, name, entry, routed.fieldNames[field], 0, value, view: view))
             }
             return
         }
 
-        storage.record(routed, GesChangeOperation(recorded: .removeFirst, name, entry, routed.fieldNames[field], 0, .nothing, try routedBase(storage, routed, entry, routed.fieldNames[field], 0)))
+        storage.record(routed, GesChangeOperation(recorded: .removeFirst, name, entry, routed.fieldNames[field], 0, .nothing, try routedBase(storage, routed, entry, view, routed.fieldNames[field], 0), view: view))
     }
 
     // The base an operation on a `conflicts keep` or `without overwrite` type carries (specs/HostRuntime.md#change-bases): the value the running
     // invocation read of the entry, field or element, or absent when it read the entry as missing. None in an overwrite
-    // block, for a path an earlier operation of the block touched, or without a visible read of the entry.
-    private func routedBase(_ storage: GesStorage, _ routed: GesRoutedType, _ entry: GesHandle, _ field: String?, _ index: Int) throws -> GesChangeBase? {
+    // block, for a path an earlier operation of the block touched, or without a visible read of the entry. Through one of several
+    // views the base comes from the state read through it, which proves no absence and holds no whole entry.
+    private func routedBase(_ storage: GesStorage, _ routed: GesRoutedType, _ entry: GesHandle, _ view: String, _ field: String?, _ index: Int) throws -> GesChangeBase? {
         if (routed.type.conflicts != .keep && !routed.type.forbidsOverwrite) || storage.overwrite || storage.touched(routed.type.name, entry, field, index) { return nil }
+        if !view.isEmpty { return try field.flatMap { try routedViewBase(routed, entry, view, $0, index) } }
         guard let read = handleStates[GesHandleStateComparer(entry)], !read.notVisible else { return nil }
         return read.state.isNothing ? .absent : try GesSchemaValues.changeBase(routed.type, read.state, field, index)
+    }
+
+    // The base of a field of the state a projection takes, from the projected state the invocation read.
+    private func routedViewBase(_ routed: GesRoutedType, _ entry: GesHandle, _ view: String, _ field: String, _ index: Int) throws -> GesChangeBase? {
+        guard let projection = routed.type.findProjection(view), let read = handleStates[GesHandleStateComparer(entry.withView(.nothing, view))],
+            let state = routed.type.resolved.state, let taken = projection.declaration.fieldOf(state, field), let fields = read.state.asMap
+        else { return nil }
+        // A field the view names as the state does is read with its siblings, as in the full state.
+        let name = projection.declaration.fields[taken].name
+        if GesText.scalarEqual(name, field) { return try GesSchemaValues.changeBase(routed.type, read.state, field, index) }
+        guard let value = fields.get(name) else { return nil }
+        return try GesSchemaValues.changeBase(routed.type, .map(GesValueMap(canonicalKeys: [field], values: [value])), field, index)
+    }
+
+    // The view a change through a handle names (specs/HostRuntime.md#several-views): its projection on a type whose owner
+    // shares several, otherwise none.
+    private static func routedView(_ routed: GesRoutedType, _ value: GesValue) throws -> String {
+        guard let handle = value.handleValue, !handle.projection.isEmpty, try GameEventScriptHost.hasViews(routed) else { return "" }
+        return handle.projection
     }
 
     // The entry of a routed type from a handle of it, without version, ref or projection; nil rejects.

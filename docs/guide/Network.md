@@ -1085,8 +1085,25 @@ request with a known key receives its first answer even when the first one, such
 each user a party of their own, since keys belong to a party. [Rights to
 change](../../specs/Network.md#rights-to-change) has the exact rules.
 
-*In progress, unreleased:* scripts still subscribe and change without a view, and `attached` lines in a block are not
-available yet; [`owns` blocks](../../specs/Network.md#owns-blocks) describes the rules.
+Scripts name a view the same way, for a subscription, a watch and a store read, and a change goes through the view of the
+handle it is written with:
+
+```ges
+on Start {
+  subscribe @Workflow(:ArchivedWorkflow)
+  emit on every creation of @Workflow(:ArchivedWorkflow) as entry named 'archive' Archived(workflow: entry)
+}
+on Rename(workflow as @Workflow(:WorkflowPublic), title) {
+  transaction { set workflow.title to title }
+}
+```
+
+A view the network does not list is refused: `subscribe` yields false and the transaction is `#unreachable`. Each view
+is a cache of its own, so a watch fires only with a subscription of its view, and `@Workflow(:ArchivedWorkflow)[:count]`
+counts the archive ([several views](../../specs/HostRuntime.md#several-views)).
+
+*In progress, unreleased:* `attached` lines in a block are not available yet; [`owns`
+blocks](../../specs/Network.md#owns-blocks) describes the rules.
 
 **Set the values after login.** The generated typed end sets them with the generated `Account.Party`; values never
 travel, and setting them again re-tests what the client holds and pushes what became visible and `notVisible` markers

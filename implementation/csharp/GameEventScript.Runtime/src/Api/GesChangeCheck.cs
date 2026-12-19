@@ -32,7 +32,7 @@ public static class GesChangeCheck
     /// </returns>
     /// <remarks>
     /// The function reads each entry it changes once through its type's resolver, and the handles of a <c>removeAll</c>
-    /// through <see cref="IGesHandleResolver.Handles"/>; a resolver that answers <c>notVisible</c> or does not enumerate
+    /// through <see cref="IGesHandleResolver.Handles(GesHandle?)"/>; a resolver that answers <c>notVisible</c> or does not enumerate
     /// rejects the request with <see cref="GesTransactionReason.SourceFailed"/>, and one that throws raises
     /// <c>runtime.handleResolveFailed</c>, as it ends an owner host's frame. Conflicts never park, since
     /// parking writes the owner's <c>@Conflict</c> store; the caller keeps idempotency keys, rights, the decision, the commit

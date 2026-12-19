@@ -27,7 +27,7 @@ class HostActionTests(unittest.TestCase):
 
     def test_report_changes_takes_one_batch(self):
         batch = [{'handle': '@Target:3', 'kind': 'changed', 'record': ":Record('Contact', [strength: 9])"},
-                 {'handle': '@Target:4', 'kind': 'removed'}]
+                 {'handle': '@Target:4', 'kind': 'removed'}, {'handle': '@Target:4', 'kind': 'removed', 'projection': 'Named'}]
         self.assertEqual([{'operation': 'reportChanges', 'target': batch}],
                          actions([{'reportChanges': batch, 'expectResult': True}], {'main'}, [], set()))
         for broken in ([], 'batch', [{'handle': '@Target:3', 'kind': 'changed'}],
@@ -35,12 +35,13 @@ class HostActionTests(unittest.TestCase):
                        [{'handle': 'Target:3', 'kind': 'created', 'record': 'x'}],
                        [{'handle': '@Target:3', 'kind': 'moved', 'record': 'x'}],
                        [{'handle': '@Target:3', 'kind': 'created', 'record': 1}],
-                       [{'handle': '@Target:3', 'kind': 'created', 'record': 'x', 'extra': 1}]):
+                       [{'handle': '@Target:3', 'kind': 'created', 'record': 'x', 'extra': 1}],
+                       [{'handle': '@Target:3', 'kind': 'removed', 'projection': ':Named'}]):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([{'reportChanges': broken}], {'main'}, [], set())
 
     def test_accept_subscription_takes_a_target_and_its_initial_state(self):
-        for accepted in ({'target': '@Target', 'fill': []},
+        for accepted in ({'target': '@Target', 'fill': []}, {'target': '@Target', 'fill': [], 'projection': 'Named'},
                          {'target': '@Target:4', 'fill': [{'handle': '@Target:4', 'record': ":Record('Contact', [strength: 9])"}]}):
             self.assertEqual([{'operation': 'acceptSubscription', 'target': accepted}],
                              actions([{'acceptSubscription': accepted, 'expectResult': True}], {'main'}, [], set()))
@@ -49,7 +50,7 @@ class HostActionTests(unittest.TestCase):
                        {'target': '@Target', 'fill': [{'handle': '@Target:4'}]},
                        {'target': '@Target', 'fill': [{'handle': 'Target:4', 'record': 'x'}]},
                        {'target': '@Target', 'fill': [{'handle': '@Target:4', 'record': 1}]},
-                       {'target': '@Target', 'fill': [], 'extra': 1}):
+                       {'target': '@Target', 'fill': [], 'extra': 1}, {'target': '@Target', 'fill': [], 'projection': ''}):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([{'acceptSubscription': broken}], {'main'}, [], set())
 

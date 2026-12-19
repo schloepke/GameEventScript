@@ -407,7 +407,7 @@ final class SubscriptionTests: XCTestCase {
             if fatalOn { throw try GesExtensionFaultError(code: "route.fault", message: "The route fails.") }
         }
 
-        func subscribesStore(_ typeName: String) throws -> Bool { false }
+        func subscribesStore(_ typeName: String, projection: String) throws -> Bool { false }
     }
 
     // A network cache that cannot reach the owner: every read fails the reading handler.

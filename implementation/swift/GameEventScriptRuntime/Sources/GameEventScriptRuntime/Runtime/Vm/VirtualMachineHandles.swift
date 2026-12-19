@@ -25,8 +25,22 @@ final class GesHeldSnapshot {
     private(set) var states: [(handle: GesHandle, state: GesHandleState)] = []
     private var stateIndexes: [GesHandleStateComparer: Int] = [:]
     private(set) var missing: [GesHandle: Bool] = [:]
+    // The failure of each handle whose resolver failed or answered invalidly; such a handle also counts as missing.
+    private var failed: [GesHandle: GesDiagnostic] = [:]
+    // The same for the types whose resolver keeps several views, by handle and view.
+    private var views: [View: (missing: Bool, failure: GesDiagnostic?)] = [:]
 
-    func add(_ handle: GesHandle, _ state: GesHandleState) {
+    private struct View: Hashable {
+        let handle: GesHandle
+        let projection: String
+
+        init(_ handle: GesHandle) {
+            self.handle = handle
+            projection = handle.projection
+        }
+    }
+
+    func add(_ binding: GesHandleBinding, _ handle: GesHandle, _ state: GesHandleState) {
         let key = GesHandleStateComparer(handle)
         if let index = stateIndexes[key] {
             states[index] = (handle, state)
@@ -34,15 +48,24 @@ final class GesHeldSnapshot {
             stateIndexes[key] = states.count
             states.append((handle, state))
         }
-        missing[handle] = state.state.isNothing
+        if binding.hasViews { views[View(handle)] = (state.state.isNothing, nil) } else { missing[handle] = state.state.isNothing }
     }
 
-    // The failure of each handle whose resolver failed or answered invalidly; such a handle also counts as missing.
-    private(set) var failed: [GesHandle: GesDiagnostic] = [:]
-
-    func fail(_ handle: GesHandle, _ diagnostic: GesDiagnostic) {
+    func fail(_ binding: GesHandleBinding, _ handle: GesHandle, _ diagnostic: GesDiagnostic) {
+        if binding.hasViews {
+            views[View(handle)] = (true, diagnostic)
+            return
+        }
         failed[handle] = diagnostic
         missing[handle] = true
+    }
+
+    // Whether the object was answered missing, in the handle's view where the resolver keeps several, with the failure; nil
+    // when the snapshot does not hold it.
+    func find(_ handle: GesHandle) -> (missing: Bool, failure: GesDiagnostic?)? {
+        if !views.isEmpty, let view = views[View(handle)] { return view }
+        guard let absent = missing[handle] else { return nil }
+        return (absent, absent ? failed[handle] : nil)
     }
 
     // Drops the states of an entry a commit wrote: the plain read and, for a revision of 0 or more, that revision's read.
@@ -79,7 +102,6 @@ extension GesVirtualMachine {
         handleListsCollected = false
         clearStoreHandles()
         endStoreEnumerations()
-        handleSnapshot = nil
         heldSnapshot = nil
     }
 
@@ -109,10 +131,7 @@ extension GesVirtualMachine {
         }
         if let held = heldSnapshot {
             if !held.states.isEmpty { held.forget(key, revision) }
-            if structural && held.missing[key] != nil {
-                held.forgetMissing(key)
-                handleSnapshot?[key] = nil
-            }
+            if structural { held.forgetMissing(key) }
         }
     }
 
@@ -122,7 +141,6 @@ extension GesVirtualMachine {
         guard let snapshot else { return }
         handleStateUsed = true
         handleContext = context
-        handleSnapshot = snapshot.missing
         heldSnapshot = snapshot
         for entry in snapshot.states { cacheHandleState(entry.handle, entry.state) }
     }
@@ -213,8 +231,13 @@ extension GesVirtualMachine {
             if !filtered && binding.type.version != .gesHash {
                 narrowed = handle.withView(handle.version, projection)
             } else {
-                let wider = try resolveHandleState(handle)
-                let state = wider.state.isNothing ? GesHandleState(state: .nothing, version: .nothing) : try narrowUncharged(binding.type, handle.withView(.nothing, projection), target, wider)
+                let state: GesHandleState
+                if binding.hasViews && !handle.hasVersion {
+                    state = try resolveHandleState(handle.withView(.nothing, projection))
+                } else {
+                    let wider = try resolveHandleState(handle)
+                    state = wider.state.isNothing ? GesHandleState(state: .nothing, version: .nothing) : try narrowUncharged(binding.type, handle.withView(.nothing, projection), target, wider)
+                }
                 if !state.state.isNothing {
                     let version = !text.versioned ? GesValue.nothing : binding.type.version == .gesHash ? state.version : handle.version
                     let result = handle.withView(version, projection)
@@ -354,7 +377,7 @@ extension GesVirtualMachine {
 
     // Whether this message's snapshot holds the object: false when it was resolved present, true when missing, nil when
     // the snapshot does not hold it.
-    private func snapshotMissing(_ handle: GesHandle) -> Bool? { handleSnapshot?[handle] }
+    private func snapshotMissing(_ handle: GesHandle) -> Bool? { heldSnapshot?.find(handle)?.missing }
 
     // Whether a native source holds an entry, for a creation or removal watch that already holds: a read with the
     // invocation's party and states; nil when the entry is not visible. A failing source fails the handler.
@@ -378,7 +401,7 @@ extension GesVirtualMachine {
     // Whether an authoritative resolver's object exists: a type with state reads the full state, a type without state
     // lists its objects.
     private func exists(_ binding: GesHandleBinding, _ handle: GesHandle) throws -> Bool {
-        if binding.type.hasState { return !(try resolveHandleState(handle.withView(.nothing, "")).state.isNothing) }
+        if binding.type.hasState { return !(try resolveHandleState(handle.withView(.nothing, binding.hasViews ? handle.projection : "")).state.isNothing) }
         let handles: [GesHandle]?
         do {
             let root = binding.type.part == nil ? nil : GesHandle.fromWire(typeName: binding.type.root!.name, id: handle.id, version: .nothing, part: .nothing, isKeyed: false)
@@ -405,6 +428,12 @@ extension GesVirtualMachine {
         let same = handle.projection == typeName
         if !same && !handle.projection.isEmpty {
             guard let view = type.findProjection(handle.projection), target.declaration.narrows(view.declaration) else { return false }
+        }
+
+        // A resolver with several views answers the projection itself; a pinned handle keeps the state of its version.
+        if binding.hasViews && !handle.hasVersion && !same {
+            setValue(destination, try resolveHandleState(handle.withView(.nothing, typeName)).state)
+            return true
         }
 
         let wider = try resolveHandleState(handle)
@@ -438,7 +467,7 @@ extension GesVirtualMachine {
     }
 
     // The state of the object through the handle's view, or nothing when it is missing or not visible; the first answer
-    // of the invocation is reused, and a cached full state serves narrower views.
+    // of the invocation is reused, and a cached full state serves narrower views unless the resolver keeps several.
     func resolveHandleState(_ handle: GesHandle) throws -> GesHandleState {
         if handle === lastHandle { return lastHandleState }
         // The host's own checks, hashes and projections of an answer build maps without charging the handler.
@@ -465,7 +494,7 @@ extension GesVirtualMachine {
                 throw GesRuntimeError(diagnostic: .init(phase: .runtime, code: GesDiagnosticCodes.runtimeInvalidHandleState, message: "@\(handle.typeName) has no projection :\(handle.projection).", symbol: handle.description))
             }
             projection = found
-            if let wider = cachedFull(handle) {
+            if !binding.hasViews, let wider = cachedFull(handle) {
                 let narrowed = try GesHandleStates.narrow(binding.type, handle, found, wider, projectionPlans)
                 targetState(narrowed)
                 handleStateUsed = true

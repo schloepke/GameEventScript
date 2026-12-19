@@ -577,7 +577,12 @@ public sealed partial class GesNetworkConnection
             if (target is not null) connection.SendUnsubscribe(target);
         }
 
-        public bool SubscribesStore(string typeName) => typeName is not null && connection.SubscribesStore(typeName);
+        public bool SubscribesStore(string typeName, string projection) => typeName is not null && projection is not null && connection.SubscribesStore(typeName, projection);
+
+        public bool HasViews(string typeName) => typeName is not null && connection.Network.Views(typeName).Length > 1;
+
+        public string? ReadView(string typeName, string projection)
+            => typeName is not null && projection is not null && connection.Network.ReadStore(typeName, projection) is { } store ? store.Projection?.Name ?? "" : null;
 
         public void StoreChanged(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
             => connection.PushChanges(typeName, created, changed, removed);

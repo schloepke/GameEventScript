@@ -110,7 +110,7 @@ public sealed class GesProgramBuilder
     }
 
     /// <summary>
-    /// Tells the compiler which handle types the host enumerates (<see cref="IGesHandleResolver.Handles"/>), so that a
+    /// Tells the compiler which handle types the host enumerates (<see cref="IGesHandleResolver.Handles(GesHandle?)"/>), so that a
     /// store read of any other declared type, which reads as Nothing, reports a
     /// <see cref="GesDiagnosticCodes.ValidateHandleTypeNotEnumerable"/> warning in <see cref="Warnings"/>. Without this
     /// call the compiler does not know and warns about none; each call replaces the previous set.

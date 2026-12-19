@@ -60,10 +60,10 @@ extension GesNetworkConnection {
         }
     }
 
-    // Receiver: whether the static subscription of a type's store keeps it current, that of the full state or else of the only
-    // view: declared before the handshake, afterwards while the owner has not refused it and the connection lasts.
-    func subscribesStore(_ typeName: String) -> Bool {
-        guard let store = network.findStore(typeName) else { return false }
+    // Receiver: whether the static subscription of a view's store keeps it current, without a name that of the full state or
+    // else of the only view: declared before the handshake, afterwards while the owner has not refused it and the connection lasts.
+    func subscribesStore(_ typeName: String, _ projection: String) -> Bool {
+        guard let store = findView(typeName, projection) else { return false }
         let link = storeLinks[store.index]
         if link.owner || !link.store.subscribed { return false }
         return state != .connected && state != .closed && state != .suspended || link.subscriptions[0] != nil

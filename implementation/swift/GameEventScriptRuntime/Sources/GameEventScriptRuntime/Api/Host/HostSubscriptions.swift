@@ -1,29 +1,61 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // Subscriptions to the stores other hosts own (specs/HostRuntime.md#subscriptions): the targets each instance holds and the
 // host-wide count per target, of which the route hears only 0→1 and 1→0.
 extension GameEventScriptHost {
     // Runs a `subscribe` or `unsubscribe` of the running instance: a store target has no handle, an entry target names its
     // handle, and a root target (`@X(root)`) names the type and the root's handle.
+    // The type's text may name a view as `X(:P)`, which a routed target keeps as written; an entry's handle names its
+    // projection only of a type with several views.
     func subscribeFromContext(typeName: String, handle: GesHandle?, root: Bool, subscribe: Bool) throws -> Bool {
         guard !random.hasActiveScopeFault, let instance = activeHandler?.instance else { return false }
-        let name = root ? typeName : handle?.typeName ?? typeName
+        let entry = root ? nil : handle
+        guard let (name, named) = Self.splitView(entry?.typeName ?? typeName) else { return false }
+        var projection = named
         let owned = storage.store(name)
         let routed = owned == nil ? storage.routed(name) : nil
         guard let type = owned?.type ?? routed?.type else { return false }
         if root {
             guard type.part != nil, let rootType = type.root, handle!.typeName == rootType.name else { return false }
         }
+        if !projection.isEmpty && type.findProjection(projection) == nil { return false }
+        if let routed {
+            if let entry, !entry.projection.isEmpty, try Self.hasViews(routed) { projection = entry.projection }
+        } else {
+            projection = ""
+        }
         let target: GesSubscriptionTarget =
             if let handle {
                 root
-                    ? .make(GesHandle.fromWire(typeName: name, id: handle.id, version: .nothing, part: .nothing, isKeyed: type.isKeyed), root: true)
-                    : .make(handle, root: type.part != nil && !handle.hasPart)
+                    ? .make(GesHandle.fromWire(typeName: name, id: handle.id, version: .nothing, part: .nothing, isKeyed: type.isKeyed), root: true, projection: projection)
+                    : .make(handle, root: type.part != nil && !handle.hasPart, projection: projection)
             } else {
-                .store(name)
+                .store(name, projection: projection)
             }
         return subscribe ? try self.subscribe(instance.registrationID, target, routed?.route) : try unsubscribe(instance.registrationID, target)
+    }
+
+    // Splits a store's text `X` or `X(:P)` into the type name and the projection; nil for any other text.
+    static func splitView(_ text: String) -> (typeName: String, projection: String)? {
+        let utf8 = text.utf8
+        guard let open = utf8.firstIndex(of: UInt8(ascii: "(")) else { return (text, "") }
+        let rest = utf8[open...].dropFirst()
+        guard rest.count >= 3, rest.first == UInt8(ascii: ":"), rest.last == UInt8(ascii: ")") else { return nil }
+        return (String(decoding: utf8[..<open], as: UTF8.self), String(decoding: rest.dropFirst().dropLast(), as: UTF8.self))
+    }
+
+    // Whether the owner of a routed type shares it in several views; a failing route counts as false.
+    static func hasViews(_ routed: GesRoutedType) throws(GesRuntimeError) -> Bool {
+        do { return try routed.route.hasViews(routed.type.name) } catch let fault as any GesFatalRuntimeError { throw GesRuntimeError(diagnostic: fault.diagnostic) } catch { return false }
+    }
+
+    // The view a handle of a routed type with several views reads, empty for the full state; nil when none covers it or the
+    // route fails.
+    static func readView(_ routed: GesRoutedType, _ projection: String) throws(GesRuntimeError) -> String? {
+        do { return try routed.route.readView(routed.type.name, projection: projection) } catch let fault as any GesFatalRuntimeError { throw GesRuntimeError(diagnostic: fault.diagnostic) } catch { return nil }
     }
 
     // Holds a target for an instance; a target of a store the host owns has no route and is always accepted.
@@ -219,20 +251,27 @@ extension GameEventScriptHost {
 
     // Whether the route keeps the whole store of a cached type current on its own (a static subscription of a network); a
     // failing route counts as false.
-    static func routeSubscribesStore(_ route: any GesChangeRoute, _ typeName: String) throws(GesRuntimeError) -> Bool {
-        do { return try route.subscribesStore(typeName) } catch let fault as any GesFatalRuntimeError { throw GesRuntimeError(diagnostic: fault.diagnostic) } catch { return false }
+    static func routeSubscribesStore(_ route: any GesChangeRoute, _ typeName: String, _ projection: String) throws(GesRuntimeError) -> Bool {
+        do { return try route.subscribesStore(typeName, projection: projection) } catch let fault as any GesFatalRuntimeError { throw GesRuntimeError(diagnostic: fault.diagnostic) } catch { return false }
     }
 
     // Whether a subscription the host holds covers a watch of a cached type: a store subscription covers everything, a root
-    // subscription the root's parts and entries, an entry subscription the entry.
-    func subscriptionCovers(_ typeName: String, _ mode: GesWatchMode, _ key: GesHandle?) -> Bool {
-        guard let targets = subscriptionTypes[typeName] else { return false }
+    // subscription the root's parts and entries, an entry subscription the entry. With several views only a subscription of
+    // the watch's view counts; without (nil) every one does.
+    func subscriptionCovers(_ routed: GesRoutedType, _ mode: GesWatchMode, _ key: GesHandle?, _ view: String?) -> Bool {
+        guard let targets = subscriptionTypes[routed.type.name] else { return false }
         for target in targets {
+            if let view, !GesText.scalarEqual(Self.targetView(target, routed.type), view) { continue }
             if target.kind == .store { return true }
             if mode == .store { continue }
             if target.kind == .root ? GesHandle.keyEquals(target.handle!.id, key!.id) : mode == .entry && target.handle! == key! { return true }
         }
         return false
+    }
+
+    // The view a target of a type with several views names: its projection, or empty for the full state.
+    static func targetView(_ target: GesSubscriptionTarget, _ type: GesHandleType) -> String {
+        target.projection == type.stateName ? "" : target.projection
     }
 
     // Whether a target covers one entry: a store target every entry, a root target the root's parts and entries, an entry

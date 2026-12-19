@@ -510,7 +510,10 @@ internal static partial class GesCompiler
             if (subscribe.Target is GesStoreExpressionNode { Part: null } store && (store.Root is null || GesAstValidator.IsRootSubscription(store, module.HandleTypes)))
             {
                 target = state.AllocateTemporary(_builder, context);
-                _builder.LoadText(target, GesHandleTypeNames.Split(store.TypeName).Name);
+                // The name keeps a projection, which names the subscribed view: `X(:P)`.
+                var (name, _) = GesHandleTypeNames.Split(store.TypeName);
+                var projection = GesHandleTypeNames.Projection(store.TypeName);
+                _builder.LoadText(target, projection.Length == 0 ? name : $"{name}(:{projection})");
                 mode = 1;
                 if (store.Root is not null)
                 {

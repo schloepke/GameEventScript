@@ -40,6 +40,10 @@ internal sealed class GesWatcher(GesProgramInstance instance, object? name, bool
     internal int BoundIndex { get; } = boundIndex;
     /// <summary>Gets the internal store whose commits fire the send, or null for a transaction or a type the host does not store.</summary>
     internal GesInternalStore? Store { get; } = store;
+    // The view of a cached type with several views whose changes fire the send, empty for the full state; null for a type
+    // without several views (specs/HostRuntime.md#several-views). The bound entry then carries the watched projection.
+    internal string? SharedView { get; init; }
+    internal string Projection { get; init; } = "";
     // A filtered projection the send watches through: its conditions follow membership (specs/HostRuntime.md#deferred-sends).
     internal GesSchema? View { get; } = view;
     // Whether the watched entry passed the view's rules at the last look; for a store, the members at the last look.

@@ -237,7 +237,7 @@ public sealed partial class GameEventScriptHost
                         var call = batch[index];
                         if (failure is not null)
                         {
-                            snapshot.Fail(call.Handle, failure);
+                            snapshot.Fail(binding, call.Handle, failure);
                             continue;
                         }
 
@@ -253,11 +253,11 @@ public sealed partial class GameEventScriptHost
                             var state = holding is null ? GesHandleStates.Check(binding.Type, call, ModelChecks) : GesHandleStates.Check(binding.Type, call, ModelChecks, holding.State);
                             HandleCache.Store(binding.Type, call.Handle, 0, state, holding);
                             if (state.NotVisible) _context.RecordHandleNotVisible(call.Handle.ToString());
-                            snapshot.Add(call.Handle, state);
+                            snapshot.Add(binding, call.Handle, state);
                         }
                         catch (GesVmException exception)
                         {
-                            snapshot.Fail(call.Handle, exception.Diagnostic);
+                            snapshot.Fail(binding, call.Handle, exception.Diagnostic);
                         }
                     }
                 }
@@ -354,9 +354,9 @@ public sealed partial class GameEventScriptHost
         {
             if (position >= arguments.Count || arguments.ValueAt(position).ObjectValue is not GesHandle handle) continue;
             var snapshot = _activeMessage.Snapshot ??= new GesHeldSnapshot();
-            if (snapshot.Missing.TryGetValue(handle, out var missing))
+            if (snapshot.Find(handle, out var failure) is { } missing)
             {
-                if (missing) return (position, snapshot.Failed is { } failed && failed.TryGetValue(handle, out var failure) ? failure : null);
+                if (missing) return (position, failure);
                 continue;
             }
 
@@ -371,17 +371,17 @@ public sealed partial class GameEventScriptHost
             }
             catch (GesVmException exception)
             {
-                snapshot.Fail(handle, exception.Diagnostic);
+                snapshot.Fail(binding, handle, exception.Diagnostic);
                 return (position, exception.Diagnostic);
             }
             catch (GesFatalRuntimeException exception)
             {
-                snapshot.Fail(handle, exception.Diagnostic);
+                snapshot.Fail(binding, handle, exception.Diagnostic);
                 return (position, exception.Diagnostic);
             }
 
             if (state.NotVisible) _context.RecordHandleNotVisible(handle.ToString());
-            snapshot.Add(handle, state);
+            snapshot.Add(binding, handle, state);
             if (state.State.IsNothing) return (position, null);
         }
 

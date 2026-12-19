@@ -45,6 +45,23 @@ public interface IGesHandleResolver
     IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
 
     /// <summary>
+    /// Gets whether the resolver keeps several views of the objects, each with entries and states of its own, as the cache of a
+    /// network with several views does (specs/HostRuntime.md#several-views). The host then reads each projection through
+    /// the resolver instead of deriving it from a full state, lists a store through <see cref="Handles(GesHandle?, string)"/> and
+    /// never calls <see cref="Enumerate"/>. The value must not change; the default is <see langword="false"/>.
+    /// </summary>
+    bool HasViews => false;
+
+    /// <summary>
+    /// Lists the objects of one view, as <see cref="Handles(GesHandle?)"/> does; called only when <see cref="HasViews"/> is
+    /// <see langword="true"/>. The default implementation lists without regard to the view.
+    /// </summary>
+    /// <param name="root">The root handle of a type with a part, whose parts to list; <see langword="null"/> for every object of the type.</param>
+    /// <param name="projection">The projection the script reads through, without <c>:</c>; empty without one.</param>
+    /// <returns>The handles without versions or views, or <see langword="null"/> when the view does not enumerate or is not kept.</returns>
+    IReadOnlyList<GesHandle>? Handles(GesHandle? root, string projection) => Handles(root);
+
+    /// <summary>
     /// Enumerates the objects a script reads as the store <c>@Name</c>, or the parts of one root as <c>@Name(root)</c>,
     /// each with its full state Record, in ascending key order (specs/HostRuntime.md#stores). A handle that carries a
     /// version gives the version of its state. The host takes the entries one at a time as a lazy read reaches them,

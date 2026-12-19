@@ -839,13 +839,18 @@ final class GesAstValidator {
         report("validate.invalidWatch", watched.location, symbol: type == "other" ? "Other" : type, kind: .type, message: message)
     }
 
-    // The operand of a subscription (specs/Language.md#subscriptions): `@X` of a declared type with state, without a
-    // projection, `@X(root)` of such a type with a part, or a handle; any other operand is checked only where its type is
+    // The operand of a subscription (specs/Language.md#subscriptions): `@X` of a declared type with state, also through
+    // one of its projections, `@X(root)` of such a type with a part, or a handle; any other operand is checked only where its type is
     // known, and an Unknown one compiles.
     private func subscription(_ target: GesExpression, _ types: [String: String]) {
         if case .store(let typeName, let root, nil) = target.kind, root == nil || Self.isRootSubscription(target, handleTypes) {
             let name = GesHandleTypeNames.split(typeName).name
-            if GesHandleTypeNames.projection(typeName).isEmpty && !Self.isLogType(name) && (handleTypes[name].map(mayOwn) ?? true) {
+            if !Self.isLogType(name) && (handleTypes[name].map(mayOwn) ?? true) {
+                let projection = GesHandleTypeNames.projection(typeName)
+                if !projection.isEmpty, let stored = handleTypes[name], stored.root != nil || stored.findProjection(projection) == nil {
+                    report("validate.invalidProjection", target.location, symbol: typeName, kind: .type, message: "':\(projection)' is no projection of '@\(name)'.")
+                    return
+                }
                 if let root { expression(root, types) }
                 return
             }

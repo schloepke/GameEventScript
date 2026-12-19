@@ -353,6 +353,13 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
 
         public bool Subscribe(GesSubscriptionTarget target)
         {
+            // A connection refuses a view its network does not list itself (specs/Network.md#choosing-a-view).
+            if (owner._handles!.Views(target.TypeName) is { } views && !views.Lists(target.Projection))
+            {
+                Record("refuse", target);
+                return false;
+            }
+
             Record("subscribe", target);
             if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
             return true;
@@ -364,7 +371,11 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
             if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
         }
 
-        public bool SubscribesStore(string typeName) => name == "subscribed";
+        public bool SubscribesStore(string typeName, string projection) => name == "subscribed";
+
+        public bool HasViews(string typeName) => owner._handles!.Views(typeName) is not null;
+
+        public string? ReadView(string typeName, string projection) => owner._handles!.Views(typeName)!.Read(projection);
 
         private void Record(string kind, GesSubscriptionTarget target)
             => owner._subscriptions.Add(new Dictionary<string, object> { ["event"] = kind, ["route"] = name, ["type"] = target.TypeName, ["target"] = target.ToString() });
@@ -373,6 +384,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         {
             var verb = operation.Verb.ToString();
             var item = new Dictionary<string, object> { ["verb"] = char.ToLowerInvariant(verb[0]) + verb[1..], ["type"] = operation.TypeName };
+            if (operation.Projection.Length > 0) item["projection"] = operation.Projection;
             if (operation.Entry is { } entry) item["entry"] = entry.ToString();
             if (operation.Field is { } field) item["field"] = field;
             if (operation.Index != 0) item["index"] = operation.Index;

@@ -16,6 +16,8 @@ struct AdapterHandles {
     private let records = ScriptedRecords()
     // The handle texts the cache resolvers hold: the case's held handles and the initial states accepted subscriptions filled.
     private let held = ScriptedHeld()
+    // The types whose cache resolver keeps several views (specs/HostRuntime.md#several-views).
+    private let viewed = SharedViews()
     // The types the host owns through a store, a source or an authoritative resolver, with what reads them; the reader of
     // the change check (specs/HostRuntime.md#change-checks).
     let reader = OwnedReader()
@@ -28,7 +30,7 @@ struct AdapterHandles {
         try Validation.fields(
             store,
             [
-                "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "streams", "validators", "participants", "changeTimeoutMicroseconds",
+                "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "views", "held", "access", "sources", "streams", "validators", "participants", "changeTimeoutMicroseconds",
                 "compensationWindowMicroseconds", "routes", "listeners",
             ]
         )
@@ -62,6 +64,8 @@ struct AdapterHandles {
         }
         for handle in try Validation.strings(store.required("held")) { _ = try GesHandle(parsing: handle) }
         _ = try Validation.strings(store.required("caches"))
+        guard let views = try store.required("views").objectValue else { throw ConformanceExecutionError.invalidInput("Invalid views.") }
+        for type in views { _ = try ScriptedViews.parse(type.value) }
         let enumerable = try store.required("enumerable")
         if enumerable != .null { _ = try Validation.strings(enumerable) }
         let stores = try store.required("stores")
@@ -109,7 +113,11 @@ struct AdapterHandles {
         for type in set.handleTypes {
             // Another host owns a routed type, so only a cache resolver may serve it here.
             if routed.contains(type.name) && !caches.contains(type.name) { continue }
-            if let read = stores[type.name] {
+            if let views = try store.required("views")[type.name] {
+                let resolver = try ScriptedViews(type, views)
+                viewed.types[type.name] = resolver
+                try builder.withHandleResolver(resolver, for: type)
+            } else if let read = stores[type.name] {
                 try builder.withHandleResolver(read, for: type)
                 reader.owned[type.name] = (type, read)
             } else if sources.contains(type.name) {
@@ -153,14 +161,17 @@ struct AdapterHandles {
         } catch {
             return false
         }
-        for change in batch { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
+        for change in batch {
+            let state = change.kind == .removed ? GesValue.nothing : change.state
+            if let views = views(change.handle.typeName) { views.set(change.projection, change.handle, state) } else { states.values[change.handle] = state }
+        }
         return true
     }
 
     // Checks one accepted subscription: its target as `@Type`, `root <handle>` or a handle text, and the initial state it fills.
     static func validateAccept(_ accepted: Input) throws {
-        try Validation.fields(accepted, ["target", "fill"])
-        _ = try target(accepted.text("target"))
+        try Validation.fields(accepted, ["target", "fill"], optional: ["projection"])
+        _ = try target(accepted)
         for entry in try Validation.array(accepted.required("fill")) {
             try Validation.fields(entry, ["handle", "record"])
             _ = try GesHandle(parsing: entry.text("handle"))
@@ -173,19 +184,32 @@ struct AdapterHandles {
     func accept(_ host: GameEventScriptHost, _ accepted: Input) throws -> Bool {
         for entry in try Validation.array(accepted.required("fill")) {
             let handle = try GesHandle(parsing: entry.text("handle"))
+            let record = try GesValue(strictLiteral: entry.text("record"))!
+            if let views = views(handle.typeName) {
+                views.set(try Self.projection(accepted), handle, record)
+                continue
+            }
             held.handles.insert(String(describing: handle))
-            states.values[handle] = try GesValue(strictLiteral: entry.text("record"))!
+            states.values[handle] = record
         }
-        return host.acceptSubscription(try Self.target(accepted.text("target")))
+        return host.acceptSubscription(try Self.target(accepted))
     }
 
     // A target text `root <handle>` names a root's parts, one without a key a store; otherwise the handle names an entry.
-    private static func target(_ text: String) throws -> GesSubscriptionTarget {
-        if text.hasPrefix("root ") { return try GesSubscriptionTarget.forHandle(GesHandle(parsing: String(text.dropFirst(5))), root: true) }
-        if text.contains(":") { return try GesSubscriptionTarget.forHandle(GesHandle(parsing: text), root: false) }
+    private static func target(_ accepted: Input) throws -> GesSubscriptionTarget {
+        let text = try accepted.text("target")
+        let projection = try projection(accepted)
+        if text.hasPrefix("root ") { return try GesSubscriptionTarget.forHandle(GesHandle(parsing: String(text.dropFirst(5))), root: true, projection: projection) }
+        if text.contains(":") { return try GesSubscriptionTarget.forHandle(GesHandle(parsing: text), root: false, projection: projection) }
         guard text.hasPrefix("@") else { throw ConformanceExecutionError.invalidInput("Invalid target.") }
-        return try GesSubscriptionTarget.forStore(String(text.dropFirst()))
+        return try GesSubscriptionTarget.forStore(String(text.dropFirst()), projection: projection)
     }
+
+    // The view a reported change or an accepted subscription names; none without the field.
+    private static func projection(_ input: Input) throws -> String { try input["projection"] == nil ? "" : input.text("projection") }
+
+    // The views of a type with several, for its route; nil for any other type.
+    func views(_ typeName: String) -> ScriptedViews? { viewed.types[typeName] }
 
     // Writes the proposed states an accepting participant applies and reports them to the host: an entry without a current
     // state is created, one without a proposed state removed.
@@ -203,7 +227,7 @@ struct AdapterHandles {
     func registerChanges(_ builder: GesHostBuilder, _ changes: AdapterChanges) throws { try changes.register(builder, store, Self.parse(store.required("hostSchemas")).handleTypes) }
 
     private static func change(_ change: Input) throws -> GesHandleChange {
-        try Validation.fields(change, ["handle", "kind"], optional: ["record"])
+        try Validation.fields(change, ["handle", "kind"], optional: ["record", "projection"])
         let handle = try GesHandle(parsing: change.text("handle"))
         let kind: GesHandleChangeKind
         switch try change.text("kind") {
@@ -214,11 +238,11 @@ struct AdapterHandles {
         }
         guard change["record"] != nil else {
             try Validation.require(kind == .removed)
-            return GesHandleChange(kind: kind, handle: handle)
+            return GesHandleChange(kind: kind, handle: handle, projection: try projection(change))
         }
         try Validation.require(kind != .removed)
         guard let state = try GesValue(strictLiteral: try change.text("record")) else { throw ConformanceExecutionError.invalidInput("The reported record is no data literal.") }
-        return GesHandleChange(kind: kind, handle: handle, state: state)
+        return GesHandleChange(kind: kind, handle: handle, state: state, projection: try projection(change))
     }
 
     // Reports to the host that every answer given as pending has arrived; the host asks again at its next pump.
@@ -287,6 +311,57 @@ private final class ScriptedWaiters {
 // The handle texts the cache resolvers hold, which accepted subscriptions extend.
 private final class ScriptedHeld {
     var handles: Set<String> = []
+}
+
+// The types with several views, which the routes and the resolvers share.
+private final class SharedViews {
+    var types: [String: ScriptedViews] = [:]
+}
+
+// A cache with several views of a type: each listed view holds the entries and states the case or its actions gave it, and
+// a projection without a view of its own reads none. The state schema's name is the full state.
+final class ScriptedViews: GesHandleResolver {
+    private var entries: [String: [GesHandle: GesValue]]
+
+    init(_ type: GesHandleType, _ views: Input) throws {
+        entries = try Self.parse(views)
+        if let full = entries.removeValue(forKey: type.stateName) { entries[""] = full }
+    }
+
+    static func parse(_ views: Input) throws -> [String: [GesHandle: GesValue]] {
+        var parsed: [String: [GesHandle: GesValue]] = [:]
+        for view in views.objectValue ?? [] {
+            var entries: [GesHandle: GesValue] = [:]
+            for entry in view.value.objectValue ?? [] {
+                guard let state = try GesValue(strictLiteral: entry.value.stringValue ?? "") else { throw ConformanceExecutionError.invalidInput("The view's record is no data literal.") }
+                entries[try GesHandle(parsing: entry.key)] = state
+            }
+            parsed[view.key] = entries
+        }
+        return parsed
+    }
+
+    // Whether a subscription that names this view has one, without a name the full state's or the only one.
+    func lists(_ projection: String) -> Bool { entries[projection] != nil || projection.isEmpty && entries.count == 1 }
+
+    func read(_ projection: String) -> String? { entries[projection] == nil ? nil : projection }
+
+    func set(_ projection: String, _ handle: GesHandle, _ state: GesValue) { entries[projection]![handle] = state.isNothing ? nil : state }
+
+    var authority: GesHandleAuthority { .cache }
+
+    var hasViews: Bool { true }
+
+    func contains(_ handle: GesHandle) throws -> Bool? { entries[handle.projection]?[handle] != nil }
+
+    func handles(root: GesHandle?) throws -> [GesHandle]? { throw ScriptedResolverError(description: "A resolver with several views lists one of them.") }
+
+    func handles(root: GesHandle?, projection: String) throws -> [GesHandle]? { entries[projection].map { Array($0.keys) } }
+
+    func resolve(_ call: GesHandleResolveCall) throws {
+        guard let view = entries[call.projection?.name ?? ""] else { return try call.setNotVisible() }
+        if let state = view[call.handle] { try call.setState(state) } else { try call.setMissing() }
+    }
 }
 
 // The committed and reported states, which the resolvers and sources of all types share.

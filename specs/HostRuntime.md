@@ -914,28 +914,44 @@ limit. Lowering the limit below the usage keeps the stored entries.
 
 > **Since: Unreleased**
 
-An entry of an [attached](Schemas.md#handles) type lives with its root. When the host's own storage (`WithHandleStorage`) keeps both
-types, it holds no attached entry without its root, and two rules apply to the state *after* all operations of a block or a
-[change request](#change-requests), so the order of the operations does not matter:
+Some types tie their entries to their root: an [attached](Schemas.md#handles) type always, and a `keyed by` type with
+[`on remove cascade` or `on remove restrict`](Schemas.md#handles). When the host's own storage (`WithHandleStorage`) keeps both
+such a type and its root, no transaction leaves a new entry without its root. Three rules apply to the state *after* all operations
+of a block or a [change request](#change-requests), so the order of the operations does not matter:
 
-- **Missing root.** An attached entry that the transaction creates, also after removing it, or writes while it removes the root,
-  needs its root in the state after it; otherwise the whole transaction is rejected with `#missingRoot`. The first such entry
-  in handle order decides the [issue](#answer-issues). Root and attached entry may be created together.
-- **Cascade.** A transaction that removes roots also removes every entry attached to them, whether a verb names the root or
-  `remove all` covers it. Attached entries of a root that the transaction removes and creates again stay.
+- **Missing root.** An entry of such a type that the transaction creates, also after removing it, or writes while it removes
+  the root, needs its root in the state after it; otherwise the whole transaction is rejected with `#missingRoot`. Root and
+  entry may be created together. An entry whose root was missing before the transaction may still change and go.
+- **Restrict.** A transaction that removes a root while an entry declared `on remove restrict` stays is rejected with
+  `#missingRoot` too. Removing every such entry in the same transaction, or creating the root again in it, satisfies the rule.
+- **Cascade.** A transaction that removes roots also removes every entry attached to them and every entry declared `on
+  remove cascade`, all parts included, whether a verb names the root or `remove all` covers it. Entries of a root that the
+  transaction removes and creates again stay.
+
+Entries `keyed by` a root with `on remove keep` or without the clause, and those of internal stores, never depend on their root:
+they are created without it and stay when it goes. A root has no root itself, so one removal never sets off another.
+
+Of all entries that would have no root, the first one in handle order decides: its type is the `orphanType` of the
+[log](#transaction-log) entry, and the [issue](#answer-issues) of a change request lies on the operation that concerns it. The
+answer to the writer does not name the type, which the writer may not see.
 
 The cascaded removals are part of the same commit: the storage bytes, the [log](#transaction-log) entry's bytes, the creation, change and
 removal sends of [watched](Language.md#deferred-sends) entries, the [store listeners](#store-listeners) and a
-[compensation](#compensation) treat them like the transaction's own. [Validators, change request handlers](#change-requests) and
+[compensation](#compensation) treat them like the transaction's own; each is a removal of its own type and takes that type's next
+revision. [Validators, change request handlers](#change-requests) and
 participants see only the operations of the request and the entries it writes.
 
 A [load](#loading-stores) never cascades, since it would delete entries its document does not mention: one that leaves an
-attached entry without its root, in a type it replaces or of a root type it replaces, is rejected with `#missingRoot`.
+entry of such a type without its root, in a type it replaces or of a root type it replaces, is rejected with `#missingRoot`, and
+its result lists every one of them.
 
-Neither rule applies when the storage does not keep both types: with a stateless root, or one that a native
-source, a resolver or another host owns, the storage does not know whether the root exists. Whoever removes such a root removes
-the attached entries in a transaction of its own, since a block writes one source. Entries of `keyed by` types and of
-internal stores never depend on their root.
+No rule applies when the storage does not keep both types: with a stateless root, or one that a native
+source, a resolver or another host owns, the storage does not know whether the root exists. Every policy then acts as `keep`.
+Whoever removes such a root removes the dependent entries in a transaction of its own, since a block writes one source. A host
+that owns a type with `on remove cascade` or `on remove restrict` or its root, but does not keep both in its own
+storage, reports the rule to the [observer](PublicApi.md#nativemessagehandler-and-runtimeobserver) with `RootRuleInactive(type,
+root)` (Swift `rootRuleInactive(_:rootName:)`): once per type, in type order, at each start of the host and before any
+initialization. It is no error. A host that only caches both types hears nothing.
 
 ### Loading stores
 
@@ -948,9 +964,9 @@ does not name is `store.typeNotInHeader` at the header, before anything is read.
 
 The document is read as one root, as [reading a store](Documents.md#reading-a-store)
 describes, with the document as the root file and no file it may import; reading errors
-throw `GesStoreException` (Swift `GesStoreError`) and load nothing. Removing a `keyed by` type's root
-keeps its parts, so such an entry whose root the document does not hold loads as it is written; an attached entry in the host's
-storage needs [its root](#entries-and-their-root), else the load is rejected with `#missingRoot`. An internal type is
+throw `GesStoreException` (Swift `GesStoreError`) and load nothing. An entry of a type tied to its root in the host's storage
+needs [its root](#entries-and-their-root), else the load is rejected with `#missingRoot`; any other `keyed by` entry loads as it
+is written, with or without its root. An internal type is
 read against the record constructor of a loaded Program that declares it; `@Conflict`,
 which no Program declares, is read against its fixed fields, all of which a document must
 write as the [print](#printing-stores) does:
@@ -965,7 +981,9 @@ write as the [print](#printing-stores) does:
 
 A readable load takes the next transaction id and enters the [log](#transaction-log);
 the observer receives `TransactionCommitted` or `TransactionRejected` as for a block,
-and the result (`GesStoreLoadResult`) carries the id and the reason. The block rules
+and the result (`GesStoreLoadResult`) carries the id and the reason. With `#missingRoot` its `Orphans` list every entry
+that would have [no root](#entries-and-their-root), in handle order: each a `GesStoreOrphan` with the `Handle` and, when the
+document holds the entry, its `Origin`, the position of its key; an entry the host keeps has none. The block rules
 apply: the whole load commits or none of it, the storage limit rejects it with
 `#storageLimit`, and a load that changes host storage and a native source together is
 `#severalSources`. A type the host does not keep is `#notOwned`, as is an internal type
@@ -1024,6 +1042,7 @@ resolves with revision 0 and a Record of type `Transaction` with the fields
 | `conflicts` | the number of [parked conflicts](#parked-conflicts) of a change request rejected with `#conflict`, 0 otherwise (*Since: Unreleased*) |
 | `detail` | the detail tag a [change request](#change-requests) was rejected with, absent otherwise (*Since: Unreleased*) |
 | `issues` | the [issues](#answer-issues) of a rejected change request as a List of `ChangeIssue` Records, empty otherwise (*Since: Unreleased*) |
+| `orphanType` | the name of the type, as Text without `@`, whose entry would have [no root](#entries-and-their-root) in a transaction this host rejected with `#missingRoot`, absent otherwise (*Since: Unreleased*) |
 | `reason` | the reason tag of a rejected block or change request ([Language](Language.md#transactions)), absent for a committed or pending one |
 | `status` | `#applied`, `#rejected`, or `#pending` while a change request waits for its participant (*Since: Unreleased*) |
 
@@ -1112,7 +1131,7 @@ the route and the other checks:
    `conflicts keep` whose source is not read-only, and the replay succeeded, the host [parks](#parked-conflicts) them
    instead, and the later checks do not run.
 6. *Record rules.* The staged entries must belong to one source (`#severalSources`) and pass the state schema
-   (`#fieldRule`), and every attached entry needs [its root](#entries-and-their-root) (`#missingRoot`).
+   (`#fieldRule`), and no transaction leaves a new entry [without its root](#entries-and-their-root) (`#missingRoot`).
 7. *Handlers.* The [change request handlers](Language.md#change-requests) of the loaded Programs, per type in
    first-named order and for each type the Programs in load order, each with a `request` of the changes to its type
    (with the request's `key`). `accept` continues, `reject` is `#refused` with the tag as detail, and a handler that faults,
@@ -1192,8 +1211,8 @@ without a type, a type without state, an internal type and a type whose resolver
 `#notOwned`, as a type without an owned source is for a host; a reader that answers a type of another name is an
 invalid operation. The function reads each entry once through the resolver, as a host reads a native source's entries:
 one that hides an entry or does not enumerate for a `RemoveAll` is `#sourceFailed`, and one that throws raises
-`runtime.handleResolveFailed`, which ends a host's frame. It does not check whether an attached entry has [its
-root](#entries-and-their-root), which is the caller's matter like the removal of the entries attached to a removed root.
+`runtime.handleResolveFailed`, which ends a host's frame. It does not check whether an entry has [its
+root](#entries-and-their-root), which is the caller's matter like the removal of the entries that go with a removed root.
 
 The result (`GesChangeCheckResult`) holds the `Reason`, `None` when the request passes, and on a pass the `Changes`, one
 `GesChangeEntry` per entry the request writes with its current and proposed state and changed fields exactly as a
@@ -1219,7 +1238,7 @@ The host makes the issues of its own checks, each with the reason's tag as detai
 | `#conflict` | every operation whose base conflicts, parked ones included, none that merged away; a conflict replaces the issue of a failed replay |
 | `#fieldRule`, `#typeMismatch`, `#indexOutOfBounds` of the replay | the operation that failed |
 | `#fieldRule` of the record rules | the first operation on the entry whose staged state breaks its type's rules |
-| `#missingRoot` | the first operation on the attached entry that would have [no root](#entries-and-their-root) |
+| `#missingRoot` | the first operation on the entry that would have [no root](#entries-and-their-root), or, when the request does not write that entry, the first operation that removes its root |
 
 A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`.
 Every other reason of the host, `#notOwned`, `#readOnly`, `#sourceFailed`, `#severalSources`, the limits, `#undecided`
@@ -1372,7 +1391,7 @@ in submission order, and answers the sink exactly once with `CompensationAnswere
 | Answer | When |
 | --- | --- |
 | `None` | the host restored every entry the request wrote, the entries it removed [with their root](#entries-and-their-root) included |
-| `#conflict` | an entry changed since the request, its inverse breaks a field rule, or restoring it would leave an attached entry without [its root](#entries-and-their-root), so a created root with entries written since stays; the other entries are still restored |
+| `#conflict` | an entry changed since the request, its inverse breaks a field rule, or restoring it would leave an entry tied to its root without [it](#entries-and-their-root), so a created root with entries written since stays; the other entries are still restored |
 | `#expired` | the host keeps no before-images of the request: the window is 0 or passed, the bound dropped them, or the request is unknown |
 | `#notFound` | the host rejected or parked the request, so it applied nothing |
 | `#notCompensable` | the type's participant applied the request or still decides it, which the host cannot undo |

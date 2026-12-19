@@ -216,7 +216,8 @@ public enum GesTransactionReason : ushort
     OverwriteForbidden = 16,
     /// <summary>
     /// The change would leave an entry without its root in a host that stores both (specs/HostRuntime.md#entries-and-their-root):
-    /// an attached entry it writes has no root after it, or a load leaves one without.
+    /// an entry it writes of a type attached to its root or declared <c>on remove cascade</c> or <c>on remove restrict</c> has no
+    /// root after it, it removes a root with an entry declared <c>on remove restrict</c>, or a load leaves one without.
     /// </summary>
     MissingRoot = 17,
     /// <summary>

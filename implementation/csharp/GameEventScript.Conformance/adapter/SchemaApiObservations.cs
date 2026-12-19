@@ -103,19 +103,17 @@ internal static class SchemaApiObservations
             {
                 var handle = set.HandleType(handleName);
                 // The owner's policy appears only when a clause changes it from rejecting conflicts and allowing overwrites.
-                result["handle"] = handle.Conflicts == GesConflictPolicy.Keep || handle.ForbidsOverwrite
-                    ? new Dictionary<string, object>
+                var observed = new Dictionary<string, object> { ["canonical"] = handle.CanonicalForm, ["hash"] = handle.Hash.ToString("x16") };
+                if (handle.Conflicts == GesConflictPolicy.Keep || handle.ForbidsOverwrite)
+                    observed["changes"] = new Dictionary<string, object>
                     {
-                        ["canonical"] = handle.CanonicalForm,
-                        ["hash"] = handle.Hash.ToString("x16"),
-                        ["changes"] = new Dictionary<string, object>
-                        {
-                            ["conflicts"] = handle.Conflicts == GesConflictPolicy.Keep ? "keep" : "reject",
-                            ["maxConflicts"] = handle.MaxConflicts,
-                            ["forbidsOverwrite"] = handle.ForbidsOverwrite
-                        }
-                    }
-                    : new Dictionary<string, object> { ["canonical"] = handle.CanonicalForm, ["hash"] = handle.Hash.ToString("x16") };
+                        ["conflicts"] = handle.Conflicts == GesConflictPolicy.Keep ? "keep" : "reject",
+                        ["maxConflicts"] = handle.MaxConflicts,
+                        ["forbidsOverwrite"] = handle.ForbidsOverwrite
+                    };
+                // As does what happens to a keyed type's entries when their root is removed, unless they stay.
+                if (handle.IsKeyed && handle.OnRemove != GesRemovePolicy.Keep) observed["onRemove"] = handle.OnRemove == GesRemovePolicy.Cascade ? "cascade" : "restrict";
+                result["handle"] = observed;
                 if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) result["contentHash"] = ContentHash(handle, input.GetProperty("contentHash"));
                 if (input.GetProperty("changeBase") is { ValueKind: JsonValueKind.Object } changeBase) result["changeBase"] = ChangeBase(handle, changeBase);
             }

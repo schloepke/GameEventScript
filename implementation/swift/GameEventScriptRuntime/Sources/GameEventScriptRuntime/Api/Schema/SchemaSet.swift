@@ -130,7 +130,10 @@ public final class GesSchemaSet: @unchecked Sendable {
             return schema
         }
         for schema in schemas { try schema.complete() }
-        for type in handleTypes { type.completeLinkHash() }
+        for type in handleTypes {
+            type.completeLinkHash()
+            if type.isKeyed && type.livesWithRoot { type.root!.ruledTypes.append(type.name) }
+        }
         var networks: [GesNetwork] = []
         for file in files {
             let start = networks.count
@@ -873,6 +876,16 @@ final class GesFileScope {
                     throw error(Code.invalidHandle, syntax.rootOffset, "'@\(syntax.root)' has a root itself; a root has none.")
                 }
                 handle.root = root
+            }
+            if syntax.onRemoveOffset > 0 {
+                if syntax.form != .keyed {
+                    let problem = syntax.form == .attached ? "is attached to its root and always removed with it" : "has no root"
+                    throw error(Code.invalidHandle, syntax.onRemoveOffset, "Only a type keyed by a root has 'on remove'; '@\(handle.name)' \(problem).")
+                }
+                if syntax.onRemove != .keep && (handle.state == nil || handle.root!.syntax.state.isEmpty) {
+                    let stateless = handle.state == nil ? handle.name : handle.root!.name
+                    throw error(Code.invalidHandle, syntax.onRemoveOffset, "'@\(stateless)' has no state, so its entries are not stored and 'on remove' can only keep.")
+                }
             }
             if let revision = syntax.revision { handle.revision = try resolveRevision(revision, all) }
             guard let idSyntax = syntax.id else { continue }

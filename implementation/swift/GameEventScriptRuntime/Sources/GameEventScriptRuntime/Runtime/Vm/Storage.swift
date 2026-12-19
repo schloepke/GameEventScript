@@ -28,8 +28,14 @@ final class GesStorage {
     private var changes: [GesHandleChange] = []
     private var rows: [Row] = []
     private var rowCount = 0
-    // Whether a store's entries live with a root in this storage; without one a commit checks no root.
+    // Whether a store's entries need a root in this storage; without one a commit checks no root.
     private var rooted = false
+    // Whether one of them is declared `on remove restrict`, so a commit also checks the roots it removes.
+    private var restricted = false
+    // The stores the running load replaces, nil for every other block, and the entries it would leave without their root, in
+    // handle order.
+    private var replaced: Set<ObjectIdentifier>?
+    private(set) var orphans: [GesHandle] = []
     private var reason = GesTransactionReason.none
     private var detail: String?
     // The issues of the running change request's rejection (specs/HostRuntime.md#answer-issues), in ascending operation
@@ -160,13 +166,25 @@ final class GesStorage {
         return store
     }
 
-    // Links a store with its root's when the host's own storage keeps both and an entry lives with its root.
+    // Links a store with its root's when the host's own storage keeps both and an entry needs its root.
     private func linkRoot(_ store: GesInternalStore, _ root: GesInternalStore) {
         guard store.type.livesWithRoot, store.source == nil, root.source == nil, store.type.root!.name == root.type.name else { return }
         rooted = true
+        if store.type.onRemove == .restrict { restricted = true }
         store.rootStore = root
         let at = root.dependents.firstIndex { GesText.scalarLess(store.type.name, $0.type.name) } ?? root.dependents.count
         root.dependents.insert(store, at: at)
+    }
+
+    // The keyed types with `on remove cascade` or `on remove restrict`, with their roots, whose rule has no effect here: the
+    // host owns the type or its root, but does not keep both in its own storage. In type order.
+    func inactiveRootRules() -> [(type: String, root: String)] {
+        var inactive: [String: String] = [:]
+        for store in stores.values where store.external {
+            if store.type.isKeyed && store.type.livesWithRoot && store.rootStore == nil { inactive[store.type.name] = store.type.root!.name }
+            for name in store.type.ruledTypes where stores[name]?.rootStore == nil { inactive[name] = store.type.name }
+        }
+        return inactive.keys.sorted(by: GesText.scalarLess).map { ($0, inactive[$0]!) }
     }
 
     // Loads the committed state of a native source's entry into its shadow before a block changes it; nothing for an
@@ -210,7 +228,8 @@ final class GesStorage {
         self.overwrite = overwrite
         parked = 0
         limitExempt = false
-        loading = false
+        replaced = nil
+        if !orphans.isEmpty { orphans = [] }
         key = nil
         reason = .none
         detail = nil
@@ -248,8 +267,14 @@ final class GesStorage {
     // Whether the running block is a compensation, which the storage limit never refuses (specs/HostRuntime.md#compensation).
     var limitExempt = false
 
-    // Whether the running block is a load, which never cascades (specs/HostRuntime.md#entries-and-their-root).
-    var loading = false
+    // Makes the running block a load, which never cascades (specs/HostRuntime.md#entries-and-their-root).
+    func beginLoad() { replaced = [] }
+
+    // Replaces every entry of a store by those the load writes next.
+    func replace(_ store: GesInternalStore) {
+        replaced!.insert(ObjectIdentifier(store))
+        removeAll(store, nil)
+    }
 
     // Rejects the running block; the first reason stays.
     func reject(_ reason: GesTransactionReason, _ detail: String? = nil) {
@@ -388,7 +413,7 @@ final class GesStorage {
         if reason == .none { checkOneSource() }
         if reason == .none { normalizeExternal() }
         if rooted && reason == .none {
-            if loading {
+            if replaced != nil {
                 checkLoadedRoots()
             } else if checkRoots() {
                 cascade()
@@ -414,7 +439,7 @@ final class GesStorage {
         let parkedNow = reason == .none ? parked : 0
         // A parked request's issues name its conflicts; a parked request the commit rejects after all has none.
         let logged = parkedNow > 0 || (reason != .none && parked == 0) ? issues : nil
-        let id = parkedNow > 0 ? log.add(.conflict, nil, conflicts: parkedNow, issues: logged) : log.add(reason, detail, issues: logged)
+        let id = parkedNow > 0 ? log.add(.conflict, nil, conflicts: parkedNow, issues: logged) : log.add(reason, detail, issues: logged, orphanType: reason == .missingRoot ? failedEntry!.typeName : nil)
         recordKey(id, parkedNow > 0 ? .conflict : reason, parkedNow > 0 ? nil : detail, parkedNow, pending: false, logged)
         if reason != .none {
             clearRows()
@@ -479,7 +504,8 @@ final class GesStorage {
 
     // Rejects a block that leaves an entry it writes without its root (specs/HostRuntime.md#entries-and-their-root): one it
     // creates, or one whose root it removes. An entry that had no root before the block may change. The state after all
-    // operations counts, so their order does not matter.
+    // operations counts, so their order does not matter. A removed root with an entry declared `on remove restrict` rejects
+    // the block as well.
     @discardableResult
     private func checkRoots() -> Bool {
         for index in 0..<rowCount {
@@ -489,7 +515,30 @@ final class GesStorage {
             if rootExists(root, id) { continue }
             if !row.existed || root.hasId(root.findId(id), id) { orphan(row.key!) }
         }
+        if restricted { checkRestricted() }
         return reason == .none
+    }
+
+    // Rejects a block that removes a root while an entry of it declared `on remove restrict` stays.
+    private func checkRestricted() {
+        for index in 0..<rowCount {
+            let row = rows[index]
+            if row.exists || !row.existed { continue }
+            let id = row.key!.id
+            for store in row.store!.dependents where store.type.onRemove == .restrict {
+                let touched = hasRows(store, rowCount)
+                var slot = store.findId(id)
+                while store.hasId(slot, id) {
+                    let key = store.key(slot)
+                    slot += 1
+                    let known = touched ? findRow(store, key) : -1
+                    if known >= 0 && !rows[known].exists { continue }
+                    // The entries of one root are in handle order, so its first one decides.
+                    orphan(key)
+                    break
+                }
+            }
+        }
     }
 
     // Rejects the block for an entry without its root; the first one in handle order stays the failed entry.
@@ -527,19 +576,24 @@ final class GesStorage {
         }
     }
 
-    // Rejects a load that leaves an entry without its root in a type it replaces or whose root's type it replaces; a load
-    // never cascades, since it would delete entries its document does not mention.
+    // Rejects a load that leaves an entry without its root in a type it replaces or whose root's type it replaces, and
+    // collects all of them; a load never cascades, since it would delete entries its document does not mention.
     private func checkLoadedRoots() {
+        let replaced = replaced!
+        var found: [GesHandle] = []
         for store in stores.values {
-            guard let root = store.rootStore, hasRows(store, rowCount) || hasRows(root, rowCount) else { continue }
+            guard let root = store.rootStore, replaced.contains(ObjectIdentifier(store)) || replaced.contains(ObjectIdentifier(root)) else { continue }
             var roots = Set<GesHandle>()
             remaining(root) { roots.insert($0) }
             let typeName = root.type.name
             remaining(store) { key in
                 let rootKey = GesHandle.fromWire(typeName: typeName, id: key.id, version: .nothing, part: .nothing, isKeyed: false)
-                if !roots.contains(rootKey) { orphan(key) }
+                if roots.contains(rootKey) { return }
+                orphan(key)
+                found.append(key)
             }
         }
+        orphans = found.sorted { GesHandle.compare($0, $1) < 0 }
     }
 
     // Visits the keys a store holds after the block.
@@ -805,7 +859,7 @@ final class GesStorage {
 // A change request that waits for a participant's answer stays readable as pending beyond the ring until it is settled.
 final class GesTransactionLog: GesHandleResolver {
     static let defaultCapacity = 64
-    private static let fieldNames = ["compensated", "conflicts", "detail", "issues", "reason", "status"]
+    private static let fieldNames = ["compensated", "conflicts", "detail", "issues", "orphanType", "reason", "status"]
 
     private var reasons: [GesTransactionReason]
     private var details: [String?]
@@ -813,6 +867,9 @@ final class GesTransactionLog: GesHandleResolver {
     private var loggedIssues: [GesLoggedIssues?]
     // The conflicts the owner parked for a request it rejected with `#conflict`.
     private var parkedConflicts: [Int]
+    // The type of the entry that would have no root, of a `#missingRoot` rejection this host decided; nil without. Such a
+    // result frees its key, so only the ring holds it, and a change request's answer does not carry it.
+    private var orphanTypes: [String?]
     // Whether the owner confirmed the compensation of a transaction (specs/HostRuntime.md#compensation).
     private var compensated: [Bool]
     // The pending transaction ids in ascending order.
@@ -826,6 +883,7 @@ final class GesTransactionLog: GesHandleResolver {
         details = [String?](repeating: nil, count: reasons.count)
         loggedIssues = [GesLoggedIssues?](repeating: nil, count: reasons.count)
         parkedConflicts = [Int](repeating: 0, count: reasons.count)
+        orphanTypes = [String?](repeating: nil, count: reasons.count)
         compensated = [Bool](repeating: false, count: reasons.count)
     }
 
@@ -836,13 +894,14 @@ final class GesTransactionLog: GesHandleResolver {
 
     var pendingCount: Int { pending.count }
 
-    func add(_ reason: GesTransactionReason, _ detail: String? = nil, conflicts: Int = 0, issues: GesLoggedIssues? = nil) -> Int64 {
+    func add(_ reason: GesTransactionReason, _ detail: String? = nil, conflicts: Int = 0, issues: GesLoggedIssues? = nil, orphanType: String? = nil) -> Int64 {
         lastId += 1
         let slot = Int(lastId % Int64(reasons.count))
         reasons[slot] = reason
         details[slot] = detail
         loggedIssues[slot] = issues
         parkedConflicts[slot] = conflicts
+        orphanTypes[slot] = orphanType
         compensated[slot] = false
         return lastId
     }
@@ -880,6 +939,7 @@ final class GesTransactionLog: GesHandleResolver {
         for index in details.indices {
             details[index] = nil
             loggedIssues[index] = nil
+            orphanTypes[index] = nil
         }
     }
 
@@ -929,11 +989,13 @@ final class GesTransactionLog: GesHandleResolver {
         let waiting = settled == nil
         let reason = settled?.reason ?? .none
         let detail = reason == .none ? nil : settled!.detail
+        let orphanType = inRing(id.asInteger) ? orphanTypes[Int(id.asInteger % Int64(reasons.count))] : nil
         let values: [GesValue] = [
             .boolean(!waiting && isCompensated(id.asInteger)),
             .integer(reason == .conflict ? Int64(settled!.conflicts) : 0),
             detail.map(Self.tag) ?? .nothing,
             reason != .none ? settled!.issues?.value() ?? .list([]) : .list([]),
+            orphanType.map { GesValue.text($0) } ?? .nothing,
             reason == .none ? .nothing : Self.tag(Self.reasonTag(reason)),
             Self.tag(waiting ? "pending" : reason == .none ? "applied" : "rejected"),
         ]

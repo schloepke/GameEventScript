@@ -120,8 +120,8 @@ on Lost(unit) {
 
 The conditions `change`, `creation` and `removal` watch one entry, all parts of one root (`@Gear(unit)`) or a whole
 store (`@Unit`). A removal is not a change. Removing a root also removes the entries of types `attached to` it, with
-their own removal sends, and an attached entry without its root rejects the block with `#missingRoot`; `keyed by`
-entries stay. Without `every` the send fires once; `every` repeats it and needs `named`, so that `cancel` can
+their own removal sends, and an attached entry without its root rejects the block with `#missingRoot`; what happens to
+`keyed by` entries is [for their type to say](#say-what-a-removed-root-does-to-its-entries). Without `every` the send fires once; `every` repeats it and needs `named`, so that `cancel` can
 stop it. Deferred sends share their names with [named timers](Language.md#schedule-work-and-communicate).
 `as unit` binds the entry that fired; it must be the whole value of one message argument. The message reads the
 current state through the handle, so `Health` sees the new `hp`.
@@ -270,6 +270,51 @@ all, *compensation* undoes it at the owner, within `WithCompensationWindow(micro
 [change requests](../../specs/HostRuntime.md#change-requests), [change bases](../../specs/HostRuntime.md#change-bases),
 [parked conflicts](../../specs/HostRuntime.md#parked-conflicts) and
 [compensation](../../specs/HostRuntime.md#compensation).
+
+## Say what a removed root does to its entries
+
+> **Since: Unreleased**
+
+A `keyed by` type has entries of its own below a root: their own versions, owner and rights. When the root goes, the last
+clause of the type decides what becomes of them:
+
+```gess
+schema :Account as { name: :Text max 32 }
+schema :Inventory as { gold: :Number integer between 0 and 9999 default 0 }
+schema :Invoice as { total: :Number integer between 0 and 9999 default 0 }
+schema :AuditLog as { text: :Text max 64 default '' }
+
+handle @Account of :Account with id :Number integer between 0 and 999
+handle @Inventory of :Inventory keyed by @Account versioned by revision on remove cascade
+handle @Invoice of :Invoice keyed by @Account with part :Number integer between 0 and 99 on remove restrict
+handle @AuditLog of :AuditLog keyed by @Account on remove keep
+```
+
+- `cascade` removes the inventory with its account in the same commit, with its own removal sends and pushes. Use it when a new
+  account with the same id must not find the old one's data.
+- `restrict` refuses to remove an account that still has an invoice, with `#missingRoot`. The transaction's `orphanType` names
+  the type, here `'Invoice'`.
+- `keep`, the default, leaves the audit log where it is.
+
+```ges
+module accounts
+
+on Close(account as @Account) {
+  let closing be transaction { remove account }
+  if closing.orphanType has value { emit Refused(because: closing.orphanType) }
+}
+
+on Settle(account as @Account) {
+  transaction { remove @Invoice(account); remove account }
+}
+```
+
+The state after the whole block counts, so `Settle` works in either order, and so does removing an account and creating it again in one
+block. Under `cascade` and `restrict` an entry also needs its account to be created. The host enforces this only where it keeps
+both types with `WithHandleStorage`; elsewhere the policies act as `keep`, and the observer's `RootRuleInactive` tells the
+owner so when the host starts. A document that would leave entries without their account does not load, and the result's
+`Orphans` list them with their positions. [Entries and their root](../../specs/HostRuntime.md#entries-and-their-root) has the exact
+rules.
 
 ## Load, print and inspect stores
 

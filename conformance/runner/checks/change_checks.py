@@ -18,7 +18,7 @@ TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 VALIDATOR_DECISIONS = ('accept', 'undecided', 'fail')
 PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
 # The observation fields of one runtime phase.
-FIELDS = ('changeAnswers', 'changeProposals', 'changeChecks', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches')
+FIELDS = ('changeAnswers', 'changeProposals', 'changeChecks', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches', 'rootRules', 'loadOrphans')
 # The reasons a compensation fails with (specs/HostRuntime.md#compensation); `none` is a compensated request.
 COMPENSATION_REASONS = ('conflict', 'expired', 'notFound', 'notCompensable', 'unreachable', 'ownerLimit')
 # Verbs whose operation carries an operand.
@@ -187,6 +187,34 @@ def compensations(raw):
                 raise InvalidDocument('A compensation failure has a compensation reason')
         else:
             raise InvalidDocument('A compensation is a compensate, answered or failed event')
+    return raw
+
+
+def root_rules(raw):
+    """The removal rules the observer heard have no effect, in report order: the keyed type and its root, without @."""
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a root rule sequence')
+    for item in raw:
+        closed(item, {'type', 'root'}, 'root rule')
+        if any(not isinstance(item.get(key), str) or not TYPE_NAME.fullmatch(item[key]) for key in ('type', 'root')):
+            raise InvalidDocument('A root rule names a keyed type and its root without @')
+    return raw
+
+
+def load_orphans(raw):
+    """The entries the phase's rejected loads would have left without their root, in handle order: the handle and, for an
+    entry of the document, its position."""
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a load orphan sequence')
+    for item in raw:
+        closed(item, {'entry', 'line', 'column'}, 'load orphan')
+        if not isinstance(item.get('entry'), str) or not item['entry'].startswith('@'):
+            raise InvalidDocument('A load orphan names a handle in its text form')
+        if ('line' in item) != ('column' in item):
+            raise InvalidDocument('A load orphan of the document has a line and a column')
+        for key in ('line', 'column'):
+            if key in item:
+                integer(item[key], 'A load orphan ' + key, 1)
     return raw
 
 
@@ -380,11 +408,15 @@ def validate(exp, value):
         store_changes(exp['storeChanges'])
     if 'sourceWatches' in exp:
         source_watches(exp['sourceWatches'])
+    if 'rootRules' in exp:
+        root_rules(exp['rootRules'])
+    if 'loadOrphans' in exp:
+        load_orphans(exp['loadOrphans'])
 
 
 def compare(exp, obs, value, check):
-    """The answers, proposals, checks, sends, compensations, subscriptions, store changes and source watches of one phase, in the
-    order the host gave them; an expectation without them checks none."""
+    """The answers, proposals, checks, sends, compensations, subscriptions, store changes, source watches,
+    inactive root rules and load orphans of one phase, in the order the host gave them; an expectation without them checks none."""
     observed_answers = answers(obs.get('changeAnswers'), False)
     observed_proposals = proposals(obs.get('changeProposals'), value)
     observed_checks = checks(obs.get('changeChecks'), value)
@@ -393,6 +425,8 @@ def compare(exp, obs, value, check):
     observed_subscriptions = subscriptions(obs.get('subscriptions'))
     observed_store_changes = store_changes(obs.get('storeChanges'))
     observed_source_watches = source_watches(obs.get('sourceWatches'))
+    observed_root_rules = root_rules(obs.get('rootRules'))
+    observed_load_orphans = load_orphans(obs.get('loadOrphans'))
     if 'changeAnswers' in exp:
         check('/changeAnswers', exp['changeAnswers'], observed_answers)
     if 'changeProposals' in exp:
@@ -409,3 +443,7 @@ def compare(exp, obs, value, check):
         check('/storeChanges', exp['storeChanges'], observed_store_changes)
     if 'sourceWatches' in exp:
         check('/sourceWatches', exp['sourceWatches'], observed_source_watches)
+    if 'rootRules' in exp:
+        check('/rootRules', exp['rootRules'], observed_root_rules)
+    if 'loadOrphans' in exp:
+        check('/loadOrphans', exp['loadOrphans'], observed_load_orphans)

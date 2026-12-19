@@ -199,7 +199,8 @@ order. It does so whether or not the receiver sees the root or subscribes to any
 type's resolver. Subscriptions stay. The receiver reports the entries as `removed` with the reason `missing`.
 
 The owner of the data removes the attached state itself. The [host's own storage](HostRuntime.md#entries-and-their-root)
-does so with the root, in the same commit. Anywhere else whoever removes the root removes its attached entries: a native
+does so with the root, in the same commit. Entries of a `keyed by` type that the storage removes with their root (`on remove
+cascade`) are removals of their own type and reach the receiver through that type's store. Anywhere else whoever removes the root removes its attached entries: a native
 source when it stores both, and with a root outside the storage of its attached entries a commit of its own, by the embedding or a
 script with a `removal` watch of the root. A resolver must answer `missing` for an attached entry without its
 root: GES does not check this, and a receiver that asks for the entry later gets what the resolver answers.

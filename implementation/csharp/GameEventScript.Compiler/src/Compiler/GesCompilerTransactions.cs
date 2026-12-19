@@ -97,6 +97,8 @@ internal static partial class GesCompiler
             var target = GesVerbPaths.Resolve(verb.Path, context.TypeOf, module.HandleTypes, module.TypeDefinitions, out var error)
                 ?? throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, error ?? "GameEventScript could not resolve the verb path.");
             var store = target.Type.Name;
+            // The verb alone may name the type, as in `remove @Invoice(account)`.
+            NameHandleType(store);
             var state = new ExpressionState(context.RegisterCount);
             if (verb.Verb == GesVerbKind.Remove)
             {

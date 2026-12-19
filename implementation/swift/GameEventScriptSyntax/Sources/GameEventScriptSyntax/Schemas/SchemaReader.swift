@@ -472,6 +472,21 @@
             skipSpaces()
             result.withoutOverwrite = true
         }
+        if atClause("on") {
+            result.onRemoveOffset = position
+            _ = word()
+            skipSpaces()
+            try expectWord("remove")
+            skipSpaces()
+            let policyOffset = position
+            switch atWord("keep") || atWord("cascade") || atWord("restrict") ? word() : "" {
+            case "keep": result.onRemove = .keep
+            case "cascade": result.onRemove = .cascade
+            case "restrict": result.onRemove = .restrict
+            default: throw Failure(offset: policyOffset, message: "A removal policy is 'on remove keep', 'on remove cascade' or 'on remove restrict'.")
+            }
+            skipSpaces()
+        }
         return result
     }
 

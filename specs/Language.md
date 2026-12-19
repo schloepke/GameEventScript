@@ -1034,7 +1034,7 @@ None of these is a script fault:
 | `#pendingLimit` | the host already waits for as many change request answers as it allows |
 | `#conflict` | another writer changed what the change request read since the read ([bases](HostRuntime.md#change-bases)) |
 | `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
-| `#missingRoot` | the block would leave an attached entry without its root in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: Unreleased* |
+| `#missingRoot` | the block would leave an entry tied to its root, of an attached type or of a keyed one with `on remove cascade` or `on remove restrict`, without it in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: Unreleased* |
 
 The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
 never become a transaction's reason.
@@ -1048,7 +1048,8 @@ value the cast to the field's type turns into `nothing` rejects the block with `
 (`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (the number of
 conflicts the owner [parked](#parked-conflicts), else 0), `issues` (a List of `ChangeIssue` Records, one per operation a
 rejected change request names, each with the `entry` handle, the `path` Text `field`, `field[index]` or empty for the
-whole entry, and the `detail` tag or `nothing`, else empty, [answer issues](HostRuntime.md#answer-issues)) and
+whole entry, and the `detail` tag or `nothing`, else empty, [answer issues](HostRuntime.md#answer-issues)), `orphanType` (after `#missingRoot` the Text name of
+the type whose entry would have no root, else `nothing`) and
 `compensated` (true once the owner undid a change request
 this host settled `#unreachable` but the owner applied late, [compensation](HostRuntime.md#compensation)), and its `.@id` is the transaction's number from 1. The change request reasons apply only to change requests,
 of other parties to this host or of this host's blocks to an owner elsewhere

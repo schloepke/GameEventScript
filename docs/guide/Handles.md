@@ -30,7 +30,8 @@ handle @Target of :Contact with id :Number integer between 0 and 65535
 (a Git commit, for example), and `versioned by hash(#ges)` lets GES hash the state itself. An *attached* type such as
 `handle @UnitSlot of :Slot attached to @Unit with part :Number integer between 0 and 15` addresses one part of a
 root object, shares its version and lives only as long as it; a *keyed* type such as `handle @Stats of :Brain keyed by @Enemy` belongs to a root
-but has its own version and owner. A type without `of` is stateless: its handles name objects, such as repositories,
+but has its own version and owner, and `on remove cascade` or `on remove restrict` says [what happens when the root
+goes](Stores.md#say-what-a-removed-root-does-to-its-entries). A type without `of` is stateless: its handles name objects, such as repositories,
 whose state no script reads. [Schemas](../../specs/Schemas.md#handles) lists every form.
 
 ## Use handles in a script

@@ -120,6 +120,16 @@ public enum GesConflictPolicy: UInt8, Sendable, Equatable {
     case keep
 }
 
+/// What happens to the entries of a handle type with a root when their root is removed (specs/Schemas.md#handles).
+public enum GesRemovePolicy: UInt8, Sendable, Equatable {
+    /// The entries stay, written `on remove keep` or without an `on remove` clause.
+    case keep
+    /// The entries are removed with their root, written `on remove cascade`; a type attached to a root always does so.
+    case cascade
+    /// A root with entries cannot be removed, written `on remove restrict`.
+    case restrict
+}
+
 /// The kind of version a handle type declares.
 public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The type has no versions, written without `versioned by`; every handle means the current state.
@@ -628,6 +638,9 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var maxConflicts = 0
     @_spi(Syntax) public var withoutOverwrite = false
     @_spi(Syntax) public var conflictsOffset = 0
+    /// What happens to the entries when their root is removed, and where the `on remove` clause starts (0 without one).
+    @_spi(Syntax) public var onRemove = GesRemovePolicy.keep
+    @_spi(Syntax) public var onRemoveOffset = 0
     /// The group of a wire or model root, or nil when the declaration has no such role.
     @_spi(Syntax) public var wireGroup: String?
     @_spi(Syntax) public var modelGroup: String?

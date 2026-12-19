@@ -249,7 +249,9 @@ final class HostScenario {
         let types = try target["types"].map { try Validation.strings($0) }
         let document = target["document"] == nil ? printed : try target.text("document")
         do {
-            return try host.loadStores(document, types: types).isCommitted
+            let result = try host.loadStores(document, types: types)
+            changes.orphaned(result)
+            return result.isCommitted
         } catch GesApiError.invalidOperation {
             return false
         }
@@ -424,6 +426,8 @@ final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
     }
 
     // Records a compensation that failed in the changes observation.
+    func rootRuleInactive(_ typeName: String, rootName: String) { changes?.ruleInactive(typeName, rootName) }
+
     func compensationFailed(id: Int64, part: Int, reason: GesTransactionReason) { changes?.failed(id, reason) }
 
     func dispatchStarted(_ message: GameEventScriptMessage, id: Int64, signatureID: String) { trace.append(.init(kind: "dispatchStarted", message: message, signature: signatureID, id: id)) }

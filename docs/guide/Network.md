@@ -1111,8 +1111,7 @@ handle @AccountPersonal of :Personal attached to @Account
 
 server owns @Account {
   as :AccountPublic
-  attached @AccountPersonal accepting changes from client where self.@root = party.account
-    visible where self.@root = party.account
+  attached @AccountPersonal accepting changes from client where self.@root = party.account visible where self.@root = party.account
 }
 ```
 
@@ -1125,7 +1124,8 @@ Attached entries end with their root. When the server removes an account, every 
 same push, whether or not it could see the account. The data itself goes with the root only when the host keeps both
 with `WithHandleStorage`; there the host also rejects a personal entry without an account with `#missingRoot`. Your own
 source or database must delete the attached data itself and answer `missing` for it, or a client that asks again gets it
-back. Who may remove an account needs no right to its attached entries; give a line without `visible where` a thought, since everyone
+back. A type `keyed by` the account with `on remove cascade` goes the same way, as [entries of its own](Stores.md#say-what-a-removed-root-does-to-its-entries).
+Who may remove an account needs no right to its attached entries; give a line without `visible where` a thought, since everyone
 reads it ([attached types](../../specs/Network.md#attached-types)).
 
 **Set the values after login.** The generated typed end sets them with the generated `Account.Party`; values never

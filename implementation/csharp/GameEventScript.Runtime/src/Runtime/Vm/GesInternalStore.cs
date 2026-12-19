@@ -98,7 +98,8 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // Whether the store is the read-only shadow of an authoritative source, which scripts read but cannot change.
     internal bool ReadOnly => !Writable;
 
-    // The store of the type's root when the host's own storage keeps both and an entry lives with its root: an attached type
+    // The store of the type's root when the host's own storage keeps both and an entry needs its root: an attached type or a
+    // keyed one with `on remove cascade` or `on remove restrict`
     // (specs/HostRuntime.md#entries-and-their-root). Null for every other store, whose entries the root does not concern.
     internal GesInternalStore? RootStore { get; set; }
 

@@ -49,6 +49,10 @@ public final class GesHandleType: @unchecked Sendable {
     /// Whether the declaration says `without overwrite`: the owner rejects a request that overwrites without a base, written
     /// `transaction overwrite` or `remove all`, with `#overwriteForbidden`.
     public let forbidsOverwrite: Bool
+    /// What happens to the entries when a transaction removes their root from the host's own storage, which keeps both: the
+    /// policy of a keyed type's `on remove` clause, `.keep` without one and for a type without a root, and `.cascade` for a
+    /// type attached to a root. Owner policy only, outside the canonical form and the hashes.
+    public let onRemove: GesRemovePolicy
     /// The most `@Conflict` entries of a `conflicts keep` type without `max n`.
     static let defaultMaxConflicts = 64
     /// The root a type is attached to or keyed by; nil for a type without a root.
@@ -81,6 +85,7 @@ public final class GesHandleType: @unchecked Sendable {
         conflicts = handle.syntax.conflicts
         maxConflicts = conflicts == .keep ? handle.syntax.maxConflicts > 0 ? handle.syntax.maxConflicts : Self.defaultMaxConflicts : 0
         forbidsOverwrite = handle.syntax.withoutOverwrite
+        onRemove = handle.syntax.form == .attached ? .cascade : handle.syntax.onRemove
         canonicalForm = GesSchemaCanonical.handleForm(handle)
         hash = GesSchemaCanonical.hash(canonicalForm)
         isInternal = false
@@ -103,6 +108,7 @@ public final class GesHandleType: @unchecked Sendable {
         conflicts = .reject
         maxConflicts = 0
         forbidsOverwrite = false
+        onRemove = .keep
         var form = "internal @" + name + " of :" + stateName
         if let root { form += " keyed by @" + root.name }
         if root == nil || hasPart {
@@ -116,8 +122,16 @@ public final class GesHandleType: @unchecked Sendable {
         linkHash = hash
     }
 
-    // Whether an entry lives with its root: an attached type (specs/HostRuntime.md#entries-and-their-root).
-    var livesWithRoot: Bool { !isInternal && !isKeyed && root != nil }
+    // Whether an entry needs its root in the host's own storage: an attached type, or a keyed one declared `on remove cascade`
+    // or `on remove restrict` (specs/HostRuntime.md#entries-and-their-root).
+    var livesWithRoot: Bool { onRemove != .keep }
+
+    // Whether the type is attached to a root, whose owner's removal ends its entries on every client (specs/Network.md#attached-types).
+    var isAttached: Bool { !isInternal && !isKeyed && root != nil }
+
+    // The names of the keyed types of the schema set with `on remove cascade` or `on remove restrict` whose root this type is;
+    // names, since the types hold their root. Complete before the set is published.
+    var ruledTypes: [String] = []
 
     /// Creates an internal type; `key` is the id of a type without a root, else the part (ignored when `hasPart` is false).
     @_spi(Compiler) public static func createInternal(_ name: String, _ stateName: String, _ key: GesHandleKey, _ root: GesHandleType?, _ hasPart: Bool) -> GesHandleType {

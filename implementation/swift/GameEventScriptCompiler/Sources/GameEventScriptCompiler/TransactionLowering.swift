@@ -106,6 +106,8 @@ extension GesCompiler {
         case .failure(let failure): throw compileError("compile.unsupportedConstruct", location, phase: .compile, message: failure.message)
         }
         let store = builder.text(target.type.name)
+        // The verb alone may name the type, as in `remove @Invoice(account)`.
+        namedHandleTypes.insert(target.type.name)
         if verb == .remove {
             let kind: GesTransactionVerbKind
             var handle = 0

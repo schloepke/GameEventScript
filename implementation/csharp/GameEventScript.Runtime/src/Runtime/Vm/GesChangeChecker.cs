@@ -77,7 +77,8 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     private bool _creating;
 
     // The record rules of the staged entries and the one source, as a commit checks them; a state that breaks its type's
-    // record rules names the first operation on its entry as the issue. Returns false when the request is rejected.
+    // record rules or has no root names the first operation on its entry as the issue, and one the request does not write the
+    // operation that removed its root. Returns false when the request is rejected.
     internal bool CheckProposal(GesChangeRequest request)
     {
         if (storage.CheckProposal()) return true;
@@ -86,6 +87,17 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         for (var index = 0; index < operations.Count; index++)
         {
             if (operations[index].Entry is not { } key || !key.Equals(entry)) continue;
+            storage.AddIssue(operations, new GesChangeIssue(index, storage.Reason));
+            return false;
+        }
+
+        if (storage.Reason != GesTransactionReason.MissingRoot) return false;
+        var root = storage.Store(entry.TypeName)!.Type.Root!.Name;
+        for (var index = 0; index < operations.Count; index++)
+        {
+            var operation = operations[index];
+            if (!string.Equals(operation.TypeName, root, StringComparison.Ordinal) || operation.Verb is not (GesChangeVerb.Remove or GesChangeVerb.RemoveAll) ||
+                operation.Entry is { } removed && !removed.Id.EqualsValue(entry.Id)) continue;
             storage.AddIssue(operations, new GesChangeIssue(index, storage.Reason));
             break;
         }

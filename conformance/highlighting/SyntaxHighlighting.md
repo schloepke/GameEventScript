@@ -310,6 +310,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema handle removal policy","language":"gess","source":"schema :C as { on: :Boolean, remove: :Boolean, keep: :Boolean }\nprojection :P of :C as { on, remove, keep }\nhandle @R of :C with id :Text max 8\nhandle @U of :C keyed by @R without overwrite\n  on remove cascade\nhandle @V of :C keyed by @R on remove restrict\nhandle @W of :C keyed by @R on remove keep\n","expect":[{"text":"on","occurrence":0,"kind":"identifier"},{"text":"remove","occurrence":0,"kind":"identifier"},{"text":"keep","occurrence":0,"kind":"identifier"},{"text":"on","occurrence":2,"kind":"identifier"},{"text":"remove","occurrence":1,"kind":"identifier"},{"text":"keep","occurrence":1,"kind":"identifier"},{"text":"on","occurrence":3,"kind":"keyword"},{"text":"remove","occurrence":2,"kind":"keyword"},{"text":"cascade","occurrence":0,"kind":"keyword"},{"text":"on","occurrence":4,"kind":"keyword"},{"text":"remove","occurrence":3,"kind":"keyword"},{"text":"restrict","occurrence":0,"kind":"keyword"},{"text":"on","occurrence":5,"kind":"keyword"},{"text":"remove","occurrence":4,"kind":"keyword"},{"text":"keep","occurrence":2,"kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema network without routes","language":"gess","source":"network :Game as {\n}\n","expect":[{"text":"network","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"}"}]}
 ```
 

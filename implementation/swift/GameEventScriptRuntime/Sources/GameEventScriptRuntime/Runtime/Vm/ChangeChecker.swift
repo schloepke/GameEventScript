@@ -73,11 +73,20 @@ final class GesChangeChecker {
     private var creating = false
 
     // The record rules of the staged entries and the one source, as a commit checks them; a state that breaks its type's
-    // record rules names the first operation on its entry as the issue. Returns false when the request is rejected.
+    // record rules or has no root names the first operation on its entry as the issue, and one the request does not write the
+    // operation that removed its root. Returns false when the request is rejected.
     func checkProposal(_ request: GesChangeRequest) -> Bool {
         if storage.checkProposal() { return true }
         guard let entry = storage.failedEntry else { return false }
-        if let index = request.operations.firstIndex(where: { $0.entry == entry }) {
+        var position = request.operations.firstIndex { $0.entry == entry }
+        if position == nil && storage.rejection == .missingRoot {
+            let root = storage.store(entry.typeName)!.type.root!.name
+            position = request.operations.firstIndex { operation in
+                guard operation.typeName == root, operation.verb == .remove || operation.verb == .removeAll else { return false }
+                return operation.entry.map { $0.id == entry.id } ?? true
+            }
+        }
+        if let index = position {
             storage.addIssue(request.operations, GesChangeIssue(operation: index, reason: storage.rejection))
         }
         return false

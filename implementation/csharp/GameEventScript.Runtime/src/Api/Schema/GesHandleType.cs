@@ -56,6 +56,7 @@ public sealed class GesHandleType
         Conflicts = handle.Syntax.Conflicts;
         if (Conflicts == GesConflictPolicy.Keep) MaxConflicts = handle.Syntax.MaxConflicts > 0 ? handle.Syntax.MaxConflicts : DefaultMaxConflicts;
         ForbidsOverwrite = handle.Syntax.WithoutOverwrite;
+        OnRemove = handle.Attached ? GesRemovePolicy.Cascade : handle.Syntax.OnRemove;
         CanonicalForm = GesSchemaCanonical.HandleForm(handle);
         Hash = GesSchemaCanonical.Hash(CanonicalForm);
     }
@@ -122,8 +123,15 @@ public sealed class GesHandleType
     /// <summary>Gets whether the type has a state schema; a type without one only names objects and their versions.</summary>
     public bool HasState => StateName.Length > 0;
 
-    // Whether an entry lives with its root: an attached type (specs/HostRuntime.md#entries-and-their-root).
-    internal bool LivesWithRoot => !IsInternal && !IsKeyed && Root is not null;
+    // Whether an entry needs its root in the host's own storage: an attached type, or a keyed one declared `on remove cascade`
+    // or `on remove restrict` (specs/HostRuntime.md#entries-and-their-root).
+    internal bool LivesWithRoot => OnRemove != GesRemovePolicy.Keep;
+
+    // Whether the type is attached to a root, whose owner's removal ends its entries on every client (specs/Network.md#attached-types).
+    internal bool IsAttached => !IsInternal && !IsKeyed && Root is not null;
+
+    // The names of the keyed types of the schema set with `on remove cascade` or `on remove restrict` whose root this type is.
+    internal List<string> RuledTypes { get; } = [];
 
     /// <summary>
     /// Gets the form of the id; for a type with a root and without a part its root's, since its identity is the root's id; null
@@ -154,6 +162,14 @@ public sealed class GesHandleType
     /// written <c>transaction overwrite</c> or <c>remove all</c>, with <c>#overwriteForbidden</c>.
     /// </summary>
     public bool ForbidsOverwrite { get; }
+
+    /// <summary>
+    /// Gets what happens to the entries when a transaction removes their root from the host's own storage, which keeps both:
+    /// the policy of a keyed type's <c>on remove</c> clause, <see cref="GesRemovePolicy.Keep"/> without one and for a type
+    /// without a root, and <see cref="GesRemovePolicy.Cascade"/> for a type attached to a root. Owner policy only, outside the
+    /// canonical form and the hashes.
+    /// </summary>
+    public GesRemovePolicy OnRemove { get; }
 
     // The most @Conflict entries of a `conflicts keep` type without `max n`.
     internal const int DefaultMaxConflicts = 64;

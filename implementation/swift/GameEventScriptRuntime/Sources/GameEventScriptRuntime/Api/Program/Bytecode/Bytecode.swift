@@ -671,7 +671,8 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     /// The request may overwrite another writer's change of a type declared `without overwrite`.
     case overwriteForbidden = 16
     /// The change would leave an entry without its root in a host that stores both (specs/HostRuntime.md#entries-and-their-root):
-    /// an attached entry it writes has no root after it, or a load leaves one without.
+    /// an entry it writes of a type attached to its root or declared `on remove cascade` or `on remove restrict` has no root
+    /// after it, it removes a root with an entry declared `on remove restrict`, or a load leaves one without.
     case missingRoot = 17
     /// The owner no longer holds the before-images of the transaction to compensate: its compensation window passed, the
     /// window is 0, or the bound of images dropped them (specs/HostRuntime.md#compensation). Only compensation answers and

@@ -575,6 +575,11 @@ internal sealed class GesSchemaDeclarationSyntax
 
     internal int ConflictsOffset { get; init; }
 
+    // What happens to the entries when their root is removed, and where the `on remove` clause starts (0 without one).
+    internal GesRemovePolicy OnRemove { get; init; }
+
+    internal int OnRemoveOffset { get; init; }
+
     // The group of a wire or model root, or null when the declaration has no such role.
     internal string? WireGroup { get; set; }
 

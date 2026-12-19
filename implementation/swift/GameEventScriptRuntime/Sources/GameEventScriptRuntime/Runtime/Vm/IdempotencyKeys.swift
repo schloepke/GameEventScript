@@ -134,7 +134,7 @@ final class GesIdempotencyKeys {
         perParty.removeAll()
     }
 
-    // The reasons that leave a key free for a retry: the owner decided nothing, or the missing root may come
+    // The reasons that leave a key free for a retry: the owner decided nothing, or the obstacle of a missing root may go
     // (specs/HostRuntime.md#idempotency-keys).
     private static func transient(_ reason: GesTransactionReason) -> Bool { reason == .unreachable || reason == .pendingLimit || reason == .ownerLimit || reason == .missingRoot }
 

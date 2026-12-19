@@ -165,4 +165,16 @@ public interface IGesRuntimeObserver
     void SubscriptionRefused(GesSubscriptionTarget target, GesSubscriptionRefusal reason)
     {
     }
+
+    /// <summary>
+    /// Observes, once per type while the host starts and before any initialization runs, that the <c>on remove cascade</c> or
+    /// <c>on remove restrict</c> of a keyed handle type has no effect here (specs/HostRuntime.md#entries-and-their-root): the
+    /// host owns the type or its root, but its own storage does not keep both, so the types' owners must look after the
+    /// entries of a removed root. It is no error, and a host that only caches both types does not hear it.
+    /// </summary>
+    /// <param name="typeName">The name of the keyed type, without <c>@</c>.</param>
+    /// <param name="rootName">The name of its root, without <c>@</c>.</param>
+    void RootRuleInactive(string typeName, string rootName)
+    {
+    }
 }

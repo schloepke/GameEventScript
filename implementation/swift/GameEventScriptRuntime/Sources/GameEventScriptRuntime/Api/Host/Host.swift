@@ -927,6 +927,9 @@ extension GameEventScriptHost {
             pumping = false
             updateIdleDuration()
         }
+        if let observer {
+            for (type, root) in storage.inactiveRootRules() { observer.rootRuleInactive(type, rootName: root) }
+        }
         while startupQueue.count > 0 || active != nil {
             let execution = try executeFrameCore(opcodeBudget: Int(Int32.max))
             totalOpcodes += execution.executedOpcodes

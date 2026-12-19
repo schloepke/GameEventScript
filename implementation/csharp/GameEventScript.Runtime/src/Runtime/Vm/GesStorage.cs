@@ -25,8 +25,13 @@ internal sealed class GesStorage
     private readonly List<GesHandleChange> _changes = [];
     private readonly ReadOnlyCollection<GesHandleChange> _changesView;
     private int _rowCount;
-    // Whether a store's entries live with a root in this storage; without one a commit checks no root.
+    // Whether a store's entries need a root in this storage; without one a commit checks no root.
     private bool _rooted;
+    // Whether one of them is declared `on remove restrict`, so a commit also checks the roots it removes.
+    private bool _restricted;
+    // The stores the running load replaces, null for every other block, and the entries it would leave without their root.
+    private HashSet<GesInternalStore>? _replaced;
+    private List<GesHandle>? _orphans;
     private GesTransactionReason _reason;
     private string? _detail;
     // The issues of the running change request's rejection (specs/HostRuntime.md#answer-issues), in ascending operation
@@ -168,17 +173,34 @@ internal sealed class GesStorage
         return store;
     }
 
-    // Links a store with its root's when the host's own storage keeps both and an entry lives with its root.
+    // Links a store with its root's when the host's own storage keeps both and an entry needs its root.
     private void LinkRoot(GesInternalStore store, GesInternalStore root)
     {
         if (!store.Type.LivesWithRoot || store.Source is not null || root.Source is not null ||
             !string.Equals(store.Type.Root!.Name, root.Type.Name, StringComparison.Ordinal)) return;
         _rooted = true;
+        if (store.Type.OnRemove == GesRemovePolicy.Restrict) _restricted = true;
         store.RootStore = root;
         var dependents = root.Dependents ??= [];
         var at = 0;
         while (at < dependents.Count && GesText.CompareScalarOrdinal(dependents[at].Type.Name, store.Type.Name) < 0) at++;
         dependents.Insert(at, store);
+    }
+
+    // The keyed types with `on remove cascade` or `on remove restrict`, with their roots, whose rule has no effect here: the
+    // host owns the type or its root, but does not keep both in its own storage. In type order.
+    internal SortedDictionary<string, string> InactiveRootRules()
+    {
+        var inactive = new SortedDictionary<string, string>(GesText.ScalarComparer);
+        foreach (var store in _stores.Values)
+        {
+            if (!store.External) continue;
+            if (store.Type is { IsKeyed: true, LivesWithRoot: true } && store.RootStore is null) inactive[store.Type.Name] = store.Type.Root!.Name;
+            foreach (var name in store.Type.RuledTypes)
+                if (Store(name) is not { RootStore: not null }) inactive[name] = store.Type.Name;
+        }
+
+        return inactive;
     }
 
     // Loads the committed state of a native source's entry into its shadow before a block changes it; nothing for an
@@ -226,7 +248,8 @@ internal sealed class GesStorage
         Overwrite = overwrite;
         Parked = 0;
         LimitExempt = false;
-        Loading = false;
+        _replaced = null;
+        _orphans = null;
         _key = null;
         _reason = GesTransactionReason.None;
         _detail = null;
@@ -267,8 +290,18 @@ internal sealed class GesStorage
     // Whether the running block is a compensation, which the storage limit never refuses (specs/HostRuntime.md#compensation).
     internal bool LimitExempt { get; set; }
 
-    // Whether the running block is a load, which never cascades (specs/HostRuntime.md#entries-and-their-root).
-    internal bool Loading { get; set; }
+    // Makes the running block a load, which never cascades (specs/HostRuntime.md#entries-and-their-root).
+    internal void BeginLoad() => _replaced = [];
+
+    // Replaces every entry of a store by those the load writes next.
+    internal void Replace(GesInternalStore store)
+    {
+        _replaced!.Add(store);
+        RemoveAll(store, null);
+    }
+
+    // The entries the last load would leave without their root, in handle order; null without any.
+    internal List<GesHandle>? Orphans => _orphans;
 
     // Whether the running or last block is a `transaction overwrite` block, whose routed operations carry no base.
     internal bool Overwrite { get; private set; }
@@ -412,7 +445,7 @@ internal sealed class GesStorage
         if (_reason == GesTransactionReason.None) NormalizeExternal();
         if (_rooted && _reason == GesTransactionReason.None)
         {
-            if (Loading) CheckLoadedRoots();
+            if (_replaced is not null) CheckLoadedRoots();
             else if (CheckRoots()) Cascade();
         }
 
@@ -440,7 +473,7 @@ internal sealed class GesStorage
         var parked = _reason == GesTransactionReason.None ? Parked : 0;
         // A parked request's issues name its conflicts; a parked request the commit rejects after all has none.
         var issues = parked > 0 || (_reason != GesTransactionReason.None && Parked == 0) ? Issues : null;
-        var id = parked > 0 ? Log.Add(GesTransactionReason.Conflict, null, parked, issues) : Log.Add(_reason, _detail, 0, issues);
+        var id = parked > 0 ? Log.Add(GesTransactionReason.Conflict, null, parked, issues) : Log.Add(_reason, _detail, 0, issues, _reason == GesTransactionReason.MissingRoot ? FailedEntry!.TypeName : null);
         RecordKey(id, parked > 0 ? GesTransactionReason.Conflict : _reason, parked > 0 ? null : _detail, parked, pending: false, issues);
         if (_reason != GesTransactionReason.None)
         {
@@ -529,7 +562,8 @@ internal sealed class GesStorage
 
     // Rejects a block that leaves an entry it writes without its root (specs/HostRuntime.md#entries-and-their-root): one it
     // creates, or one whose root it removes. An entry that had no root before the block may change. The state after all
-    // operations counts, so their order does not matter.
+    // operations counts, so their order does not matter. A removed root with an entry declared `on remove restrict` rejects
+    // the block as well.
     private bool CheckRoots()
     {
         for (var index = 0; index < _rowCount; index++)
@@ -539,7 +573,30 @@ internal sealed class GesStorage
             if (!row.Existed || root.HasId(root.FindId(row.Key.Id), row.Key.Id)) Orphan(row.Key);
         }
 
+        if (_restricted) CheckRestricted();
         return _reason == GesTransactionReason.None;
+    }
+
+    // Rejects a block that removes a root while an entry of it declared `on remove restrict` stays.
+    private void CheckRestricted()
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store.Dependents is not { } dependents || row.Exists || !row.Existed) continue;
+            foreach (var store in dependents)
+            {
+                if (store.Type.OnRemove != GesRemovePolicy.Restrict) continue;
+                var touched = HasRows(store, _rowCount);
+                for (var slot = store.FindId(row.Key.Id); store.HasId(slot, row.Key.Id); slot++)
+                {
+                    if (touched && FindRow(store, store.Key(slot)) is var known and >= 0 && !_rows[known].Exists) continue;
+                    // The entries of one root are in handle order, so its first one decides.
+                    Orphan(store.Key(slot));
+                    break;
+                }
+            }
+        }
     }
 
     // Rejects the block for an entry without its root; the first one in handle order stays the failed entry.
@@ -582,21 +639,25 @@ internal sealed class GesStorage
         }
     }
 
-    // Rejects a load that leaves an entry without its root in a type it replaces or whose root's type it replaces; a load
-    // never cascades, since it would delete entries its document does not mention.
+    // Rejects a load that leaves an entry without its root in a type it replaces or whose root's type it replaces, and
+    // collects all of them; a load never cascades, since it would delete entries its document does not mention.
     private void CheckLoadedRoots()
     {
         foreach (var store in _stores.Values)
         {
-            if (store.RootStore is not { } root || !HasRows(store, _rowCount) && !HasRows(root, _rowCount)) continue;
+            if (store.RootStore is not { } root || !_replaced!.Contains(store) && !_replaced.Contains(root)) continue;
             var roots = new HashSet<GesHandle>();
             Remaining(root, key => roots.Add(key));
             var typeName = root.Type.Name;
             Remaining(store, key =>
             {
-                if (!roots.Contains(GesHandle.Create(typeName, key.Id))) Orphan(key);
+                if (roots.Contains(GesHandle.Create(typeName, key.Id))) return;
+                Orphan(key);
+                (_orphans ??= []).Add(key);
             });
         }
+
+        _orphans?.Sort(static (left, right) => left.CompareTo(right));
     }
 
     // Visits the keys a store holds after the block.
@@ -946,7 +1007,7 @@ internal sealed class GesRoutedType(GesHandleType type, IGesChangeRoute route, s
 internal sealed class GesTransactionLog : IGesHandleResolver
 {
     internal const int DefaultCapacity = 64;
-    private static readonly string[] FieldNames = ["compensated", "conflicts", "detail", "issues", "reason", "status"];
+    private static readonly string[] FieldNames = ["compensated", "conflicts", "detail", "issues", "orphanType", "reason", "status"];
 
     private readonly GesTransactionReason[] _reasons;
     private readonly string?[] _details;
@@ -954,6 +1015,9 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     private readonly GesLoggedIssues?[] _issues;
     // The conflicts the owner parked for a request it rejected with `#conflict`.
     private readonly int[] _conflicts;
+    // The type of the entry that would have no root, of a `#missingRoot` rejection this host decided; null without. Such a
+    // result frees its key, so only the ring holds it, and a change request's answer does not carry it.
+    private readonly string?[] _orphanTypes;
     // Whether the owner confirmed the compensation of a transaction (specs/HostRuntime.md#compensation).
     private readonly bool[] _compensated;
     private readonly SortedSet<long> _pending = [];
@@ -966,6 +1030,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         _reasons = new GesTransactionReason[capacity > 0 ? capacity : DefaultCapacity];
         _details = new string?[_reasons.Length];
         _issues = new GesLoggedIssues?[_reasons.Length];
+        _orphanTypes = new string?[_reasons.Length];
         _conflicts = new int[_reasons.Length];
         _compensated = new bool[_reasons.Length];
     }
@@ -979,7 +1044,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
 
     internal bool IsPending(long id) => _pending.Contains(id);
 
-    internal long Add(GesTransactionReason reason, string? detail = null, int conflicts = 0, GesLoggedIssues? issues = null)
+    internal long Add(GesTransactionReason reason, string? detail = null, int conflicts = 0, GesLoggedIssues? issues = null, string? orphanType = null)
     {
         LastId++;
         var slot = (int)(LastId % _reasons.Length);
@@ -987,6 +1052,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         _details[slot] = detail;
         _issues[slot] = issues;
         _conflicts[slot] = conflicts;
+        _orphanTypes[slot] = orphanType;
         _compensated[slot] = false;
         return LastId;
     }
@@ -1025,6 +1091,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         _keys.Clear();
         Array.Clear(_details, 0, _details.Length);
         Array.Clear(_issues, 0, _issues.Length);
+        Array.Clear(_orphanTypes, 0, _orphanTypes.Length);
     }
 
     // The outcome of a settled transaction the log or a live key still holds, or null, also while it is pending.
@@ -1078,13 +1145,14 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         }
 
         var pending = !Settled(id.AsInteger(), out var reason, out var detail, out var conflicts, out var issues);
-        var values = new GesValue[6];
+        var values = new GesValue[7];
         values[0] = GesValue.GesBoolean(!pending && IsCompensated(id.AsInteger()));
         values[1] = GesValue.GesInteger(reason == GesTransactionReason.Conflict ? conflicts : 0);
         if (reason != GesTransactionReason.None && detail is not null) values[2] = GesValue.GesTag(detail);
         values[3] = reason != GesTransactionReason.None && issues is not null ? issues.Value() : GesValue.GesList([]);
-        if (reason != GesTransactionReason.None) values[4] = GesValue.GesTag(ReasonTag(reason));
-        values[5] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
+        if (InRing(id.AsInteger()) && _orphanTypes[(int)(id.AsInteger() % _reasons.Length)] is { } orphanType) values[4] = GesValue.GesText(orphanType);
+        if (reason != GesTransactionReason.None) values[5] = GesValue.GesTag(ReasonTag(reason));
+        values[6] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
         var record = new GesValue();
         record.SetRecord(GesHandleType.TransactionTypeName, new GesValueMap(FieldNames, values));
         call.SetState(record, GesValue.GesInteger(0));

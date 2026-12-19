@@ -100,7 +100,8 @@ internal static class GesSchemaHighlighting
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
                 // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
-                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `type` only before the type name
+                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`;
+                // `on`, `remove` and a removal policy only in `on remove keep`, `on remove cascade` and `on remove restrict`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
@@ -110,6 +111,7 @@ internal static class GesSchemaHighlighting
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash"
                     || previous == "conflicts" && word is "keep" or "reject" || previous == "without" && word == "overwrite"
+                    || word == "on" && NextWord(text, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && word is "keep" or "cascade" or "restrict"
                     || word == "type" && DeclaresName(text, position)
                     || word is "path" or "name" && NextWord(text, position) == "in" || word is "argument" or "value" && NextWord(text, position) == "of"
                     || word == "type" && NextWord(text, position) == "at" || word == "in" && (previous is "path" or "name" || afterHandler)
@@ -119,7 +121,7 @@ internal static class GesSchemaHighlighting
                     || word == "visible" && NextWord(text, position) == "where"
                     || word is "self" or "party" && !FollowedByColon(text, position) && !(start > 0 && text[start - 1] == '.');
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
-                previous = word;
+                previous = previous == "on" && word == "remove" ? "on remove" : word;
                 afterHandler = false;
                 afterType = false;
                 spans.Add(start, position - start, kind);

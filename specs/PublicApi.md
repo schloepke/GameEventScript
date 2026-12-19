@@ -1303,8 +1303,10 @@ pumps.
 `Count`, `HandleAt(index)` and `RecordAt(index)` with zero-based indexes in key order.
 Later transactions do not change it.
 
-`GesStoreLoadResult` holds a load's `TransactionId`, its `Reason` and `IsCommitted`, which is
-true exactly when the reason is `None`.
+`GesStoreLoadResult` holds a load's `TransactionId`, its `Reason`, `IsCommitted`, which is
+true exactly when the reason is `None`, and `Orphans`, the entries a load rejected with `MissingRoot` would have left without
+their [root](HostRuntime.md#loading-stores): a read-only list of `GesStoreOrphan` with `Handle` and `Origin` (`GesSourceLocation`, null
+for an entry the document does not hold).
 
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
 `IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
@@ -1315,7 +1317,7 @@ read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
 `lastTransactionId`, `snapshotStores()`, `loadStores(_:types:)` and `printStores(_:format:)`, which throw `GesApiError.invalidOperation`,
-`loadStores` also `GesStoreError` and `printStores` also `GesApiError.invalidArgument`; the load result's members are `transactionId`, `reason` and `isCommitted`;
+`loadStores` also `GesStoreError` and `printStores` also `GesApiError.invalidArgument`; the load result's members are `transactionId`, `reason`, `isCommitted` and `orphans`, whose `GesStoreOrphan` has `handle` and `origin`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed`, `severalSources`, `noRight`, `refused`,
@@ -1652,7 +1654,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | handle value | `sealed class GesHandle` with `TypeName`, `Id`, `Version`, `Ref`, `Part`, `HasPart`, `IsKeyed`, `HasVersion`, `Projection` (the projection name or empty), `static Create(typeName, id)`, `Create(typeName, id, version)`, `CreateAttached(typeName, root, part)`, `CreateKeyed(typeName, root, part, version)`, `WithVersion(version)`, `WithProjection(projection)`, `static Parse(text)`, `ToString()`; `IEquatable<GesHandle>`, `IComparable<GesHandle>` | `final class GesHandle` with `typeName`, `id`, `version`, `ref`, `part`, `hasPart`, `isKeyed`, `hasVersion`, `projection`, `init(typeName:id:version:)`, `init(typeName:attachedTo:part:)`, `init(typeName:keyedBy:part:version:)`, `withVersion(_:)`, `withProjection(_:)`, `init(parsing:) throws`, `description`; `Hashable`, `Comparable`, `Sendable` |
 | value | `GesValue.GesHandle(handle)`, `ValueKind == GesBytecodeTypeKind.Handle`, `Handle` (null for another kind) | `GesValue.handle(_:)`, `kind == .handle`, `handleValue` |
 | fixed hashes | `readonly struct GesHash20`, `GesHash32` with `static Parse(hex)`, `FromBytes(span)`, `CopyTo(span)`, `ToString()` (lowercase hex), equality and order by bytes | `struct GesHash20`, `GesHash32` with `init?(hex:)`, `init?(bytes:)`, `bytes`, `description`, `Hashable`, `Comparable`, `Sendable`, `Codable` |
-| handle type | `sealed class GesHandleType` with `Name`, `StateName`, `Id` and `Part` (`GesHandleKey` or null), `Version` (`GesHandleVersionKind`), `Root` (`GesHandleType` or null), `IsKeyed`, `HasState`, `Projections` (the [projections](Schemas.md#projections) of the state schema, `IReadOnlyList<GesSchema>` in name order), `Hash`, `LinkHash`, `CanonicalForm`, and *(Since: Unreleased)* the [change policy](Schemas.md#handles) `Conflicts` (`GesConflictPolicy`: `Reject`, `Keep`), `MaxConflicts` (the `max` of `conflicts keep`, 64 by default, 0 for `Reject`) and `ForbidsOverwrite` | `final class GesHandleType` with `name`, `stateName`, `id`, `part`, `version`, `root`, `isKeyed`, `hasState`, `projections`, `hash`, `linkHash`, `canonicalForm`, `conflicts` (`GesConflictPolicy`: `.reject`, `.keep`), `maxConflicts`, `forbidsOverwrite` |
+| handle type | `sealed class GesHandleType` with `Name`, `StateName`, `Id` and `Part` (`GesHandleKey` or null), `Version` (`GesHandleVersionKind`), `Root` (`GesHandleType` or null), `IsKeyed`, `HasState`, `Projections` (the [projections](Schemas.md#projections) of the state schema, `IReadOnlyList<GesSchema>` in name order), `Hash`, `LinkHash`, `CanonicalForm`, and *(Since: Unreleased)* the [change policy](Schemas.md#handles) `Conflicts` (`GesConflictPolicy`: `Reject`, `Keep`), `MaxConflicts` (the `max` of `conflicts keep`, 64 by default, 0 for `Reject`) and `ForbidsOverwrite`, and the [removal policy](Schemas.md#handles) `OnRemove` (`GesRemovePolicy`: `Keep`, `Cascade`, `Restrict`; `Cascade` for an attached type) | `final class GesHandleType` with `name`, `stateName`, `id`, `part`, `version`, `root`, `isKeyed`, `hasState`, `projections`, `hash`, `linkHash`, `canonicalForm`, `conflicts` (`GesConflictPolicy`: `.reject`, `.keep`), `maxConflicts`, `forbidsOverwrite`, `onRemove` (`GesRemovePolicy`: `.keep`, `.cascade`, `.restrict`) |
 | key description | `readonly struct GesHandleKey` with `IsText`, `Minimum`, `Maximum` (integer) or `MaxLength` (Text) | `struct GesHandleKey` with `isText`, `minimum`, `maximum`, `maxLength` |
 | version kinds | `enum GesHandleVersionKind { None, Revision, Sha1, Sha256, GesHash }` | `enum GesHandleVersionKind` with the same cases |
 | from schemas | `GesSchemaSet.HandleTypes`, `HandleType(name)` | `GesSchemaSet.handleTypes`, `handleType(_:)` |
@@ -1810,6 +1812,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | failed compensation | `IGesRuntimeObserver.CompensationFailed(id, part, reason)` (part 0 in this version) | `compensationFailed(id:part:reason:)` |
 | accepted subscription *(Since: Unreleased)* | `GameEventScriptHost.AcceptSubscription(target)` returning `bool` ([subscriptions](HostRuntime.md#subscriptions)) | `acceptSubscription(_:) -> Bool` |
 | refused subscription *(Since: Unreleased)* | `GameEventScriptHost.RefuseSubscription(target, reason)` returning `bool`, `enum GesSubscriptionRefusal { Limit, Missing, NotEnumerable, NotShared }`, `IGesRuntimeObserver.SubscriptionRefused(target, reason)` ([subscriptions](HostRuntime.md#subscriptions)) | `refuseSubscription(_:reason:) -> Bool`, `enum GesSubscriptionRefusal` (`.limit`, `.missing`, `.notEnumerable`, `.notShared`), `subscriptionRefused(_:reason:)` |
+| removal rule without effect *(Since: Unreleased)* | `IGesRuntimeObserver.RootRuleInactive(typeName, rootName)` ([entries and their root](HostRuntime.md#entries-and-their-root)) | `rootRuleInactive(_:rootName:)` |
 
 - An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for an entry, field or
   index that does not fit the verb: every verb but `RemoveAll` names an entry of the type, `RemoveAll` none or a root

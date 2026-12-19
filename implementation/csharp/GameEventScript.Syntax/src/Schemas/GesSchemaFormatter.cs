@@ -210,6 +210,13 @@ internal static class GesSchemaFormatter
                     }
 
                     if (declaration.WithoutOverwrite) builder.Append(" without overwrite");
+                    if (declaration.OnRemoveOffset > 0)
+                        builder.Append(declaration.OnRemove switch
+                        {
+                            GesRemovePolicy.Cascade => " on remove cascade",
+                            GesRemovePolicy.Restrict => " on remove restrict",
+                            _ => " on remove keep"
+                        });
 
                     builder.Append('\n');
                     break;

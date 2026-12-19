@@ -869,7 +869,9 @@ wire schema :Sighting as { drone: @Drone, seen: :List(@Drone~) max 16 }
 A field of type `@Drone` sends only the id, `@Drone~` also the version. Generated code holds them as `DroneHandle`.
 After `versioned by`, the owner may name a change policy: `conflicts reject` is the default, `conflicts keep` parks
 conflicting change requests for later, and `without overwrite` refuses changes that may undo another writer's change.
-The policy is not part of the hash. How scripts read handles and how a host answers them is the subject of
+A type `keyed by` a root may end with `on remove cascade`, `on remove restrict` or `on remove keep`, which says [what
+happens to its entries](Stores.md#say-what-a-removed-root-does-to-its-entries) when the root is removed.
+Neither policy is part of the hash. How scripts read handles and how a host answers them is the subject of
 [Refer to host objects with handles](Handles.md); [Handles](../../specs/Schemas.md#handles) lists every form.
 
 ## 20. Show only part of a state with projections

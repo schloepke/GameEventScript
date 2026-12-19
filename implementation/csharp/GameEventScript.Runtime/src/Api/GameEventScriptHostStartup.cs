@@ -41,6 +41,8 @@ public sealed partial class GameEventScriptHost
         _pumping = true;
         try
         {
+            if (_observer is { } observer)
+                foreach (var (type, root) in Storage.InactiveRootRules()) observer.RootRuleInactive(type, root);
             while (_startupQueue.Count > 0 || _hasActiveMessage)
             {
                 var execution = ExecuteFrameCore(int.MaxValue);

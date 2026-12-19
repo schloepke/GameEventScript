@@ -105,6 +105,16 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(result.output, "")
     }
 
+    func testSchemaFormatWritesRemovalPolicies() throws {
+        let formatted =
+            "handle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S keyed by @A conflicts keep without overwrite on remove cascade\n\nhandle @C of :S keyed by @A on remove restrict\n\nhandle @D of :S keyed by @A on remove keep\n\nhandle @E of :S keyed by @A\n"
+        let source = try file(
+            "roots.gess",
+            "handle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S keyed by @A conflicts keep\n  without   overwrite\n  on  remove   cascade\nhandle @C of :S keyed by @A on remove restrict\nhandle @D of :S keyed by @A on remove keep\nhandle @E of :S keyed by @A\n"
+        )
+        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
+    }
+
     func testSchemaFormatWritesOwnsBlocks() throws {
         let formatted =
             "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n"

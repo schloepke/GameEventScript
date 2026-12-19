@@ -1023,6 +1023,7 @@ sealed class GameEventScript.Api.GesHandleType
   property GameEventScript.Api.GesHandleKey? Part { get }
   property GameEventScript.Api.GesHandleType Root { get }
   property GameEventScript.Api.GesHandleVersionKind Version { get }
+  property GameEventScript.Api.GesRemovePolicy OnRemove { get }
   property System.Boolean ForbidsOverwrite { get }
   property System.Boolean HasState { get }
   property System.Boolean IsKeyed { get }
@@ -1448,6 +1449,10 @@ sealed class GameEventScript.Api.GesRecordShape
   property System.Collections.Generic.IReadOnlyList<System.String> FieldNames { get }
   property System.Int32 FieldCount { get }
   property System.String TypeName { get }
+enum GameEventScript.Api.GesRemovePolicy
+  enum-field Keep = 0
+  enum-field Cascade = 1
+  enum-field Restrict = 2
 sealed class GameEventScript.Api.GesRuntimeLimits
   ctor GesRuntimeLimits()
   property GameEventScript.Api.GesRuntimeLimits Default { get }
@@ -1856,7 +1861,11 @@ struct GameEventScript.Api.GesStoreFile
 sealed class GameEventScript.Api.GesStoreLoadResult
   property GameEventScript.Api.GesTransactionReason Reason { get }
   property System.Boolean IsCommitted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreOrphan> Orphans { get }
   property System.Int64 TransactionId { get }
+sealed class GameEventScript.Api.GesStoreOrphan
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Api.GesSourceLocation Origin { get }
 sealed class GameEventScript.Api.GesStoreRoot
   ctor GesStoreRoot(System.String Name, System.String Path)
   method GameEventScript.Api.GesStoreRoot <Clone>$()
@@ -2134,6 +2143,7 @@ interface GameEventScript.Api.IGesRuntimeObserver
   method System.Void MessageEmitted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.Boolean accepted)
   method System.Void MessagePublished(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, GameEventScript.Api.GesPublishResult result)
   method System.Void MessageScheduled(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.Int64 deadline, System.Boolean publish, GameEventScript.Runtime.Values.GesValue name, System.Int64 period)
+  method System.Void RootRuleInactive(System.String typeName, System.String rootName)
   method System.Void RuntimeError(GameEventScript.Api.GesDiagnostic diagnostic)
   method System.Void RuntimeLimitReached(System.String limitName, System.String detail, System.Int32 limit)
   method System.Void SubscriptionRefused(GameEventScript.Api.GesSubscriptionTarget target, GameEventScript.Api.GesSubscriptionRefusal reason)

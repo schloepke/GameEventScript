@@ -220,8 +220,10 @@ def prepare(case):
     if 'handle' in expected:
         if request['handle'] is None:
             raise InvalidDocument('A handle expectation requires a handle type')
-        if not isinstance(expected['handle'], dict) or set(expected['handle']) - {'changes'} != {'canonical', 'hash'}:
-            raise InvalidDocument('A handle result has a canonical form, a hash and optionally the owner\'s change policy')
+        if not isinstance(expected['handle'], dict) or set(expected['handle']) - {'changes', 'onRemove'} != {'canonical', 'hash'}:
+            raise InvalidDocument('A handle result has a canonical form, a hash and optionally the owner\'s change and removal policies')
+        if expected['handle'].get('onRemove', 'cascade') not in ('cascade', 'restrict'):
+            raise InvalidDocument('A removal policy is cascade or restrict; keep is not written')
         if 'changes' in expected['handle']:
             changes = expected['handle']['changes']
             if not isinstance(changes, dict) or set(changes) != {'conflicts', 'maxConflicts', 'forbidsOverwrite'} \

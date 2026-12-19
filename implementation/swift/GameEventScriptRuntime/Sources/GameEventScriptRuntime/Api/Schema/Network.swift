@@ -522,7 +522,7 @@ public final class GesBoundNetwork: @unchecked Sendable {
         }
         storesByType = byType
         severalViews = byType.values.contains { $0.views.count > 1 }
-        attachedByRoot = Dictionary(grouping: stores.filter { $0.type.livesWithRoot }) { $0.type.root!.name }
+        attachedByRoot = Dictionary(grouping: stores.filter { $0.type.isAttached }) { $0.type.root!.name }
         unshared = Dictionary(uniqueKeysWithValues: network.unshared.map { ($0.name, network.views($0.root!)[0].side) })
         var carries = [Bool](repeating: false, count: roots.count)
         for index in 0..<roots.count {

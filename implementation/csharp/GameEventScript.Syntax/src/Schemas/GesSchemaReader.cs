@@ -365,7 +365,7 @@ internal sealed partial class GesSchemaSourceReader
     }
 
     // `handle @Name [of :State] (with id <type> | attached to @Root | keyed by @Root) [with part <type>] [versioned by <kind>]
-    // [conflicts reject | conflicts keep [max n]] [without overwrite]`; a clause may follow a line break. The removed block, `composite`, `:Store(@Type)` and the old version types name the new form.
+    // [conflicts reject | conflicts keep [max n]] [without overwrite] [on remove keep | cascade | restrict]`; a clause may follow a line break. The removed block, `composite`, `:Store(@Type)` and the old version types name the new form.
     private GesSchemaDeclarationSyntax ReadHandle(int offset)
     {
         SkipSpaces();
@@ -487,6 +487,26 @@ internal sealed partial class GesSchemaSourceReader
             withoutOverwrite = true;
         }
 
+        var onRemove = GesRemovePolicy.Keep;
+        var onRemoveOffset = 0;
+        if (AtClause("on"))
+        {
+            onRemoveOffset = _position;
+            ReadWord();
+            SkipSpaces();
+            ExpectWord("remove");
+            SkipSpaces();
+            var policyOffset = _position;
+            onRemove = (AtWord("keep") || AtWord("cascade") || AtWord("restrict") ? ReadWord() : "") switch
+            {
+                "keep" => GesRemovePolicy.Keep,
+                "cascade" => GesRemovePolicy.Cascade,
+                "restrict" => GesRemovePolicy.Restrict,
+                _ => throw new SyntaxFailure(policyOffset, "A removal policy is 'on remove keep', 'on remove cascade' or 'on remove restrict'.")
+            };
+            SkipSpaces();
+        }
+
         return new GesSchemaDeclarationSyntax
         {
             Kind = GesSchemaDeclarationKind.Handle,
@@ -504,7 +524,9 @@ internal sealed partial class GesSchemaSourceReader
             Conflicts = conflicts,
             MaxConflicts = maxConflicts,
             WithoutOverwrite = withoutOverwrite,
-            ConflictsOffset = conflictsOffset
+            ConflictsOffset = conflictsOffset,
+            OnRemove = onRemove,
+            OnRemoveOffset = onRemoveOffset
         };
     }
 

@@ -196,6 +196,9 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
     /// <summary>Records a compensation that failed in the changes observation.</summary>
     public void CompensationFailed(long id, int part, GesTransactionReason reason) => _changes?.Failed(id, reason);
 
+    /// <summary>Records a removal rule without effect in the changes observation.</summary>
+    public void RootRuleInactive(string typeName, string rootName) => _changes?.RuleInactive(typeName, rootName);
+
     /// <summary>Records dispatch completion in callback order.</summary>
     public void DispatchCompleted(GameEventScriptMessage message, long id, string dispatchSignatureId)
         => _trace.Add(new() { ["event"] = "dispatchCompleted", ["message"] = message, ["id"] = Id(id), ["signatureId"] = dispatchSignatureId });

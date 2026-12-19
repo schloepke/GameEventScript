@@ -1043,6 +1043,28 @@ policy word and a clause out of order are `schema.syntax`. The clauses are owner
 wire. An [internal store](Language.md#internal-stores) declared in a `.ges` source has no such clause; there it is
 `parse.syntax`.
 
+**Removal policy.** *Since: Unreleased.* The last clause of a `keyed by` type, after the change policy, says what happens to
+the entries of a root when a transaction removes it from the [host's own storage](HostRuntime.md#entries-and-their-root):
+
+| Clause | Meaning |
+| --- | --- |
+| `on remove keep` (default) | the entries stay; their ids name nothing until the root is created again |
+| `on remove cascade` | the entries are removed with the root, every part of it, in the same commit |
+| `on remove restrict` | a transaction after which such an entry stays without its removed root is rejected whole with `#missingRoot` |
+
+```gess
+handle @Inventory of :Inventory keyed by @Account versioned by revision on remove cascade
+handle @Invoice of :Invoice keyed by @Account with part :Number integer between 0 and 9999 on remove restrict
+handle @AuditLog of :AuditLog keyed by @Account on remove keep
+```
+
+Under `cascade` and `restrict` an entry also needs its root to be created. Any other word and a clause out of order are
+`schema.syntax`. The clause on a type `with id` or `attached to` a root, whose entries always go with it, and `cascade` or
+`restrict` when the type or its root has no state are `schema.invalidHandle`, at the clause. Like the change policy it is
+owner policy only: it is part of no canonical form, hash, layout or encoding. A host that does not keep both types in its
+own storage treats every policy as `keep`. Since a root has no root itself, a removal never reaches further than one level. An
+[internal store](Language.md#internal-stores) has no such clause, and its entries stay.
+
 **Networks.** A [network](Network.md#declaration) names the side that owns the objects of a handle type with
 `server owns @Target`. At most one `owns` route names a type per network; an attached type has no route of its own,
 since its root's owner owns it; a keyed type has its own. `server owns @Unit as :UnitPublic` lets the other side read the state only as that
@@ -1616,7 +1638,7 @@ the other declaration.*
 | `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
-| `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
+| `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
 | `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in a view the network does not [list](Network.md#reading-handles) *Since: Unreleased.* |
 | `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set, is a tag or text longer than `max`, has another kind than its field, stands on a key, a union, a dependent field or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
 

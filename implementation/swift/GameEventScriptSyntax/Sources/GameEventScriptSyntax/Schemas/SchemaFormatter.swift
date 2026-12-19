@@ -175,6 +175,13 @@
                     output += " conflicts reject"
                 }
                 if declaration.withoutOverwrite { output += " without overwrite" }
+                if declaration.onRemoveOffset > 0 {
+                    switch declaration.onRemove {
+                    case .keep: output += " on remove keep"
+                    case .cascade: output += " on remove cascade"
+                    case .restrict: output += " on remove restrict"
+                    }
+                }
                 output += "\n"
             }
         }

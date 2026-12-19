@@ -147,14 +147,26 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_compare_checks_only_expected_channels(self):
         seen = []
-        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': []}
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': []}
         change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([], seen)
         change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
         with self.assertRaises(InvalidDocument):
-            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': []}, identity, lambda *args: None)
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': []}, identity, lambda *args: None)
 
+
+    def test_root_rules_and_load_orphans(self):
+        rules = [{'type': 'Badge', 'root': 'Account'}]
+        orphans = [{'entry': '@Badge:1:2', 'line': 3, 'column': 5}, {'entry': '@Badge:1:3'}]
+        self.assertEqual(rules, change_checks.root_rules(rules))
+        self.assertEqual(orphans, change_checks.load_orphans(orphans))
+        for broken in ({'type': 'Badge'}, {'type': '@Badge', 'root': 'Account'}, {'type': 'Badge', 'root': 'Account', 'id': 1}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.root_rules([broken])
+        for broken in ({'entry': 'Badge:1'}, {'entry': '@Badge:1', 'line': 3}, {'entry': '@Badge:1', 'line': 0, 'column': 1}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.load_orphans([broken])
 
     def test_subscriptions(self):
         items = [{'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit'},

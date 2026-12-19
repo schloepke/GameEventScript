@@ -129,13 +129,13 @@ extension GameEventScriptHost {
     // Runs the load's transaction: each read type is replaced by its entries, or the block is rejected with `reason`.
     private func commitLoad(_ read: [GesStore]?, _ reason: GesTransactionReason) throws -> GesStoreLoadResult {
         storage.begin()
-        storage.loading = true
+        storage.beginLoad()
         if reason != .none { storage.reject(reason) }
         for loaded in read ?? [] {
             if storage.rejected { break }
             let store = storage.store(loaded.type.name)!
             if !shadowSource(store) { break }
-            storage.removeAll(store, nil)
+            storage.replace(store)
             for entry in loaded.entries {
                 let row = storage.upsert(store, entry.handle.withoutVersion())
                 if !storage.readRecord(row, entry.value) {
@@ -146,7 +146,17 @@ extension GameEventScriptHost {
         }
         let id = try storage.commit(context.runtimeObserver, vm)
         if !storage.events.isEmpty { fireStoreWatchers() }
-        return GesStoreLoadResult(transactionId: id, reason: storage.log.outcome(id) ?? .none)
+        return GesStoreLoadResult(transactionId: id, reason: storage.log.outcome(id) ?? .none, orphans: orphans(read ?? []))
+    }
+
+    // The entries the load would leave without their root, each with its position in the document that holds it.
+    private func orphans(_ read: [GesStore]) -> [GesStoreOrphan] {
+        if storage.orphans.isEmpty { return [] }
+        var positions: [GesHandle: GesSourceLocation] = [:]
+        for store in read {
+            for entry in store.entries { positions[entry.handle.withoutVersion()] = entry.origin }
+        }
+        return storage.orphans.map { GesStoreOrphan(handle: $0, origin: positions[$0]) }
     }
 
     // Loads every entry of a writable native source into its shadow, so the commit hands the source what changed; a
@@ -262,4 +272,18 @@ public struct GesStoreLoadResult: Sendable, Hashable {
 
     /// Whether the load was committed.
     public var isCommitted: Bool { reason == .none }
+
+    /// Every entry the load would have left without its root, in handle order, when ``reason`` is
+    /// ``GesTransactionReason/missingRoot``; empty otherwise (specs/HostRuntime.md#loading-stores).
+    public let orphans: [GesStoreOrphan]
+}
+
+/// An entry that a rejected load would have left without its root: one of the document, or one the host keeps.
+public struct GesStoreOrphan: Sendable, Hashable {
+    /// The handle of the entry, without a version.
+    public let handle: GesHandle
+
+    /// The position of the entry's key in the loaded document, as ``GesStoreEntry/origin`` gives it; nil for an entry of the
+    /// host's storage that the document does not hold.
+    public let origin: GesSourceLocation?
 }

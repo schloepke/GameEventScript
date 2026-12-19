@@ -91,6 +91,17 @@ public protocol GesRuntimeObserver {
     ///   - target: The refused target; its type is `GesSubscriptionTarget.typeName`.
     ///   - reason: Why the subscription was refused.
     func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal)
+
+    /// Observes, once per type while the host starts and before any initialization runs, that the `on remove cascade` or `on
+    /// remove restrict` of a keyed handle type has no effect here (specs/HostRuntime.md#entries-and-their-root): the host owns
+    /// the type or its root, but its own storage does not keep both, so the types' owners must look after the entries of a
+    /// removed root. It is no error, and a host that only caches both types does not hear it. The default implementation does
+    /// nothing.
+    ///
+    /// - Parameters:
+    ///   - typeName: The name of the keyed type, without `@`.
+    ///   - rootName: The name of its root, without `@`.
+    func rootRuleInactive(_ typeName: String, rootName: String)
 }
 
 extension GesRuntimeObserver {
@@ -136,4 +147,7 @@ extension GesRuntimeObserver {
 
     /// Observes the refusal of a subscription; the default implementation does nothing.
     public func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal) {}
+
+    /// Observes an `on remove` rule without effect; the default implementation does nothing.
+    public func rootRuleInactive(_ typeName: String, rootName: String) {}
 }

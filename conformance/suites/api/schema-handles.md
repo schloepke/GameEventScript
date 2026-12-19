@@ -2736,6 +2736,263 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ---
 
+## Test: a keyed type without a removal rule
+
+Its entries stay when their root is removed. The next cases add a clause and keep every hash of this one. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-none
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock of :Stock keyed by @User versioned by revision without overwrite\nwire schema :Tick as { at: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @User\n  server owns @Stock\n}\n"]
+  handle: "Stock"
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion revision Number integer\nhandle User\nid Number integer between 0e0 999e0\nversion none\n", "hash": "2562ce036923e405", "changes": {"conflicts": "reject", "maxConflicts": 0, "forbidsOverwrite": true}}, "network": {"canonical": "gesn1\nnetwork Game\nroute server publishes Tick latest 0 411b9ead8e78ea7e\nowns server Stock 2562ce036923e405 27b9a728eb16ab5b\nowns server User ab3c3ba68b7b0ee0 ab61fcbd07c2bae7\nstore Stock server Stock efe7d29158b937c9\nstore User server User 818336e76476b8e7\n", "hash": "2b485f1080d6e1cf"}}
+```
+
+---
+
+## Test: entries that go with their root
+
+`on remove cascade` is the last clause, also on a line of its own. It is owner policy only: the canonical forms and hashes of the type and of its network stay. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-cascade
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock of :Stock keyed by @User versioned by revision without overwrite\n  on remove cascade\nwire schema :Tick as { at: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @User\n  server owns @Stock\n}\n"]
+  handle: "Stock"
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion revision Number integer\nhandle User\nid Number integer between 0e0 999e0\nversion none\n", "hash": "2562ce036923e405", "changes": {"conflicts": "reject", "maxConflicts": 0, "forbidsOverwrite": true}, "onRemove": "cascade"}, "network": {"canonical": "gesn1\nnetwork Game\nroute server publishes Tick latest 0 411b9ead8e78ea7e\nowns server Stock 2562ce036923e405 27b9a728eb16ab5b\nowns server User ab3c3ba68b7b0ee0 ab61fcbd07c2bae7\nstore Stock server Stock efe7d29158b937c9\nstore User server User 818336e76476b8e7\n", "hash": "2b485f1080d6e1cf"}}
+```
+
+---
+
+## Test: entries that keep their root
+
+`on remove restrict` changes no canonical form and no hash either. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-restrict
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock of :Stock keyed by @User versioned by revision without overwrite on remove restrict\nwire schema :Tick as { at: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @User\n  server owns @Stock\n}\n"]
+  handle: "Stock"
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion revision Number integer\nhandle User\nid Number integer between 0e0 999e0\nversion none\n", "hash": "2562ce036923e405", "changes": {"conflicts": "reject", "maxConflicts": 0, "forbidsOverwrite": true}, "onRemove": "restrict"}, "network": {"canonical": "gesn1\nnetwork Game\nroute server publishes Tick latest 0 411b9ead8e78ea7e\nowns server Stock 2562ce036923e405 27b9a728eb16ab5b\nowns server User ab3c3ba68b7b0ee0 ab61fcbd07c2bae7\nstore Stock server Stock efe7d29158b937c9\nstore User server User 818336e76476b8e7\n", "hash": "2b485f1080d6e1cf"}}
+```
+
+---
+
+## Test: an explicit keep
+
+`on remove keep` is the default written out. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-keep
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock of :Stock keyed by @User versioned by revision without overwrite on remove keep\nwire schema :Tick as { at: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server publishes :Tick latest\n  server owns @User\n  server owns @Stock\n}\n"]
+  handle: "Stock"
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion revision Number integer\nhandle User\nid Number integer between 0e0 999e0\nversion none\n", "hash": "2562ce036923e405", "changes": {"conflicts": "reject", "maxConflicts": 0, "forbidsOverwrite": true}}, "network": {"canonical": "gesn1\nnetwork Game\nroute server publishes Tick latest 0 411b9ead8e78ea7e\nowns server Stock 2562ce036923e405 27b9a728eb16ab5b\nowns server User ab3c3ba68b7b0ee0 ab61fcbd07c2bae7\nstore Stock server Stock efe7d29158b937c9\nstore User server User 818336e76476b8e7\n", "hash": "2b485f1080d6e1cf"}}
+```
+
+---
+
+## Test: an unknown removal policy
+
+The policies are `keep`, `cascade` and `restrict`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-unknown
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock of :Stock keyed by @User on remove delete\n"]
+  handle: "Stock"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax"}}
+```
+
+---
+
+## Test: the removal rule comes last
+
+`without overwrite` stands before `on remove`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-order
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock of :Stock keyed by @User on remove cascade without overwrite\n"]
+  handle: "Stock"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax"}}
+```
+
+---
+
+## Test: a removal rule without a root
+
+A type `with id` has no root. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-with-id
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock of :Stock with id :Number integer between 0 and 9 on remove keep\n"]
+  handle: "Stock"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 4, "column": 65}}
+```
+
+---
+
+## Test: a removal rule of an attached type
+
+An attached entry always goes with its root. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-attached
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock of :Stock attached to @User on remove cascade\n"]
+  handle: "Stock"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 4, "column": 43}}
+```
+
+---
+
+## Test: a removal rule without a state
+
+Entries without a state are stored nowhere, so nothing can be removed. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-stateless
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User of :User with id :Number integer between 0 and 999\nhandle @Stock keyed by @User on remove cascade\n"]
+  handle: "Stock"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 4, "column": 30}}
+```
+
+---
+
+## Test: a removal rule of a root without a state
+
+A root without a state is never removed. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-stateless-root
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User with id :Number integer between 0 and 999\nhandle @Stock of :Stock keyed by @User on remove restrict\n"]
+  handle: "Stock"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 4, "column": 40}}
+```
+
+---
+
+## Test: an explicit keep without a state
+
+`on remove keep` asks for nothing, so either type may have no state. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-remove-stateless-keep
+schemaApi:
+  sources: ["schema :User as { name: :Text max 16 }\nschema :Stock as { gold: :Number integer between 0 and 999 }\nhandle @User with id :Number integer between 0 and 999\nhandle @Stock of :Stock keyed by @User on remove keep\n"]
+  handle: "Stock"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion none\nhandle User\nstateless\nid Number integer between 0e0 999e0\nversion none\n", "hash": "c53f1176ce4950eb"}}
+```
+
+---
+
 ## Test: the smallest Int64 as an id bound
 
 An id bound has at most 18 digits; the smallest Int64, whose magnitude has no Int64, is rejected like any other.

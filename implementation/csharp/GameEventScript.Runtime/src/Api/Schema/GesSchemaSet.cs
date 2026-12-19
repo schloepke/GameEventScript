@@ -355,7 +355,12 @@ public sealed class GesSchemaSet
         }
 
         foreach (var schema in schemas) schema.Complete();
-        foreach (var handleType in handleTypes) handleType.CompleteLinkHash();
+        foreach (var handleType in handleTypes)
+        {
+            handleType.CompleteLinkHash();
+            if (handleType.IsKeyed && handleType.LivesWithRoot) handleType.Root!.RuledTypes.Add(handleType.Name);
+        }
+
         Schemas = new GesReadOnlyArray<GesSchema>(schemas);
         var networks = new List<GesNetwork>();
         foreach (var file in files)
@@ -1028,6 +1033,14 @@ internal sealed partial class GesFileScope
                 if (root.Syntax.Root.Length > 0)
                     throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{syntax.Root}' has a root itself; a root has none.");
                 handle.Root = root;
+            }
+
+            if (syntax.OnRemoveOffset > 0)
+            {
+                if (!handle.IsKeyed)
+                    throw Error(Code.InvalidHandle, syntax.OnRemoveOffset, $"Only a type keyed by a root has 'on remove'; '@{handle.Name}' {(handle.Attached ? "is attached to its root and always removed with it" : "has no root")}.");
+                if (syntax.OnRemove != GesRemovePolicy.Keep && (handle.State is null || handle.Root!.Syntax.State.Length == 0))
+                    throw Error(Code.InvalidHandle, syntax.OnRemoveOffset, $"'@{(handle.State is null ? handle.Name : handle.Root!.Name)}' has no state, so its entries are not stored and 'on remove' can only keep.");
             }
 
             if (syntax.Revision is { } revision) handle.Revision = ResolveRevision(revision, all);

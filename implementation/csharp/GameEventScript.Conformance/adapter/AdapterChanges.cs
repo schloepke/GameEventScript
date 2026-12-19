@@ -13,6 +13,9 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
     // The compensations of one phase: sends on a route, answers to the owner's sink and failures of the observer.
     private readonly List<object> _compensations = new();
     private readonly List<object> _subscriptions = new();
+    // The inactive root rules the observer heard and the entries of one phase's rejected loads without their root.
+    private readonly List<object> _rootRules = new();
+    private readonly List<object> _loadOrphans = new();
     private readonly List<object> _answers = new();
     private readonly List<object> _proposals = new();
     private readonly List<object> _checks = new();
@@ -68,6 +71,8 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         _sends.Clear();
         _compensations.Clear();
         _subscriptions.Clear();
+        _rootRules.Clear();
+        _loadOrphans.Clear();
         _handles?.Clear();
     }
 
@@ -79,6 +84,8 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         observation["changeSends"] = _sends.ToArray();
         observation["compensations"] = _compensations.ToArray();
         observation["subscriptions"] = _subscriptions.ToArray();
+        observation["rootRules"] = _rootRules.ToArray();
+        observation["loadOrphans"] = _loadOrphans.ToArray();
         if (_handles is not null) _handles.Capture(observation);
         else
         {
@@ -92,6 +99,20 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         var item = new Dictionary<string, object> { ["event"] = "answered", ["author"] = request.Author, ["transaction"] = request.Transaction };
         if (reason != GesTransactionReason.None) item["reason"] = Tag(reason);
         _compensations.Add(item);
+    }
+
+    // The observer's report of a removal rule without effect.
+    internal void RuleInactive(string type, string root) => _rootRules.Add(new Dictionary<string, object> { ["type"] = type, ["root"] = root });
+
+    // The entries a load would have left without their root; those the document holds have a position.
+    internal void Orphaned(GesStoreLoadResult result)
+    {
+        foreach (var orphan in result.Orphans)
+        {
+            var item = new Dictionary<string, object> { ["entry"] = orphan.Handle.ToString()! };
+            if (orphan.Origin is { } origin) (item["line"], item["column"]) = (origin.Line!, origin.Column!);
+            _loadOrphans.Add(item);
+        }
     }
 
     // The observer's report of a compensation that failed.

@@ -501,8 +501,8 @@ public sealed class GesBoundNetwork
         }
 
         foreach (var store in stores)
-            if (store.Type.LivesWithRoot)
-                (_attachedStores ??= new(StringComparer.Ordinal))[store.Type.Root!.Name] = Array.FindAll(stores, other => other.Type.LivesWithRoot && other.Type.Root!.Name == store.Type.Root.Name);
+            if (store.Type.IsAttached)
+                (_attachedStores ??= new(StringComparer.Ordinal))[store.Type.Root!.Name] = Array.FindAll(stores, other => other.Type.IsAttached && other.Type.Root!.Name == store.Type.Root.Name);
         foreach (var handle in network.Unshared()) (_unshared ??= new(StringComparer.Ordinal)).Add(handle.Name, network.Views(handle.Root!)[0].Side);
 
         _carriesState = new bool[roots.Length];

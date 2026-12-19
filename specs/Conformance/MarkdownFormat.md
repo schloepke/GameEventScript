@@ -841,7 +841,10 @@ the type's `views` do not list, which the route answers with false; `storeChange
 [store listeners](../HostRuntime.md#store-listeners) in call order, each `{ type, created, changed, removed }` with
 the entries' handle text forms in application order; and `sourceWatches`, what a scripted source read in each
 `WatchesChanged` call, `{ type, watched, handles }` with `IsWatched` and `WatchedHandles` (null for the whole
-store). Omission makes no assertion.
+store); `rootRules`, the [removal rules without effect](../HostRuntime.md#entries-and-their-root) the observer heard, each
+`{ type, root }` without `@`, which a start reports in its own phase; and `loadOrphans`, the entries the phase's rejected
+[store loads](../HostRuntime.md#loading-stores) would have left without their root, in handle order, each `{ entry }` with
+the handle's text form and, for an entry of the document, `line` and `column`. Omission makes no assertion.
 
 ### Handle setup
 

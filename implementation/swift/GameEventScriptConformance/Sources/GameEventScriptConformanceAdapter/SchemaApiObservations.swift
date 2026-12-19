@@ -53,6 +53,8 @@ enum SchemaApiObservations {
                 if handle.conflicts == .keep || handle.forbidsOverwrite {
                     observed["changes"] = ["conflicts": handle.conflicts == .keep ? "keep" : "reject", "maxConflicts": handle.maxConflicts, "forbidsOverwrite": handle.forbidsOverwrite] as [String: Any]
                 }
+                // As does what happens to a keyed type's entries when their root is removed, unless they stay.
+                if handle.isKeyed && handle.onRemove != .keep { observed["onRemove"] = handle.onRemove == .cascade ? "cascade" : "restrict" }
                 result["handle"] = observed
                 if let state = input["contentHash"], state != .null { result["contentHash"] = try contentHash(handle, state) }
                 if let base = input["changeBase"], base.objectValue != nil { result["changeBase"] = try changeBase(handle, base) }

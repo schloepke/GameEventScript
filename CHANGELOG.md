@@ -308,6 +308,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and `NotCompensable` move to 18 to 20) (specs/HostRuntime.md#entries-and-their-root). A script's change through
   the only view of a type, a projection, carries the base read through it on `conflicts keep` and `without overwrite` types, so
   the owner finds conflicts.
+- `on remove cascade`, `on remove restrict` and `on remove keep` (the default) as the last clause of a `keyed by` handle type say what
+  happens to its entries when their root is removed (specs/Schemas.md#handles, specs/HostRuntime.md#entries-and-their-root): they go with it in the same
+  commit, they refuse it with `#missingRoot`, or they stay. Under the first two an entry also needs its root to be created.
+  The rules hold where the host's own storage keeps both types, also for change requests, whose issue names the operation that removed the root, and for
+  compensations; elsewhere the new observer callback `RootRuleInactive` (Swift `rootRuleInactive(_:rootName:)`) reports them at the host's start. The clause is
+  owner policy without influence on any hash. `GesHandleType.OnRemove` gives the `GesRemovePolicy`, the `@Transaction` field `orphanType` names
+  the type after `#missingRoot`, and `GesStoreLoadResult.Orphans` lists every entry a refused load would have left without its root, with its position
+  in the document. The Swift `GesSourceLocation` is `Hashable`.
 - Rights to change state over a network (specs/Network.md#rights-to-change): each line of an `owns` block has its own `accepting
   changes from client`, and `accepting changes from client where rule` names the entries the other side may change, as in
   `as :WorkflowPublic accepting changes from client where owner = party.account visible where isOpen`. The owner checks every

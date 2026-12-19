@@ -9,6 +9,9 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     // The compensations of one phase: sends on a route, answers to the owner's sink and failures of the observer.
     fileprivate var compensations: [[String: Any]] = []
     fileprivate var subscriptions: [[String: Any]] = []
+    // The inactive root rules the observer heard and the entries of one phase's rejected loads without their root.
+    private var rootRules: [[String: Any]] = []
+    private var loadOrphans: [[String: Any]] = []
     private var answers: [[String: Any]] = []
     fileprivate var sends: [[String: Any]] = []
     fileprivate var proposals: [[String: Any]] = []
@@ -60,6 +63,8 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         sends.removeAll()
         compensations.removeAll()
         subscriptions.removeAll()
+        rootRules.removeAll()
+        loadOrphans.removeAll()
         handles?.clear()
     }
 
@@ -70,6 +75,8 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         observation["changeSends"] = sends
         observation["compensations"] = compensations
         observation["subscriptions"] = subscriptions
+        observation["rootRules"] = rootRules
+        observation["loadOrphans"] = loadOrphans
         if let handles {
             handles.capture(&observation)
         } else {
@@ -82,6 +89,21 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         var item: [String: Any] = ["event": "answered", "author": request.author, "transaction": request.transaction]
         if reason != .none { item["reason"] = String(describing: reason) }
         compensations.append(item)
+    }
+
+    // The observer's report of a removal rule without effect.
+    func ruleInactive(_ type: String, _ root: String) { rootRules.append(["type": type, "root": root]) }
+
+    // The entries a load would have left without their root; those the document holds have a position.
+    func orphaned(_ result: GesStoreLoadResult) {
+        for orphan in result.orphans {
+            var item: [String: Any] = ["entry": orphan.handle.description]
+            if let origin = orphan.origin {
+                item["line"] = origin.line
+                item["column"] = origin.column
+            }
+            loadOrphans.append(item)
+        }
     }
 
     // The observer's report of a compensation that failed.

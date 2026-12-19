@@ -111,7 +111,9 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         var document = target.TryGetProperty("document", out var text) ? text.GetString()! : _printed;
         try
         {
-            return host.LoadStores(document, StoreTypes(target)).IsCommitted;
+            var result = host.LoadStores(document, StoreTypes(target));
+            changes.Orphaned(result);
+            return result.IsCommitted;
         }
         catch (InvalidOperationException)
         {

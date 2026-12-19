@@ -103,7 +103,8 @@ public final class GesHostBuilder {
     /// Makes the host's own storage the source of an external handle type (specs/HostRuntime.md#sources): the host owns
     /// the type, its transaction blocks change it as they change internal stores, its entries count against the storage
     /// limit and `GameEventScriptHost.reset(keepStorage:)` clears them unless it keeps storage. When it also keeps the
-    /// root of an attached type, the attached entries live with their root (specs/HostRuntime.md#entries-and-their-root).
+    /// root of an attached type or of a keyed type with an `on remove` rule, the entries follow their root
+    /// (specs/HostRuntime.md#entries-and-their-root).
     /// Returns this builder.
     ///
     /// - Parameter type: The external handle type, from a schema set.

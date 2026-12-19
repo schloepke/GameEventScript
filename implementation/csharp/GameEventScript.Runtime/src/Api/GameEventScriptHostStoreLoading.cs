@@ -171,13 +171,13 @@ public sealed partial class GameEventScriptHost
     private GesStoreLoadResult CommitLoad(GesStore[]? read, GesTransactionReason reason)
     {
         Storage.Begin();
-        Storage.Loading = true;
+        Storage.BeginLoad();
         if (reason != GesTransactionReason.None) Storage.Reject(reason);
         for (var index = 0; read is not null && index < read.Length && !Storage.Rejected; index++)
         {
             var store = Storage.Store(read[index].Type.Name)!;
             if (!ShadowSource(store)) break;
-            Storage.RemoveAll(store, null);
+            Storage.Replace(store);
             foreach (var entry in read[index].Entries)
             {
                 var row = Storage.Upsert(store, entry.Handle.WithoutVersion());
@@ -194,7 +194,21 @@ public sealed partial class GameEventScriptHost
 
         var id = Storage.Commit(_context.RuntimeObserver, _vm);
         if (Storage.Events.Count > 0) FireStoreWatchers();
-        return new GesStoreLoadResult(id, Storage.Log.Outcome(id) ?? GesTransactionReason.None);
+        return new GesStoreLoadResult(id, Storage.Log.Outcome(id) ?? GesTransactionReason.None, Orphans(read));
+    }
+
+    // The entries the load would leave without their root, each with its position in the document that holds it.
+    private GesStoreOrphan[] Orphans(GesStore[]? read)
+    {
+        if (Storage.Orphans is not { } handles) return [];
+        var positions = new Dictionary<GesHandle, GesSourceLocation>();
+        foreach (var store in read!)
+            foreach (var entry in store.Entries)
+                positions[entry.Handle.WithoutVersion()] = entry.Origin;
+        var orphans = new GesStoreOrphan[handles.Count];
+        for (var index = 0; index < orphans.Length; index++)
+            orphans[index] = new GesStoreOrphan(handles[index], positions.TryGetValue(handles[index], out var origin) ? origin : null);
+        return orphans;
     }
 
     // Loads every entry of a writable native source into its shadow, so the commit hands the source what changed; a
@@ -354,10 +368,11 @@ public sealed partial class GameEventScriptHost
 /// <summary>The outcome of <see cref="GameEventScriptHost.LoadStores"/>: the id of its transaction and why it was rejected.</summary>
 public sealed class GesStoreLoadResult
 {
-    internal GesStoreLoadResult(long transactionId, GesTransactionReason reason)
+    internal GesStoreLoadResult(long transactionId, GesTransactionReason reason, GesStoreOrphan[] orphans)
     {
         TransactionId = transactionId;
         Reason = reason;
+        Orphans = new GesReadOnlyArray<GesStoreOrphan>(orphans);
     }
 
     /// <summary>Gets the id of the load's transaction, which <c>@Transaction</c> lists.</summary>
@@ -368,4 +383,29 @@ public sealed class GesStoreLoadResult
 
     /// <summary>Gets a value indicating whether the load was committed.</summary>
     public bool IsCommitted => Reason == GesTransactionReason.None;
+
+    /// <summary>
+    /// Gets every entry the load would have left without its root, in handle order, when <see cref="Reason"/> is
+    /// <see cref="GesTransactionReason.MissingRoot"/>; empty otherwise (specs/HostRuntime.md#loading-stores).
+    /// </summary>
+    public IReadOnlyList<GesStoreOrphan> Orphans { get; }
+}
+
+/// <summary>An entry that a rejected load would have left without its root: one of the document, or one the host keeps.</summary>
+public sealed class GesStoreOrphan
+{
+    internal GesStoreOrphan(GesHandle handle, GesSourceLocation? origin)
+    {
+        Handle = handle;
+        Origin = origin;
+    }
+
+    /// <summary>Gets the handle of the entry, without a version.</summary>
+    public GesHandle Handle { get; }
+
+    /// <summary>
+    /// Gets the position of the entry's key in the loaded document, as <see cref="GesStoreEntry.Origin"/> gives it;
+    /// <see langword="null"/> for an entry of the host's storage that the document does not hold.
+    /// </summary>
+    public GesSourceLocation? Origin { get; }
 }

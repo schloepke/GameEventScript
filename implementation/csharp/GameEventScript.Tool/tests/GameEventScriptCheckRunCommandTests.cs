@@ -312,6 +312,16 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(clash.StandardError, "limits.gess(1,1).");
     }
 
+    /// <summary>Verifies that a handle declaration keeps its written removal policy and writes its clauses on one line.</summary>
+    [TestMethod]
+    public void SchemaFormatWritesRemovalPolicies()
+    {
+        Write("roots.gess", "handle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S keyed by @A conflicts keep\n  without   overwrite\n  on  remove   cascade\nhandle @C of :S keyed by @A on remove restrict\nhandle @D of :S keyed by @A on remove keep\nhandle @E of :S keyed by @A\n");
+        Assert.AreEqual(
+            "handle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S keyed by @A conflicts keep without overwrite on remove cascade\n\nhandle @C of :S keyed by @A on remove restrict\n\nhandle @D of :S keyed by @A on remove keep\n\nhandle @E of :S keyed by @A\n",
+            Run("schema", "format", "roots.gess").StandardOutput.ReplaceLineEndings("\n"));
+    }
+
     /// <summary>Verifies that the block of an owns route is formatted with one line per view and attached type, and that its
     /// format is stable.</summary>
     [TestMethod]

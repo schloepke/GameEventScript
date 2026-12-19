@@ -737,8 +737,8 @@ steps:
 ## Test: A load never cascades
 
 A load is rejected with `#missingRoot` when it leaves an attached entry without its root: a document of `@Account` that drops
-root `1`, whose attached entries stay, and one of `@Personal` with an entry of a missing root. A document that replaces
-all types loads as it stands.
+root `1`, whose attached entries stay, and one of `@Personal` with an entry of a missing root. The result lists each such
+entry, with its position when the document holds it. A document that replaces all types loads as it stands.
 
 ### Case description
 
@@ -808,11 +808,13 @@ steps:
       args: [{ name: t, value: { type: ":Handle", value: "@Transaction:2" } }]
     local:
       - {"name": "Out", "args": [{"name": "status", "value": {"type": ":Tag", "value": "rejected"}}, {"name": "reason", "value": {"type": ":Tag", "value": "missingRoot"}}]}
+    loadOrphans: [{ entry: "@Personal:1" }, { entry: "@Seat:1/0" }, { entry: "@Seat:1/7" }]
   orphan:
     input:
       args: [{ name: t, value: { type: ":Handle", value: "@Transaction:3" } }]
     local:
       - {"name": "Out", "args": [{"name": "status", "value": {"type": ":Tag", "value": "rejected"}}, {"name": "reason", "value": {"type": ":Tag", "value": "missingRoot"}}]}
+    loadOrphans: [{ entry: "@Personal:7", line: 3, column: 1 }]
   keep:
     input:
       args: []

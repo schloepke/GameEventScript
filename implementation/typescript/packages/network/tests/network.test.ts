@@ -172,12 +172,6 @@ test("the layout reader reads party values and visibility rules, which the clien
     assert.equal(read.owners[1]!.visible, "");
 });
 
-test("a network that lists its stores by view is refused until the client reads views", () => {
-    const parsed = JSON.parse(layout) as { networks: { stores?: unknown[] }[] };
-    parsed.networks[0]!.stores = [{ handle: "Pack", side: "server", view: "Pack" }, { handle: "Pack", side: "server", view: "PackPublic", withoutVersion: true }];
-    assert.throws(() => GesBoundNetwork.fromLayout(parsed, "Files"), (error) => error instanceof GesApiError && error.message.includes("'Files'"));
-});
-
 test("an owner of a handle type the layout lacks is rejected", () => {
     const parsed = JSON.parse(layout) as { networks: { owners?: unknown[] }[] };
     parsed.networks[0]!.owners = [{ side: "server", handle: "Pack" }];

@@ -291,9 +291,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answer themselves; subscriptions, requests, sent state, limits and eviction work per view, and a commit arrives as one
   frame per subscribed view. `GesSubscriptionTarget` names a view with `Projection` (`ForStore(typeName, projection)`,
   `ForHandle(handle, root, projection)`), as do `Fetch`, `Resolve` and `Store` of a connection, and a view the network does
-  not list is refused without a frame with the new `GesSubscriptionRefusal.NotShared`. Not yet available: scripts cannot name
-  a view in `subscribe`; `accepting changes from` in a block, its rule `where` and `attached` lines are
-  rejected with `schema.invalidRoute`; and the TypeScript client does not read such a network.
+  not list is refused without a frame with the new `GesSubscriptionRefusal.NotShared`. The TypeScript client keeps a
+  cache per view (`store(type, projection)`, `readStore(handle)`, `subscribeStore(target)`), reads the views from the
+  generation layout, whose stores then list `readBy` and whose handle fields name their `projection`, and gets generated
+  getters such as `workflowAsWorkflowPublicStore`. Not yet available: scripts cannot name a view in `subscribe`;
+  `accepting changes from` in a block, its rule `where` and `attached` lines are rejected with `schema.invalidRoute`.
 - Visibility rules read who an entry belongs to: `.@root`, `.@id` and `.@part` of `self`, of party values and of handle
   fields, as in `server owns @Loadout visible where self.@root = party.account`, without reading a state. `@root` gives a
   handle of the root type that compares by `=` and `<>`; `@id` and `@part` are read when they are Numbers, while a Text
@@ -537,7 +539,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   Node.js 20 or later, README, Apache-2.0); the network package imports the runtime by its package name.
   `scripts/stage-typescript-packages.py` stages both and checks `npm pack --dry-run`, imports and a consumer without
   publishing. `test-typescript.sh` fails when the runtime bundle exceeds 30 KiB, runtime and network client exceed
-  56 KiB, or runtime, network client and encoder exceed 62 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
+  57 KiB, or runtime, network client and encoder exceed 62 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
   exported TypeScript names against the C# types (specs/PublicApi.md#typescript).
 - Generator warnings: `GesSchemaGenerator.Warnings(set, roots, parameters, options)` (Swift
   `warnings(_:roots:parameters:options:)`) returns `GesGeneratorWarning` values with a stable `generate.*` code and a

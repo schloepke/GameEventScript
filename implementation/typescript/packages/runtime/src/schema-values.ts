@@ -218,7 +218,7 @@ function handle(reader: GesBitReader, nodes: readonly SchemaNode[], index: numbe
         child = nodes[child]!.next;
     }
     const part = child < node.next ? value(reader, nodes, child) : GesValue.nothing;
-    return GesHandle.fromWire(node.schemaName, id, version, part, node.keyedHandle);
+    return GesHandle.fromWire(node.schemaName, id, version, part, node.keyedHandle, node.handleView);
 }
 
 function handleMap(reader: GesBitReader, nodes: readonly SchemaNode[], index: number, count: number): GesValue {

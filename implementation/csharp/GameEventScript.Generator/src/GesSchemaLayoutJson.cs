@@ -15,7 +15,7 @@ internal static class GesSchemaLayoutJson
 {
     internal static string Write(GesSchemaLayout layout)
     {
-        var json = new Writer();
+        var json = new Writer { HandleProjections = layout.Networks.Exists(network => network.Stores.Count > 0) };
         json.BeginObject();
         json.Number("layout", GesSchemaLayout.Version);
         json.Strings("roots", layout.RootNames);
@@ -170,6 +170,7 @@ internal static class GesSchemaLayoutJson
                         json.String("handle", store.Handle);
                         json.String("side", store.Side);
                         json.String("view", store.View);
+                        if (store.ReadBy.Count > 0) json.Strings("readBy", store.ReadBy);
                         if (store.SendingState) json.Boolean("sendingState", true);
                         if (store.AcceptingChanges) json.Boolean("acceptingChanges", true);
                         if (store.Subscribed) json.Boolean("subscribed", true);
@@ -443,6 +444,7 @@ internal static class GesSchemaLayoutJson
                 break;
             case GesLayoutKind.Handle:
                 json.String("name", encoding.Handle);
+                if (json.HandleProjections && encoding.Projection.Length > 0) json.String("projection", encoding.Projection);
                 json.Boolean("versioned", encoding.Versioned);
                 break;
             case GesLayoutKind.HandleMap:
@@ -494,6 +496,9 @@ internal static class GesSchemaLayoutJson
     {
         private readonly StringBuilder _text = new();
         private readonly List<bool> _filled = [];
+
+        // Whether handles name the projection they read through, as they do where a network lists its stores.
+        internal bool HandleProjections { get; set; }
 
         // An object as the whole document or as an array element.
         internal void BeginObject()

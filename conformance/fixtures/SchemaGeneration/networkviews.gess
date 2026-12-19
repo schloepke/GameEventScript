@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The fixture of a network that lists several views of one type: the full state and two projections, one of them filtered,
 // with a rule each, whose functions of a projection name it; a type with an only projected view; and an attached type that a
-// block leaves without a store. The layout therefore lists the stores.
+// block leaves without a store. A handle through :WorkflowLabel, which is not listed, reads :WorkflowPublic. The layout therefore lists the stores.
 wire schema :Workflow as {
   title: :Text max 40
   owner: @Account
@@ -10,6 +10,7 @@ wire schema :Workflow as {
   isArchived: :Boolean
 }
 projection :WorkflowPublic of :Workflow as { title, isOpen }
+projection :WorkflowLabel of :WorkflowPublic as { title }
 projection :ArchivedWorkflow of :Workflow where isArchived
 
 wire schema :Account as { name: :Text max 40, isPublic: :Boolean }
@@ -23,6 +24,7 @@ handle @AccountPersonal of :Personal attached to @Account
 wire schema :Board as {
   first: @Workflow~ optional
   rest: :List(@Workflow(:WorkflowPublic)) max 8
+  label: @Workflow(:WorkflowLabel) optional
   personal: @AccountPersonal optional
 }
 

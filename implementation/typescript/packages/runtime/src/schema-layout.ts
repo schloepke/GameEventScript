@@ -58,6 +58,8 @@ export interface SchemaNode {
     tags: readonly string[] | undefined;
     schemaName: string;
     keyedHandle: boolean;
+    // The projection a handle group reads through where the layout names it; empty otherwise.
+    handleView: string;
     lower: bigint;
     numerator: number;
     tenPower: number;
@@ -169,6 +171,11 @@ export interface GesLayoutNetwork {
     /** The `subscribes` routes in ascending scalar order of the handle type's name. */
     readonly subscriptions: readonly GesLayoutSubscription[];
     /**
+     * The stores in store order, which a layout lists when an `owns` block gives a type several views
+     * (specs/Network.md#stores); empty when the stores follow from the owners.
+     */
+    readonly stores: readonly GesLayoutStore[];
+    /**
      * The party values in declared order, each with its name and its type in the canonical form (specs/Network.md#party-values);
      * a client sets none and applies no visibility rule.
      */
@@ -197,6 +204,28 @@ export interface GesLayoutSubscription {
     readonly side: "client" | "server";
     /** The handle type's name, without `@`. */
     readonly handle: string;
+    /** The projection of the subscribed view among several views of the type, without `:`; empty otherwise. */
+    readonly projection: string;
+}
+
+/** A store a layout's network lists: one view of a handle type. */
+export interface GesLayoutStore {
+    /** The handle type's name, without `@`. */
+    readonly handle: string;
+    /** The side that owns the objects. */
+    readonly side: "client" | "server";
+    /** The schema the other side reads, without `:`: a projection or the state schema. */
+    readonly view: string;
+    /** With several views of the type, the further projections whose handles read this view (specs/Network.md#reading-handles). */
+    readonly readBy: readonly string[];
+    /** Whether the owner sends state with the handles its routes carry that read this view. */
+    readonly sendingState: boolean;
+    /** Whether the owner takes change requests to the store from the other side. */
+    readonly acceptingChanges: boolean;
+    /** Whether the other side subscribes to the store on every connection. */
+    readonly subscribed: boolean;
+    /** Whether the store hides the version of a versioned type, whose entries then carry none. */
+    readonly withoutVersion: boolean;
 }
 
 /** The form of a handle key: a Text of at most `maxLength` UTF-8 bytes, or an integer from `minimum` to `maximum`. */
@@ -279,8 +308,6 @@ export class GesSchemaLayout {
     network(name?: string): GesLayoutNetwork {
         const found = name === undefined ? (this.networkObjects.length === 1 ? this.networkObjects[0] : undefined) : this.networkObjects.find((network) => network["name"] === name);
         if (found === undefined) fail(name === undefined ? "The layout holds no single network." : "The layout holds no network '" + name + "'.");
-        // Not yet available: the client keeps one store per handle type, while a layout with `stores` lists several views.
-        if (found["stores"] !== undefined) fail("The network '" + text(found["name"], "name") + "' lists its stores by view, which this client does not read yet.");
         const routes = array(found["routes"], "routes").map((raw, position) => {
             const route = object(raw, "route");
             const index = integer(route["index"], "index");
@@ -311,7 +338,24 @@ export class GesSchemaLayout {
             }),
             subscriptions: (found["subscriptions"] === undefined ? [] : array(found["subscriptions"], "subscriptions")).map((raw) => {
                 const subscription = object(raw, "subscription");
-                return { side: choice(subscription["side"], ["client", "server"] as const), handle: text(subscription["handle"], "handle") };
+                return {
+                    side: choice(subscription["side"], ["client", "server"] as const),
+                    handle: text(subscription["handle"], "handle"),
+                    projection: subscription["projection"] === undefined ? "" : text(subscription["projection"], "projection"),
+                };
+            }),
+            stores: (found["stores"] === undefined ? [] : array(found["stores"], "stores")).map((raw) => {
+                const store = object(raw, "store");
+                return {
+                    handle: text(store["handle"], "handle"),
+                    side: choice(store["side"], ["client", "server"] as const),
+                    view: text(store["view"], "view"),
+                    readBy: (store["readBy"] === undefined ? [] : array(store["readBy"], "readBy")).map((name) => text(name, "readBy")),
+                    sendingState: store["sendingState"] === true,
+                    acceptingChanges: store["acceptingChanges"] === true,
+                    subscribed: store["subscribed"] === true,
+                    withoutVersion: store["withoutVersion"] === true,
+                };
             }),
             parties: (found["parties"] === undefined ? [] : array(found["parties"], "parties")).map((raw) => {
                 const party = object(raw, "party");
@@ -345,12 +389,13 @@ export class GesSchemaLayout {
     }
 
     /**
-     * The handle types a type reaches at any depth, through fields, union alternatives, List and Map elements,
-     * schema references and the members of a message set, without repetition; a GesApiError for a model layout.
+     * The handles a type reaches at any depth, through fields, union alternatives, List and Map elements, schema
+     * references and the members of a message set: each with the name of its handle type and, where the layout names it, the
+     * projection its field reads through, empty for the full state. A GesApiError for a model layout.
      */
-    reachedHandles(name: string, visited: Set<string> = new Set()): string[] {
+    reachedHandles(name: string, visited: Set<string> = new Set()): { readonly handle: string; readonly projection: string }[] {
         this.wire();
-        const result: string[] = [];
+        const result: { handle: string; projection: string }[] = [];
         const pending: string[] = [];
         if (!visited.has(name)) {
             visited.add(name);
@@ -370,7 +415,7 @@ export class GesSchemaLayout {
             while (encodings.length > 0) {
                 const encoding = encodings.pop()!;
                 const handle = encoding["kind"] === "handle" ? encoding["name"] : encoding["kind"] === "handleMap" ? encoding["key"] : undefined;
-                if (typeof handle === "string" && !result.includes(handle)) result.push(handle);
+                if (typeof handle === "string") result.push({ handle, projection: (encoding["projection"] as string | undefined) ?? "" });
                 if (encoding["kind"] === "schema") {
                     const reference = text(encoding["name"], "name");
                     if (!visited.has(reference)) {
@@ -513,6 +558,7 @@ class Builder {
             tags: undefined,
             schemaName: "",
             keyedHandle: false,
+            handleView: "",
             lower: 0n,
             numerator: 1,
             tenPower: 1,
@@ -637,6 +683,7 @@ class Builder {
             case "handle":
                 node.kind = NodeKind.Group;
                 this.handleNode(node, text(encoding["name"], "name"));
+                if (encoding["projection"] !== undefined) node.handleView = text(encoding["projection"], "projection");
                 this.handle(text(encoding["name"], "name"), encoding["versioned"] === true, path);
                 break;
             case "handleMap": {

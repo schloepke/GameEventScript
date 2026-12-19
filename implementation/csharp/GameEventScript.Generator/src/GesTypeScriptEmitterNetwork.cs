@@ -155,8 +155,10 @@ internal sealed partial class GesTypeScriptEmitter
         var net = network.Name;
         string Method(GesLayoutRoute route) => (route.Verb == "publishes" ? "publish" : "send") + route.Root;
         string Scratch(GesLayoutRoute route) => "__out" + (route.Verb == "publishes" ? "Publish" : "Send") + route.Root;
-        // The cache a lookup by the type alone gives; the client reads no projection among several views yet.
-        var stores = network.Owners.FindAll(owner => owner.Side != "client" && owner.View.Length == 0);
+        var stores = network.Owners.FindAll(owner => owner.Side != "client");
+        // The getter of a view's cache; a projection among several views of the type adds its name.
+        static string Getter(GesLayoutOwner owner) => GesSchemaPlanner.Camel(owner.Handle) + (owner.View.Length > 0 ? "As" + owner.View : "") + "Store";
+        static string Written(GesLayoutOwner owner) => "@" + owner.Handle + (owner.View.Length > 0 ? "(:" + owner.View + ")" : "");
         var names = new List<(string, string)>
         {
             ("end", "the wrapped end"), ("connection", "the connection"), ("close", "the close method"), ("poll", "the poll method"), ("connect", "the connect function"),
@@ -164,7 +166,7 @@ internal sealed partial class GesTypeScriptEmitter
         };
         foreach (var route in end.Outgoing) names.Add((Method(route), $"the method of the route {route.Spelling}"));
         if (end.HasTopics) names.Add(("publishTick", "the tick method"));
-        foreach (var owner in stores) names.Add((GesSchemaPlanner.Camel(owner.Handle) + "Store", $"the cache of the store @{owner.Handle}"));
+        foreach (var owner in stores) names.Add((Getter(owner), $"the cache of the store {Written(owner)}"));
         GesSchemaPlanner.Unique(clientName, names);
 
         Declare(clientName, $"the client end of the network :{net}");
@@ -217,9 +219,9 @@ internal sealed partial class GesTypeScriptEmitter
         foreach (var owner in stores)
         {
             code.Blank();
-            code.Line($"/** The cache of the store of `@{owner.Handle}` that the server owns; its listeners receive the store's events. */");
-            code.Open($"get {GesSchemaPlanner.Camel(owner.Handle)}Store(): GesNetworkCache {{");
-            code.Line($"return this.end.connection.store({Quote(owner.Handle)});");
+            code.Line($"/** The cache of the store of `{Written(owner)}` that the server owns; its listeners receive the store's events. */");
+            code.Open($"get {Getter(owner)}(): GesNetworkCache {{");
+            code.Line($"return this.end.connection.store({Quote(owner.Handle)}{(owner.View.Length > 0 ? ", " + Quote(owner.View) : "")});");
             code.Close();
         }
 
@@ -491,14 +493,15 @@ internal sealed partial class GesTypeScriptEmitter
             // A network without party values has no party type, and its rules read none. A parameter the rule does not read
             // starts with an underscore, which unused-parameter checks skip.
             var party = rule.Parties.Count > 0;
+            var state = rule.Reads(GesComputedOp.Field) ? "state" : "_state";
             var handle = rule.Reads(GesComputedOp.Self) ? "handle" : "_handle";
             var values = rule.Reads(GesComputedOp.Party) ? "party" : "_party";
-            code.Line(" * @param state - The entry's full state.");
+            code.Line($" * @param {state} - The entry's full state.");
             code.Line($" * @param {handle} - The entry's handle, `self`; its version does not count.");
             if (party) code.Line($" * @param {values} - The party values of the other side.");
             code.Line(" * @returns Whether the other side sees the entry.");
             code.Line(" */");
-            code.Open($"static {rule.Function}(state: {rule.StateType}, {handle}: {GesModelPlanner.HandleName(plan.Handle)}{(party ? $", {values}: {rule.Class}_Party" : "")}): boolean {{");
+            code.Open($"static {rule.Function}({state}: {rule.StateType}, {handle}: {GesModelPlanner.HandleName(plan.Handle)}{(party ? $", {values}: {rule.Class}_Party" : "")}): boolean {{");
             code.Line($"return {text};");
             code.Close();
             foreach (var helper in helpers)

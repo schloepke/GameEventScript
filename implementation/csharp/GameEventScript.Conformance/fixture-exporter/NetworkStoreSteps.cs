@@ -48,7 +48,8 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                 var owned = HandleType(set, step.GetProperty("type").GetString()!);
                 var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean(),
                     step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (_unchanged, name) : null,
-                    step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (_unchanged, name) : null);
+                    step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (_unchanged, name) : null,
+                    step.TryGetProperty("traceResolve", out var traceResolve) && traceResolve.GetBoolean() ? (_unchanged, name) : null);
                 _owners[owned.Name] = objects;
                 connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
                 if (step.TryGetProperty("decide", out var decide) && decide.GetString() == "host") (_decider ??= new()).Own(owned, objects);
@@ -85,15 +86,15 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                 break;
             case "fetch":
                 var fetched = HandleType(set, step.GetProperty("type").GetString()!);
-                trace.Add($"{name} fetch {Status(connection.Fetch(fetched, step.GetProperty("module").GetString()!))}");
+                trace.Add($"{name} fetch {Status(connection.Fetch(fetched, step.GetProperty("module").GetString()!, View(step)))}");
                 break;
             case "resolve":
                 var handles = step.GetProperty("handles").EnumerateArray().Select(raw => Handle(set, raw)).ToArray();
-                trace.Add($"{name} resolve {Status(connection.Resolve(handles))}");
+                trace.Add($"{name} resolve {Status(connection.Resolve(handles, View(step)))}");
                 break;
             case "read":
-                var cache = connection.Store(HandleType(set, step.GetProperty("type").GetString()!));
-                trace.Add($"{name} cache {cache.Type.Name} {cache.Entries.Count}");
+                var cache = connection.Store(HandleType(set, step.GetProperty("type").GetString()!), View(step));
+                trace.Add($"{name} cache {cache.Type.Name}{ViewText(View(step))} {cache.Entries.Count}");
                 foreach (var entry in cache.Entries)
                     trace.Add($"{name} entry {Identity(entry.Handle)} {Version(entry.Handle.Version)} {entry.Value.ToJson()}");
                 break;
@@ -307,25 +308,31 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
             ? version.AsInteger().ToString(CultureInfo.InvariantCulture)
             : Convert.ToHexString(version.AsBytes()).ToLowerInvariant();
 
-    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry.
+    // The view a step names, empty for none, and its text behind a type's name in a trace line.
+    private static string View(JsonElement step) => step.TryGetProperty("projection", out var projection) ? projection.GetString()! : "";
+
+    private static string ViewText(string view) => view.Length == 0 ? "" : "(:" + view + ")";
+
+    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry,
+    // and with the "projection" it reads through.
     private static GesSubscriptionTarget Target(GesSchemaSet set, JsonElement step)
     {
         var type = HandleType(set, step.GetProperty("type").GetString()!);
-        if (step.TryGetProperty("handle", out var handle)) return GesSubscriptionTarget.ForHandle(Handle(type, handle), false);
+        if (step.TryGetProperty("handle", out var handle)) return GesSubscriptionTarget.ForHandle(Handle(type, handle), false, View(step));
         if (step.TryGetProperty("root", out var root) && type.Root is { } rootType)
         {
             var rootHandle = GesHandle.Create(rootType.Name, KeyValue(root));
-            return GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle) : GesHandle.CreateAttached(type.Name, rootHandle), true);
+            return GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle) : GesHandle.CreateAttached(type.Name, rootHandle), true, View(step));
         }
 
-        return GesSubscriptionTarget.ForStore(type.Name);
+        return GesSubscriptionTarget.ForStore(type.Name, View(step));
     }
 
     private static string TargetText(GesSubscriptionTarget target) => target.Kind switch
     {
-        GesSubscriptionKind.Store => "store " + target.TypeName,
-        GesSubscriptionKind.Root => $"root {target.TypeName} {Key(target.Handle!.Id)}",
-        _ => $"entry {target.TypeName} {Identity(target.Handle!)}"
+        GesSubscriptionKind.Store => "store " + target.TypeName + ViewText(target.Projection),
+        GesSubscriptionKind.Root => $"root {target.TypeName}{ViewText(target.Projection)} {Key(target.Handle!.Id)}",
+        _ => $"entry {target.TypeName}{ViewText(target.Projection)} {Identity(target.Handle!)}"
     };
 
     // An operation of {"verb", "type", "entry", "field", "index", "operand", "base"}: the operand is a GES literal.
@@ -372,8 +379,14 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         // Traces the party values each resolve call passes: "side partyValues id json".
         private readonly (List<string> Lines, string Side)? _partyLog;
 
-        internal Objects(GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log, (List<string> Lines, string Side)? partyLog)
+        // Traces each resolve call with the projection it asks for: "side resolves id full|projection[ held]".
+        private readonly (List<string> Lines, string Side)? _callLog;
+
+        internal Objects(
+            GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log, (List<string> Lines, string Side)? partyLog,
+            (List<string> Lines, string Side)? callLog)
         {
+            _callLog = callLog;
             _enumerable = enumerable;
             _log = log;
             _partyLog = partyLog;
@@ -404,6 +417,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         public void Resolve(GesHandleResolveCall call)
         {
             if (_partyLog is { } partyLog) partyLog.Lines.Add($"{partyLog.Side} partyValues {Key(call.Handle.Id)} {call.PartyValues.ToJson()}");
+            if (_callLog is { } callLog) callLog.Lines.Add($"{callLog.Side} resolves {Key(call.Handle.Id)} {call.Projection?.Name ?? "full"}{(call.HeldVersion.IsNothing ? "" : " held")}");
             if (!_objects.TryGetValue(call.Handle, out var entry)) call.SetMissing();
             else if (!entry.Visible || entry.VisibleIf is { } party && !Allows(call, party)) call.SetNotVisible();
             else if (_log is { } log && entry.Revision is { } held && call.HeldVersion.ValueKind == GesBytecodeTypeKind.Integer && call.HeldVersion.AsInteger() == held)

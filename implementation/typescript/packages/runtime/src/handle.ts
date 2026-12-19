@@ -86,8 +86,8 @@ export class GesHandle {
     }
 
     /** @internal A handle read from the wire, whose parts the reader checked. */
-    static fromWire(typeName: string, id: GesValue, version: GesValue, part: GesValue, isKeyed: boolean): GesHandle {
-        return new GesHandle(typeName, id, version, GesValue.nothing, part, isKeyed);
+    static fromWire(typeName: string, id: GesValue, version: GesValue, part: GesValue, isKeyed: boolean, projection = ""): GesHandle {
+        return new GesHandle(typeName, id, version, GesValue.nothing, part, isKeyed, projection);
     }
 
     /** The identity of the handle: the same type name, id and part, without version, ref and projection. */

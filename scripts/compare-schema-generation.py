@@ -319,6 +319,8 @@ TYPESCRIPT_GOLDENS = (
     (GOLDEN_FIXTURE.parent, [GOLDEN_FIXTURE.name], ["--root", "Fleet", "--param", "worldSize=2km"], TYPESCRIPT_GENERATED / "Fleet.ts"),
     (NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--root", "Game", "--param", "worldSize=2km"], TYPESCRIPT_GENERATED / "NetworkWire.ts"),
     (VISIBILITY_FIXTURE.parent, [VISIBILITY_FIXTURE.name], VISIBILITY_ROOTS, TYPESCRIPT_GENERATED / "VisibilityWire.ts"),
+    # A network of several views, whose client the network views test drives.
+    (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--root", "Office"], TYPESCRIPT_GENERATED / "NetworkViewsWire.ts"),
     (TREE_FIXTURE.parent, [TREE_FIXTURE.name], ["--wire", "tree"], TYPESCRIPT_GENERATED / "TreeWire.ts"),
     (TREE_FIXTURE.parent, [TREE_FIXTURE.name], ["--model", "tree"], TYPESCRIPT_GENERATED / "TreeModel.ts"),
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--wire", "geometry"], TYPESCRIPT_GENERATED / "GeometryWire.ts"),
@@ -348,7 +350,7 @@ BUILTIN_GOLDENS = (
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])
 # Handle ids and parts of named types, which both layouts name and the model layout lists: (files, selection).
 NAMED_IDS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/namedids.gess"
-FIXTURE_LAYOUTS = (([NAMED_IDS_FIXTURE.name], ["--model", "view"]), ([NAMED_IDS_FIXTURE.name], ["--root", "View"]), ([NETWORK_VIEWS_FIXTURE.name], ["--all-roots"]))
+FIXTURE_LAYOUTS = (([NAMED_IDS_FIXTURE.name], ["--model", "view"]), ([NAMED_IDS_FIXTURE.name], ["--root", "View"]), ([NETWORK_VIEWS_FIXTURE.name], ["--root", "Office"]))
 
 
 def stale_goldens(csharp, swift):
@@ -427,7 +429,7 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
                         (ROLES, ROLE_FILES, ["--model", "view", "--documents", "--schemas", "ViewSchemas"], "RoleView"),
                         (NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--all-roots", "--param", "worldSize=64m", "--values", "--schemas", "GameSchemas"], "SetGame"),
                         (NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--root", "Game", "--param", "worldSize=64m", "--use-schemas", "SetGame.GameSchemas"], "SetGameUse"),
-                        (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--all-roots", "--values"], "NetworkViews"),
+                        (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--root", "Office", "--root", "Workflow", "--root", "Account", "--values"], "NetworkViews"),
                         # Three model generations that build on each other through repeated --use-models.
                         (SHARED_FIXTURE.parent, ["sharedchain.gess"], ["--model", "data", "--values", "--use-models", "view=ChainView"], "ChainData"),
                         (SHARED_FIXTURE.parent, ["sharedchain.gess"], ["--model", "events", "--documents", "--use-models", "view=ChainView", "--use-models", "data=ChainData"],
@@ -438,7 +440,7 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
     + tuple((directory, files, selection, "typescript", "") for directory, files, selection in (
         (MESSAGES_FIXTURE.parent, [MESSAGES_FIXTURE.name], ["--root", ":Game", "--message-suffix", "Message"]),
         (NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--all-roots", "--param", "worldSize=64m"]),
-        (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--all-roots"]),
+        (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--root", "Office", "--root", "Workflow", "--root", "Account"]),
         (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--model", "commands"]),
         (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--wire", "commands"]),
         (SETS_FIXTURE.parent, [SETS_FIXTURE.name], ["--model", "sets"]),

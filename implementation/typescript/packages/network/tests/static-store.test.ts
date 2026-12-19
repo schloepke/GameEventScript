@@ -117,6 +117,10 @@ test("requests answer at once, listeners never hear, changes are read-only", () 
     assert.equal(units.subscribe(GesSubscriptionTarget.store("Unit")), true);
     assert.equal(units.subscription(GesSubscriptionTarget.store("Unit")), "accepted");
     assert.equal(units.subscribe(GesSubscriptionTarget.store("Hull")), false);
+    // The export holds the full states: their schema's name is the view it shows, another one is not.
+    assert.equal(units.subscribe(GesSubscriptionTarget.store("Unit", "Unit")), true);
+    assert.equal(units.subscribe(GesSubscriptionTarget.store("Unit", "UnitPublic")), false);
+    assert.equal(units.subscription(GesSubscriptionTarget.store("Unit", "UnitPublic")), "none");
     units.unsubscribe(GesSubscriptionTarget.store("Unit"));
     const readOnly = (error: unknown): boolean => error instanceof GesStoreError && error.code === "store.readOnly";
     assert.throws(() => units.requestChange(1, [{ verb: "set", typeName: "Unit", entry: GesHandle.parse("@Unit:scout"), field: "label", operand: GesValue.text("X") }]), readOnly);

@@ -173,17 +173,20 @@ export class GesStaticStore implements GesStoreSource {
         return handles.map((handle) => this.byId.get(entryId(handle)));
     }
 
-    /** Holds a subscription without effect, since nothing changes: true for a target of this store, false for another type. */
+    /**
+     * Holds a subscription without effect, since nothing changes: true for a target of this store, false for another type or
+     * a named view that its entries, the full states of the export, do not show.
+     */
     subscribe(target: GesSubscriptionTarget): boolean {
-        return target.typeName === this.typeName;
+        return target.typeName === this.typeName && (target.projection === "" || this.entries.every((entry) => entry.value.customTypeName === target.projection));
     }
 
     /** Ends a subscription; nothing to do. */
     unsubscribe(_target: GesSubscriptionTarget): void {}
 
-    /** `accepted` for a target of this store, which every subscription would be, `none` for another type. */
+    /** `accepted` for a target of this store, which every subscription would be, `none` where {@link subscribe} is false. */
     subscription(target: GesSubscriptionTarget): "none" | "waiting" | "accepted" {
-        return target.typeName === this.typeName ? "accepted" : "none";
+        return this.subscribe(target) ? "accepted" : "none";
     }
 
     /**

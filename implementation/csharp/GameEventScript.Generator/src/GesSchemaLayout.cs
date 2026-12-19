@@ -114,9 +114,12 @@ internal sealed class GesLayoutOwner(string side, string handle, string projecti
 
 // One store: the handle type's name without `@`, the owning side, `client` or `server`, the schema the other side reads, whether
 // the owner sends state along and accepts changes, whether the other side subscribes to it, and whether its entries carry no
-// version although the type has one.
-internal sealed class GesLayoutStore(string handle, string side, string view, bool sendingState, bool acceptingChanges, bool subscribed, bool withoutVersion)
+// version although the type has one. With several views of the type, `readBy` names the further projections whose handles read
+// this view (specs/Network.md#reading-handles), by name.
+internal sealed class GesLayoutStore(string handle, string side, string view, List<string> readBy, bool sendingState, bool acceptingChanges, bool subscribed, bool withoutVersion)
 {
+    internal List<string> ReadBy { get; } = readBy;
+
     internal string Handle { get; } = handle;
 
     internal string Side { get; } = side;
@@ -464,6 +467,9 @@ internal sealed class GesLayoutEncoding
     // A handle or a handle Map's key: the handle type's name without `@`, and whether a handle carries its version.
     internal string Handle = "";
     internal bool Versioned;
+
+    // The projection a handle reads through, empty for the full state; the JSON names it where a network lists its stores.
+    internal string Projection = "";
 }
 
 // Builds the layout from bound schemas. Each reached schema is bound on its own, and a nested schema appears in its parent
@@ -586,10 +592,20 @@ internal static class GesSchemaLayoutBuilder
         var stores = new List<GesLayoutStore>();
         if (network.HasBlockStores)
             foreach (var store in bound.Stores)
-                stores.Add(new GesLayoutStore(store.Type.Name, Side(store.Side), store.View.Name, store.SendsState, store.AcceptsChanges, store.Subscribed, store.HidesVersion));
+                stores.Add(new GesLayoutStore(store.Type.Name, Side(store.Side), store.View.Name, ReadBy(store), store.SendsState, store.AcceptsChanges, store.Subscribed, store.HidesVersion));
         return new GesLayoutNetwork(network.Name, bound.Hash, routes, owners, subscriptions, network.Parties, stores);
 
         static string Side(GesNetworkSide side) => side == GesNetworkSide.Client ? "client" : "server";
+
+        // The projections, beside the store's own, whose handles read the store among several views of its type.
+        List<string> ReadBy(GesNetworkStore store)
+        {
+            var names = new List<string>();
+            if (bound.Views(store.Type.Name).Length == 1) return names;
+            foreach (var projection in store.Type.Projections)
+                if (projection != store.Projection && bound.ReadStore(store.Type.Resolved, projection.Declaration) == store) names.Add(projection.Name);
+            return names;
+        }
 
         string Named(GesHandleType handle, string projection) => network.Views(handle.Resolved).Count > 1 ? projection : "";
     }
@@ -866,6 +882,7 @@ internal static class GesSchemaLayoutBuilder
                 encoding.Kind = GesLayoutKind.Handle;
                 encoding.Handle = type.HandleType!.Name;
                 encoding.Versioned = type.IsVersioned;
+                encoding.Projection = type.Projection?.Name ?? "";
                 index = node.Next;
                 return encoding;
             case GesSchemaTypeKind.Map when type.HandleType is { } key:

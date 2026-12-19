@@ -11,13 +11,13 @@
 # cases) and writes the generation layout of each schemaApi codec case below artifacts/typescript/schema-fixtures
 # (scripts/prepare-schema-fixtures.py). A runner exit of 3 passes only when every case that did not pass is a skip for a
 # capability the client deliberately lacks (literal-parsing, external-values, network-datagram, network-encryption,
-# network-client-stores, network-store-views, and schema-api for the schemaApi cases outside the codec of schema-values); the server-end and
+# network-client-stores, and schema-api for the schemaApi cases outside the codec of schema-values); the server-end and
 # resume cases run against recorded C# server ends.
 # A static store test reads the checked-in store export with generated models, and model tests pin optional and
-# required Lists and fixed Lists filled with their defaults. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
+# required Lists, fixed Lists filled with their defaults and the generated client of a network with several views. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
 # together, of runtime and the static store, of runtime with the encoder entry point and of runtime, network client and
-# encoder, and fails when the runtime exceeds 30,720 bytes (30 KiB), runtime and network client exceed 57,344 bytes
-# (56 KiB) or runtime, network client and encoder exceed 63,488 bytes (62 KiB).
+# encoder, and fails when the runtime exceeds 30,720 bytes (30 KiB), runtime and network client exceed 58,368 bytes
+# (57 KiB) or runtime, network client and encoder exceed 63,488 bytes (62 KiB).
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -69,6 +69,11 @@ ges_step "esbuild fills-model test" "$workspace/node_modules/.bin/esbuild" packa
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/fills-model.test.mjs"
 ges_step "node fills-model test" node "$output/model-tests/fills-model.test.mjs"
+# The generated client of a network with several views of a handle type.
+ges_step "esbuild network-views test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/network-views.test.ts --bundle --platform=node --format=esm \
+    --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
+    --outfile="$output/model-tests/network-views.test.mjs"
+ges_step "node network-views test" node "$output/model-tests/network-views.test.mjs"
 
 cd "$root"
 # Record the C# server of every networkApi case the client runs; expectations stay in the corpus.
@@ -99,7 +104,7 @@ for kind in valueApi messageApi networkApi schemaApi; do
 import json
 import sys
 
-ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'message-derivation', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-store-views', 'schema-api'}
+ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'message-derivation', 'network-datagram', 'network-encryption', 'network-client-stores', 'schema-api'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]
@@ -123,9 +128,10 @@ done
 # loads, and both with the encoder entry point, which a client that sends records or change bases adds. Exceeding one
 # fails; each report shows the remaining headroom. The client budgets grew by 2 KiB each with reconnecting (the policy,
 # the suspended state, the new-session reset of queues, numbering and caches and the end's attempt schedule), which
-# every networked client needs and which cannot live in a separate entry point because the client end drives it.
+# every networked client needs and which cannot live in a separate entry point because the client end drives it. The
+# client budget grew by 1 KiB with the views of a handle type, which the connection's store lookups and subscriptions read.
 runtime_budget=30720
-client_budget=57344
+client_budget=58368
 sending_budget=63488
 measure() {
     # measure <label> <bundle> [budget]

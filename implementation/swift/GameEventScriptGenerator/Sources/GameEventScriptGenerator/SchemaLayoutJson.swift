@@ -9,6 +9,7 @@
 enum GesSchemaLayoutJson {
     static func write(_ layout: GesSchemaLayout) -> String {
         var json = Writer()
+        json.handleProjections = layout.networks.contains { !$0.stores.isEmpty }
         json.beginObject()
         json.number("layout", Int64(GesSchemaLayout.version))
         json.strings("roots", layout.rootNames)
@@ -124,6 +125,7 @@ enum GesSchemaLayoutJson {
                         json.string("handle", store.handle)
                         json.string("side", store.side)
                         json.string("view", store.view)
+                        if !store.readBy.isEmpty { json.strings("readBy", store.readBy) }
                         if store.sendingState { json.boolean("sendingState", true) }
                         if store.acceptingChanges { json.boolean("acceptingChanges", true) }
                         if store.subscribed { json.boolean("subscribed", true) }
@@ -338,6 +340,7 @@ enum GesSchemaLayoutJson {
             json.string("name", encoding.schema)
         case .handle:
             json.string("name", encoding.handle)
+            if json.handleProjections && !encoding.projection.isEmpty { json.string("projection", encoding.projection) }
             json.boolean("versioned", encoding.versioned)
         case .handleMap:
             json.string("key", encoding.handle)
@@ -390,6 +393,9 @@ enum GesSchemaLayoutJson {
     struct Writer {
         var text = ""
         private var filled: [Bool] = []
+
+        // Whether handles name the projection they read through, as they do where a network lists its stores.
+        var handleProjections = false
 
         // An object as the whole document or as an array element.
         mutating func beginObject() {

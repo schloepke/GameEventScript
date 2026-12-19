@@ -1046,6 +1046,11 @@ _ = try connection.changeRoute.subscribe(.forStore("Profile", projection: "Profi
 let guests = try connection.store(profile, projection: "ProfilePublic")
 ```
 
+```ts
+const guests = connection.store("Profile", "ProfilePublic");
+guests.subscribe(GesSubscriptionTarget.store("Profile"));  // the view of this cache
+```
+
 Without a name it gets the full state, or the only view. A view the network does not list is refused on the client with
 `notShared`. A profile that becomes private leaves `:ProfilePublic` as `notVisible` and stays in the staff's view, and a
 change of a field the public view does not show sends guests nothing; its entries carry no revision that would tell.

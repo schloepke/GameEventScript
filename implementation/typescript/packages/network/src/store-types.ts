@@ -15,7 +15,7 @@ export class GesStoreEntry {
     readonly id: string;
     /**
      * The handle without projection, carrying the version a resolve answers: the content hash for a type versioned by
-     * `hash(#ges)`, the native version for a revision or SHA type, none otherwise.
+     * `hash(#ges)`, the native version for a revision or SHA type, none otherwise and in a store that hides its versions.
      */
     readonly handle: GesHandle;
     /**
@@ -84,7 +84,7 @@ export interface GesStoreChange {
 
 /**
  * The target of a store subscription (specs/Network.md#store-subscriptions): a whole store, the parts of one root of a
- * type with a part, or one entry. Create it with {@link GesSubscriptionTarget.store}, {@link GesSubscriptionTarget.root}
+ * type with a part, or one entry, read through one view. Create it with {@link GesSubscriptionTarget.store}, {@link GesSubscriptionTarget.root}
  * or {@link GesSubscriptionTarget.entry}.
  */
 export class GesSubscriptionTarget {
@@ -94,16 +94,22 @@ export class GesSubscriptionTarget {
     readonly typeName: string;
     /** The root of a root target, as a handle of the type without part, or the entry's identity; undefined for a store. */
     readonly handle: GesHandle | undefined;
+    /**
+     * The name of the view the target subscribes to, without `:`: a projection, or the state schema for the full state.
+     * Empty when the target names none: the full state, else the only view (specs/Network.md#choosing-a-view).
+     */
+    readonly projection: string;
 
-    private constructor(kind: "store" | "root" | "entry", typeName: string, handle: GesHandle | undefined) {
+    private constructor(kind: "store" | "root" | "entry", typeName: string, handle: GesHandle | undefined, projection: string) {
         this.kind = kind;
         this.typeName = typeName;
         this.handle = handle;
+        this.projection = projection;
     }
 
     /** Every entry of a store. */
-    static store(typeName: string): GesSubscriptionTarget {
-        return new GesSubscriptionTarget("store", typeName, undefined);
+    static store(typeName: string, projection = ""): GesSubscriptionTarget {
+        return new GesSubscriptionTarget("store", typeName, undefined, projection);
     }
 
     /**
@@ -111,19 +117,24 @@ export class GesSubscriptionTarget {
      * `GesHandle.createKeyed("Slot", GesHandle.create("Crew", GesValue.text("alpha")))`.
      * @throws {@link GesApiError} for a handle with a part.
      */
-    static root(handle: GesHandle): GesSubscriptionTarget {
+    static root(handle: GesHandle, projection = ""): GesSubscriptionTarget {
         if (handle.hasPart) throw new GesApiError("A root target names its root without part.");
-        return new GesSubscriptionTarget("root", handle.typeName, handle.identity);
+        return new GesSubscriptionTarget("root", handle.typeName, handle.identity, projection);
     }
 
     /** One entry; the version and projection of the handle are ignored. */
-    static entry(handle: GesHandle): GesSubscriptionTarget {
-        return new GesSubscriptionTarget("entry", handle.typeName, handle.identity);
+    static entry(handle: GesHandle, projection = ""): GesSubscriptionTarget {
+        return new GesSubscriptionTarget("entry", handle.typeName, handle.identity, projection);
     }
 
-    /** Targets are equal with the same kind, type and handle identity. */
+    /** @internal The same target of a named view. */
+    of(projection: string): GesSubscriptionTarget {
+        return new GesSubscriptionTarget(this.kind, this.typeName, this.handle, projection);
+    }
+
+    /** Targets are equal with the same kind, type, handle identity and named view. */
     equals(other: GesSubscriptionTarget): boolean {
-        return this.kind === other.kind && this.typeName === other.typeName && (this.handle === undefined ? other.handle === undefined : other.handle !== undefined && this.handle.equals(other.handle));
+        return this.kind === other.kind && this.typeName === other.typeName && this.projection === other.projection && (this.handle === undefined ? other.handle === undefined : other.handle !== undefined && this.handle.equals(other.handle));
     }
 
     /** @internal Whether the target covers an entry: a store target every entry, a root target its parts, an entry target itself. */
@@ -137,9 +148,10 @@ export class GesSubscriptionTarget {
 
 /**
  * Why the owner, or this side's cache limit, refused a store subscription: `missing` for an entry the owner has no object
- * for; an entry it does not show is accepted with a `notVisible` removal as its initial state.
+ * for; an entry it does not show is accepted with a `notVisible` removal as its initial state. `notShared` is this side's
+ * own refusal, without asking the owner, of a view the network does not list (specs/Network.md#choosing-a-view).
  */
-export type GesSubscriptionRefusal = "limit" | "missing" | "notEnumerable";
+export type GesSubscriptionRefusal = "limit" | "missing" | "notEnumerable" | "notShared";
 
 /** The verb of a change operation, as the transaction verbs of specs/Language.md#transactions. */
 export type GesChangeVerb = "set" | "add" | "subtract" | "scale" | "raise" | "lower" | "append" | "removeFirst" | "remove" | "removeAll";

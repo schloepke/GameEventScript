@@ -146,15 +146,20 @@ extension GesTypeScriptEmitter {
 
         func scratch(_ route: GesLayoutRoute) -> String { "__out" + (route.verb == "publishes" ? "Publish" : "Send") + route.root }
 
-        // The cache a lookup by the type alone gives; the client reads no projection among several views yet.
-        let stores = network.owners.filter { $0.side != "client" && $0.view.isEmpty }
+        let stores = network.owners.filter { $0.side != "client" }
+
+        // The getter of a view's cache; a projection among several views of the type adds its name.
+        func getter(_ owner: GesLayoutOwner) -> String { GesSchemaPlanner.camel(owner.handle) + (owner.view.isEmpty ? "" : "As" + owner.view) + "Store" }
+
+        func written(_ owner: GesLayoutOwner) -> String { "@" + owner.handle + (owner.view.isEmpty ? "" : "(:" + owner.view + ")") }
+
         var names: [(name: String, origin: String)] = [
             ("end", "the wrapped end"), ("connection", "the connection"), ("close", "the close method"), ("poll", "the poll method"), ("connect", "the connect function"),
             ("constructor", "the constructor"), ("setToken", "the set token method"),
         ]
         for route in end.outgoing { names.append((method(route), "the method of the route \(route.spelling)")) }
         if end.hasTopics { names.append(("publishTick", "the tick method")) }
-        for owner in stores { names.append((GesSchemaPlanner.camel(owner.handle) + "Store", "the cache of the store @\(owner.handle)")) }
+        for owner in stores { names.append((getter(owner), "the cache of the store \(written(owner))")) }
         try GesSchemaPlanner.unique(clientName, names)
 
         try declare(clientName, "the client end of the network :\(net)")
@@ -204,9 +209,9 @@ extension GesTypeScriptEmitter {
         code.close()
         for owner in stores {
             code.blank()
-            code.line("/** The cache of the store of `@\(owner.handle)` that the server owns; its listeners receive the store's events. */")
-            code.open("get \(GesSchemaPlanner.camel(owner.handle))Store(): GesNetworkCache {")
-            code.line("return this.end.connection.store(\(Self.quote(owner.handle)));")
+            code.line("/** The cache of the store of `\(written(owner))` that the server owns; its listeners receive the store's events. */")
+            code.open("get \(getter(owner))(): GesNetworkCache {")
+            code.line("return this.end.connection.store(\(Self.quote(owner.handle))\(owner.view.isEmpty ? "" : ", " + Self.quote(owner.view)));")
             code.close()
         }
 
@@ -471,14 +476,15 @@ extension GesTypeScriptEmitter {
             // A network without party values has no party type, and its rules read none. A parameter the rule does not read
             // starts with an underscore, which unused-parameter checks skip.
             let party = !rule.parties.isEmpty
+            let state = rule.reads(.field) ? "state" : "_state"
             let handle = rule.reads(.`self`) ? "handle" : "_handle"
             let values = rule.reads(.party) ? "party" : "_party"
-            code.line(" * @param state - The entry's full state.")
+            code.line(" * @param \(state) - The entry's full state.")
             code.line(" * @param \(handle) - The entry's handle, `self`; its version does not count.")
             if party { code.line(" * @param \(values) - The party values of the other side.") }
             code.line(" * @returns Whether the other side sees the entry.")
             code.line(" */")
-            code.open("static \(rule.function)(state: \(rule.stateType), \(handle): \(GesModelPlanner.handleName(plan.handle))\(party ? ", \(values): \(rule.holder)_Party" : "")): boolean {")
+            code.open("static \(rule.function)(\(state): \(rule.stateType), \(handle): \(GesModelPlanner.handleName(plan.handle))\(party ? ", \(values): \(rule.holder)_Party" : "")): boolean {")
             code.line("return \(text);")
             code.close()
             for helper in helpers {

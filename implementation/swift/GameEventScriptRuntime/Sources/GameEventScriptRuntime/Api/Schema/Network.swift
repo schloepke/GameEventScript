@@ -574,7 +574,7 @@ public final class GesBoundNetwork: @unchecked Sendable {
 
     /// The stores of a handle type, one per listed view in store order; empty without one.
     /// - Parameter typeName: The handle type's name without `@`.
-    @_spi(Network) public func views(_ typeName: String) -> [GesNetworkStore] { storesByType[typeName]?.views ?? [] }
+    @_spi(Network) @_spi(Generator) public func views(_ typeName: String) -> [GesNetworkStore] { storesByType[typeName]?.views ?? [] }
 
     // The store a handle with this projection, nil for the full state, reads (specs/Network.md#reading-handles); nil without one.
     func readStore(_ handle: GesResolvedHandle, _ projection: GesResolvedDeclaration?) -> GesNetworkStore? { Self.readStore(storesByType, handle, projection) }
@@ -583,7 +583,7 @@ public final class GesBoundNetwork: @unchecked Sendable {
     /// - Parameters:
     ///   - type: The handle type.
     ///   - projection: The projection, or nil for the full state.
-    @_spi(Network) public func readStore(_ type: GesHandleType, _ projection: GesSchema?) -> GesNetworkStore? { readStore(type.resolved, projection?.declaration) }
+    @_spi(Network) @_spi(Generator) public func readStore(_ type: GesHandleType, _ projection: GesSchema?) -> GesNetworkStore? { readStore(type.resolved, projection?.declaration) }
 
     /// The store a handle reads by the projection it carries; nil without one, also for a projection its type does not have.
     /// - Parameter handle: The handle.

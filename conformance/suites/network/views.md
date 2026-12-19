@@ -1318,3 +1318,236 @@ network:
     - "client entry 1 2 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1}"
     - "client cache Flow(:Archived) 0"
 ```
+
+---
+
+## Test: A handle through an unlisted projection reads the nearest wider view
+
+The message names entry 1 through `:Label`, which the network does not list. It selects its fields from `:FlowPublic`
+without a filter, so the handle reads that view and carries its state, not the full state's. Subscribing to `:Label` by
+name is still refused, because a named view is exact.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: views-wider-read
+requires:
+  optional: [network-store-views]
+networkApi:
+  sources: ["schema :Flow as { title: :Text max 16, owner: :Number integer between 0 and 99, shared: :Boolean }\nprojection :FlowPublic of :Flow as { title, owner }\nprojection :Label of :FlowPublic as { title }\nprojection :Shared of :Flow as { title } where shared\nhandle @Flow of :Flow with id :Number integer between 0 and 999 versioned by revision\nwire schema :Note as { value: :Number integer between 0 and 9 }\nwire schema :Look as { flow: @Flow(:Label) }\nnetwork :Desk as {\n  server sends :Look reliable\n  server owns @Flow {\n    as @Flow\n    as :FlowPublic sending state\n  }\n}\n"]
+  network: "Desk"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Flow", "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", owner: 7, shared: false])", "revision": 1}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "0100"}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Flow", "projection": "FlowPublic"}}
+    - {"read": {"side": "client", "type": "Flow"}}
+    - {"storeSubscribe": {"side": "client", "type": "Flow", "projection": "Label"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e013dab97a9494da0620157e1f44a80f1a9d08080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "server send queued"
+    - "server packet 05020000030000002d2d0301010202000c2ca701a7052598bdbd1a214266b08c81aaaf1dc3741af7d739eb1e77a2d6f10005e3cdadec000101000002020100"
+    - "client store 1"
+    - "client cacheAdded 1"
+    - "client message 0 0100"
+    - "client cache Flow(:FlowPublic) 1"
+    - "client entry 1 - {\"value\":{\"entries\":[{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"FlowPublic\",\"type\":\"Record\"},\"version\":1}"
+    - "client cache Flow 0"
+    - "client storeSubscribe false"
+    - "client subscriptionRefused -1 store Flow(:Label) notShared"
+```
+
+---
+
+## Test: Ending one subscription leaves the other views, and a removed entry leaves them all
+
+The client subscribes to the full state, `:FlowPublic` and `:Shared`, and then ends the subscription of `:FlowPublic`.
+The next commit arrives in the two views left. When the owner removes the entry, both lose it with the reason `missing`,
+and the cache of `:FlowPublic` keeps what it last held.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: views-unsubscribe-remove
+requires:
+  optional: [network-store-views]
+networkApi:
+  sources: ["schema :Flow as { title: :Text max 16, owner: :Number integer between 0 and 99, shared: :Boolean }\nprojection :FlowPublic of :Flow as { title, owner }\nprojection :Label of :FlowPublic as { title }\nprojection :Shared of :Flow as { title } where shared\nhandle @Flow of :Flow with id :Number integer between 0 and 999 versioned by revision\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Desk as {\n  server sends :Note reliable\n  server owns @Flow {\n    as @Flow\n    as :FlowPublic\n    as :Shared\n  }\n}\n"]
+  network: "Desk"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Flow", "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", owner: 7, shared: true])", "revision": 1}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Flow"}}
+    - {"storeSubscribe": {"side": "client", "type": "Flow", "projection": "FlowPublic"}}
+    - {"storeSubscribe": {"side": "client", "type": "Flow", "projection": "Shared"}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"storeUnsubscribe": {"side": "client", "type": "Flow", "projection": "FlowPublic"}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"storeChanged": {"side": "server", "type": "Flow", "set": [{"id": 1, "state": ":Record(\"Flow\", [title: \"uno\", owner: 7, shared: true])", "revision": 2}]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"storeChanged": {"side": "server", "type": "Flow", "remove": [{"id": 1}]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Flow"}}
+    - {"read": {"side": "client", "type": "Flow", "projection": "FlowPublic"}}
+    - {"read": {"side": "client", "type": "Flow", "projection": "Shared"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0106b52d39888d9656011e18ffd98d4da9a08080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client storeSubscribe true"
+    - "client storeSubscribe true"
+    - "client packet 05020000020000000303090100030100000303090200040200000303090300"
+    - "server packet 05030000000000000000020000002e2e03010102020052b60009057f2ef81bc72566a402cbb93536ba9c868188f078a63b811537403f010205e3cdadec100201000003030b0100030200002d2d0301010202000c2ca701a7052598bdbd1a214266b08c81aaaf1dc3741af7d739eb1e77a2d6f10005e3cdadec000303000003030b0200040400002c2c03010102020075ed444d34e4976c50e436e64c0d6492bf1ef2bb4eda8cb5f704611fbddce7750004e3cdad0c0405000003030b0300"
+    - "client store 0"
+    - "client cacheAdded 1"
+    - "client store 1"
+    - "client cacheAdded 1"
+    - "client store 2"
+    - "client cacheAdded 1"
+    - "client storeUnsubscribe"
+    - "client packet 050301000000000000000303000002020a02"
+    - "server storeChanged"
+    - "server packet 05030100010001000000020600002e2e0c0101010202019d76f735f77015852df9ba6b5bf7b24d4187bcf8a2e82f6960c35fe66cddf78801040419756e6f040700002d2d0c01010102020028ca735ae7853bc4d8d5e85a6ca89629d873f514bfd0e0ce7fbfb035c1da3b890004a3ceed0d"
+    - "client store 0"
+    - "client storeChange changed 1"
+    - "client cacheChanged 1"
+    - "client store 2"
+    - "client storeChange changed 1"
+    - "client cacheChanged 1"
+    - "server storeChanged"
+    - "server packet 050302000100010000000208000007070c0101010202040409000007070c010101020204"
+    - "client store 0"
+    - "client storeChange removed 1"
+    - "client cacheRemoved 1 missing"
+    - "client store 2"
+    - "client storeChange removed 1"
+    - "client cacheRemoved 1 missing"
+    - "client cache Flow 0"
+    - "client cache Flow(:FlowPublic) 1"
+    - "client entry 1 - {\"value\":{\"entries\":[{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"FlowPublic\",\"type\":\"Record\"},\"version\":1}"
+    - "client cache Flow(:Shared) 0"
+```
+
+---
+
+## Test: A root target covers the parts its view shows
+
+The client subscribes to the open steps of flow 1. It receives the open one of its two steps and nothing of flow 2. A step
+that opens enters, one of flow 2 sends nothing, and the subscription of a single step through the same view, which closed
+meanwhile, starts with a `notVisible` removal.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: views-root-target
+requires:
+  optional: [network-store-views]
+networkApi:
+  sources: ["schema :Flow as { title: :Text max 16 }\nschema :Step as { text: :Text max 16, open: :Boolean }\nprojection :OpenStep of :Step as { text } where open\nhandle @Flow of :Flow with id :Number integer between 0 and 99\nhandle @Step of :Step keyed by @Flow with part :Number integer between 0 and 9\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Desk as {\n  server sends :Note reliable\n  server owns @Step {\n    as @Step\n    as :OpenStep\n  }\n}\n"]
+  network: "Desk"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Step", "objects": [{"id": 1, "part": 1, "state": ":Record(\"Step\", [text: \"draft\", open: true])"}, {"id": 1, "part": 2, "state": ":Record(\"Step\", [text: \"check\", open: false])"}, {"id": 2, "part": 1, "state": ":Record(\"Step\", [text: \"other\", open: true])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Step", "projection": "OpenStep", "root": 1}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"storeChanged": {"side": "server", "type": "Step", "set": [{"id": 1, "part": 2, "state": ":Record(\"Step\", [text: \"check\", open: true])"}, {"id": 2, "part": 1, "state": ":Record(\"Step\", [text: \"changed\", open: true])"}]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"storeChanged": {"side": "server", "type": "Step", "set": [{"id": 1, "part": 1, "state": ":Record(\"Step\", [text: \"draft\", open: false])"}]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"storeSubscribe": {"side": "client", "type": "Step", "projection": "OpenStep", "handle": {"id": 1, "part": 1}}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Step", "projection": "OpenStep"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01e6447db420913845011e18ffd98d4da9a08080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client packet 05020000030000000606090101010202"
+    - "server packet 05030000000000000000030000002f2f03010102010200ed3cd4ce54551cde5d3dce1b2c4a5616e4129fded8f633f47f62f0804c0674920006854c2ecc8c0e0301000003030b0100"
+    - "client store 1"
+    - "client cacheAdded 1 1"
+    - "server storeChanged"
+    - "server packet 050301000000000000000302000030300c010101020104005e7b135a04ea7be03ebfe9ff887c5a740c44297098c746814efefc1e9bdedd5b0006650cad6c6c0d"
+    - "client store 1"
+    - "client storeChange created 1 2"
+    - "client cacheAdded 1 2"
+    - "server storeChanged"
+    - "server packet 050302000000000000000303000008080c01010102010205"
+    - "client store 1"
+    - "client storeChange removed 1 1"
+    - "client cacheRemoved 1 1 notVisible"
+    - "client storeSubscribe true"
+    - "client packet 0503010002000300000003010000070709020201020102"
+    - "server packet 05030300010001000000030400000707030101020102050305000003030b0200"
+    - "client store 1"
+    - "client cacheRemoved 1 1 notVisible"
+    - "client cache Step(:OpenStep) 1"
+    - "client entry 1 2 - {\"value\":{\"entries\":[{\"key\":\"text\",\"value\":{\"type\":\"Text\",\"value\":\"check\"}}],\"name\":\"OpenStep\",\"type\":\"Record\"},\"version\":1}"
+```

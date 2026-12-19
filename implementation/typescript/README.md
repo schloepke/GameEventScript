@@ -64,6 +64,11 @@ Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.
   request that a rejection names (`detail` `""` for none).
   Entries over `maxStoreBytes` are evicted least recently used and forgotten towards the owner; `maxSubscriptions`
   and `maxSubscribedBytes` bound the subscriptions.
+- Each view of an `owns` block is a store with a cache of its own: `store("Workflow", "WorkflowPublic")`, without a name
+  the full state or else the only view. `readStore(handle)` gives the cache of the nearest view a handle reads by the
+  projection it carries, which decoding takes from the field. A `GesSubscriptionTarget` may name a view;
+  `GesNetworkConnection.subscribeStore(target)` refuses an unlisted one with `notShared`, without asking the owner. The
+  entries of a projection among several views carry no version.
 - A view reads a cache through the `GesStoreSource` interface (`entries`, `entry`, `module`, `handles`, `listen`), whose
   `GesStoreEntry` holds the handle with its version, the view state as a Record, its full record, entry hash and
   native version (the content hash for a type versioned by `hash(#ges)`). `GesStaticStore` (phase C) implements the same interface.
@@ -88,7 +93,7 @@ Phase D1, generated schema code ([specs/Schemas.md#typescript](../../specs/Schem
   wire records with `write`/`read`, deltas and keyed lists, models with `toGesValue`/`fromGesValue` and
   `toJson`/`fromJson`, tag sets, unions, message sets with `dispatch`, handles and, for a network root, the typed client
   end `Game.Client`, whose bound network comes from the layout the module embeds.
-- `Generated` holds the checked-in output for the fleet, network, tree, geometry, computed, store and views fixtures,
+- `Generated` holds the checked-in output for the fleet, network, network views, tree, geometry, computed, store and views fixtures,
   which the C# Generator tests and `scripts/compare-schema-generation.py` require current; `scripts/test-generated-schemas.py`
   compiles the TypeScript output of every corpus schema and runs its bytes through a harness.
 - An `optional` List of a model stays `undefined` unless given and never becomes `[]`: `toGesValue` leaves it out, and
@@ -179,9 +184,9 @@ Phase E, packages and gates:
   imports both by name. With `--build --pack` it also compiles the workspace and writes both tarballs, so a project can
   install the packages from a checkout before they are published
   ([Packages](../../docs/guide/distribution/Packages.md)).
-- Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 57,344
-  (56 KiB), runtime, network client and encoder entry point at most 63,488 (62 KiB), both client budgets 2 KiB larger
-  since reconnecting, which with resuming they still hold; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, which has no budget of its own.
+- Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 58,368
+  (57 KiB), runtime, network client and encoder entry point at most 63,488 (62 KiB), both client budgets 2 KiB larger
+  since reconnecting, and the network client's another 1 KiB since it reads several views of a handle type; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, which has no budget of its own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
 - `scripts/verify-port-names.py` checks every name the two entry points export against the C# types
@@ -201,7 +206,7 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 | `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point, `encode.ts` the entry point `@gameeventscript/runtime/encode` |
 | `packages/runtime/tests` | `node:test` unit tests for what the shared corpus does not cover |
 | `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point |
-| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores, static stores; `model` reads the store export with generated models |
+| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores, static stores; `model` reads the store export with generated models and drives the generated client of a network with several views |
 | `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`, the codec cases of `schemaApi`) |
 | `Generated` | checked-in `ges schema generate --language typescript` output of the SchemaGeneration fixtures |
 | `types/node.d.ts` | the few Node.js declarations the tests and the adapter use |
@@ -228,9 +233,9 @@ store test with generated models, stages the npm packages and measures the min+g
 runtime and network client together (without the static store, which such a client tree-shakes away), of runtime and
 the static store, of runtime with the encoder and of runtime, network client and encoder, failing above the size
 budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `network-server-end`, `network-resume`,
-`schema-values`, `schema-computed` and `change-bases`, the two network ones because the recorded C# server stands in for
+`network-store-views`, `schema-values`, `schema-computed` and `change-bases`, the server end and resume ones because the recorded C# server stands in for
 the server end and the resuming server; cases that require the optional capabilities `literal-parsing`,
-`external-values`, `network-datagram`, `network-encryption`, `network-client-stores` or `network-store-views`, and the
+`external-values`, `network-datagram`, `network-encryption` or `network-client-stores`, and the
 `schemaApi` cases outside the codec and the change bases (missing `schema-api`), are reported as skipped, with their count per capability,
 and every other case must pass.
 
@@ -243,7 +248,7 @@ bytes, values and bases come only from the corpus.
 
 The network replay needs .NET 10. A networkApi case has two sides, and the client has no server. So
 `scripts/prepare-network-fixtures.py` selects the cases without an optional network capability other than
-`network-server-end` and `network-resume`, and the C# fixture
+`network-server-end`, `network-resume` and `network-store-views`, and the C# fixture
 exporter (`--network`) runs each twice: once as the C# adapter does, and once over a recording proxy of the server and
 a copy of the network simulator that records its drawn delays. Both traces must be equal. It writes the unchanged
 case input, the client's generation layout (with each store's view as a further root), the value JSON of the GES

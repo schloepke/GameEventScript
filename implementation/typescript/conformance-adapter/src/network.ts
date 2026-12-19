@@ -28,7 +28,6 @@ import {
     GesSubscriptionTarget,
     type GesChangeOperation,
     type GesChangeVerb,
-    type GesNetworkCache,
     type GesNetworkEvent,
     type GesNetworkSendStatus,
     type GesNetworkState,
@@ -543,7 +542,7 @@ function run(input: JsonObject, recorded: Fixture): Json {
     // A client end reports store events to the listeners of its caches, in event order.
     if (end !== undefined)
         for (const store of connection.network.stores)
-            if (store.side === "server") connection.store(store.type.name).listen((event) => trace.push(...storeLines("client", store.index, event)));
+            if (store.side === "server") connection.store(store.type.name, store.view.name).listen((event) => trace.push(...storeLines("client", store.index, event)));
     const handler = (next: GesNetworkEndEvent): void => {
         const shownLine = endLine(next);
         if (shownLine !== undefined) trace.push(shownLine);
@@ -805,8 +804,8 @@ function storeLines(name: string, route: number, event: GesStoreEvent): string[]
             ];
         case "subscriptionRefused": {
             const target = event.target;
-            const shownTarget =
-                target.kind === "store" ? "store " + target.typeName : target.kind === "root" ? "root " + target.typeName + " " + key(target.handle!.id) : "entry " + target.typeName + " " + identity(target.handle!);
+            const type = target.kind + " " + target.typeName + viewText(target.projection);
+            const shownTarget = target.kind === "store" ? type : type + " " + (target.kind === "root" ? key(target.handle!.id) : identity(target.handle!));
             return [name + " subscriptionRefused " + route + " " + shownTarget + " " + event.refusal];
         }
         case "changeAnswered":
@@ -849,21 +848,21 @@ class ClientStores {
         switch (action) {
             case "storeSubscribe": {
                 const target = this.target(step);
-                return [name + " storeSubscribe " + (this.cache(target.typeName)?.subscribe(target) === true ? "true" : "false")];
+                return [name + " storeSubscribe " + (this.connection.subscribeStore(target) ? "true" : "false")];
             }
             case "storeUnsubscribe": {
                 const target = this.target(step);
-                this.cache(target.typeName)?.unsubscribe(target);
+                this.connection.unsubscribeStore(target);
                 return [name + " storeUnsubscribe"];
             }
             case "fetch":
-                return [name + " fetch " + this.connection.store(this.type(step["type"]).name).fetch(text(step["module"]))];
+                return [name + " fetch " + this.connection.store(this.type(step["type"]).name, view(step)).fetch(text(step["module"]))];
             case "resolve":
-                return [name + " resolve " + this.connection.resolve(array(step["handles"]).map((raw) => this.handle(raw as JsonObject)))];
+                return [name + " resolve " + this.connection.resolve(array(step["handles"]).map((raw) => this.handle(raw as JsonObject)), view(step))];
             case "read": {
-                const cache = this.connection.store(this.type(step["type"]).name);
+                const cache = this.connection.store(this.type(step["type"]).name, view(step));
                 return [
-                    name + " cache " + cache.typeName + " " + cache.entries.length,
+                    name + " cache " + cache.typeName + viewText(view(step)) + " " + cache.entries.length,
                     ...cache.entries.map((entry) => name + " entry " + identity(entry.handle) + " " + version(entry.handle.version) + " " + entry.value.toJson()),
                 ];
             }
@@ -894,16 +893,6 @@ class ClientStores {
         }
     }
 
-    // The cache of a type the client receives; a subscription of another type is refused without a request, as in C#.
-    private cache(typeName: string): GesNetworkCache | undefined {
-        try {
-            return this.connection.store(typeName);
-        } catch (error) {
-            if (error instanceof GesApiError) return undefined;
-            throw error;
-        }
-    }
-
     private type(raw: Json | undefined) {
         return this.layout.handleType(text(raw));
     }
@@ -921,12 +910,12 @@ class ClientStores {
     // The target of {"type"} for the store, with "root" for the parts of a root or "handle" for one entry.
     private target(step: JsonObject): GesSubscriptionTarget {
         const type = this.type(step["type"]);
-        if ("handle" in step) return GesSubscriptionTarget.entry(this.handle(step["handle"] as JsonObject, type.name));
+        if ("handle" in step) return GesSubscriptionTarget.entry(this.handle(step["handle"] as JsonObject, type.name), view(step));
         if ("root" in step && type.form !== "plain") {
             const root = GesHandle.create(type.root, keyValue(step["root"]));
-            return GesSubscriptionTarget.root(type.form === "keyed" ? GesHandle.createKeyed(type.name, root) : GesHandle.createAttached(type.name, root));
+            return GesSubscriptionTarget.root(type.form === "keyed" ? GesHandle.createKeyed(type.name, root) : GesHandle.createAttached(type.name, root), view(step));
         }
-        return GesSubscriptionTarget.store(type.name);
+        return GesSubscriptionTarget.store(type.name, view(step));
     }
 
     // An operation of {"verb", "type", "entry", "field", "index", "operand", "base"}; the operand's value comes from the fixture.
@@ -950,6 +939,15 @@ class ClientStores {
             ...("base" in raw ? { base: changeBase(text(raw["base"])) } : {}),
         };
     }
+}
+
+// The view a step names, empty for none, and its text behind a type's name in a trace line.
+function view(step: JsonObject): string {
+    return step["projection"] === undefined ? "" : text(step["projection"]);
+}
+
+function viewText(name: string): string {
+    return name === "" ? "" : "(:" + name + ")";
 }
 
 function keyValue(raw: Json | undefined): GesValue {

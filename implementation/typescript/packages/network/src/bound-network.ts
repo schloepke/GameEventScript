@@ -5,7 +5,7 @@
 // `ges schema layout <files> --root <Network>` prints: the network hash, the routes, the bound root of each route and
 // the stores (specs/Network.md#stores) with the bound view of each store the client receives.
 
-import { GesApiError, GesSchemaLayout, GesWireRules, type GesBoundSchema, type GesLayoutHandleType, type GesLayoutRoute } from "@gameeventscript/runtime";
+import { GesApiError, GesSchemaLayout, GesWireRules, type GesBoundSchema, type GesHandle, type GesLayoutHandleType, type GesLayoutRoute } from "@gameeventscript/runtime";
 
 /** One route of a bound network. */
 export interface GesNetworkRoute extends GesLayoutRoute {
@@ -15,7 +15,8 @@ export interface GesNetworkRoute extends GesLayoutRoute {
 
 /**
  * A store of a bound network (specs/Network.md#stores), as C# and Swift `GesNetworkStore`: the objects of one handle type
- * that one side owns and the other side reads. Every owned type with state is a store, in the order of the `owns`
+ * that one side owns, as the other side reads them through one view. Each view of an `owns` block is a store of its own;
+ * without such a block, every owned type with state is a store, in the order of the `owns`
  * routes, then every type with state attached to an owned root that a route root, a store view or a `subscribes` route
  * reaches, by name.
  */
@@ -30,6 +31,10 @@ export interface GesNetworkStore {
     readonly side: "client" | "server";
     /** The projection the other side reads, without `:`; empty for the state schema. */
     readonly projection: string;
+    /** With several views of the type, the further projections whose handles read this view (specs/Network.md#reading-handles). */
+    readonly readBy: readonly string[];
+    /** Whether the store hides the version of a versioned type: its entries carry none. */
+    readonly hidesVersion: boolean;
     /**
      * The view the side that does not own the store reads, bound with the layout's parameters: the projection, or else
      * the state schema; the encoding of each entry.
@@ -88,9 +93,21 @@ export class GesBoundNetwork {
         this.carriesState = Object.freeze(routes.map((_, index) => carriesState[index] === true));
     }
 
-    /** The store of a handle type, or undefined. */
-    findStore(typeName: string): GesNetworkStore | undefined {
-        return this.stores.find((store) => store.type.name === typeName);
+    /**
+     * The store of a handle type's view, or undefined: exactly the one that shows the named view, a projection or the state
+     * schema; without a name the full state, else the only view (specs/Network.md#choosing-a-view).
+     */
+    findStore(typeName: string, view = ""): GesNetworkStore | undefined {
+        const stores = this.stores.filter((store) => store.type.name === typeName);
+        return stores.find((store) => (view === "" ? store.projection : store.view.name) === view) ?? (view === "" && stores.length === 1 ? stores[0] : undefined);
+    }
+
+    /**
+     * The store a handle reads by the projection it carries, the nearest listed view, or undefined without one
+     * (specs/Network.md#reading-handles).
+     */
+    readStore(handle: GesHandle): GesNetworkStore | undefined {
+        return readStore(this.stores, handle.typeName, handle.projection);
     }
 
     /**
@@ -107,6 +124,7 @@ export class GesBoundNetwork {
         // The stores: owned types with state in the order of the owns routes, then reached attached types by name.
         const owned = new Map<string, (typeof network.owners)[number]>();
         for (const owner of network.owners) owned.set(owner.handle, owner);
+        const listed = network.stores.length > 0;
         const subscribed = new Set(network.subscriptions.map((subscription) => subscription.handle));
         const stores: Omit<GesNetworkStore, "index" | "channel">[] = [];
         const viewOf = (type: GesLayoutHandleType, projection: string): GesBoundSchema => {
@@ -115,14 +133,31 @@ export class GesBoundNetwork {
                 throw new GesApiError("The layout lacks the view :" + name + " of the store of @" + type.name + "; generate the layout with --root " + name + ".");
             return schemas.schema(name);
         };
-        const declarations: string[] = network.routes.map((route) => route.root);
-        for (const owner of network.owners) {
+        for (const store of network.stores) {
+            const type = schemas.handleType(store.handle);
+            const projection = store.view === type.state ? "" : store.view;
+            stores.push({
+                type,
+                side: store.side,
+                projection,
+                readBy: store.readBy,
+                hidesVersion: store.withoutVersion,
+                view: viewOf(type, projection),
+                sendsState: store.sendingState,
+                acceptsChanges: store.acceptingChanges,
+                subscribed: store.subscribed,
+            });
+        }
+        const declarations: string[] = listed ? [] : network.routes.map((route) => route.root);
+        for (const owner of listed ? [] : network.owners) {
             const type = schemas.handleType(owner.handle);
             if (type.state === "") continue;
             stores.push({
                 type,
                 side: owner.side,
                 projection: owner.projection,
+                readBy: [],
+                hidesVersion: false,
                 view: viewOf(type, owner.projection),
                 sendsState: owner.sendingState,
                 acceptsChanges: owner.acceptingChanges,
@@ -137,10 +172,10 @@ export class GesBoundNetwork {
             viewOf(type, "");
             declarations.push(type.state);
         };
-        for (const subscription of network.subscriptions) reach(schemas.handleType(subscription.handle));
+        for (const subscription of listed ? [] : network.subscriptions) reach(schemas.handleType(subscription.handle));
         const visited = new Set<string>();
         for (let next = 0; next < declarations.length; next++)
-            for (const handle of schemas.reachedHandles(declarations[next]!, visited)) reach(schemas.handleType(handle));
+            for (const { handle } of schemas.reachedHandles(declarations[next]!, visited)) reach(schemas.handleType(handle));
         for (const name of [...attached.keys()].sort(GesWireRules.compareText)) {
             const type = attached.get(name)!;
             const root = owned.get(type.root)!;
@@ -148,6 +183,8 @@ export class GesBoundNetwork {
                 type,
                 side: root.side,
                 projection: "",
+                readBy: [],
+                hidesVersion: false,
                 view: viewOf(type, ""),
                 sendsState: root.sendingState,
                 acceptsChanges: root.acceptingChanges,
@@ -157,7 +194,10 @@ export class GesBoundNetwork {
         const carriesState = network.routes.map(
             (route) =>
                 route.deliveryClass !== "bulk" &&
-                schemas.reachedHandles(route.root).some((handle) => stores.some((store) => store.type.name === handle && store.sendsState && store.side === route.side)),
+                schemas.reachedHandles(route.root).some(({ handle, projection }) => {
+                    const store = readStore(stores, handle, projection);
+                    return store?.sendsState === true && store.side === route.side;
+                }),
         );
         return new GesBoundNetwork(network.name, network.hash, network.routes, roots, stores, carriesState);
     }
@@ -166,6 +206,12 @@ export class GesBoundNetwork {
     static fromLayoutText(text: string, networkName?: string): GesBoundNetwork {
         return GesBoundNetwork.fromLayout(GesSchemaLayout.parse(text), networkName);
     }
+}
+
+// The store a handle of a type with this projection reads: the only view, else the one that shows or is read by it.
+function readStore<Store extends Pick<GesNetworkStore, "type" | "projection" | "readBy">>(stores: readonly Store[], typeName: string, projection: string): Store | undefined {
+    const views = stores.filter((store) => store.type.name === typeName);
+    return views.length === 1 ? views[0] : views.find((store) => store.projection === projection || store.readBy.includes(projection));
 }
 
 // The largest store frame of a network: room for its largest entry and a header, at least 64 KiB; 0 without stores.

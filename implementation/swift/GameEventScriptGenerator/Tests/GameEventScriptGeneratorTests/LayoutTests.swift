@@ -121,9 +121,10 @@ final class LayoutTests: XCTestCase {
                 schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
                 projection :WorkflowPublic of :Workflow as { title }
                 projection :Archived of :Workflow where isArchived
+                projection :Label of :WorkflowPublic as { title }
                 handle @Workflow of :Workflow with id :Number integer between 0 and 99 versioned by revision
                 handle @Note of :Workflow with id :Number integer between 0 and 99
-                wire schema :World as { tick: :Number integer between 0 and 9 }
+                wire schema :World as { tick: :Number integer between 0 and 9, label: @Workflow(:Label) }
                 network :Game as {
                   party isAdmin: :Boolean
                   server publishes :World latest
@@ -166,6 +167,9 @@ final class LayoutTests: XCTestCase {
                       "handle": "Workflow",
                       "side": "server",
                       "view": "WorkflowPublic",
+                      "readBy": [
+                        "Label"
+                      ],
                       "subscribed": true,
                       "withoutVersion": true
                     }
@@ -173,10 +177,12 @@ final class LayoutTests: XCTestCase {
             """
         XCTAssertTrue(text.contains(stores), text)
         XCTAssertTrue(text.contains("\"handle\": \"Workflow\",\n          \"projection\": \"WorkflowPublic\"\n        }\n      ],\n      \"stores\""), text)
+        XCTAssertTrue(text.contains("\"name\": \"Workflow\",\n            \"projection\": \"Label\""), text)
         // Members of a projection among several views name it; those of the full state and of an only view do not.
         let expected: [(GesSchemaLanguage, [String])] = [
             (.csharp, ["IsWorkflowVisible(", "IsWorkflowAsArchivedVisible(", "IsNoteVisible("]),
             (.swift, ["isWorkflowVisible(", "isWorkflowAsArchivedVisible(", "isNoteVisible("]),
+            (.typescript, ["get workflowStore()", "get workflowAsArchivedStore()", "get workflowAsWorkflowPublicStore()", "get noteStore()"]),
         ]
         for (language, names) in expected {
             let code = try GesSchemaGenerator.generate(set, roots: ["Game", "Workflow"], parameters: parameters, options: GesSchemaGenerateOptions(language: language))

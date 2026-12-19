@@ -10,7 +10,7 @@ import type { GesBoundNetwork } from "./bound-network.js";
 import { sha256 } from "./sha256.js";
 import { GesNetworkDeflater, GesNetworkInflater } from "./deflate.js";
 import { LatestSlot, Reassembly, SendQueue, Topic, maximumReliable, maximumStarted } from "./buffers.js";
-import type { GesStoreEvent } from "./store-types.js";
+import type { GesStoreEvent, GesSubscriptionTarget } from "./store-types.js";
 import { GesNetworkCache, StoreLinks } from "./stores.js";
 import {
     GesNetworkCodes,
@@ -325,7 +325,7 @@ export class GesNetworkConnection {
             this.topics.push(undefined);
         }
         this.stores = new StoreLinks(
-            network.stores,
+            network,
             storeFrames,
             {
                 connected: () => this.live,
@@ -400,19 +400,45 @@ export class GesNetworkConnection {
     /**
      * The cache of a store the server owns, which a view reads and whose requests go to the owner
      * (specs/Network.md#stores). Each call returns the same object for the life of the connection.
-     * @throws {@link GesApiError} when the network has no store of the type that the client receives.
+     * @param projection - The view's name without `:`: a projection, or the state schema for the full state; empty for the
+     * full state or else the only view (specs/Network.md#choosing-a-view).
+     * @throws {@link GesApiError} when the network has no such store that the client receives.
      */
-    store(typeName: string): GesNetworkCache {
-        return this.stores.caches[this.stores.receiver(typeName).store.index]!;
+    store(typeName: string, projection = ""): GesNetworkCache {
+        return this.stores.caches[this.stores.receiver(typeName, projection).store.index]!;
+    }
+
+    /**
+     * The cache of the store a handle reads: the nearest view the network lists for the projection it carries
+     * (specs/Network.md#reading-handles). Undefined without one, which reads as not visible.
+     */
+    readStore(handle: GesHandle): GesNetworkCache | undefined {
+        return this.stores.caches[this.network.readStore(handle)?.index ?? -1];
+    }
+
+    /**
+     * Subscribes as {@link GesNetworkCache.subscribe} to the view the target names. A view the network does not list, or none
+     * named among several without the full state, is refused here without asking the owner: it returns false and a
+     * `subscriptionRefused` event with `notShared` follows, whose route is -1.
+     */
+    subscribeStore(target: GesSubscriptionTarget): boolean {
+        return this.stores.subscribeView(target);
+    }
+
+    /** Ends a subscription of the target in the view it names and tells the owner. */
+    unsubscribeStore(target: GesSubscriptionTarget): void {
+        const store = this.network.findStore(target.typeName, target.projection);
+        if (store !== undefined) this.stores.unsubscribe(store.index, target);
     }
 
     /**
      * Requests the entries of handles of the stores the server owns in one batch per store; the owner answers with
      * their states or tells that they are missing or not visible. Handles requested already are not asked again.
+     * @param projection - The view's name as for {@link store}.
      * @throws {@link GesApiError} for a handle of a type without such a store.
      */
-    resolve(handles: readonly GesHandle[]): GesNetworkSendStatus {
-        return this.stores.resolve(handles);
+    resolve(handles: readonly GesHandle[], projection = ""): GesNetworkSendStatus {
+        return this.stores.resolve(handles, projection);
     }
 
     /** Whether the connection takes received bytes now: its frame bucket holds a frame, or it is closed. */

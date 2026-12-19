@@ -29,6 +29,7 @@ export {
     type GesLayoutNetwork,
     type GesLayoutOwner,
     type GesLayoutRoute,
+    type GesLayoutStore,
     type GesLayoutSubscription,
     type GesSchemaKind,
 } from "./schema-layout.js";

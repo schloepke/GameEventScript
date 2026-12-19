@@ -120,9 +120,10 @@ public sealed class GesSchemaLayoutTests
             schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
             projection :WorkflowPublic of :Workflow as { title }
             projection :Archived of :Workflow where isArchived
+            projection :Label of :WorkflowPublic as { title }
             handle @Workflow of :Workflow with id :Number integer between 0 and 99 versioned by revision
             handle @Note of :Workflow with id :Number integer between 0 and 99
-            wire schema :World as { tick: :Number integer between 0 and 9 }
+            wire schema :World as { tick: :Number integer between 0 and 9, label: @Workflow(:Label) }
             network :Game as {
               party isAdmin: :Boolean
               server publishes :World latest
@@ -164,17 +165,22 @@ public sealed class GesSchemaLayoutTests
                       "handle": "Workflow",
                       "side": "server",
                       "view": "WorkflowPublic",
+                      "readBy": [
+                        "Label"
+                      ],
                       "subscribed": true,
                       "withoutVersion": true
                     }
                   ]
             """.ReplaceLineEndings("\n"), text);
         Assert.Contains("\"handle\": \"Workflow\",\n          \"projection\": \"WorkflowPublic\"\n        }\n      ],\n      \"stores\"", text);
+        Assert.Contains("\"name\": \"Workflow\",\n            \"projection\": \"Label\"", text);
         // Members of a projection among several views name it; those of the full state and of an only view do not.
         foreach (var (language, names) in new[]
                  {
                      (GesSchemaLanguage.CSharp, new[] { "IsWorkflowVisible(", "IsWorkflowAsArchivedVisible(", "IsNoteVisible(" }),
-                     (GesSchemaLanguage.Swift, new[] { "isWorkflowVisible(", "isWorkflowAsArchivedVisible(", "isNoteVisible(" })
+                     (GesSchemaLanguage.Swift, new[] { "isWorkflowVisible(", "isWorkflowAsArchivedVisible(", "isNoteVisible(" }),
+                     (GesSchemaLanguage.TypeScript, new[] { "get workflowStore()", "get workflowAsArchivedStore()", "get workflowAsWorkflowPublicStore()", "get noteStore()" })
                  })
         {
             var code = GesSchemaGenerator.Generate(set, ["Game", "Workflow"], parameters, new GesSchemaGenerateOptions { Language = language });

@@ -3891,7 +3891,8 @@ runtime's `GesTypeReference`, `GesMessageSignature` and `GesHandlerSet`. `--bind
 **Networks.** A network root generates its [constants](#network-constants) as static members of the network class, a static
 typed send per client route and the client end `Game.Client` (`Game_Client`): `connect(connector, options?, token?, clock?)`
 or `new Game.Client(end)`, one `send<Root>`/`publish<Root>` per client route that takes a record or a message case, the
-server's stores as `<type>Store` caches, `setToken(token)`, `close` and `poll(handler)`, which hands each received record
+server's stores as `<type>Store` caches, with several [views](Network.md#owns-blocks) of a type the full state's under that
+name and a projection's as `<type>As<Projection>Store` (`workflowAsWorkflowPublicStore`), `setToken(token)`, `close` and `poll(handler)`, which hands each received record
 decoded into a new record as a `Game.ClientEvent`, a discriminated union on `kind`, beside the end's events (`reconnecting`
 and `reconnected` included, as in the other ports). The bound network (`Game.bound`) is created once from
 the generation layout that the module embeds as an object literal; no text is parsed. TypeScript has no server end.
@@ -4011,10 +4012,12 @@ any, then `members` and `memberWidth`; a schema
   The `owners` and the handle types tell the [stores](Network.md#stores) of a network unless an [`owns`
   block](Network.md#owns-blocks) lists several views of a type, has an `attached` line or leaves a reached attached type without a
   store. Such a network adds `stores` after `subscriptions`, every store in store order, each with `handle`, `side`, the
-  owning side, and `view`, the name of the projection or state schema the other side reads, then each only where it holds
+  owning side, and `view`, the name of the projection or state schema the other side reads, then only with several views of
+  the type and when there are any `readBy`, the names of the further projections whose handles [read this
+  view](Network.md#reading-handles), in ascending name order, then each only where it holds
   `sendingState: true`, `acceptingChanges: true`, `subscribed: true` and `withoutVersion: true`, the last for a store whose entries
-  [carry no version](Network.md#reading-handles) although the type has one. *Since: Unreleased.* The TypeScript client does not
-  read such a network yet: `GesBoundNetwork.fromLayout` fails with a `GesApiError`.
+  [carry no version](Network.md#reading-handles) although the type has one. In a layout with such a network, every
+  `handle` encoding of a field that reads through a projection names it as `projection`. *Since: Unreleased.*
   *Since: Unreleased.* A network with [party values](Network.md#party-values) adds `parties` after `routes`, in declared
   order, each with `name` and `type`, the type as the [network hash](Network.md#network-hash) writes it; an owner with a
   [visibility rule](Network.md#visibility-rules) adds `visible` after its other members, with `canonical`, the rule's
@@ -4049,7 +4052,8 @@ any, then `members` and `memberWidth`; a schema
     leaves it out.
   - `schema`: `name`, the type it refers to.
   - `union`: `width` and `alternatives`, in declared order.
-  - `handle`: `name`, the handle type, and `versioned`, whether the field carries the version. *Since: Unreleased.*
+  - `handle`: `name`, the handle type, `projection`, the projection the field reads through, only with one and only in a
+    layout with a network that lists `stores`, and `versioned`, whether the field carries the version. *Since: Unreleased.*
   - `handleMap`: `key`, the handle type, `maxCount`, `width` and `value`, a field named `[]`. *Since: Unreleased.*
   - `nothing`: none.
 

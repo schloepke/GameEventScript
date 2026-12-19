@@ -19,7 +19,7 @@ import {
     type GesLayoutHandleKey,
     type GesLayoutHandleType,
 } from "@gameeventscript/runtime";
-import type { GesNetworkStore } from "./bound-network.js";
+import type { GesBoundNetwork, GesNetworkStore } from "./bound-network.js";
 import { maximumReliable } from "./buffers.js";
 import { sha256 } from "./sha256.js";
 import {
@@ -241,18 +241,19 @@ function readRoot(cursor: Cursor, type: GesLayoutHandleType): GesHandle {
     return handleOf(type, id, GesValue.nothing);
 }
 
-// A native version, which every versioned type requires and an unversioned one leaves out: the content hash for a type
-// versioned by hash(#ges).
-function readNative(cursor: Cursor, type: GesLayoutHandleType): GesValue {
+// A native version, which every versioned type requires and an unversioned one or a store that hides it leaves out: the
+// content hash for a type versioned by hash(#ges).
+function readNative(cursor: Cursor, store: GesNetworkStore): GesValue {
+    const version = store.hidesVersion ? "none" : store.type.version;
     const tag = cursor.byte();
     const native = tag === 0 ? GesValue.nothing : tag === 1 ? GesValue.integer(cursor.zigzag()) : tag === 2 ? GesValue.bytes(cursor.bytes(cursor.count(hashBytes))) : undefined;
     if (native === undefined) throw new GesWireError(GesWireError.invalidTag, "");
     const valid =
-        type.version === "revision"
+        version === "revision"
             ? native.integerValue !== undefined
-            : type.version === "sha1"
+            : version === "sha1"
               ? native.bytesValue?.length === 20
-              : type.version === "sha256" || type.version === "ges"
+              : version === "sha256" || version === "ges"
                 ? native.bytesValue?.length === 32
                 : native.isNothing;
     if (!valid) throw new GesWireError(GesWireError.missingVersion, "");
@@ -378,19 +379,19 @@ export class StoreLinks {
     // session after a reconnect answers them #unreachable (specs/Network.md#reconnecting).
     private openChanges: { index: number; transaction: bigint }[] = [];
 
-    constructor(stores: readonly GesNetworkStore[], frameLimit: number, connection: StoreConnection, maxStoreBytes: number, maxSubscriptions: number) {
+    constructor(private readonly network: GesBoundNetwork, frameLimit: number, connection: StoreConnection, maxStoreBytes: number, maxSubscriptions: number) {
         this.connection = connection;
         this.maxStoreBytes = maxStoreBytes;
         this.maxSubscriptions = maxSubscriptions;
-        this.links = stores.map((store) => new Link(store, store.side === "client", frameLimit));
+        this.links = network.stores.map((store) => new Link(store, store.side === "client", frameLimit));
         for (const link of this.links) if (!link.owner) this.caches[link.store.index] = new GesNetworkCache(this, link.store.index);
     }
 
-    /** @internal The link of a store this side receives; a GesApiError otherwise. */
-    receiver(typeName: string): Link {
-        const link = this.links.find((candidate) => candidate.type.name === typeName);
-        if (link === undefined || link.owner) throw new GesApiError("The network has no store of @" + typeName + " that this side receives.");
-        return link;
+    /** @internal The link of the store of a type's view this side receives; a GesApiError otherwise. */
+    receiver(typeName: string, projection = ""): Link {
+        const store = this.network.findStore(typeName, projection);
+        if (store?.side !== "server") throw new GesApiError("The network has no store of @" + typeName + (projection === "" ? "" : "(:" + projection + ")") + " that this side receives.");
+        return this.links[store.index]!;
     }
 
     private get connected(): boolean {
@@ -413,7 +414,8 @@ export class StoreLinks {
 
     /** Once connected: every store of a `subscribes` route this side receives is subscribed under the number 0. */
     startStaticSubscriptions(): void {
-        for (const link of this.links) if (link.store.subscribed && !link.owner) link.subscriptions.set(0n, { target: GesSubscriptionTarget.store(link.type.name), accepted: false });
+        for (const link of this.links)
+            if (link.store.subscribed && !link.owner) link.subscriptions.set(0n, { target: this.named(link, GesSubscriptionTarget.store(link.type.name)), accepted: false });
     }
 
     /** A closed connection ends every subscription and forgets what waits. */
@@ -497,9 +499,9 @@ export class StoreLinks {
         return true;
     }
 
-    /** Calls the listeners of a store event the embedding takes. */
+    /** Calls the listeners of a store event the embedding takes; a refusal as notShared has no store. */
     notify(index: number, event: GesStoreEvent): void {
-        for (const listener of [...this.links[index]!.listeners]) listener(event);
+        for (const listener of [...(this.links[index]?.listeners ?? [])]) listener(event);
     }
 
     // ---- Receiving ----
@@ -877,7 +879,7 @@ export class StoreLinks {
                 continue;
             }
             const version = cursor.bytes(hashBytes).slice();
-            const native = readNative(cursor, link.type);
+            const native = readNative(cursor, link.store);
             const payload = cursor.bytes(cursor.count(link.frameLimit));
             const baseline = puts.get(id)?.encoded ?? (removes.has(id) ? undefined : link.byId.get(id)?.encoded);
             if (form === deltaForm && baseline === undefined && link.forgotten.has(id)) {
@@ -1190,8 +1192,8 @@ export class StoreLinks {
     }
 
     /** @internal */
-    resolve(handles: readonly GesHandle[]): GesNetworkSendStatus {
-        const links = handles.map((handle) => this.receiver(handle.typeName));
+    resolve(handles: readonly GesHandle[], projection: string): GesNetworkSendStatus {
+        const links = handles.map((handle) => this.receiver(handle.typeName, projection));
         if (!this.connected) return "notConnected";
         for (let index = 0; index < this.links.length; index++) {
             const link = this.links[index]!;
@@ -1220,10 +1222,25 @@ export class StoreLinks {
         return this.links[index]!.entries;
     }
 
+    // The target as the store of a link holds it: one that names no view names the link's where the type alone gives another.
+    private named(link: Link, target: GesSubscriptionTarget): GesSubscriptionTarget {
+        return target.projection === "" && this.network.findStore(link.type.name) !== link.store ? target.of(link.store.view.name) : target;
+    }
+
+    /** @internal Subscribes to the view the target names; one the network does not list is refused here, without a frame. */
+    subscribeView(target: GesSubscriptionTarget): boolean {
+        const store = this.network.findStore(target.typeName, target.projection);
+        if (store !== undefined) return store.side === "server" && this.subscribe(store.index, target);
+        if (this.connected && this.network.stores.some((other) => other.type.name === target.typeName && other.side === "server"))
+            this.event("subscriptionRefused", -1, { kind: "subscriptionRefused", typeName: target.typeName, target, refusal: "notShared" });
+        return false;
+    }
+
     /** @internal */
-    subscribe(index: number, target: GesSubscriptionTarget): boolean {
+    subscribe(index: number, asked: GesSubscriptionTarget): boolean {
         const link = this.links[index]!;
-        if (!this.connected || target.typeName !== link.type.name) return false;
+        const target = this.named(link, asked);
+        if (!this.connected || this.network.findStore(target.typeName, target.projection) !== link.store) return false;
         const kind = target.kind === "store" ? 0 : target.kind === "root" ? 1 : 2;
         // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
         if ((kind === 1 && link.type.part === undefined) || (kind === 2 && target.handle!.hasPart !== (link.type.part !== undefined))) return false;
@@ -1247,8 +1264,9 @@ export class StoreLinks {
     }
 
     /** @internal */
-    unsubscribe(index: number, target: GesSubscriptionTarget): void {
+    unsubscribe(index: number, asked: GesSubscriptionTarget): void {
         const link = this.links[index]!;
+        const target = this.named(link, asked);
         for (const [number, subscription] of link.subscriptions) {
             if (!subscription.target.equals(target)) continue;
             link.subscriptions.delete(number);
@@ -1258,13 +1276,14 @@ export class StoreLinks {
     }
 
     /** @internal Whether a subscription of the target is held, and whether the owner accepted it. */
-    subscription(index: number, target: GesSubscriptionTarget): "none" | "waiting" | "accepted" {
+    subscription(index: number, asked: GesSubscriptionTarget): "none" | "waiting" | "accepted" {
+        const target = this.named(this.links[index]!, asked);
         for (const subscription of this.links[index]!.subscriptions.values()) if (subscription.target.equals(target)) return subscription.accepted ? "accepted" : "waiting";
         return "none";
     }
 
     /** @internal */
-    requestChange(transaction: bigint, operations: readonly GesChangeOperation[], key: GesValue, overwrite: boolean): void {
+    requestChange(index: number, transaction: bigint, operations: readonly GesChangeOperation[], key: GesValue, overwrite: boolean): void {
         if (operations.length === 0 || transaction < 1n || transaction > int64Max) throw new GesApiError("A change request has a transaction id and at least one operation.");
         const frame = new Writer();
         frame.byte(changeRequestFrame);
@@ -1273,11 +1292,9 @@ export class StoreLinks {
         frame.byte((overwrite ? 1 : 0) | (keyed ? 2 : 0));
         if (keyed) writeChangeKey(frame, key);
         frame.varint(operations.length);
-        let first = -1;
+        const own = this.links[index]!;
         for (const operation of operations) {
-            const link = this.receiver(operation.typeName);
-            const index = link.store.index;
-            if (first < 0) first = index;
+            const link = operation.typeName === own.type.name ? own : this.receiver(operation.typeName);
             const verb = changeVerbs.indexOf(operation.verb);
             const entry = operation.entry;
             const field = operation.field ?? "";
@@ -1287,7 +1304,7 @@ export class StoreLinks {
             if (entry !== undefined && entry.typeName !== operation.typeName && !(operation.verb === "removeAll" && entry.typeName === link.type.root && !entry.hasPart))
                 throw new GesApiError("The entry is a handle of @" + entry.typeName + ", not of @" + operation.typeName + ".");
             checkOperation(operation.verb, entry !== undefined, field.length > 0, BigInt(element), operation.base !== undefined);
-            frame.varint(index);
+            frame.varint(link.store.index);
             frame.byte(verb);
             if (entry === undefined) frame.byte(0);
             else {
@@ -1300,10 +1317,10 @@ export class StoreLinks {
             writeBase(frame, operation);
         }
         if (!this.connected) throw new GesApiError("The connection is not connected.", "invalidOperation");
-        if (frame.length > this.links[first]!.frameLimit) throw new GesApiError("The change request does not fit a store frame.", "invalidOperation");
+        if (frame.length > own.frameLimit) throw new GesApiError("The change request does not fit a store frame.", "invalidOperation");
         if (!this.room(frame.length, true)) throw new GesApiError("The send queue is full.", "invalidOperation");
-        this.send(first, frame);
-        this.openChanges.push({ index: first, transaction });
+        this.send(index, frame);
+        this.openChanges.push({ index, transaction });
     }
 
     /** @internal */
@@ -1455,12 +1472,13 @@ export class GesNetworkCache implements GesStoreSource {
      */
     resolve(handles: readonly GesHandle[]): GesNetworkSendStatus {
         for (const handle of handles) if (handle.typeName !== this.typeName) throw new GesApiError("The handle " + handle.toString() + " is no handle of @" + this.typeName + ".");
-        return this.links.resolve(handles);
+        return this.links.resolve(handles, this.store.view.name);
     }
 
     /**
      * Subscribes to a target of the store: the owner sends its initial state and then pushes each change of a covered
-     * entry. False when the owner cannot be asked: not connected, a target the type cannot have, or a full send queue.
+     * entry. A target that names no view means the view of this cache. False when the owner cannot be asked: not connected,
+     * a target of another store or one the type cannot have, or a full send queue.
      * A refusal arrives as a `subscriptionRefused` event.
      */
     subscribe(target: GesSubscriptionTarget): boolean {
@@ -1486,7 +1504,7 @@ export class GesNetworkCache implements GesStoreSource {
      */
     requestChange(transaction: bigint | number, operations: readonly GesChangeOperation[], options: { readonly key?: GesValue | undefined; readonly overwrite?: boolean | undefined } = {}): void {
         if (operations.length > 0 && operations[0]!.typeName !== this.typeName) throw new GesApiError("The first operation changes another store than @" + this.typeName + ".");
-        this.links.requestChange(BigInt(transaction), operations, options.key ?? GesValue.nothing, options.overwrite === true);
+        this.links.requestChange(this.store.index, BigInt(transaction), operations, options.key ?? GesValue.nothing, options.overwrite === true);
     }
 
     /**

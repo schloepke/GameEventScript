@@ -34,7 +34,7 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `network-client-stores` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `network-server-end` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `network-resume` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `network-store-views` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `network-store-views` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `schema-values` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `schema-computed` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `change-bases` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |

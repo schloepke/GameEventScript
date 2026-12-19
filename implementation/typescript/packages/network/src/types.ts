@@ -87,7 +87,7 @@ export type GesNetworkEventKind =
 export interface GesNetworkEvent {
     /** What happened; `none` when no event waits. */
     readonly kind: GesNetworkEventKind;
-    /** The route of a message or transfer event, the store index of a store event, else -1. */
+    /** The route of a message or transfer event, the store index of a store event, else -1, as for a `notShared` refusal. */
     readonly route: number;
     /** The message's bytes; empty for other events. */
     readonly payload: Uint8Array;

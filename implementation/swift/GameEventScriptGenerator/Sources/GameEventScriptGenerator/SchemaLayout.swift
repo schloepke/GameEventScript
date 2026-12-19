@@ -63,6 +63,9 @@ struct GesLayoutStore {
     var handle: String
     var side: String
     var view: String
+    // With several views of the type, the further projections whose handles read this view
+    // (specs/Network.md#reading-handles), by name.
+    var readBy: [String]
     var sendingState: Bool
     var acceptingChanges: Bool
     var subscribed: Bool
@@ -370,6 +373,9 @@ final class GesLayoutEncoding {
     // A handle or a handle Map's key: the handle type's name without `@`, and whether a handle carries its version.
     var handle = ""
     var versioned = false
+
+    // The projection a handle reads through, empty for the full state; the JSON names it where a network lists its stores.
+    var projection = ""
 }
 
 // Builds the layout from bound schemas. Each reached schema is bound on its own, and a nested schema appears in its parent
@@ -494,11 +500,18 @@ enum GesSchemaLayoutBuilder {
         let bound = try network.bind(parameters: parameters)
         var stores: [GesLayoutStore] = []
         if network.hasBlockStores {
+            // The projections, beside the store's own, whose handles read the store among several views of its type.
+            func readBy(_ store: GesNetworkStore) -> [String] {
+                if bound.views(store.type.name).count == 1 { return [] }
+                return store.type.projections.filter { $0 !== store.projection && bound.readStore(store.type, $0)?.index == store.index }.map(\.name)
+            }
+
             stores = bound.stores.map { store in
                 GesLayoutStore(
                     handle: store.type.name,
                     side: side(store.side),
                     view: store.view.name,
+                    readBy: readBy(store),
                     sendingState: store.sendsState,
                     acceptingChanges: store.acceptsChanges,
                     subscribed: store.subscribed,
@@ -758,6 +771,7 @@ enum GesSchemaLayoutBuilder {
             encoding.kind = .handle
             encoding.handle = type.handleType!.name
             encoding.versioned = type.isVersioned
+            encoding.projection = type.projection?.name ?? ""
             index = node.next
             return encoding
         case .map where type.handleType != nil:

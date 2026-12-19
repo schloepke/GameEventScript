@@ -16,7 +16,8 @@ enum GesAnchorNeedKind {
     case covering
     /// `relative` or `relative to enclosing g`: a field of the same name, or g, in an enclosing record, which may be absent.
     case relative
-    /// `or t (...)` after `relative to enclosing g`: a Tag field t in an enclosing record, which may be absent.
+    /// `or t (...)` after `relative to enclosing g`: a Tag field t in the enclosing records, which may be absent; some record
+    /// that can enclose a field of the clause holds each listed tag.
     case enclosingTag
 
     /// Whether a record around the field may lack the anchor: an enclosing path or Tag that only gives a start where present.
@@ -32,10 +33,21 @@ final class GesAnchorNeed {
     let declaration: String
     let offset: Int
     let scope: GesFileScope
-    /// The pairs of an enclosing tag clause, whose tags a closed Tag t must hold.
+    /// The pairs of an enclosing tag clause and the written clause they come from, whose tags the Tag t of some enclosing
+    /// record must be able to hold.
     let tagStarts: [GesResolvedTagStart]
+    let tagClause: GesTagClause?
 
-    init(kind: GesAnchorNeedKind, name: String, pathAnchor: String, declaration: String, offset: Int, scope: GesFileScope, tagStarts: [GesResolvedTagStart] = []) {
+    init(
+        kind: GesAnchorNeedKind,
+        name: String,
+        pathAnchor: String,
+        declaration: String,
+        offset: Int,
+        scope: GesFileScope,
+        tagStarts: [GesResolvedTagStart] = [],
+        tagClause: GesTagClause? = nil
+    ) {
         self.kind = kind
         self.name = name
         self.pathAnchor = pathAnchor
@@ -43,6 +55,7 @@ final class GesAnchorNeed {
         self.offset = offset
         self.scope = scope
         self.tagStarts = tagStarts
+        self.tagClause = tagClause
     }
 }
 
@@ -59,6 +72,11 @@ enum GesSchemaAnchors {
     static func check(_ ordered: [GesResolvedDeclaration]) throws {
         // An abstract schema's fields are checked in the schemas that take them.
         for declaration in ordered { declaration.openAnchors = declaration.isAbstract ? [] : try local(declaration) }
+        var tagNeeds: [GesAnchorNeed] = []
+        for declaration in ordered {
+            for need in declaration.openAnchors where need.kind == .enclosingTag { tagNeeds.append(need) }
+        }
+        var held: [ObjectIdentifier: Set<String>] = [:]
         var verified: Set<Pair> = []
         var children: [ObjectIdentifier: [GesResolvedDeclaration]] = [:]
         for declaration in ordered { children[ObjectIdentifier(declaration)] = Self.children(declaration) }
@@ -72,9 +90,14 @@ enum GesSchemaAnchors {
                         let need = child.openAnchors[index]
                         index += 1
                         if !verified.insert(Pair(declaration: ObjectIdentifier(declaration), need: ObjectIdentifier(need))).inserted { continue }
-                        if let field = find(declaration, need.name) {
+                        if need.kind == .enclosingTag {
+                            // Every record that can enclose the field counts, so the Tag t passes on outward.
+                            if let tag = find(declaration, need.name) { hold(need, tag, &held) }
+                        } else if let field = find(declaration, need.name) {
                             try verify(need, field, declaration)
-                        } else if !declaration.openAnchors.contains(where: { $0 === need }) {
+                            continue
+                        }
+                        if !declaration.openAnchors.contains(where: { $0 === need }) {
                             declaration.openAnchors.append(need)
                             changed = true
                         }
@@ -82,6 +105,7 @@ enum GesSchemaAnchors {
                 }
             }
         }
+        try checkHeld(tagNeeds, held)
         var reached: Set<ObjectIdentifier> = []
         for declaration in ordered {
             for child in children[ObjectIdentifier(declaration)]! where child !== declaration { reached.insert(ObjectIdentifier(child)) }
@@ -151,7 +175,8 @@ enum GesSchemaAnchors {
                         declaration: declaration.name,
                         offset: type.enclosingTagOffset,
                         scope: field.scope,
-                        tagStarts: type.tagStarts
+                        tagStarts: type.tagStarts,
+                        tagClause: type.tagClause
                     )
                 )
             }
@@ -205,10 +230,6 @@ enum GesSchemaAnchors {
     }
 
     private static func verify(_ need: GesAnchorNeed, _ field: GesResolvedField, _ declaration: GesResolvedDeclaration) throws {
-        if need.kind == .enclosingTag {
-            try verifyTag(need, field)
-            return
-        }
         let alternatives = field.alternatives
         let valid: Bool
         switch need.kind {
@@ -253,16 +274,24 @@ enum GesSchemaAnchors {
         throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' is not \(expected).")
     }
 
-    /// The Tag t of an enclosing tag clause: a closed or open Tag, whose closed tag set holds every listed tag.
-    private static func verifyTag(_ need: GesAnchorNeed, _ field: GesResolvedField) throws {
-        if !field.alternatives.allSatisfy({ $0.kind == .tag }) {
-            throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' is not a :Tag field, whose tag starts a path.")
+    /// The listed tags the field t of a record that encloses a field of the clause can hold: every one for an open Tag, its
+    /// members for a closed one; an alternative that is no Tag holds none, so such a record never starts the path.
+    private static func hold(_ need: GesAnchorNeed, _ field: GesResolvedField, _ held: inout [ObjectIdentifier: Set<String>]) {
+        let clause = ObjectIdentifier(need.tagClause!)
+        var tags = held[clause] ?? []
+        for type in field.alternatives where type.kind == .tag {
+            for start in need.tagStarts where type.tags?.contains(start.tag) ?? true { tags.insert(start.tag) }
         }
-        for start in need.tagStarts {
-            for type in field.alternatives {
-                if let tags = type.tags, !tags.contains(start.tag) {
-                    throw need.scope.error(Code.invalidAnchor, start.offset, "'#\(start.tag)' is no tag of '\(need.name)'.")
-                }
+        held[clause] = tags
+    }
+
+    /// A listed tag that no record able to enclose a field of the clause can hold in its t never starts a path: the first such
+    /// tag, by the fields in declaration order and the pairs in written order, is the error.
+    private static func checkHeld(_ tagNeeds: [GesAnchorNeed], _ held: [ObjectIdentifier: Set<String>]) throws {
+        for need in tagNeeds {
+            let tags = held[ObjectIdentifier(need.tagClause!)] ?? []
+            for start in need.tagStarts where !tags.contains(start.tag) {
+                throw need.scope.error(Code.invalidAnchor, start.offset, "No record that encloses the path holds '#\(start.tag)' in a :Tag field '\(need.name)'.")
             }
         }
     }

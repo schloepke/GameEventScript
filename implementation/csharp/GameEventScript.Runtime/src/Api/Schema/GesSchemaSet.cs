@@ -577,7 +577,16 @@ internal sealed class GesResolvedType
 
     internal GesResolvedTagStart[] TagStarts { get; init; } = [];
 
+    // The written clause these pairs come from, shared by every use of a named type, or null without the clause.
+    internal GesTagClause? TagClause { get; init; }
+
     internal int Offset { get; init; }
+}
+
+// The identity of one written enclosing tag clause: the schema check collects, over every record that can enclose a field
+// of it, which listed tags their Tag t can hold (specs/Schemas.md#dependent-fields).
+internal sealed class GesTagClause
+{
 }
 
 // One `#tag: :Type` pair of an enclosing tag clause: the tag, where it stands, the type as resolved and the record a path
@@ -1765,6 +1774,7 @@ internal sealed partial class GesFileScope
         EnclosingTag = type.EnclosingTag,
         EnclosingTagOffset = offset,
         TagStarts = Array.ConvertAll(type.TagStarts, start => new GesResolvedTagStart { Tag = start.Tag, Offset = offset, Type = start.Type, Start = start.Start }),
+        TagClause = type.TagClause,
         Offset = offset
     };
 
@@ -1893,6 +1903,7 @@ internal sealed partial class GesFileScope
             EnclosingTag = type.EnclosingTag,
             EnclosingTagOffset = type.EnclosingTagOffset,
             TagStarts = type.TagStarts.Length > 0 ? TagStarts(type.TagStarts, all) : [],
+            TagClause = type.TagStarts.Length > 0 ? new GesTagClause() : null,
             Offset = type.Offset
         };
     }

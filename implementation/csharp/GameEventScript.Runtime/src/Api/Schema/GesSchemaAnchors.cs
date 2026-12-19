@@ -22,7 +22,8 @@ internal enum GesAnchorNeedKind : byte
     // `relative` or `relative to enclosing g`: a field of the same name, or g, in an enclosing record, which may be absent.
     Relative,
 
-    // `or t (...)` after `relative to enclosing g`: a Tag field t in an enclosing record, which may be absent.
+    // `or t (...)` after `relative to enclosing g`: a Tag field t in the enclosing records, which may be absent; some record
+    // that can enclose a field of the clause holds each listed tag.
     EnclosingTag
 }
 
@@ -36,8 +37,11 @@ internal sealed class GesAnchorNeed
     // The anchor of a relative path, which the enclosing path must share.
     internal string PathAnchor { get; init; } = "";
 
-    // The pairs of an enclosing tag clause, whose tags a closed Tag t must hold.
+    // The pairs of an enclosing tag clause and the written clause they come from, whose tags the Tag t of some enclosing
+    // record must be able to hold.
     internal GesResolvedTagStart[] TagStarts { get; init; } = [];
+
+    internal GesTagClause? TagClause { get; init; }
 
     internal string Declaration { get; init; } = "";
 
@@ -56,6 +60,11 @@ internal static class GesSchemaAnchors
     {
         // An abstract schema's fields are checked in the schemas that take them.
         foreach (var declaration in ordered) declaration.OpenAnchors = declaration.Abstract ? [] : Local(declaration);
+        var tagNeeds = new List<GesAnchorNeed>();
+        foreach (var declaration in ordered)
+            foreach (var need in declaration.OpenAnchors)
+                if (need.Kind == GesAnchorNeedKind.EnclosingTag) tagNeeds.Add(need);
+        var held = new Dictionary<GesTagClause, HashSet<string>>();
         var verified = new HashSet<(GesResolvedDeclaration, GesAnchorNeed)>();
         var children = new Dictionary<GesResolvedDeclaration, List<GesResolvedDeclaration>>();
         foreach (var declaration in ordered) children[declaration] = Children(declaration);
@@ -70,8 +79,18 @@ internal static class GesSchemaAnchors
                     {
                         var need = child.OpenAnchors[index];
                         if (!verified.Add((declaration, need))) continue;
-                        if (Find(declaration, need.Name) is { } field) Verify(need, field);
-                        else if (!declaration.OpenAnchors.Contains(need))
+                        if (need.Kind == GesAnchorNeedKind.EnclosingTag)
+                        {
+                            // Every record that can enclose the field counts, so the Tag t passes on outward.
+                            if (Find(declaration, need.Name) is { } tag) Hold(need, tag, held);
+                        }
+                        else if (Find(declaration, need.Name) is { } field)
+                        {
+                            Verify(need, field);
+                            continue;
+                        }
+
+                        if (!declaration.OpenAnchors.Contains(need))
                         {
                             declaration.OpenAnchors.Add(need);
                             changed = true;
@@ -81,6 +100,7 @@ internal static class GesSchemaAnchors
             }
         }
 
+        CheckHeld(tagNeeds, held);
         var reached = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in ordered)
             foreach (var child in children[declaration])
@@ -156,6 +176,7 @@ internal static class GesSchemaAnchors
                         Kind = GesAnchorNeedKind.EnclosingTag,
                         Name = type.EnclosingTag,
                         TagStarts = type.TagStarts,
+                        TagClause = type.TagClause,
                         Declaration = declaration.Name,
                         Offset = type.EnclosingTagOffset,
                         Scope = field.Scope
@@ -212,12 +233,6 @@ internal static class GesSchemaAnchors
 
     private static void Verify(GesAnchorNeed need, GesResolvedField field)
     {
-        if (need.Kind == GesAnchorNeedKind.EnclosingTag)
-        {
-            VerifyTag(need, field);
-            return;
-        }
-
         var valid = need.Kind switch
         {
             GesAnchorNeedKind.Path => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Type
@@ -252,15 +267,30 @@ internal static class GesSchemaAnchors
         throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' is not {expected}.");
     }
 
-    // The Tag t of an enclosing tag clause: a closed or open Tag, whose closed tag set holds every listed tag.
-    private static void VerifyTag(GesAnchorNeed need, GesResolvedField field)
+    // The listed tags the field t of a record that encloses a field of the clause can hold: every one for an open Tag, its
+    // members for a closed one; an alternative that is no Tag holds none, so such a record never starts the path.
+    private static void Hold(GesAnchorNeed need, GesResolvedField field, Dictionary<GesTagClause, HashSet<string>> held)
     {
-        if (!Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Tag))
-            throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' is not a :Tag field, whose tag starts a path.");
-        foreach (var start in need.TagStarts)
-            foreach (var type in field.Alternatives)
-                if (type.Tags is { } tags && Array.IndexOf(tags, start.Tag) < 0)
-                    throw need.Scope.Error(Code.InvalidAnchor, start.Offset, $"'#{start.Tag}' is no tag of '{need.Name}'.");
+        if (!held.TryGetValue(need.TagClause!, out var tags)) held[need.TagClause!] = tags = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in field.Alternatives)
+        {
+            if (type.Kind != GesSchemaTypeKind.Tag) continue;
+            foreach (var start in need.TagStarts)
+                if (type.Tags is not { } members || Array.IndexOf(members, start.Tag) >= 0) tags.Add(start.Tag);
+        }
+    }
+
+    // A listed tag that no record able to enclose a field of the clause can hold in its t never starts a path: the first such
+    // tag, by the fields in declaration order and the pairs in written order, is the error.
+    private static void CheckHeld(List<GesAnchorNeed> tagNeeds, Dictionary<GesTagClause, HashSet<string>> held)
+    {
+        foreach (var need in tagNeeds)
+        {
+            held.TryGetValue(need.TagClause!, out var tags);
+            foreach (var start in need.TagStarts)
+                if (tags is null || !tags.Contains(start.Tag))
+                    throw need.Scope.Error(Code.InvalidAnchor, start.Offset, $"No record that encloses the path holds '#{start.Tag}' in a :Tag field '{need.Name}'.");
+        }
     }
 
     // Why a field is no keyed List, or null when it is one: a List of one schema, or of a union of schemas, whose

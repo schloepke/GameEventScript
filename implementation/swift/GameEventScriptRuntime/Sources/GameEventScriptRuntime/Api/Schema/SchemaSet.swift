@@ -457,6 +457,10 @@ struct GesResolvedAxis {
     }
 }
 
+// The identity of one written enclosing tag clause: the schema check collects, over every record that can enclose a field
+// of it, which listed tags their Tag t can hold (specs/Schemas.md#dependent-fields).
+final class GesTagClause {}
+
 // One `#tag: :Type` pair of an enclosing tag clause: the tag, where it stands, the type as resolved and the record a path
 // starts in, the type's schema or the element schema of its List.
 struct GesResolvedTagStart {
@@ -519,6 +523,8 @@ final class GesResolvedType {
     var enclosingTag = ""
     var enclosingTagOffset = 0
     var tagStarts: [GesResolvedTagStart] = []
+    // The written clause these pairs come from, shared by every use of a named type, or nil without the clause.
+    var tagClause: GesTagClause?
     // The schema a List with depth holds itself through: its element, alone or as the one schema alternative of a union.
     var recursion: GesResolvedDeclaration? { depth > 0 ? element?.first { $0.kind == .reference }?.reference : nil }
 
@@ -1576,6 +1582,7 @@ final class GesFileScope {
         copy.enclosingTag = type.enclosingTag
         copy.enclosingTagOffset = offset
         copy.tagStarts = type.tagStarts.map { GesResolvedTagStart(tag: $0.tag, offset: offset, type: $0.type, start: $0.start) }
+        copy.tagClause = type.tagClause
         return copy
     }
 
@@ -1741,7 +1748,10 @@ final class GesFileScope {
         resolved.enclosingOffset = type.enclosingOffset
         resolved.enclosingTag = type.enclosingTag
         resolved.enclosingTagOffset = type.enclosingTagOffset
-        if !type.tagStarts.isEmpty { resolved.tagStarts = try tagStarts(type.tagStarts, all) }
+        if !type.tagStarts.isEmpty {
+            resolved.tagStarts = try tagStarts(type.tagStarts, all)
+            resolved.tagClause = GesTagClause()
+        }
         return resolved
     }
 

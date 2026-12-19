@@ -32684,18 +32684,44 @@ schema:
 
 ---
 
-## Test: an enclosing field that is no Tag
+## Test: one path type under records of other tags
 
-The field the clause names is a Tag in the enclosing records.
+A record whose `t` is a closed Tag without the listed tag, or no Tag, never starts the path and is skipped; one record that can enclose a use of the path type and hold the tag is enough, also where the type stands in a root.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-enclosing-tag-not-tag
+id: document-enclosing-tag-other-kinds
 schemaApi:
   sources:
-    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or path (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\ntags :UI_ReactionKind as (#on)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell)\nschema :UI_View as { source: :Type schema, title: :UI_Path optional, body: :UI_Node, reactions: :List(:UI_Reaction) max 4 optional }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\nschema :UI_Reaction as { kind: :UI_ReactionKind, effects: :List(:UI_Effect) max 4 }\nschema :UI_Effect as { kind: :Text max 16, path: :UI_Path }\n"
+  document: ":Schema(:UI_View)\nsource: :State\ntitle: title\nbody: grid items {\n  empty {\n    text column\n  }\n}\nreactions: [[kind: #on, effects: [[kind: \"insert\", path: items]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a tag no enclosing record can hold
+
+A listed tag that the `t` of no record able to enclose a use of the clause holds is an error at the first use of a named type; a record that encloses no use does not count.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-not-member
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #note: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\ntags :Other_Kind as (#note)\nschema :Other as { kind: :Other_Kind, title: :Text max 16 }\n"
 ```
 
 ### Expectation
@@ -32712,18 +32738,18 @@ schema:
 
 ---
 
-## Test: a tag that the closed Tag lacks
+## Test: an enclosing tag clause without a Tag field
 
-Each listed tag is a member of a closed Tag.
+When no record that can enclose the field has a field `t`, every listed tag is an error, at the pair of a clause written in place.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-enclosing-tag-not-member
+id: error-enclosing-tag-no-field
 schemaApi:
   sources:
-    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #note: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 64 path in source relative to enclosing path or mode (#empty: :GridCell) optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
 ```
 
 ### Expectation
@@ -32733,8 +32759,88 @@ gesBlock: expect
 schema:
   error:
     code: "schema.invalidAnchor"
-    line: 11
-    column: 9
+    line: 8
+    column: 73
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an open Tag holds every listed tag
+
+An open Tag of an enclosing record can hold any listed tag, so the clause checks while a closed Tag of another record lacks it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-open-holds
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_ReactionKind as (#on)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#cell: :GridCell)\nschema :UI_View as { source: :Type schema, body: :UI_Node, reactions: :List(:UI_Reaction) max 4 optional }\nschema :UI_Node as { kind: :Tag max 16 optional, path: :UI_Path optional, children: :List(:UI_Node) max 8 depth 4 optional }\nschema :UI_Reaction as { kind: :UI_ReactionKind, effects: :List(:UI_Effect) max 4 }\nschema :UI_Effect as { path: :UI_Path }\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: [kind: #cell, children: [[path: column]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: tag starts across lines
+
+Line breaks and comments may stand between the parentheses and the pairs of the clause.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-lines
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (\n  // a grid's empty cell\n  #empty: :GridCell,\n  #text: :GridCell\n)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty {\n  text row\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an enclosing tag clause on its own line
+
+Like `with roots` and `relative`, `or t` stays on the line of the path, so a line that starts with it is no declaration.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-line-start
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path\n  or kind (#empty: :GridCell)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 6
+    column: 3
     source: "schema0.gess"
 ```
 

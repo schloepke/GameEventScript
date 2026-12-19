@@ -186,7 +186,7 @@ does not is `schema.syntax`. *Since: Unreleased — text defaults.*
 line. A source may start with a BOM. Fields, lets, axes and routes are separated by commas or line breaks,
 and repeated or trailing separators are allowed. Arguments, members and tags are separated by
 exactly one comma. A line break is allowed only in these places: between declarations, after
-`as`, inside the parentheses of an argument list, a member list, a tag set or a `:List`, inside
+`as`, inside the parentheses of an argument list, a member list, a tag set, the tag starts of `or t (…)` (*Since: Unreleased*) or a `:List`, inside
 the braces of a schema, an axis block, a network or a handle, and before or after each `|` of a union. Each field, with its type
 and marker, and each route otherwise stays on one line.
 
@@ -1495,10 +1495,18 @@ schema :UI_Argument as {
   node reads in the type the grid's `path` selects. The schema check, made where the schema is reached as for the other
   anchors: a listed type that is not declared is `schema.unknownName`; a tag listed twice and a listed type that is no
   schema and no List of one schema (a scalar, a union, a List of a union or of a scalar, a List with `depth` or
-  `covering`) are `schema.invalidAnchor` at the pair. `t` is looked up like `g`, only outward and in the nearest
-  enclosing record that declares a field of that name, which may be absent, as `g` may; where it is declared it must be
-  a Tag (`schema.invalidAnchor` otherwise), and a closed Tag must hold every listed tag (`schema.invalidAnchor` at the
-  tag that it lacks). *Since: Unreleased — tag starts of enclosing records.*
+  `covering`) are `schema.invalidAnchor` at the pair. One path type usually serves records of many kinds, so `t` need not
+  fit every enclosing record: a record without a field `t`, one whose `t` is a closed Tag without the tag a pair lists, or
+  one whose `t` alternative is no Tag never starts the path by that pair and is skipped. When the set is read, each
+  listed tag is checked against the records of the set that can enclose a field of the clause, every use of a named
+  type together: the records that reach a field's record through schemas and Lists, as for the other anchors, its own
+  record only where it encloses itself. A listed tag that no `t` of these records can hold, as an open Tag holds any
+  tag and a closed one its members, is `schema.invalidAnchor`, also where none of them has a field `t`. The error stands
+  at the first use of the clause, by sources, declarations and fields in written order, and its first such pair: at the
+  use for a named type, at the pair for a clause written in place.
+  Like `with roots` and `relative`, `or t` and its `(` stay on the line of the path, so a line starting with `or` is
+  `schema.syntax`; line breaks and comments may stand only between the parentheses and the pairs. *Since:
+  Unreleased — tag starts of enclosing records.*
 - `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
@@ -1586,7 +1594,7 @@ the other declaration.*
 | `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number below 10^12, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
 | `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
-| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or names a `t` that is no Tag or a closed Tag without the tag *Since: Unreleased.* |
+| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or lists a tag that the `t` of no record that can enclose a field of the clause can hold *Since: Unreleased.* |
 | `schema.invalidRoot` | a field that `name in` names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: Unreleased.* |
 | `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word |
 | `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: Unreleased.* |

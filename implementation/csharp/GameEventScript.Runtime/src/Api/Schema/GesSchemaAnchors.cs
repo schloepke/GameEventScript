@@ -157,6 +157,7 @@ internal static class GesSchemaAnchors
         GesAnchorNeed Need(GesAnchorNeedKind kind, string name, int offset, string pathAnchor = "")
             => new() { Kind = kind, Name = name, PathAnchor = pathAnchor, Declaration = declaration.Name, Offset = offset, Scope = field.Scope };
 
+        if (type.When.Length > 0) CheckWhen(declaration, field, type);
         switch (type.Anchor)
         {
             case GesSchemaAnchorKind.Path:
@@ -208,6 +209,17 @@ internal static class GesSchemaAnchors
         }
 
         foreach (var element in type.Element ?? []) Collect(declaration, field, element, needs);
+    }
+
+    // `when t (#a, ...)` reads a closed Tag field of the own record, never one of an enclosing record, which holds each listed tag.
+    private static void CheckWhen(GesResolvedDeclaration declaration, GesResolvedField field, GesResolvedType type)
+    {
+        var tag = Find(declaration, type.When)
+            ?? throw field.Scope.Error(Code.UnknownName, type.WhenOffset, $"'{type.When}' is no field of '{declaration.Name}', whose tag 'when' reads.");
+        if (tag.Alternatives is not [{ Kind: GesSchemaTypeKind.Tag, Tags: { } members }])
+            throw field.Scope.Error(Code.InvalidAnchor, type.WhenOffset, $"'{type.When}' is not a closed :Tag field, whose tag 'when' reads.");
+        foreach (var listed in type.WhenTags)
+            if (Array.IndexOf(members, listed.Tag) < 0) throw field.Scope.Error(Code.InvalidAnchor, listed.Offset, $"'{type.When}' holds no '#{listed.Tag}'.");
     }
 
     // `relative to g` reads in the type its sibling path selects, which must share its anchor; such siblings form no cycle.

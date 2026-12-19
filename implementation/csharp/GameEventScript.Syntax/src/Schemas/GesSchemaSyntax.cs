@@ -294,6 +294,16 @@ internal sealed class GesSchemaTypeSyntax
 
     internal GesSchemaTagStartSyntax[] TagStarts { get; init; } = [];
 
+    // Whether `or first` follows the anchor, so that a value left out stands for the first name, and the Tag field `t` of
+    // `when t (#a, ...)` with its listed tags, where each starts (specs/Schemas.md#dependent-fields); empty without the clause.
+    internal bool OrFirst { get; init; }
+
+    internal string When { get; init; } = "";
+
+    internal int WhenOffset { get; init; }
+
+    internal GesSchemaWhenTagSyntax[] WhenTags { get; init; } = [];
+
     // The label of a union alternative, such as `bind` in `bind: :Loadout_UnitBind`, or empty, and where it starts.
     internal string Label { get; set; } = "";
 
@@ -309,6 +319,9 @@ internal sealed class GesSchemaTagStartSyntax
 
     internal GesSchemaTypeSyntax Type { get; init; } = null!;
 }
+
+// One tag of a `when t (#a, ...)` clause, without '#', and where it starts.
+internal readonly record struct GesSchemaWhenTagSyntax(string Tag, int Offset);
 
 internal sealed class GesSchemaFieldSyntax
 {

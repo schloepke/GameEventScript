@@ -110,6 +110,10 @@
           "name": "keyword.other.gameeventscript.schema"
         },
         {
+          "match": "(?<=\\bor )first\\b(?=[ \\t]*(?:$|//|[|,)]|(?:when|unless|optional|block)\\b))",
+          "name": "keyword.other.gameeventscript.schema"
+        },
+        {
           "match": "(?<=\\bround )half\\b",
           "name": "keyword.other.gameeventscript.schema"
         },

@@ -524,6 +524,16 @@ public sealed class GesSchemaTests
         Assert.AreEqual("", new GesWireException(GesWireException.TooLong, "units").Detail);
     }
 
+    // The same messages as Swift `testUnitErrorsSpellTheSymbol`.
+    [TestMethod]
+    [DataRow("a: :Quantity(m), b: :Number", "The expression gives a Quantity(m), but 'b' is a Number.")]
+    [DataRow("a: :Vector(m), b: :Vector(s)", "The expression gives a Vector(m), but 'b' is a Vector(s).")]
+    public void UnitErrorsSpellTheSymbol(string fields, string message)
+    {
+        var error = Assert.ThrowsExactly<GesSchemaException>(() => GesSchemaSet.Parse($"schema :S as {{ {fields} computed by a }}"));
+        StringAssert.Contains(error.Message, message);
+    }
+
     [TestMethod]
     public void ReservedNamesPointToBackticks()
     {

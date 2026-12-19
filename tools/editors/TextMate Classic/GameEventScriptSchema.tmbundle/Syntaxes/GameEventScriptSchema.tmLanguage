@@ -169,6 +169,12 @@
 				</dict>
 				<dict>
 					<key>match</key>
+					<string>(?&lt;=\bor )first\b(?=[ \t]*(?:$|//|[|,)]|(?:when|unless|optional|block)\b))</string>
+					<key>name</key>
+					<string>keyword.other.gameeventscript.schema</string>
+				</dict>
+				<dict>
+					<key>match</key>
 					<string>(?&lt;=\bround )half\b</string>
 					<key>name</key>
 					<string>keyword.other.gameeventscript.schema</string>

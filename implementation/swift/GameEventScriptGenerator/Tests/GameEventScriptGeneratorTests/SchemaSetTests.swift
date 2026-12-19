@@ -51,6 +51,17 @@ final class SchemaSetTests: XCTestCase {
         XCTAssertTrue(try generate(GesSchemaGenerateOptions(language: .swift, imports: ["Shared"])).contains("\nimport Shared\n"))
     }
 
+    /// The same messages as C# `UnitErrorsSpellTheSymbol`.
+    func testUnitErrorsSpellTheSymbol() {
+        for (field, message) in [
+            ("a: :Quantity(m), b: :Number", "The expression gives a Quantity(m), but 'b' is a Number."), ("a: :Vector(m), b: :Vector(s)", "The expression gives a Vector(m), but 'b' is a Vector(s)."),
+        ] {
+            XCTAssertThrowsError(try GesSchemaSet(parsing: "schema :S as { \(field) computed by a }")) { error in
+                XCTAssertEqual((error as? GesSchemaError)?.message.contains(message), true, "\(error)")
+            }
+        }
+    }
+
     func testTheSetHashCoversSourcesAndParameters() throws {
         let csharp = try generate(GesSchemaGenerateOptions(language: .csharp, schemaSet: "GameSchemas"))
         let swift = try generate(GesSchemaGenerateOptions(language: .swift, schemaSet: "GameSchemas"))

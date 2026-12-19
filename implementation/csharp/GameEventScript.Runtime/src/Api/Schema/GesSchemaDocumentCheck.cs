@@ -209,7 +209,7 @@ internal sealed partial class GesSchemaDocumentCheck
     private void CheckFields(GesDocumentNode map, GesResolvedDeclaration schema, int start, GesDocumentNode? block, GesResolvedDeclaration? enclosing)
     {
         var outer = _frame;
-        var frame = _frame = new Frame(schema, outer, _position);
+        var frame = _frame = new Frame(map, schema, outer, _position);
         try
         {
             CheckEntries(map, schema, start, frame, block, enclosing);
@@ -243,8 +243,17 @@ internal sealed partial class GesSchemaDocumentCheck
         }
 
         foreach (var field in schema.Fields)
-            if (!seen.Contains(field.Name) && GesSchemaRules.Required(field))
-                throw Fail(MissingField, start, Join(_path, field.Name));
+        {
+            if (!seen.Contains(field.Name))
+            {
+                if (GesSchemaRules.Required(field)) throw Fail(MissingField, start, Join(_path, field.Name));
+                First(field, start);
+            }
+            else if (Array.Exists(field.Alternatives, type => type.OrFirst) && Given(frame.Values[field.Name]).Kind == GesDocumentNodeKind.Nothing)
+            {
+                First(field, frame.Values[field.Name].Start);
+            }
+        }
     }
 
     // A label that names no field. A label a block took after a comma may have been meant for the record that holds the
@@ -300,6 +309,8 @@ internal sealed partial class GesSchemaDocumentCheck
                 var mark = _choices.Count;
                 var direct = _direct.Count;
                 var named = _named.Count;
+                var later = _later.Count;
+                _trying++;
                 try
                 {
                     Type(alternative, value);
@@ -310,14 +321,20 @@ internal sealed partial class GesSchemaDocumentCheck
                     var names = new (GesDocumentNode, GesDocumentNode)[_named.Count - named];
                     for (var index = 0; index < names.Length; index++) names[index] = (_named[named + index].Name, _names[_named[named + index].Name]);
                     _madeNames[key] = names;
+                    if (_later.Count > later) _madeLater[key] = _later.GetRange(later, _later.Count - later).ToArray();
                 }
                 catch (Failure failure)
                 {
                     // The next alternative may hold; the unions inside this one chose nothing and gave no name a value.
                     Revert(mark);
                     RevertNames(named);
+                    _later.RemoveRange(later, _later.Count - later);
                     if (failure.Code == GesSchemaRules.TooDeep) _deep[key] = failure;
                     _failures[key] = failure;
+                }
+                finally
+                {
+                    _trying--;
                 }
 
                 _direct.RemoveRange(direct, _direct.Count - direct);
@@ -327,12 +344,15 @@ internal sealed partial class GesSchemaDocumentCheck
             {
                 Repeat(_made[key]);
                 foreach (var (name, given) in _madeNames[key]) Name(name, given);
+                if (_madeLater.TryGetValue(key, out var found)) _later.AddRange(found);
             }
 
             if (holds)
             {
                 Choose((_position, alternatives), alternative);
                 _direct.Add(new Made(_position, alternatives, alternative, key));
+                // The failures that choose no alternative are reported now that every union around the value has chosen.
+                if (_trying == 0 && _later.Count > 0) throw _later[0];
                 return;
             }
         }

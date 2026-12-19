@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Text;
 using GameEventScript.Api;
 
@@ -762,6 +763,10 @@ internal static class GesSchemaFormatter
             case GesSchemaAnchorKind.Handler: builder.Append(" in ").Append(type.AnchorName); break;
             case GesSchemaAnchorKind.Covering: builder.Append(lead).Append("covering ").Append(type.AnchorName); break;
         }
+
+        if (type.OrFirst) builder.Append(" or first");
+        if (type.When.Length > 0)
+            builder.Append(" when ").Append(type.When).Append(" (").Append(string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
     }
 
     // The number constraints as one group behind the lead.

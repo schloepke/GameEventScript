@@ -571,9 +571,9 @@
 
     /// Whether a clause of a field or its type follows, on this line or after line breaks and comments; the reader stays
     /// before it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`,
-    /// `with roots`, `relative`, `or`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`, `key`, `block`, `default`
-    /// and `computed`. On a later line a word before ':' names the next field: no clause is followed by ':', every field name
-    /// is.
+    /// `with roots`, `relative`, `or t (...)`, `or first`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
+    /// `key`, `block`, `default` and `computed`. On a later line a word before ':' names the next field: no clause is followed
+    /// by ':', every field name is.
     private mutating func atFieldClause(_ written: String, _ second: String? = nil) -> Bool {
         let start = position
         if !atClause(written) { return false }
@@ -1092,6 +1092,7 @@
                     _ = word()
                     result.anchor = .name
                     (result.anchorName, result.anchorOffset) = try anchorName("name", "in")
+                    try conditions(&result)
                 }
             }
         case .flags:
@@ -1203,8 +1204,8 @@
         skipSpaces()
     }
 
-    // At most one anchor after `:Text max n`: `path in f [with roots r, s] [relative [to [enclosing] g]]`, `name in f` or
-    // `argument of f`.
+    // At most one anchor after `:Text max n`: `path in f [with roots r, s] [relative [to [enclosing] g]]`,
+    // `name in f [or first] [when t (#a, ...)]` or `argument of f`.
     private mutating func textAnchor(_ type: inout GesSchemaTypeSyntax) throws {
         let anchor: GesSchemaAnchorKind =
             atFieldClause("path", "in") ? .path : atFieldClause("name", "in") ? .name : atFieldClause("argument", "of") ? .argument : .none
@@ -1212,6 +1213,7 @@
         let first = word()
         type.anchor = anchor
         (type.anchorName, type.anchorOffset) = try anchorName(first, first == "argument" ? "of" : "in")
+        if anchor == .name { try conditions(&type) }
         if anchor != .path { return }
         if atFieldClause("with", "roots") {
             _ = word()
@@ -1242,6 +1244,30 @@
         // `or t (#a: :A, ...)` after `relative to enclosing g`: an enclosing record whose Tag t holds a listed tag starts the
         // path at the listed type.
         if !type.enclosing.isEmpty && atFieldClause("or") { try tagStarts(&type) }
+    }
+
+    // `or first` and `when t (#a, #b)` after an anchor: a value left out stands for the first name, and the Tag field t of the own
+    // record with the tags that make the anchor apply.
+    private mutating func conditions(_ type: inout GesSchemaTypeSyntax) throws {
+        if atFieldClause("or", "first") {
+            _ = word()
+            skipSpaces()
+            _ = word()
+            skipSpaces()
+            type.orFirst = true
+        }
+        if !atFieldClause("when") { return }
+        (type.when, type.whenOffset) = try anchorName("when", nil)
+        try expect(40)
+        repeat {
+            skipTrivia()
+            let offset = position
+            try expect(35)
+            type.whenTags.append(GesSchemaWhenTagSyntax(tag: try name(GesNames.plain, "tag name"), offset: offset))
+            skipTrivia()
+        } while consume(44)
+        try expect(41)
+        skipSpaces()
     }
 
     // `or t (#a: :A, #b: :B)`: the Tag field t and one or more pairs of a tag and the type it starts a path at.

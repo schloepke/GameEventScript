@@ -115,6 +115,12 @@ struct GesSchemaDocumentCheck {
         var contextual: [ObjectIdentifier: Bool] = [:]
         var typeValues: [String: [GesResolvedType]] = [:]
         var ranks: [ObjectIdentifier: [String: Int]] = [:]
+        // The failures of `or first` and `when` in the order they were found inside the alternatives of a union being tried,
+        // which choose no alternative: the outermost union reports the first once it has chosen. Those of each alternative that
+        // held are repeated with its cached answer.
+        var later: [Failure] = []
+        var madeLater: [Attempt: [Failure]] = [:]
+        var trying = 0
         // The argument each element of a covering List names, innermost List last.
         var arguments: [(anchor: String, found: [(label: String, start: Int)])] = []
         // The path of the value being checked, and its exact path with list indices.
@@ -225,7 +231,7 @@ struct GesSchemaDocumentCheck {
         attempts.levels[ObjectIdentifier(schema)] = level + 1
         defer { attempts.levels[ObjectIdentifier(schema)] = level == 0 ? nil : level }
         let outer = attempts.frame
-        let frame = Frame(schema, outer, attempts.position)
+        let frame = Frame((keys, values, valueOffsets), schema, outer, attempts.position)
         attempts.frame = frame
         defer { attempts.frame = outer }
         var seen: Set<String> = []
@@ -251,8 +257,13 @@ struct GesSchemaDocumentCheck {
             }
             frame.values[field.name] = (written, start)
         }
-        for field in schema.fields where !seen.contains(field.name) && GesSchemaRules.required(field) {
-            throw fail(Self.missingField, start, path: Self.join(attempts.path, field.name))
+        for field in schema.fields {
+            if !seen.contains(field.name) {
+                if GesSchemaRules.required(field) { throw fail(Self.missingField, start, path: Self.join(attempts.path, field.name)) }
+                try first(field, start)
+            } else if field.alternatives.contains(where: { $0.orFirst }), let (written, at) = frame.values[field.name], Self.resolved(written, at) == .nothing {
+                try first(field, at)
+            }
         }
     }
 
@@ -294,20 +305,26 @@ struct GesSchemaDocumentCheck {
                 if !holds { continue }
                 repeatChoices(attempts.made[attempt]!)
                 for (name, given) in attempts.madeNames[attempt]! { give(name, given) }
+                if let found = attempts.madeLater[attempt] { attempts.later += found }
             } else {
                 let mark = attempts.choices.count
                 let direct = attempts.direct.count
                 let named = attempts.named.count
+                let later = attempts.later.count
+                attempts.trying += 1
+                defer { attempts.trying -= 1 }
                 do {
                     try type(alternative, value, start)
                     attempts.holds[attempt] = true
                     attempts.made[attempt] = Array(attempts.direct[direct...])
                     attempts.direct.removeSubrange(direct...)
                     attempts.madeNames[attempt] = attempts.named[named...].map { ($0.name, attempts.names[$0.name]!) }
+                    if attempts.later.count > later { attempts.madeLater[attempt] = Array(attempts.later[later...]) }
                 } catch let failure as Failure {
                     // The next alternative may hold; the unions inside this one chose nothing and gave no name a value.
                     revert(mark)
                     revertNames(named)
+                    attempts.later.removeSubrange(later...)
                     if failure.code == GesSchemaRules.tooDeep { attempts.deep[attempt] = failure }
                     attempts.failures[attempt] = failure
                     attempts.direct.removeSubrange(direct...)
@@ -317,6 +334,8 @@ struct GesSchemaDocumentCheck {
             }
             choose(Choice(attempts.position, alternatives), alternative)
             attempts.direct.append(Made(position: attempts.position, alternatives: alternatives, alternative: alternative, attempt: attempt))
+            // The failures that choose no alternative are reported now that every union around the value has chosen.
+            if attempts.trying == 0, let failure = attempts.later.first { throw failure }
             return
         }
         // Data deeper than a recursive List's depth is reported where the depth runs out, not as a value no alternative holds.
@@ -549,7 +568,7 @@ struct GesSchemaDocumentCheck {
         case .text where form == .word && type.anchor != .none:
             if let failure = GesSchemaRules.utf8(type, name) { throw fail(failure, offset) }
             give(offset, .text(name))
-            try anchored(type, offset, name)
+            try anchored(type, offset, name, pending: pending)
         case .reference where form == .word && type.reference?.headWords != nil:
             // A lone word is a leaf block of a schema with a block form (specs/Schemas.md#block-forms).
             try spelled(type, name, nil, offset: offset, pending: pending)
@@ -558,7 +577,7 @@ struct GesSchemaDocumentCheck {
             if name.contains(".") { throw fail(Self.fieldType, offset, detail: "'\(name)' is no tag name") }
             if let failure = GesSchemaRules.tag(type, name) { throw fail(failure, offset) }
             give(offset, .tag(name))
-            try anchored(type, offset, name)
+            try anchored(type, offset, name, pending: pending)
         default:
             throw fail(pending.code, pending.start)
         }

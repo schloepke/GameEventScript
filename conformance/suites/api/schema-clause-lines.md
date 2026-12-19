@@ -294,6 +294,27 @@ schema: {"canonical": "gess1\nschema S\nfield a0 Text\nfield max Boolean\nfield 
 
 ---
 
+## Test: fields named like the conditions of a name
+
+After `name in f` a line starting with `or` or `when` before `:` is the next field, and so is `first`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: field-names-after-name-in
+schemaApi: {"sources": ["schema :S as {\n  names: :List(:Name) max 4\n  one: :Text max 8 name in names\n    // not a clause\n\n  or: :Number\n  two: :Text max 8 name in names\n  when : :Number\n  first: :Tag(#a)\n  three: :Text max 8 name in names\n    or first\n  four: :Text max 8 name in names\n    or first\n    when first (#a)\n  optional: :Boolean\n}\nschema :Name as { name: :Text max 8 key }\n"], "root": "S", "bind": false}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema S\nfield names List(Name) max 4\nfield one Text max 8 name in names\nfield or Number\nfield two Text max 8 name in names\nfield when Number\nfield first Tag(#a)\nfield three Text max 8 name in names or first\nfield four Text max 8 name in names or first when first (#a)\nfield optional Boolean\nschema Name\nfield name Text max 8 key\n", "hash": "4fdbdfb18d775dde"}
+```
+
+---
+
 ## Test: a field named like a clause after clauses on their own lines
 
 The clause follows the same rule.

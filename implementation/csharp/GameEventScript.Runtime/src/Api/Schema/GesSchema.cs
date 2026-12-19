@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using GameEventScript.Syntax;
@@ -223,6 +224,8 @@ public sealed class GesSchemaType
         RelativeTo = type.RelativeTo;
         RelativeToEnclosing = type.Enclosing;
         EnclosingTagClause = TagClause(type);
+        ConditionClause = (type.OrFirst ? " or first" : "")
+            + (type.When.Length > 0 ? " when " + type.When + " (" + string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag)) + ")" : "");
     }
 
     // The enclosing tag clause as a reader writes it, ` or t (#a: :A, #b: :List(:B) max 4)`, or an empty string.
@@ -369,6 +372,10 @@ public sealed class GesSchemaType
     // The clause `or t (#a: :A, ...)` after `relative to enclosing g` as a reader writes it, or an empty string; generated
     // model comments describe the field with it.
     internal string EnclosingTagClause { get; }
+
+    // The clauses `or first` and `when t (#a, ...)` after an anchor as a reader writes them, or an empty string; for the same
+    // comments.
+    internal string ConditionClause { get; }
 
     /// <summary>Gets whether a handle is written <c>@Name~</c> and carries its version.</summary>
     public bool IsVersioned { get; }

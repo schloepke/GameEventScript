@@ -156,6 +156,7 @@ enum GesSchemaAnchors {
             GesAnchorNeed(kind: kind, name: name, pathAnchor: pathAnchor, declaration: declaration.name, offset: offset, scope: field.scope)
         }
 
+        if !type.when.isEmpty { try checkWhen(declaration, field, type) }
         switch type.anchor {
         case .path:
             needs.append(need(.path, type.anchorName, type.anchorOffset))
@@ -209,6 +210,20 @@ enum GesSchemaAnchors {
         case .none: break
         }
         for element in type.element ?? [] { try collect(declaration, field, element, &needs) }
+    }
+
+    /// `when t (#a, ...)` reads a closed Tag field of the own record, never one of an enclosing record, which holds each listed
+    /// tag.
+    private static func checkWhen(_ declaration: GesResolvedDeclaration, _ field: GesResolvedField, _ type: GesResolvedType) throws {
+        guard let tag = find(declaration, type.when) else {
+            throw field.scope.error(Code.unknownName, type.whenOffset, "'\(type.when)' is no field of '\(declaration.name)', whose tag 'when' reads.")
+        }
+        guard tag.alternatives.count == 1, tag.alternatives[0].kind == .tag, let members = tag.alternatives[0].tags else {
+            throw field.scope.error(Code.invalidAnchor, type.whenOffset, "'\(type.when)' is not a closed :Tag field, whose tag 'when' reads.")
+        }
+        for listed in type.whenTags where !members.contains(listed.tag) {
+            throw field.scope.error(Code.invalidAnchor, listed.offset, "'\(type.when)' holds no '#\(listed.tag)'.")
+        }
     }
 
     /// `relative to g` reads in the type its sibling path selects, which must share its anchor; such siblings form no cycle.

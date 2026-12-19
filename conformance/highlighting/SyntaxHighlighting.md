@@ -238,6 +238,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name": "schema conditions of a name", "language": "gess", "source": "schema :N as {\n  kind: :Tag(#row, #slot)\n  slot: :Tag max 8 name in slots or first when kind (#slot) optional\n  use: :Text name in names\n    or first\n    when kind (\n      #row // one\n    )\n  first: :Number\n  path: :Text path in source relative to enclosing first or first (#row: :N)\n}\n", "expect": [{"text": "or", "occurrence": 0, "kind": "keyword"}, {"text": "first", "occurrence": 0, "kind": "keyword"}, {"text": "when", "occurrence": 0, "kind": "keyword"}, {"text": "kind", "occurrence": 1, "kind": "identifier"}, {"text": "#slot", "occurrence": 1, "kind": "tag"}, {"text": "or", "occurrence": 1, "kind": "keyword"}, {"text": "first", "occurrence": 1, "kind": "keyword"}, {"text": "when", "occurrence": 1, "kind": "keyword"}, {"text": "// one", "occurrence": 0, "kind": "comment"}, {"text": "first", "occurrence": 2, "kind": "identifier"}, {"text": "first", "occurrence": 3, "kind": "identifier"}, {"text": "or", "occurrence": 2, "kind": "keyword"}, {"text": "first", "occurrence": 4, "kind": "identifier"}], "diagnostics": []}
+```
+
+```highlight
 {"name":"schema named type without space","language":"gess","source":"type:Speed as :Percentage | :Boolean\n","expect":[{"text":"type","kind":"keyword"},{"text":":Speed","kind":"type"}],"diagnostics":[]}
 ```
 

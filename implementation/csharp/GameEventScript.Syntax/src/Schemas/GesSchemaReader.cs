@@ -610,7 +610,8 @@ internal sealed partial class GesSchemaSourceReader
 
     // Whether a clause of a field or its type follows, on this line or after line breaks and comments; the reader stays before
     // it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`, `with roots`,
-    // `relative`, `or`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`, `key`, `block`, `default` and `computed`.
+    // `relative`, `or t (...)`, `or first`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`, `key`, `block`,
+    // `default` and `computed`.
     // On a later line a word before ':' names the next field: no clause is followed by ':', every field name is.
     private bool AtFieldClause(string word, string? second = null)
     {
@@ -1244,6 +1245,8 @@ internal sealed partial class GesSchemaSourceReader
                 var tagMax = tags is null ? ReadMax() : (null, "", 0);
                 // An open Tag may name an entry of a keyed List: `:Tag max 32 name in f`.
                 var (tagAnchor, tagAnchorOffset) = tags is null && AtFieldClause("name", "in") ? ReadAnchor("name", "in") : ("", 0);
+                var tagFirst = tagAnchor.Length > 0 && ReadOrFirst();
+                var (tagWhen, tagWhenOffset, tagWhenTags) = tagAnchor.Length > 0 ? ReadWhen() : ("", 0, []);
                 return new GesSchemaTypeSyntax
                 {
                     Kind = GesSchemaTypeKind.Tag,
@@ -1254,6 +1257,10 @@ internal sealed partial class GesSchemaSourceReader
                     Anchor = tagAnchor.Length > 0 ? GesSchemaAnchorKind.Name : GesSchemaAnchorKind.None,
                     AnchorName = tagAnchor,
                     AnchorOffset = tagAnchorOffset,
+                    OrFirst = tagFirst,
+                    When = tagWhen,
+                    WhenOffset = tagWhenOffset,
+                    WhenTags = tagWhenTags,
                     Offset = offset
                 };
             }
@@ -1392,8 +1399,8 @@ internal sealed partial class GesSchemaSourceReader
         };
     }
 
-    // `:Text max n` with at most one anchor: `path in f [with roots r, s] [relative [to [enclosing] g]]`, `name in f` or
-    // `argument of f`.
+    // `:Text max n` with at most one anchor: `path in f [with roots r, s] [relative [to [enclosing] g]]`,
+    // `name in f [or first] [when t (#a, ...)]` or `argument of f`.
     private GesSchemaTypeSyntax ReadText(int offset)
     {
         var max = ReadMax();
@@ -1449,6 +1456,8 @@ internal sealed partial class GesSchemaSourceReader
             if (enclosing.Length > 0 && AtFieldClause("or")) (enclosingTag, enclosingTagOffset, tagStarts) = ReadTagStarts();
         }
 
+        var orFirst = anchor == GesSchemaAnchorKind.Name && ReadOrFirst();
+        var (when, whenOffset, whenTags) = anchor == GesSchemaAnchorKind.Name ? ReadWhen() : ("", 0, []);
         return new GesSchemaTypeSyntax
         {
             Kind = GesSchemaTypeKind.Text,
@@ -1468,8 +1477,44 @@ internal sealed partial class GesSchemaSourceReader
             EnclosingTag = enclosingTag,
             EnclosingTagOffset = enclosingTagOffset,
             TagStarts = tagStarts,
+            OrFirst = orFirst,
+            When = when,
+            WhenOffset = whenOffset,
+            WhenTags = whenTags,
             Offset = offset
         };
+    }
+
+    // `or first` after an anchor: a value left out stands for the first name.
+    private bool ReadOrFirst()
+    {
+        if (!AtFieldClause("or", "first")) return false;
+        ReadWord();
+        SkipSpaces();
+        ReadWord();
+        SkipSpaces();
+        return true;
+    }
+
+    // `when t (#a, #b)` after an anchor: the Tag field t of the own record and the tags that make the anchor apply.
+    private (string Tag, int Offset, GesSchemaWhenTagSyntax[] Tags) ReadWhen()
+    {
+        if (!AtFieldClause("when")) return ("", 0, []);
+        var (tag, tagOffset) = ReadAnchor("when", null);
+        Expect('(');
+        var tags = new List<GesSchemaWhenTagSyntax>();
+        do
+        {
+            SkipTrivia();
+            var offset = _position;
+            Expect('#');
+            tags.Add(new GesSchemaWhenTagSyntax(ReadName(GesText.IsTagName, "tag name"), offset));
+            SkipTrivia();
+        }
+        while (Consume(','));
+        Expect(')');
+        SkipSpaces();
+        return (tag, tagOffset, tags.ToArray());
     }
 
     // `or t (#a: :A, #b: :B)`: the Tag field t and one or more pairs of a tag and the type it starts a path at.

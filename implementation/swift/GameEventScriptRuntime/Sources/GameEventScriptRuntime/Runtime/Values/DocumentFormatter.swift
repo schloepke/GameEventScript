@@ -481,10 +481,11 @@ enum GesDocumentFormatter {
     // could take the word first, since a bare word takes the first alternative in source order that reads it
     // (specs/Schemas.md#block-documents): a schema with a block form whose head words contain the word, which reading the
     // lone word back would give its record, or a dependent type, whose types the document selects (conservative, as for
-    // lone words in blockOf).
+    // lone words in blockOf). An anchor under `when` takes a bare word only where the clause applies, so the value keeps its
+    // explicit form everywhere.
     private static func takenAsLeaf(_ types: [GesResolvedType], _ word: String, _ kind: GesSchemaTypeKind) -> Bool {
         for type in types {
-            if type.kind == kind && (kind == .handlerSet || type.anchor != .none) { return false }
+            if type.kind == kind && (kind == .handlerSet || type.anchor != .none) { return !type.when.isEmpty }
             if type.kind == .reference, let words = type.reference?.headWords, words.contains(word) { return true }
             if type.kind == .dependent { return true }
         }

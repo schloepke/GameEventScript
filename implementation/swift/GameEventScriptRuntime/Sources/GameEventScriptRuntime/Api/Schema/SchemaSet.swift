@@ -528,6 +528,14 @@ final class GesResolvedType {
     var tagStarts: [GesResolvedTagStart] = []
     // The written clause these pairs come from, shared by every use of a named type, or nil without the clause.
     var tagClause: GesTagClause?
+    // Whether `or first` follows the anchor, so that a value left out stands for the first name, and the closed Tag field t of
+    // the own record that `when t (#a, ...)` reads with the tags that make the anchor apply; empty without the clause.
+    var orFirst = false
+    var when = ""
+    var whenOffset = 0
+    var whenTags: [GesSchemaWhenTagSyntax] = []
+    // Whether the anchor is checked only after the unions around the value have chosen: `or first` and `when` never choose.
+    var checksLater: Bool { orFirst || !when.isEmpty }
     // The schema a List with depth holds itself through: its element, alone or as the one schema alternative of a union.
     var recursion: GesResolvedDeclaration? { depth > 0 ? element?.first { $0.kind == .reference }?.reference : nil }
 
@@ -1604,6 +1612,11 @@ final class GesFileScope {
         copy.enclosingTagOffset = offset
         copy.tagStarts = type.tagStarts.map { GesResolvedTagStart(tag: $0.tag, offset: offset, type: $0.type, start: $0.start) }
         copy.tagClause = type.tagClause
+        copy.orFirst = type.orFirst
+        copy.when = type.when
+        copy.whenOffset = offset
+        copy.whenTags = type.whenTags
+        for index in copy.whenTags.indices { copy.whenTags[index].offset = offset }
         return copy
     }
 
@@ -1773,7 +1786,19 @@ final class GesFileScope {
             resolved.tagStarts = try tagStarts(type.tagStarts, all)
             resolved.tagClause = GesTagClause()
         }
+        resolved.orFirst = type.orFirst
+        resolved.when = type.when
+        resolved.whenOffset = type.whenOffset
+        resolved.whenTags = try whenTags(type.whenTags)
         return resolved
+    }
+
+    // The tags of a `when` clause in written order, each once.
+    private func whenTags(_ written: [GesSchemaWhenTagSyntax]) throws -> [GesSchemaWhenTagSyntax] {
+        for (index, listed) in written.enumerated() where written[..<index].contains(where: { $0.tag == listed.tag }) {
+            throw error(Code.invalidAnchor, listed.offset, "Tag '#\(listed.tag)' is listed twice.")
+        }
+        return written
     }
 
     // The pairs of an enclosing tag clause in written order: each tag once, each type a schema or a List of one schema, whose
@@ -2196,6 +2221,8 @@ enum GesSchemaCanonical {
         case .covering: output += " covering " + type.anchorName
         case .none, .typeAt, .valueOf: break
         }
+        if type.orFirst { output += " or first" }
+        if !type.when.isEmpty { output += " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: " ") + ")" }
     }
 
     private static func writeUnion(_ alternatives: [GesResolvedType], _ output: inout String) {

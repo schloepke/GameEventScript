@@ -139,6 +139,9 @@ public struct GesSchemaType: Sendable {
     /// The clause `or t (#a: :A, ...)` after `relative to enclosing g` as a reader writes it, or an empty string; generated
     /// model comments describe the field with it.
     @_spi(Generator) public let enclosingTagClause: String
+    /// The clauses `or first` and `when t (#a, ...)` after an anchor as a reader writes them, or an empty string; for the same
+    /// comments.
+    @_spi(Generator) public let conditionClause: String
     /// Whether a handle is written `@Name~` and carries its version.
     public let isVersioned: Bool
     /// The projection a handle written `@Name(:P)` reads through; nil for every other type (specs/Schemas.md#projections).
@@ -177,6 +180,9 @@ public struct GesSchemaType: Sendable {
         relativeTo = type.relativeTo
         relativeToEnclosing = type.enclosing
         enclosingTagClause = Self.tagClause(type)
+        conditionClause =
+            (type.orFirst ? " or first" : "")
+            + (type.when.isEmpty ? "" : " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: ", ") + ")")
     }
 
     // The enclosing tag clause as a reader writes it, ` or t (#a: :A, #b: :List(:B) max 4)`, or an empty string.

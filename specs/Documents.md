@@ -156,7 +156,7 @@ the field's type says what the name means:
 | `:HandlerSet` | `GeneratorActions`, a message set of the schema set | `:HandlerSet(SetLevel(level), Stop())` |
 | `:Handler ...` | `SetLevel(level)` | `:Handler(SetLevel(level))` |
 | `:Text ...` with an [anchor](Schemas.md#dependent-fields) | `fault.text` | `'fault.text'` |
-| `:Tag ... name in f` | `showAll` | `#showAll` |
+| `:Tag ... name in f`, with [`when`](Schemas.md#conditions-of-a-name) only where it applies | `showAll` | `#showAll` |
 
 ```text
 name       = typeref | word { "." word } | MessageName "(" [ label { "," label } ] ")"
@@ -469,7 +469,9 @@ Printed text must satisfy these rules so that every implementation can read it:
 - Print a document checked against the schema its header names by the schema-directed rule. *Since: Unreleased.*
 - The schema-directed rule writes a value by its [bare name](#type-directed-names) where its field reads one and the
   name reads back as that value: a type, a handler, a Text or Tag with an anchor, and a handler set that a message set
-  of the schema set declares in the same order, the first such set in code-point order of the names. *Since: Unreleased
+  of the schema set declares in the same order, the first such set in code-point order of the names. A name under
+  [`when`](Schemas.md#conditions-of-a-name) always keeps its explicit form, `#body` or `'body'`, which reads back whether
+  or not the clause applies. *Since: Unreleased
   —* A word that an alternative before the one reading the name could read first keeps its explicit form, such as
   `'spacer'`: a schema with a [block form](Schemas.md#block-forms) whose head words contain it, which would read it as a
   lone word, or a [dependent type](Schemas.md#dependent-fields), whose types the document selects. A nested record

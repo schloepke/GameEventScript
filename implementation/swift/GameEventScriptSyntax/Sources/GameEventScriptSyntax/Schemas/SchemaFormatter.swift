@@ -589,6 +589,8 @@
         case .covering: output += lead + "covering " + type.anchorName
         case .none, .typeAt, .valueOf: break
         }
+        if type.orFirst { output += " or first" }
+        if !type.when.isEmpty { output += " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: ", ") + ")" }
     }
 
     // The number constraints as one group behind the lead.

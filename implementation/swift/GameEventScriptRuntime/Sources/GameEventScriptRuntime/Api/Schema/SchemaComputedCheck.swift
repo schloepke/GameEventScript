@@ -171,7 +171,7 @@ extension GesFileScope {
                 throw scope.error(Code.invalidExpression, expression.offset, "The expression gives a \(describe(result)), but '\(entry.name)' is a \(entry.kind.rawValue).")
             }
             if entry.type == .number && result.unit != entry.unit {
-                let declared = entry.unit == .none ? "Number" : "Quantity(\(entry.unit.rawValue))"
+                let declared = entry.unit == .none ? "Number" : "Quantity(\(entry.unit.suffix))"
                 throw scope.error(Code.unitMismatch, expression.offset, "The expression gives a \(describe(result)), but '\(entry.name)' is a \(declared).")
             }
             if entry.isSpatial && result.unit != entry.unit {
@@ -295,7 +295,7 @@ extension GesFileScope {
 
     private static func describe(_ node: GesComputedNode) -> String {
         switch node.type {
-        case .number: node.unit == .none ? "Number" : "Quantity(\(node.unit.rawValue))"
+        case .number: node.unit == .none ? "Number" : "Quantity(\(node.unit.suffix))"
         case .list: "List"
         case .record: "record"
         case .vector, .point, .box, .disc, .poly: describeSpatial(node.type, node.unit)
@@ -305,7 +305,7 @@ extension GesFileScope {
     }
 
     private static func describeSpatial(_ type: GesComputedType, _ unit: GesQuantityUnit) -> String {
-        type.rawValue + (unit == .none ? "" : "(\(unit.rawValue))")
+        type.rawValue + (unit == .none ? "" : "(\(unit.suffix))")
     }
 
     /// A sum of quantities or percentages is the unitless 0 for an empty list, which only the final conversion of the field

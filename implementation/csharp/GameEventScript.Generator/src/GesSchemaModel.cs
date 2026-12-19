@@ -962,7 +962,7 @@ internal static class GesModelLayoutBuilder
         GesSchemaAnchorKind.Path => " path in " + type.Anchor + (type.Roots.Count > 0 ? " with roots " + string.Join(", ", type.Roots) : "")
             + (type.IsRelative ? " relative" : "") + (type.RelativeTo.Length > 0 ? " to " + type.RelativeTo : "")
             + (type.RelativeToEnclosing.Length > 0 ? " to enclosing " + type.RelativeToEnclosing : "") + type.EnclosingTagClause,
-        GesSchemaAnchorKind.Name => " name in " + type.Anchor,
+        GesSchemaAnchorKind.Name => " name in " + type.Anchor + type.ConditionClause,
         GesSchemaAnchorKind.Argument => " argument of " + type.Anchor,
         GesSchemaAnchorKind.Handler => " in " + type.Anchor,
         GesSchemaAnchorKind.Covering => " covering " + type.Anchor,

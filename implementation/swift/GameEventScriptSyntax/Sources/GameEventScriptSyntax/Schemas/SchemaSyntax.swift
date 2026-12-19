@@ -369,6 +369,18 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var enclosingTag = ""
     @_spi(Syntax) public var enclosingTagOffset = 0
     @_spi(Syntax) public var tagStarts: [GesSchemaTagStartSyntax] = []
+    /// Whether `or first` follows the anchor, so that a value left out stands for the first name, and the Tag field `t` of
+    /// `when t (#a, ...)` with its listed tags, where each starts (specs/Schemas.md#dependent-fields); empty without the clause.
+    @_spi(Syntax) public var orFirst = false
+    @_spi(Syntax) public var when = ""
+    @_spi(Syntax) public var whenOffset = 0
+    @_spi(Syntax) public var whenTags: [GesSchemaWhenTagSyntax] = []
+}
+
+/// One tag of a `when t (#a, ...)` clause, without `#`, and where it starts.
+@_spi(Syntax) public struct GesSchemaWhenTagSyntax: Sendable {
+    @_spi(Syntax) public let tag: String
+    @_spi(Syntax) public var offset: Int
 }
 
 /// One `#tag: :Type` pair of an enclosing tag clause: the tag without `#`, where it starts, and the type it starts a path at.

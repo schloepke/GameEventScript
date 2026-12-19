@@ -793,7 +793,7 @@ enum GesModelLayoutBuilder {
         switch type.anchorKind {
         case .path:
             path(type)
-        case .name: " name in " + type.anchor
+        case .name: " name in " + type.anchor + type.conditionClause
         case .argument: " argument of " + type.anchor
         case .handler: " in " + type.anchor
         case .covering: " covering " + type.anchor

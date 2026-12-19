@@ -524,6 +524,43 @@ ges document format views/main.gesd --schema view.gess --blocks -o views/main.ge
 Embeddings choose the same with the `Blocks` layout option (Swift `blocks:`) of `GesDocumentFormat` when they
 print a document against a schema, print stores or print models.
 
+> **Since: Unreleased** — names of entries
+
+A value can also name an entry of a list in the same document, and the check tells you when no such entry exists. Here a
+view declares slots and places them: only a `slot` names one, a `fill` holds any tag, and a `slot` without a name means
+the first one declared:
+
+```gess
+tags :Kind as (#row, #text, #slot, #fill)
+
+schema :Node as {
+  kind: :Kind block word
+  text: :Text max 64 optional block value
+  slot: :Tag max 32 name in slots or first when kind (#slot) optional
+  children: :List(:Node) max 16 depth 8 optional block body
+}
+
+schema :Slot as { name: :Tag max 32 key }
+
+schema :View as {
+  slots: :List(:Slot) max 8 default []
+  body: :Node
+}
+```
+
+```gesd
+:Schema(:View)
+slots: [[name: #body], [name: #actions]]
+body: row {
+  text "Title"
+  slot
+  slot slot: #actions
+}
+```
+
+`slot slot: #action` would be `document.unknownName` at the name. See
+[dependent fields](../../specs/Schemas.md#conditions-of-a-name) for the exact rules.
+
 ## 11. Look into encoded data
 
 `ges schema dump` makes bytes readable through the schema and names the first error with its bit:

@@ -29,6 +29,8 @@ internal static class GesSchemaHighlighting
         var afterHandler = false;
         // Whether that token is the type `:Type`, which `named` may follow.
         var afterType = false;
+        // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` may follow.
+        var names = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
         while (position < text.Length)
         {
@@ -46,6 +48,7 @@ internal static class GesSchemaHighlighting
                 kind = GesSyntaxKind.Type;
                 spans.Add(start, position - start, kind);
                 previous = "";
+                names = false;
                 afterHandler = string.CompareOrdinal(text, start, ":Handler", 0, position - start) == 0 && position - start == 8;
                 afterType = string.CompareOrdinal(text, start, ":Type", 0, position - start) == 0 && position - start == 5;
                 continue;
@@ -106,6 +109,7 @@ internal static class GesSchemaHighlighting
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
+                // `first` only in `or first` after `name in f` or `covering f`;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member.
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
@@ -118,9 +122,11 @@ internal static class GesSchemaHighlighting
                     || previous == "with" && word == "roots" || previous == "relative" && word == "to" || previous == "to" && word == "enclosing"
                     || word is "relative" or "covering" && !FollowedByColon(text, position) || word == "named" && afterType
                     || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body"
+                    || previous == "or" && word == "first" && names && !FollowedByColon(text, position)
                     || word == "visible" && NextWord(text, position) == "where"
                     || word is "self" or "party" && !FollowedByColon(text, position) && !(start > 0 && text[start - 1] == '.');
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
+                names = previous == "name" && word == "in" || word == "covering" || names && word is not ("computed" or "where") && !FollowedByColon(text, position);
                 previous = previous == "on" && word == "remove" ? "on remove" : word;
                 afterHandler = false;
                 afterType = false;

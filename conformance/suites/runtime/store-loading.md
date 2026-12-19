@@ -1130,3 +1130,61 @@ steps:
         args:
           - { name: strength, value: { type: ":Number.int64", value: "42" } }
 ```
+
+---
+
+## Test: names under `or first` and `when` are checked when a document loads
+
+A load checks each entry against its own List as any document is checked: a name its List does not declare and a first
+name an empty List lacks load nothing. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-conditional-names
+sources:
+  - name: store-load-conditional-names.ges
+    program: main
+handles:
+  schemas: ["schema :View as {\n  slots: :List(:Slot) max 4\n  kind: :Tag(#slot, #fill)\n  slot: :Tag max 8 name in slots or first when kind (#slot) optional\n}\nschema :Slot as { name: :Tag max 8 key }\nhandle @View of :View with id :Number integer between 0 and 99\n"]
+  resolvers: []
+  storage: [View]
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@View)\n1: [slots: [[name: #a]], kind: #fill, slot: #b]\n2: [slots: [[name: #a]], kind: #slot, slot: #b]\n" }
+      expectError: { phase: store, code: document.unknownName, line: 3, column: 45 }
+    - loadStores: { document: ":Store(@View)\n1: [slots: [], kind: #slot]\n" }
+      expectError: { phase: store, code: document.unknownName, line: 2, column: 4 }
+    - loadStores: { document: ":Store(@View)\n1: [slots: [], kind: #fill, slot: #b]\n2: [slots: [[name: #a]], kind: #slot]\n" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look {
+  emit Out(count: @View[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "2" } }
+```

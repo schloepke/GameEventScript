@@ -156,6 +156,11 @@ final class ToolTests: XCTestCase {
                 path in source with roots state, parameters relative to other
                 optional
                 block value
+              slot: :Tag max 32 name in slots or first when kind (#row) optional
+              longSlot: :Tag
+                max 32
+                name in slotsOfTheEnclosingView or first when kind (#row, #column, #stack)
+                optional
               amount: :Quantity(m)
                 wrapping between -1000000m and 1000000m step 1cm delta within 1000m
                 optional
@@ -198,6 +203,10 @@ final class ToolTests: XCTestCase {
                 block word
               children: :List(view: :Text max 64 | node: :N) max 64 depth 24 covering send optional block body default []
               path: :Text max 128 path in source with roots state, parameters relative to other optional block value
+              slot: :Tag max 32 name in slots or first when kind (#row) optional
+              longSlot: :Tag max 32 name in slotsOfTheEnclosingView or first when kind (
+                #row, #column, // three
+                #stack) optional
               amount: :Quantity(m) wrapping between -1000000m and 1000000m step 1cm delta within 1000m optional default 1m
               roll: :Dice max 30 integer between 1000000000 and 2000000000 optional default [firstName: 1, secondName: 2]
               shape: :Text max 64 | area: :Poly(m) max 16 { x between 0m and 9m } | pathOfTheOther: :Text max 128 path in source with roots state, parameters relative to other optional

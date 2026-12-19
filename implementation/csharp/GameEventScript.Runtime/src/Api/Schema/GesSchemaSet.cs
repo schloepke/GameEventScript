@@ -585,6 +585,19 @@ internal sealed class GesResolvedType
     // The written clause these pairs come from, shared by every use of a named type, or null without the clause.
     internal GesTagClause? TagClause { get; init; }
 
+    // Whether `or first` follows the anchor, so that a value left out stands for the first name, and the closed Tag field t of
+    // the own record that `when t (#a, ...)` reads with the tags that make the anchor apply; empty without the clause.
+    internal bool OrFirst { get; init; }
+
+    internal string When { get; init; } = "";
+
+    internal int WhenOffset { get; init; }
+
+    internal GesSchemaWhenTagSyntax[] WhenTags { get; init; } = [];
+
+    // Whether the anchor is checked only after the unions around the value have chosen: `or first` and `when` never choose.
+    internal bool ChecksLater => OrFirst || When.Length > 0;
+
     internal int Offset { get; init; }
 }
 
@@ -1797,6 +1810,10 @@ internal sealed partial class GesFileScope
         EnclosingTagOffset = offset,
         TagStarts = Array.ConvertAll(type.TagStarts, start => new GesResolvedTagStart { Tag = start.Tag, Offset = offset, Type = start.Type, Start = start.Start }),
         TagClause = type.TagClause,
+        OrFirst = type.OrFirst,
+        When = type.When,
+        WhenOffset = offset,
+        WhenTags = Array.ConvertAll(type.WhenTags, tag => tag with { Offset = offset }),
         Offset = offset
     };
 
@@ -1926,8 +1943,21 @@ internal sealed partial class GesFileScope
             EnclosingTagOffset = type.EnclosingTagOffset,
             TagStarts = type.TagStarts.Length > 0 ? TagStarts(type.TagStarts, all) : [],
             TagClause = type.TagStarts.Length > 0 ? new GesTagClause() : null,
+            OrFirst = type.OrFirst,
+            When = type.When,
+            WhenOffset = type.WhenOffset,
+            WhenTags = WhenTags(type.WhenTags),
             Offset = type.Offset
         };
+    }
+
+    // The tags of a `when` clause in written order, each once.
+    private GesSchemaWhenTagSyntax[] WhenTags(GesSchemaWhenTagSyntax[] written)
+    {
+        for (var index = 0; index < written.Length; index++)
+            for (var earlier = 0; earlier < index; earlier++)
+                if (written[earlier].Tag == written[index].Tag) throw Error(Code.InvalidAnchor, written[index].Offset, $"Tag '#{written[index].Tag}' is listed twice.");
+        return written;
     }
 
     // The pairs of an enclosing tag clause in written order: each tag once, each type a schema or a List of one schema, whose
@@ -2514,6 +2544,10 @@ internal static class GesSchemaCanonical
             case GesSchemaAnchorKind.Handler: builder.Append(" in ").Append(type.AnchorName); break;
             case GesSchemaAnchorKind.Covering: builder.Append(" covering ").Append(type.AnchorName); break;
         }
+
+        if (type.OrFirst) builder.Append(" or first");
+        if (type.When.Length > 0)
+            builder.Append(" when ").Append(type.When).Append(" (").Append(string.Join(" ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
     }
 
     private static void WriteConstraints(GesResolvedConstraints constraints, StringBuilder builder)

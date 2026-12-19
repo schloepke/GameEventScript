@@ -20,6 +20,8 @@ enum GesSchemaHighlighting {
         var afterHandler = false
         // Whether that token is the type `:Type`, which `named` may follow.
         var afterType = false
+        // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` may follow.
+        var names = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
             position = 3
@@ -36,6 +38,7 @@ enum GesSchemaHighlighting {
                 position = GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1))
                 spans.add(start, position, .type)
                 previous = ""
+                names = false
                 afterHandler = bytes[start..<position].elementsEqual(":Handler".utf8)
                 afterType = bytes[start..<position].elementsEqual(":Type".utf8)
                 continue
@@ -79,6 +82,7 @@ enum GesSchemaHighlighting {
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
+                // `first` only in `or first` after `name in f` or `covering f`;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member. Separate
                 // typed locals keep the expression below the type checker's limit.
                 let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
@@ -89,6 +93,7 @@ enum GesSchemaHighlighting {
                     word == "visible" && nextWord(bytes, position) == "where" || (word == "self" || word == "party") && !followedByColon(bytes, position) && !afterDot
                 let policy: Bool = word == "keep" || word == "cascade" || word == "restrict"
                 let removal: Bool = word == "on" && nextWord(bytes, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && policy
+                let first: Bool = previous == "or" && word == "first" && names && !followedByColon(bytes, position)
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
@@ -103,8 +108,11 @@ enum GesSchemaHighlighting {
                     || block
                     || visibility
                     || removal
+                    || first
                     || (word == "relative" || word == "covering") && !followedByColon(bytes, position)
                 kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
+                let named: Bool = previous == "name" && word == "in" || word == "covering"
+                names = named || names && word != "computed" && word != "where" && !followedByColon(bytes, position)
                 previous = previous == "on" && word == "remove" ? "on remove" : word
                 afterHandler = false
                 afterType = false

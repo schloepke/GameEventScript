@@ -11,6 +11,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Checked slots for UI components (specs/Schemas.md#conditions-of-a-name): in `.gess`, `name in f` takes the conditions `when t
+  (#a, …)` and `or first`, such as `slot: :Tag max 32 name in slots or first when kind (#slot) optional`. With `when` only a
+  record whose closed Tag `t` holds a listed tag names an entry of the List, while every other record holds a plain Text
+  or Tag; with `or first` a name left out stands for the first entry, which must exist. Documents, stores and host loads
+  check both, neither decides which alternative a union takes, and bytes and generated types do not change. Schemas without the
+  clauses keep their canonical form and hash.
 - Long fields in schemas (specs/Schemas.md#clauses-across-lines): in `.gess` a line break, comments and blank lines may
   precede each clause of a field and its type, such as `max`, `covering`, `path in`, `between`, `optional`, `block`, `default`
   and `computed by`, also in message arguments, named types and handle ids. A word before `:` at the start of a line stays

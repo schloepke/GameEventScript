@@ -20,6 +20,8 @@ extension GesSchemaDocumentCheck {
         let schema: GesResolvedDeclaration
         let outer: Frame?
         let position: String
+        // The record as written: its labels, their values and where each starts.
+        let written: (keys: [String], values: [GesDocumentNode], offsets: [Int])
         var values: [String: (node: GesDocumentNode, start: Int)] = [:]
         var selected: [String: Selection] = [:]
         // The field being checked, its value and where that value starts.
@@ -27,7 +29,8 @@ extension GesSchemaDocumentCheck {
         var currentValue: GesDocumentNode?
         var currentStart = -1
 
-        init(_ schema: GesResolvedDeclaration, _ outer: Frame?, _ position: String) {
+        init(_ written: (keys: [String], values: [GesDocumentNode], offsets: [Int]), _ schema: GesResolvedDeclaration, _ outer: Frame?, _ position: String) {
+            self.written = written
             self.schema = schema
             self.outer = outer
             self.position = position
@@ -40,6 +43,10 @@ extension GesSchemaDocumentCheck {
         let types: [GesResolvedType]
         let schema: GesResolvedDeclaration?
         var spatial: GesResolvedType? = nil
+        // A name that failed its check selects nothing until the failure is reported: a `type at` value takes anything there.
+        var failed = false
+
+        static var failure: Selection { Selection(types: [], schema: nil, failed: true) }
     }
 
     // An entry of a root list: a name, a type value and where its name stands.
@@ -113,6 +120,7 @@ extension GesSchemaDocumentCheck {
 
     private static func anchors(_ type: GesResolvedType, _ names: inout [String], _ visited: inout Set<ObjectIdentifier>) {
         if type.anchor != .none { names.append(type.anchorName) }
+        if !type.when.isEmpty { names.append(type.when) }
         names.append(contentsOf: type.roots)
         if !type.relativeTo.isEmpty { names.append(type.relativeTo) }
         for element in type.element ?? [] { anchors(element, &names, &visited) }
@@ -139,13 +147,14 @@ extension GesSchemaDocumentCheck {
     // field; the value is nil when the document leaves the field out or holds nothing there. For `name in`, a root list is
     // also the anchor of the values inside its own entries while they are checked, so an entry may name any entry of its
     // List, itself included; a path with roots does not see the List it stands in.
-    private func nearest(_ name: String, checking: Bool = false) -> (value: (node: GesDocumentNode, start: Int)?, frame: Frame?, field: GesResolvedField?) {
-        var frame = attempts.frame
+    private func nearest(_ name: String, checking: Bool = false, from: Frame? = nil) -> (value: (node: GesDocumentNode, start: Int)?, frame: Frame?, field: GesResolvedField?) {
+        let from = from ?? attempts.frame
+        var frame = from
         while let current = frame {
             frame = current.outer
             guard let field = current.schema.fields.first(where: { $0.name == name }) else { continue }
             var found = current.values[name]
-            if checking, found == nil, current !== attempts.frame, current.current == name, current.schema.rootLists.contains(name), let checking = current.currentValue {
+            if checking, found == nil, current !== from, current.current == name, current.schema.rootLists.contains(name), let checking = current.currentValue {
                 found = (checking, current.currentStart)
             }
             guard let written = found else { return (nil, current, field) }
@@ -181,16 +190,51 @@ extension GesSchemaDocumentCheck {
         }
     }
 
-    private func missing(_ anchor: String, _ start: Int) -> Failure {
-        fail(Self.missingAnchor, start, detail: "the document gives '\(anchor)' no value")
+    private func missing(_ anchor: String, _ start: Int, path: String? = nil) -> Failure {
+        fail(Self.missingAnchor, start, path: path, detail: "the document gives '\(anchor)' no value")
+    }
+
+    // Reports a failure that chooses no alternative: at once outside a union, else when the outermost union has chosen.
+    private func later(_ failure: Failure) throws {
+        if attempts.trying == 0 { throw failure }
+        attempts.later.append(failure)
+    }
+
+    // What the nearest field of that name selects: its value's selection, or for a value left out under `or first` the first
+    // name's. Nil for none, with whether the document gives the field a value.
+    private func selecting(_ name: String) -> (selection: Selection?, given: Bool) {
+        let (value, frame, field) = nearest(name)
+        guard let frame else { return (nil, false) }
+        if value != nil { return (frame.selected[name], true) }
+        for type in field!.alternatives where type.orFirst && applies(type, frame) {
+            return (declared(type.anchorName, frame, 0, nil, "").selection ?? .failure, false)
+        }
+        return (nil, false)
+    }
+
+    // Whether `when t (#a, ...)` holds in a record: its Tag t, written or by default, is a listed tag. Always without the clause.
+    private func applies(_ type: GesResolvedType, _ frame: Frame) -> Bool {
+        if type.when.isEmpty { return true }
+        var name = type.when
+        while true {
+            if let index = frame.written.keys.firstIndex(of: name) {
+                guard case .tag(let held) = Self.resolved(frame.written.values[index], frame.written.offsets[index]) else { return false }
+                return type.whenTags.contains { GesText.scalarEqual($0.tag, held) }
+            }
+            guard let standing = frame.schema.fields.first(where: { $0.name == name })?.defaultValue else { return false }
+            if standing.kind != .field { return type.whenTags.contains { $0.tag == standing.name } }
+            name = standing.name
+        }
     }
 
     // `type at f` takes the type f selects; `value of t` the type t holds.
     func dependent(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int) throws {
         if type.anchor == .typeAt {
-            let (anchor, frame, _) = nearest(type.anchorName)
-            guard anchor != nil, let selection = frame!.selected[type.anchorName] else { throw missing(type.anchorName, start) }
-            return try union(selection.types, value, start)
+            let (selection, given) = selecting(type.anchorName)
+            guard let selection else {
+                throw given ? fail(Self.missingAnchor, start, detail: "'\(type.anchorName)' names nothing here") : missing(type.anchorName, start)
+            }
+            return selection.failed ? () : try union(selection.types, value, start)
         }
         guard let held = nearest(type.anchorName).value else { throw missing(type.anchorName, start) }
         try union(typesFor(Self.text(held.node)), value, start)
@@ -216,26 +260,36 @@ extension GesSchemaDocumentCheck {
 
     // The types a dependent type selects in the document: those `type at f` takes or `value of t` holds; nil without them.
     private func selected(_ type: GesResolvedType) -> [GesResolvedType]? {
-        if type.anchor == .typeAt {
-            let (anchor, frame, _) = nearest(type.anchorName)
-            guard anchor != nil, let selection = frame!.selected[type.anchorName] else { return nil }
-            return selection.types
-        }
+        if type.anchor == .typeAt { return selecting(type.anchorName).selection?.types }
         guard let held = nearest(type.anchorName).value, case .typeValue = held.node else { return nil }
         return typesFor(Self.text(held.node))
     }
 
     // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes; a Tag
-    // with an anchor: a declared name.
-    func anchored(_ type: GesResolvedType, _ start: Int, _ text: String) throws {
+    // with an anchor: a declared name. `pending` is the error plain reading reports for a bare name.
+    func anchored(_ type: GesResolvedType, _ start: Int, _ text: String, pending: GesDocumentDiagnostic? = nil) throws {
+        let frame = attempts.frame!
+        if type.checksLater && !applies(type, frame) {
+            // The value is one of the plain type, which takes no bare name and selects nothing.
+            frame.selected[frame.current] = nil
+            if let pending { try later(fail(pending.code, pending.start)) }
+            return
+        }
         let selection: Selection
         switch type.anchor {
         case .path: selection = try path(type, start, text)
-        case .name: selection = try declared(type.anchorName, start, text)
+        case .name: selection = try declared(type, start, text)
         default: selection = try argument(type, start, text)
         }
-        let frame = attempts.frame!
         frame.selected[frame.current] = selection
+    }
+
+    // A field left out, or holding nothing, under `or first`: the first name its List declares, which must exist.
+    func first(_ field: GesResolvedField, _ start: Int) throws {
+        let frame = attempts.frame!
+        for type in field.alternatives where type.orFirst && applies(type, frame) {
+            if let failure = declared(type.anchorName, frame, start, nil, Self.join(attempts.path, field.name)).failure { try later(failure) }
+        }
     }
 
     // The entry a root list declares under a name; nil when it declares none. The frame holds the List.
@@ -337,12 +391,23 @@ extension GesSchemaDocumentCheck {
         }
     }
 
-    // `name in r`: a name an entry of the root list r declares.
-    private func declared(_ anchor: String, _ start: Int, _ text: String) throws -> Selection {
-        let (list, frame, field) = nearest(anchor, checking: true)
-        guard let list else { throw missing(anchor, start) }
-        guard let entry = rootEntry(list, field!, frame!, text) else { throw fail(Self.unknownName, start, detail: "'\(anchor)' declares no '\(text)'") }
-        return typed(entry.type)
+    // `name in r`: a name an entry of the root list r declares. With `or first` or `when` a failure chooses no alternative.
+    private func declared(_ type: GesResolvedType, _ start: Int, _ text: String) throws -> Selection {
+        let (selection, failure) = declared(type.anchorName, attempts.frame!, start, text, attempts.path)
+        guard let failure else { return selection! }
+        if !type.checksLater { throw failure }
+        try later(failure)
+        return .failure
+    }
+
+    // What the entry of that name, or the first entry without one, selects in the List an anchor names, seen from a record; nil
+    // with the failure at the start and path when the document has no such entry.
+    private func declared(_ anchor: String, _ from: Frame, _ start: Int, _ text: String?, _ path: String) -> (selection: Selection?, failure: Failure?) {
+        let (list, frame, field) = nearest(anchor, checking: true, from: from)
+        guard let list else { return (nil, missing(anchor, start, path: path)) }
+        let entries = entries(list, field!, frame!)
+        if let entry = text == nil ? entries.first : entries.first(where: { $0.name == text! }) { return (typed(entry.type), nil) }
+        return (nil, fail(Self.unknownName, start, path: path, detail: text == nil ? "'\(anchor)' declares no first name" : "'\(anchor)' declares no '\(text!)'"))
     }
 
     // `argument of f`: a label of the handler f, which selects that parameter of its message.

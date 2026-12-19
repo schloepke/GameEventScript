@@ -590,12 +590,13 @@ internal static class GesDocumentFormatter
     // could take the word first, since a bare word takes the first alternative in source order that reads it
     // (specs/Schemas.md#block-documents): a schema with a block form whose head words contain the word, which reading the
     // lone word back would give its record, or a dependent type, whose types the document selects (conservative, as for
-    // lone words in BlockOf).
+    // lone words in BlockOf). An anchor under `when` takes a bare word only where the clause applies, so the value keeps its
+    // explicit form everywhere.
     private static bool TakenAsLeaf(GesResolvedType[] types, string word, GesSchemaTypeKind kind)
     {
         foreach (var type in types)
         {
-            if (type.Kind == kind && (kind == GesSchemaTypeKind.HandlerSet || type.Anchor != GesSchemaAnchorKind.None)) return false;
+            if (type.Kind == kind && (kind == GesSchemaTypeKind.HandlerSet || type.Anchor != GesSchemaAnchorKind.None)) return type.When.Length > 0;
             if (type.Kind == GesSchemaTypeKind.Reference && type.Reference?.HeadWords is { } words && Array.IndexOf(words, word) >= 0) return true;
             if (type.Kind == GesSchemaTypeKind.Dependent) return true;
         }

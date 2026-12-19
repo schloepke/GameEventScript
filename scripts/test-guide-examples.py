@@ -117,16 +117,19 @@ def csharp():
         source = OUTPUT / f"handles-{index + 1}.ges"
         source.write_text(example)
         run(ges + ["check", str(source), "--schema", str(store)])
-    # Store guide: programs with Main print the next `text` block; the others compile against its schema.
-    design = OUTPUT / "stores.gess"
-    design.write_text(blocks("Stores.md", "gess")[0])
-    run(ges + ["schema", "check", str(design)])
+    # Store guide: programs with Main print the next `text` block; the others compile against its schemas.
+    designs = []
+    for index, example in enumerate(blocks("Stores.md", "gess")):
+        design = OUTPUT / f"stores-{index + 1}.gess"
+        design.write_text(example)
+        run(ges + ["schema", "check", str(design)])
+        designs += ["--schema", str(design)]
     outputs = iter(blocks("Stores.md", "text"))
     for index, example in enumerate(store_programs()):
         source = OUTPUT / f"stores-{index + 1}.ges"
         source.write_text(example)
         if "on Main(" not in example:
-            run(ges + ["check", str(source), "--schema", str(design)])
+            run(ges + ["check", str(source)] + designs)
             continue
         expected = next(outputs).strip()
         actual = run(ges + ["run", str(source), "--quiet"])

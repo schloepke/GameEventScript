@@ -1125,6 +1125,11 @@ internal static class GesAstValidator
 
                     return;
 
+                case GesIntrinsicCallExpressionNode intrinsic:
+                    for (var argumentIndex = 0; argumentIndex < intrinsic.Arguments.Count; argumentIndex++)
+                        ValidateExpressionReferences(parsedScriptContext, intrinsic.Arguments[argumentIndex], callables, typeDefinitions, errors, declaredTypes);
+                    return;
+
                 case GesBetweenExpressionNode between:
                     ValidateExpressionReferences(parsedScriptContext, between.Value, callables, typeDefinitions, errors, declaredTypes);
                     ValidateExpressionReferences(parsedScriptContext, between.Minimum, callables, typeDefinitions, errors, declaredTypes);

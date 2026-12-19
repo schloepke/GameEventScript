@@ -1286,6 +1286,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   truncates 16-bit operands without trapping, network ends reject received counts, lengths and channels above `Int.max`
   as malformed instead of trapping, and the Swift host runner waits for long delays in steps. The whole supported corpus
   now passes under wasm32.
+- Both compilers check the operands of the geometric functions (`normalize`, `dot`, `cross`, `distance`, `distance squared`,
+  `length squared`, `hypot`, `atan2`, `angle between`) like any other expression. Until now an invalid constructor, an
+  unknown function or type and other mistakes in them were reported by later compiler steps with unfitting codes, or, as
+  `normalize(:Vector(1, q: 4))` in Swift, not at all.
 - `ges schema layout --all-roots` and `ges schema generate --all-roots` (both CLIs) leave out abstract schemas, which
   cannot be a root and failed with `schema.invalidAbstract`.
 - A schema root or document header that names a named union, tag set or network, such as `:Schema(:Speed)` or the root

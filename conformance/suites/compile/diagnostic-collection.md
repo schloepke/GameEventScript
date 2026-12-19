@@ -864,6 +864,75 @@ errors:
 
 ---
 
+## Test: validate checks the operands of geometric functions
+
+The operands of `normalize`, `dot`, `cross`, `distance`, `hypot`, `atan2` and `length squared` are checked like any other
+expression.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: validate-checks-the-operands-of-geometric-functions
+kind: compileError
+level: scenario
+sources:
+  - name: "validate-checks-the-operands-of-geometric-functions.ges"
+    program: main
+```
+
+### Source code under test
+
+```ges
+module m
+on A(v) {
+  let a be normalize(:Vector(1, 2, 3, q: 4))
+  let b be dot(:Vector(1, y: 2), v)
+  let c be cross(:Point(1, 2, 3, 4), v)
+  let d be distance(v, :Unknown(1, 2))
+  let h be hypot(missing(1), 2)
+  let f be atan2(1, :Vector(q: 1))
+  let g be length squared(:Vector(z: 1, x: 2))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: "validate"
+    code: "validate.invalidTypeConstructor"
+    line: 3
+    column: 22
+  - phase: "validate"
+    code: "validate.invalidTypeConstructor"
+    line: 4
+    column: 16
+  - phase: "validate"
+    code: "validate.invalidTypeConstructor"
+    line: 5
+    column: 18
+  - phase: "validate"
+    code: "validate.invalidTypeConstructor"
+    line: 6
+    column: 24
+  - phase: "validate"
+    code: "validate.missingCallable"
+    line: 7
+    column: 18
+  - phase: "validate"
+    code: "validate.invalidTypeConstructor"
+    line: 8
+    column: 21
+  - phase: "validate"
+    code: "validate.invalidTypeConstructor"
+    line: 9
+    column: 27
+```
+
+---
+
 ## Test: validate collects handler endpoint errors
 
 Initialization and undeliverable endpoint violations are each reported.

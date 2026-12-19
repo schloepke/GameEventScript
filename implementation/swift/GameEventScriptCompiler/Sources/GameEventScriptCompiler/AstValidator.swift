@@ -737,8 +737,7 @@ final class GesAstValidator {
             }
         case .cancel(_, let name): if let name { timerName(name, types) }
         case .subscribe(_, let target): subscription(target, types)
-        // Geometric intrinsics are not visited, as in C#; clamp, min and max visit their operands.
-        case .intrinsic(let name, let args): if Self.visitedIntrinsics.contains(name) { for arg in args { expression(arg, types) } }
+        case .intrinsic(_, let args): for arg in args { expression(arg, types) }
         case .seeded(let seed, let body):
             expression(seed, types)
             validateSeed(seed, types)
@@ -787,8 +786,6 @@ final class GesAstValidator {
         expression(target, types)
         selector(s, e.location) { expression($0, types) }
     }
-
-    static let visitedIntrinsics: Set<String> = ["clamp", "min", "max"]
 
     private func predicateReference(_ name: String, count: Int, _ location: GesSourceLocation) {
         if definitions.values.filter({ $0.name == name && $0.kind == "predicate" && $0.parameters.count == count }).count != 1 {

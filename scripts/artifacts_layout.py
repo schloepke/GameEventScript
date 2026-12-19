@@ -95,7 +95,9 @@ LAYOUT = (
               "the shared Debug scratch path of every package but Conformance, and of the Debug CLI"),
         entry("swift/conformance", "cache", "scripts/test-swift.sh scripts/test-swift-bridge.sh scripts/test-swift-performance.sh "
               "scripts/test-number-text-roundtrip.py scripts/test-syntax-roundtrip.py .github/workflows/swift-ci.yml",
-              "Release scratch path of the Conformance adapter and its `swift test`; also SwiftBridge's Release tests"),
+              "Release scratch path of the Conformance adapter and its `swift test`, also of the Bridge integration tests"),
+        entry("swift/swiftbridge-release", "cache", "scripts/test-swift-bridge.sh",
+              "Release scratch path of SwiftBridge's own tests, a root of its own"),
         entry("swift/conformance-debug", "cache", "scripts/test-swift.sh scripts/verify.sh scripts/build-swift.sh",
               "Debug scratch path of the Conformance package"),
         entry("swift/release", "cache", "scripts/build-swift.sh", "the shared Release scratch path of build-swift.sh"),

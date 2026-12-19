@@ -88,7 +88,8 @@ What each tier runs:
   roundtrips), formatting, the API gate, the runner, adapter and CLI process tests,
   the guide examples and the controls, and names every skipped check. It runs
   only the checks its changed files select: those differing between the merge
-  base of HEAD with `origin/main` (or `--changed-since REV`) and the working tree,
+  base of HEAD with its upstream branch, that is the work not yet pushed (without
+  an upstream `origin/main`; or `--changed-since REV`), and the working tree,
   plus untracked files; `--all` disables the selection, `GES_VERIFY_CHANGED_FILES`
   (one path per line) replaces the files. It prints which files drove the selection and the checks it skipped. Specs, corpus, scripts,
   workflows, build files, unknown paths and an empty change set select everything;

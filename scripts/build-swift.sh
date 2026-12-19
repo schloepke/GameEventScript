@@ -36,23 +36,7 @@ esac
 
 # Exit 0 when the package or one of its local dependencies declares a remote dependency.
 remote_dependencies() {
-    python3 - "$1" <<'EOF_PYTHON'
-import re
-import sys
-from pathlib import Path
-
-seen, pending = set(), [Path(sys.argv[1]).resolve()]
-while pending:
-    package = pending.pop()
-    if package in seen:
-        continue
-    seen.add(package)
-    manifest = (package / "Package.swift").read_text(encoding="utf-8")
-    if ".package(url:" in manifest:
-        sys.exit(0)
-    pending += [(package / path).resolve() for path in re.findall(r'\.package\(path:\s*"([^"]+)"', manifest)]
-sys.exit(1)
-EOF_PYTHON
+    python3 "$ges_root/scripts/swift_packages.py" remote "$1"
 }
 
 ges_count=0

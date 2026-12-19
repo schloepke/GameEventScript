@@ -19,8 +19,9 @@ reachable) and the declared module dependencies to contain those of Package.swif
 Usage: verification_scope.py select [--changed-since REV | --all]
   Prints the selection for the fast tier as tab-separated lines: `mode<TAB>all|selected`, `check<TAB>name` per selected
   check and `note<TAB>text` lines describing what drove it. The changed files are, by default, those that differ between
-  the merge base of HEAD with origin/main and the working tree, plus untracked files; `--changed-since REV` compares with
-  REV instead; the environment variable GES_VERIFY_CHANGED_FILES (one path per line) replaces both.
+  the merge base of HEAD with its upstream branch (without one, origin/main) and the working tree, plus untracked
+  files; `--changed-since REV` compares with REV instead; the environment variable GES_VERIFY_CHANGED_FILES (one path
+  per line) replaces both.
 """
 
 from dataclasses import dataclass
@@ -230,13 +231,18 @@ def _git(repository, *args):
 def changed_files(repository=ROOT, since=None):
     """(paths, description): the files that differ between a base and the working tree, plus untracked files.
 
-    The base is `since`, or by default the merge base of HEAD with origin/main. Renames count as a removal plus an
-    addition, so moving a file cannot hide where it came from. Raises CalledProcessError for an unknown revision.
+    The base is `since`, or by default the merge base of HEAD with the branch it tracks, so the selection covers the
+    work not yet pushed, also on a long-lived branch whose distance to main touches everything; a branch without an
+    upstream compares with its merge base with origin/main. Renames count as a removal plus an addition, so moving a
+    file cannot hide where it came from. Raises CalledProcessError for an unknown revision or without either base.
     """
     if since is None:
-        base = subprocess.check_output(["git", "merge-base", "HEAD", "origin/main"], cwd=repository, text=True,
+        upstream = subprocess.run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
+                                  cwd=repository, capture_output=True, text=True, check=False).stdout.strip()
+        reference = upstream or "origin/main"
+        base = subprocess.check_output(["git", "merge-base", "HEAD", reference], cwd=repository, text=True,
                                        stderr=subprocess.PIPE).strip()
-        description = f"since the merge base {base[:12]} with origin/main"
+        description = f"since the merge base {base[:12]} with {reference}"
     else:
         base = since
         description = f"since {since}"
@@ -296,7 +302,7 @@ def main(arguments):
                 print(f"verification_scope.py: cannot compare with {since}: {error.stderr.decode().strip()}",
                       file=sys.stderr)
                 return 2
-            print("mode\tall\nnote\tSelection: no merge base with origin/main, every check runs")
+            print("mode\tall\nnote\tSelection: no merge base with the upstream branch or origin/main, every check runs")
             return 0
     print("\n".join(selection_lines(paths, description)))
     return 0

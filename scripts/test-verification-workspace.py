@@ -80,6 +80,20 @@ class BuildCacheTests(unittest.TestCase):
             self.assertEqual((cache / 'swift/.build/release/Harness').read_text(), 'binary')
             self.assertEqual(sync_build_inputs(source / 'swift', cache / 'swift', keep=['.build']), 0)
 
+    def test_sync_replaces_files_and_directories_of_each_other(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            source, cache = parent / 'generated', parent / 'cache'
+            (source / 'Split').mkdir(parents=True)
+            (source / 'Split/A.swift').write_text('a')
+            (source / 'Joined.swift').write_text('joined')
+            (cache / 'Joined.swift').mkdir(parents=True)
+            (cache / 'Joined.swift/B.swift').write_text('b')
+            (cache / 'Split').write_text('file')
+            self.assertEqual(sync_build_inputs(source, cache), 2)
+            self.assertEqual((cache / 'Split/A.swift').read_text(), 'a')
+            self.assertEqual((cache / 'Joined.swift').read_text(), 'joined')
+
     def test_sync_refuses_symlinks(self):
         with tempfile.TemporaryDirectory() as temporary:
             parent = Path(temporary)

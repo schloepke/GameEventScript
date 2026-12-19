@@ -257,9 +257,18 @@ class Command(unittest.TestCase):
             self.assertIn(f"since {base}", description)
             with self.assertRaises(subprocess.CalledProcessError):
                 scope.changed_files(root, "missing-ref")
-            # Without origin/main there is no default base; the command then selects everything.
+            # Without an upstream branch or origin/main there is no default base; the command then selects everything.
             with self.assertRaises(subprocess.CalledProcessError):
                 scope.changed_files(root)
+            # By default the base is the merge base with the upstream branch: only the work not yet pushed.
+            git("branch", "pushed", base)
+            git("branch", "--set-upstream-to=pushed")
+            paths, description = scope.changed_files(root)
+            self.assertEqual(["committed.txt", "docs/moved.txt", "kept.txt", "moved.txt", "untracked.txt"], paths)
+            self.assertIn("with pushed", description)
+            git("branch", "-f", "pushed", "HEAD")
+            paths, _ = scope.changed_files(root)
+            self.assertEqual(["kept.txt", "untracked.txt"], paths)
 
     def test_select_command(self):
         def run(*arguments, changed=None):

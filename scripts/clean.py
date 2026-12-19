@@ -84,7 +84,8 @@ def logical_size(path):
 
 def size_and_newest(path):
     """File bytes and the newest file modification time below `path`, never through a symlink. Directory times are
-    ignored, since a file browser that writes .DS_Store changes them; an empty tree has its own time."""
+    ignored, since a file browser that writes .DS_Store changes them; an empty tree has its own time. Raises
+    FileNotFoundError when `path` itself no longer exists; files that vanish below it are skipped."""
     path = Path(path)
     status = path.lstat()
     if not path.is_dir() or path.is_symlink():
@@ -166,7 +167,11 @@ def matching(directory, pattern):
         for parent in current:
             if parent.is_symlink() or not parent.is_dir():
                 continue
-            following += sorted(child for child in parent.iterdir() if fnmatch.fnmatchcase(child.name, segment))
+            try:
+                children = list(parent.iterdir())
+            except FileNotFoundError:
+                continue  # removed by a concurrent build since it was listed
+            following += sorted(child for child in children if fnmatch.fnmatchcase(child.name, segment))
         current = following
     return current
 
@@ -188,7 +193,10 @@ def stale_items(root, *, max_age_days=DEFAULT_MAX_AGE_DAYS, grace_hours=DEFAULT_
         if path.is_symlink():
             report(f"Skip symbolic link: {path.relative_to(root)}")
             return
-        size, newest = size_and_newest(path)
+        try:
+            size, newest = size_and_newest(path)
+        except FileNotFoundError:
+            return  # removed by a concurrent build since it was listed
         if now - newest < grace_hours * 3600:
             recent.append((path, size, owner_hint))
         else:
@@ -199,7 +207,10 @@ def stale_items(root, *, max_age_days=DEFAULT_MAX_AGE_DAYS, grace_hours=DEFAULT_
             for path in matching(directory, pattern):
                 if path.is_symlink() or not path.is_dir():
                     continue
-                size, newest = size_and_newest(path)
+                try:
+                    size, newest = size_and_newest(path)
+                except FileNotFoundError:
+                    continue
                 if now - newest >= max_age_days * 86400:
                     stale.append((path, size, f"workspace older than {max_age_days} days"))
 
@@ -212,7 +223,11 @@ def stale_items(root, *, max_age_days=DEFAULT_MAX_AGE_DAYS, grace_hours=DEFAULT_
         elif child.is_symlink():
             report(f"Skip symbolic link: {child.relative_to(root)}")
         elif item.children and child.is_dir():
-            for grandchild in sorted(child.iterdir()):
+            try:
+                grandchildren = sorted(child.iterdir())
+            except FileNotFoundError:
+                continue
+            for grandchild in grandchildren:
                 owned = artifacts_layout.match(grandchild.name, item.children)
                 if owned is None:
                     consider(grandchild, f"not in the owner list of {item.name}")
@@ -275,10 +290,25 @@ def disk_usage(path):
         return 0
 
 
+def budget_limit(report=print):
+    """The budget in GB from GES_ARTIFACTS_BUDGET_GB; a value that is no positive number warns and keeps the default."""
+    text = os.environ.get("GES_ARTIFACTS_BUDGET_GB", "").strip()
+    if not text:
+        return DEFAULT_BUDGET_GB
+    try:
+        value = float(text)
+    except ValueError:
+        value = None
+    if value is None or not value > 0 or value == float("inf"):
+        report(f"warning: GES_ARTIFACTS_BUDGET_GB={text!r} is no positive number of GB; using {DEFAULT_BUDGET_GB:g}")
+        return DEFAULT_BUDGET_GB
+    return value
+
+
 def budget(root, *, limit_gb=None, top=8, report=print):
     """Report the size of artifacts and its largest folders; returns True when it is within the budget."""
     if limit_gb is None:
-        limit_gb = float(os.environ.get("GES_ARTIFACTS_BUDGET_GB", DEFAULT_BUDGET_GB))
+        limit_gb = budget_limit(report)
     artifacts = root / "artifacts"
     if artifacts.is_symlink() or not artifacts.is_dir():
         return True

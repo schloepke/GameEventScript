@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 from clean import budget, clean, clean_stale
+import clean as clean_module
 
 
 class CleanTests(unittest.TestCase):
@@ -310,6 +311,29 @@ class StaleTests(unittest.TestCase):
         self.output.clear()
         self.assertFalse(budget(self.root, limit_gb=0.0001, report=self.output.append))
         self.assertTrue(self.output[0].startswith("warning: artifacts uses"))
+
+    def test_items_removed_during_the_scan_are_skipped(self):
+        self.write("artifacts/perf13/a.o")
+        self.write("artifacts/old/a.o")
+        vanished = self.root / "artifacts/old"
+        original = clean_module.size_and_newest
+
+        def remove_first(path):
+            if Path(path) == vanished:
+                shutil.rmtree(vanished)  # a concurrent build removes it after iterdir listed it
+            return original(path)
+
+        with patch("clean.size_and_newest", side_effect=remove_first):
+            self.assertEqual([self.root / "artifacts/perf13"], self.stale())
+        self.assertFalse(self.exists("perf13"))
+
+    def test_an_invalid_budget_warns_and_keeps_the_default(self):
+        for text, expected, warns in (("", 10.0, False), ("2.5", 2.5, False), ("10GB", 10.0, True), ("-1", 10.0, True),
+                                      ("nan", 10.0, True)):
+            self.output.clear()
+            with patch.dict(os.environ, {"GES_ARTIFACTS_BUDGET_GB": text}):
+                self.assertEqual(expected, clean_module.budget_limit(self.output.append), text)
+            self.assertEqual(warns, bool(self.output), text)
 
 
 if __name__ == "__main__":

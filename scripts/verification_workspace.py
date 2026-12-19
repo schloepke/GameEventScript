@@ -52,24 +52,13 @@ def sync_build_inputs(source: Path, cache: Path, keep=()):
             raise RuntimeError(f"Refusing symlinked build cache path: {root}")
     kept = {Path(path) for path in keep}
     wanted = set()
-    written = 0
     for directory, directories, files in os.walk(source):
         relative = Path(directory).relative_to(source)
         for name in directories + files:
             if (Path(directory) / name).is_symlink():
                 raise RuntimeError(f"Refusing symlinked build input: {relative / name}")
-        for name in files:
-            path = relative / name
-            wanted.add(path)
-            content = (source / path).read_bytes()
-            target = cache / path
-            if target.is_symlink():
-                raise RuntimeError(f"Refusing symlinked build cache file: {path}")
-            if target.is_file() and target.read_bytes() == content:
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content)
-            written += 1
+        wanted.update(relative / name for name in files)
+    # Stale entries go first, so a path that changed between file and directory is free before it is written.
     cache.mkdir(parents=True, exist_ok=True)
     stale_files, directories_seen = [], []
     for directory, directories, files in os.walk(cache):
@@ -85,4 +74,13 @@ def sync_build_inputs(source: Path, cache: Path, keep=()):
     for path in reversed(directories_seen):
         if not any((cache / path).iterdir()):
             (cache / path).rmdir()
+    written = 0
+    for path in sorted(wanted):
+        content = (source / path).read_bytes()
+        target = cache / path
+        if target.is_file() and target.read_bytes() == content:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        written += 1
     return written

@@ -17,13 +17,13 @@ import argparse
 import difflib
 import json
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import swift_toolchains  # noqa: E402
+from swift_packages import remote_dependencies  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -93,21 +93,6 @@ def build_options(package):
     return ["--package-path", str(ROOT / "implementation/swift" / owner),
             "--scratch-path", str(SCRATCH), "--disable-build-manifest-caching", "--disable-automatic-resolution",
             "--configuration", "debug"]
-
-
-def remote_dependencies(package):
-    """Whether a package or one of its local dependencies declares a remote dependency."""
-    seen, pending = set(), [Path(package).resolve()]
-    while pending:
-        package = pending.pop()
-        if package in seen:
-            continue
-        seen.add(package)
-        manifest = (package / "Package.swift").read_text(encoding="utf-8")
-        if ".package(url:" in manifest:
-            return True
-        pending += [(package / path).resolve() for path in re.findall(r'\.package\(path:\s*"([^"]+)"', manifest)]
-    return False
 
 
 def dump_graphs(swift, package, reuse_local_builds=False, built_paths=None):

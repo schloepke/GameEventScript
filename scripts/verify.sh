@@ -17,12 +17,13 @@
 #   --list        print the planned checks of the tier without running anything: one line per check,
 #                 `run|skip<TAB>name<TAB>level<TAB>covered-by<TAB>command`
 #   --changed-since REV  fast only: select by the files that differ between REV and the working tree, plus untracked
-#                 files, instead of the default base, the merge base of HEAD with origin/main
+#                 files, instead of the default base, the merge base of HEAD with its upstream branch (the work not
+#                 yet pushed; without an upstream, the merge base with origin/main)
 #   --all         fast only: run every fast check, without selection
 #
 # Selection (fast only): scripts/verification_scope.py maps each changed file to the fast checks it affects (the same
 # map decides the Swift CI scope); a file of specs, conformance, scripts, workflows, build files or an unknown path
-# selects every check, as does an empty change set or a missing origin/main. GES_VERIFY_CHANGED_FILES (one path per
+# selects every check, as does an empty change set or a missing base. GES_VERIFY_CHANGED_FILES (one path per
 # line) replaces the changed files, for example to preview a selection with --list. full, pr and ci run everything.
 #
 # Disk use: full, pr and ci first remove stale items below artifacts (scripts/clean.sh --stale: what the owner list
@@ -220,10 +221,10 @@ swift_debug_corpus() {
 swift_debug_package() {
     local options=(--package-path "implementation/swift/GameEventScript$1" --scratch-path artifacts/swift/packages
         --disable-build-manifest-caching --disable-automatic-resolution --configuration debug)
-    # The shared scratch path resolves only from Package.resolved (see test-swift.sh); SwiftBridge and NetworkSockets
-    # declare their remote dependencies directly, so a missing file is resolved once.
+    # The shared scratch path resolves only from Package.resolved (see test-swift.sh), so a package that reaches a remote
+    # dependency, itself or through a local package, resolves once while the file is missing.
     if [ ! -f "implementation/swift/GameEventScript$1/Package.resolved" ] &&
-        grep -q '\.package(url:' "implementation/swift/GameEventScript$1/Package.swift"; then
+        python3 scripts/swift_packages.py remote "implementation/swift/GameEventScript$1"; then
         ges_step "swift package resolve $1" swift package resolve --package-path "implementation/swift/GameEventScript$1" \
             --scratch-path artifacts/swift/packages || return
     fi

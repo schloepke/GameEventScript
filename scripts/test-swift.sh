@@ -40,25 +40,7 @@ resolve_shared() {
     if [ -f "$package/Package.resolved" ]; then
         return 0
     fi
-    if python3 - "$package" <<'EOF'
-import re
-import sys
-from pathlib import Path
-
-# Exit 0 when the package or one of its local dependencies declares a remote dependency.
-seen, pending = set(), [Path(sys.argv[1]).resolve()]
-while pending:
-    package = pending.pop()
-    if package in seen:
-        continue
-    seen.add(package)
-    manifest = (package / "Package.swift").read_text(encoding="utf-8")
-    if ".package(url:" in manifest:
-        sys.exit(0)
-    pending += [(package / path).resolve() for path in re.findall(r'\.package\(path:\s*"([^"]+)"', manifest)]
-sys.exit(1)
-EOF
-    then
+    if python3 "$ges_root/scripts/swift_packages.py" remote "$package"; then
         ges_step "swift package resolve $1" swift package resolve --package-path "$package" --scratch-path "$ges_packages"
     fi
 }
@@ -186,9 +168,11 @@ run_conformance() {
     ges_step "python3 test-constructor-forms.py" python3 "$ges_root/scripts/test-constructor-forms.py"
 }
 
-# Runs both parts at once with a log each. Neither part writes a build directory the other uses: the shared steps first
-# install the TypeScript tools and build both CLIs, which the parts then only run; each part builds its Swift packages in
-# its own scratch paths and its C# projects in their own output directories.
+# Runs both parts at once with a log each. The shared steps first install the TypeScript tools and build both CLIs, which
+# the parts then only run; each part builds its C# projects in their own output directories and the conformance part its
+# Swift packages in its own scratch paths. The packages part builds its packages in the scratch path of the Debug CLI,
+# which the conformance part runs: those builds compile the same modules with the same flags as the shared step, so they
+# find the CLI current and leave it untouched (checked by its inode and time across all of them).
 run_parallel() {
     export GES_TIMING_GROUP=shared
     install_typescript_tools

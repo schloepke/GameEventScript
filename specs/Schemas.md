@@ -182,7 +182,7 @@ so `0xffff` and `65535` give the same hash. *Since: Unreleased — hexadecimal l
 `LowerName` in a `value` or `maximum` names a `let` of the schema or, only in a range, a parameter of the file; in a
 `fallback` it names a `let` or a sibling field. An [expression](#computed-fields) has its own names. `text` is a GES
 [text literal](Language.md#lexical-rules) in single or double quotes, where only the doubled quote escapes the quote and
-a backslash is an ordinary character; since a field stays on one line, it ends on the line where it starts, and one that
+a backslash is an ordinary character; since a [clause](#clauses-across-lines) stays on one line, it ends on the line where it starts, and one that
 does not is `schema.syntax`. *Since: Unreleased — text defaults.*
 
 **Layout.** Spaces and tabs may separate any two tokens, and a line comment may end any
@@ -190,8 +190,8 @@ line. A source may start with a BOM. Fields, lets, axes and routes are separated
 and repeated or trailing separators are allowed. Arguments, members and tags are separated by
 exactly one comma. A line break is allowed only in these places: between declarations, after
 `as`, inside the parentheses of an argument list, a member list, a tag set, the tag starts of `or t (…)` (*Since: Unreleased*) or a `:List`, inside
-the braces of a schema, an axis block, a network or a handle, and before or after each `|` of a union. Each field, with its type
-and marker, and each route otherwise stays on one line.
+the braces of a schema, an axis block, a network or a handle, before or after each `|` of a union, and before each
+[clause](#clauses-across-lines) of a field and its type. Each field and each route otherwise stays on one line.
 
 > **Since: 0.5.0** — unions across lines
 
@@ -209,7 +209,36 @@ schema :Unit_Marker as {
 }
 ```
 
-An error inside a continued alternative has the line and column of that alternative. A role is written without spaces, as in `wire(world)`, and stands on the line of its
+An error inside a continued alternative has the line and column of that alternative.
+
+<a id="clauses-across-lines"></a>**Clauses across lines.** A line break, comments and blank lines may precede each clause of
+a field and its type. These clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`,
+`with roots`, `relative`, `or t (…)`, `integer`, `between`, `wrapping`, `step`, `delta within`, `optional`, `key`, `block`,
+`default` and `computed by`:
+
+```gess
+schema :Menu_Node as {
+  kind: :Tag(#row, #entry) block word
+  path: :Text
+    max 128
+    // the model's fields, or the menu's state
+    path in source with roots state
+    relative
+    optional
+    block value
+  children: :List(:Menu_Node) max 64 depth 24 optional block body
+}
+```
+
+Order and meaning are those of the field on one line, and so are the canonical form and the hash. The rule holds wherever
+the type and its clauses stand: in fields, message arguments, set parameters, alternatives and axes, and in named types, `party`
+values and the id or part of a handle type. A clause itself stays on its line, as `max 8` and `path in f` do; so
+do the words that belong to a type, `in f` after `:Handler` and those after `:Type`. A `computed by` expression keeps its
+[own line breaks](#computed-fields) and ends the field. At the start of a line, a word followed by `:`, also after spaces, is always
+the next field, so fields may be named `optional`, `key` or `max`; a line that starts with `with :Name` takes fields, while
+`with roots` continues a path. *Since: Unreleased — clauses across lines.*
+
+A role is written without spaces, as in `wire(world)`, and stands on the line of its
 declaration.
 
 ### Declarations
@@ -460,7 +489,7 @@ fields carry no marker.
 
 `block` is contextual: it is a marker only in its slot after the union and `optional` or `key`, and `word`, `value` and
 `body` are read only directly after it, so fields, lets and labels may still be named `block`, `word`, `value` or `body`.
-A message argument or a set parameter has no marker slot. The marker stays on the line of its field and follows the last
+A message argument or a set parameter has no marker slot. The marker follows the last
 alternative of a union across lines.
 
 Head words choose among the block forms of a union: two alternatives with a block form of one union — of a field, a List
@@ -2765,9 +2794,13 @@ ges schema generate world.gess panels.gess --model view --language swift --names
 ```
 
 `format` prints the recommended layout and, like document formatting, drops comments; input
-and output must differ. A schema field's union stays on one line while the field fits 100 Unicode scalars and holds no axis
-block; otherwise each further alternative takes a line of its own, starting with `| ` and indented one level beyond the
-field, with the marker after the last alternative. Message arguments stay on the line of their message. An option a command does not use is a usage error.
+and output must differ. A schema field or a named type stays on one line while that fits 100 Unicode scalars and holds no axis
+block; otherwise each further alternative of its union takes a line of its own, starting with `| ` and indented one level beyond the
+field, with the marker after the last alternative. A line that is still wider ends with its type, and its
+[clauses](#clauses-across-lines) follow in groups, each on a line of its own: size and number constraints, the anchor, the marker, `block`,
+and `default` or `computed by`. Those of an alternative's type stand one level beyond the alternative, those of the field one level beyond the
+field. A polygon keeps its `max` before its axis block, and a group is never broken, however wide it is. *Since: Unreleased — clauses on their own lines.*
+Message arguments stay on the line of their message. An option a command does not use is a usage error.
 `hash` prints the schema hash and, with parameters, the binding hash. A `--param` of `hash`
 or `dump` for a parameter the root does not reach fails with `schema.unknownName`, so that a
 misspelled name cannot go unnoticed; naming a parameter twice is a usage error. `dump` makes binary

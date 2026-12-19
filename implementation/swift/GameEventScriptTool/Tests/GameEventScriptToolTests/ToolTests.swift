@@ -141,6 +141,81 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(failed.error.contains("limits.gess(1,1)."), failed.error)
     }
 
+    func testSchemaFormatBreaksLongFieldsBeforeTheirClauses() throws {
+        let formatted = """
+            schema :N as {
+              kind: :Tag(#row) block word
+              children: :List(view: :Text max 64 | node: :N)
+                max 64 depth 24
+                covering send
+                optional
+                block body
+                default []
+              path: :Text
+                max 128
+                path in source with roots state, parameters relative to other
+                optional
+                block value
+              amount: :Quantity(m)
+                wrapping between -1000000m and 1000000m step 1cm delta within 1000m
+                optional
+                default 1m
+              roll: :Dice
+                max 30 integer between 1000000000 and 2000000000
+                optional
+                default [firstName: 1, secondName: 2]
+              shape: :Text max 64
+                | area: :Poly(m) max 16 {
+                  x between 0m and 9m
+                }
+                | pathOfTheOther: :Text
+                  max 128
+                  path in source with roots state, parameters relative to other
+                optional
+              sum: :Number
+                computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe
+              fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum
+              area: :Poly(m) max 16 {
+                x between 0m and 9m
+              }
+                optional
+                default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]
+            }
+
+            type :LongPath as :Text
+              max 128
+              path in source with roots state, parameters, questions relative to others
+
+            message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)
+
+            """
+        let source = try file(
+            "long.gess",
+            """
+            schema :N as {
+              kind: :Tag(#row)
+                // one word
+                block word
+              children: :List(view: :Text max 64 | node: :N) max 64 depth 24 covering send optional block body default []
+              path: :Text max 128 path in source with roots state, parameters relative to other optional block value
+              amount: :Quantity(m) wrapping between -1000000m and 1000000m step 1cm delta within 1000m optional default 1m
+              roll: :Dice max 30 integer between 1000000000 and 2000000000 optional default [firstName: 1, secondName: 2]
+              shape: :Text max 64 | area: :Poly(m) max 16 { x between 0m and 9m } | pathOfTheOther: :Text max 128 path in source with roots state, parameters relative to other optional
+              sum: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe
+              fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum
+              area: :Poly(m) max 16 { x between 0m and 9m } optional default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]
+            }
+            type :LongPath as :Text max 128 path in source with roots state, parameters, questions relative to others
+            message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)
+
+            """
+        )
+        let format = run(["schema", "format", source])
+        XCTAssertEqual(format.code, 0, format.error)
+        XCTAssertEqual(format.output, formatted)
+        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
+    }
+
     func testSchemaFormatBreaksLongUnions() throws {
         let source = try file(
             "union.gess",

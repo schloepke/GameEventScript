@@ -2947,7 +2947,7 @@ schema:
 
 ## Test: a text default that does not end on its line
 
-A field stays on one line, so its text literal closes there. *Since: Unreleased.*
+A clause stays on one line, so its text literal closes there. *Since: Unreleased.*
 
 ### Case description
 
@@ -32820,16 +32820,17 @@ schema:
 
 ## Test: an enclosing tag clause on its own line
 
-Like `with roots` and `relative`, `or t` stays on the line of the path, so a line that starts with it is no declaration.
+Like `with roots` and `relative`, `or t` may start a line; the pairs then read as on the line of the path.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-enclosing-tag-line-start
+id: document-enclosing-tag-line-start
 schemaApi:
   sources:
     - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path\n  or kind (#empty: :GridCell)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty {\n  empty row\n}\n"
 ```
 
 ### Expectation
@@ -32837,11 +32838,8 @@ schemaApi:
 ```yaml
 gesBlock: expect
 schema:
-  error:
-    code: "schema.syntax"
-    line: 6
-    column: 3
-    source: "schema0.gess"
+  document:
+    ok: true
 ```
 
 ---

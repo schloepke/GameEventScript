@@ -80,16 +80,7 @@
                 tags(declaration.tags, &output)
                 output += "\n"
             case .union:
-                // Like a schema field's union: on one line while it fits, else each further alternative on a line of its own.
-                let head = "type :\(declaration.name) as "
-                var inline = head
-                union(declaration.union, &inline, "")
-                if !inline.unicodeScalars.contains("\n") && inline.unicodeScalars.count <= lineWidth {
-                    output += inline
-                } else {
-                    output += head
-                    union(declaration.union, &output, "", broken: true)
-                }
+                alternatives("type :\(declaration.name) as ", declaration.union, nil, &output, "")
                 output += "\n"
             case .network:
                 output += "network :\(declaration.name) as {\n"
@@ -377,40 +368,70 @@
         output += group == "default" ? "\(role) " : "\(role)(\(group)) "
     }
 
-    // The width up to which a schema field's union stays on one line, as documents print their containers.
+    // The width up to which a schema field stays on one line, as documents print their containers.
     private static let lineWidth = 100
 
-    // A schema field's union stays on one line while it fits; past that, or with an axis block, each further alternative
-    // takes a line of its own with a leading `|`, one level deeper than the field. Message arguments stay on their line.
+    // A schema field breaks where it is too wide; message arguments stay on their line.
     private static func field(_ field: GesSchemaFieldSyntax, _ output: inout String, _ indent: String) {
-        if indent.isEmpty || field.alternatives.count < 2 { return fieldText(field, &output, indent, broken: false) }
-        var inline = ""
-        fieldText(field, &inline, indent, broken: false)
+        let head = (field.unlabeled ? "_ " : "") + "\(field.name): "
+        if !indent.isEmpty { return alternatives(head, field.alternatives, field, &output, indent) }
+        output += head
+        union(field.alternatives, &output, indent)
+        clauses(field, &output, " ")
+    }
+
+    // The alternatives of a schema field or, without one, of a named type, with the field's clauses. They stay on one line
+    // while it fits. Past that, or with an axis block, each further alternative takes a line of its own with a leading `|`,
+    // one level deeper. A line that is still too wide ends with its type, and its clauses follow in groups, each on a line of
+    // its own, the type's one level deeper than the line and the field's one level deeper than the field.
+    private static func alternatives(_ head: String, _ alternatives: [GesSchemaTypeSyntax], _ field: GesSchemaFieldSyntax?, _ output: inout String, _ indent: String) {
+        var inline = head
+        union(alternatives, &inline, indent)
+        clauses(field, &inline, " ")
         if !inline.unicodeScalars.contains("\n") && indent.unicodeScalars.count + inline.unicodeScalars.count <= lineWidth {
             output += inline
-        } else {
-            fieldText(field, &output, indent, broken: true)
+            return
+        }
+        let inner = field == nil || alternatives.count > 1 ? indent + "  " : indent
+        for (index, item) in alternatives.enumerated() {
+            let start = index == 0 ? indent : inner
+
+            func line(_ typeLead: String, _ fieldLead: String) -> String {
+                var text = index == 0 ? head : "| "
+                alternative(item, &text, inner, typeLead)
+                if index == alternatives.count - 1 { clauses(field, &text, fieldLead) }
+                return text
+            }
+
+            if index > 0 { output += "\n" + start }
+            let text = line(" ", " ")
+            output += fits(start + text) ? text : line("\n" + start + "  ", "\n" + indent + "  ")
         }
     }
 
-    private static func fieldText(_ field: GesSchemaFieldSyntax, _ output: inout String, _ indent: String, broken: Bool) {
-        if field.unlabeled { output += "_ " }
-        output += "\(field.name): "
-        union(field.alternatives, &output, indent, broken: broken)
-        if field.marker == .optional { output += " optional" } else if field.marker == .key { output += " key" }
+    // Whether the first and the last line fit the width; the lines between them are those of an axis block.
+    private static func fits(_ text: String) -> Bool {
+        let lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+        return lines.first!.count <= lineWidth && lines.last!.count <= lineWidth
+    }
+
+    // The clauses after a field's type, each behind the lead: a space or a line break with its indentation.
+    private static func clauses(_ field: GesSchemaFieldSyntax?, _ output: inout String, _ lead: String) {
+        guard let field else { return }
+        if field.marker == .optional { output += lead + "optional" } else if field.marker == .key { output += lead + "key" }
         switch field.block {
         case .none: break
-        case .word: output += " block word"
-        case .value: output += " block value"
-        case .body: output += " block body"
+        case .word: output += lead + "block word"
+        case .value: output += lead + "block value"
+        case .body: output += lead + "block body"
         }
         if let computed = field.computed {
-            output += " computed by "
+            output += lead + "computed by "
             expression(computed, 0, &output)
             return
         }
         if let fallback = field.defaultValue {
-            output += " default "
+            output += lead + "default "
             defaultText(fallback, &output)
         }
     }
@@ -442,24 +463,28 @@
         }
     }
 
-    private static func union(_ alternatives: [GesSchemaTypeSyntax], _ output: inout String, _ indent: String, broken: Bool = false) {
-        let inner = broken ? indent + "  " : indent
-        for (index, alternative) in alternatives.enumerated() {
-            if index > 0 { output += broken ? "\n" + inner + "| " : " | " }
-            if !alternative.label.isEmpty { output += alternative.label + ": " }
-            type(alternative, &output, inner)
+    private static func union(_ alternatives: [GesSchemaTypeSyntax], _ output: inout String, _ indent: String) {
+        for (index, item) in alternatives.enumerated() {
+            if index > 0 { output += " | " }
+            alternative(item, &output, indent, " ")
         }
     }
 
-    private static func type(_ type: GesSchemaTypeSyntax, _ output: inout String, _ indent: String) {
+    private static func alternative(_ alternative: GesSchemaTypeSyntax, _ output: inout String, _ indent: String, _ lead: String) {
+        if !alternative.label.isEmpty { output += alternative.label + ": " }
+        type(alternative, &output, indent, lead)
+    }
+
+    // A type with its clauses in two groups, each behind the lead: its size and number constraints, and its anchor. A
+    // polygon keeps its size on its line, before its axis block.
+    private static func type(_ type: GesSchemaTypeSyntax, _ output: inout String, _ indent: String, _ lead: String = " ") {
+        var lead = lead
         switch type.kind {
         case .quantity: output += ":Quantity(\(type.unit.suffix))"
         case .point, .vector, .box, .poly, .disc:
             output += ":" + type.kind.rawValue
             if type.unit != .none { output += "(\(type.unit.suffix))" }
-            if type.kind == .poly {
-                if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
-            }
+            _ = size(type, &output, " ")
             if let axes = type.axes {
                 output += " {\n"
                 for axis in axes {
@@ -473,8 +498,8 @@
         case .tag:
             output += ":Tag"
             if let set = type.tags { tags(set, &output) }
-            if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
-            anchor(type, &output)
+            _ = size(type, &output, lead)
+            anchor(type, &output, lead)
             return
         case .flags:
             output += ":Flags"
@@ -482,8 +507,8 @@
             return
         case .text, .bytes:
             output += type.kind == .text ? ":Text" : ":Bytes"
-            if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
-            anchor(type, &output)
+            _ = size(type, &output, lead)
+            anchor(type, &output, lead)
             return
         case .list:
             output += ":List"
@@ -492,14 +517,12 @@
                 union(element, &output, indent)
                 output += ")"
             }
-            let word = type.exact ? " exactly " : " max "
-            if let max = type.max { output += word + "\(max)" } else if !type.maxName.isEmpty { output += word + type.maxName }
-            if type.depth > 0 { output += " depth \(type.depth)" }
-            anchor(type, &output)
+            _ = size(type, &output, lead)
+            anchor(type, &output, lead)
             return
         case .handler:
             output += ":Handler"
-            anchor(type, &output)
+            anchor(type, &output, lead)
             return
         case .type:
             output += ":Type"
@@ -514,7 +537,7 @@
             return
         case .dice:
             output += ":Dice"
-            if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
+            if size(type, &output, lead) { lead = " " }
         case .reference:
             output += ":\(type.name)"
             return
@@ -527,18 +550,26 @@
             output += ":Map(@\(type.key) → "
             union(type.element!, &output, indent)
             output += ")"
-            if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
+            _ = size(type, &output, lead)
             return
         default: output += ":\(type.kind.rawValue)"
         }
-        constraints(type.constraints, &output)
+        constraints(type.constraints, &output, lead)
     }
 
-    // The anchor after a `:Text`, `:Tag`, `:Handler` or `:List`, as written.
-    private static func anchor(_ type: GesSchemaTypeSyntax, _ output: inout String) {
+    // `max n` or `exactly n`, then `depth n`, as one group behind the lead; returns whether the type has one.
+    private static func size(_ type: GesSchemaTypeSyntax, _ output: inout String, _ lead: String) -> Bool {
+        let sized = type.max != nil || !type.maxName.isEmpty
+        if sized { output += lead + (type.exact ? "exactly " : "max ") + (type.max.map { "\($0)" } ?? type.maxName) }
+        if type.depth > 0 { output += (sized ? " " : lead) + "depth \(type.depth)" }
+        return sized || type.depth > 0
+    }
+
+    // The anchor after a `:Text`, `:Tag`, `:Handler` or `:List` behind the lead, as written; `in f` stays with its `:Handler`.
+    private static func anchor(_ type: GesSchemaTypeSyntax, _ output: inout String, _ lead: String) {
         switch type.anchor {
         case .path:
-            output += " path in " + type.anchorName
+            output += lead + "path in " + type.anchorName
             if !type.roots.isEmpty { output += " with roots " + type.roots.joined(separator: ", ") }
             if type.relative { output += " relative" }
             if !type.relativeTo.isEmpty { output += " to " + type.relativeTo }
@@ -552,22 +583,22 @@
                 }
                 output += ")"
             }
-        case .name: output += " name in " + type.anchorName
-        case .argument: output += " argument of " + type.anchorName
+        case .name: output += lead + "name in " + type.anchorName
+        case .argument: output += lead + "argument of " + type.anchorName
         case .handler: output += " in " + type.anchorName
-        case .covering: output += " covering " + type.anchorName
+        case .covering: output += lead + "covering " + type.anchorName
         case .none, .typeAt, .valueOf: break
         }
     }
 
-    private static func constraints(_ constraints: GesSchemaConstraintsSyntax, _ output: inout String) {
-        if constraints.integer { output += " integer" }
-        if let lower = constraints.lower {
-            output += constraints.wrapping ? " wrapping between " : " between "
-            output += "\(value(lower)) and \(value(constraints.upper!))"
-        }
-        if let step = constraints.step { output += " step \(value(step))" }
-        if let delta = constraints.delta { output += " delta within \(value(delta))" }
+    // The number constraints as one group behind the lead.
+    private static func constraints(_ constraints: GesSchemaConstraintsSyntax, _ output: inout String, _ lead: String = " ") {
+        var parts: [String] = []
+        if constraints.integer { parts.append("integer") }
+        if let lower = constraints.lower { parts.append((constraints.wrapping ? "wrapping between " : "between ") + "\(value(lower)) and \(value(constraints.upper!))") }
+        if let step = constraints.step { parts.append("step \(value(step))") }
+        if let delta = constraints.delta { parts.append("delta within \(value(delta))") }
+        if !parts.isEmpty { output += lead + parts.joined(separator: " ") }
     }
 
     private static func value(_ value: GesSchemaValueSyntax) -> String {

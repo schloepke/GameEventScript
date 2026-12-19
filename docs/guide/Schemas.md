@@ -148,6 +148,24 @@ bytes are those of three schemas, one per level, and the deepest List takes no b
 encode with `wire.tooDeep`, whose message names the depth, such as
 `wire.tooDeep at 'units[].units[].units': deeper than depth 3`. See [recursion](../../specs/Schemas.md#recursion).
 
+> **Since: Unreleased** — clauses on their own lines
+
+A field with many clauses may go on over several lines, with comments between them:
+
+```gess
+schema :Squad as {
+  name: :Text max 16
+  leaders: :List(scout: :Text max 32 | veteran: :Number integer between 0 and 65535 | squad: :Squad)
+    max 8 depth 3
+    // Most squads lead themselves.
+    optional
+}
+```
+
+It means the same as on one line. Break before a clause, such as `max`, `between`, `step`, `optional` or `default`, never inside one; a
+line that starts with a word and a colon, such as `key: :Text`, is always the next field. `ges schema format` writes
+fields wider than 100 characters this way. See [clauses across lines](../../specs/Schemas.md#clauses-across-lines).
+
 ## 4. Share values with constants and parameters
 
 ```gess

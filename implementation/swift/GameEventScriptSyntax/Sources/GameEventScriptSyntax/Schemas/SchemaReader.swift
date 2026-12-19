@@ -569,6 +569,26 @@
         return false
     }
 
+    /// Whether a clause of a field or its type follows, on this line or after line breaks and comments; the reader stays
+    /// before it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`,
+    /// `with roots`, `relative`, `or`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`, `key`, `block`, `default`
+    /// and `computed`. On a later line a word before ':' names the next field: no clause is followed by ':', every field name
+    /// is.
+    private mutating func atFieldClause(_ written: String, _ second: String? = nil) -> Bool {
+        let start = position
+        if !atClause(written) { return false }
+        if (position == start || !colonFollows(written.utf8.count)) && (second == nil || atWords(written, second!)) { return true }
+        position = start
+        return false
+    }
+
+    /// Whether ':' follows, after spaces, the word of this length at the reader.
+    private func colonFollows(_ length: Int) -> Bool {
+        var end = position + length
+        while end < bytes.count && (bytes[end] == 32 || bytes[end] == 9) { end += 1 }
+        return end < bytes.count && bytes[end] == 58
+    }
+
     /// The rule an id or part breaks, which the set repeats for a named type.
     public static func handleKeyRule(_ role: String) -> String {
         "An \(role) is :Number integer between two literals or constants, :Text max with a number, or a named type of one such alternative."
@@ -838,10 +858,10 @@
         let alternatives = try union()
         skipSpaces()
         var marker = GesSchemaFieldMarker.none
-        if atWord("optional") {
+        if atFieldClause("optional") {
             _ = word()
             marker = .optional
-        } else if atWord("key") {
+        } else if atFieldClause("key") {
             _ = word()
             marker = .key
         }
@@ -849,7 +869,7 @@
         var block = GesSchemaBlockPart.none
         var blockOffset = 0
         skipSpaces()
-        if !message && atWord("block") {
+        if !message && atFieldClause("block") {
             blockOffset = position
             _ = word()
             skipSpaces()
@@ -866,7 +886,7 @@
         }
         var fallback: GesSchemaDefaultSyntax?
         skipSpaces()
-        if atWord("computed") {
+        if atFieldClause("computed") {
             if message { throw failure("A message argument is not computed.") }
             if block != .none {
                 throw Failure(offset: blockOffset, message: "A computed field is never written in a document, so it takes no block marker.", code: GesSchemaDiagnostic.invalidBlock)
@@ -881,7 +901,7 @@
             result.computed = expression
             return result
         }
-        if atWord("default") {
+        if atFieldClause("default") {
             let start = position
             _ = word()
             skipSpaces()
@@ -935,7 +955,7 @@
         return GesSchemaDefaultSyntax(value: try value(), offset: offset)
     }
 
-    /// A text literal as GES writes one: single or double quotes, the quote doubled inside, no other escape. The field stays
+    /// A text literal as GES writes one: single or double quotes, the quote doubled inside, no other escape. A clause stays
     /// on one line, so the literal ends on the line where it starts.
     private mutating func textLiteral() throws -> String {
         let start = position
@@ -1068,7 +1088,7 @@
             } else {
                 try maximum(&result)
                 // An open Tag may name an entry of a keyed List: `:Tag max 32 name in f`.
-                if atWords("name", "in") {
+                if atFieldClause("name", "in") {
                     _ = word()
                     result.anchor = .name
                     (result.anchorName, result.anchorOffset) = try anchorName("name", "in")
@@ -1097,10 +1117,10 @@
                 typeNesting -= 1
                 skipSpaces()
                 // `exactly n` fixes the length where `max n` bounds it (specs/Schemas.md#fixed-lists).
-                result.exact = atWord("exactly")
+                result.exact = atFieldClause("exactly")
                 try maximum(&result, result.exact ? "exactly" : "max")
                 try depth(&result)
-                if atWord("covering") {
+                if atFieldClause("covering") {
                     result.anchor = .covering
                     (result.anchorName, result.anchorOffset) = try anchorName("covering", nil)
                 }
@@ -1187,13 +1207,13 @@
     // `argument of f`.
     private mutating func textAnchor(_ type: inout GesSchemaTypeSyntax) throws {
         let anchor: GesSchemaAnchorKind =
-            atWords("path", "in") ? .path : atWords("name", "in") ? .name : atWords("argument", "of") ? .argument : .none
+            atFieldClause("path", "in") ? .path : atFieldClause("name", "in") ? .name : atFieldClause("argument", "of") ? .argument : .none
         if anchor == .none { return }
         let first = word()
         type.anchor = anchor
         (type.anchorName, type.anchorOffset) = try anchorName(first, first == "argument" ? "of" : "in")
         if anchor != .path { return }
-        if atWords("with", "roots") {
+        if atFieldClause("with", "roots") {
             _ = word()
             skipSpaces()
             try expectWord("roots")
@@ -1204,7 +1224,7 @@
                 skipSpaces()
             } while consume(44)
         }
-        if atWord("relative") {
+        if atFieldClause("relative") {
             _ = word()
             skipSpaces()
             type.relative = true
@@ -1221,7 +1241,7 @@
         }
         // `or t (#a: :A, ...)` after `relative to enclosing g`: an enclosing record whose Tag t holds a listed tag starts the
         // path at the listed type.
-        if !type.enclosing.isEmpty && atWord("or") { try tagStarts(&type) }
+        if !type.enclosing.isEmpty && atFieldClause("or") { try tagStarts(&type) }
     }
 
     // `or t (#a: :A, #b: :B)`: the Tag field t and one or more pairs of a tag and the type it starts a path at.
@@ -1311,7 +1331,7 @@
 
     /// A whole number, or the name of a let that holds one.
     private mutating func maximum(_ type: inout GesSchemaTypeSyntax, _ keyword: String = "max") throws {
-        if !atWord(keyword) { return }
+        if !atFieldClause(keyword) { return }
         _ = word()
         skipSpaces()
         if position < bytes.count && GesNames.lower(bytes[position]) {
@@ -1351,7 +1371,7 @@
 
     /// The depth of a recursive List: a whole number from 1 to 999.
     private mutating func depth(_ type: inout GesSchemaTypeSyntax) throws {
-        if !atWord("depth") { return }
+        if !atFieldClause("depth") { return }
         type.depthOffset = position
         _ = word()
         skipSpaces()
@@ -1376,12 +1396,12 @@
 
     private mutating func constraints() throws -> GesSchemaConstraintsSyntax {
         var result = GesSchemaConstraintsSyntax()
-        if atWord("integer") {
+        if atFieldClause("integer") {
             _ = word()
             result.integer = true
             skipSpaces()
         }
-        if atWord("wrapping") || atWord("between") {
+        if atFieldClause("wrapping") || atFieldClause("between") {
             if atWord("wrapping") {
                 _ = word()
                 result.wrapping = true
@@ -1396,13 +1416,13 @@
             result.upper = try value()
             skipSpaces()
         }
-        if atWord("step") {
+        if atFieldClause("step") {
             _ = word()
             skipSpaces()
             result.step = try value()
             skipSpaces()
         }
-        if atWord("delta") {
+        if atFieldClause("delta") {
             _ = word()
             skipSpaces()
             try expectWord("within")

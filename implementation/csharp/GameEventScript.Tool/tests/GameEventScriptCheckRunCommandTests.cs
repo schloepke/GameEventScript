@@ -293,6 +293,77 @@ public sealed class GameEventScriptCheckRunCommandTests
             format.StandardOutput.Replace("\r\n", "\n"));
     }
 
+    /// <summary>Verifies that a schema field or named type wider than 100 characters is formatted with its clauses on lines of
+    /// their own, and that the result formats to itself.</summary>
+    [TestMethod]
+    public void SchemaFormatBreaksLongFieldsBeforeTheirClauses()
+    {
+        const string formatted = "schema :N as {\n"
+            + "  kind: :Tag(#row) block word\n"
+            + "  children: :List(view: :Text max 64 | node: :N)\n"
+            + "    max 64 depth 24\n"
+            + "    covering send\n"
+            + "    optional\n"
+            + "    block body\n"
+            + "    default []\n"
+            + "  path: :Text\n"
+            + "    max 128\n"
+            + "    path in source with roots state, parameters relative to other\n"
+            + "    optional\n"
+            + "    block value\n"
+            + "  amount: :Quantity(m)\n"
+            + "    wrapping between -1000000m and 1000000m step 1cm delta within 1000m\n"
+            + "    optional\n"
+            + "    default 1m\n"
+            + "  roll: :Dice\n"
+            + "    max 30 integer between 1000000000 and 2000000000\n"
+            + "    optional\n"
+            + "    default [firstName: 1, secondName: 2]\n"
+            + "  shape: :Text max 64\n"
+            + "    | area: :Poly(m) max 16 {\n"
+            + "      x between 0m and 9m\n"
+            + "    }\n"
+            + "    | pathOfTheOther: :Text\n"
+            + "      max 128\n"
+            + "      path in source with roots state, parameters relative to other\n"
+            + "    optional\n"
+            + "  sum: :Number\n"
+            + "    computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe\n"
+            + "  fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum\n"
+            + "  area: :Poly(m) max 16 {\n"
+            + "    x between 0m and 9m\n"
+            + "  }\n"
+            + "    optional\n"
+            + "    default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]\n"
+            + "}\n"
+            + "\n"
+            + "type :LongPath as :Text\n"
+            + "  max 128\n"
+            + "  path in source with roots state, parameters, questions relative to others\n"
+            + "\n"
+            + "message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)\n";
+        Write("long.gess", "schema :N as {\n"
+            + "  kind: :Tag(#row)\n"
+            + "    // one word\n"
+            + "    block word\n"
+            + "  children: :List(view: :Text max 64 | node: :N) max 64 depth 24 covering send optional block body default []\n"
+            + "  path: :Text max 128 path in source with roots state, parameters relative to other optional block value\n"
+            + "  amount: :Quantity(m) wrapping between -1000000m and 1000000m step 1cm delta within 1000m optional default 1m\n"
+            + "  roll: :Dice max 30 integer between 1000000000 and 2000000000 optional default [firstName: 1, secondName: 2]\n"
+            + "  shape: :Text max 64 | area: :Poly(m) max 16 { x between 0m and 9m } | pathOfTheOther: :Text max 128 path in source with roots state, parameters relative to other optional\n"
+            + "  sum: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe\n"
+            + "  fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum\n"
+            + "  area: :Poly(m) max 16 { x between 0m and 9m } optional default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]\n"
+            + "}\n"
+            + "type :LongPath as :Text max 128 path in source with roots state, parameters, questions relative to others\n"
+            + "message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)\n");
+        Write("formatted.gess", formatted);
+        var format = Run("schema", "format", "long.gess");
+        Assert.AreEqual(0, format.ExitCode, format.StandardError);
+        Assert.AreEqual(formatted, format.StandardOutput.ReplaceLineEndings("\n"));
+        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
+    }
+
     /// <summary>Verifies that a shared constant is formatted with its marker, bounds a schema of another file and reports a
     /// repeated name with both places.</summary>
     [TestMethod]

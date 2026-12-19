@@ -608,6 +608,27 @@ internal sealed partial class GesSchemaSourceReader
         return false;
     }
 
+    // Whether a clause of a field or its type follows, on this line or after line breaks and comments; the reader stays before
+    // it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`, `with roots`,
+    // `relative`, `or`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`, `key`, `block`, `default` and `computed`.
+    // On a later line a word before ':' names the next field: no clause is followed by ':', every field name is.
+    private bool AtFieldClause(string word, string? second = null)
+    {
+        var start = _position;
+        if (!AtClause(word)) return false;
+        if ((_position == start || !ColonFollows(word.Length)) && (second is null || AtWords(word, second))) return true;
+        _position = start;
+        return false;
+    }
+
+    // Whether ':' follows, after spaces, the word of this length at the reader.
+    private bool ColonFollows(int length)
+    {
+        var end = _position + length;
+        while (end < _text.Length && _text[end] is ' ' or '\t') end++;
+        return end < _text.Length && _text[end] == ':';
+    }
+
     // The rule an id or part breaks, which the set repeats for a named type.
     internal static string HandleKeyRule(string role)
         => $"An {role} is :Number integer between two literals or constants, :Text max with a number, or a named type of one such alternative.";
@@ -1022,12 +1043,12 @@ internal sealed partial class GesSchemaSourceReader
         var alternatives = ReadUnion();
         SkipSpaces();
         var marker = GesSchemaFieldMarker.None;
-        if (AtWord("optional"))
+        if (AtFieldClause("optional"))
         {
             ReadWord();
             marker = GesSchemaFieldMarker.Optional;
         }
-        else if (AtWord("key"))
+        else if (AtFieldClause("key"))
         {
             ReadWord();
             marker = GesSchemaFieldMarker.Key;
@@ -1037,7 +1058,7 @@ internal sealed partial class GesSchemaSourceReader
         var block = GesSchemaBlockPart.None;
         var blockOffset = 0;
         SkipSpaces();
-        if (!message && AtWord("block"))
+        if (!message && AtFieldClause("block"))
         {
             blockOffset = _position;
             ReadWord();
@@ -1048,7 +1069,7 @@ internal sealed partial class GesSchemaSourceReader
 
         GesSchemaDefaultSyntax? fallback = null;
         SkipSpaces();
-        if (AtWord("computed"))
+        if (AtFieldClause("computed"))
         {
             if (message) throw Failure("A message argument is not computed.");
             if (block != GesSchemaBlockPart.None) throw new SyntaxFailure(blockOffset, "A computed field is never written in a document, so it takes no block marker.", Code.InvalidBlock);
@@ -1061,7 +1082,7 @@ internal sealed partial class GesSchemaSourceReader
             return new GesSchemaFieldSyntax { Name = name, Alternatives = alternatives, Marker = marker, Computed = expression, Offset = offset };
         }
 
-        if (AtWord("default"))
+        if (AtFieldClause("default"))
         {
             var start = _position;
             ReadWord();
@@ -1125,8 +1146,8 @@ internal sealed partial class GesSchemaSourceReader
         return new GesSchemaDefaultSyntax { Value = ReadValue(), Offset = offset };
     }
 
-    // A text literal as GES writes one: single or double quotes, the quote doubled inside, no other escape. The field stays on
-    // one line, so the literal ends on the line where it starts.
+    // A text literal as GES writes one: single or double quotes, the quote doubled inside, no other escape. A clause stays
+    // on one line, so the literal ends on the line where it starts.
     private string ReadTextLiteral()
     {
         var start = _position;
@@ -1222,7 +1243,7 @@ internal sealed partial class GesSchemaSourceReader
                 var tags = _position < _text.Length && _text[_position] == '(' ? ReadTagSet() : null;
                 var tagMax = tags is null ? ReadMax() : (null, "", 0);
                 // An open Tag may name an entry of a keyed List: `:Tag max 32 name in f`.
-                var (tagAnchor, tagAnchorOffset) = tags is null && AtWords("name", "in") ? ReadAnchor("name", "in") : ("", 0);
+                var (tagAnchor, tagAnchorOffset) = tags is null && AtFieldClause("name", "in") ? ReadAnchor("name", "in") : ("", 0);
                 return new GesSchemaTypeSyntax
                 {
                     Kind = GesSchemaTypeKind.Tag,
@@ -1261,13 +1282,13 @@ internal sealed partial class GesSchemaSourceReader
                     _typeNesting--;
                     SkipSpaces();
                     // `exactly n` fixes the length where `max n` bounds it (specs/Schemas.md#fixed-lists).
-                    exact = AtWord("exactly");
+                    exact = AtFieldClause("exactly");
                     max = ReadMax(exact ? "exactly" : "max");
                 }
 
                 var depth = 0;
                 var depthOffset = 0;
-                if (element is not null && AtWord("depth"))
+                if (element is not null && AtFieldClause("depth"))
                 {
                     depthOffset = _position;
                     ReadWord();
@@ -1279,7 +1300,7 @@ internal sealed partial class GesSchemaSourceReader
                     SkipSpaces();
                 }
 
-                var (covering, coveringOffset) = element is not null && AtWord("covering") ? ReadAnchor("covering", null) : ("", 0);
+                var (covering, coveringOffset) = element is not null && AtFieldClause("covering") ? ReadAnchor("covering", null) : ("", 0);
                 return new GesSchemaTypeSyntax
                 {
                     Kind = GesSchemaTypeKind.List,
@@ -1376,9 +1397,9 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaTypeSyntax ReadText(int offset)
     {
         var max = ReadMax();
-        var anchor = AtWords("path", "in") ? GesSchemaAnchorKind.Path
-            : AtWords("name", "in") ? GesSchemaAnchorKind.Name
-            : AtWords("argument", "of") ? GesSchemaAnchorKind.Argument
+        var anchor = AtFieldClause("path", "in") ? GesSchemaAnchorKind.Path
+            : AtFieldClause("name", "in") ? GesSchemaAnchorKind.Name
+            : AtFieldClause("argument", "of") ? GesSchemaAnchorKind.Argument
             : GesSchemaAnchorKind.None;
         if (anchor == GesSchemaAnchorKind.None)
             return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Text, Max = max.Value, MaxName = max.Name, MaxOffset = max.Offset, Offset = offset };
@@ -1393,7 +1414,7 @@ internal sealed partial class GesSchemaSourceReader
         GesSchemaTagStartSyntax[] tagStarts = [];
         if (anchor == GesSchemaAnchorKind.Path)
         {
-            if (AtWords("with", "roots"))
+            if (AtFieldClause("with", "roots"))
             {
                 ReadWord();
                 SkipSpaces();
@@ -1408,7 +1429,7 @@ internal sealed partial class GesSchemaSourceReader
                 while (Consume(','));
             }
 
-            if (AtWord("relative"))
+            if (AtFieldClause("relative"))
             {
                 ReadWord();
                 SkipSpaces();
@@ -1425,7 +1446,7 @@ internal sealed partial class GesSchemaSourceReader
 
             // `or t (#a: :A, ...)` after `relative to enclosing g`: an enclosing record whose Tag t holds a listed tag starts
             // the path at the listed type.
-            if (enclosing.Length > 0 && AtWord("or")) (enclosingTag, enclosingTagOffset, tagStarts) = ReadTagStarts();
+            if (enclosing.Length > 0 && AtFieldClause("or")) (enclosingTag, enclosingTagOffset, tagStarts) = ReadTagStarts();
         }
 
         return new GesSchemaTypeSyntax
@@ -1563,7 +1584,7 @@ internal sealed partial class GesSchemaSourceReader
     // A whole number, or the name of a let that holds one.
     private (long? Value, string Name, int Offset) ReadMax(string keyword = "max")
     {
-        if (!AtWord(keyword)) return (null, "", 0);
+        if (!AtFieldClause(keyword)) return (null, "", 0);
         ReadWord();
         SkipSpaces();
         if (_position < _text.Length && GesText.IsAsciiLower(_text[_position]))
@@ -1623,14 +1644,14 @@ internal sealed partial class GesSchemaSourceReader
         GesSchemaValueSyntax? upper = null;
         GesSchemaValueSyntax? step = null;
         GesSchemaValueSyntax? delta = null;
-        if (AtWord("integer"))
+        if (AtFieldClause("integer"))
         {
             ReadWord();
             integer = true;
             SkipSpaces();
         }
 
-        if (AtWord("wrapping") || AtWord("between"))
+        if (AtFieldClause("wrapping") || AtFieldClause("between"))
         {
             if (AtWord("wrapping"))
             {
@@ -1649,7 +1670,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
         }
 
-        if (AtWord("step"))
+        if (AtFieldClause("step"))
         {
             ReadWord();
             SkipSpaces();
@@ -1657,7 +1678,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSpaces();
         }
 
-        if (AtWord("delta"))
+        if (AtFieldClause("delta"))
         {
             ReadWord();
             SkipSpaces();

@@ -51,7 +51,8 @@ def schemas(formatted):
     result = {}
     for match in re.finditer(r"(?ms)^(?:[\w(), ]+ )?schema :(\w+) as \{\n(.*?)^\}", formatted):
         fields, lets = [], {}
-        for line in match.group(2).splitlines():
+        # A field too wide for its line continues one level deeper, with its clauses or alternatives.
+        for line in re.sub(r"\n {4,}", " ", match.group(2)).splitlines():
             let = re.match(r"\s+let (\w+) be (.*)$", line)
             if let:
                 lets[let.group(1)] = let.group(2)

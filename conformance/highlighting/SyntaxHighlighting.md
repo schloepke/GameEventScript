@@ -246,6 +246,14 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema clauses on their own lines","language":"gess","source":"schema :N as {\n  path: :Text\n    max 8 // a size\n    path in source\n    with roots state\n    relative to other\n    optional\n    block value\n  list: :List(:N)\n    depth 3\n    covering send\n    default []\n  n: :Number\n    integer\n    between 0 and 9\n    key\n  relative: :Number\n    computed by n\n  block: :Boolean\n}\n","expect":[{"text":"path","occurrence":0,"kind":"identifier"},{"text":"max","kind":"keyword"},{"text":"// a size","kind":"comment"},{"text":"path","occurrence":1,"kind":"keyword"},{"text":"in","occurrence":0,"kind":"keyword"},{"text":"with","kind":"keyword"},{"text":"roots","kind":"keyword"},{"text":"state","kind":"identifier"},{"text":"relative","occurrence":0,"kind":"keyword"},{"text":"to","kind":"keyword"},{"text":"optional","kind":"keyword"},{"text":"block","occurrence":0,"kind":"keyword"},{"text":"value","kind":"keyword"},{"text":"depth","kind":"keyword"},{"text":"covering","kind":"keyword"},{"text":"default","kind":"keyword"},{"text":"integer","kind":"keyword"},{"text":"between","kind":"keyword"},{"text":"key","kind":"keyword"},{"text":"relative","occurrence":1,"kind":"identifier"},{"text":"computed","kind":"keyword"},{"text":"by","kind":"keyword"},{"text":"block","occurrence":1,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema error in a clause on its own line","language":"gess","source":"schema :N as {\n  a: :Number\n    integer\n    between 0 or 9\n}\n","expect":[{"text":"integer","kind":"keyword"},{"text":"between","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"o"}]}
+```
+
+```highlight
 {"name": "document blocks under a schema", "language": "gesd", "source": ":Schema(:View)\nroot: column gap: #s, role: #main {\n  text title, wrap:\n  spacer\n  when addBefore {\n    icon 'x'\n  }\n  [kind: #text]\n}\n", "expect": [{"text": "column", "kind": "tag"}, {"text": "gap", "kind": "identifier"}, {"text": "role", "kind": "identifier"}, {"text": "{", "occurrence": 0, "kind": "symbol"}, {"text": "text", "occurrence": 0, "kind": "tag"}, {"text": "title", "kind": "plain"}, {"text": "wrap", "kind": "identifier"}, {"text": "spacer", "kind": "plain"}, {"text": "when", "kind": "tag"}, {"text": "addBefore", "kind": "plain"}, {"text": "{", "occurrence": 1, "kind": "symbol"}, {"text": "icon", "kind": "tag"}, {"text": "}", "occurrence": 0, "kind": "symbol"}, {"text": "kind", "kind": "identifier"}, {"text": "}", "occurrence": 1, "kind": "symbol"}], "diagnostics": []}
 ```
 

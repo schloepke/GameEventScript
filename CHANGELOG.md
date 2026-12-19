@@ -11,6 +11,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Ordinals of generated Swift tag enums (specs/Schemas.md#model-types): every closed Tag's enum and the `Member` enum of a
+  model message set has `ordinal`, its place in declared order (`UInt8`, above 256 cases `UInt16`), and hashes by it instead
+  of by its text, so sets and dictionaries keyed by tags are faster; raw value, `Codable`, GES values and documents keep
+  the text. C# promises the same place as `(int)tag`; C# and TypeScript output does not change. Regenerate checked-in Swift
+  models; a hand-written `ordinal` or `hash(into:)` in an extension of a generated enum no longer compiles and is to be
+  deleted. Generated Swift types may no longer be called `Hasher` or `UInt16`.
 - Generic code over generated models (specs/Schemas.md#generic-code-over-models): every generated message model and every
   model of a message set with parameters adopts `IGesMessageModel` (Swift `GesMessageModel`) and names its message with
   `MessageName` (Swift `static let messageName`), the declared name without message suffix or namespace, so a library can

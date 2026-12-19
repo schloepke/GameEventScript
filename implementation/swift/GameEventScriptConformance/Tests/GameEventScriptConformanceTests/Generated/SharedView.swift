@@ -100,6 +100,19 @@ extension SharedView {
             case box
             /// The tag `#sphere`.
             case sphere
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .box: return 0
+                case .sphere: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The alternatives, in declared order.
@@ -346,6 +359,20 @@ extension SharedView {
         case snow
         /// The tag `#hail`.
         case hail
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .rain: return 0
+            case .snow: return 1
+            case .hail: return 2
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The union `:Heading`: its alternatives in declared order.

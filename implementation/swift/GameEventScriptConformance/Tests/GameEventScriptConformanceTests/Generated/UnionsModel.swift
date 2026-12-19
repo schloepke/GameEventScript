@@ -78,6 +78,20 @@ extension UnionsModel {
             case cruise = "Cruise"
             /// The message `Patrol`.
             case patrol = "Patrol"
+
+            /// The member's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .head: return 0
+                case .cruise: return 1
+                case .patrol: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The message a set carries: one case per member, holding the member's model.
@@ -157,6 +171,19 @@ extension UnionsModel {
             case near
             /// The tag `#far`.
             case far
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .near: return 0
+                case .far: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The alternatives, in declared order.
@@ -274,6 +301,21 @@ extension UnionsModel {
         case reverse
         /// The tag `#fullReverse`.
         case fullReverse
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .max: return 0
+            case .stop: return 1
+            case .reverse: return 2
+            case .fullReverse: return 3
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The union `:Speed`: its alternatives in declared order.
@@ -313,6 +355,19 @@ extension UnionsModel {
             case near
             /// The tag `#far`.
             case far
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .near: return 0
+                case .far: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The alternatives, in declared order.

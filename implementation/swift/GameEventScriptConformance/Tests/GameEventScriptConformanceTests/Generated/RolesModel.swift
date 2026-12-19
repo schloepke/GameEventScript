@@ -145,6 +145,19 @@ extension RolesModel {
             case calm
             /// The tag `#angry`.
             case angry
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .calm: return 0
+                case .angry: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The alternatives, in declared order.
@@ -161,6 +174,19 @@ extension RolesModel {
             case north
             /// The tag `#south`.
             case south
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .north: return 0
+                case .south: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The alternatives, in declared order.
@@ -247,6 +273,19 @@ extension RolesModel {
             case low
             /// The tag `#high`.
             case high
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .low: return 0
+                case .high: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -299,6 +338,19 @@ extension RolesModel {
             case low
             /// The tag `#high`.
             case high
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .low: return 0
+                case .high: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -425,6 +477,20 @@ extension RolesModel {
             case warn
             /// The tag `#fail`.
             case fail
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .ok: return 0
+                case .warn: return 1
+                case .fail: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The alternatives, in declared order.
@@ -643,6 +709,19 @@ extension RolesModel {
             case soft
             /// The tag `#hard`.
             case hard
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .soft: return 0
+                case .hard: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -758,6 +837,19 @@ extension RolesModel {
             case light
             /// The tag `#heavy`.
             case heavy
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .light: return 0
+                case .heavy: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -803,6 +895,19 @@ extension RolesModel {
         case left
         /// The tag `#right`.
         case right
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .left: return 0
+            case .right: return 1
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.

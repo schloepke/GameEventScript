@@ -77,6 +77,18 @@ extension SensedModel {
         enum Member: String, Hashable, Sendable, Codable, CaseIterable {
             /// The message `Sensed`.
             case sensed = "Sensed"
+
+            /// The member's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .sensed: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The message a set carries: one case per member, holding the member's model.
@@ -190,6 +202,21 @@ extension SensedModel {
             case search
             /// The tag `#tracking`.
             case tracking
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .ultrasonic: return 0
+                case .lidar: return 1
+                case .search: return 2
+                case .tracking: return 3
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
@@ -200,6 +227,20 @@ extension SensedModel {
             case left
             /// The tag `#moved`.
             case moved
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .entered: return 0
+                case .left: return 1
+                case .moved: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -293,6 +334,21 @@ extension SensedModel {
         case passive
         /// The tag `#field`.
         case field
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .proximity: return 0
+            case .radar: return 1
+            case .passive: return 2
+            case .field: return 3
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.

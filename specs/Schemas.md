@@ -2917,8 +2917,8 @@ without qualification, such as `GesValue`, `GesSchemaSet` or `IGesModel` (only G
 [reserved names](#reserved-names); the generators keep an explicit list of these runtime types, which a test in each port
 derives from the checked-in generated code), when a Swift type takes a name that
 generated Swift uses without qualification (`Any`, `AnyObject`, `Array`, `Bool`, `CaseIterable`, `Codable`, `Double`,
-`Equatable`, `Error`, `GameEventScriptRuntime`, `Hashable`, `Identifiable`, `Int`, `Int32`, `Int64`, `OptionSet`,
-`Protocol`, `Result`, `Self`, `Sendable`, `String`, `Swift`, `Type`, `UInt64`, `UInt8`, `UTF8`,
+`Equatable`, `Error`, `GameEventScriptRuntime`, `Hashable`, `Hasher`, `Identifiable`, `Int`, `Int32`, `Int64`, `OptionSet`,
+`Protocol`, `Result`, `Self`, `Sendable`, `String`, `Swift`, `Type`, `UInt16`, `UInt64`, `UInt8`, `UTF8`,
 `UnsafeMutableRawBufferPointer`, `UnsafeRawBufferPointer`, `Void`), when two decoders of model values (with `--values` or
 `--bindings`) take one name, each named after its record, its tag set or the owner and nested type of its closed Tag, Flags
 or union without the dot, such as a record `:ReachList` with a union field `item` (`ReachListItemAlternative`) beside a
@@ -3405,6 +3405,13 @@ alternative's type. A list element type is named `<Field>Item`, so a closed Tag 
 [dependent field](#dependent-fields) types: a `:Text` or `:Tag` with an anchor is a text or tag and `covering` keeps a List; a model of them
 reads documents that write bare names, checked against their anchors, and their property documentation writes the
 constraints.
+
+**Ordinals.** *Since: Unreleased.* A closed Tag's enum, nested or of a tag set, and the `Member` enum of a
+[model set](#model-message-sets) give each case its place in declared order, counted from 0. In C# it is the numeric value,
+`(int)tag`. The Swift enums keep the text as raw value, so they have a property `ordinal` for it, a `UInt8` up to 256 cases
+and a `UInt16` above, and hash by it instead of by the text. Swift's raw value, `Codable` form, GES values and documents
+keep the text. A tag may be called `#ordinal`. The place changes when the schema's tags are reordered or one is inserted
+before others, as its hash does: it suits keys and bits in memory, not data that is stored or sent.
 
 **Named unions.** *Since: Unreleased.* A field, argument, List element or Map value that is a [named union](#declarations)
 alone, `:Speed`, takes the one model type `Speed` that the generation declares beside the records, in name order after

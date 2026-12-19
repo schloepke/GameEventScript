@@ -56,6 +56,19 @@ extension SetsModel {
             case moveTo = "MoveTo"
             /// The message `Stop`.
             case stop = "Stop"
+
+            /// The member's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .moveTo: return 0
+                case .stop: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The message a set carries: one case per member, holding the member's model.
@@ -190,6 +203,19 @@ extension SetsModel {
             case moveTo = "MoveTo"
             /// The message `Land`.
             case land = "Land"
+
+            /// The member's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .moveTo: return 0
+                case .land: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The message a set carries: one case per member, holding the member's model.
@@ -316,6 +342,19 @@ extension SetsModel {
             case stop = "Stop"
             /// The message `Land`.
             case land = "Land"
+
+            /// The member's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .stop: return 0
+                case .land: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The message a set carries: one case per member, holding the member's model.

@@ -105,6 +105,20 @@ extension ComputedModel {
             case boss
             /// The tag `#elite`.
             case elite
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .minion: return 0
+                case .boss: return 1
+                case .elite: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
@@ -115,6 +129,20 @@ extension ComputedModel {
             case blue
             /// The tag `#boss`.
             case boss
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .red: return 0
+                case .blue: return 1
+                case .boss: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -343,6 +371,20 @@ extension ComputedModel {
             case boss
             /// The tag `#elite`.
             case elite
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .minion: return 0
+                case .boss: return 1
+                case .elite: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -447,6 +489,20 @@ extension ComputedModel {
         case `public`
         /// The tag `#boss`.
         case boss
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .`private`: return 0
+            case .`public`: return 1
+            case .boss: return 2
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.

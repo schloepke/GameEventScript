@@ -658,6 +658,25 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"case {Name(tag)}");
         }
 
+        Ordinal(code, tags.ConvertAll(Name), access, "tag");
+        code.Close();
+    }
+
+    // The place of a text-backed enum's case in declared order and the hash by it: the synthesized hash would take the text.
+    // A switch over the cases compiles to their discriminator, and the narrowest integer is the cheapest to hash.
+    private static void Ordinal(GesSchemaPlanner.Code code, List<string> cases, string access, string noun)
+    {
+        code.Blank();
+        code.Line($"/// The {noun}'s place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.");
+        code.Open($"{access}var ordinal: {GesSwiftEmitter.Underlying(cases.Count)} {{");
+        code.Line("switch self {");
+        for (var index = 0; index < cases.Count; index++) code.Line($"case .{cases[index]}: return {index}");
+        code.Line("}");
+        code.Close();
+        code.Blank();
+        code.Line("/// Hashes the place in declared order instead of the text.");
+        code.Open($"{access}func hash(into hasher: inout Hasher) {{");
+        code.Line("hasher.combine(ordinal)");
         code.Close();
     }
 

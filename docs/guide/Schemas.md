@@ -130,7 +130,9 @@ schema :Turret as {
 ```
 
 `:Mount` behaves exactly like `:Tag(#front, #right, #rear, #left)` written in place, with the same bytes and
-hash. Generated code declares one `Mount` type that both fields use.
+hash. Generated code declares one `Mount` type that both fields use. Its cases stand in declared order: `(int)mount` in C# and
+`mount.ordinal` in Swift count them from 0, for arrays and bits your program keeps in memory. Do not store these numbers:
+a tag inserted into the schema moves the ones after it.
 
 A tree of records holds itself through one List with a `depth`:
 

@@ -117,6 +117,8 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         # Quantities that differ by unit, named after their units, and wire code that converts to their models.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["unitunions.gess"], ["--model", "ui", "--values", "--documents"], "UnitUnionsModel", "UnitUnionsModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["unitunions.gess"], ["--wire", "ui", "--values", "--models", "UnitUnionsModel"], "UnitUnionsWire", "UnitUnionsWire", None),
+        # Tag enums of 64, 65 and 257 tags and one whose tags take the names of the enum's own members.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["tagsets.gess"], ["--model", "tagsets", "--values"], "TagSetsModel", "TagSetsModel", None),
         # Message sets whose parameters are required, defaulted and optional, and wire code that passes them to the models.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets", "--values"], "SetsModel", "SetsModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--wire", "sets", "--values", "--models", "SetsModel"], "SetsWire", "SetsWire", None),

@@ -711,7 +711,7 @@ final class GenerateTests: XCTestCase {
     func testTypesMustNotTakeNamesThatGeneratedCodeUses() throws {
         let swift = GesSchemaGenerateOptions(language: .swift)
         let csharp = GesSchemaGenerateOptions()
-        for name in ["String", "Int", "Protocol", "Swift"] {
+        for name in ["String", "Int", "Protocol", "Swift", "Hasher", "UInt16"] {
             let set = try GesSchemaSet(parsing: "schema :\(name) as {\n  on: :Boolean\n}\n")
             XCTAssertEqual(code { try GesSchemaGenerator.generate(set, roots: [name], parameters: GesSchemaParameters(), options: swift) }, "generate.nameCollision")
             XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: [name], options: swift) }, "generate.nameCollision")

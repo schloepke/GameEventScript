@@ -151,6 +151,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#compile`.
             case compile
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .compile: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -220,6 +232,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#copy`.
             case copy
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .copy: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -313,6 +337,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#documents`.
             case documents
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .documents: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -382,6 +418,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#export`.
             case export
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .export: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -523,6 +571,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#generate`.
             case generate
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .generate: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -640,6 +700,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#hash`.
             case hash
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .hash: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -693,6 +765,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#launch`.
             case launch
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .launch: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -744,6 +828,19 @@ extension Build {
             case parameter
             /// The tag `#flag`.
             case flag
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .parameter: return 0
+                case .flag: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -817,6 +914,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#layout`.
             case layout
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .layout: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -964,6 +1073,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#process`.
             case process
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .process: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -1041,6 +1162,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#run`.
             case run
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .run: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -1094,6 +1227,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#schemas`.
             case schemas
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .schemas: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -1159,6 +1304,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#scripts`.
             case scripts
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .scripts: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -1212,6 +1369,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#set`.
             case set
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .set: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -1261,6 +1430,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#target`.
             case target
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .target: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -1322,6 +1503,18 @@ extension Build {
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
             /// The tag `#variable`.
             case variable
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .variable: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -1366,6 +1559,20 @@ extension Build {
         case linux
         /// The tag `#windows`.
         case windows
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .macos: return 0
+            case .linux: return 1
+            case .windows: return 2
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The tag set `:GesBuild_Language`, in declared order; the raw value is the tag's name.
@@ -1376,6 +1583,20 @@ extension Build {
         case swift
         /// The tag `#typescript`.
         case typescript
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .csharp: return 0
+            case .swift: return 1
+            case .typescript: return 2
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The tag set `:GesBuild_Access`, in declared order; the raw value is the tag's name.
@@ -1384,6 +1605,19 @@ extension Build {
         case `public`
         /// The tag `#internal`.
         case `internal`
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .`public`: return 0
+            case .`internal`: return 1
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The tag set `:GesBuild_Split`, in declared order; the raw value is the tag's name.
@@ -1392,6 +1626,19 @@ extension Build {
         case schema
         /// The tag `#file`.
         case file
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .schema: return 0
+            case .file: return 1
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The union `:GesBuild_Step`: its alternatives in declared order.

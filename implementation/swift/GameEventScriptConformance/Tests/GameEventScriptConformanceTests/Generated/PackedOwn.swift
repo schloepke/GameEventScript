@@ -165,6 +165,20 @@ extension PackedOwn {
             case sand
             /// The tag `#water`.
             case water
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .rock: return 0
+                case .sand: return 1
+                case .water: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The members of the field, one bit each in declared order.
@@ -2300,6 +2314,20 @@ extension PackedOwn {
             case mid
             /// The tag `#high`.
             case high
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .low: return 0
+                case .mid: return 1
+                case .high: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 

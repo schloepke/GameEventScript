@@ -2199,6 +2199,25 @@ extension ScannerModel {
         case energy
         /// The tag `#dropout`.
         case dropout
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .none: return 0
+            case .destroyed: return 1
+            case .shutdown: return 2
+            case .booting: return 3
+            case .standby: return 4
+            case .off: return 5
+            case .energy: return 6
+            case .dropout: return 7
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.

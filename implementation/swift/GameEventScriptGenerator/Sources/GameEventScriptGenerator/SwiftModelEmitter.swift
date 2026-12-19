@@ -680,6 +680,24 @@ enum GesSwiftModelEmitter {
             code.line("/// The tag `#\(tag)`.")
             code.line("case \(self.name(tag))")
         }
+        ordinal(&code, tags.map { self.name($0) }, access, "tag")
+        code.close()
+    }
+
+    // The place of a text-backed enum's case in declared order and the hash by it: the synthesized hash would take the text.
+    // A switch over the cases compiles to their discriminator, and the narrowest integer is the cheapest to hash.
+    static func ordinal(_ code: inout Code, _ cases: [String], _ access: String, _ noun: String) {
+        code.blank()
+        code.line("/// The \(noun)'s place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.")
+        code.open("\(access)var ordinal: \(GesSwiftEmitter.underlying(cases.count)) {")
+        code.line("switch self {")
+        for (index, name) in cases.enumerated() { code.line("case .\(name): return \(index)") }
+        code.line("}")
+        code.close()
+        code.blank()
+        code.line("/// Hashes the place in declared order instead of the text.")
+        code.open("\(access)func hash(into hasher: inout Hasher) {")
+        code.line("hasher.combine(ordinal)")
         code.close()
     }
 

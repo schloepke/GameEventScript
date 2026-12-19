@@ -68,6 +68,19 @@ extension FillsModel {
             case none
             /// The tag `#sword`.
             case sword
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .none: return 0
+                case .sword: return 1
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -77,6 +90,19 @@ extension FillsModel {
         case guest
         /// The tag `#member`.
         case member
+
+        /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+        var ordinal: UInt8 {
+            switch self {
+            case .guest: return 0
+            case .member: return 1
+            }
+        }
+
+        /// Hashes the place in declared order instead of the text.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(ordinal)
+        }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.

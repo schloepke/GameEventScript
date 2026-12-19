@@ -116,6 +116,18 @@ extension IntegersModel {
         enum Member: String, Hashable, Sendable, Codable, CaseIterable {
             /// The message `Tally`.
             case tally = "Tally"
+
+            /// The member's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .tally: return 0
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The message a set carries: one case per member, holding the member's model.

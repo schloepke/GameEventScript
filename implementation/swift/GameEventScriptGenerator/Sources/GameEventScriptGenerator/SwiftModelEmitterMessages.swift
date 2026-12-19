@@ -104,6 +104,7 @@ extension GesSwiftModelEmitter {
             code.line("/// The message `\(name)`.")
             code.line("case \(member(name)) = \(GesSchemaPlanner.literal(name, swift: true))")
         }
+        ordinal(&code, type.members.map { member($0) }, access, "member")
         code.close()
         code.blank()
         caseDeclaration(&code, layout, type, access)

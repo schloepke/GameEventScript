@@ -229,6 +229,8 @@ SCANNER_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/scanner.gess"
 INTEGERS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/integers.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
+# Tag enums around the widths of an ordinal, whose Swift code alone has members beyond the cases.
+TAGSETS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/tagsets.gess"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 GOLDENS = (
     (GOLDEN_FIXTURE.parent, [GOLDEN_FIXTURE.name], ["--root", "Fleet", "--param", "worldSize=2km"], "csharp", "GameEventScript.Tests.Generator.Generated", CSHARP_GENERATED / "Fleet.g.cs"),
@@ -308,6 +310,7 @@ GOLDENS = (
     (FILLS_FIXTURE.parent, [FILLS_FIXTURE.name], ["--model", "fills", "--values"], "swift", "FillsModel", SWIFT_GENERATED / "FillsModel.swift"),
     (SENSED_FIXTURE.parent, [SENSED_FIXTURE.name], ["--model", "sensed", "--values"], "csharp", "GameEventScript.Tests.Generator.Sensed.Model", CSHARP_GENERATED / "SensedModel.g.cs"),
     (SENSED_FIXTURE.parent, [SENSED_FIXTURE.name], ["--model", "sensed", "--values"], "swift", "SensedModel", SWIFT_GENERATED / "SensedModel.swift"),
+    (TAGSETS_FIXTURE.parent, [TAGSETS_FIXTURE.name], ["--model", "tagsets", "--values"], "swift", "TagSetsModel", SWIFT_GENERATED / "TagSetsModel.swift"),
     (SCANNER_FIXTURE.parent, [SCANNER_FIXTURE.name], ["--model", "scanner", "--values"], "csharp", "GameEventScript.Tests.Generator.Scanner.Model", CSHARP_GENERATED / "ScannerModel.g.cs"),
     (SCANNER_FIXTURE.parent, [SCANNER_FIXTURE.name], ["--model", "scanner", "--values"], "swift", "ScannerModel", SWIFT_GENERATED / "ScannerModel.swift"),
     (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--model", "integers", "--values"], "csharp", "GameEventScript.Tests.Generator.Integers.Model", CSHARP_GENERATED / "IntegersModel.g.cs"),

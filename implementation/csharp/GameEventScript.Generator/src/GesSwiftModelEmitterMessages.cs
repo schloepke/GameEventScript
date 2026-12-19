@@ -114,6 +114,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"case {Member(member)} = {GesSchemaPlanner.Literal(member, true)}");
         }
 
+        Ordinal(code, type.Members.ConvertAll(Member), access, "member");
         code.Close();
         code.Blank();
         Case(code, layout, type, access);

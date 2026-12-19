@@ -99,7 +99,7 @@ extension GesSwiftModelEmitter {
         messageConversions(&code, type, access, values, schemas)
         code.blank()
         code.line("/// The members of the set, in declared order; the raw value is the message's name.")
-        code.open("\(access)enum Member: String, Hashable, Sendable, Codable, CaseIterable {")
+        code.open("\(access)enum Member: String, Hashable, Sendable, Codable, CaseIterable\(tagProtocol(type.members.count)) {")
         for name in type.members {
             code.line("/// The message `\(name)`.")
             code.line("case \(member(name)) = \(GesSchemaPlanner.literal(name, swift: true))")

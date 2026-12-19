@@ -63,7 +63,7 @@ extension FillsModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues18c87126382f0aed.readGear(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum WeaponsItemTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum WeaponsItemTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#none`.
             case none
             /// The tag `#sword`.
@@ -85,7 +85,7 @@ extension FillsModel {
     }
 
     /// The tag set `:Rank`, in declared order; the raw value is the tag's name.
-    enum Rank: String, Hashable, Sendable, Codable, CaseIterable {
+    enum Rank: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#guest`.
         case guest
         /// The tag `#member`.

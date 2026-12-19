@@ -718,7 +718,7 @@ enum GesSchemaPlanner {
         "GesPoint", "GesPoly", "GesQuantityUnit", "GesRecordFieldKind", "GesRecordShape", "GesRecordSource", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",
         "GesSchemaParameters", "GesSchemaSet", "GesSchemaSource", "GesSchemaValues", "GesSourceLocation", "GesStore",
         "GesStoreEntry", "GesStoreError", "GesStoreException", "GesStoreFiles", "GesStoreRemoval", "GesStoreRoot",
-        "GesStoreSource", "GesStoreSourceRoot", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
+        "GesStoreSource", "GesStoreSourceRoot", "GesTag", "GesTagSet", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
         "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "IGesExternalTypeCatalog",
         "IGesExternalTypeConstructor", "IGesExternalTypeRegistry", "IGesExternalValue", "IGesHandleResolver", "IGesHandleWaiter",
         "IGesMessageModel", "IGesModel", "IGesNetworkEndHandler", "IGesRecordSource", "IGesStoreFiles", "IGesStoreSource",

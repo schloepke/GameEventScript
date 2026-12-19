@@ -651,7 +651,7 @@ internal static partial class GesSwiftModelEmitter
     private static void TagEnum(GesSchemaPlanner.Code code, string name, List<string> tags, string access, string summary)
     {
         code.Line(summary);
-        code.Open($"{access}enum {name}: String, Hashable, Sendable, Codable, CaseIterable {{");
+        code.Open($"{access}enum {name}: String, Hashable, Sendable, Codable, CaseIterable{TagProtocol(tags.Count)} {{");
         foreach (var tag in tags)
         {
             code.Line($"/// The tag `#{tag}`.");
@@ -661,6 +661,9 @@ internal static partial class GesSwiftModelEmitter
         Ordinal(code, tags.ConvertAll(Name), access, "tag");
         code.Close();
     }
+
+    // The protocol of the enums whose sets fit one word, as GesTagSet holds them.
+    private static string TagProtocol(int count) => count <= 64 ? ", GesTag" : "";
 
     // The place of a text-backed enum's case in declared order and the hash by it: the synthesized hash would take the text.
     // A switch over the cases compiles to their discriminator, and the narrowest integer is the cheapest to hash.

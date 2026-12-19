@@ -67,7 +67,7 @@ extension TagSetsModel {
         init(lenientMessage message: GameEventScriptMessage) throws { self = try Self(message: GesSchemaValues.completeMessage(__GesModelSchemasb67582d408af0e3a.orders(), message)) }
 
         /// The members of the set, in declared order; the raw value is the message's name.
-        enum Member: String, Hashable, Sendable, Codable, CaseIterable {
+        enum Member: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The message `Scan`.
             case scan = "Scan"
             /// The message `Halt`.
@@ -136,7 +136,7 @@ extension TagSetsModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesb67582d408af0e3a.readReach(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum ModeTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum ModeTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#active`.
             case active
             /// The tag `#passive`.
@@ -224,7 +224,7 @@ extension TagSetsModel {
     }
 
     /// The tag set `:Medium`, in declared order; the raw value is the tag's name.
-    enum Medium: String, Hashable, Sendable, Codable, CaseIterable {
+    enum Medium: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#radio`.
         case radio
         /// The tag `#ordinal`.
@@ -257,7 +257,7 @@ extension TagSetsModel {
     }
 
     /// The tag set `:Word`, in declared order; the raw value is the tag's name.
-    enum Word: String, Hashable, Sendable, Codable, CaseIterable {
+    enum Word: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#t0`.
         case t0
         /// The tag `#t1`.

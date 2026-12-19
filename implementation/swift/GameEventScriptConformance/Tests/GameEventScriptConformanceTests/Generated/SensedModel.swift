@@ -74,7 +74,7 @@ extension SensedModel {
         init(lenientMessage message: GameEventScriptMessage) throws { self = try Self(message: GesSchemaValues.completeMessage(__GesModelSchemasea1004d0a4a4b37b.sensedEvents(), message)) }
 
         /// The members of the set, in declared order; the raw value is the message's name.
-        enum Member: String, Hashable, Sendable, Codable, CaseIterable {
+        enum Member: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The message `Sensed`.
             case sensed = "Sensed"
 
@@ -193,7 +193,7 @@ extension SensedModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesea1004d0a4a4b37b.readSensorContact(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum ClassTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum ClassTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#ultrasonic`.
             case ultrasonic
             /// The tag `#lidar`.
@@ -220,7 +220,7 @@ extension SensedModel {
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum ChangeTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum ChangeTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#entered`.
             case entered
             /// The tag `#left`.
@@ -325,7 +325,7 @@ extension SensedModel {
     }
 
     /// The tag set `:SensorFamily`, in declared order; the raw value is the tag's name.
-    enum SensorFamily: String, Hashable, Sendable, Codable, CaseIterable {
+    enum SensorFamily: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#proximity`.
         case proximity
         /// The tag `#radar`.

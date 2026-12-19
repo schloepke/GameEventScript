@@ -3411,7 +3411,9 @@ constraints.
 `(int)tag`. The Swift enums keep the text as raw value, so they have a property `ordinal` for it, a `UInt8` up to 256 cases
 and a `UInt16` above, and hash by it instead of by the text. Swift's raw value, `Codable` form, GES values and documents
 keep the text. A tag may be called `#ordinal`. The place changes when the schema's tags are reordered or one is inserted
-before others, as its hash does: it suits keys and bits in memory, not data that is stored or sent.
+before others, as its hash does: it suits keys and bits in memory, not data that is stored or sent. A Swift enum of at
+most 64 cases adopts `GesTag`, so a program can hold a set of its tags as a
+[`GesTagSet`](PublicApi.md#tag-sets), one 64-bit word; in C# the mask of a tag is `1UL << (int)tag`.
 
 **Named unions.** *Since: Unreleased.* A field, argument, List element or Map value that is a [named union](#declarations)
 alone, `:Speed`, takes the one model type `Speed` that the generation declares beside the records, in name order after

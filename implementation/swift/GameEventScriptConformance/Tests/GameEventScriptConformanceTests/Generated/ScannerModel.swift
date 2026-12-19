@@ -2182,7 +2182,7 @@ extension ScannerModel {
     }
 
     /// The tag set `:SensorPause`, in declared order; the raw value is the tag's name.
-    enum SensorPause: String, Hashable, Sendable, Codable, CaseIterable {
+    enum SensorPause: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#none`.
         case none
         /// The tag `#destroyed`.

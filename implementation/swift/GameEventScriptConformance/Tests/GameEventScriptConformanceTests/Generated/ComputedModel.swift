@@ -98,7 +98,7 @@ extension ComputedModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues523e80aa57589bd3.readCard(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#minion`.
             case minion
             /// The tag `#boss`.
@@ -122,7 +122,7 @@ extension ComputedModel {
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum TeamTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum TeamTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#red`.
             case red
             /// The tag `#blue`.
@@ -364,7 +364,7 @@ extension ComputedModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues523e80aa57589bd3.readTally(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#minion`.
             case minion
             /// The tag `#boss`.
@@ -482,7 +482,7 @@ extension ComputedModel {
     }
 
     /// The tag set `:Rank`, in declared order; the raw value is the tag's name.
-    enum Rank: String, Hashable, Sendable, Codable, CaseIterable {
+    enum Rank: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#private`.
         case `private`
         /// The tag `#public`.

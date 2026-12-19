@@ -173,7 +173,7 @@ extension PackedModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readCell(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#rock`.
             case rock
             /// The tag `#sand`.
@@ -460,7 +460,7 @@ extension PackedModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readOffset(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#low`.
             case low
             /// The tag `#mid`.

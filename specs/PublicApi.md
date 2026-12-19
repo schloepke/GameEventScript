@@ -1849,6 +1849,26 @@ receives the declarations, the host one resolver per type that reads state. Cont
   compensation; Swift's non-throwing `compensationAnswers` stops a Debug build with an assertion and drops the answer in
   Release.
 
+## Tag sets
+
+> **Since: Unreleased**
+
+These types exist in Swift only. A generated Swift tag enum has its text as raw value, so a host's own sets of tags need a
+type of their own. C# needs none: its enums are
+numbers in declared order, and a `ulong` with the bits `1UL << (int)tag` is the set.
+
+- `protocol GesTag: Hashable, CaseIterable, Sendable` has `var ordinal: UInt8 { get }`, the tag's place from 0 to 63, different for
+  every tag. Generated tag enums and message set `Member` enums of at most 64 cases adopt it
+  ([ordinals](Schemas.md#model-types)); a larger one does not, so a `GesTagSet` of it does not compile.
+- `@frozen struct GesTagSet<Tag: GesTag>: SetAlgebra, Hashable, Sendable` is one `UInt64`, in which bit `i` stands for the tag of ordinal
+  `i`: a trivial value without references that never allocates. It is created empty, from an array literal or from any
+  sequence of tags, such as a `Set<Tag>`, and gives its members as `tags: Set<Tag>`, which allocates. `contains`, `insert`, `update`,
+  `remove`, `union`, `intersection`, `symmetricDifference`, their `form` variants and the rest of `SetAlgebra` behave as
+  those of `Set<Tag>`.
+- Creating a set with, or inserting, a tag whose ordinal is above 63 fails a precondition: it is a programming error that only a
+  hand-written `GesTag` can make. `contains` gives false and `remove` nil for such a tag.
+- The bits follow the declared order and change with it. The set has no coding and does not expose them; store or send `tags`.
+
 ## Diagnostics and failure transport
 
 `Diagnostic` is immutable structured data containing phase, stable ASCII code,

@@ -63,6 +63,7 @@ class files append an aspect (`GesBinaryBuilderOpcodes.cs`). Swift file names ar
 | Map/Record from entries | `GesMap(params (string, GesValue)[])` | `.map([(String, GesValue)])` | `GesValue.map(Iterable<[string, GesValue]>)` | pair or entry class |
 | Member lookup | `value["name"]` | `value["name"]` | `value.get("name")` | — |
 | Map traversal | `IEnumerable<KeyValuePair<string, GesValue>>` | `Sequence` | `Iterable<[string, GesValue]>` | — |
+| Set of a generated tag enum | `ulong` mask of `1UL << (int)tag` (no type: the enum is the number) | `GesTagSet<Tag>` over the protocol `GesTag`, since the enum's raw value is its text | — (tags are texts) | `EnumSet<Tag>` |
 | Resolver entry enumeration that may fail mid-way | `IEnumerable<(GesHandle Handle, GesValue State)>` | `GesHandleEnumeration` (throwing `next()`) | — (no resolvers in the client) | — |
 | Static member meaning none, when its type is stored in an Optional | `None` | `unencrypted` or another descriptive name, because `.none` would read as nil | `none`, as `undefined` marks absence | `NONE` |
 | Overloads that differ only by parameter type | `Message(GesNetworkClientSecurity)` | argument labels, `message(client:)` | one member with a union-typed parameter, or distinct names | overloads |

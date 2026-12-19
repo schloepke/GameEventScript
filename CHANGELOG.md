@@ -17,6 +17,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   the text. C# promises the same place as `(int)tag`; C# and TypeScript output does not change. Regenerate checked-in Swift
   models; a hand-written `ordinal` or `hash(into:)` in an extension of a generated enum no longer compiles and is to be
   deleted. Generated Swift types may no longer be called `Hasher` or `UInt16`.
+- Swift `GesTagSet<Tag>` (specs/PublicApi.md#tag-sets): a set of tags as one 64-bit word, a trivial value with array
+  literals, the operations of `SetAlgebra` and conversion from and to `Set<Tag>`, which never allocates and tests a member
+  with a shift and a mask. Its tags adopt the protocol `GesTag`, as generated tag enums of at most 64 cases do. In C# a
+  mask of `1UL << (int)tag` serves the same purpose.
 - Generic code over generated models (specs/Schemas.md#generic-code-over-models): every generated message model and every
   model of a message set with parameters adopts `IGesMessageModel` (Swift `GesMessageModel`) and names its message with
   `MessageName` (Swift `static let messageName`), the declared name without message suffix or namespace, so a library can

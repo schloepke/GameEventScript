@@ -148,7 +148,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Compile(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#compile`.
             case compile
 
@@ -229,7 +229,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Copy(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#copy`.
             case copy
 
@@ -334,7 +334,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Documents(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#documents`.
             case documents
 
@@ -415,7 +415,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Export(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#export`.
             case export
 
@@ -568,7 +568,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Generate(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#generate`.
             case generate
 
@@ -697,7 +697,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Hash(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#hash`.
             case hash
 
@@ -762,7 +762,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Launch(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#launch`.
             case launch
 
@@ -823,7 +823,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_LaunchParameter(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#parameter`.
             case parameter
             /// The tag `#flag`.
@@ -911,7 +911,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Layout(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#layout`.
             case layout
 
@@ -1070,7 +1070,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Process(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#process`.
             case process
 
@@ -1159,7 +1159,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Run(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#run`.
             case run
 
@@ -1224,7 +1224,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Schemas(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#schemas`.
             case schemas
 
@@ -1301,7 +1301,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Scripts(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#scripts`.
             case scripts
 
@@ -1366,7 +1366,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Set(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#set`.
             case set
 
@@ -1427,7 +1427,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Target(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#target`.
             case target
 
@@ -1500,7 +1500,7 @@ extension Build {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues14944b1632c0cea1.readGesBuild_Variable(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#variable`.
             case variable
 
@@ -1552,7 +1552,7 @@ extension Build {
     }
 
     /// The tag set `:GesBuild_System`, in declared order; the raw value is the tag's name.
-    enum GesBuild_System: String, Hashable, Sendable, Codable, CaseIterable {
+    enum GesBuild_System: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#macos`.
         case macos
         /// The tag `#linux`.
@@ -1576,7 +1576,7 @@ extension Build {
     }
 
     /// The tag set `:GesBuild_Language`, in declared order; the raw value is the tag's name.
-    enum GesBuild_Language: String, Hashable, Sendable, Codable, CaseIterable {
+    enum GesBuild_Language: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#csharp`.
         case csharp
         /// The tag `#swift`.
@@ -1600,7 +1600,7 @@ extension Build {
     }
 
     /// The tag set `:GesBuild_Access`, in declared order; the raw value is the tag's name.
-    enum GesBuild_Access: String, Hashable, Sendable, Codable, CaseIterable {
+    enum GesBuild_Access: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#public`.
         case `public`
         /// The tag `#internal`.
@@ -1621,7 +1621,7 @@ extension Build {
     }
 
     /// The tag set `:GesBuild_Split`, in declared order; the raw value is the tag's name.
-    enum GesBuild_Split: String, Hashable, Sendable, Codable, CaseIterable {
+    enum GesBuild_Split: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#schema`.
         case schema
         /// The tag `#file`.

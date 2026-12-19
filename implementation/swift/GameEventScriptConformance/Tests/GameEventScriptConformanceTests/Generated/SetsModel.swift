@@ -51,7 +51,7 @@ extension SetsModel {
         init(lenientMessage message: GameEventScriptMessage) throws { self = try Self(message: GesSchemaValues.completeMessage(__GesModelSchemasc26957170c5e3a9f.droneCommands(), message)) }
 
         /// The members of the set, in declared order; the raw value is the message's name.
-        enum Member: String, Hashable, Sendable, Codable, CaseIterable {
+        enum Member: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The message `MoveTo`.
             case moveTo = "MoveTo"
             /// The message `Stop`.
@@ -198,7 +198,7 @@ extension SetsModel {
         init(lenientMessage message: GameEventScriptMessage) throws { self = try Self(message: GesSchemaValues.completeMessage(__GesModelSchemasc26957170c5e3a9f.landing(), message)) }
 
         /// The members of the set, in declared order; the raw value is the message's name.
-        enum Member: String, Hashable, Sendable, Codable, CaseIterable {
+        enum Member: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The message `MoveTo`.
             case moveTo = "MoveTo"
             /// The message `Land`.
@@ -337,7 +337,7 @@ extension SetsModel {
         init(lenientMessage message: GameEventScriptMessage) throws { self = try Self(message: GesSchemaValues.completeMessage(__GesModelSchemasc26957170c5e3a9f.squads(), message)) }
 
         /// The members of the set, in declared order; the raw value is the message's name.
-        enum Member: String, Hashable, Sendable, Codable, CaseIterable {
+        enum Member: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The message `Stop`.
             case stop = "Stop"
             /// The message `Land`.

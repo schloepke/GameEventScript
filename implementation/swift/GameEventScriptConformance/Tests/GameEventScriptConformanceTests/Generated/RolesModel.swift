@@ -140,7 +140,7 @@ extension RolesModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readBotView(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum MoodTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum MoodTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#calm`.
             case calm
             /// The tag `#angry`.
@@ -169,7 +169,7 @@ extension RolesModel {
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum FacingTagTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum FacingTagTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#north`.
             case north
             /// The tag `#south`.
@@ -268,7 +268,7 @@ extension RolesModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readGearPreset(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum GradeTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum GradeTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#low`.
             case low
             /// The tag `#high`.
@@ -333,7 +333,7 @@ extension RolesModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readGearView(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum GradeTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum GradeTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#low`.
             case low
             /// The tag `#high`.
@@ -470,7 +470,7 @@ extension RolesModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readPanel_Report(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum StatusTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum StatusTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#ok`.
             case ok
             /// The tag `#warn`.
@@ -704,7 +704,7 @@ extension RolesModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readTuning(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum ModeTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum ModeTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#soft`.
             case soft
             /// The tag `#hard`.
@@ -832,7 +832,7 @@ extension RolesModel {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readWorld_Body(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum HullTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum HullTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#light`.
             case light
             /// The tag `#heavy`.
@@ -890,7 +890,7 @@ extension RolesModel {
     }
 
     /// The tag set `:Side`, in declared order; the raw value is the tag's name.
-    enum Side: String, Hashable, Sendable, Codable, CaseIterable {
+    enum Side: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#left`.
         case left
         /// The tag `#right`.

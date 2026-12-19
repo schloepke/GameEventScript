@@ -71,7 +71,7 @@ extension UnionsModel {
         init(lenientMessage message: GameEventScriptMessage) throws { self = try Self(message: GesSchemaValues.completeMessage(__GesModelSchemasb26a808bdb3d5314.commands(), message)) }
 
         /// The members of the set, in declared order; the raw value is the message's name.
-        enum Member: String, Hashable, Sendable, Codable, CaseIterable {
+        enum Member: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The message `Head`.
             case head = "Head"
             /// The message `Cruise`.
@@ -166,7 +166,7 @@ extension UnionsModel {
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum ReachModeTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum ReachModeTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#near`.
             case near
             /// The tag `#far`.
@@ -292,7 +292,7 @@ extension UnionsModel {
     }
 
     /// The tag set `:DriveSpeed`, in declared order; the raw value is the tag's name.
-    enum DriveSpeed: String, Hashable, Sendable, Codable, CaseIterable {
+    enum DriveSpeed: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#max`.
         case max
         /// The tag `#stop`.
@@ -350,7 +350,7 @@ extension UnionsModel {
         case list([Reach.ListItemAlternative])
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum ModeTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum ModeTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#near`.
             case near
             /// The tag `#far`.

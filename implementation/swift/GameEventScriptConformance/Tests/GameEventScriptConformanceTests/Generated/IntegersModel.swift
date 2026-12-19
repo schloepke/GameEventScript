@@ -113,7 +113,7 @@ extension IntegersModel {
         init(lenientMessage message: GameEventScriptMessage) throws { self = try Self(message: GesSchemaValues.completeMessage(__GesModelSchemas9148ff68226d4428.tallies(), message)) }
 
         /// The members of the set, in declared order; the raw value is the message's name.
-        enum Member: String, Hashable, Sendable, Codable, CaseIterable {
+        enum Member: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The message `Tally`.
             case tally = "Tally"
 

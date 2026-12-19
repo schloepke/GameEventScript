@@ -674,6 +674,17 @@ let target = GesPoint(x: 40, y: 60)
 let heading = (target - bot.position).normalized // GesVector(x: 0.6, y: 0.8)
 ```
 
+A program that tests many entities against a set of tags need not hash them. Swift has `GesTagSet` for it, one 64-bit word
+instead of the hash table of a `Set`, which takes every generated tag enum of at most 64 tags, here the `:Mount` of
+[section 3](#3-use-the-other-field-types):
+
+```swift
+let exposed: GesTagSet<Model.Mount> = [.front, .rear]
+let hit = exposed.contains(turret.mount)
+```
+
+In C#, a `ulong` with the bits `1UL << (int)mount` does the same.
+
 A model and a wire record of the same schema meet in a plain GES value. Generate both with `--values`, and the model
 gains `toGesValue()` and `init(gesValue:)` (C# `ToGesValue()` and `FromGesValue(value)`), which read and write the same Record as the
 wire record's `toGesValue()` and `read(gesValue:)`:

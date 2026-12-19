@@ -107,7 +107,7 @@ internal static partial class GesSwiftModelEmitter
         MessageConversions(code, type, access, values, schemas);
         code.Blank();
         code.Line("/// The members of the set, in declared order; the raw value is the message's name.");
-        code.Open($"{access}enum Member: String, Hashable, Sendable, Codable, CaseIterable {{");
+        code.Open($"{access}enum Member: String, Hashable, Sendable, Codable, CaseIterable{TagProtocol(type.Members.Count)} {{");
         foreach (var member in type.Members)
         {
             code.Line($"/// The message `{member}`.");

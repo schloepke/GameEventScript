@@ -610,6 +610,8 @@ Message models and sets with parameters adopt `IGesMessageModel` (Swift `GesMess
 models with values `IGesModel`/`GesModel` (specs/Schemas.md#generic-code-over-models). Generic C# takes the generated static
 `ModelReader` (`GesMessageModelReader<T>`, `GesModelReader<T>`), since static interface members need .NET 7; Swift requires the
 initializers. `GesModelReaderTests`/`GeneratedModelProtocolTests` run generic code over every checked-in message model.
+Generated Swift tag enums and model set `Member` enums hash their `ordinal`, not their text, and adopt `GesTag` up to 64 cases, so
+`GesTagSet` holds a set of them in one word (Swift only; `GeneratedTagEnumTests`, `TagSetTests`).
 
 ## Conformance and verification
 

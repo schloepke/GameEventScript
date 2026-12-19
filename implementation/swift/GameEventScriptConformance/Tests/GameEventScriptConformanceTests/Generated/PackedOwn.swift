@@ -158,7 +158,7 @@ extension PackedOwn {
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#rock`.
             case rock
             /// The tag `#sand`.
@@ -2307,7 +2307,7 @@ extension PackedOwn {
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#low`.
             case low
             /// The tag `#mid`.

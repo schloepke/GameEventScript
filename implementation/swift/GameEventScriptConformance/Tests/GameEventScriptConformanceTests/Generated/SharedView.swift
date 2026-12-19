@@ -95,7 +95,7 @@ extension SharedView {
         init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues0c83352c4a70fef2.readBodyShape(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#box`.
             case box
             /// The tag `#sphere`.
@@ -352,7 +352,7 @@ extension SharedView {
     }
 
     /// The tag set `:Precipitation`, in declared order; the raw value is the tag's name.
-    enum Precipitation: String, Hashable, Sendable, Codable, CaseIterable {
+    enum Precipitation: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
         /// The tag `#rain`.
         case rain
         /// The tag `#snow`.

@@ -667,7 +667,7 @@ internal sealed partial class GesSchemaSourceReader
         SkipSpaces();
         var taken = AtWord("as") ? ReadTaken() : null;
         if (taken is not null) SkipSpaces();
-        if (!AtWord("where"))
+        if (!AtClause("where"))
         {
             if (taken is null) throw Failure("Expected 'as' or 'where'.");
             return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Projection, Name = name, Offset = offset, State = source, StateOffset = sourceOffset, Taken = taken };

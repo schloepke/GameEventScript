@@ -326,7 +326,7 @@
             result.taken = try projectionTaken()
             skipSpaces()
         }
-        if !atWord("where") {
+        if !atClause("where") {
             if !hasTaken { throw failure("Expected 'as' or 'where'.") }
             return result
         }
@@ -571,7 +571,7 @@
 
     /// Whether a clause of a field or its type follows, on this line or after line breaks and comments; the reader stays
     /// before it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`,
-    /// `with roots`, `relative`, `or t (...)`, `or first`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
+    /// `with roots`, `relative`, `or t (...)`, `or first`, `unless`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
     /// `key`, `block`, `default` and `computed`. On a later line a word before ':' names the next field: no clause is followed
     /// by ':', every field name is.
     private mutating func atFieldClause(_ written: String, _ second: String? = nil) -> Bool {

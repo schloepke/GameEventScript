@@ -29,7 +29,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   the clauses keep their canonical form and hash.
 - Long fields in schemas (specs/Schemas.md#clauses-across-lines): in `.gess` a line break, comments and blank lines may
   precede each clause of a field and its type, such as `max`, `covering`, `path in`, `between`, `optional`, `block`, `default`
-  and `computed by`, also in message arguments, named types and handle ids. A word before `:` at the start of a line stays
+  and `computed by`, also in message arguments, named types and handle ids, and the `where` of a projection. A word before `:` at the start of a line stays
   the next field, so every schema keeps its meaning, canonical form and hash. `ges schema format` writes a schema field or
   named type that is wider than 100 characters with its clauses on lines of their own.
 - Ordinals of generated Swift tag enums (specs/Schemas.md#model-types): every closed Tag's enum and the `Member` enum of a

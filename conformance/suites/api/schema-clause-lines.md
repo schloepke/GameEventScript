@@ -585,3 +585,24 @@ schemaApi: {"sources": ["message M(\n  a: :Number\n    block word\n)\n"]}
 gesBlock: expect
 schema: {"error": {"code": "schema.syntax", "line": 3, "column": 5}}
 ```
+
+---
+
+## Test: the rule of a projection on its own line
+
+`where` may start a line, after the taken fields or without them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: projection-where-on-its-own-line
+schemaApi: {"sources": ["schema :V as { n: :Number integer between 0 and 9 }\nhandle @V of :V with id :Number integer between 0 and 9\nprojection :P of :V as { n }\n  // entries at zero\n  where n = 0\nprojection :Q of :V\n\n  where n = 1\nschema :S as { v: @V(:P), w: @V(:Q) }\n"], "root": "S", "bind": false}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema S\nfield v @V(P)\nfield w @V(Q)\nhandle V\nid Number integer between 0e0 9e0\nversion none\n", "hash": "3259f6bbeb4dde29"}
+```

@@ -240,7 +240,7 @@ values and the id or part of a handle type. A clause itself stays on its line, a
 do the words that belong to a type, `in f` after `:Handler`, `in :P` after a handle type and those after `:Type`. A `computed by` expression keeps its
 [own line breaks](#computed-fields) and ends the field. At the start of a line, a word followed by `:`, also after spaces, is always
 the next field, so fields may be named `optional`, `key` or `max`; a line that starts with `with :Name` takes fields, while
-`with roots` continues a path. *Since: Unreleased — clauses across lines.*
+`with roots` continues a path. The `where` of a [projection](#filtered-projections) may start a line too. *Since: Unreleased — clauses across lines.*
 
 A role is written without spaces, as in `wire(world)`, and stands on the line of its
 declaration.

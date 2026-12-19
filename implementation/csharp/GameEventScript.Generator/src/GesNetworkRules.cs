@@ -91,7 +91,7 @@ internal sealed class GesRulePlan
     internal static List<GesRulePlan> Of(GesSchemaLayout layout, GesLayoutNetwork network, List<GesPlanType> types)
     {
         var plans = new List<GesRulePlan>();
-        foreach (var owner in network.Owners)
+        foreach (var owner in network.Lines)
         {
             if (owner.Visibility is not { } rule) continue;
             var handle = layout.Handles.Find(candidate => candidate.Name == owner.Handle);

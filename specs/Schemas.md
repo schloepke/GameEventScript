@@ -4006,7 +4006,9 @@ any, then `members` and `memberWidth`; a schema
   lines of the [network hash](Network.md#network-hash), each with `side` and `handle`, the handle type's name without `@`, `projection`, the name of
   the projection after `as`, only with one, `sendingState: true` only with `sending state` and `acceptingChanges: true` only with `accepting changes from`; they
   have no index.
-  *Since: Unreleased.* A network with `subscribes` routes adds `subscriptions` after `owners`, in the order of their
+  *Since: Unreleased.* A network whose blocks have [`attached` lines](Network.md#attached-types) adds `attached` after `owners`, one per line in
+  ascending scalar order of the handle types' names, written like an owner; it never has a `projection`.
+  *Since: Unreleased.* A network with `subscribes` routes adds `subscriptions` after `owners` and `attached`, in the order of their
   stores, each with `side`, the subscribing side, `handle`, and `projection`, the name of the subscribed view, only
   when the network lists several views of the type and the view is not the full state. *Since: Unreleased.*
   The `owners` and the handle types tell the [stores](Network.md#stores) of a network unless an [`owns`

@@ -116,6 +116,9 @@ public final class GesHandleType: @unchecked Sendable {
         linkHash = hash
     }
 
+    // Whether an entry lives with its root: an attached type (specs/HostRuntime.md#entries-and-their-root).
+    var livesWithRoot: Bool { !isInternal && !isKeyed && root != nil }
+
     /// Creates an internal type; `key` is the id of a type without a root, else the part (ignored when `hasPart` is false).
     @_spi(Compiler) public static func createInternal(_ name: String, _ stateName: String, _ key: GesHandleKey, _ root: GesHandleType?, _ hasPart: Bool) -> GesHandleType {
         GesHandleType(internal: name, stateName: stateName, key: key, root: root, hasPart: hasPart)

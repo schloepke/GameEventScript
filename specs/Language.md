@@ -1034,6 +1034,7 @@ None of these is a script fault:
 | `#pendingLimit` | the host already waits for as many change request answers as it allows |
 | `#conflict` | another writer changed what the change request read since the read ([bases](HostRuntime.md#change-bases)) |
 | `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
+| `#missingRoot` | the block would leave an attached entry without its root in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: Unreleased* |
 
 The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
 never become a transaction's reason.

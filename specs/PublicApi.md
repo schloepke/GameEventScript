@@ -1309,8 +1309,8 @@ true exactly when the reason is `None`.
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
 `IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
 `SourceFailed` (7), `SeveralSources` (8) and the [change request](#change-requests) reasons `NoRight` (9),
-`Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13), `PendingLimit` (14), `Conflict` (15) and
-`OverwriteForbidden` (16); scripts
+`Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13), `PendingLimit` (14), `Conflict` (15),
+`OverwriteForbidden` (16) and `MissingRoot` (17); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
@@ -1319,7 +1319,7 @@ Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBy
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed`, `severalSources`, `noRight`, `refused`,
-`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict` and `overwriteForbidden` of `GesTransactionReason`.
+`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict`, `overwriteForbidden` and `missingRoot` of `GesTransactionReason`.
 
 ### Host state cache
 
@@ -1832,8 +1832,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
   validator's or participant's decision with an issue for an operation the request does not have reject with
   `Undecided`; a null decision of a participant leaves the request pending.
 - `GesTransactionReason` adds `NoRight` (9), `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13),
-  `PendingLimit` (14), `Conflict` (15), `OverwriteForbidden` (16), and for [compensation](HostRuntime.md#compensation)
-  answers only `Expired` (17), `NotFound` (18) and `NotCompensable` (19).
+  `PendingLimit` (14), `Conflict` (15), `OverwriteForbidden` (16), `MissingRoot` (17), and for [compensation](HostRuntime.md#compensation)
+  answers only `Expired` (18), `NotFound` (19) and `NotCompensable` (20).
 - `CompensateChangeRequest` answers `OwnerLimit` before it returns when the queue is full; otherwise the sink receives
   the answer once during `ExecuteFrame`, and a repeat answers the first result. `ReceiveCompensationAnswer` throws
   `ArgumentException` for an undefined reason, which a Swift enum cannot hold, and returns false for an id whose
@@ -2260,8 +2260,8 @@ A network that lists several [views](Network.md#owns-blocks) of a handle type gi
 `readBy` and `hidesVersion`; `findStore(type, view)` and `readStore(handle)` choose among them. Decoded handles then carry the
 projection of their field. On a `GesNetworkCache` a target that names no view means the view of the cache, and one that
 names another view is answered false; `GesNetworkConnection.subscribeStore(target)` takes the view from the target and
-refuses one the network does not list with a `subscriptionRefused` event of the route -1 and the refusal `notShared`,
-without a frame. `store` and `resolve` fail there with `GesApiError`. *Since: Unreleased — several views in the TypeScript
+refuses one the network does not list, or an [attached type](Network.md#attached-types) without a line, with a
+`subscriptionRefused` event of the route -1 and the refusal `notShared`, without a frame. `store` and `resolve` fail there with `GesApiError`. *Since: Unreleased — several views in the TypeScript
 client.*
 `GesSchemaLayout.handleType(name)` reports the [named type](Schemas.md#declarations) an `id` or `part` is written as in
 `GesLayoutHandleKey.named`, without `:`, empty for one written in place. *Since: Unreleased — named handle ids.*

@@ -162,13 +162,47 @@ server owns @Workflow {
 - A route without a block equals a block with its one line, [network hash](#network-hash) included: `owns @X` is the line
   `as @X`, and `owns @X as :P` the line `as :P`.
 - In a block a type attached to `@X` has no store unless a line names it: its handles may cross the network, but the other
-  side cannot read their state. Without a block its store follows the root's route, with the same `sending state` and
+  side cannot read their state ([attached types](#attached-types)). Without a block its store follows the root's route, with the same `sending state` and
   `accepting changes from`; a rule on that route, `visible where` or `accepting changes from client where`, is therefore an error when the
   network reaches such a type, and a block is the way to write it.
 
-*Not yet available:* a line `attached @Part clauses` gives a type with state attached to the block's root a store of its
-own with clauses of its own, whether or not a route reaches it. Such a line is parsed and checked, and then rejected with
-`schema.invalidRoute`, because no session keeps that store yet. Its [canonical form](#network-hash) is already fixed.
+#### Attached types
+
+A line `attached @Part` of a block gives a type with state [attached](Schemas.md#handles) to the block's root a store of its
+own, also when no route reaches the type:
+
+```gess
+server owns @Account {
+  as @Account visible where self = party.account
+  as :AccountPublic
+  attached @AccountPersonal accepting changes from client visible where self.@root = party.account
+}
+```
+
+- The line takes the clauses of a view, `sending state`, `accepting changes from` and `visible where`, and inherits none from the
+  root's lines: without `visible where` the other side reads every entry. The store shows the full state of the type;
+  projections of it are read from that state, and no line lists them as views.
+- Each line is judged alone. Its rules read the attached state, `self`, [`self.@root`](#visibility-meta-members) and the
+  party values, never the state of the root, so a change of the root never re-tests its attached entries. A side that sees
+  only the attached entry learns the identity of the root, which is part of the attached identity, and nothing else of it. One
+  that sees only the root learns of the attached entry only by asking for it.
+- Creating and removing an attached entry goes through its line ([rights to change](#rights-to-change)).
+- A side that holds a root handle builds the handle of an attached type without a part from it, such as `GesHandle.createAttached("AccountPersonal",
+  account)` in TypeScript. For a type with a part, a [root subscription](#store-subscriptions) covers all entries of a root.
+- A type attached to the root that the network reaches and the block does not name has no store. Its handles still cross the
+  network; a subscription to it is refused with `notShared`, and every other call that needs its store is an argument error.
+
+**The lifetime of an attached entry** ends with its root, with and without a block. When the owner's `StoreListener`
+hears that an entry of the root type was removed, the connection removes every attached entry of that root the receiver
+holds: after the frames of the root's own views it queues per attached type, in store order, one pushed frame of `missing` markers in identity
+order. It does so whether or not the receiver sees the root or subscribes to anything, and without asking the attached
+type's resolver. Subscriptions stay. The receiver reports the entries as `removed` with the reason `missing`.
+
+The owner of the data removes the attached state itself. The [host's own storage](HostRuntime.md#entries-and-their-root)
+does so with the root, in the same commit. Anywhere else whoever removes the root removes its attached entries: a native
+source when it stores both, and with a root outside the storage of its attached entries a commit of its own, by the embedding or a
+script with a `removal` watch of the root. A resolver must answer `missing` for an attached entry without its
+root: GES does not check this, and a receiver that asks for the entry later gets what the resolver answers.
 
 #### Choosing a view
 
@@ -180,7 +214,8 @@ written. A named view, as in `client subscribes @X(:P)`, is exactly that view an
 
 The [store subscriptions](#store-subscriptions), fetches, resolves and reads of a connection follow the same rules. A receiver
 that subscribes to a view the network does not list, or names no view where there is no unnamed one, is refused by its own
-connection with `notShared`, without a frame; the other calls reject it as an argument error.
+connection with `notShared`, without a frame, as is one that subscribes to an [attached type](#attached-types) without a
+line; the other calls reject it as an argument error.
 
 #### Reading handles
 
@@ -197,7 +232,7 @@ reveal that something hidden changed. The entries of these [stores](#stores) the
 
 - a projection among several views; `as @X` keeps the version;
 - every view of a block that has an `attached` line and either several views or a rule, and the stores of its `attached` lines,
-  whose version is their root's. *(Not yet available, like the lines.)*
+  whose version is their root's.
 
 A `hash(#ges)` covers only the fields of the view itself, so every view of the type keeps it, but not the store of an
 `attached` line, whose version it is not. A handle of an attached type pins its root's version and needs a root view that
@@ -354,8 +389,8 @@ each as 16 lowercase hexadecimal digits, so both sides agree on the identity and
 with a rule, and a network without party values and rules keeps its hash *(Since: Unreleased)*. `where` and the rule
 of `accepting changes from` follow `accepting` in the same form.
 
-*Not yet available:* the `owns` lines of a type are followed by one line per `attached` line of its block that has a rule, in
-ascending scalar order of the attached type's name, with the handle hash and state hash of the attached type:
+The `owns` lines of a type are followed by one line per [`attached` line](#attached-types) of its block that has a rule, in
+ascending scalar order of the attached type's name, with the handle hash and state hash of the attached type *(Since: Unreleased)*:
 
 ```text
 attached <client|server> <HandleName> <handle hash> <state hash> [accepting [where <rule>]] [visible <rule>]
@@ -689,9 +724,10 @@ A network synchronizes one [store](Documents.md#the-store-model) per view of a h
 
 - every view of a type an `owns` route names that has a state, in the order of the `owns` lines of the [network
   hash](#network-hash): one per route without a [block](#owns-blocks), one per `as` line of a block;
-- then every [attached](Schemas.md#handles) type with a state whose root an `owns` route without a block names and that a
-  route root, the view of an earlier store or a `subscribes` route reaches at any depth, in ascending scalar order of its
-  name. Its root's owner owns it, and it sends state when its root's store does.
+- then, in ascending scalar order of their names, the types [attached](Schemas.md#handles) to an owned root: every type an
+  [`attached` line](#attached-types) of a block names, with the clauses of that line, and every one with a state whose root a
+  route without a block names and that a route root, the view of an earlier store or a `subscribes` route reaches at any
+  depth, with `sending state` and `accepting changes from` of its root's route. Its root's owner owns it.
 
 A stateless type has no store: its handles cross the network as identities only. A store's position, counting from 0,
 is its store index; its channel is the route count plus the index plus 1. The *view* of a store is the projection of
@@ -896,7 +932,12 @@ writes `title`. Scripts already send this name, and the owner's host, its checks
 of the view, such as archiving it, is allowed. An entry that is missing has no state to test. Through the full state the
 request may create it: the visibility rule and the rule for changes are then tested on the state the request's operations leave it
 in, so nobody creates an entry they could not see or change. Operations that leave a missing entry without a valid state
-pass, and the host's checks reject them. `removeAll` needs the right to every entry it covers; a resolver that cannot list its
+pass, and the host's checks reject them. An entry of an [attached type](#attached-types) is tested by its own line, never by
+the rights to its root: whether the root exists is the host's check, whose answer
+[`#missingRoot`](HostRuntime.md#entries-and-their-root) tells a writer that may create the entry that there is no such root. A
+line whose root is not for everyone should therefore name its root in a rule. Removing a root in turn needs only the right to the
+root: that its attached entries go with it is the owner's policy, not the writer's change, so the writer needs no right to
+them and need not see them. `removeAll` needs the right to every entry it covers; a resolver that cannot list its
 entries gives none.
 
 **The refusal.** When one operation lacks its right, the owner rejects the whole request with `#noRight` and one
@@ -942,7 +983,7 @@ exactly when its type has none, or the send queue holds its largest number of me
 subscription at once and queues an unsubscribe frame with its number while the connection is connected; when the queue
 holds its largest number of messages it closes the connection with `network.queueFull`.
 
-A target without such a view is refused with `notShared`: `Subscribe` answers false, sends nothing and reports
+A target without such a view, or of an [attached type](#attached-types) without a line, is refused with `notShared`: `Subscribe` answers false, sends nothing and reports
 `subscriptionRefused` with the store index -1, which names no store. Targets of two views of a type are two subscriptions,
 each with its own number, initial state and end, and one entry may arrive through several.
 

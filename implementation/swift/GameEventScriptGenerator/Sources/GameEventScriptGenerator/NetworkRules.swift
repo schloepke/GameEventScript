@@ -81,7 +81,7 @@ struct GesRulePlan {
     /// has no record, and a packed state is a model type, so neither gets a function.
     static func of(_ layout: GesSchemaLayout, _ network: GesLayoutNetwork, _ types: [GesPlanType]) -> [GesRulePlan] {
         var plans: [GesRulePlan] = []
-        for owner in network.owners {
+        for owner in network.lines {
             guard let rule = owner.visibility else { continue }
             guard let handle = layout.handles.first(where: { $0.name == owner.handle }), !handle.state.isEmpty else { continue }
             guard let state = types.first(where: { !$0.isItem && $0.kind == .schema && $0.name == handle.state && $0.layout.packedWidth == 0 }) else { continue }

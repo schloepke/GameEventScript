@@ -116,7 +116,7 @@ public static class GesSchemaGenerator
         {
             // The views of one type are one group of objects.
             var owned = new List<string>();
-            foreach (var owner in network.Owners)
+            foreach (var owner in network.Lines)
                 if (owner.Side == "client" && !owned.Contains("@" + owner.Handle)) owned.Add("@" + owner.Handle);
             if (owned.Count == 0) continue;
             warnings.Add(new GesGeneratorWarning(

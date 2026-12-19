@@ -217,8 +217,19 @@ public sealed class GesNetwork
         {
             for (var index = 1; index < Owners.Count; index++)
                 if (Owners[index].Handle.Resolved == Owners[index - 1].Handle.Resolved) return true;
-            return Attached.Length > 0 || GesNetworkStore.Attached(this).Count != GesNetworkStore.Attached(this, blocks: true).Count;
+            return Attached.Length > 0 || Unshared().Count > 0;
         }
+    }
+
+    // The attached types with state that the network reaches and whose root's block has no line for them, by name; they have no
+    // store (specs/Network.md#attached-types).
+    internal List<GesResolvedHandle> Unshared()
+    {
+        var unshared = new List<GesResolvedHandle>();
+        var stored = GesNetworkStore.Attached(this);
+        foreach (var handle in GesNetworkStore.Attached(this, blocks: true))
+            if (!stored.Contains(handle)) unshared.Add(handle);
+        return unshared;
     }
 
     // The views of an owned type; none for another type.
@@ -470,6 +481,11 @@ public sealed class GesBoundNetwork
     private readonly Dictionary<string, (GesNetworkStore[] Views, GesResolvedDeclaration[] Declarations, GesNetworkStore? Unnamed)> _storesByType = new(StringComparer.Ordinal);
     private readonly bool[] _carriesState;
 
+    // The stores of the attached types by the name of their root, and the sides that own the attached types a block names no
+    // line for; null without any.
+    private readonly Dictionary<string, GesNetworkStore[]>? _attachedStores;
+    private readonly Dictionary<string, GesNetworkSide>? _unshared;
+
     internal GesBoundNetwork(GesNetwork network, GesBoundSchema[] roots, GesNetworkStore[] stores)
     {
         Network = network;
@@ -483,6 +499,11 @@ public sealed class GesBoundNetwork
             SeveralViews |= views.Length > 1;
             _storesByType.Add(store.Type.Name, (views, Array.ConvertAll(views, view => view.View.Declaration), store.Projection is null || views.Length == 1 ? store : null));
         }
+
+        foreach (var store in stores)
+            if (store.Type.LivesWithRoot)
+                (_attachedStores ??= new(StringComparer.Ordinal))[store.Type.Root!.Name] = Array.FindAll(stores, other => other.Type.LivesWithRoot && other.Type.Root!.Name == store.Type.Root.Name);
+        foreach (var handle in network.Unshared()) (_unshared ??= new(StringComparer.Ordinal)).Add(handle.Name, network.Views(handle.Root!)[0].Side);
 
         _carriesState = new bool[roots.Length];
         for (var index = 0; index < roots.Length; index++)
@@ -544,6 +565,13 @@ public sealed class GesBoundNetwork
 
     // The stores of a handle type, one per listed view in store order; empty without one.
     internal GesNetworkStore[] Views(string typeName) => _storesByType.TryGetValue(typeName, out var stores) ? stores.Views : NoStores;
+
+    // The stores of the types attached to a root type, whose entries live with those of the root (specs/Network.md#attached-types).
+    internal GesNetworkStore[] AttachedStores(string rootName) => _attachedStores is not null && _attachedStores.TryGetValue(rootName, out var stores) ? stores : NoStores;
+
+    // The side that owns an attached type the network reaches whose root's block has no line for it, so that it has no store;
+    // null for every other type.
+    internal GesNetworkSide? UnsharedSide(string typeName) => _unshared is not null && _unshared.TryGetValue(typeName, out var side) ? side : null;
 
     // The store a handle with this projection, null for the full state, reads (specs/Network.md#reading-handles); null without one.
     internal GesNetworkStore? ReadStore(GesResolvedHandle handle, GesResolvedDeclaration? projection)
@@ -731,20 +759,8 @@ internal sealed partial class GesFileScope
                     if (route is { Owns: true, Block: false } && route.Root == handle.Root!.Name && route.Lines[0] is { } line && (line.Visibility ?? line.ChangeRule) is not null)
                         throw Error(Code.InvalidRoute, line.Visibility is null ? line.ChangeRuleOffset : line.VisibilityOffset,
                             $"'@{handle.Name}' is attached to '@{route.Root}' and has a store in the network, which a rule of its root cannot cover; write a block with a line for each, as in 'owns @{route.Root} {{ as @{route.Root} ... attached @{handle.Name} ... }}'.");
-            RejectUnavailable(syntax);
             networks.Add(network);
         }
-    }
-
-    // Declarations that are checked and whose form is fixed, but that no session carries out yet: attached lines.
-    private void RejectUnavailable(GesSchemaDeclarationSyntax network)
-    {
-        foreach (var route in network.Routes)
-            foreach (var line in route.Lines)
-            {
-                if (line.Attached)
-                    throw Error(Code.InvalidRoute, line.Offset, "An attached line is not available yet.");
-            }
     }
 
     // An `owns` route: one owner per view of its type, the one of a route without a block or the `as` lines of its block, and

@@ -26,7 +26,8 @@ public enum GesSubscriptionRefusal: Sendable {
     case notEnumerable
 
     /// The network does not list the view the target names, or lists several views without the full state and the target names
-    /// none (specs/Network.md#choosing-a-view). The receiving connection refuses it itself, without asking the owner.
+    /// none (specs/Network.md#choosing-a-view), or it has no line for the attached type (specs/Network.md#attached-types). The
+    /// receiving connection refuses it itself, without asking the owner.
     case notShared
 }
 

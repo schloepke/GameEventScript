@@ -102,7 +102,9 @@ public final class GesHostBuilder {
 
     /// Makes the host's own storage the source of an external handle type (specs/HostRuntime.md#sources): the host owns
     /// the type, its transaction blocks change it as they change internal stores, its entries count against the storage
-    /// limit and `GameEventScriptHost.reset(keepStorage:)` clears them unless it keeps storage. Returns this builder.
+    /// limit and `GameEventScriptHost.reset(keepStorage:)` clears them unless it keeps storage. When it also keeps the
+    /// root of an attached type, the attached entries live with their root (specs/HostRuntime.md#entries-and-their-root).
+    /// Returns this builder.
     ///
     /// - Parameter type: The external handle type, from a schema set.
     /// - Throws: An invalid-argument API error when the type is internal, has no state, uses an external digest as its

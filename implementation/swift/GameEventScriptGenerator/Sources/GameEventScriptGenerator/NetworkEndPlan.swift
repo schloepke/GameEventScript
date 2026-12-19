@@ -51,9 +51,9 @@ struct GesNetworkEndPlan {
             client: client,
             outgoing: outgoing,
             incoming: incoming,
-            hasStores: network.owners.contains { $0.side != side },
-            requests: network.owners.contains { $0.side == side && $0.acceptingChanges },
-            answers: network.owners.contains { $0.side != side && $0.acceptingChanges }
+            hasStores: network.lines.contains { $0.side != side },
+            requests: network.lines.contains { $0.side == side && $0.acceptingChanges },
+            answers: network.lines.contains { $0.side != side && $0.acceptingChanges }
         )
         var names: [(name: String, origin: String)] = plan.fixed.map { ($0, "the event " + $0) }
         for (route, name) in incoming { names.append((name, "the event of the route '\(route.side) \(route.verb) \(route.written)'")) }
@@ -82,7 +82,7 @@ struct GesNetworkEndPlan {
         names.append((swift ? "hash" : "Hash", "the network hash constant"))
         names.append((swift ? "bound" : "Bound", "the bound network property"))
         if !network.parties.isEmpty { names.append(("Party", "\(GesSchemaPlanner.nestedTypeOrigin)of the party values")) }
-        for owner in network.owners where owner.visibility != nil {
+        for owner in network.lines where owner.visibility != nil {
             names.append((GesRulePlan.function(owner, camel: swift), "the visibility rule function of @\(owner.handle)\(owner.view.isEmpty ? "" : " as :" + owner.view)"))
         }
         for route in network.routes {

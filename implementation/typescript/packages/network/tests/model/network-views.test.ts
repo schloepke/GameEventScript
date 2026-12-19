@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { GesApiError, GesHandle, GesSchemaLayout, GesSchemaValues, GesValue, GesVirtualClock } from "@gameeventscript/runtime";
 import { GesNetworkMemoryTransport, GesNetworkMessageConnector, GesNetworkOptions, GesSubscriptionTarget, type GesNetworkEvent } from "@gameeventscript/network";
-import { AccountHandle, Board, Office, WorkflowHandle, __Office_layout } from "../../../../Generated/NetworkViewsWire.js";
+import { AccountHandle, AccountPersonalHandle, AccountSeatHandle, Board, Office, WorkflowHandle, __Office_layout } from "../../../../Generated/NetworkViewsWire.js";
 
 // The typed client over one side of a memory pair whose other side welcomes it.
 function connected() {
@@ -32,7 +32,7 @@ function workflow(projection: string): GesHandle {
 test("each view has a cache of its own", () => {
     const office = connected();
     const connection = office.connection;
-    assert.deepEqual(connection.network.stores.map((store) => store.type.name + " " + store.view.name), ["Account AccountPublic", "Workflow Workflow", "Workflow ArchivedWorkflow", "Workflow WorkflowPublic"]);
+    assert.deepEqual(connection.network.stores.map((store) => store.type.name + " " + store.view.name), ["Account AccountPublic", "Workflow Workflow", "Workflow ArchivedWorkflow", "Workflow WorkflowPublic", "AccountPersonal Personal"]);
     // Without a name the full state, else the only view; with one exactly that view.
     assert.equal(office.workflowStore.store.view.name, "Workflow");
     assert.equal(connection.store("Workflow", "Workflow"), office.workflowStore);
@@ -43,8 +43,9 @@ test("each view has a cache of its own", () => {
     assert.throws(() => connection.store("Workflow", "WorkflowLabel"), (error) => error instanceof GesApiError && error.message.includes("@Workflow(:WorkflowLabel)"));
     assert.throws(() => connection.store("Account", "Account"), GesApiError);
     assert.throws(() => connection.resolve([workflow("")], "WorkflowLabel"), GesApiError);
-    // A store of a projection among several views hides the version of its type; the only view of a type keeps it.
-    assert.deepEqual(connection.network.stores.map((store) => store.hidesVersion), [false, false, true, true]);
+    // A store of a projection among several views hides the version of its type, and so does an
+    // attached line of a ruled block; the only view of a type keeps it.
+    assert.deepEqual(connection.network.stores.map((store) => store.hidesVersion), [false, false, true, true, true]);
 });
 
 test("a handle reads the nearest view of its projection", () => {
@@ -56,9 +57,10 @@ test("a handle reads the nearest view of its projection", () => {
     // Not listed: it selects from :WorkflowPublic without a filter.
     assert.equal(connection.readStore(workflow("WorkflowLabel")), office.workflowAsWorkflowPublicStore);
     assert.equal(connection.readStore(workflow("Unknown")), undefined);
-    // A type with one view reads that one; an attached type the block leaves out has no store.
+    // A type with one view reads that one, an attached type its own line; one the block leaves out has no store.
     assert.equal(connection.readStore(GesHandle.create("Account", GesValue.text("ada"))), office.accountStore);
-    assert.equal(connection.readStore(GesHandle.createAttached("AccountPersonal", GesHandle.create("Account", GesValue.text("ada")))), undefined);
+    assert.equal(connection.readStore(new AccountPersonalHandle("ada").toGesHandle()), office.accountPersonalStore);
+    assert.equal(connection.readStore(new AccountSeatHandle(new AccountHandle("ada"), 2n).toGesHandle()), undefined);
 });
 
 test("a decoded handle carries the projection of its field", () => {
@@ -120,7 +122,11 @@ test("a view the network does not list is refused without a frame", () => {
     assert.equal(event.kind, "subscriptionRefused");
     assert.equal(event.route, -1);
     assert.ok(event.store?.kind === "subscriptionRefused" && event.store.refusal === "notShared" && event.store.target.equals(target));
-    // A type without a store is refused without an event.
-    assert.equal(connection.subscribeStore(GesSubscriptionTarget.store("AccountPersonal")), false);
+    // So is an attached type the block has no line for; an unknown type gives no event.
+    assert.equal(connection.subscribeStore(GesSubscriptionTarget.store("AccountSeat")), false);
+    assert.equal(connection.transmit(packet), 0);
+    const seat = connection.nextEvent();
+    assert.ok(seat.route === -1 && seat.store?.kind === "subscriptionRefused" && seat.store.refusal === "notShared");
+    assert.equal(connection.subscribeStore(GesSubscriptionTarget.store("Unknown")), false);
     assert.equal(connection.nextEvent().kind, "none");
 });

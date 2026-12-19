@@ -29,7 +29,7 @@ handle @Target of :Contact with id :Number integer between 0 and 65535
 `versioned by revision` counts revisions, `versioned by hash(#sha1)` or `hash(#sha256)` carries a hash the owner computes
 (a Git commit, for example), and `versioned by hash(#ges)` lets GES hash the state itself. An *attached* type such as
 `handle @UnitSlot of :Slot attached to @Unit with part :Number integer between 0 and 15` addresses one part of a
-root object and shares its version; a *keyed* type such as `handle @Stats of :Brain keyed by @Enemy` belongs to a root
+root object, shares its version and lives only as long as it; a *keyed* type such as `handle @Stats of :Brain keyed by @Enemy` belongs to a root
 but has its own version and owner. A type without `of` is stateless: its handles name objects, such as repositories,
 whose state no script reads. [Schemas](../../specs/Schemas.md#handles) lists every form.
 

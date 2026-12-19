@@ -129,6 +129,7 @@ extension GameEventScriptHost {
     // Runs the load's transaction: each read type is replaced by its entries, or the block is rejected with `reason`.
     private func commitLoad(_ read: [GesStore]?, _ reason: GesTransactionReason) throws -> GesStoreLoadResult {
         storage.begin()
+        storage.loading = true
         if reason != .none { storage.reject(reason) }
         for loaded in read ?? [] {
             if storage.rejected { break }

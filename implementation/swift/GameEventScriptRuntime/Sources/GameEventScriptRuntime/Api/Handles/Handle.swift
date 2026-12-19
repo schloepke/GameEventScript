@@ -236,7 +236,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
         }
     }
 
-    private static func compareKey(_ left: GesValue, _ right: GesValue) -> Int {
+    @_spi(Network) public static func compareKey(_ left: GesValue, _ right: GesValue) -> Int {
         func rank(_ key: GesValue) -> Int { key.isNothing ? 0 : key.valueKind == .integer ? 1 : 2 }
 
         if left.valueKind != right.valueKind { return rank(left) < rank(right) ? -1 : rank(left) > rank(right) ? 1 : 0 }

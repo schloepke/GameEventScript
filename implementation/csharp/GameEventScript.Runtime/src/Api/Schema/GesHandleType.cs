@@ -122,6 +122,9 @@ public sealed class GesHandleType
     /// <summary>Gets whether the type has a state schema; a type without one only names objects and their versions.</summary>
     public bool HasState => StateName.Length > 0;
 
+    // Whether an entry lives with its root: an attached type (specs/HostRuntime.md#entries-and-their-root).
+    internal bool LivesWithRoot => !IsInternal && !IsKeyed && Root is not null;
+
     /// <summary>
     /// Gets the form of the id; for a type with a root and without a part its root's, since its identity is the root's id; null
     /// for a type with a part, whose identity is its root's id and its part.

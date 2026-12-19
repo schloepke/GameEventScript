@@ -1947,9 +1947,10 @@ enum GameEventScript.Api.GesTransactionReason
   enum-field PendingLimit = 14
   enum-field Conflict = 15
   enum-field OverwriteForbidden = 16
-  enum-field Expired = 17
-  enum-field NotFound = 18
-  enum-field NotCompensable = 19
+  enum-field MissingRoot = 17
+  enum-field Expired = 18
+  enum-field NotFound = 19
+  enum-field NotCompensable = 20
 sealed class GameEventScript.Api.GesTypeReference
   method System.Boolean Equals(GameEventScript.Api.GesTypeReference other)
   method System.Boolean Equals(System.Object obj)

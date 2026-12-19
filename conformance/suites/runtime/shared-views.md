@@ -427,6 +427,95 @@ steps:
 
 ---
 
+## Test: a change through the only view carries the base of that view
+
+A network that shows `@Target` through one projection only sends changes without a view name. The base of a `conflicts keep` or
+`without overwrite` type still comes from the field read through the projected handle, under its name in the state. A field
+the handler did not read carries none, nor does the removal of the entry, which the view does not hold as a whole.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: changes-through-the-only-view
+sources:
+  - name: changes-through-the-only-view.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Strong of :Contact as { title: label, strength }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\nhandle @Guard of :Contact with id :Number integer between 0 and 65535 without overwrite\n"]
+  caches: [Target, Guard]
+  access: { Target: acceptsChanges, Guard: acceptsChanges }
+  routes: { Target: owner, Guard: owner }
+  answers:
+    - { handle: "@Target:4", record: ":Record('Strong', [title: 'Beta', strength: 80])" }
+    - { handle: "@Guard:4", record: ":Record('Strong', [title: 'Beta', strength: 80])" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target(:Strong)) {
+  let seen be target.title
+  transaction {
+    set target.title to 'Omega'
+    set target.title to 'Psi'
+    remove target
+  }
+}
+on Guard(target as @Guard(:Strong)) {
+  let seen be target.title
+  transaction { set target.title to 'Omega' }
+}
+on Blind(target as @Target(:Strong)) { transaction { set target.strength to 1 } }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| guard | Guard | completion | |
+| blind | Blind | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:4" } }
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:4", field: label, value: { type: ":Text", value: "Omega" }, base: "bytes:44a88c2e0c" }
+          - { verb: set, type: Target, entry: "@Target:4", field: label, value: { type: ":Text", value: "Psi" } }
+          - { verb: remove, type: Target, entry: "@Target:4" }
+  guard:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Guard:4" } }
+    changeSends:
+      - id: 2
+        route: owner
+        operations:
+          - { verb: set, type: Guard, entry: "@Guard:4", field: label, value: { type: ":Text", value: "Omega" }, base: "bytes:44a88c2e0c" }
+  blind:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:4" } }
+    changeSends:
+      - id: 3
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: { type: ":Number.int64", value: "1" } }
+```
+
+---
+
 ## Test: an acceptance takes the members of its own view
 
 The initial state of the `:Strong` subscription fills that view; its acceptance takes the membership of the watch of `:Strong`

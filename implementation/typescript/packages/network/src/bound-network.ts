@@ -16,9 +16,9 @@ export interface GesNetworkRoute extends GesLayoutRoute {
 /**
  * A store of a bound network (specs/Network.md#stores), as C# and Swift `GesNetworkStore`: the objects of one handle type
  * that one side owns, as the other side reads them through one view. Each view of an `owns` block is a store of its own;
- * without such a block, every owned type with state is a store, in the order of the `owns`
- * routes, then every type with state attached to an owned root that a route root, a store view or a `subscribes` route
- * reaches, by name.
+ * without such a block, every owned type with state is a store, in the order of the `owns` routes. The stores of attached
+ * types follow by name: one per `attached` line of a block, and without a block one per type with state attached to the owned
+ * root that a route root, a store view or a `subscribes` route reaches (specs/Network.md#attached-types).
  */
 export interface GesNetworkStore {
     /** The store's position among the network's stores, counting from 0. */
@@ -72,6 +72,8 @@ export class GesBoundNetwork {
      * sends the state of (specs/Network.md#sending-state).
      */
     readonly carriesState: readonly boolean[];
+    /** @internal The attached types of the server that the network reaches without a line for them in their root's block. */
+    readonly unshared: ReadonlySet<string>;
 
     /** Creates the network from its parts; the factories read them from a layout. */
     constructor(
@@ -81,6 +83,7 @@ export class GesBoundNetwork {
         roots: readonly GesBoundSchema[],
         stores: readonly Omit<GesNetworkStore, "index" | "channel">[] = [],
         carriesState: readonly boolean[] = [],
+        unshared: ReadonlySet<string> = new Set(),
     ) {
         if (routes.length !== roots.length) throw new GesApiError("Every route has one root.");
         if (routes.length < 1 || routes.length > 64) throw new GesApiError("A network has 1 to 64 routes.");
@@ -91,6 +94,7 @@ export class GesBoundNetwork {
         this.stores = Object.freeze(stores.map((store, index) => Object.freeze({ ...store, index, channel: routes.length + index + 1 })));
         this.storeFrameLimit = frameLimitOf(this.stores);
         this.carriesState = Object.freeze(routes.map((_, index) => carriesState[index] === true));
+        this.unshared = unshared;
     }
 
     /**
@@ -148,7 +152,8 @@ export class GesBoundNetwork {
                 subscribed: store.subscribed,
             });
         }
-        const declarations: string[] = listed ? [] : network.routes.map((route) => route.root);
+        const declarations = [...network.routes.map((route) => route.root), ...stores.map((store) => store.view.name)];
+        const unshared = new Set<string>();
         for (const owner of listed ? [] : network.owners) {
             const type = schemas.handleType(owner.handle);
             if (type.state === "") continue;
@@ -168,11 +173,16 @@ export class GesBoundNetwork {
         const attached = new Map<string, GesLayoutHandleType>();
         const reach = (type: GesLayoutHandleType): void => {
             if (type.form !== "attached" || type.state === "" || !owned.has(type.root) || attached.has(type.name)) return;
+            if (listed) {
+                // The layout lists every store, so an attached type without one has no line in its root's block.
+                if (owned.get(type.root)!.side === "server" && !stores.some((store) => store.type.name === type.name)) unshared.add(type.name);
+                return;
+            }
             attached.set(type.name, type);
             viewOf(type, "");
             declarations.push(type.state);
         };
-        for (const subscription of listed ? [] : network.subscriptions) reach(schemas.handleType(subscription.handle));
+        for (const subscription of network.subscriptions) reach(schemas.handleType(subscription.handle));
         const visited = new Set<string>();
         for (let next = 0; next < declarations.length; next++)
             for (const { handle } of schemas.reachedHandles(declarations[next]!, visited)) reach(schemas.handleType(handle));
@@ -199,7 +209,7 @@ export class GesBoundNetwork {
                     return store?.sendsState === true && store.side === route.side;
                 }),
         );
-        return new GesBoundNetwork(network.name, network.hash, network.routes, roots, stores, carriesState);
+        return new GesBoundNetwork(network.name, network.hash, network.routes, roots, stores, carriesState, unshared);
     }
 
     /** Binds the network of generation layout JSON text, keeping every integer exact. */

@@ -155,7 +155,7 @@ internal sealed partial class GesTypeScriptEmitter
         var net = network.Name;
         string Method(GesLayoutRoute route) => (route.Verb == "publishes" ? "publish" : "send") + route.Root;
         string Scratch(GesLayoutRoute route) => "__out" + (route.Verb == "publishes" ? "Publish" : "Send") + route.Root;
-        var stores = network.Owners.FindAll(owner => owner.Side != "client");
+        var stores = network.Lines.FindAll(owner => owner.Side != "client");
         // The getter of a view's cache; a projection among several views of the type adds its name.
         static string Getter(GesLayoutOwner owner) => GesSchemaPlanner.Camel(owner.Handle) + (owner.View.Length > 0 ? "As" + owner.View : "") + "Store";
         static string Written(GesLayoutOwner owner) => "@" + owner.Handle + (owner.View.Length > 0 ? "(:" + owner.View + ")" : "");

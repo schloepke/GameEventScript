@@ -429,7 +429,7 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
                         (ROLES, ROLE_FILES, ["--model", "view", "--documents", "--schemas", "ViewSchemas"], "RoleView"),
                         (NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--all-roots", "--param", "worldSize=64m", "--values", "--schemas", "GameSchemas"], "SetGame"),
                         (NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--root", "Game", "--param", "worldSize=64m", "--use-schemas", "SetGame.GameSchemas"], "SetGameUse"),
-                        (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--root", "Office", "--root", "Workflow", "--root", "Account", "--values"], "NetworkViews"),
+                        (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--root", "Office", "--root", "Workflow", "--root", "Account", "--root", "Personal", "--values"], "NetworkViews"),
                         # Three model generations that build on each other through repeated --use-models.
                         (SHARED_FIXTURE.parent, ["sharedchain.gess"], ["--model", "data", "--values", "--use-models", "view=ChainView"], "ChainData"),
                         (SHARED_FIXTURE.parent, ["sharedchain.gess"], ["--model", "events", "--documents", "--use-models", "view=ChainView", "--use-models", "data=ChainData"],
@@ -440,7 +440,7 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
     + tuple((directory, files, selection, "typescript", "") for directory, files, selection in (
         (MESSAGES_FIXTURE.parent, [MESSAGES_FIXTURE.name], ["--root", ":Game", "--message-suffix", "Message"]),
         (NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--all-roots", "--param", "worldSize=64m"]),
-        (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--root", "Office", "--root", "Workflow", "--root", "Account"]),
+        (NETWORK_VIEWS_FIXTURE.parent, [NETWORK_VIEWS_FIXTURE.name], ["--root", "Office", "--root", "Workflow", "--root", "Account", "--root", "Personal"]),
         (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--model", "commands"]),
         (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--wire", "commands"]),
         (SETS_FIXTURE.parent, [SETS_FIXTURE.name], ["--model", "sets"]),

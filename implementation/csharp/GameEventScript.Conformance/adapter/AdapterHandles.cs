@@ -52,6 +52,7 @@ internal sealed class AdapterHandles
             "held",
             "access",
             "sources",
+            "storage",
             "streams",
             "validators",
             "participants",
@@ -66,6 +67,7 @@ internal sealed class AdapterHandles
         if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");
         foreach (var mark in store.GetProperty("access").EnumerateObject()) _ = Access(mark.Value.GetString());
         if (store.GetProperty("sources").ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid source list.");
+        if (store.GetProperty("storage").ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid storage list.");
         if (store.GetProperty("streams").ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid streaming list.");
         _ = Parse(store.GetProperty("hostSchemas"));
         var resolvers = store.GetProperty("resolvers");
@@ -153,13 +155,15 @@ internal sealed class AdapterHandles
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         var held = _held = _store.GetProperty("held").EnumerateArray().Select(handle => GesHandle.Parse(handle.GetString()!).ToString()).ToHashSet(StringComparer.Ordinal);
         var sources = _store.GetProperty("sources").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
+        var storage = _store.GetProperty("storage").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
         var streams = _store.GetProperty("streams").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
         var routed = _store.GetProperty("routes");
         foreach (var type in set.HandleTypes)
         {
             // Another host owns a routed type, so only a cache resolver may serve it here.
             if (routed.TryGetProperty(type.Name, out _) && !caches.Contains(type.Name)) continue;
-            if (_store.GetProperty("views").TryGetProperty(type.Name, out var views))
+            if (storage.Contains(type.Name)) builder.WithHandleStorage(type);
+            else if (_store.GetProperty("views").TryGetProperty(type.Name, out var views))
             {
                 var resolver = new ScriptedViews(type, views);
                 _views[type.Name] = resolver;

@@ -751,7 +751,7 @@ export class StoreLinks {
         const conflicts = cursor.varint();
         const count = cursor.count(message.length);
         const reason = tag.length === 0 ? "none" : transactionReasons.find((candidate, position) => position > 0 && candidate === tag);
-        if (reason === undefined || transactionReasons.indexOf(reason) > transactionReasons.indexOf("overwriteForbidden")) return this.fail(GesNetworkCodes.malformed);
+        if (reason === undefined || transactionReasons.indexOf(reason) > transactionReasons.indexOf("missingRoot")) return this.fail(GesNetworkCodes.malformed);
         // Issues name the operations of a rejection in strictly ascending order, each with a detail tag or none.
         if (count > 0 && reason === "none") return this.fail(GesNetworkCodes.malformed);
         const issues: GesChangeIssue[] = [];
@@ -1228,11 +1228,11 @@ export class StoreLinks {
         return target.projection === "" && this.network.findStore(link.type.name) !== link.store ? target.of(link.store.view.name) : target;
     }
 
-    /** @internal Subscribes to the view the target names; one the network does not list is refused here, without a frame. */
+    /** @internal Subscribes to the view the target names; one the network does not list and an attached type without a line are refused here, without a frame. */
     subscribeView(target: GesSubscriptionTarget): boolean {
         const store = this.network.findStore(target.typeName, target.projection);
         if (store !== undefined) return store.side === "server" && this.subscribe(store.index, target);
-        if (this.connected && this.network.stores.some((other) => other.type.name === target.typeName && other.side === "server"))
+        if (this.connected && (this.network.unshared.has(target.typeName) || this.network.stores.some((other) => other.type.name === target.typeName && other.side === "server")))
             this.event("subscriptionRefused", -1, { kind: "subscriptionRefused", typeName: target.typeName, target, refusal: "notShared" });
         return false;
     }

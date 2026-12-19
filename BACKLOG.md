@@ -108,7 +108,7 @@ here.
     handlers that run for a party: set the VM party from the message's source, so that reads of owned types apply that
     connection's visibility rule (the state cache keys by party already) (Q14); party values that are Lists (sets of
     handles such as "what my sensors have seen", "my squad"), Records, Text or unions, with membership operators in rules
-    (Q2); rules on handle declarations and projections; visibility of attached types; a shared or per-party cached index
+    (Q2); rules on handle declarations and projections; a shared or per-party cached index
     instead of filtering every answer (Q10); rejecting change requests to invisible entries at the GES level; and a rule
     analysis, with a declaration of the party values each resolver reads, that limits the re-test after a party change
     (today every owned store) to the stores and entries whose answer can change.

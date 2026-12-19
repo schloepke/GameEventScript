@@ -149,7 +149,8 @@ export class GesSubscriptionTarget {
 /**
  * Why the owner, or this side's cache limit, refused a store subscription: `missing` for an entry the owner has no object
  * for; an entry it does not show is accepted with a `notVisible` removal as its initial state. `notShared` is this side's
- * own refusal, without asking the owner, of a view the network does not list (specs/Network.md#choosing-a-view).
+ * own refusal, without asking the owner, of a view the network does not list (specs/Network.md#choosing-a-view)
+ * and of an attached type without a line in its root's block (specs/Network.md#attached-types).
  */
 export type GesSubscriptionRefusal = "limit" | "missing" | "notEnumerable" | "notShared";
 
@@ -201,6 +202,7 @@ export type GesTransactionReason =
     | "pendingLimit"
     | "conflict"
     | "overwriteForbidden"
+    | "missingRoot"
     | "expired"
     | "notFound"
     | "notCompensable";
@@ -233,6 +235,7 @@ export const transactionReasons: readonly GesTransactionReason[] = [
     "pendingLimit",
     "conflict",
     "overwriteForbidden",
+    "missingRoot",
     "expired",
     "notFound",
     "notCompensable",

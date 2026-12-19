@@ -136,6 +136,27 @@ final class GesInternalStore: GesHandleResolver {
         hasDefaults = true
     }
 
+    // The store of the type's root when the host's own storage keeps both and an entry lives with its root: an attached type
+    // (specs/HostRuntime.md#entries-and-their-root). Nil for every other store, whose entries the root does not concern.
+    weak var rootStore: GesInternalStore?
+
+    // The stores whose `rootStore` this is, by type name.
+    var dependents: [GesInternalStore] = []
+
+    // The first slot whose key has an id that is not before the given one: the start of the entries of a root with that id.
+    func findId(_ id: GesValue) -> Int {
+        var low = 0
+        var high = count
+        while low < high {
+            let middle = Int(UInt(bitPattern: low + high) >> 1)
+            if GesHandle.compareKey(keys[middle]!.id, id) < 0 { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
+    // Whether the slot holds an entry with the id.
+    func hasId(_ slot: Int, _ id: GesValue) -> Bool { slot < count && GesHandle.keyEquals(keys[slot]!.id, id) }
+
     // The slot of the key, or the bitwise complement of the slot it would take.
     func find(_ key: GesHandle) -> Int {
         var low = 0

@@ -86,27 +86,8 @@ enum GesSchemaLayoutJson {
                     }
                     json.endArray()
                 }
-                if !network.owners.isEmpty {
-                    json.beginArray("owners")
-                    for owner in network.owners {
-                        json.beginObject()
-                        json.string("side", owner.side)
-                        json.string("handle", owner.handle)
-                        if !owner.projection.isEmpty { json.string("projection", owner.projection) }
-                        if owner.sendingState { json.boolean("sendingState", true) }
-                        if owner.acceptingChanges { json.boolean("acceptingChanges", true) }
-                        if let rule = owner.visibility {
-                            json.key("visible")
-                            json.beginValueObject()
-                            json.string("canonical", rule.expression)
-                            json.key("rule")
-                            expression(&json, rule.tree, element: false)
-                            json.endObject()
-                        }
-                        json.endObject()
-                    }
-                    json.endArray()
-                }
+                lines(&json, "owners", network.owners)
+                lines(&json, "attached", network.attached)
                 if !network.subscriptions.isEmpty {
                     json.beginArray("subscriptions")
                     for subscription in network.subscriptions {
@@ -140,6 +121,30 @@ enum GesSchemaLayoutJson {
         }
         json.endObject()
         return json.text + "\n"
+    }
+
+    // The views or the attached lines of a network under a name; nothing without one.
+    private static func lines(_ json: inout Writer, _ name: String, _ lines: [GesLayoutOwner]) {
+        if lines.isEmpty { return }
+        json.beginArray(name)
+        for owner in lines {
+            json.beginObject()
+            json.string("side", owner.side)
+            json.string("handle", owner.handle)
+            if !owner.projection.isEmpty { json.string("projection", owner.projection) }
+            if owner.sendingState { json.boolean("sendingState", true) }
+            if owner.acceptingChanges { json.boolean("acceptingChanges", true) }
+            if let rule = owner.visibility {
+                json.key("visible")
+                json.beginValueObject()
+                json.string("canonical", rule.expression)
+                json.key("rule")
+                expression(&json, rule.tree, element: false)
+                json.endObject()
+            }
+            json.endObject()
+        }
+        json.endArray()
     }
 
     private static func type(_ json: inout Writer, _ type: GesLayoutType) {

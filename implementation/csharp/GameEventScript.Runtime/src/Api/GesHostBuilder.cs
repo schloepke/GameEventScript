@@ -162,7 +162,8 @@ public sealed class GesHostBuilder
     /// <summary>
     /// Makes the host's own storage the source of an external handle type (specs/HostRuntime.md#sources): the host owns
     /// the type, its transaction blocks change it as they change internal stores, its entries count against the storage
-    /// limit and <see cref="GameEventScriptHost.Reset"/> clears them.
+    /// limit and <see cref="GameEventScriptHost.Reset"/> clears them. When it also keeps the root of an attached type, the
+    /// attached entries live with their root (specs/HostRuntime.md#entries-and-their-root).
     /// </summary>
     /// <param name="type">The external handle type, from a schema set.</param>
     /// <returns>This builder.</returns>

@@ -19,6 +19,64 @@ extension GesNetworkConnection {
     // one pushed frame with the changed entries its subscriptions cover, as if it had pushed alone. A failing resolver closes the connections of
     // its group, an entry that fits no frame or a full send queue the connection concerned.
     static func pushRound(_ connections: [GesNetworkConnection], _ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
+        pushEntries(connections, typeName, created, changed, removed)
+        if !removed.isEmpty { pushRootRemovals(connections, typeName, removed) }
+    }
+
+    // Removes the attached entries of the roots an owner reports as removed from each connection that holds them, as one pushed
+    // frame per attached type, without asking their resolver and whether or not the connection covers the root or them
+    // (specs/Network.md#attached-types).
+    private static func pushRootRemovals(_ connections: [GesNetworkConnection], _ typeName: String, _ removed: [GesHandle]) {
+        var roots: [GesHandle]?
+        for connection in connections {
+            if !connection.live { continue }
+            for store in connection.network.attachedStores(typeName) {
+                let link = connection.storeLinks[store.index]
+                if !link.owner || link.held.isEmpty { continue }
+                if roots == nil { roots = sortedUnique(removed.filter { $0.typeName == typeName }.map { $0.withView(.nothing, "") }) }
+                connection.pushRootRemovals(link, store.index, roots!)
+            }
+        }
+    }
+
+    private func pushRootRemovals(_ link: GesNetworkStoreLink, _ index: Int, _ roots: [GesHandle]) {
+        var identities: [GesHandle] = []
+        for held in link.held.values where Self.hasRoot(roots, held.slot.identity) { identities.append(held.slot.identity) }
+        if identities.isEmpty { return }
+        identities.sort { GesEntryDelta.compare($0, $1) < 0 }
+        storeBody.clear()
+        storeCount = 0
+        let entries = ownerEntries(link)
+        do {
+            for identity in identities {
+                let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
+                var slot = entries.find(id)
+                guard let entry = try putEntry(link, entries, identity, id, &slot, link.heldOf(slot), false, .nothing, false, nil, true, nil) else { continue }
+                if storeBody.length + entry.count + GesNetworkStoreLink.headerBytes > link.frameLimit && !writeEntriesPage(index, GesNetworkStoreLink.pushed, false) { return }
+                storeBody.writeBytes(entry)
+                storeCount += 1
+            }
+            _ = writeEntriesPage(index, GesNetworkStoreLink.pushed, true)
+        } catch {
+            _ = failStore(link, error)
+        }
+    }
+
+    // Whether the sorted roots name the root of an attached entry.
+    private static func hasRoot(_ roots: [GesHandle], _ identity: GesHandle) -> Bool {
+        var low = 0
+        var high = roots.count - 1
+        while low <= high {
+            let middle = Int(UInt(bitPattern: low + high) >> 1)
+            let order = GesHandle.compareKey(roots[middle].id, identity.id)
+            if order == 0 { return true }
+            if order < 0 { low = middle + 1 } else { high = middle - 1 }
+        }
+        return false
+    }
+
+    // Pushes the changed entries of the type itself.
+    private static func pushEntries(_ connections: [GesNetworkConnection], _ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
         var round: GesNetworkPushRound?
         defer { round?.end() }
         var network: GesBoundNetwork?

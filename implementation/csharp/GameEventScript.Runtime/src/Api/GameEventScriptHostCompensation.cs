@@ -78,6 +78,8 @@ public sealed partial class GameEventScriptHost
             if (inverted == false || (inverted is null && !Restore(store, image))) conflict = true;
         }
 
+        // A root with entries of its own stays, and no entry returns without its root.
+        if (storage.KeepRoots()) conflict = true;
         GesTransactionReason result;
         if (storage.Rejected)
         {

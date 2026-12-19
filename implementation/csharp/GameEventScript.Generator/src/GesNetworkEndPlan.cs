@@ -96,7 +96,7 @@ internal sealed class GesNetworkEndPlan
             var both = received.Exists(other => other.Root == route.Root && other.Verb != route.Verb);
             return (route, both ? (route.Verb == "sends" ? "Sent" : "Published") + route.Root : route.Root);
         });
-        var plan = new GesNetworkEndPlan(client, outgoing, incoming, network.Owners);
+        var plan = new GesNetworkEndPlan(client, outgoing, incoming, network.Lines);
         var names = new List<(string, string)>();
         foreach (var name in plan.Fixed) names.Add((name, "the event " + name));
         foreach (var (route, name) in incoming) names.Add((name, $"the event of the route '{route.Side} {route.Verb} {route.Written}'"));
@@ -124,7 +124,7 @@ internal sealed class GesNetworkEndPlan
         names.Add((swift ? "hash" : "Hash", "the network hash constant"));
         names.Add((swift ? "bound" : "Bound", "the bound network property"));
         if (network.Parties.Length > 0) names.Add(("Party", $"{GesSchemaPlanner.NestedTypeOrigin}of the party values"));
-        foreach (var owner in network.Owners)
+        foreach (var owner in network.Lines)
             if (owner.Visibility is not null) names.Add((GesRulePlan.Function(owner, swift), $"the visibility rule function of @{owner.Handle}{(owner.View.Length > 0 ? " as :" + owner.View : "")}"));
         foreach (var route in network.Routes)
         {

@@ -204,7 +204,7 @@ public sealed partial class GameEventScriptHost
     /// </exception>
     public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null, int conflicts = 0, IReadOnlyList<GesChangeIssue>? issues = null)
     {
-        if (reason is < GesTransactionReason.None or > GesTransactionReason.OverwriteForbidden) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (reason is < GesTransactionReason.None or > GesTransactionReason.MissingRoot) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (detail is not null && (reason == GesTransactionReason.None || !GesText.IsTagName(detail)))
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
         if (conflicts < 0 || (conflicts > 0 && reason != GesTransactionReason.Conflict))
@@ -438,7 +438,15 @@ public sealed partial class GameEventScriptHost
                 }
             }
 
-            if (!storage.Rejected && KeepsImages(request)) images = CaptureImages(request, changes);
+            if (!storage.Rejected && KeepsImages(request))
+            {
+                // Undoing the request restores the entries its removals of roots take along, which no check above heard of.
+                storage.Cascade();
+                changes.Clear();
+                storage.CollectChanges(changes);
+                images = CaptureImages(request, changes);
+            }
+
             changes.Clear();
         }
 

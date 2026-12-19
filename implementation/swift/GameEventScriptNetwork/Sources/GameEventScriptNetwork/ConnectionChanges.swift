@@ -448,7 +448,7 @@ extension GesNetworkConnection {
         let count = try cursor.readCount(Int64(message.count))
         var reason = GesTransactionReason.none
         if !tag.isEmpty {
-            guard let found = Self.reason(tag), found.rawValue <= GesTransactionReason.overwriteForbidden.rawValue else { return fail(GesNetworkCodes.malformed) }
+            guard let found = Self.reason(tag), found.rawValue <= GesTransactionReason.missingRoot.rawValue else { return fail(GesNetworkCodes.malformed) }
             reason = found
         }
         if count > 0 && reason == .none { return fail(GesNetworkCodes.malformed) }

@@ -69,8 +69,8 @@ internal sealed class GesSchemaLayout
 }
 
 // A network root: its hash bound with the layout's parameters and its routes in declared order.
-internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRoute> routes, List<GesLayoutOwner> owners, List<GesLayoutSubscription> subscriptions,
-    GesResolvedParty[] parties, List<GesLayoutStore> stores)
+internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRoute> routes, List<GesLayoutOwner> owners, List<GesLayoutOwner> attached,
+    List<GesLayoutSubscription> subscriptions, GesResolvedParty[] parties, List<GesLayoutStore> stores)
 {
     // The stores in store order, only when the owners alone do not tell them (specs/Schemas.md#generation-layout); else empty.
     internal List<GesLayoutStore> Stores { get; } = stores;
@@ -80,6 +80,12 @@ internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRo
 
     // The views of the `owns` routes by handle type and view, one per route without a block.
     internal List<GesLayoutOwner> Owners { get; } = owners;
+
+    // The `attached` lines of the blocks by handle type; each shows the full state of its type.
+    internal List<GesLayoutOwner> Attached { get; } = attached;
+
+    // The views and then the attached lines: what generated code names a rule function or a cache for.
+    internal List<GesLayoutOwner> Lines { get; } = [.. owners, .. attached];
 
     // The `subscribes` routes by handle type and view.
     internal List<GesLayoutSubscription> Subscriptions { get; } = subscriptions;
@@ -585,6 +591,8 @@ internal static class GesSchemaLayoutBuilder
             owners.Add(new GesLayoutOwner(Side(owner.Side), owner.Handle.Name, projection, Named(owner.Handle, projection), owner.SendsState, owner.AcceptsChanges, owner.Visibility));
         }
 
+        var attached = new List<GesLayoutOwner>();
+        foreach (var line in network.Attached) attached.Add(new GesLayoutOwner(Side(line.Side), line.Handle.Name, "", "", line.SendsState, line.AcceptsChanges, line.Visibility));
         var subscriptions = new List<GesLayoutSubscription>();
         foreach (var subscription in network.Subscriptions)
             subscriptions.Add(new GesLayoutSubscription(Side(subscription.Side), subscription.Handle.Name, Named(subscription.Handle, subscription.Projection?.Name ?? "")));
@@ -593,7 +601,7 @@ internal static class GesSchemaLayoutBuilder
         if (network.HasBlockStores)
             foreach (var store in bound.Stores)
                 stores.Add(new GesLayoutStore(store.Type.Name, Side(store.Side), store.View.Name, ReadBy(store), store.SendsState, store.AcceptsChanges, store.Subscribed, store.HidesVersion));
-        return new GesLayoutNetwork(network.Name, bound.Hash, routes, owners, subscriptions, network.Parties, stores);
+        return new GesLayoutNetwork(network.Name, bound.Hash, routes, owners, attached, subscriptions, network.Parties, stores);
 
         static string Side(GesNetworkSide side) => side == GesNetworkSide.Client ? "client" : "server";
 

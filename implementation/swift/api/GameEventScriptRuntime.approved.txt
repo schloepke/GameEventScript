@@ -829,6 +829,7 @@ symbol {"access":"public","declaration":"case min","kind":"swift.enum.case","pat
 symbol {"access":"public","declaration":"case missing","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSubscriptionRefusal.missing"}
 symbol {"access":"public","declaration":"case missingArgument","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesMessageError.missingArgument"}
 symbol {"access":"public","declaration":"case missingRequiredSection","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.missingRequiredSection"}
+symbol {"access":"public","declaration":"case missingRoot","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.missingRoot"}
 symbol {"access":"public","declaration":"case modulo","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.modulo"}
 symbol {"access":"public","declaration":"case move","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.move"}
 symbol {"access":"public","declaration":"case multiply","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.multiply"}

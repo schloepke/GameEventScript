@@ -279,7 +279,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   layout does, so `withComputedFields` and `GesStaticStore.read(json, layout)` derive the same computed fields from it,
   and a client that reads the model layout for its views needs no second generation layout for a store export. Binding,
   handle types and networks still need a generation layout and fail on a model layout with `GesApiError`.
-- Several views of one handle type in a network (specs/Network.md#owns-blocks), in progress: `server owns @Workflow { as
+- Several views of one handle type in a network (specs/Network.md#owns-blocks): `server owns @Workflow { as
   @Workflow visible where party.isAdmin, as :WorkflowPublic }` lists the full state and projections of a type, each line with
   its own `sending state` and `visible where`; a route without a block equals a block with its one line, network hash
   and generated code included. `client subscribes @Workflow(:WorkflowPublic)` subscribes one view. Each view is a store of
@@ -298,8 +298,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   @Workflow(:ArchivedWorkflow)` and a projected handle subscribe exactly that view, watches and store reads belong to the view
   they name, and a change goes to the view of its handle. `IGesChangeRoute.SubscribesStore` takes the projection, the new
   `IGesChangeRoute.HasViews` and `ReadView`, `IGesHandleResolver.HasViews` and `Handles(root, projection)` describe a route and
-  resolver with several views, and `GesHandleChange.Projection` names the view of a reported change. Not yet available:
-  `attached` lines are rejected with `schema.invalidRoute`.
+  resolver with several views, and `GesHandleChange.Projection` names the view of a reported change. A line `attached
+  @AccountPersonal accepting changes from client visible where self.@root = party.account` gives a type attached to the
+  block's root a store with rights of its own (specs/Network.md#attached-types); one without a line is refused with `notShared`,
+  and the generation layout lists the lines as `attached`. Attached entries live with their root: when an owner reports a root as
+  removed, every client drops the attached entries it holds in the same push, also in networks without a block. A host whose own
+  storage keeps both types (`WithHandleStorage`) removes them in the same commit and rejects an attached entry without its
+  root, in blocks, change requests and loads, with the new `GesTransactionReason.MissingRoot` (17, `#missingRoot`; `Expired`, `NotFound`
+  and `NotCompensable` move to 18 to 20) (specs/HostRuntime.md#entries-and-their-root). A script's change through
+  the only view of a type, a projection, carries the base read through it on `conflicts keep` and `without overwrite` types, so
+  the owner finds conflicts.
 - Rights to change state over a network (specs/Network.md#rights-to-change): each line of an `owns` block has its own `accepting
   changes from client`, and `accepting changes from client where rule` names the entries the other side may change, as in
   `as :WorkflowPublic accepting changes from client where owner = party.account visible where isOpen`. The owner checks every

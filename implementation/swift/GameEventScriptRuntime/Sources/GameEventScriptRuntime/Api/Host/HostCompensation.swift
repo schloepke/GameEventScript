@@ -58,6 +58,8 @@ extension GameEventScriptHost {
             if inverted == false || (inverted == nil && !restore(store, image)) { conflict = true }
         }
 
+        // A root with entries of its own stays, and no entry returns without its root.
+        if storage.keepRoots() { conflict = true }
         let result: GesTransactionReason
         if storage.rejected {
             storage.discard()

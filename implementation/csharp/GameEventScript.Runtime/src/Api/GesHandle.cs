@@ -298,7 +298,7 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
         else if (key.ValueKind == GesBytecodeTypeKind.Text) hash.Add(key.AsText(), StringComparer.Ordinal);
     }
 
-    private static int CompareKey(GesValue left, GesValue right)
+    internal static int CompareKey(GesValue left, GesValue right)
     {
         if (left.ValueKind != right.ValueKind) return Rank(left).CompareTo(Rank(right));
         return left.ValueKind switch

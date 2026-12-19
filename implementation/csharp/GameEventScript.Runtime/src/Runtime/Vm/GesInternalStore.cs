@@ -98,6 +98,13 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // Whether the store is the read-only shadow of an authoritative source, which scripts read but cannot change.
     internal bool ReadOnly => !Writable;
 
+    // The store of the type's root when the host's own storage keeps both and an entry lives with its root: an attached type
+    // (specs/HostRuntime.md#entries-and-their-root). Null for every other store, whose entries the root does not concern.
+    internal GesInternalStore? RootStore { get; set; }
+
+    // The stores whose RootStore this is, by type name; null without any.
+    internal List<GesInternalStore>? Dependents { get; set; }
+
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
     internal ulong Hash { get; }
 
@@ -188,6 +195,23 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
         return ~low;
     }
+
+    // The first slot whose key has an id that is not before the given one: the start of the entries of a root with that id.
+    internal int FindId(in GesValue id)
+    {
+        int low = 0, high = Count;
+        while (low < high)
+        {
+            var middle = (int)((uint)(low + high) >> 1);
+            if (GesHandle.CompareKey(_keys[middle].Id, id) < 0) low = middle + 1;
+            else high = middle;
+        }
+
+        return low;
+    }
+
+    // Whether the slot holds an entry with the id.
+    internal bool HasId(int slot, in GesValue id) => slot < Count && GesHandle.KeyEquals(_keys[slot].Id, id);
 
     // Inserts a key at the slot Find gave for it, with the default fields.
     internal int Insert(int slot, GesHandle key)

@@ -48,9 +48,9 @@ selects none of its cases. It advertises `value-api`, `message-api`, `network-ap
 capabilities its client deliberately lacks; the two network capabilities belong to the server side, which a server end
 recorded from C# stands in for, while the client presents and resumes its sessions itself. Verified on 2026-12-19 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 83
 cases, 30 passed and 53 skipped for `literal-parsing` (34), `external-values` (14) and `lazy-records` (5);
-`messageApi` 178 cases, 159 passed and 19 skipped for `message-derivation` (19) and `lazy-records` (2); `networkApi` 261 cases against a server recorded from C#, 231
-passed and 30 skipped for `network-datagram` (15), `network-encryption` (17) and `network-client-stores` (2); `schemaApi` 1,573 cases, the
-223 codec cases and the 37 change bases passed against generation layouts exported from C# and 1,313
+`messageApi` 178 cases, 159 passed and 19 skipped for `message-derivation` (19) and `lazy-records` (2); `networkApi` 271 cases against a server recorded from C#, 241
+passed and 30 skipped for `network-datagram` (15), `network-encryption` (17) and `network-client-stores` (2); `schemaApi` 1,581 cases, the
+223 codec cases and the 37 change bases passed against generation layouts exported from C# and 1,321
 skipped for `schema-api`. No case failed or ended with an error. C# and Swift answer the codec
 and change base cases through `schema-api`, which contains them.
 

@@ -30,8 +30,8 @@ struct AdapterHandles {
         try Validation.fields(
             store,
             [
-                "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "views", "held", "access", "sources", "streams", "validators", "participants", "changeTimeoutMicroseconds",
-                "compensationWindowMicroseconds", "routes", "listeners",
+                "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "views", "held", "access", "sources", "storage", "streams", "validators", "participants",
+                "changeTimeoutMicroseconds", "compensationWindowMicroseconds", "routes", "listeners",
             ]
         )
         try AdapterChanges.validate(store)
@@ -42,6 +42,7 @@ struct AdapterHandles {
         guard let marks = try store.required("access").objectValue else { throw ConformanceExecutionError.invalidInput("Invalid access marks.") }
         for mark in marks { _ = try Self.access(mark.value.stringValue) }
         _ = try Validation.strings(store.required("sources"))
+        _ = try Validation.strings(store.required("storage"))
         _ = try Validation.strings(store.required("streams"))
         _ = try parse(store.required("hostSchemas"))
         let resolvers = try store.required("resolvers")
@@ -108,12 +109,15 @@ struct AdapterHandles {
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         held.handles = Set(try Validation.strings(store.required("held")).map { String(describing: try GesHandle(parsing: $0)) })
         let sources = Set(try Validation.strings(store.required("sources")))
+        let storage = Set(try Validation.strings(store.required("storage")))
         let streams = Set(try Validation.strings(store.required("streams")))
         let routed = Set((try store.required("routes").objectValue ?? []).map(\.key))
         for type in set.handleTypes {
             // Another host owns a routed type, so only a cache resolver may serve it here.
             if routed.contains(type.name) && !caches.contains(type.name) { continue }
-            if let views = try store.required("views")[type.name] {
+            if storage.contains(type.name) {
+                try builder.withHandleStorage(type)
+            } else if let views = try store.required("views")[type.name] {
                 let resolver = try ScriptedViews(type, views)
                 viewed.types[type.name] = resolver
                 try builder.withHandleResolver(resolver, for: type)

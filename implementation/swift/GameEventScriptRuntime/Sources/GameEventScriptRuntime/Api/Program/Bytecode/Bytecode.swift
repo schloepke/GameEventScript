@@ -670,16 +670,19 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     case conflict = 15
     /// The request may overwrite another writer's change of a type declared `without overwrite`.
     case overwriteForbidden = 16
+    /// The change would leave an entry without its root in a host that stores both (specs/HostRuntime.md#entries-and-their-root):
+    /// an attached entry it writes has no root after it, or a load leaves one without.
+    case missingRoot = 17
     /// The owner no longer holds the before-images of the transaction to compensate: its compensation window passed, the
     /// window is 0, or the bound of images dropped them (specs/HostRuntime.md#compensation). Only compensation answers and
     /// `GesRuntimeObserver.compensationFailed(id:part:reason:)` carry it.
-    case expired = 17
+    case expired = 18
     /// The owner never applied the transaction to compensate: it rejected, parked or never received it. Only compensation
     /// answers and `GesRuntimeObserver.compensationFailed(id:part:reason:)` carry it.
-    case notFound = 18
+    case notFound = 19
     /// The transaction to compensate was applied by a participant, which cannot be compensated. Only compensation answers and
     /// `GesRuntimeObserver.compensationFailed(id:part:reason:)` carry it.
-    case notCompensable = 19
+    case notCompensable = 20
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

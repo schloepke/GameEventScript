@@ -171,6 +171,7 @@ public sealed partial class GameEventScriptHost
     private GesStoreLoadResult CommitLoad(GesStore[]? read, GesTransactionReason reason)
     {
         Storage.Begin();
+        Storage.Loading = true;
         if (reason != GesTransactionReason.None) Storage.Reject(reason);
         for (var index = 0; read is not null && index < read.Length && !Storage.Rejected; index++)
         {

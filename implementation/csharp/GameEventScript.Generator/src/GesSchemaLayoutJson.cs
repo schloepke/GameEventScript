@@ -117,35 +117,8 @@ internal static class GesSchemaLayoutJson
                     json.EndArray();
                 }
 
-                if (network.Owners.Count > 0)
-                {
-                    json.BeginArray("owners");
-                    foreach (var owner in network.Owners)
-                    {
-                        json.BeginObject();
-                        json.String("side", owner.Side);
-                        json.String("handle", owner.Handle);
-                        if (owner.Projection.Length > 0) json.String("projection", owner.Projection);
-                        if (owner.SendingState) json.Boolean("sendingState", true);
-                        if (owner.AcceptingChanges) json.Boolean("acceptingChanges", true);
-                        if (owner.Visibility is { } rule)
-                        {
-                            json.Key("visible");
-                            json.BeginValueObject();
-                            var canonical = new StringBuilder();
-                            GesComputedCanonical.Write(rule.Expression, canonical);
-                            json.String("canonical", canonical.ToString());
-                            json.Key("rule");
-                            Expression(json, rule.Expression, element: false);
-                            json.EndObject();
-                        }
-
-                        json.EndObject();
-                    }
-
-                    json.EndArray();
-                }
-
+                Lines(json, "owners", network.Owners);
+                Lines(json, "attached", network.Attached);
                 if (network.Subscriptions.Count > 0)
                 {
                     json.BeginArray("subscriptions");
@@ -189,6 +162,37 @@ internal static class GesSchemaLayoutJson
 
         json.EndObject();
         return json.ToString();
+    }
+
+    // The views or the attached lines of a network under a name; nothing without one.
+    private static void Lines(Writer json, string name, List<GesLayoutOwner> lines)
+    {
+        if (lines.Count == 0) return;
+        json.BeginArray(name);
+        foreach (var owner in lines)
+        {
+            json.BeginObject();
+            json.String("side", owner.Side);
+            json.String("handle", owner.Handle);
+            if (owner.Projection.Length > 0) json.String("projection", owner.Projection);
+            if (owner.SendingState) json.Boolean("sendingState", true);
+            if (owner.AcceptingChanges) json.Boolean("acceptingChanges", true);
+            if (owner.Visibility is { } rule)
+            {
+                json.Key("visible");
+                json.BeginValueObject();
+                var canonical = new StringBuilder();
+                GesComputedCanonical.Write(rule.Expression, canonical);
+                json.String("canonical", canonical.ToString());
+                json.Key("rule");
+                Expression(json, rule.Expression, element: false);
+                json.EndObject();
+            }
+
+            json.EndObject();
+        }
+
+        json.EndArray();
     }
 
     private static void Type(Writer json, GesLayoutType type)

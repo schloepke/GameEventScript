@@ -146,7 +146,7 @@ extension GesTypeScriptEmitter {
 
         func scratch(_ route: GesLayoutRoute) -> String { "__out" + (route.verb == "publishes" ? "Publish" : "Send") + route.root }
 
-        let stores = network.owners.filter { $0.side != "client" }
+        let stores = network.lines.filter { $0.side != "client" }
 
         // The getter of a view's cache; a projection among several views of the type adds its name.
         func getter(_ owner: GesLayoutOwner) -> String { GesSchemaPlanner.camel(owner.handle) + (owner.view.isEmpty ? "" : "As" + owner.view) + "Store" }

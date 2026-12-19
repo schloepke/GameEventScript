@@ -76,7 +76,7 @@ public enum GesSchemaGenerator {
         for network in try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters, messageSuffix: options.messageSuffix).networks {
             // The views of one type are one group of objects.
             var owned: [String] = []
-            for owner in network.owners where owner.side == "client" && !owned.contains("@" + owner.handle) { owned.append("@" + owner.handle) }
+            for owner in network.lines where owner.side == "client" && !owned.contains("@" + owner.handle) { owned.append("@" + owner.handle) }
             if owned.isEmpty { continue }
             warnings.append(
                 GesGeneratorWarning(

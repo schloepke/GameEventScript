@@ -35,6 +35,83 @@ public sealed partial class GesNetworkConnection
         IReadOnlyList<GesNetworkConnection> connections, string typeName, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed)
     {
         if (typeName is null) return;
+        PushEntries(connections, typeName, created, changed, removed);
+        if (removed is { Count: > 0 }) PushRootRemovals(connections, typeName, removed);
+    }
+
+    // Removes the attached entries of the roots an owner reports as removed from each connection that holds them, as one pushed
+    // frame per attached type, without asking their resolver and whether or not the connection covers the root or them
+    // (specs/Network.md#attached-types).
+    private static void PushRootRemovals(IReadOnlyList<GesNetworkConnection> connections, string typeName, IReadOnlyList<GesHandle> removed)
+    {
+        List<GesHandle>? roots = null;
+        foreach (var connection in connections)
+        {
+            if (!connection.Live) continue;
+            foreach (var store in connection.Network.AttachedStores(typeName))
+            {
+                var link = connection._storeLinks[store.Index];
+                if (!link.Owner || link.Held.Count == 0) continue;
+                if (roots is null)
+                {
+                    roots = [];
+                    foreach (var handle in removed)
+                        if (handle is not null && handle.TypeName == typeName) roots.Add(handle.WithView(default, ""));
+                    SortUnique(roots);
+                }
+
+                connection.PushRootRemovals(link, store.Index, roots);
+            }
+        }
+    }
+
+    private void PushRootRemovals(Link link, int index, List<GesHandle> roots)
+    {
+        List<GesHandle>? identities = null;
+        foreach (var held in link.Held.Values)
+        {
+            var identity = held.Slot.Identity;
+            if (HasRoot(roots, identity)) (identities ??= []).Add(identity);
+        }
+
+        if (identities is null) return;
+        identities.Sort(static (left, right) => left.CompareTo(right));
+        _storeBody.Clear();
+        _storeCount = 0;
+        var entries = OwnerEntries(link);
+        foreach (var identity in identities)
+        {
+            var id = GesStore.EntryId(identity);
+            var slot = entries.Find(id);
+            var entry = PutEntry(link, entries, identity, id, ref slot, link.HeldOf(slot), false, default, false, null, true, null, out _);
+            if (_storeBody.Length + entry.Length + Link.HeaderBytes > link.FrameLimit && !WriteEntriesPage(index, Link.Pushed, false)) return;
+            _storeBody.WriteBytes(entry);
+            _storeCount++;
+        }
+
+        WriteEntriesPage(index, Link.Pushed, true);
+    }
+
+    // Whether the sorted roots name the root of an attached entry.
+    private static bool HasRoot(List<GesHandle> roots, GesHandle identity)
+    {
+        int low = 0, high = roots.Count - 1;
+        while (low <= high)
+        {
+            var middle = (int)((uint)(low + high) >> 1);
+            var order = GesHandle.CompareKey(roots[middle].Id, identity.Id);
+            if (order == 0) return true;
+            if (order < 0) low = middle + 1;
+            else high = middle - 1;
+        }
+
+        return false;
+    }
+
+    // Pushes the changed entries of the type itself.
+    private static void PushEntries(
+        IReadOnlyList<GesNetworkConnection> connections, string typeName, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed)
+    {
         GesNetworkPushRound? round = null;
         GesBoundNetwork? network = null;
         GesNetworkStore[] views = [];

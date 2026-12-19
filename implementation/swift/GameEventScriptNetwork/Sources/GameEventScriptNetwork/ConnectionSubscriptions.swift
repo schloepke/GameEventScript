@@ -70,12 +70,12 @@ extension GesNetworkConnection {
     }
 
     // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked. A view
-    // the network does not list, or none named among several without the full state, is refused here, without a frame
-    // (specs/Network.md#choosing-a-view).
+    // the network does not list, or none named among several without the full state, and an attached type without a line in its root's
+    // block are refused here, without a frame (specs/Network.md#choosing-a-view).
     func sendSubscribe(_ target: GesSubscriptionTarget) -> Bool {
         if !live { return false }
         guard let store = findView(target.typeName, target.projection) else {
-            if let view = network.views(target.typeName).first, !storeLinks[view.index].owner { _ = addSubscriptionRefused(-1, target, .notShared) }
+            if let side = network.views(target.typeName).first?.side ?? network.unsharedSide(target.typeName), (side == .client) != isClient { _ = addSubscriptionRefused(-1, target, .notShared) }
             return false
         }
         let link = storeLinks[store.index]

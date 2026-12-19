@@ -38,6 +38,8 @@ struct GesLayoutNetwork {
     var routes: [GesLayoutRoute]
     // The views of the `owns` routes by handle type and view, one per route without a block.
     var owners: [GesLayoutOwner] = []
+    // The `attached` lines of the blocks by handle type; each shows the full state of its type.
+    var attached: [GesLayoutOwner] = []
     // The `subscribes` routes by handle type and view.
     var subscriptions: [GesLayoutSubscription] = []
     // The stores in store order, only when the owners alone do not tell them (specs/Schemas.md#generation-layout); else empty.
@@ -46,6 +48,9 @@ struct GesLayoutNetwork {
     var parties: [(name: String, type: String)] = []
     // The party values in declared order as generated code holds them.
     var partyPlans: [GesPartyPlan] = []
+
+    // The views and then the attached lines: what generated code names a rule function or a cache for.
+    var lines: [GesLayoutOwner] { owners + attached }
 }
 
 // One `subscribes` route: the subscribing side, `client` or `server`, the handle type's name without `@`, and the projection of
@@ -406,7 +411,7 @@ enum GesSchemaLayoutBuilder {
                 }
                 for owner in network.owners { reach(owner.handle, &reached, &handles) }
                 for subscription in network.subscriptions { reach(subscription.handle, &reached, &handles) }
-                for type in network.attachedTypes { reach(type, &reached, &handles) }
+                for line in network.attached { reach(line.handle, &reached, &handles) }
                 // A handle party value is held as its handle type's identity.
                 for party in network.partyDescriptions where party.kind == .handle { reach(try set.handleType(party.handle), &reached, &handles) }
                 continue
@@ -496,6 +501,9 @@ enum GesSchemaLayoutBuilder {
                 visibility: owner.visibility
             )
         }
+        let attached = network.attached.map { line in
+            GesLayoutOwner(side: side(line.side), handle: line.handle.name, projection: "", view: "", sendingState: line.sendsState, acceptingChanges: line.acceptsChanges, visibility: line.visibility)
+        }
         let subscriptions = network.subscriptions.map { GesLayoutSubscription(side: side($0.side), handle: $0.handle.name, view: named($0.handle, $0.projection?.name ?? "")) }
         let bound = try network.bind(parameters: parameters)
         var stores: [GesLayoutStore] = []
@@ -524,6 +532,7 @@ enum GesSchemaLayoutBuilder {
             hash: bound.hash,
             routes: routes,
             owners: owners,
+            attached: attached,
             subscriptions: subscriptions,
             stores: stores,
             parties: network.partyTypes,

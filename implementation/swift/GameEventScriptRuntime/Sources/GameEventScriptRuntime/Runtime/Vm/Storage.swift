@@ -14,6 +14,8 @@ final class GesStorage {
         var fields: [GesValue] = []
         var existed = false
         var exists = false
+        // Whether the block removed the entry and wrote it again, which counts as a write even with the same fields.
+        var recreated = false
         var newBytes: Int64 = 0
     }
 
@@ -26,6 +28,8 @@ final class GesStorage {
     private var changes: [GesHandleChange] = []
     private var rows: [Row] = []
     private var rowCount = 0
+    // Whether a store's entries live with a root in this storage; without one a commit checks no root.
+    private var rooted = false
     private var reason = GesTransactionReason.none
     private var detail: String?
     // The issues of the running change request's rejection (specs/HostRuntime.md#answer-issues), in ascending operation
@@ -148,7 +152,21 @@ final class GesStorage {
         store.listener = listeners[type.name]
         stores[type.name] = store
         if source is any GesHandleSource && writable { self.writable.append(store) }
+        if source != nil { return store }
+        for other in stores.values {
+            linkRoot(store, other)
+            if other !== store { linkRoot(other, store) }
+        }
         return store
+    }
+
+    // Links a store with its root's when the host's own storage keeps both and an entry lives with its root.
+    private func linkRoot(_ store: GesInternalStore, _ root: GesInternalStore) {
+        guard store.type.livesWithRoot, store.source == nil, root.source == nil, store.type.root!.name == root.type.name else { return }
+        rooted = true
+        store.rootStore = root
+        let at = root.dependents.firstIndex { GesText.scalarLess(store.type.name, $0.type.name) } ?? root.dependents.count
+        root.dependents.insert(store, at: at)
     }
 
     // Loads the committed state of a native source's entry into its shadow before a block changes it; nothing for an
@@ -192,6 +210,7 @@ final class GesStorage {
         self.overwrite = overwrite
         parked = 0
         limitExempt = false
+        loading = false
         key = nil
         reason = .none
         detail = nil
@@ -229,6 +248,9 @@ final class GesStorage {
     // Whether the running block is a compensation, which the storage limit never refuses (specs/HostRuntime.md#compensation).
     var limitExempt = false
 
+    // Whether the running block is a load, which never cascades (specs/HostRuntime.md#entries-and-their-root).
+    var loading = false
+
     // Rejects the running block; the first reason stays.
     func reject(_ reason: GesTransactionReason, _ detail: String? = nil) {
         if self.reason != .none { return }
@@ -253,7 +275,8 @@ final class GesStorage {
     // The issues of the running block's rejection with the operations they name; nil without issues.
     var issues: GesLoggedIssues? { runningIssues.isEmpty ? nil : GesLoggedIssues(runningIssues, issueOperations) }
 
-    // The entry whose state broke its type's record rules in the last check, which rejected the block with #fieldRule.
+    // The entry that rejected the block in the last check: its state broke its type's record rules (#fieldRule), or it has no
+    // root (#missingRoot), then the first in handle order.
     private(set) var failedEntry: GesHandle?
 
     // Parks the running change request's conflicts (specs/HostRuntime.md#parked-conflicts): its own changes are dropped, and
@@ -284,6 +307,7 @@ final class GesStorage {
             if !existing.exists {
                 for field in 0..<store.fieldCount { existing.fields[field] = store.defaults[field] }
                 existing.exists = true
+                existing.recreated = true
             }
             return found
         }
@@ -363,6 +387,13 @@ final class GesStorage {
         var delta: Int64 = 0
         if reason == .none { checkOneSource() }
         if reason == .none { normalizeExternal() }
+        if rooted && reason == .none {
+            if loading {
+                checkLoadedRoots()
+            } else if checkRoots() {
+                cascade()
+            }
+        }
         if reason == .none {
             for index in 0..<rowCount {
                 let row = rows[index]
@@ -442,7 +473,142 @@ final class GesStorage {
         failedEntry = nil
         if reason == .none { checkOneSource() }
         if reason == .none { normalizeExternal() }
+        if rooted && reason == .none { checkRoots() }
         return reason == .none
+    }
+
+    // Rejects a block that leaves an entry it writes without its root (specs/HostRuntime.md#entries-and-their-root): one it
+    // creates, or one whose root it removes. An entry that had no root before the block may change. The state after all
+    // operations counts, so their order does not matter.
+    @discardableResult
+    private func checkRoots() -> Bool {
+        for index in 0..<rowCount {
+            let row = rows[index]
+            guard let root = row.store!.rootStore, row.exists, row.recreated || writes(row) else { continue }
+            let id = row.key!.id
+            if rootExists(root, id) { continue }
+            if !row.existed || root.hasId(root.findId(id), id) { orphan(row.key!) }
+        }
+        return reason == .none
+    }
+
+    // Rejects the block for an entry without its root; the first one in handle order stays the failed entry.
+    private func orphan(_ key: GesHandle) {
+        if reason == .none || GesHandle.compare(key, failedEntry!) < 0 { failedEntry = key }
+        reason = .missingRoot
+    }
+
+    // Removes the entries of every root the block removes that the block does not write itself; they become rows of the
+    // block, so the commit treats them like its own removals.
+    func cascade() {
+        if !rooted { return }
+        let written = rowCount
+        for index in 0..<written {
+            let row = rows[index]
+            if row.exists || !row.existed { continue }
+            let id = row.key!.id
+            for store in row.store!.dependents {
+                let touched = hasRows(store, written)
+                var slot = store.findId(id)
+                while store.hasId(slot, id) {
+                    let key = store.key(slot)
+                    slot += 1
+                    // checkRoots passed, so a row of the block that still exists leaves its entry unchanged.
+                    let known = touched ? findRow(store, key) : -1
+                    if known >= 0 {
+                        rows[known].exists = false
+                        continue
+                    }
+                    let made = newRow(store, key)
+                    made.existed = true
+                    made.exists = false
+                }
+            }
+        }
+    }
+
+    // Rejects a load that leaves an entry without its root in a type it replaces or whose root's type it replaces; a load
+    // never cascades, since it would delete entries its document does not mention.
+    private func checkLoadedRoots() {
+        for store in stores.values {
+            guard let root = store.rootStore, hasRows(store, rowCount) || hasRows(root, rowCount) else { continue }
+            var roots = Set<GesHandle>()
+            remaining(root) { roots.insert($0) }
+            let typeName = root.type.name
+            remaining(store) { key in
+                let rootKey = GesHandle.fromWire(typeName: typeName, id: key.id, version: .nothing, part: .nothing, isKeyed: false)
+                if !roots.contains(rootKey) { orphan(key) }
+            }
+        }
+    }
+
+    // Visits the keys a store holds after the block.
+    private func remaining(_ store: GesInternalStore, _ visit: (GesHandle) -> Void) {
+        var known = Set<GesHandle>()
+        for index in 0..<rowCount where rows[index].store === store {
+            let row = rows[index]
+            known.insert(row.key!)
+            if row.exists { visit(row.key!) }
+        }
+        for slot in 0..<store.count where !known.contains(store.key(slot)) { visit(store.key(slot)) }
+    }
+
+    // Takes back what a compensation must not do to a root and its entries (specs/HostRuntime.md#compensation): the removal of
+    // a root that still has entries, then the restoration of an entry without its root. Returns whether it took back any.
+    func keepRoots() -> Bool {
+        if !rooted { return false }
+        var kept = false
+        for index in 0..<rowCount {
+            let row = rows[index]
+            if row.store!.dependents.isEmpty || row.exists || !row.existed || !hasEntries(row) { continue }
+            takeBack(row)
+            kept = true
+        }
+        for index in 0..<rowCount {
+            let row = rows[index]
+            guard let root = row.store!.rootStore, row.exists, !row.existed, !rootExists(root, row.key!.id) else { continue }
+            takeBack(row)
+            kept = true
+        }
+        return kept
+    }
+
+    // Whether a root of the block has committed entries that the block does not remove.
+    private func hasEntries(_ root: Row) -> Bool {
+        let id = root.key!.id
+        for store in root.store!.dependents {
+            var slot = store.findId(id)
+            while store.hasId(slot, id) {
+                let known = findRow(store, store.key(slot))
+                if known < 0 || rows[known].exists { return true }
+                slot += 1
+            }
+        }
+        return false
+    }
+
+    // Makes a row leave its entry as it is.
+    private func takeBack(_ row: Row) {
+        row.exists = row.existed
+        let store = row.store!
+        let slot = store.find(row.key!)
+        if slot < 0 { return }
+        for field in 0..<store.fieldCount { row.fields[field] = store.field(slot, field) }
+    }
+
+    // Whether a store holds the root with the id after the block.
+    private func rootExists(_ root: GesInternalStore, _ id: GesValue) -> Bool {
+        for index in 0..<rowCount {
+            let row = rows[index]
+            if row.store === root && GesHandle.keyEquals(row.key!.id, id) { return row.exists }
+        }
+        return root.hasId(root.findId(id), id)
+    }
+
+    // Whether one of the first rows belongs to the store.
+    private func hasRows(_ store: GesInternalStore, _ count: Int) -> Bool {
+        for index in 0..<count where rows[index].store === store { return true }
+        return false
     }
 
     // The entries the staged rows change, in row order, with their state before and after the block; Nothing for a missing
@@ -619,6 +785,7 @@ final class GesStorage {
         rowCount += 1
         row.store = store
         row.key = key
+        row.recreated = false
         if row.fields.count < store.fieldCount { row.fields = [GesValue](repeating: .nothing, count: store.fieldCount) }
         return row
     }
@@ -803,6 +970,7 @@ final class GesTransactionLog: GesHandleResolver {
         case .pendingLimit: "pendingLimit"
         case .conflict: "conflict"
         case .overwriteForbidden: "overwriteForbidden"
+        case .missingRoot: "missingRoot"
         case .expired: "expired"
         case .notFound: "notFound"
         case .notCompensable: "notCompensable"

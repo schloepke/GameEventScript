@@ -110,15 +110,22 @@ public final class GesNetworkOwner: @unchecked Sendable {
 }
 
 // An `attached @Part` line of an `owns` block: the store of a type attached to the owned root, with clauses of its own.
-final class GesNetworkAttached {
-    let side: GesNetworkSide
-    let handle: GesHandleType
+@_spi(Generator) public final class GesNetworkAttached {
+    /// The side that owns the entries, which is that of the block.
+    public let side: GesNetworkSide
+    /// The attached handle type.
+    public let handle: GesHandleType
     // The state schema, held strongly like the owners' states.
     let state: GesSchema
-    let sendsState: Bool
-    let acceptsChanges: Bool
+    /// Whether the line is written `sending state`.
+    public let sendsState: Bool
+    /// Whether the line is written `accepting changes from` the other side.
+    public let acceptsChanges: Bool
     let changeRule: GesResolvedComputed?
     let rule: GesResolvedComputed?
+
+    /// The visibility rule of the line as a generated layout describes it; nil without one.
+    public var visibility: GesSchemaComputedFieldInfo? { rule.map { GesSchemaComputedFieldInfo($0, name: "", projection: "") } }
 
     init(side: GesNetworkSide, handle: GesHandleType, state: GesSchema, sendsState: Bool, acceptsChanges: Bool, changeRule: GesResolvedComputed?, rule: GesResolvedComputed?) {
         self.side = side
@@ -182,8 +189,8 @@ public final class GesNetwork: @unchecked Sendable {
     /// The `subscribes` routes in the order of the stores they name, by handle type and view: the stores the side that does not own
     /// them subscribes to as a whole on every connection (specs/Network.md#static-subscriptions). They have no route index.
     public let subscriptions: [GesNetworkSubscription]
-    // The `attached` lines of the blocks in ascending scalar order of the handle type's name.
-    let attached: [GesNetworkAttached]
+    /// The `attached` lines of the blocks in ascending scalar order of the handle type's name.
+    @_spi(Generator) public let attached: [GesNetworkAttached]
     // The state of each owner and the stores, taken while the schema set exists. The resolved declarations hold their
     // public descriptions only weakly, so these strong references keep a network bindable without its set.
     let ownerStates: [GesSchema?]
@@ -213,12 +220,13 @@ public final class GesNetwork: @unchecked Sendable {
         }
     }
 
-    /// The handle types of the `attached` lines, in the order of their stores.
-    @_spi(Generator) public var attachedTypes: [GesHandleType] { attached.map { $0.handle } }
-
     /// Whether the owners alone do not tell the stores: a type has several views, or an attached type that a route without a
     /// block would give a store has a line or none. Every other network equals one without a block.
     @_spi(Generator) public let hasBlockStores: Bool
+
+    // The attached types with state that the network reaches and whose root's block has no line for them, by name; they have no
+    // store (specs/Network.md#attached-types).
+    let unshared: [GesResolvedHandle]
 
     // The views of an owned type; none for another type.
     func views(_ handle: GesResolvedHandle) -> [GesNetworkOwner] { owners.filter { $0.handle.resolved === handle } }
@@ -241,7 +249,8 @@ public final class GesNetwork: @unchecked Sendable {
         ownerStates = owners.map { $0.handle.resolved.state?.schema }
         storePlans = GesNetworkStore.plan(owners, attached, attachedStores, subscriptions, parties)
         let several = zip(owners, owners.dropFirst()).contains { $0.handle.resolved === $1.handle.resolved }
-        hasBlockStores = several || !attached.isEmpty || attachedStores.count != GesNetworkStore.attached(routes, owners, attached, subscriptions, blocks: true).count
+        unshared = GesNetworkStore.attached(routes, owners, attached, subscriptions, blocks: true).filter { handle in !attachedStores.contains { $0 === handle } }
+        hasBlockStores = several || !attached.isEmpty || !unshared.isEmpty
     }
 
     /// Binds every route root with the same parameter values.
@@ -496,6 +505,11 @@ public final class GesBoundNetwork: @unchecked Sendable {
     private let storesByType: [String: TypeStores]
     private let carries: [Bool]
 
+    // The stores of the attached types by the name of their root, and the sides that own the attached types a block names no
+    // line for.
+    private let attachedByRoot: [String: [GesNetworkStore]]
+    private let unshared: [String: GesNetworkSide]
+
     init(network: GesNetwork, roots: [GesBoundSchema], stores: [GesNetworkStore]) {
         self.network = network
         self.roots = roots
@@ -508,6 +522,8 @@ public final class GesBoundNetwork: @unchecked Sendable {
         }
         storesByType = byType
         severalViews = byType.values.contains { $0.views.count > 1 }
+        attachedByRoot = Dictionary(grouping: stores.filter { $0.type.livesWithRoot }) { $0.type.root!.name }
+        unshared = Dictionary(uniqueKeysWithValues: network.unshared.map { ($0.name, network.views($0.root!)[0].side) })
         var carries = [Bool](repeating: false, count: roots.count)
         for index in 0..<roots.count {
             let route = network.routes[index]
@@ -583,6 +599,15 @@ public final class GesBoundNetwork: @unchecked Sendable {
     /// The stores of a handle type, one per listed view in store order; empty without one.
     /// - Parameter typeName: The handle type's name without `@`.
     @_spi(Network) @_spi(Generator) public func views(_ typeName: String) -> [GesNetworkStore] { storesByType[typeName]?.views ?? [] }
+
+    /// The stores of the types attached to a root type, whose entries live with those of the root (specs/Network.md#attached-types).
+    /// - Parameter rootName: The root type's name without `@`.
+    @_spi(Network) public func attachedStores(_ rootName: String) -> [GesNetworkStore] { attachedByRoot[rootName] ?? [] }
+
+    /// The side that owns an attached type the network reaches whose root's block has no line for it, so that it has no store;
+    /// nil for every other type.
+    /// - Parameter typeName: The handle type's name without `@`.
+    @_spi(Network) public func unsharedSide(_ typeName: String) -> GesNetworkSide? { unshared[typeName] }
 
     // The store a handle with this projection, nil for the full state, reads (specs/Network.md#reading-handles); nil without one.
     func readStore(_ handle: GesResolvedHandle, _ projection: GesResolvedDeclaration?) -> GesNetworkStore? { Self.readStore(storesByType, handle, projection) }
@@ -723,19 +748,9 @@ extension GesFileScope {
                     )
                 }
             }
-            try rejectUnavailable(syntax)
             networks.append(
                 GesNetwork(name: syntax.name, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, attachedStores: attachedStores)
             )
-        }
-    }
-
-    /// Declarations that are checked and whose form is fixed, but that no session carries out yet: attached lines.
-    private func rejectUnavailable(_ network: GesSchemaDeclarationSyntax) throws {
-        for route in network.routes {
-            for line in route.lines {
-                if line.attached { throw error(Code.invalidRoute, line.offset, "An attached line is not available yet.") }
-            }
         }
     }
 

@@ -1102,8 +1102,31 @@ A view the network does not list is refused: `subscribe` yields false and the tr
 is a cache of its own, so a watch fires only with a subscription of its view, and `@Workflow(:ArchivedWorkflow)[:count]`
 counts the archive ([several views](../../specs/HostRuntime.md#several-views)).
 
-*In progress, unreleased:* `attached` lines in a block are not available yet; [`owns`
-blocks](../../specs/Network.md#owns-blocks) describes the rules.
+**Data that belongs to an object.** Fields with other rights than the rest, such as the private part of an account, fit a
+type attached to it. In a block it gets a line of its own with rights of its own, and nothing is taken over from the lines of
+the root:
+
+```gess
+handle @AccountPersonal of :Personal attached to @Account
+
+server owns @Account {
+  as :AccountPublic
+  attached @AccountPersonal accepting changes from client where self.@root = party.account
+    visible where self.@root = party.account
+}
+```
+
+A client builds the attached handle from the one it has, `GesHandle.createAttached("AccountPersonal", account)`
+(C# `GesHandle.CreateAttached`, Swift `GesHandle(typeName:attachedTo:)`), and subscribes or resolves it; a type with parts is subscribed
+for a whole root. A type attached to the root that no line names is not shared, and a subscription to it is refused
+with `notShared`.
+
+Attached entries end with their root. When the server removes an account, every client drops the personal data it holds in the
+same push, whether or not it could see the account. The data itself goes with the root only when the host keeps both
+with `WithHandleStorage`; there the host also rejects a personal entry without an account with `#missingRoot`. Your own
+source or database must delete the attached data itself and answer `missing` for it, or a client that asks again gets it
+back. Who may remove an account needs no right to its attached entries; give a line without `visible where` a thought, since everyone
+reads it ([attached types](../../specs/Network.md#attached-types)).
 
 **Set the values after login.** The generated typed end sets them with the generated `Account.Party`; values never
 travel, and setting them again re-tests what the client holds and pushes what became visible and `notVisible` markers

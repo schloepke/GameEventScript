@@ -368,7 +368,13 @@ extension GameEventScriptHost {
                     return
                 }
             }
-            if !storage.rejected && keepsImages(request) { images = Self.captureImages(request, changes) }
+            if !storage.rejected && keepsImages(request) {
+                // Undoing the request restores the entries its removals of roots take along, which no check above heard of.
+                storage.cascade()
+                changes.removeAll(keepingCapacity: true)
+                storage.collectChanges(&changes)
+                images = Self.captureImages(request, changes)
+            }
         }
 
         let id = try storage.commit(observer, vm)

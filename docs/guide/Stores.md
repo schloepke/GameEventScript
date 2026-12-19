@@ -119,8 +119,10 @@ on Lost(unit) {
 ```
 
 The conditions `change`, `creation` and `removal` watch one entry, all parts of one root (`@Gear(unit)`) or a whole
-store (`@Unit`). A removal is not a change. Without `every` the send fires once; `every` repeats it and needs `named`,
-so that `cancel` can stop it. Deferred sends share their names with [named timers](Language.md#schedule-work-and-communicate).
+store (`@Unit`). A removal is not a change. Removing a root also removes the entries of types `attached to` it, with
+their own removal sends, and an attached entry without its root rejects the block with `#missingRoot`; `keyed by`
+entries stay. Without `every` the send fires once; `every` repeats it and needs `named`, so that `cancel` can
+stop it. Deferred sends share their names with [named timers](Language.md#schedule-work-and-communicate).
 `as unit` binds the entry that fired; it must be the whole value of one message argument. The message reads the
 current state through the handle, so `Health` sees the new `hp`.
 

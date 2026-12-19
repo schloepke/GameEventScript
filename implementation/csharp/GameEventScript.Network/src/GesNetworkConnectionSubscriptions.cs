@@ -87,7 +87,8 @@ public sealed partial class GesNetworkConnection
     }
 
     // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked. A view
-    // the network does not list, or none named among several without the full state, is refused here, without a frame
+    // the network does not list, or none named among several without the full state, and an attached type without a line in its
+    // root's block are refused here, without a frame
     // (specs/Network.md#choosing-a-view).
     private bool SendSubscribe(GesSubscriptionTarget target)
     {
@@ -95,7 +96,7 @@ public sealed partial class GesNetworkConnection
         if (FindView(target.TypeName, target.Projection) is not { } store)
         {
             var views = Network.Views(target.TypeName);
-            if (views.Length > 0 && !_storeLinks[views[0].Index].Owner) AddSubscriptionRefused(-1, target, GesSubscriptionRefusal.NotShared);
+            if ((views.Length > 0 ? views[0].Side : Network.UnsharedSide(target.TypeName)) is { } owner && owner == GesNetworkSide.Client != _client) AddSubscriptionRefused(-1, target, GesSubscriptionRefusal.NotShared);
             return false;
         }
 

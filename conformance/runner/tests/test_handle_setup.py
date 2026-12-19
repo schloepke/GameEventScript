@@ -26,7 +26,7 @@ class HandleSetupTests(unittest.TestCase):
 
     def test_corpus_setups_normalize_with_defaults(self):
         setup = handle_setup.prepare(self.script)
-        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners'}, set(setup))
+        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'storage', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners'}, set(setup))
         self.assertTrue(setup['answers'])
         for answer in setup['answers']:
             self.assertEqual({'handle', 'answer', 'text', 'version'}, set(answer))
@@ -113,6 +113,10 @@ class HandleSetupTests(unittest.TestCase):
             (self.script, {'streams': ['@Drone']}),
             (self.script, {'streams': ['Drone'], 'caches': ['Drone']}),
             (self.script, {'streams': ['Item'], 'stores': store}),
+            (self.script, {'storage': ['Drone', 'Drone']}),
+            (self.script, {'storage': ['Drone'], 'caches': ['Drone']}),
+            (self.script, {'storage': ['Drone'], 'sources': ['Drone']}),
+            (self.compile, {'storage': ['Drone']}),
             (self.compile, {'streams': ['Drone']}),
             (self.compile, {'lists': [listing]}),
             (self.compile, {'stores': store}),

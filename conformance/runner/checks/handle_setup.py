@@ -123,7 +123,7 @@ def prepare(case):
         return None
     if case.kind not in KINDS:
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
-    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'views', 'held', 'access', 'sources',
+    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'views', 'held', 'access', 'sources', 'storage',
                  'streams', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes',
                  'listeners'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
@@ -139,6 +139,9 @@ def prepare(case):
     sources = names(raw['sources'], 'Source types') if 'sources' in raw else []
     if set(sources) & set(caches):
         raise InvalidDocument('A writable source is authoritative, not a cache')
+    storage = names(raw['storage'], 'Storage types') if 'storage' in raw else []
+    if set(storage) & (set(sources) | set(caches) | set(resolvers or [])):
+        raise InvalidDocument("The host's own storage needs no resolver or source")
     streams = names(raw['streams'], 'Streaming types') if 'streams' in raw else []
     if set(streams) & set(caches):
         raise InvalidDocument('A streaming resolver is authoritative, not a cache')
@@ -173,7 +176,7 @@ def prepare(case):
     window = raw.get('compensationWindowMicroseconds', '0')
     duration(window)
     routes = change_checks.routes(raw.get('routes', {}))
-    if set(routes) & (set(sources) | set(validators) | set(participants)):
+    if set(routes) & (set(sources) | set(storage) | set(validators) | set(participants)):
         raise InvalidDocument('A routed type is owned by another host')
     views = view_setup(raw.get('views', {}), caches, routes)
     listeners = raw.get('listeners', {})
@@ -181,9 +184,9 @@ def prepare(case):
         raise InvalidDocument('listeners map handle types without @ to record or fail')
     if set(listeners) & (set(routes) | set(caches)):
         raise InvalidDocument('A store listener belongs to a type the host owns')
-    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or views or held or sources or streams or validators or participants or routes or listeners
+    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or views or held or sources or storage or streams or validators or participants or routes or listeners
                                        or 'changeTimeoutMicroseconds' in raw or 'compensationWindowMicroseconds' in raw):
-        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches, sources or streams and decide or route change requests or listen to stores')
+        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches, sources, storage or streams and decide or route change requests or listen to stores')
     expected = (case.expected or {}).get('resolvedRefs')
     if refs:
         resolved_refs(expected, refs)
@@ -193,7 +196,7 @@ def prepare(case):
             'answers': [answer(item) for item in answers if 'ref' not in item],
             'refAnswers': [ref_answer(item) for item in answers if 'ref' in item], 'resolveRefs': list(refs),
             'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'views': views, 'held': list(held),
-            'access': dict(access), 'sources': sources, 'streams': streams, 'validators': validators, 'participants': participants,
+            'access': dict(access), 'sources': sources, 'storage': storage, 'streams': streams, 'validators': validators, 'participants': participants,
             'changeTimeoutMicroseconds': timeout, 'compensationWindowMicroseconds': window, 'routes': routes,
             'listeners': dict(listeners)}
 

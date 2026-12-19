@@ -98,27 +98,34 @@ extension GesFileScope {
         let parties: [GesResolvedParty]
     }
 
-    /// Checks the visibility rule of `owns @X visible where rule` (specs/Network.md#visibility-rules) like a computed Boolean
+    /// Checks a rule of an `owns` route, `visible where rule` (specs/Network.md#visibility-rules) or `accepting changes from side
+    /// where rule`, whose clause starts at `offset` and which `name` names in an error, like a computed Boolean
     /// of the type's full state: it reads the state's fields, computed ones included, the constants of the network's file,
     /// `self`, the entry's handle, and `party.name`, a party value of the network. A party value is absent until the
     /// embedding sets it, which hides an entry whose rule then gives nothing, so only the state's optional fields need a guard.
-    func resolveVisibility(_ handle: GesResolvedHandle, _ route: GesSchemaRouteSyntax, _ network: String, _ parties: [GesResolvedParty]) throws -> GesResolvedComputed {
+    func resolveVisibility(
+        _ handle: GesResolvedHandle,
+        _ syntax: GesSchemaExpressionSyntax,
+        _ offset: Int,
+        _ name: String,
+        _ network: String,
+        _ parties: [GesResolvedParty]
+    ) throws -> GesResolvedComputed {
         let state = handle.state!
-        let syntax = route.visibility!
         let rule = GesResolvedComputed(
             name: "",
             kind: .boolean,
             unit: .none,
             isOptional: false,
-            offset: route.visibilityOffset,
+            offset: offset,
             scope: self,
-            syntax: GesSchemaFieldSyntax(offset: route.visibilityOffset, computed: syntax),
+            syntax: GesSchemaFieldSyntax(offset: offset, computed: syntax),
             lets: []
         )
         let context = Context(state, state.computed, rule, visibility: VisibilityContext(handle: handle, network: network, parties: parties))
         let result = try check(syntax, context).node
         if result.type != .boolean {
-            throw error(Code.invalidExpression, syntax.offset, "The visibility rule of '@\(handle.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
+            throw error(Code.invalidExpression, syntax.offset, "The \(name) rule of '@\(handle.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
         }
         try checkAlone(syntax, result, true)
         Self.guardReads(result, [])
@@ -126,7 +133,7 @@ extension GesFileScope {
             throw error(
                 Code.computedMayBeAbsent,
                 syntax.offset,
-                "The visibility rule of '@\(handle.name)' reads an optional field that may be absent; guard it with has value or give a fallback with default."
+                "The \(name) rule of '@\(handle.name)' reads an optional field that may be absent; guard it with has value or give a fallback with default."
             )
         }
         rule.expression = result

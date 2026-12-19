@@ -74,7 +74,9 @@ public enum GesSchemaGenerator {
         guard options.language == .typescript else { return [] }
         var warnings: [GesGeneratorWarning] = []
         for network in try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters, messageSuffix: options.messageSuffix).networks {
-            let owned = network.owners.filter { $0.side == "client" }.map { "@" + $0.handle }
+            // The views of one type are one group of objects.
+            var owned: [String] = []
+            for owner in network.owners where owner.side == "client" && !owned.contains("@" + owner.handle) { owned.append("@" + owner.handle) }
             if owned.isEmpty { continue }
             warnings.append(
                 GesGeneratorWarning(

@@ -148,6 +148,7 @@ struct GameEventScript.Api.GesBitWriter
   property System.Int64 BitPosition { get }
 sealed class GameEventScript.Api.GesBoundNetwork
   method GameEventScript.Api.GesNetworkStore FindStore(System.String typeName)
+  method GameEventScript.Api.GesNetworkStore FindStore(System.String typeName, System.String viewName)
   property GameEventScript.Api.GesNetwork Network { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesBoundSchema> Roots { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkStore> Stores { get }
@@ -1166,9 +1167,9 @@ sealed class GameEventScript.Api.GesMessageTags
   property System.String Item { get }
 sealed class GameEventScript.Api.GesNetwork
   method GameEventScript.Api.GesBoundNetwork Bind(GameEventScript.Api.GesSchemaParameters parameters)
-  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesHandleType> Subscriptions { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkOwner> Owners { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkRoute> Routes { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkSubscription> Subscriptions { get }
   property System.String Name { get }
 enum GameEventScript.Api.GesNetworkClass
   enum-field Reliable = 0
@@ -1195,12 +1196,17 @@ sealed class GameEventScript.Api.GesNetworkStore
   property GameEventScript.Api.GesBoundSchema BoundView { get }
   property GameEventScript.Api.GesHandleType Type { get }
   property GameEventScript.Api.GesNetworkSide Side { get }
+  property GameEventScript.Api.GesSchema Projection { get }
   property GameEventScript.Api.GesSchema View { get }
   property System.Boolean AcceptsChanges { get }
   property System.Boolean SendsState { get }
   property System.Boolean Subscribed { get }
   property System.Int32 Channel { get }
   property System.Int32 Index { get }
+sealed class GameEventScript.Api.GesNetworkSubscription
+  property GameEventScript.Api.GesHandleType Handle { get }
+  property GameEventScript.Api.GesNetworkSide Side { get }
+  property GameEventScript.Api.GesSchema Projection { get }
 enum GameEventScript.Api.GesNetworkVerb
   enum-field Sends = 0
   enum-field Publishes = 1

@@ -111,20 +111,27 @@ internal static class GesSchemaFormatter
                     {
                         if (route.Subscribes)
                         {
-                            builder.Append("  ").Append(route.Server ? "server" : "client").Append(" subscribes @").Append(route.Root).Append('\n');
+                            builder.Append("  ").Append(route.Server ? "server" : "client").Append(" subscribes @").Append(route.Root);
+                            if (route.Projection.Length > 0) builder.Append("(:").Append(route.Projection).Append(')');
+                            builder.Append('\n');
                             continue;
                         }
 
                         if (route.Owns)
                         {
                             builder.Append("  ").Append(route.Server ? "server" : "client").Append(" owns @").Append(route.Root);
-                            if (route.Projection.Length > 0) builder.Append(" as :").Append(route.Projection);
-                            if (route.SendingState) builder.Append(" sending state");
-                            if (route.ChangesFrom.Length > 0) builder.Append(" accepting changes from ").Append(route.ChangesFrom);
-                            if (route.Visibility is { } rule)
+                            if (!route.Block) OwnsLine(route.Lines[0], builder);
+                            else
                             {
-                                builder.Append(" visible where ");
-                                Expression(rule, 0, builder);
+                                builder.Append(" {\n");
+                                foreach (var line in route.Lines)
+                                {
+                                    builder.Append("   ");
+                                    OwnsLine(line, builder);
+                                    builder.Append('\n');
+                                }
+
+                                builder.Append("  }");
                             }
 
                             builder.Append('\n');
@@ -336,6 +343,26 @@ internal static class GesSchemaFormatter
         Expression(operand, 8, text);
         if (Level(operand) >= 8 && text.Length > 0 && text[0] == '(') builder.Append('(').Append(text).Append(')');
         else builder.Append(text);
+    }
+
+    // A view or attached type of an `owns` route with its clauses, each part after a space.
+    private static void OwnsLine(GesSchemaOwnsLineSyntax line, StringBuilder builder)
+    {
+        if (line.Attached) builder.Append(" attached");
+        else if (line.Handle.Length > 0 || line.Projection.Length > 0) builder.Append(" as");
+        if (line.Handle.Length > 0) builder.Append(" @").Append(line.Handle);
+        if (line.Projection.Length > 0) builder.Append(" :").Append(line.Projection);
+        if (line.SendingState) builder.Append(" sending state");
+        if (line.ChangesFrom.Length > 0) builder.Append(" accepting changes from ").Append(line.ChangesFrom);
+        if (line.ChangeRule is { } changes)
+        {
+            builder.Append(" where ");
+            Expression(changes, 0, builder);
+        }
+
+        if (line.Visibility is not { } rule) return;
+        builder.Append(" visible where ");
+        Expression(rule, 0, builder);
     }
 
     // Prints an expression on one line with the parentheses its precedence needs: 0 choice, 1 default, 2 or, 3 and,

@@ -279,6 +279,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   layout does, so `withComputedFields` and `GesStaticStore.read(json, layout)` derive the same computed fields from it,
   and a client that reads the model layout for its views needs no second generation layout for a store export. Binding,
   handle types and networks still need a generation layout and fail on a model layout with `GesApiError`.
+- Several views of one handle type in a network (specs/Network.md#owns-blocks), in progress: `server owns @Workflow { as
+  @Workflow visible where party.isAdmin, as :WorkflowPublic }` lists the full state and projections of a type, each line with
+  its own `sending state` and `visible where`; a route without a block equals a block with its one line, network hash
+  and generated code included. `client subscribes @Workflow(:WorkflowPublic)` subscribes one view. Each view is a store of
+  its own: `GesNetwork.Subscriptions` lists `GesNetworkSubscription`s, `GesNetworkStore.Projection` names the view, and
+  `GesBoundNetwork.FindStore(typeName, viewName)` (Swift `findStore(_:_:)`) finds it. The entries of a projection among
+  several views carry no revision. Generated visibility functions of such a view name it
+  (`IsWorkflowAsWorkflowPublicVisible`), and the generation layout lists the `stores`. Not yet available: sessions serve only
+  the full state, or the only view; `accepting changes from` in a block, its rule `where` and `attached` lines are
+  rejected with `schema.invalidRoute`; and the TypeScript client does not read such a network.
 - Visibility rules read who an entry belongs to: `.@root`, `.@id` and `.@part` of `self`, of party values and of handle
   fields, as in `server owns @Loadout visible where self.@root = party.account`, without reading a state. `@root` gives a
   handle of the root type that compares by `=` and `<>`; `@id` and `@part` are read when they are Numbers, while a Text

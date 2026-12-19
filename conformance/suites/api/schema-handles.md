@@ -2733,3 +2733,49 @@ schemaApi:
 gesBlock: expect
 schema: {"error": {"code": "schema.syntax"}}
 ```
+
+---
+
+## Test: the smallest Int64 as an id bound
+
+An id bound has at most 18 digits; the smallest Int64, whose magnitude has no Int64, is rejected like any other.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-id-smallest-integer
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between -9223372036854775808 and 0\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 2, "column": 60}}
+```
+
+---
+
+## Test: the smallest Int64 as a part bound
+
+A part bound follows the same rule.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-part-smallest-integer
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16 }\nhandle @Root with id :Number integer between 0 and 9\nhandle @Slot of :Contact attached to @Root with part :Number integer between -9223372036854775808 and 0\n"]
+  handle: "Slot"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 3, "column": 78}}
+```

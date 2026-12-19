@@ -112,6 +112,22 @@ enum GesSchemaLayoutJson {
                         json.beginObject()
                         json.string("side", subscription.side)
                         json.string("handle", subscription.handle)
+                        if !subscription.view.isEmpty { json.string("projection", subscription.view) }
+                        json.endObject()
+                    }
+                    json.endArray()
+                }
+                if !network.stores.isEmpty {
+                    json.beginArray("stores")
+                    for store in network.stores {
+                        json.beginObject()
+                        json.string("handle", store.handle)
+                        json.string("side", store.side)
+                        json.string("view", store.view)
+                        if store.sendingState { json.boolean("sendingState", true) }
+                        if store.acceptingChanges { json.boolean("acceptingChanges", true) }
+                        if store.subscribed { json.boolean("subscribed", true) }
+                        if store.withoutVersion { json.boolean("withoutVersion", true) }
                         json.endObject()
                     }
                     json.endArray()

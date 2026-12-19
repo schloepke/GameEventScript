@@ -154,6 +154,26 @@ internal static class GesSchemaLayoutJson
                         json.BeginObject();
                         json.String("side", subscription.Side);
                         json.String("handle", subscription.Handle);
+                        if (subscription.View.Length > 0) json.String("projection", subscription.View);
+                        json.EndObject();
+                    }
+
+                    json.EndArray();
+                }
+
+                if (network.Stores.Count > 0)
+                {
+                    json.BeginArray("stores");
+                    foreach (var store in network.Stores)
+                    {
+                        json.BeginObject();
+                        json.String("handle", store.Handle);
+                        json.String("side", store.Side);
+                        json.String("view", store.View);
+                        if (store.SendingState) json.Boolean("sendingState", true);
+                        if (store.AcceptingChanges) json.Boolean("acceptingChanges", true);
+                        if (store.Subscribed) json.Boolean("subscribed", true);
+                        if (store.WithoutVersion) json.Boolean("withoutVersion", true);
                         json.EndObject();
                     }
 

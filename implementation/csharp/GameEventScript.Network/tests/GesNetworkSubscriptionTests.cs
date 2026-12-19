@@ -29,6 +29,28 @@ public sealed class GesNetworkSubscriptionTests
         }
         """;
 
+    // A type with several views beside one with an only view.
+    private const string Views = """
+        schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
+        projection :WorkflowPublic of :Workflow as { title }
+        projection :Archived of :Workflow where isArchived
+        handle @Workflow of :Workflow with id :Number integer between 0 and 99 versioned by hash(#ges)
+        handle @Note of :Workflow with id :Number integer between 0 and 99
+        wire schema :World as { tick: :Number integer between 0 and 9 }
+        network :Game as {
+          server publishes :World latest
+          server owns @Workflow {
+            as :WorkflowPublic
+            as @Workflow
+            as :Archived sending state
+          }
+          server owns @Note { as :WorkflowPublic }
+          client subscribes @Workflow
+          client subscribes @Workflow(:WorkflowPublic)
+          client subscribes @Note
+        }
+        """;
+
     private static readonly GesNetworkOptions Plain = new() { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None };
 
     private static readonly GesSubscriptionTarget Drones = GesSubscriptionTarget.ForStore("Drone");
@@ -109,6 +131,44 @@ public sealed class GesNetworkSubscriptionTests
         Assert.IsFalse(loop.Server.ChangeRoute.SubscribesStore("Unit"), "The owner subscribes to none of its own stores.");
         loop.Client.Close("done");
         Assert.IsFalse(loop.Client.ChangeRoute.SubscribesStore("Unit"));
+    }
+
+    [TestMethod]
+    public void StoresAreFoundByTypeAndView()
+    {
+        var network = GesSchemaSet.Parse(Views).Network("Game").Bind();
+        Assert.AreEqual("Workflow", network.FindStore("Workflow")!.View.Name);
+        Assert.IsNull(network.FindStore("Workflow")!.Projection);
+        Assert.AreSame(network.FindStore("Workflow"), network.FindStore("Workflow", "Workflow"));
+        Assert.AreEqual("Archived", network.FindStore("Workflow", "Archived")!.Projection!.Name);
+        Assert.AreEqual(network.FindStore("Workflow")!.Index + 1, network.FindStore("Workflow", "Archived")!.Index);
+        Assert.AreEqual(network.FindStore("Workflow")!.Index + 2, network.FindStore("Workflow", "WorkflowPublic")!.Index);
+        Assert.AreEqual("WorkflowPublic", network.FindStore("Note")!.Projection!.Name);
+        Assert.IsNull(network.FindStore("Note", "Workflow"));
+        Assert.IsNull(network.FindStore("Missing"));
+        Assert.IsNull(network.FindStore("Missing", "Workflow"));
+        Assert.ThrowsExactly<ArgumentNullException>(() => network.FindStore(null!, "Workflow"));
+        Assert.ThrowsExactly<ArgumentNullException>(() => network.FindStore("Workflow", null!));
+
+        var unnamed = GesSchemaSet.Parse(Views.Replace("    as @Workflow\n", "").Replace("  client subscribes @Workflow\n", "")).Network("Game").Bind();
+        Assert.IsNull(unnamed.FindStore("Workflow"), "Several views without the full state need a name.");
+        Assert.IsNotNull(unnamed.FindStore("Workflow", "WorkflowPublic"));
+    }
+
+    [TestMethod]
+    public void ASourceServesTheViewThatALookupByTypeGives()
+    {
+        var set = GesSchemaSet.Parse(Views);
+        var network = set.Network("Game").Bind();
+        var loop = Connected(network);
+        var objects = new Objects();
+        objects.States[GesHandle.Create("Workflow", GesValue.GesInteger(1))] = GesValue.GesRecord("Workflow", ("title", GesValue.GesText("A")), ("isArchived", GesValue.GesBoolean(true)));
+        loop.Server.Own(Type(set, "Workflow"), objects);
+        var now = 0L;
+        Settle(loop, ref now);
+
+        CollectionAssert.AreEqual(new[] { $"store {network.FindStore("Workflow")!.Index}" }, Drain(loop.Client));
+        Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Workflow"));
     }
 
     [TestMethod]

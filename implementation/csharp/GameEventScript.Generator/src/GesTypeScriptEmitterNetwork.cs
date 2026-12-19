@@ -27,6 +27,13 @@ internal sealed partial class GesTypeScriptEmitter
 
         foreach (var network in layout.Networks)
         {
+            // Stores that the layout lists name their views.
+            if (network.Stores.Count > 0)
+            {
+                foreach (var store in network.Stores) Add(store.View);
+                continue;
+            }
+
             var owned = new HashSet<string>(StringComparer.Ordinal);
             foreach (var owner in network.Owners)
             {
@@ -148,7 +155,8 @@ internal sealed partial class GesTypeScriptEmitter
         var net = network.Name;
         string Method(GesLayoutRoute route) => (route.Verb == "publishes" ? "publish" : "send") + route.Root;
         string Scratch(GesLayoutRoute route) => "__out" + (route.Verb == "publishes" ? "Publish" : "Send") + route.Root;
-        var stores = network.Owners.FindAll(owner => owner.Side != "client");
+        // The cache a lookup by the type alone gives; the client reads no projection among several views yet.
+        var stores = network.Owners.FindAll(owner => owner.Side != "client" && owner.View.Length == 0);
         var names = new List<(string, string)>
         {
             ("end", "the wrapped end"), ("connection", "the connection"), ("close", "the close method"), ("poll", "the poll method"), ("connect", "the connect function"),

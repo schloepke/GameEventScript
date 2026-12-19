@@ -114,6 +114,100 @@ public sealed class GesSchemaLayoutTests
     }
 
     [TestMethod]
+    public void SeveralViewsListTheStores()
+    {
+        var set = GesSchemaSet.Parse("""
+            schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
+            projection :WorkflowPublic of :Workflow as { title }
+            projection :Archived of :Workflow where isArchived
+            handle @Workflow of :Workflow with id :Number integer between 0 and 99 versioned by revision
+            handle @Note of :Workflow with id :Number integer between 0 and 99
+            wire schema :World as { tick: :Number integer between 0 and 9 }
+            network :Game as {
+              party isAdmin: :Boolean
+              server publishes :World latest
+              server owns @Workflow {
+                as :WorkflowPublic
+                as @Workflow visible where party.isAdmin
+                as :Archived sending state visible where party.isAdmin
+              }
+              server owns @Note { as :WorkflowPublic visible where party.isAdmin }
+              client subscribes @Workflow
+              client subscribes @Workflow(:WorkflowPublic)
+              client subscribes @Note
+            }
+            """);
+        var parameters = new GesSchemaParameters();
+        var text = GesSchemaGenerator.Layout(set, ["Game"], parameters);
+        Assert.Contains("""
+                  "stores": [
+                    {
+                      "handle": "Note",
+                      "side": "server",
+                      "view": "WorkflowPublic",
+                      "subscribed": true
+                    },
+                    {
+                      "handle": "Workflow",
+                      "side": "server",
+                      "view": "Workflow",
+                      "subscribed": true
+                    },
+                    {
+                      "handle": "Workflow",
+                      "side": "server",
+                      "view": "Archived",
+                      "sendingState": true,
+                      "withoutVersion": true
+                    },
+                    {
+                      "handle": "Workflow",
+                      "side": "server",
+                      "view": "WorkflowPublic",
+                      "subscribed": true,
+                      "withoutVersion": true
+                    }
+                  ]
+            """.ReplaceLineEndings("\n"), text);
+        Assert.Contains("\"handle\": \"Workflow\",\n          \"projection\": \"WorkflowPublic\"\n        }\n      ],\n      \"stores\"", text);
+        // Members of a projection among several views name it; those of the full state and of an only view do not.
+        foreach (var (language, names) in new[]
+                 {
+                     (GesSchemaLanguage.CSharp, new[] { "IsWorkflowVisible(", "IsWorkflowAsArchivedVisible(", "IsNoteVisible(" }),
+                     (GesSchemaLanguage.Swift, new[] { "isWorkflowVisible(", "isWorkflowAsArchivedVisible(", "isNoteVisible(" })
+                 })
+        {
+            var code = GesSchemaGenerator.Generate(set, ["Game", "Workflow"], parameters, new GesSchemaGenerateOptions { Language = language });
+            foreach (var name in names) Assert.Contains(name, code);
+        }
+    }
+
+    [TestMethod]
+    public void ABlockOfOneViewGeneratesWhatTheRouteDoes()
+    {
+        const string declarations = """
+            schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
+            projection :WorkflowPublic of :Workflow as { title }
+            projection :Archived of :Workflow where isArchived
+            handle @Workflow of :Workflow with id :Number integer between 0 and 99 versioned by revision
+            handle @Note of :Workflow with id :Number integer between 0 and 99
+            wire schema :World as { tick: :Number integer between 0 and 9 }
+            network :Game as {
+              server publishes :World latest
+
+            """;
+        var block = GesSchemaSet.Parse(declarations + "  server owns @Workflow { as @Workflow sending state }\n  server owns @Note { as :WorkflowPublic }\n}\n");
+        var route = GesSchemaSet.Parse(declarations + "  server owns @Workflow sending state\n  server owns @Note as :WorkflowPublic\n}\n");
+        var parameters = new GesSchemaParameters();
+        Assert.AreEqual(GesSchemaGenerator.Layout(route, ["Game"], parameters), GesSchemaGenerator.Layout(block, ["Game"], parameters));
+        foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+        {
+            var options = new GesSchemaGenerateOptions { Language = language };
+            Assert.AreEqual(GesSchemaGenerator.Generate(route, ["Game"], parameters, options), GesSchemaGenerator.Generate(block, ["Game"], parameters, options));
+        }
+    }
+
+    [TestMethod]
     public void TypesKeepTheNamedTypeTheyWereWrittenAs()
     {
         var set = GesSchemaSet.Parse("""

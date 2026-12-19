@@ -692,6 +692,18 @@ internal sealed partial class GesSchemaSourceReader
         return ReadName(GesText.IsTypeName, "handle type name");
     }
 
+    // The `(:P)` of `@Name(:P)`: a handle read through the projection `:P`.
+    private string ReadHandleProjection(out int offset)
+    {
+        Expect('(');
+        SkipSpaces();
+        offset = _position;
+        var projection = ReadTypeName();
+        SkipSpaces();
+        Expect(')');
+        return projection;
+    }
+
     // `party name: type`, a party value of a network: one type without a union, marker or default.
     private GesSchemaPartySyntax ReadParty()
     {
@@ -713,9 +725,10 @@ internal sealed partial class GesSchemaSourceReader
         if (AtWord("visible")) throw new SyntaxFailure(_position, "Only an owns route has a visibility rule.", Code.InvalidRoute);
     }
 
-    // `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
-    // `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server] [visible where rule]` or
-    // `client|server subscribes @Handle` on one line; only the rule, the last clause, may continue on later lines.
+    // `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]`,
+    // `client|server owns @Handle [as :Projection] clauses`, `client|server owns @Handle { lines }` or
+    // `client|server subscribes @Handle[(:Projection)]`; each route and each line of a block stays on one line, only a rule may
+    // continue on later lines.
     private GesSchemaRouteSyntax ReadRoute()
     {
         var offset = _position;
@@ -724,85 +737,40 @@ internal sealed partial class GesSchemaSourceReader
         SkipSpaces();
         var verbOffset = _position;
         var verb = ReadWord();
-        if (verb == "subscribes")
+        if (verb is "subscribes" or "owns")
         {
             SkipSpaces();
             var handleOffset = _position;
             var handle = ReadHandleName();
+            if (verb == "subscribes")
+            {
+                var projectionOffset = 0;
+                var projection = _position < _text.Length && _text[_position] == '(' ? ReadHandleProjection(out projectionOffset) : "";
+                SkipSpaces();
+                RejectVisibility();
+                return new GesSchemaRouteSyntax
+                {
+                    Server = side == "server",
+                    Subscribes = true,
+                    Root = handle,
+                    RootOffset = handleOffset,
+                    Projection = projection,
+                    ProjectionOffset = projectionOffset,
+                    Offset = offset
+                };
+            }
+
             SkipSpaces();
-            RejectVisibility();
-            return new GesSchemaRouteSyntax { Server = side == "server", Subscribes = true, Root = handle, RootOffset = handleOffset, Offset = offset };
-        }
-
-        if (verb == "owns")
-        {
-            SkipSpaces();
-            var handleOffset = _position;
-            var handle = ReadHandleName();
-            SkipSpaces();
-            var projection = "";
-            var projectionOffset = 0;
-            if (AtWord("as"))
-            {
-                ReadWord();
-                SkipSpaces();
-                projectionOffset = _position;
-                projection = ReadTypeName();
-                SkipSpaces();
-            }
-
-            var sending = AtWord("sending");
-            if (sending)
-            {
-                ReadWord();
-                SkipSpaces();
-                ExpectWord("state");
-                SkipSpaces();
-            }
-
-            var changesFrom = "";
-            var changesOffset = 0;
-            if (AtWord("accepting"))
-            {
-                ReadWord();
-                SkipSpaces();
-                ExpectWord("changes");
-                SkipSpaces();
-                ExpectWord("from");
-                SkipSpaces();
-                changesOffset = _position;
-                changesFrom = ReadWord();
-                if (changesFrom is not ("client" or "server")) throw new SyntaxFailure(changesOffset, "Expected 'client' or 'server'.");
-                SkipSpaces();
-            }
-
-            GesSchemaExpressionSyntax? visibility = null;
-            var visibilityOffset = 0;
-            if (AtWord("visible"))
-            {
-                visibilityOffset = _position;
-                ReadWord();
-                SkipSpaces();
-                ExpectWord("where");
-                SkipContinuation();
-                _expressionNesting = 0;
-                visibility = ReadExpression();
-            }
-
+            var block = Consume('{');
             return new GesSchemaRouteSyntax
             {
                 Server = side == "server",
                 Owns = true,
                 Root = handle,
                 RootOffset = handleOffset,
-                Offset = offset,
-                Projection = projection,
-                ProjectionOffset = projectionOffset,
-                SendingState = sending,
-                ChangesFrom = changesFrom,
-                ChangesOffset = changesOffset,
-                Visibility = visibility,
-                VisibilityOffset = visibilityOffset
+                Block = block,
+                Lines = block ? ReadOwnsBlock(handle) : [ReadOwnsLine(false)],
+                Offset = offset
             };
         }
 
@@ -837,6 +805,115 @@ internal sealed partial class GesSchemaSourceReader
 
         RejectVisibility();
         return new GesSchemaRouteSyntax { Server = side == "server", Publishes = verb == "publishes", Root = root, IsMessage = isMessage, RootOffset = rootOffset, Class = routeClass, ClassOffset = classOffset, Rate = rate, Offset = offset };
+    }
+
+    // The lines of an `owns` block after its `{`, through its `}`; at least one is a view.
+    private GesSchemaOwnsLineSyntax[] ReadOwnsBlock(string handle)
+    {
+        var lines = new List<GesSchemaOwnsLineSyntax>();
+        var open = _position - 1;
+        SkipSeparators();
+        while (!Consume('}'))
+        {
+            lines.Add(ReadOwnsLine(true));
+            EndEntry('}');
+            SkipSeparators();
+        }
+
+        SkipSpaces();
+        if (!lines.Exists(line => !line.Attached)) throw new SyntaxFailure(open, $"The block of '@{handle}' has at least one view, 'as @{handle}' or 'as :Projection'.");
+        return lines.ToArray();
+    }
+
+    // A view or attached type with its clauses, the same in a block and after `owns @Handle`:
+    // `as @Handle|:Projection` or `attached @Handle`, then `[sending state] [accepting changes from client|server [where rule]]
+    // [visible where rule]`. Without a block the name is optional, `as` names a projection only, and `attached` is no line.
+    private GesSchemaOwnsLineSyntax ReadOwnsLine(bool block)
+    {
+        var offset = _position;
+        var attached = block && AtWord("attached");
+        var handle = "";
+        var projection = "";
+        var nameOffset = 0;
+        if (attached || AtWord("as"))
+        {
+            ReadWord();
+            SkipSpaces();
+            nameOffset = _position;
+            if (attached || block && _position < _text.Length && _text[_position] == '@') handle = ReadHandleName();
+            else projection = ReadTypeName();
+            SkipSpaces();
+        }
+        else if (block) throw Failure("Expected 'as' or 'attached'.");
+
+        var sending = AtWord("sending");
+        if (sending)
+        {
+            ReadWord();
+            SkipSpaces();
+            ExpectWord("state");
+            SkipSpaces();
+        }
+
+        var changesFrom = "";
+        var changesOffset = 0;
+        GesSchemaExpressionSyntax? changeRule = null;
+        var changeRuleOffset = 0;
+        if (AtWord("accepting"))
+        {
+            ReadWord();
+            SkipSpaces();
+            ExpectWord("changes");
+            SkipSpaces();
+            ExpectWord("from");
+            SkipSpaces();
+            changesOffset = _position;
+            changesFrom = ReadWord();
+            if (changesFrom is not ("client" or "server")) throw new SyntaxFailure(changesOffset, "Expected 'client' or 'server'.");
+            SkipSpaces();
+            if (AtWord("where"))
+            {
+                changeRuleOffset = _position;
+                changeRule = ReadRule();
+            }
+        }
+
+        GesSchemaExpressionSyntax? visibility = null;
+        var visibilityOffset = 0;
+        if (AtWord("visible"))
+        {
+            visibilityOffset = _position;
+            ReadWord();
+            SkipSpaces();
+            visibility = ReadRule();
+        }
+
+        return new GesSchemaOwnsLineSyntax
+        {
+            Attached = attached,
+            Handle = handle,
+            Projection = projection,
+            NameOffset = nameOffset,
+            SendingState = sending,
+            ChangesFrom = changesFrom,
+            ChangesOffset = changesOffset,
+            ChangeRule = changeRule,
+            ChangeRuleOffset = changeRuleOffset,
+            Visibility = visibility,
+            VisibilityOffset = visibilityOffset,
+            Offset = offset
+        };
+    }
+
+    // `where rule` of a network route.
+    private GesSchemaExpressionSyntax ReadRule()
+    {
+        ExpectWord("where");
+        SkipContinuation();
+        _expressionNesting = 0;
+        var rule = ReadExpression();
+        SkipSpaces();
+        return rule;
     }
 
     // `let name be value`; a field named let is followed by its colon instead of a name.
@@ -1090,18 +1167,8 @@ internal sealed partial class GesSchemaSourceReader
         if (Consume('@'))
         {
             var handle = ReadName(GesText.IsTypeName, "handle type name");
-            var projection = "";
             var projectionOffset = 0;
-            if (Consume('('))
-            {
-                // `@Name(:P)`: a handle read through the projection `:P`.
-                SkipSpaces();
-                projectionOffset = _position;
-                projection = ReadTypeName();
-                SkipSpaces();
-                Expect(')');
-            }
-
+            var projection = _position < _text.Length && _text[_position] == '(' ? ReadHandleProjection(out projectionOffset) : "";
             var versioned = Consume('~');
             SkipSpaces();
             return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Handle, Name = handle, Versioned = versioned, Projection = projection, ProjectionOffset = projectionOffset, Offset = offset };

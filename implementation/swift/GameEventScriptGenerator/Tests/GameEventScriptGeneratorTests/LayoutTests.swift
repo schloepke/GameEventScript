@@ -115,6 +115,100 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(text.contains("\"name\": \"Slot\""))
     }
 
+    func testSeveralViewsListTheStores() throws {
+        let set = try GesSchemaSet(
+            parsing: """
+                schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
+                projection :WorkflowPublic of :Workflow as { title }
+                projection :Archived of :Workflow where isArchived
+                handle @Workflow of :Workflow with id :Number integer between 0 and 99 versioned by revision
+                handle @Note of :Workflow with id :Number integer between 0 and 99
+                wire schema :World as { tick: :Number integer between 0 and 9 }
+                network :Game as {
+                  party isAdmin: :Boolean
+                  server publishes :World latest
+                  server owns @Workflow {
+                    as :WorkflowPublic
+                    as @Workflow visible where party.isAdmin
+                    as :Archived sending state visible where party.isAdmin
+                  }
+                  server owns @Note { as :WorkflowPublic visible where party.isAdmin }
+                  client subscribes @Workflow
+                  client subscribes @Workflow(:WorkflowPublic)
+                  client subscribes @Note
+                }
+                """
+        )
+        let parameters = GesSchemaParameters()
+        let text = try GesSchemaGenerator.layout(set, roots: ["Game"], parameters: parameters)
+        let stores = """
+                  "stores": [
+                    {
+                      "handle": "Note",
+                      "side": "server",
+                      "view": "WorkflowPublic",
+                      "subscribed": true
+                    },
+                    {
+                      "handle": "Workflow",
+                      "side": "server",
+                      "view": "Workflow",
+                      "subscribed": true
+                    },
+                    {
+                      "handle": "Workflow",
+                      "side": "server",
+                      "view": "Archived",
+                      "sendingState": true,
+                      "withoutVersion": true
+                    },
+                    {
+                      "handle": "Workflow",
+                      "side": "server",
+                      "view": "WorkflowPublic",
+                      "subscribed": true,
+                      "withoutVersion": true
+                    }
+                  ]
+            """
+        XCTAssertTrue(text.contains(stores), text)
+        XCTAssertTrue(text.contains("\"handle\": \"Workflow\",\n          \"projection\": \"WorkflowPublic\"\n        }\n      ],\n      \"stores\""), text)
+        // Members of a projection among several views name it; those of the full state and of an only view do not.
+        let expected: [(GesSchemaLanguage, [String])] = [
+            (.csharp, ["IsWorkflowVisible(", "IsWorkflowAsArchivedVisible(", "IsNoteVisible("]),
+            (.swift, ["isWorkflowVisible(", "isWorkflowAsArchivedVisible(", "isNoteVisible("]),
+        ]
+        for (language, names) in expected {
+            let code = try GesSchemaGenerator.generate(set, roots: ["Game", "Workflow"], parameters: parameters, options: GesSchemaGenerateOptions(language: language))
+            for name in names { XCTAssertTrue(code.contains(name), name) }
+        }
+    }
+
+    func testABlockOfOneViewGeneratesWhatTheRouteDoes() throws {
+        let declarations = """
+            schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
+            projection :WorkflowPublic of :Workflow as { title }
+            projection :Archived of :Workflow where isArchived
+            handle @Workflow of :Workflow with id :Number integer between 0 and 99 versioned by revision
+            handle @Note of :Workflow with id :Number integer between 0 and 99
+            wire schema :World as { tick: :Number integer between 0 and 9 }
+            network :Game as {
+              server publishes :World latest
+
+            """
+        let block = try GesSchemaSet(parsing: declarations + "  server owns @Workflow { as @Workflow sending state }\n  server owns @Note { as :WorkflowPublic }\n}\n")
+        let route = try GesSchemaSet(parsing: declarations + "  server owns @Workflow sending state\n  server owns @Note as :WorkflowPublic\n}\n")
+        let parameters = GesSchemaParameters()
+        XCTAssertEqual(try GesSchemaGenerator.layout(route, roots: ["Game"], parameters: parameters), try GesSchemaGenerator.layout(block, roots: ["Game"], parameters: parameters))
+        for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
+            let options = GesSchemaGenerateOptions(language: language)
+            XCTAssertEqual(
+                try GesSchemaGenerator.generate(route, roots: ["Game"], parameters: parameters, options: options),
+                try GesSchemaGenerator.generate(block, roots: ["Game"], parameters: parameters, options: options)
+            )
+        }
+    }
+
     func testTypesKeepTheNamedTypeTheyWereWrittenAs() throws {
         let set = try GesSchemaSet(
             parsing: """

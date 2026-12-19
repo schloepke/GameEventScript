@@ -125,7 +125,7 @@ internal sealed class GesNetworkEndPlan
         names.Add((swift ? "bound" : "Bound", "the bound network property"));
         if (network.Parties.Length > 0) names.Add(("Party", $"{GesSchemaPlanner.NestedTypeOrigin}of the party values"));
         foreach (var owner in network.Owners)
-            if (owner.Visibility is not null) names.Add((GesRulePlan.Function(owner.Handle, swift), $"the visibility rule function of @{owner.Handle}"));
+            if (owner.Visibility is not null) names.Add((GesRulePlan.Function(owner, swift), $"the visibility rule function of @{owner.Handle}{(owner.View.Length > 0 ? " as :" + owner.View : "")}"));
         foreach (var route in network.Routes)
         {
             var label = $"the route {route.Side} {route.Verb} {route.Written}";

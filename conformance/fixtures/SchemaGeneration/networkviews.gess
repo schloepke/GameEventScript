@@ -1,0 +1,41 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of a network that lists several views of one type: the full state and two projections, one of them filtered,
+// with a rule each, whose functions of a projection name it; a type with an only projected view; and an attached type that a
+// block leaves without a store. The layout therefore lists the stores.
+wire schema :Workflow as {
+  title: :Text max 40
+  owner: @Account
+  isOpen: :Boolean
+  isArchived: :Boolean
+}
+projection :WorkflowPublic of :Workflow as { title, isOpen }
+projection :ArchivedWorkflow of :Workflow where isArchived
+
+wire schema :Account as { name: :Text max 40, isPublic: :Boolean }
+projection :AccountPublic of :Account as { name }
+wire schema :Personal as { mail: :Text max 80 }
+
+handle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision
+handle @Account of :Account with id :Text max 32 versioned by hash(#ges)
+handle @AccountPersonal of :Personal attached to @Account
+
+wire schema :Board as {
+  first: @Workflow~ optional
+  rest: :List(@Workflow(:WorkflowPublic)) max 8
+  personal: @AccountPersonal optional
+}
+
+network :Office as {
+  party account: @Account
+  party isAdmin: :Boolean
+  server publishes :Board latest
+  server owns @Workflow {
+    as :WorkflowPublic visible where owner = party.account or isOpen
+    as @Workflow sending state visible where party.isAdmin or owner = party.account
+    as :ArchivedWorkflow visible where party.isAdmin
+  }
+  server owns @Account { as :AccountPublic visible where isPublic }
+  client subscribes @Workflow(:WorkflowPublic)
+  client subscribes @Account
+}

@@ -26,6 +26,28 @@ final class NetworkSubscriptionTests: XCTestCase {
         }
         """
 
+    // A type with several views beside one with an only view.
+    private static let views = """
+        schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
+        projection :WorkflowPublic of :Workflow as { title }
+        projection :Archived of :Workflow where isArchived
+        handle @Workflow of :Workflow with id :Number integer between 0 and 99 versioned by hash(#ges)
+        handle @Note of :Workflow with id :Number integer between 0 and 99
+        wire schema :World as { tick: :Number integer between 0 and 9 }
+        network :Game as {
+          server publishes :World latest
+          server owns @Workflow {
+            as :WorkflowPublic
+            as @Workflow
+            as :Archived sending state
+          }
+          server owns @Note { as :WorkflowPublic }
+          client subscribes @Workflow
+          client subscribes @Workflow(:WorkflowPublic)
+          client subscribes @Note
+        }
+        """
+
     private func drones() throws -> GesSubscriptionTarget { try .forStore("Drone") }
 
     func testTheLimitsHaveDefaultsAndRanges() throws {
@@ -104,6 +126,40 @@ final class NetworkSubscriptionTests: XCTestCase {
         XCTAssertFalse(try loop.server.changeRoute.subscribesStore("Unit"), "The owner subscribes to none of its own stores.")
         loop.client.close("done")
         XCTAssertFalse(try loop.client.changeRoute.subscribesStore("Unit"))
+    }
+
+    func testStoresAreFoundByTypeAndView() throws {
+        let network = try GesSchemaSet(parsing: Self.views).network("Game").bind()
+        let full = try XCTUnwrap(network.findStore("Workflow"))
+        XCTAssertEqual(full.view.name, "Workflow")
+        XCTAssertNil(full.projection)
+        XCTAssertTrue(network.findStore("Workflow", "Workflow") === full)
+        XCTAssertEqual(network.findStore("Workflow", "Archived")?.projection?.name, "Archived")
+        XCTAssertEqual(network.findStore("Workflow", "Archived")?.index, full.index + 1)
+        XCTAssertEqual(network.findStore("Workflow", "WorkflowPublic")?.index, full.index + 2)
+        XCTAssertEqual(network.findStore("Note")?.projection?.name, "WorkflowPublic")
+        XCTAssertNil(network.findStore("Note", "Workflow"))
+        XCTAssertNil(network.findStore("Missing"))
+        XCTAssertNil(network.findStore("Missing", "Workflow"))
+
+        let source = Self.views.replacingOccurrences(of: "    as @Workflow\n", with: "").replacingOccurrences(of: "  client subscribes @Workflow\n", with: "")
+        let unnamed = try GesSchemaSet(parsing: source).network("Game").bind()
+        XCTAssertNil(unnamed.findStore("Workflow"), "Several views without the full state need a name.")
+        XCTAssertNotNil(unnamed.findStore("Workflow", "WorkflowPublic"))
+    }
+
+    func testASourceServesTheViewThatALookupByTypeGives() throws {
+        let set = try GesSchemaSet(parsing: Self.views)
+        let network = try set.network("Game").bind()
+        let loop = try connected(network)
+        let objects = Objects()
+        objects.states[try GesHandle(typeName: "Workflow", id: .integer(1))] = .record(typeName: "Workflow", [("title", .text("A")), ("isArchived", .boolean(true))])
+        try loop.server.own(type(set, "Workflow"), resolver: objects)
+        var now: Int64 = 0
+        try settle(loop, &now)
+
+        XCTAssertEqual(drain(loop.client), ["store \(network.findStore("Workflow")!.index)"])
+        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Workflow"))
     }
 
     func testAStaticSubscriptionWaitsForTheOwnersSource() throws {

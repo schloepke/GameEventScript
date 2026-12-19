@@ -211,16 +211,37 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var owns = false
     /// `client subscribes @Target`: the root names the handle type, and the route has no class, rate or other part.
     @_spi(Syntax) public var subscribes = false
-    /// The projection of `owns @Unit as :UnitPublic`, which the other side reads, without `:`; empty without one.
+    /// The projection of `client subscribes @Target(:P)`, without `:`; empty without one.
     @_spi(Syntax) public var projection = ""
     @_spi(Syntax) public var projectionOffset = 0
-    /// `owns @Target sending state`: the owner sends the state its party reads with each handle.
+    /// The lines of an `owns` route in declared order: those of its block, or the one view of a route without a block.
+    @_spi(Syntax) public var lines: [GesSchemaOwnsLineSyntax] = []
+    /// Whether the `owns` route is written with a block.
+    @_spi(Syntax) public var block = false
+    @_spi(Syntax) public var offset = 0
+}
+
+/// One line of an `owns` block, `as @Unit|:UnitPublic` or `attached @Part` with its clauses, or the view of a route without a
+/// block, whose full state has no name.
+@_spi(Syntax) public struct GesSchemaOwnsLineSyntax: Sendable {
+    /// `attached @Part`, a type attached to the owned root; otherwise a view of the owned type.
+    @_spi(Syntax) public var attached = false
+    /// The handle type after `as @` or `attached @`, without `@`; empty for a projection and the route without a block.
+    @_spi(Syntax) public var handle = ""
+    /// The projection after `as :`, which the other side reads, without `:`; empty for the full state.
+    @_spi(Syntax) public var projection = ""
+    /// Where the handle type or the projection stands.
+    @_spi(Syntax) public var nameOffset = 0
+    /// `sending state`: the owner sends the state its party reads with each handle.
     @_spi(Syntax) public var sendingState = false
-    /// The side of `owns @Target accepting changes from client|server`, whose change requests the owner takes; empty without one.
+    /// The side of `accepting changes from client|server`, whose change requests the owner takes; empty without one.
     @_spi(Syntax) public var changesFrom = ""
     @_spi(Syntax) public var changesOffset = 0
-    /// The rule of `owns @Target visible where rule`, which decides per entry and party whether the owner shows an entry to the
-    /// other side, and where `visible` starts; nil without one.
+    /// The rule of `accepting changes from client where rule` and where `where` starts; nil without one.
+    @_spi(Syntax) public var changeRule: GesSchemaExpressionSyntax?
+    @_spi(Syntax) public var changeRuleOffset = 0
+    /// The rule of `visible where rule`, which decides per entry and party whether the owner shows an entry to the other side,
+    /// and where `visible` starts; nil without one.
     @_spi(Syntax) public var visibility: GesSchemaExpressionSyntax?
     @_spi(Syntax) public var visibilityOffset = 0
     @_spi(Syntax) public var offset = 0

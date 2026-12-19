@@ -59,14 +59,15 @@ public final class GesNetworkRoute: @unchecked Sendable {
     public var channel: Int { index + 1 }
 }
 
-/// An `owns` route of a network: the side that owns the objects of a handle type. Immutable.
+/// One view of an `owns` route of a network: the side that owns the objects of a handle type and what the other side reads of
+/// them. A route without a block has one view, a block one per `as` line. Immutable.
 public final class GesNetworkOwner: @unchecked Sendable {
     /// The side that owns the objects and can resolve their handles.
     public let side: GesNetworkSide
     /// The owned handle type, which is never attached to a root.
     public let handle: GesHandleType
-    /// The projection of `owns @Unit as :UnitPublic`, the only view of the state the other side reads; nil when it reads
-    /// the full state.
+    /// The projection of `owns @Unit as :UnitPublic` or of the line `as :UnitPublic`, the view of the state the other side
+    /// reads; nil when it reads the full state.
     public let projection: GesSchema?
     /// Whether the route is written `sending state`: the owner sends the state the other side reads with each handle
     /// instead of leaving it to a resolve.
@@ -74,21 +75,77 @@ public final class GesNetworkOwner: @unchecked Sendable {
     /// Whether the route is written `accepting changes from` the other side: the owner takes change requests to the type
     /// from it (specs/HostRuntime.md#change-requests); without it, it rejects them with `noRight`.
     public let acceptsChanges: Bool
-    // The checked rule of `visible where rule` (specs/Network.md#visibility-rules) and where `visible` starts; nil without one.
+    // Whether the route is written with a block, whose attached types have a store only with a line of their own.
+    let inBlock: Bool
+    // The checked rule of `accepting changes from side where rule`; nil without one.
+    let changeRule: GesResolvedComputed?
+    // The checked rule of `visible where rule` (specs/Network.md#visibility-rules); nil without one.
     let rule: GesResolvedComputed?
-    let visibilityOffset: Int
 
     /// The visibility rule of `owns @X visible where rule` as a generated layout describes it; nil without one.
     @_spi(Generator) public var visibility: GesSchemaComputedFieldInfo? { rule.map { GesSchemaComputedFieldInfo($0, name: "", projection: "") } }
 
-    init(side: GesNetworkSide, handle: GesHandleType, projection: GesSchema?, sendsState: Bool, acceptsChanges: Bool, rule: GesResolvedComputed? = nil, visibilityOffset: Int = 0) {
-        self.rule = rule
-        self.visibilityOffset = visibilityOffset
+    // The schema the other side reads, the projection or else the state; nil for a type without state.
+    var view: GesResolvedDeclaration? { projection?.declaration ?? handle.resolved.state }
+
+    init(
+        side: GesNetworkSide,
+        handle: GesHandleType,
+        projection: GesSchema?,
+        sendsState: Bool,
+        acceptsChanges: Bool,
+        inBlock: Bool,
+        changeRule: GesResolvedComputed?,
+        rule: GesResolvedComputed?
+    ) {
         self.side = side
         self.handle = handle
         self.projection = projection
         self.sendsState = sendsState
         self.acceptsChanges = acceptsChanges
+        self.inBlock = inBlock
+        self.changeRule = changeRule
+        self.rule = rule
+    }
+}
+
+// An `attached @Part` line of an `owns` block: the store of a type attached to the owned root, with clauses of its own.
+final class GesNetworkAttached {
+    let side: GesNetworkSide
+    let handle: GesHandleType
+    // The state schema, held strongly like the owners' states.
+    let state: GesSchema
+    let sendsState: Bool
+    let acceptsChanges: Bool
+    let changeRule: GesResolvedComputed?
+    let rule: GesResolvedComputed?
+
+    init(side: GesNetworkSide, handle: GesHandleType, state: GesSchema, sendsState: Bool, acceptsChanges: Bool, changeRule: GesResolvedComputed?, rule: GesResolvedComputed?) {
+        self.side = side
+        self.handle = handle
+        self.state = state
+        self.sendsState = sendsState
+        self.acceptsChanges = acceptsChanges
+        self.changeRule = changeRule
+        self.rule = rule
+    }
+}
+
+/// A `subscribes` route of a network: the view of a store the side that does not own it subscribes to as a whole on every
+/// connection (specs/Network.md#static-subscriptions). Immutable.
+public final class GesNetworkSubscription: @unchecked Sendable {
+    /// The subscribing side, which does not own the store.
+    public let side: GesNetworkSide
+    /// The handle type.
+    public let handle: GesHandleType
+    /// The projection of the subscribed view, also when the route names none and the rule for an unnamed view selects it; nil
+    /// for the full state.
+    public let projection: GesSchema?
+
+    init(side: GesNetworkSide, handle: GesHandleType, projection: GesSchema?) {
+        self.side = side
+        self.handle = handle
+        self.projection = projection
     }
 }
 
@@ -119,12 +176,14 @@ public final class GesNetwork: @unchecked Sendable {
     public let name: String
     /// The routes in declared order; a route's position is its index.
     public let routes: [GesNetworkRoute]
-    /// The `owns` routes in ascending scalar order of the handle type's name; they have no route index.
+    /// The views of the `owns` routes in ascending scalar order of the handle type's name, those of one type with the full state
+    /// first and then in ascending scalar order of the projection's name; they have no route index.
     public let owners: [GesNetworkOwner]
-    /// The handle types of the `subscribes` routes in ascending scalar order of their names: the stores the side that does
-    /// not own them subscribes to as a whole on every connection (specs/Network.md#static-subscriptions). They have no route
-    /// index.
-    public let subscriptions: [GesHandleType]
+    /// The `subscribes` routes in the order of the stores they name, by handle type and view: the stores the side that does not own
+    /// them subscribes to as a whole on every connection (specs/Network.md#static-subscriptions). They have no route index.
+    public let subscriptions: [GesNetworkSubscription]
+    // The `attached` lines of the blocks in ascending scalar order of the handle type's name.
+    let attached: [GesNetworkAttached]
     // The state of each owner and the stores, taken while the schema set exists. The resolved declarations hold their
     // public descriptions only weakly, so these strong references keep a network bindable without its set.
     let ownerStates: [GesSchema?]
@@ -154,14 +213,35 @@ public final class GesNetwork: @unchecked Sendable {
         }
     }
 
-    init(name: String, routes: [GesNetworkRoute], owners: [GesNetworkOwner], subscriptions: [GesHandleType], parties: [GesResolvedParty]) {
+    /// The handle types of the `attached` lines, in the order of their stores.
+    @_spi(Generator) public var attachedTypes: [GesHandleType] { attached.map { $0.handle } }
+
+    /// Whether the owners alone do not tell the stores: a type has several views, or an attached type that a route without a
+    /// block would give a store has a line or none. Every other network equals one without a block.
+    @_spi(Generator) public let hasBlockStores: Bool
+
+    // The views of an owned type; none for another type.
+    func views(_ handle: GesResolvedHandle) -> [GesNetworkOwner] { owners.filter { $0.handle.resolved === handle } }
+
+    init(
+        name: String,
+        routes: [GesNetworkRoute],
+        owners: [GesNetworkOwner],
+        attached: [GesNetworkAttached],
+        subscriptions: [GesNetworkSubscription],
+        parties: [GesResolvedParty],
+        attachedStores: [GesResolvedHandle]
+    ) {
+        self.attached = attached
         self.parties = parties
         self.name = name
         self.routes = routes
         self.owners = owners
         self.subscriptions = subscriptions
         ownerStates = owners.map { $0.handle.resolved.state?.schema }
-        storePlans = GesNetworkStore.plan(routes, owners, subscriptions, parties)
+        storePlans = GesNetworkStore.plan(owners, attached, attachedStores, subscriptions, parties)
+        let several = zip(owners, owners.dropFirst()).contains { $0.handle.resolved === $1.handle.resolved }
+        hasBlockStores = several || !attached.isEmpty || attachedStores.count != GesNetworkStore.attached(routes, owners, attached, subscriptions, blocks: true).count
     }
 
     /// Binds every route root with the same parameter values.
@@ -173,8 +253,8 @@ public final class GesNetwork: @unchecked Sendable {
     }
 }
 
-/// The store of one handle type a network synchronizes (specs/Network.md#stores): an owned type with state, or a type
-/// attached to an owned root. Its owner answers the other side's index and resolve requests on the store's channel. Immutable.
+/// A store a network synchronizes (specs/Network.md#stores): one view of an owned type with state, or a type attached to an
+/// owned root. Its owner answers the other side's index and resolve requests on the store's channel. Immutable.
 public final class GesNetworkStore: @unchecked Sendable {
     /// The store's position among the network's stores, counting from 0.
     public let index: Int
@@ -184,7 +264,9 @@ public final class GesNetworkStore: @unchecked Sendable {
     public let type: GesHandleType
     /// The side that owns the objects and answers requests.
     public let side: GesNetworkSide
-    /// The view the other side reads: the owner's projection, or else the type's state.
+    /// The projection of the state the other side reads; nil when it reads the full state.
+    public let projection: GesSchema?
+    /// The view the other side reads: the projection, or else the type's state.
     public let view: GesSchema
     /// The view bound to the network's parameter values, the encoding of each entry.
     public let boundView: GesBoundSchema
@@ -196,117 +278,143 @@ public final class GesNetworkStore: @unchecked Sendable {
     /// Whether the side that does not own the store subscribes to it as a whole on every connection (`subscribes`,
     /// specs/Network.md#static-subscriptions).
     public let subscribed: Bool
-    // The owner's visibility rule of the store's type and the network's party values it reads; nil without a rule.
+    /// Whether the entries of a type with versions carry none, since the version would tell of changes the view does not show
+    /// (specs/Network.md#stores).
+    @_spi(Generator) public let hidesVersion: Bool
+    // The rule of `accepting changes from side where rule`; nil without one.
+    let changeRule: GesResolvedComputed?
+    // The store's visibility rule and the network's party values it reads; nil without a rule.
     let rule: GesResolvedComputed?
     let parties: [GesResolvedParty]
 
     /// Whether the store's owner tests a visibility rule (specs/Network.md#visibility-rules) before it shows an entry.
     @_spi(Network) public var hasVisibilityRule: Bool { rule != nil }
 
-    init(
-        index: Int,
-        channel: Int,
-        type: GesHandleType,
-        side: GesNetworkSide,
-        view: GesSchema,
-        boundView: GesBoundSchema,
-        sendsState: Bool,
-        acceptsChanges: Bool,
-        subscribed: Bool,
-        rule: GesResolvedComputed? = nil,
-        parties: [GesResolvedParty] = []
-    ) {
-        self.rule = rule
-        self.parties = parties
-        self.acceptsChanges = acceptsChanges
-        self.subscribed = subscribed
+    init(_ plan: Plan, index: Int, channel: Int, boundView: GesBoundSchema) {
         self.index = index
         self.channel = channel
-        self.type = type
-        self.side = side
-        self.view = view
         self.boundView = boundView
-        self.sendsState = sendsState
+        type = plan.type
+        side = plan.side
+        projection = plan.projection
+        view = plan.view
+        sendsState = plan.sendsState
+        acceptsChanges = plan.acceptsChanges
+        subscribed = plan.subscribed
+        hidesVersion = plan.hidesVersion
+        changeRule = plan.changeRule
+        rule = plan.rule
+        parties = plan.parties
     }
 
     // What a store needs besides the parameter values; it holds the type and view strongly.
     struct Plan {
         let type: GesHandleType
         let side: GesNetworkSide
+        let projection: GesSchema?
         let view: GesSchema
         let sendsState: Bool
         let acceptsChanges: Bool
         let subscribed: Bool
-        var rule: GesResolvedComputed?
-        var parties: [GesResolvedParty] = []
+        let hidesVersion: Bool
+        let changeRule: GesResolvedComputed?
+        let rule: GesResolvedComputed?
+        let parties: [GesResolvedParty]
 
         func bind(_ index: Int, _ routeCount: Int, _ parameters: GesSchemaParameters) throws -> GesNetworkStore {
-            GesNetworkStore(
-                index: index,
-                channel: routeCount + index + 1,
-                type: type,
-                side: side,
-                view: view,
-                boundView: try view.bind(parameters: parameters),
-                sendsState: sendsState,
-                acceptsChanges: acceptsChanges,
-                subscribed: subscribed,
-                rule: rule,
-                parties: parties
-            )
+            GesNetworkStore(self, index: index, channel: routeCount + index + 1, boundView: try view.bind(parameters: parameters))
         }
     }
 
-    // The stores of a network: every owned type with state in the order of the owns routes, then every type with state attached
-    // to an owned root that a route root, a store view or a subscribes route reaches, by name. Runs while the schema set exists.
-    static func plan(_ routes: [GesNetworkRoute], _ owners: [GesNetworkOwner], _ subscriptions: [GesHandleType], _ parties: [GesResolvedParty]) -> [Plan] {
-        var owned: [ObjectIdentifier: GesNetworkOwner] = [:]
-        for owner in owners { owned[ObjectIdentifier(owner.handle.resolved)] = owner }
-        let subscribed = Set(subscriptions.map { $0.name })
+    // Whether the view of an owned type with the given number of views hides its version, which counts changes of the whole
+    // object: a projection among several views, and every view where the lines of attached types hide it. The content hash covers
+    // only what the view itself shows and stays.
+    static func hides(_ type: GesResolvedHandle, _ projected: Bool, _ views: Int, _ lines: Bool) -> Bool {
+        type.versionKind != .none && type.versionKind != .gesHash && (lines || views > 1 && projected)
+    }
+
+    // Whether the attached lines of a root's block hide its version, which may count changes of the attached state: with several
+    // views or a rule in the block. Otherwise the block equals a route without one, whose stores carry the version.
+    static func linesHide(_ root: GesResolvedHandle, _ owners: [GesNetworkOwner], _ attached: [GesNetworkAttached]) -> Bool {
+        let lines = attached.filter { $0.handle.resolved.root === root }
+        let views = owners.filter { $0.handle.resolved === root }
+        return !lines.isEmpty
+            && (views.count > 1 || lines.contains { $0.changeRule != nil || $0.rule != nil } || views.contains { $0.changeRule != nil || $0.rule != nil })
+    }
+
+    // The stores of a network: every view of an owned type with state in the order of the owners, then by name the attached types
+    // with a store. Runs while the schema set exists.
+    static func plan(
+        _ owners: [GesNetworkOwner],
+        _ lines: [GesNetworkAttached],
+        _ attached: [GesResolvedHandle],
+        _ subscriptions: [GesNetworkSubscription],
+        _ parties: [GesResolvedParty]
+    ) -> [Plan] {
+        func subscribed(_ type: GesHandleType, _ projection: GesSchema?) -> Bool { subscriptions.contains { $0.handle.name == type.name && $0.projection === projection } }
+
         var plans: [Plan] = []
         for owner in owners {
-            guard let state = owner.handle.resolved.state else { continue }
+            let handle: GesResolvedHandle = owner.handle.resolved
+            guard let state = handle.state else { continue }
+            let views = owners.reduce(0) { $1.handle.resolved === handle ? $0 + 1 : $0 }
             plans.append(
                 Plan(
                     type: owner.handle,
                     side: owner.side,
+                    projection: owner.projection,
                     view: owner.projection ?? state.schema!,
                     sendsState: owner.sendsState,
                     acceptsChanges: owner.acceptsChanges,
-                    subscribed: subscribed.contains(owner.handle.name),
+                    subscribed: subscribed(owner.handle, owner.projection),
+                    hidesVersion: hides(handle, owner.projection != nil, views, linesHide(handle, owners, lines)),
+                    changeRule: owner.changeRule,
                     rule: owner.rule,
                     parties: parties
                 )
             )
         }
-        for handle in attached(routes, owners, subscriptions) {
-            let root = owned[ObjectIdentifier(handle.root!)]!
+        for handle in attached {
+            let line = lines.first { $0.handle.resolved === handle }
+            let root = owners.first { $0.handle.resolved === handle.root }!
             plans.append(
                 Plan(
                     type: handle.publicType!,
                     side: root.side,
+                    projection: nil,
                     view: handle.state!.schema!,
-                    sendsState: root.sendsState,
-                    acceptsChanges: root.acceptsChanges,
-                    subscribed: subscribed.contains(handle.name)
+                    sendsState: line?.sendsState ?? root.sendsState,
+                    acceptsChanges: line?.acceptsChanges ?? root.acceptsChanges,
+                    subscribed: subscribed(handle.publicType!, nil),
+                    hidesVersion: line != nil && handle.versioned && linesHide(handle.root!, owners, lines),
+                    changeRule: line?.changeRule,
+                    rule: line?.rule,
+                    parties: parties
                 )
             )
         }
         return plans
     }
 
-    // The types with state attached to an owned root that a route root, a store view or a subscribes route reaches, by name: the
-    // network's attached stores, which follow the owned stores.
-    static func attached(_ routes: [GesNetworkRoute], _ owners: [GesNetworkOwner], _ subscriptions: [GesHandleType]) -> [GesResolvedHandle] {
-        var owned: [ObjectIdentifier: GesNetworkOwner] = [:]
-        for owner in owners { owned[ObjectIdentifier(owner.handle.resolved)] = owner }
+    // The attached types with a store, by name, which follow the views of the owned types: those of `attached` lines and those
+    // with state attached to a root owned without a block that a route root, a store view or a subscribes route reaches; with
+    // `blocks` also those a block leaves without a store.
+    static func attached(
+        _ routes: [GesNetworkRoute],
+        _ owners: [GesNetworkOwner],
+        _ lines: [GesNetworkAttached],
+        _ subscriptions: [GesNetworkSubscription],
+        blocks: Bool = false
+    ) -> [GesResolvedHandle] {
+        var owned: Set<ObjectIdentifier> = []
+        for owner in owners where blocks || !owner.inBlock { owned.insert(ObjectIdentifier(owner.handle.resolved)) }
         var declarations = routes.map { $0.root.declaration }
         for owner in owners {
-            if let state = owner.handle.resolved.state { declarations.append(owner.projection?.declaration ?? state) }
+            if let view = owner.view { declarations.append(view) }
         }
         var attached: [GesResolvedHandle] = []
         var attachedNames = Set<GesStore.IdKey>()
-        for type in subscriptions {
+        for type in lines.map({ $0.handle }) + subscriptions.map({ $0.handle }) {
             let handle: GesResolvedHandle = type.resolved
             if handle.attached, let state = handle.state, attachedNames.insert(GesStore.IdKey(handle.name)).inserted {
                 attached.append(handle)
@@ -316,8 +424,8 @@ public final class GesNetworkStore: @unchecked Sendable {
         var visited = Set<ObjectIdentifier>()
         var next = 0
         while next < declarations.count {
-            for handle in GesNetworkReach.handles(declarations[next], &visited) {
-                guard handle.attached, let state = handle.state, owned[ObjectIdentifier(handle.root!)] != nil, attachedNames.insert(GesStore.IdKey(handle.name)).inserted else { continue }
+            for (handle, _) in GesNetworkReach.handles(declarations[next], &visited) {
+                guard handle.attached, let state = handle.state, owned.contains(ObjectIdentifier(handle.root!)), attachedNames.insert(GesStore.IdKey(handle.name)).inserted else { continue }
                 attached.append(handle)
                 declarations.append(state)
             }
@@ -326,12 +434,26 @@ public final class GesNetworkStore: @unchecked Sendable {
         attached.sort { GesText.scalarLess($0.name, $1.name) }
         return attached
     }
+
+    // The listed view that a handle with this projection, nil for the full state, reads (specs/Network.md#reading-handles): the
+    // only one; or among several the nearest the projection selects from without dropping a `where`; nil when there is none.
+    static func read(_ state: GesResolvedDeclaration, _ projection: GesResolvedDeclaration?, _ views: [GesResolvedDeclaration]) -> Int? {
+        if views.count == 1 { return 0 }
+        var view: GesResolvedDeclaration? = projection ?? state
+        while let current = view {
+            if let index = views.firstIndex(where: { $0 === current }) { return index }
+            if current === state || current.filter != nil { return nil }
+            view = current.source
+        }
+        return nil
+    }
 }
 
-// The handle types a declaration reaches at any depth: through fields, union members, List and Map elements and references.
+// The handle types a declaration reaches at any depth, each with the projections it is read through, nil for the full state:
+// through fields, union members, List and Map elements and references.
 enum GesNetworkReach {
-    static func handles(_ declaration: GesResolvedDeclaration, _ visited: inout Set<ObjectIdentifier>) -> [GesResolvedHandle] {
-        var result: [GesResolvedHandle] = []
+    static func handles(_ declaration: GesResolvedDeclaration, _ visited: inout Set<ObjectIdentifier>) -> [(handle: GesResolvedHandle, projection: GesResolvedDeclaration?)] {
+        var result: [(handle: GesResolvedHandle, projection: GesResolvedDeclaration?)] = []
         var pending: [GesResolvedDeclaration] = []
         if visited.insert(ObjectIdentifier(declaration)).inserted { pending.append(declaration) }
         var types: [GesResolvedType] = []
@@ -339,7 +461,7 @@ enum GesNetworkReach {
             for member in current.members where visited.insert(ObjectIdentifier(member)).inserted { pending.append(member) }
             for field in current.fields { types.append(contentsOf: field.alternatives) }
             while let type = types.popLast() {
-                if let handle = type.handle, !result.contains(where: { $0 === handle }) { result.append(handle) }
+                if let handle = type.handle, !result.contains(where: { $0.handle === handle && $0.projection === type.projection }) { result.append((handle, type.projection)) }
                 if let element = type.element { types.append(contentsOf: element) }
                 if let reference = type.reference, visited.insert(ObjectIdentifier(reference)).inserted { pending.append(reference) }
             }
@@ -360,23 +482,28 @@ public final class GesBoundNetwork: @unchecked Sendable {
     public let hash: UInt64
     /// The stores the network synchronizes, by store index (specs/Network.md#stores).
     public let stores: [GesNetworkStore]
-    private let storesByName: [String: GesNetworkStore]
+    // The stores of each handle type by its name, in store order, and the one that a lookup without a view gives.
+    private let storesByType: [String: (views: [GesNetworkStore], unnamed: GesNetworkStore?)]
     private let carries: [Bool]
 
     init(network: GesNetwork, roots: [GesBoundSchema], stores: [GesNetworkStore]) {
         self.network = network
         self.roots = roots
         self.stores = stores
-        var byName: [String: GesNetworkStore] = [:]
-        for store in stores { byName[store.type.name] = store }
-        storesByName = byName
+        var byType: [String: (views: [GesNetworkStore], unnamed: GesNetworkStore?)] = [:]
+        for store in stores where byType[store.type.name] == nil {
+            // The full state comes first; without it, only a single view needs no name.
+            let views = stores.filter { $0.type.name == store.type.name }
+            byType[store.type.name] = (views, store.projection == nil || views.count == 1 ? store : nil)
+        }
+        storesByType = byType
         var carries = [Bool](repeating: false, count: roots.count)
         for index in 0..<roots.count {
             let route = network.routes[index]
             if route.deliveryClass == .bulk { continue }
             var visited = Set<ObjectIdentifier>()
-            for handle in GesNetworkReach.handles(route.root.declaration, &visited) {
-                if let store = byName[handle.name], store.sendsState, store.side == route.side { carries[index] = true }
+            for (handle, projection) in GesNetworkReach.handles(route.root.declaration, &visited) {
+                if let store = Self.readStore(byType, handle, projection), store.sendsState, store.side == route.side { carries[index] = true }
             }
         }
         self.carries = carries
@@ -392,12 +519,15 @@ public final class GesBoundNetwork: @unchecked Sendable {
             text += network.ownerStates[index].map { GesSchemaCanonical.hex($0.hash) } ?? "none"
             if let projection = owner.projection { text += " as \(projection.name) \(GesSchemaCanonical.hex(projection.hash))" }
             if owner.sendsState { text += " sending" }
-            if owner.acceptsChanges { text += " accepting" }
-            if let rule = owner.rule {
-                text += " visible "
-                GesComputedCanonical.write(rule.expression, &text)
-            }
+            Self.rights(owner.acceptsChanges, owner.changeRule, owner.rule, &text)
             text += "\n"
+            if index + 1 < network.owners.count && network.owners[index + 1].handle.resolved === owner.handle.resolved { continue }
+            // An attached line with a rule follows the views of its root; one without is told by its store line alone.
+            for line in network.attached where line.handle.resolved.root === owner.handle.resolved && (line.changeRule != nil || line.rule != nil) {
+                text += "attached \(line.side == .client ? "client" : "server") \(line.handle.name) \(GesSchemaCanonical.hex(line.handle.hash)) \(GesSchemaCanonical.hex(line.state.hash))"
+                Self.rights(line.acceptsChanges, line.changeRule, line.rule, &text)
+                text += "\n"
+            }
         }
         for store in stores {
             text += "store \(store.type.name) \(store.side == .client ? "client" : "server") \(store.view.name) \(GesSchemaCanonical.hex(store.boundView.bindingHash))"
@@ -410,10 +540,43 @@ public final class GesBoundNetwork: @unchecked Sendable {
         hash = GesSchemaCanonical.hash(text)
     }
 
-    /// Returns the store of a handle type.
+    // ` accepting [where <rule>]` and ` visible <rule>`, each only when declared.
+    private static func rights(_ accepts: Bool, _ changes: GesResolvedComputed?, _ visible: GesResolvedComputed?, _ text: inout String) {
+        if accepts { text += " accepting" }
+        if let changes {
+            text += " where "
+            GesComputedCanonical.write(changes.expression, &text)
+        }
+        if let visible {
+            text += " visible "
+            GesComputedCanonical.write(visible.expression, &text)
+        }
+    }
+
+    /// Returns the store of a handle type when no view is named: that of the full state, or else of the only view
+    /// (specs/Network.md#choosing-a-view).
     /// - Parameter typeName: The handle type's name without `@`.
-    /// - Returns: The store, or nil when the network has none for the type.
-    public func findStore(_ typeName: String) -> GesNetworkStore? { storesByName[typeName] }
+    /// - Returns: The store, or nil when the network has none for the type or several views without the full state.
+    public func findStore(_ typeName: String) -> GesNetworkStore? { storesByType[typeName]?.unnamed }
+
+    /// Returns the store of exactly one view of a handle type.
+    /// - Parameters:
+    ///   - typeName: The handle type's name without `@`.
+    ///   - viewName: The name of the store's `view` without `:`, a projection or the state schema.
+    /// - Returns: The store, or nil when the network has none for the view.
+    public func findStore(_ typeName: String, _ viewName: String) -> GesNetworkStore? { storesByType[typeName]?.views.first { $0.view.name == viewName } }
+
+    // The store a handle with this projection, nil for the full state, reads (specs/Network.md#reading-handles); nil without one.
+    func readStore(_ handle: GesResolvedHandle, _ projection: GesResolvedDeclaration?) -> GesNetworkStore? { Self.readStore(storesByType, handle, projection) }
+
+    private static func readStore(
+        _ stores: [String: (views: [GesNetworkStore], unnamed: GesNetworkStore?)],
+        _ handle: GesResolvedHandle,
+        _ projection: GesResolvedDeclaration?
+    ) -> GesNetworkStore? {
+        guard let state = handle.state, let views = stores[handle.name]?.views else { return nil }
+        return GesNetworkStore.read(state, projection, views.map { $0.view.declaration }).map { views[$0] }
+    }
 
     /// Whether a reliable or latest route's root reaches a handle of a store its side owns and sends the state of: the walker
     /// plan of `sending state` (specs/Network.md#sending-state). A bulk route never carries state.
@@ -441,47 +604,13 @@ extension GesFileScope {
             let parties = try resolveParties(syntax, all)
             var routes: [GesNetworkRoute] = []
             var owners: [GesNetworkOwner] = []
+            var attached: [GesNetworkAttached] = []
             var carried: [(syntax: GesSchemaRouteSyntax, root: GesResolvedDeclaration)] = []
             var seen: Set<String> = []
             for route in syntax.routes {
                 if route.subscribes { continue }
                 if route.owns {
-                    let handle = try handle(route.root, route.rootOffset)
-                    if handle.attached {
-                        throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' is attached to '@\(handle.root!.name)'; its root's owner owns it.")
-                    }
-                    if route.sendingState && handle.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to send.") }
-                    if !route.changesFrom.isEmpty && route.changesFrom == (route.server ? "server" : "client") {
-                        throw error(Code.invalidRoute, route.changesOffset, "The owner of '@\(route.root)' changes it itself; it accepts changes only from the other side.")
-                    }
-                    if !route.changesFrom.isEmpty && handle.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to change.") }
-                    if owners.contains(where: { $0.handle.name == route.root }) {
-                        throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)' in two owns routes.")
-                    }
-                    var projection: GesResolvedDeclaration?
-                    if !route.projection.isEmpty {
-                        projection = all[route.projection]
-                        guard let projection else { throw error(Code.unknownName, route.projectionOffset, "':\(route.projection)' is no declared schema.") }
-                        guard let state = handle.state, projection.narrows(state) else {
-                            throw error(Code.invalidProjection, route.projectionOffset, "':\(route.projection)' is no projection of the state of '@\(route.root)'.")
-                        }
-                    }
-                    var rule: GesResolvedComputed?
-                    if route.visibility != nil {
-                        if handle.state == nil { throw error(Code.invalidRoute, route.visibilityOffset, "'@\(route.root)' has no state for a visibility rule to read.") }
-                        rule = try resolveVisibility(handle, route, syntax.name, parties)
-                    }
-                    owners.append(
-                        GesNetworkOwner(
-                            side: route.server ? .server : .client,
-                            handle: handle.publicType!,
-                            projection: projection?.schema,
-                            sendsState: route.sendingState,
-                            acceptsChanges: !route.changesFrom.isEmpty,
-                            rule: rule,
-                            visibilityOffset: route.visibilityOffset
-                        )
-                    )
+                    try resolveOwns(route, syntax.name, all, parties, &owners, &attached)
                     continue
                 }
                 let index = routes.count
@@ -530,27 +659,126 @@ extension GesFileScope {
                 )
                 carried.append((route, root))
             }
-            // A route from the owner of a projected type carries its handles only in the view of the other side.
-            for owner in owners {
-                guard let projection = owner.projection else { continue }
-                for (route, root) in carried where route.server == (owner.side == .server) {
-                    var visited: Set<ObjectIdentifier> = []
-                    try checkView(root, owner.handle.resolved, projection.declaration, route, &visited)
-                }
+            owners.sort {
+                if $0.handle.name != $1.handle.name { return GesText.scalarLess($0.handle.name, $1.handle.name) }
+                return GesText.scalarLess($0.projection?.name ?? "", $1.projection?.name ?? "")
             }
-            owners.sort { GesText.scalarLess($0.handle.name, $1.handle.name) }
-            let subscriptions = try subscriptions(syntax, owners)
-            // An attached store would have to follow its root's visibility, which needs the root's state per entry.
-            for attached in GesNetworkStore.attached(routes, owners, subscriptions) {
-                if let ruled = owners.first(where: { $0.handle.resolved === attached.root && $0.rule != nil }) {
+            attached.sort { GesText.scalarLess($0.handle.name, $1.handle.name) }
+            for (route, root) in carried {
+                var visited: Set<ObjectIdentifier> = []
+                try checkHandles(root, route, owners, attached, &visited)
+            }
+            let subscriptions = try subscriptions(syntax, all, owners, attached)
+            let attachedStores = GesNetworkStore.attached(routes, owners, attached, subscriptions)
+            // Without a block an attached store follows its root's route, whose rules cannot read the attached state.
+            for handle in attachedStores {
+                for route in syntax.routes where route.owns && !route.block && route.root == handle.root!.name {
+                    let line = route.lines[0]
+                    if line.visibility == nil && line.changeRule == nil { continue }
                     throw error(
                         Code.invalidRoute,
-                        ruled.visibilityOffset,
-                        "'@\(attached.name)' is attached to '@\(ruled.handle.name)' and has a store in the network, which a visibility rule cannot cover."
+                        line.visibility == nil ? line.changeRuleOffset : line.visibilityOffset,
+                        "'@\(handle.name)' is attached to '@\(route.root)' and has a store in the network, which a rule of its root cannot cover; write a block with a line for each, as in 'owns @\(route.root) { as @\(route.root) ... attached @\(handle.name) ... }'."
                     )
                 }
             }
-            networks.append(GesNetwork(name: syntax.name, routes: routes, owners: owners, subscriptions: subscriptions, parties: parties))
+            try rejectUnavailable(syntax)
+            networks.append(
+                GesNetwork(name: syntax.name, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, attachedStores: attachedStores)
+            )
+        }
+    }
+
+    /// Declarations that are checked and whose form is fixed, but that no session carries out yet: changes through a block and a
+    /// rule for changes, then attached lines. Each check goes with the step that makes its part available.
+    private func rejectUnavailable(_ network: GesSchemaDeclarationSyntax) throws {
+        for route in network.routes {
+            for line in route.lines {
+                if !line.changesFrom.isEmpty && route.block { throw error(Code.invalidRoute, line.changesOffset, "A block that accepts changes is not available yet.") }
+                if line.changeRule != nil { throw error(Code.invalidRoute, line.changeRuleOffset, "A rule for the changes a side accepts is not available yet.") }
+                if line.attached { throw error(Code.invalidRoute, line.offset, "An attached line is not available yet.") }
+            }
+        }
+    }
+
+    /// An `owns` route: one owner per view of its type, the one of a route without a block or the `as` lines of its block, and
+    /// the `attached` lines of the block.
+    private func resolveOwns(
+        _ route: GesSchemaRouteSyntax,
+        _ network: String,
+        _ all: [String: GesResolvedDeclaration],
+        _ parties: [GesResolvedParty],
+        _ owners: inout [GesNetworkOwner],
+        _ attached: inout [GesNetworkAttached]
+    ) throws {
+        let handle = try handle(route.root, route.rootOffset)
+        if handle.attached { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' is attached to '@\(handle.root!.name)'; its root's owner owns it.") }
+        if owners.contains(where: { $0.handle.name == route.root }) {
+            throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)' in two owns routes.")
+        }
+        let side = route.server ? GesNetworkSide.server : .client
+        for line in route.lines {
+            var type = handle
+            if line.attached {
+                type = try self.handle(line.handle, line.nameOffset)
+                if !type.attached || type.root !== handle || type.state == nil {
+                    throw error(Code.invalidRoute, line.nameOffset, "'@\(line.handle)' is no type with state attached to '@\(route.root)'.")
+                }
+                if attached.contains(where: { $0.handle.name == line.handle }) {
+                    throw error(Code.duplicateRoute, line.offset, "The block of '@\(route.root)' names '@\(line.handle)' twice.")
+                }
+            } else if !line.handle.isEmpty && line.handle != route.root {
+                throw error(Code.invalidRoute, line.nameOffset, "The block of '@\(route.root)' lists its full state as '@\(route.root)', not as '@\(line.handle)'.")
+            }
+            if line.sendingState && type.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to send.") }
+            if !line.changesFrom.isEmpty && line.changesFrom == (route.server ? "server" : "client") {
+                throw error(Code.invalidRoute, line.changesOffset, "The owner of '@\(type.name)' changes it itself; it accepts changes only from the other side.")
+            }
+            if !line.changesFrom.isEmpty && type.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to change.") }
+            var projection: GesResolvedDeclaration?
+            if !line.projection.isEmpty {
+                projection = all[line.projection]
+                guard let projection else { throw error(Code.unknownName, line.nameOffset, "':\(line.projection)' is no declared schema.") }
+                guard let state = handle.state, projection.narrows(state) else {
+                    throw error(Code.invalidProjection, line.nameOffset, "':\(line.projection)' is no projection of the state of '@\(route.root)'.")
+                }
+            }
+            if !line.attached && owners.contains(where: { $0.handle.name == route.root && $0.projection === projection?.schema }) {
+                throw error(Code.duplicateRoute, line.offset, "The block of '@\(route.root)' lists '\(projection.map { ":" + $0.name } ?? "@" + route.root)' twice.")
+            }
+            var changes: GesResolvedComputed?
+            if let rule = line.changeRule { changes = try resolveVisibility(type, rule, line.changeRuleOffset, "change", network, parties) }
+            var visibility: GesResolvedComputed?
+            if let rule = line.visibility {
+                if type.state == nil { throw error(Code.invalidRoute, line.visibilityOffset, "'@\(route.root)' has no state for a visibility rule to read.") }
+                visibility = try resolveVisibility(type, rule, line.visibilityOffset, "visibility", network, parties)
+            }
+            if line.attached {
+                attached.append(
+                    GesNetworkAttached(
+                        side: side,
+                        handle: type.publicType!,
+                        state: type.state!.schema!,
+                        sendsState: line.sendingState,
+                        acceptsChanges: !line.changesFrom.isEmpty,
+                        changeRule: changes,
+                        rule: visibility
+                    )
+                )
+            } else {
+                owners.append(
+                    GesNetworkOwner(
+                        side: side,
+                        handle: handle.publicType!,
+                        projection: projection?.schema,
+                        sendsState: line.sendingState,
+                        acceptsChanges: !line.changesFrom.isEmpty,
+                        inBlock: route.block,
+                        changeRule: changes,
+                        rule: visibility
+                    )
+                )
+            }
         }
     }
 
@@ -583,69 +811,117 @@ extension GesFileScope {
         return parties
     }
 
-    /// The handle types of the subscribes routes by name: each has state and the other side owns it, directly or through its root.
-    private func subscriptions(_ syntax: GesSchemaDeclarationSyntax, _ owners: [GesNetworkOwner]) throws -> [GesHandleType] {
-        var subscriptions: [GesHandleType] = []
+    /// The subscribes routes by store: each names a type with state that the other side owns, directly or through its root, and a
+    /// listed view of it; without a projection the full state or else the only view.
+    private func subscriptions(
+        _ syntax: GesSchemaDeclarationSyntax,
+        _ all: [String: GesResolvedDeclaration],
+        _ owners: [GesNetworkOwner],
+        _ attached: [GesNetworkAttached]
+    ) throws -> [GesNetworkSubscription] {
+        var subscriptions: [GesNetworkSubscription] = []
         for route in syntax.routes where route.subscribes {
             let handle = try handle(route.root, route.rootOffset)
             let side = route.server ? "server" : "client"
             let owned = handle.attached ? handle.root! : handle
-            guard let owner = owners.first(where: { $0.handle.resolved === owned }) else {
-                throw error(Code.invalidRoute, route.rootOffset, "No side owns '@\(route.root)'; a side subscribes only to a store the other side owns.")
-            }
-            if owner.side == (route.server ? .server : .client) {
+            let views = owners.filter { $0.handle.resolved === owned }
+            if views.isEmpty { throw error(Code.invalidRoute, route.rootOffset, "No side owns '@\(route.root)'; a side subscribes only to a store the other side owns.") }
+            if views[0].side == (route.server ? .server : .client) {
                 throw error(Code.invalidRoute, route.rootOffset, "The \(side) owns '@\(route.root)'; it subscribes only to a store the other side owns.")
             }
             if handle.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to subscribe to.") }
-            if subscriptions.contains(where: { $0.name == route.root }) {
-                throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)' in two subscribes routes.")
+            if handle.attached && views[0].inBlock && !attached.contains(where: { $0.handle.resolved === handle }) {
+                throw error(Code.invalidRoute, route.rootOffset, "The block of '@\(owned.name)' has no line for '@\(route.root)', so it has no store.")
             }
-            subscriptions.append(handle.publicType!)
+            var projection: GesSchema?
+            if !route.projection.isEmpty {
+                guard let named = all[route.projection] else { throw error(Code.unknownName, route.projectionOffset, "':\(route.projection)' is no declared schema.") }
+                if handle.attached || !views.contains(where: { $0.projection === named.schema }) {
+                    throw error(Code.invalidRoute, route.projectionOffset, "The network lists no view ':\(route.projection)' of '@\(route.root)'.")
+                }
+                projection = named.schema
+            } else if !handle.attached, let first = views[0].projection {
+                if views.count > 1 {
+                    throw error(
+                        Code.invalidRoute,
+                        route.rootOffset,
+                        "The network lists several views of '@\(route.root)' without its full state; name one, as in '@\(route.root)(:\(first.name))'."
+                    )
+                }
+                projection = first
+            }
+            if subscriptions.contains(where: { $0.handle.name == route.root && $0.projection === projection }) {
+                throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)'\(projection.map { " as ':\($0.name)'" } ?? "") in two subscribes routes.")
+            }
+            subscriptions.append(GesNetworkSubscription(side: route.server ? .server : .client, handle: handle.publicType!, projection: projection))
         }
-        subscriptions.sort { GesText.scalarLess($0.name, $1.name) }
+        subscriptions.sort {
+            if $0.handle.name != $1.handle.name { return GesText.scalarLess($0.handle.name, $1.handle.name) }
+            return GesText.scalarLess($0.projection?.name ?? "", $1.projection?.name ?? "")
+        }
         return subscriptions
     }
 
-    /// Every handle of the owned type the declaration reaches, at any depth, reads the party's projection or one that
-    /// narrows it; a pinned revision handle is an error, since the version of a projected party's handle is no revision.
-    private func checkView(
+    /// Every handle of a type that the route's side owns, at any depth of the route's root, reads a view that the other side has,
+    /// and pins a version only where the entries of that view carry it (specs/Network.md#reading-handles).
+    private func checkHandles(
         _ declaration: GesResolvedDeclaration,
-        _ handle: GesResolvedHandle,
-        _ projection: GesResolvedDeclaration,
         _ route: GesSchemaRouteSyntax,
+        _ owners: [GesNetworkOwner],
+        _ attached: [GesNetworkAttached],
         _ visited: inout Set<ObjectIdentifier>
     ) throws {
         if !visited.insert(ObjectIdentifier(declaration)).inserted { return }
         for field in declaration.fields {
-            for type in field.alternatives { try checkView(type, handle, projection, route, &visited) }
+            for type in field.alternatives { try checkHandles(type, route, owners, attached, &visited) }
         }
-        for member in declaration.members { try checkView(member, handle, projection, route, &visited) }
+        for member in declaration.members { try checkHandles(member, route, owners, attached, &visited) }
     }
 
-    private func checkView(
+    private func checkHandles(
         _ type: GesResolvedType,
-        _ handle: GesResolvedHandle,
-        _ projection: GesResolvedDeclaration,
         _ route: GesSchemaRouteSyntax,
+        _ owners: [GesNetworkOwner],
+        _ attached: [GesNetworkAttached],
         _ visited: inout Set<ObjectIdentifier>
     ) throws {
-        if type.kind == .handle && type.handle === handle {
-            if type.projection.map({ $0 !== projection && !$0.narrows(projection) }) ?? true {
-                let written = type.projection.map { "(:\($0.name))" } ?? ""
-                throw error(Code.invalidProjection, route.rootOffset, "'\(route.root)' carries '@\(handle.name)\(written)' to a side that reads it only as ':\(projection.name)'.")
+        if type.kind == .handle, let handle = type.handle { try checkHandle(type, handle, route, owners, attached) }
+        if let element = type.element {
+            for alternative in element { try checkHandles(alternative, route, owners, attached, &visited) }
+        }
+        if let reference = type.reference { try checkHandles(reference, route, owners, attached, &visited) }
+    }
+
+    private func checkHandle(_ type: GesResolvedType, _ handle: GesResolvedHandle, _ route: GesSchemaRouteSyntax, _ owners: [GesNetworkOwner], _ attached: [GesNetworkAttached]) throws {
+        let root = handle.attached ? handle.root! : handle
+        let views = owners.filter { $0.handle.resolved === root }
+        if views.isEmpty || (views[0].side == .server) != route.server { return }
+        let lines = GesNetworkStore.linesHide(root, owners, attached)
+        let written = "'@\(handle.name)\(type.projection.map { "(:\($0.name))" } ?? "")'"
+        let hides: Bool
+        if handle.attached {
+            // A handle of an attached type pins its root's version, which needs a view that carries it.
+            hides = lines || views.count > 1 && views.allSatisfy { $0.projection != nil }
+        } else if views.count == 1 {
+            // The only view: the reading side applies what the handle's projection selects from it.
+            let projection = views[0].projection
+            if let projection, type.projection !== projection.declaration, !(type.projection?.narrows(projection.declaration) ?? false) {
+                throw error(Code.invalidProjection, route.rootOffset, "'\(route.root)' carries \(written) to a side that reads it only as ':\(projection.name)'.")
             }
-            if type.versioned && handle.versionKind == .revision {
+            hides = projection != nil && handle.versionKind == .revision || GesNetworkStore.hides(handle, projection != nil, 1, lines)
+        } else {
+            guard let read = GesNetworkStore.read(handle.state!, type.projection, views.map { $0.view! }) else {
                 throw error(
-                    Code.invalidHandle,
+                    Code.invalidProjection,
                     route.rootOffset,
-                    "'\(route.root)' pins a revision of '@\(handle.name)' to a side that reads it as ':\(projection.name)', which has no revision; leave out '~'."
+                    "'\(route.root)' carries \(written), which no view that the network lists of '@\(handle.name)' covers without dropping a rule."
                 )
             }
+            hides = GesNetworkStore.hides(handle, views[read].projection != nil, views.count, lines)
         }
-        if let element = type.element {
-            for alternative in element { try checkView(alternative, handle, projection, route, &visited) }
+        if type.versioned && hides {
+            throw error(Code.invalidHandle, route.rootOffset, "'\(route.root)' pins a version of \(written) to a side whose view of it carries no version; leave out '~'.")
         }
-        if let reference = type.reference { try checkView(reference, handle, projection, route, &visited) }
     }
 
     /// A rate in microseconds, rounded up: a time quantity greater than zero and at most 3600 seconds.

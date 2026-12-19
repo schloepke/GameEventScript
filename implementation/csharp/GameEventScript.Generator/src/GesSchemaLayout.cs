@@ -70,15 +70,18 @@ internal sealed class GesSchemaLayout
 
 // A network root: its hash bound with the layout's parameters and its routes in declared order.
 internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRoute> routes, List<GesLayoutOwner> owners, List<GesLayoutSubscription> subscriptions,
-    GesResolvedParty[] parties)
+    GesResolvedParty[] parties, List<GesLayoutStore> stores)
 {
+    // The stores in store order, only when the owners alone do not tell them (specs/Schemas.md#generation-layout); else empty.
+    internal List<GesLayoutStore> Stores { get; } = stores;
+
     // The party values in declared order.
     internal GesResolvedParty[] Parties { get; } = parties;
 
-    // The `owns` routes in ascending scalar order of the handle type's name.
+    // The views of the `owns` routes by handle type and view, one per route without a block.
     internal List<GesLayoutOwner> Owners { get; } = owners;
 
-    // The `subscribes` routes in ascending scalar order of the handle type's name.
+    // The `subscribes` routes by handle type and view.
     internal List<GesLayoutSubscription> Subscriptions { get; } = subscriptions;
 
     internal string Name { get; } = name;
@@ -88,11 +91,14 @@ internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRo
     internal List<GesLayoutRoute> Routes { get; } = routes;
 }
 
-// One `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
+// One view of an `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
 // reads, empty without one, whether the owner sends state along, whether it accepts changes from the other side, and its
-// visibility rule, null without one.
-internal sealed class GesLayoutOwner(string side, string handle, string projection, bool sendingState, bool acceptingChanges, GesResolvedComputed? visibility)
+// visibility rule, null without one. `view` is the projection when the network lists several views of the type, whose
+// generated members then name it, and empty otherwise.
+internal sealed class GesLayoutOwner(string side, string handle, string projection, string view, bool sendingState, bool acceptingChanges, GesResolvedComputed? visibility)
 {
+    internal string View { get; } = view;
+
     internal GesResolvedComputed? Visibility { get; } = visibility;
 
     internal string Side { get; } = side;
@@ -106,9 +112,32 @@ internal sealed class GesLayoutOwner(string side, string handle, string projecti
     internal bool AcceptingChanges { get; } = acceptingChanges;
 }
 
-// One `subscribes` route: the subscribing side, `client` or `server`, and the handle type's name without `@`.
-internal sealed class GesLayoutSubscription(string side, string handle)
+// One store: the handle type's name without `@`, the owning side, `client` or `server`, the schema the other side reads, whether
+// the owner sends state along and accepts changes, whether the other side subscribes to it, and whether its entries carry no
+// version although the type has one.
+internal sealed class GesLayoutStore(string handle, string side, string view, bool sendingState, bool acceptingChanges, bool subscribed, bool withoutVersion)
 {
+    internal string Handle { get; } = handle;
+
+    internal string Side { get; } = side;
+
+    internal string View { get; } = view;
+
+    internal bool SendingState { get; } = sendingState;
+
+    internal bool AcceptingChanges { get; } = acceptingChanges;
+
+    internal bool Subscribed { get; } = subscribed;
+
+    internal bool WithoutVersion { get; } = withoutVersion;
+}
+
+// One `subscribes` route: the subscribing side, `client` or `server`, the handle type's name without `@`, and the projection of
+// the view when the network lists several views of the type, else empty.
+internal sealed class GesLayoutSubscription(string side, string handle, string view)
+{
+    internal string View { get; } = view;
+
     internal string Side { get; } = side;
 
     internal string Handle { get; } = handle;
@@ -470,7 +499,8 @@ internal static class GesSchemaLayoutBuilder
                 }
 
                 foreach (var owner in network.Owners) Reach(owner.Handle, reached, handles);
-                foreach (var type in network.Subscriptions) Reach(type, reached, handles);
+                foreach (var subscription in network.Subscriptions) Reach(subscription.Handle, reached, handles);
+                foreach (var line in network.Attached) Reach(line.Handle, reached, handles);
 
                 // A handle party value is held as its handle type's identity.
                 foreach (var party in network.Parties)
@@ -540,21 +570,28 @@ internal static class GesSchemaLayoutBuilder
     {
         var routes = new List<GesLayoutRoute>();
         foreach (var route in network.Routes)
-            routes.Add(new GesLayoutRoute(route.Index, route.Side == GesNetworkSide.Client ? "client" : "server", route.Verb == GesNetworkVerb.Sends ? "sends" : "publishes",
+            routes.Add(new GesLayoutRoute(route.Index, Side(route.Side), route.Verb == GesNetworkVerb.Sends ? "sends" : "publishes",
                 route.Root.Name, TypeName(route.Root, messageSuffix), set.RootName(route.Root), route.Root.Kind == GesSchemaKind.Schema, GesBoundNetwork.ClassName(route.DeliveryClass), route.RateMicroseconds));
         var owners = new List<GesLayoutOwner>();
-        foreach (var owner in network.Owners) owners.Add(new GesLayoutOwner(owner.Side == GesNetworkSide.Client ? "client" : "server", owner.Handle.Name, owner.Projection?.Name ?? "", owner.SendsState, owner.AcceptsChanges, owner.Visibility));
-        owners.Sort((first, second) => GesText.CompareScalarOrdinal(first.Handle, second.Handle));
-        var subscriptions = new List<GesLayoutSubscription>();
-        foreach (var type in network.Subscriptions)
+        foreach (var owner in network.Owners)
         {
-            // The side that does not own the store, or the root of an attached type, subscribes to it.
-            var owned = type.Resolved.Attached ? type.Resolved.Root! : type.Resolved;
-            foreach (var owner in network.Owners)
-                if (owner.Handle.Resolved == owned) subscriptions.Add(new GesLayoutSubscription(owner.Side == GesNetworkSide.Client ? "server" : "client", type.Name));
+            var projection = owner.Projection?.Name ?? "";
+            owners.Add(new GesLayoutOwner(Side(owner.Side), owner.Handle.Name, projection, Named(owner.Handle, projection), owner.SendsState, owner.AcceptsChanges, owner.Visibility));
         }
 
-        return new GesLayoutNetwork(network.Name, network.Bind(parameters).Hash, routes, owners, subscriptions, network.Parties);
+        var subscriptions = new List<GesLayoutSubscription>();
+        foreach (var subscription in network.Subscriptions)
+            subscriptions.Add(new GesLayoutSubscription(Side(subscription.Side), subscription.Handle.Name, Named(subscription.Handle, subscription.Projection?.Name ?? "")));
+        var bound = network.Bind(parameters);
+        var stores = new List<GesLayoutStore>();
+        if (network.HasBlockStores)
+            foreach (var store in bound.Stores)
+                stores.Add(new GesLayoutStore(store.Type.Name, Side(store.Side), store.View.Name, store.SendsState, store.AcceptsChanges, store.Subscribed, store.HidesVersion));
+        return new GesLayoutNetwork(network.Name, bound.Hash, routes, owners, subscriptions, network.Parties, stores);
+
+        static string Side(GesNetworkSide side) => side == GesNetworkSide.Client ? "client" : "server";
+
+        string Named(GesHandleType handle, string projection) => network.Views(handle.Resolved).Count > 1 ? projection : "";
     }
 
     private static void Reach(GesSchema schema, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles)

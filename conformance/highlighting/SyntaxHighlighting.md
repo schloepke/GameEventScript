@@ -298,6 +298,14 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema owns block","language":"gess","source":"schema :C as { state: :Boolean, open: :Boolean }\nprojection :P of :C as { state }\nhandle @U of :C with id :Text max 8\nhandle @S of :C attached to @U\nwire schema :W as { u: @U(:P) }\nnetwork :G as {\n  server publishes :W latest\n  server owns @U {\n    as @U sending state accepting changes from client where open visible where open\n    as :P, attached @S visible where open\n  }\n  client subscribes @U(:P)\n}\n","expect":[{"text":"attached","occurrence":0,"kind":"keyword"},{"text":"as","occurrence":4,"kind":"keyword"},{"text":"@U","occurrence":4,"kind":"type"},{"text":"sending","kind":"keyword"},{"text":"accepting","kind":"keyword"},{"text":"changes","kind":"keyword"},{"text":"from","kind":"keyword"},{"text":"where","occurrence":0,"kind":"keyword"},{"text":"visible","occurrence":0,"kind":"keyword"},{"text":"open","occurrence":1,"kind":"identifier"},{"text":":P","occurrence":2,"kind":"type"},{"text":"attached","occurrence":1,"kind":"keyword"},{"text":"@S","occurrence":1,"kind":"type"},{"text":"open","occurrence":3,"kind":"identifier"},{"text":"subscribes","kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema owns block without a view","language":"gess","source":"schema :C as { state: :Boolean, open: :Boolean }\nprojection :P of :C as { state }\nhandle @U of :C with id :Text max 8\nhandle @S of :C attached to @U\nwire schema :W as { u: @U(:P) }\nnetwork :G as {\n  server publishes :W latest\n  server owns @U {\n    attached @S visible where open\n  }\n  client subscribes @U(:P)\n}\n","expect":[{"text":"owns","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"{","occurrence":4}]}
+```
+
+```highlight
 {"name":"schema handle conflict policy","language":"gess","source":"schema :C as { keep: :Boolean, overwrite: :Boolean }\nhandle @U of :C with id :Text max 8 versioned by revision\n  conflicts keep max 8 without overwrite\nhandle @V with id :Text max 8 conflicts reject\n","expect":[{"text":"keep","occurrence":0,"kind":"identifier"},{"text":"overwrite","occurrence":0,"kind":"identifier"},{"text":"conflicts","occurrence":0,"kind":"keyword"},{"text":"keep","occurrence":1,"kind":"keyword"},{"text":"max","occurrence":1,"kind":"keyword"},{"text":"8","occurrence":2,"kind":"number"},{"text":"without","kind":"keyword"},{"text":"overwrite","occurrence":1,"kind":"keyword"},{"text":"reject","kind":"keyword"}],"diagnostics":[]}
 ```
 

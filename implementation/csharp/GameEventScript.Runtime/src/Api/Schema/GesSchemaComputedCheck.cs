@@ -167,30 +167,30 @@ internal sealed partial class GesFileScope
         return rule;
     }
 
-    // Checks the visibility rule of `owns @X visible where rule` (specs/Network.md#visibility-rules) like a computed Boolean of
+    // Checks a rule of an `owns` route, `visible where rule` (specs/Network.md#visibility-rules) or `accepting changes from side
+    // where rule`, whose clause starts at the offset and which `name` names in an error, like a computed Boolean of
     // the type's full state: it reads the state's fields, computed ones included, the constants of the network's file, `self`,
     // the entry's handle, and `party.name`, a party value of the network. A party value is absent until the embedding sets
     // it, which hides an entry whose rule then gives nothing, so only the state's optional fields need a guard.
-    internal GesResolvedComputed ResolveVisibility(GesResolvedHandle handle, GesSchemaRouteSyntax route, string network, GesResolvedParty[] parties)
+    internal GesResolvedComputed ResolveVisibility(GesResolvedHandle handle, GesSchemaExpressionSyntax syntax, int offset, string name, string network, GesResolvedParty[] parties)
     {
         var state = handle.State!;
-        var syntax = route.Visibility!;
         var rule = new GesResolvedComputed
         {
             Name = "",
             Kind = GesSchemaTypeKind.Boolean,
-            Offset = route.VisibilityOffset,
+            Offset = offset,
             Scope = this,
-            Syntax = new GesSchemaFieldSyntax { Computed = syntax, Offset = route.VisibilityOffset }
+            Syntax = new GesSchemaFieldSyntax { Computed = syntax, Offset = offset }
         };
         var context = new ComputedContext(state, new List<GesResolvedComputed>(state.Computed), rule) { Visibility = new VisibilityContext(handle, network, parties) };
         var result = CheckExpression(syntax, context).Node;
         if (result.Type != GesComputedType.Boolean)
-            throw Error(Code.InvalidExpression, syntax.Offset, $"The visibility rule of '@{handle.Name}' gives a {Describe(result)}; a rule is a Boolean.");
+            throw Error(Code.InvalidExpression, syntax.Offset, $"The {name} rule of '@{handle.Name}' gives a {Describe(result)}; a rule is a Boolean.");
         CheckAlone(syntax, result, alone: true);
         Guard(result, []);
         if (result.MayBeAbsent)
-            throw Error(Code.ComputedMayBeAbsent, syntax.Offset, $"The visibility rule of '@{handle.Name}' reads an optional field that may be absent; guard it with has value or give a fallback with default.");
+            throw Error(Code.ComputedMayBeAbsent, syntax.Offset, $"The {name} rule of '@{handle.Name}' reads an optional field that may be absent; guard it with has value or give a fallback with default.");
         rule.Expression = result;
         return rule;
     }

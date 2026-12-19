@@ -114,7 +114,10 @@ public static class GesSchemaGenerator
         if (options.Language != GesSchemaLanguage.TypeScript) return warnings;
         foreach (var network in GesSchemaLayoutBuilder.Build(set, roots, parameters, options.MessageSuffix).Networks)
         {
-            var owned = network.Owners.FindAll(owner => owner.Side == "client").ConvertAll(owner => "@" + owner.Handle);
+            // The views of one type are one group of objects.
+            var owned = new List<string>();
+            foreach (var owner in network.Owners)
+                if (owner.Side == "client" && !owned.Contains("@" + owner.Handle)) owned.Add("@" + owner.Handle);
             if (owned.Count == 0) continue;
             warnings.Add(new GesGeneratorWarning(
                 GesGeneratorWarning.ClientOwnedStore,

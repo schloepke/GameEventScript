@@ -36,29 +36,48 @@ struct GesLayoutNetwork {
     var name: String
     var hash: UInt64
     var routes: [GesLayoutRoute]
-    // The `owns` routes in ascending scalar order of the handle type's name.
+    // The views of the `owns` routes by handle type and view, one per route without a block.
     var owners: [GesLayoutOwner] = []
-    // The `subscribes` routes in ascending scalar order of the handle type's name.
+    // The `subscribes` routes by handle type and view.
     var subscriptions: [GesLayoutSubscription] = []
+    // The stores in store order, only when the owners alone do not tell them (specs/Schemas.md#generation-layout); else empty.
+    var stores: [GesLayoutStore] = []
     // The party values in declared order, each with its type in the canonical form.
     var parties: [(name: String, type: String)] = []
     // The party values in declared order as generated code holds them.
     var partyPlans: [GesPartyPlan] = []
 }
 
-// One `subscribes` route: the subscribing side, `client` or `server`, and the handle type's name without `@`.
+// One `subscribes` route: the subscribing side, `client` or `server`, the handle type's name without `@`, and the projection of
+// the view when the network lists several views of the type, else empty.
 struct GesLayoutSubscription {
     var side: String
     var handle: String
+    var view: String
 }
 
-// One `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
+// One store: the handle type's name without `@`, the owning side, `client` or `server`, the schema the other side reads, whether
+// the owner sends state along and accepts changes, whether the other side subscribes to it, and whether its entries carry no
+// version although the type has one.
+struct GesLayoutStore {
+    var handle: String
+    var side: String
+    var view: String
+    var sendingState: Bool
+    var acceptingChanges: Bool
+    var subscribed: Bool
+    var withoutVersion: Bool
+}
+
+// One view of an `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
 // reads, empty without one, whether the owner sends state along, whether it accepts changes from the other side, and its
-// visibility rule, nil without one.
+// visibility rule, nil without one. `view` is the projection when the network lists several views of the type, whose
+// generated members then name it, and empty otherwise.
 struct GesLayoutOwner {
     var side: String
     var handle: String
     var projection: String
+    var view: String
     var sendingState: Bool
     var acceptingChanges: Bool
     var visibility: GesSchemaComputedFieldInfo?
@@ -380,7 +399,8 @@ enum GesSchemaLayoutBuilder {
                     self.root(route.root, &reached, &handles, &parameterInfos)
                 }
                 for owner in network.owners { reach(owner.handle, &reached, &handles) }
-                for type in network.subscriptions { reach(type, &reached, &handles) }
+                for subscription in network.subscriptions { reach(subscription.handle, &reached, &handles) }
+                for type in network.attachedTypes { reach(type, &reached, &handles) }
                 // A handle party value is held as its handle type's identity.
                 for party in network.partyDescriptions where party.kind == .handle { reach(try set.handleType(party.handle), &reached, &handles) }
                 continue
@@ -440,10 +460,16 @@ enum GesSchemaLayoutBuilder {
     }
 
     private static func network(_ set: GesSchemaSet, _ network: GesNetwork, _ parameters: GesSchemaParameters, _ messageSuffix: String) throws -> GesLayoutNetwork {
+        func side(_ side: GesNetworkSide) -> String { side == .client ? "client" : "server" }
+
+        func named(_ handle: GesHandleType, _ projection: String) -> String {
+            network.owners.reduce(0) { $1.handle.name == handle.name ? $0 + 1 : $0 } > 1 ? projection : ""
+        }
+
         let routes = network.routes.map { route in
             GesLayoutRoute(
                 index: route.index,
-                side: route.side == .client ? "client" : "server",
+                side: side(route.side),
                 verb: route.verb == .sends ? "sends" : "publishes",
                 root: route.root.name,
                 type: typeName(route.root, messageSuffix),
@@ -453,31 +479,40 @@ enum GesSchemaLayoutBuilder {
                 rateMicroseconds: route.rateMicroseconds
             )
         }
-        var owners = network.owners.map { owner in
+        let owners = network.owners.map { owner in
             GesLayoutOwner(
-                side: owner.side == .client ? "client" : "server",
+                side: side(owner.side),
                 handle: owner.handle.name,
                 projection: owner.projection?.name ?? "",
+                view: named(owner.handle, owner.projection?.name ?? ""),
                 sendingState: owner.sendsState,
                 acceptingChanges: owner.acceptsChanges,
                 visibility: owner.visibility
             )
         }
-        owners.sort { GesText.scalarLess($0.handle, $1.handle) }
-        var subscriptions: [GesLayoutSubscription] = []
-        for type in network.subscriptions {
-            // The side that does not own the store, or the root of an attached type, subscribes to it.
-            let owned = type.isKeyed ? type.name : type.root?.name ?? type.name
-            for owner in network.owners where owner.handle.name == owned {
-                subscriptions.append(GesLayoutSubscription(side: owner.side == .client ? "server" : "client", handle: type.name))
+        let subscriptions = network.subscriptions.map { GesLayoutSubscription(side: side($0.side), handle: $0.handle.name, view: named($0.handle, $0.projection?.name ?? "")) }
+        let bound = try network.bind(parameters: parameters)
+        var stores: [GesLayoutStore] = []
+        if network.hasBlockStores {
+            stores = bound.stores.map { store in
+                GesLayoutStore(
+                    handle: store.type.name,
+                    side: side(store.side),
+                    view: store.view.name,
+                    sendingState: store.sendsState,
+                    acceptingChanges: store.acceptsChanges,
+                    subscribed: store.subscribed,
+                    withoutVersion: store.hidesVersion
+                )
             }
         }
         return GesLayoutNetwork(
             name: network.name,
-            hash: try network.bind(parameters: parameters).hash,
+            hash: bound.hash,
             routes: routes,
             owners: owners,
             subscriptions: subscriptions,
+            stores: stores,
             parties: network.partyTypes,
             partyPlans: network.partyDescriptions.map(GesPartyPlan.init)
         )

@@ -279,6 +279,8 @@ export class GesSchemaLayout {
     network(name?: string): GesLayoutNetwork {
         const found = name === undefined ? (this.networkObjects.length === 1 ? this.networkObjects[0] : undefined) : this.networkObjects.find((network) => network["name"] === name);
         if (found === undefined) fail(name === undefined ? "The layout holds no single network." : "The layout holds no network '" + name + "'.");
+        // Not yet available: the client keeps one store per handle type, while a layout with `stores` lists several views.
+        if (found["stores"] !== undefined) fail("The network '" + text(found["name"], "name") + "' lists its stores by view, which this client does not read yet.");
         const routes = array(found["routes"], "routes").map((raw, position) => {
             const route = object(raw, "route");
             const index = integer(route["index"], "index");

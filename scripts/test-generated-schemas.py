@@ -94,6 +94,8 @@ HANDLE_SPLITS = (("file", ["--model", "commands", "--bindings", "--values"], "Ha
 SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "--values", "--schemas", "RoleSchemas"], "RoleSet.Wire", "SetRolesWire", "file"),
         (ROLES, ROLE_FILES, ["--model", "view", "--values", "--use-schemas", "RoleSet.Wire.RoleSchemas"], "RoleModels", "SetRolesModel", "schema"),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["network.gess"], ["--all-roots", "--param", "worldSize=64m", "--values", "--schemas", "GameSchemas"], "SetGame", "SetGame", None),
+        # A network with several views of a type, whose rule functions name the projection.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["networkviews.gess"], ["--all-roots", "--values"], "NetworkViews", "NetworkViews", None),
         # Wire code that converts only to the model group of its roots, beside a schema of the same name in another group.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["shield.gess"], ["--model", "commands", "--values"], "ShieldModel", "ShieldModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["shield.gess"], ["--wire", "default", "--values", "--schemas", "Schemas", "--models", "ShieldModel"], "ShieldWire", "ShieldWire", None),
@@ -121,7 +123,8 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers", "--values"], "IntegersModel", "IntegersModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers", "--values", "--models", "IntegersModel"], "IntegersWire", "IntegersWire", None))
 # The message set fixtures as TypeScript models and wire code: (directory, files, selection, file name).
-TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets"], "SetsModel"),
+TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["networkviews.gess"], ["--all-roots"], "NetworkViews"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets"], "SetsModel"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--wire", "sets"], "SetsWire"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers"], "IntegersModel"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers"], "IntegersWire"))

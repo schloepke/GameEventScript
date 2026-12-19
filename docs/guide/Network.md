@@ -1023,6 +1023,19 @@ three-valued as in scripts: before the viewer is set, `party.viewer` is nothing,
 is still true for a public profile, while a private one stays hidden. An absent party value inside a subexpression
 therefore does not hide what another part of the rule shows.
 
+**Several views.** A block lists views of one type with a rule each, so staff and guests can read different fields.
+Here `:ProfilePublic` is a projection of `:Profile`, and `party isAdmin: :Boolean` a further party value:
+
+```gess
+server owns @Profile {
+  as @Profile visible where party.isAdmin
+  as :ProfilePublic visible where card.isPublic
+}
+```
+
+*In progress, unreleased:* the block is read, checked and part of the network hash, but a session serves only the full
+state so far; [`owns` blocks](../../specs/Network.md#owns-blocks) describes it.
+
 **Set the values after login.** The generated typed end sets them with the generated `Account.Party`; values never
 travel, and setting them again re-tests what the client holds and pushes what became visible and `notVisible` markers
 for what no longer is:

@@ -62,8 +62,8 @@ struct GesRulePlan {
     let handle: String
     let state: GesPlanType
 
-    /// `Is<Type>Visible` in C#, camelCase in Swift and TypeScript.
-    static func function(_ handle: String, camel: Bool) -> String { (camel ? "is" : "Is") + handle + "Visible" }
+    /// `Is<Type>Visible` in C#, camelCase in Swift and TypeScript; a projection among several views adds `As<Projection>`.
+    static func function(_ owner: GesLayoutOwner, camel: Bool) -> String { (camel ? "is" : "Is") + owner.handle + (owner.view.isEmpty ? "" : "As" + owner.view) + "Visible" }
 
     /// What the rule's expression reads: the state record, `self` and each party value as a member of the party values that the
     /// language spells with `member`.
@@ -71,7 +71,7 @@ struct GesRulePlan {
         let computed = GesComputedRule(rule: rule)
         computed.owner = state.name
         computed.stateType = stateType
-        computed.function = Self.function(handle, camel: camel)
+        computed.function = Self.function(owner, camel: camel)
         computed.holder = type
         for party in parties { computed.parties[party.name] = party.reach("party." + member(party.name), typescript: typescript) }
         return computed

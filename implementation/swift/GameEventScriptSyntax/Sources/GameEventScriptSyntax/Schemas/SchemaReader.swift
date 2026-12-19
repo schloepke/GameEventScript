@@ -609,9 +609,10 @@
         if atWord("visible") { throw Failure(offset: position, message: "Only an owns route has a visibility rule.", code: Code.invalidRoute) }
     }
 
-    /// `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
-    /// `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server] [visible where rule]` or
-    /// `client|server subscribes @Handle` on one line; only the rule, the last clause, may continue on later lines.
+    /// `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]`,
+    /// `client|server owns @Handle [as :Projection] clauses`, `client|server owns @Handle { lines }` or
+    /// `client|server subscribes @Handle[(:Projection)]`; each route and each line of a block stays on one line, only a rule may
+    /// continue on later lines.
     private mutating func route() throws -> GesSchemaRouteSyntax {
         var result = GesSchemaRouteSyntax()
         result.offset = position
@@ -620,58 +621,22 @@
         skipSpaces()
         let verbOffset = position
         let verb = word()
-        if verb == "subscribes" {
+        if verb == "subscribes" || verb == "owns" {
             skipSpaces()
+            result.server = side == "server"
             result.rootOffset = position
             result.root = try handleName()
+            if verb == "subscribes" {
+                result.subscribes = true
+                if position < bytes.count && bytes[position] == 40 { (result.projection, result.projectionOffset) = try handleProjection() }
+                skipSpaces()
+                try rejectVisibility()
+                return result
+            }
             skipSpaces()
-            try rejectVisibility()
-            result.server = side == "server"
-            result.subscribes = true
-            return result
-        }
-        if verb == "owns" {
-            skipSpaces()
-            result.rootOffset = position
-            result.root = try handleName()
-            skipSpaces()
-            if atWord("as") {
-                _ = word()
-                skipSpaces()
-                result.projectionOffset = position
-                result.projection = try typeName()
-                skipSpaces()
-            }
-            if atWord("sending") {
-                _ = word()
-                skipSpaces()
-                try expectWord("state")
-                skipSpaces()
-                result.sendingState = true
-            }
-            if atWord("accepting") {
-                _ = word()
-                skipSpaces()
-                try expectWord("changes")
-                skipSpaces()
-                try expectWord("from")
-                skipSpaces()
-                result.changesOffset = position
-                result.changesFrom = word()
-                if result.changesFrom != "client" && result.changesFrom != "server" { throw Failure(offset: result.changesOffset, message: "Expected 'client' or 'server'.") }
-                skipSpaces()
-            }
-            if atWord("visible") {
-                result.visibilityOffset = position
-                _ = word()
-                skipSpaces()
-                try expectWord("where")
-                skipTrivia()
-                expressionNesting = 0
-                result.visibility = try readExpression()
-            }
-            result.server = side == "server"
             result.owns = true
+            result.block = consume(123)
+            result.lines = result.block ? try ownsBlock(result.root) : [try ownsLine(false)]
             return result
         }
         if verb != "sends" && verb != "publishes" { throw Failure(offset: verbOffset, message: "Expected 'sends', 'publishes', 'owns' or 'subscribes'.") }
@@ -703,6 +668,90 @@
         result.server = side == "server"
         result.publishes = verb == "publishes"
         return result
+    }
+
+    /// The lines of an `owns` block after its `{`, through its `}`; at least one is a view.
+    private mutating func ownsBlock(_ handle: String) throws -> [GesSchemaOwnsLineSyntax] {
+        var lines: [GesSchemaOwnsLineSyntax] = []
+        let open = position - 1
+        skipSeparators()
+        while !consume(125) {
+            lines.append(try ownsLine(true))
+            try endEntry(125)
+            skipSeparators()
+        }
+        skipSpaces()
+        if lines.allSatisfy({ $0.attached }) { throw Failure(offset: open, message: "The block of '@\(handle)' has at least one view, 'as @\(handle)' or 'as :Projection'.") }
+        return lines
+    }
+
+    /// A view or attached type with its clauses, the same in a block and after `owns @Handle`: `as @Handle|:Projection` or
+    /// `attached @Handle`, then `[sending state] [accepting changes from client|server [where rule]] [visible where rule]`.
+    /// Without a block the name is optional, `as` names a projection only, and `attached` is no line.
+    private mutating func ownsLine(_ block: Bool) throws -> GesSchemaOwnsLineSyntax {
+        var line = GesSchemaOwnsLineSyntax()
+        line.offset = position
+        line.attached = block && atWord("attached")
+        if line.attached || atWord("as") {
+            _ = word()
+            skipSpaces()
+            line.nameOffset = position
+            if line.attached || block && position < bytes.count && bytes[position] == 64 { line.handle = try handleName() } else { line.projection = try typeName() }
+            skipSpaces()
+        } else if block {
+            throw failure("Expected 'as' or 'attached'.")
+        }
+        if atWord("sending") {
+            _ = word()
+            skipSpaces()
+            try expectWord("state")
+            skipSpaces()
+            line.sendingState = true
+        }
+        if atWord("accepting") {
+            _ = word()
+            skipSpaces()
+            try expectWord("changes")
+            skipSpaces()
+            try expectWord("from")
+            skipSpaces()
+            line.changesOffset = position
+            line.changesFrom = word()
+            if line.changesFrom != "client" && line.changesFrom != "server" { throw Failure(offset: line.changesOffset, message: "Expected 'client' or 'server'.") }
+            skipSpaces()
+            if atWord("where") {
+                line.changeRuleOffset = position
+                line.changeRule = try rule()
+            }
+        }
+        if atWord("visible") {
+            line.visibilityOffset = position
+            _ = word()
+            skipSpaces()
+            line.visibility = try rule()
+        }
+        return line
+    }
+
+    /// `where rule` of a network route.
+    private mutating func rule() throws -> GesSchemaExpressionSyntax {
+        try expectWord("where")
+        skipTrivia()
+        expressionNesting = 0
+        let rule = try readExpression()
+        skipSpaces()
+        return rule
+    }
+
+    /// The `(:P)` of `@Name(:P)`, a handle read through the projection `:P`, and where `:P` starts.
+    private mutating func handleProjection() throws -> (projection: String, offset: Int) {
+        try expect(40)
+        skipSpaces()
+        let offset = position
+        let projection = try typeName()
+        skipSpaces()
+        try expect(41)
+        return (projection, offset)
     }
 
     /// `let name be value`; a field named let is followed by its colon instead of a name.
@@ -939,14 +988,7 @@
         if consume(64) {
             result.kind = .handle
             result.name = try name(GesNames.type, "handle type name")
-            if consume(40) {
-                // `@Name(:P)`: a handle read through the projection `:P`.
-                skipSpaces()
-                result.projectionOffset = position
-                result.projection = try typeName()
-                skipSpaces()
-                try expect(41)
-            }
+            if position < bytes.count && bytes[position] == 40 { (result.projection, result.projectionOffset) = try handleProjection() }
             result.versioned = consume(126)
             skipSpaces()
             return result

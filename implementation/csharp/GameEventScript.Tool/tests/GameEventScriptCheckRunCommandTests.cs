@@ -312,6 +312,18 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(clash.StandardError, "limits.gess(1,1).");
     }
 
+    /// <summary>Verifies that the block of an owns route is formatted with one line per view and attached type, and that its
+    /// format is stable.</summary>
+    [TestMethod]
+    public void SchemaFormatWritesOwnsBlocks()
+    {
+        const string formatted = "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n";
+        Write("network.gess", "network   :Game as { party admin: :Boolean, server publishes :World latest, client subscribes @A( :P ), server owns @A { as  :P visible where party.admin or\n open, as @A sending state accepting   changes from client where open visible where party.admin // all\n\n attached @B accepting changes from client }, server owns @C { as @C }, server owns @D as :P accepting changes from client where open }\n");
+        Write("formatted.gess", formatted);
+        Assert.AreEqual(formatted, Run("schema", "format", "network.gess").StandardOutput.ReplaceLineEndings("\n"));
+        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
+    }
+
     /// <summary>Verifies the schema layout command: several roots, all roots, parameters, output files and usage errors.</summary>
     [TestMethod]
     public void SchemaLayoutCoversSeveralRoots()

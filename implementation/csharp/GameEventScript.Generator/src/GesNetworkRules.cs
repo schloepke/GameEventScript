@@ -74,14 +74,14 @@ internal sealed class GesRulePlan
     internal string Handle = "";
     internal GesPlanType State = null!;
 
-    // `Is<Type>Visible` in C#, camelCase in Swift and TypeScript.
-    internal static string Function(string handle, bool camel) => (camel ? "is" : "Is") + handle + "Visible";
+    // `Is<Type>Visible` in C#, camelCase in Swift and TypeScript; a projection among several views adds `As<Projection>`.
+    internal static string Function(GesLayoutOwner owner, bool camel) => (camel ? "is" : "Is") + owner.Handle + (owner.View.Length > 0 ? "As" + owner.View : "") + "Visible";
 
     // What the rule's expression reads: the state record, `self` and each party value as a member of the party values that the
     // language spells with `member`.
     internal GesComputedRule Computed(List<GesPartyPlan> parties, string stateType, Func<string, string> member, bool camel, bool typescript, string type)
     {
-        var rule = new GesComputedRule { Owner = State.Name, StateType = stateType, Rule = Rule, Function = Function(Handle, camel), Class = type };
+        var rule = new GesComputedRule { Owner = State.Name, StateType = stateType, Rule = Rule, Function = Function(Owner, camel), Class = type };
         foreach (var party in parties) rule.Parties[party.Name] = party.Reach("party." + member(party.Name), typescript);
         return rule;
     }

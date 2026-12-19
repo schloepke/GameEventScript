@@ -70,21 +70,51 @@ internal sealed class GesSchemaRouteSyntax
     // `client subscribes @Target`: Root names the handle type, and the route has no class, rate or other part.
     internal bool Subscribes { get; init; }
 
-    // The projection of `owns @Unit as :UnitPublic`, which the other side reads, without `:`; empty without one.
+    // The projection of `client subscribes @Target(:P)`, without `:`; empty without one.
     internal string Projection { get; init; } = "";
 
     internal int ProjectionOffset { get; init; }
 
-    // `owns @Target sending state`: the owner sends the state its party reads with each handle.
+    // The lines of an `owns` route in declared order: those of its block, or the one view of a route without a block.
+    internal GesSchemaOwnsLineSyntax[] Lines { get; init; } = [];
+
+    // Whether the `owns` route is written with a block.
+    internal bool Block { get; init; }
+
+    internal int Offset { get; init; }
+}
+
+// One line of an `owns` block, `as @Unit|:UnitPublic` or `attached @Part` with its clauses, or the view of a route without a
+// block, whose full state has no name.
+internal sealed class GesSchemaOwnsLineSyntax
+{
+    // `attached @Part`, a type attached to the owned root; otherwise a view of the owned type.
+    internal bool Attached { get; init; }
+
+    // The handle type after `as @` or `attached @`, without `@`; empty for a projection and the route without a block.
+    internal string Handle { get; init; } = "";
+
+    // The projection after `as :`, which the other side reads, without `:`; empty for the full state.
+    internal string Projection { get; init; } = "";
+
+    // Where the handle type or the projection stands.
+    internal int NameOffset { get; init; }
+
+    // `sending state`: the owner sends the state its party reads with each handle.
     internal bool SendingState { get; init; }
 
-    // The side of `owns @Target accepting changes from client|server`, whose change requests the owner takes; empty without one.
+    // The side of `accepting changes from client|server`, whose change requests the owner takes; empty without one.
     internal string ChangesFrom { get; init; } = "";
 
     internal int ChangesOffset { get; init; }
 
-    // The rule of `owns @Target visible where rule`, which decides per entry and party whether the owner shows an entry to the
-    // other side, and where `visible` starts; null without one.
+    // The rule of `accepting changes from client where rule` and where `where` starts; null without one.
+    internal GesSchemaExpressionSyntax? ChangeRule { get; init; }
+
+    internal int ChangeRuleOffset { get; init; }
+
+    // The rule of `visible where rule`, which decides per entry and party whether the owner shows an entry to the other side,
+    // and where `visible` starts; null without one.
     internal GesSchemaExpressionSyntax? Visibility { get; init; }
 
     internal int VisibilityOffset { get; init; }

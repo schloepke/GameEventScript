@@ -1027,7 +1027,7 @@ internal sealed partial class GesFileScope
             if (handle.Id.Kind == GesSchemaTypeKind.Number)
                 foreach (var bound in new[] { handle.Id.Constraints.Lower!, handle.Id.Constraints.Upper! })
                     if (bound.IsParameter) throw Error(Code.InvalidHandle, bound.Offset, "A handle type's bounds are literals or constants, never parameters.");
-                    else if (bound.Value.Exponent + Digits(Math.Abs(bound.Value.Significand)) > 18)
+                    else if (bound.Value.Exponent + Digits(bound.Value.Significand) > 18)
                         throw Error(Code.InvalidHandle, bound.Offset, "An integer id or part lies within 18 digits.");
         }
     }
@@ -1966,10 +1966,11 @@ internal sealed partial class GesFileScope
         return value;
     }
 
+    // The decimal digits of a value without its sign; the smallest Int64 has no positive counterpart.
     private static int Digits(long value)
     {
         var digits = 1;
-        while (value >= 10)
+        while (value is >= 10 or <= -10)
         {
             value /= 10;
             digits++;

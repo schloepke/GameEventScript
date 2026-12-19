@@ -54,15 +54,18 @@ The [schema grammar](Schemas.md#grammar) reads it:
 ```text
 network = "network" ":" TypeName "as" "{" ( route | party ) { sep ( route | party ) } "}"
 route   = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
-          ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ] | "owns" "@" TypeName
-          [ "as" ":" TypeName ] [ "sending" "state" ] [ "accepting" "changes" "from" ( "client" | "server" ) ]
+          ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ]
+          | "owns" "@" TypeName ( [ "as" ":" TypeName ] clauses | "{" line { sep line } "}" )
+          | "subscribes" "@" TypeName [ "(" ":" TypeName ")" ] )
+line    = "as" ( "@" TypeName | ":" TypeName ) clauses | "attached" "@" TypeName clauses
+clauses = [ "sending" "state" ]
+          [ "accepting" "changes" "from" ( "client" | "server" ) [ "where" expression ] ]
           [ "visible" "where" expression ]
-          | "subscribes" "@" TypeName )
 party   = "party" LowerName ":" type
 ```
 
-Routes and party values are separated by commas or line breaks; repeated and trailing separators are
-allowed. Each route stays on one line; only a visibility rule, the last clause of its route, may continue on later lines
+Routes, party values and the lines of an `owns` block are separated by commas or line breaks; repeated and trailing
+separators are allowed. Each route and each line of a block stays on one line; only a rule may continue on later lines
 where a [computed expression](Schemas.md#computed-fields) may, after an operator, a keyword or a comma.
 
 - **Side.** `client` routes go from the client to the server, `server` routes the other
@@ -82,14 +85,14 @@ where a [computed expression](Schemas.md#computed-fields) may, after an operator
   [constant](Schemas.md#network-constants).
 - **`owns`** names a [handle type](Schemas.md#handles) whose objects that side owns: `server owns @Target`. Its
   handles cross the network as identities; the owner is the side that can resolve them. A network names a handle type
-  in at most one `owns` route, and an attached type in none, since its root's owner owns it; a keyed type has a route of its own. An `owns` route carries no
+  in at most one `owns` route, with or without a [block](#owns-blocks), and an attached type in none, since its root's owner owns it; a keyed type has a route of its own. An `owns` route carries no
   payload, has no class, rate, route index or channel and does not count towards the route limit. The owning side is
   the [owner](Documents.md#the-store-model) of the type's store and alone answers index and resolve requests; the
   other side only reads. The session synchronizes the type's [store](#stores). *Since: Unreleased.*
 - **`as :P`** after `owns` names a [projection](Schemas.md#projections) of the handle type's state: the other side
   reads that type's state only as `:P`. Every handle of the type in a route from the owner, at any depth of its root,
   reads `:P` or a projection that narrows it (`@Unit(:UnitPublic)`); a full view or a wider projection would show the
-  other side fields the owner does not share. Routes towards the owner may carry any view. A
+  other side fields the owner does not share. [Reading handles](#reading-handles) owns the rule for several views. Routes towards the owner may carry any view. A
   [pinned](Schemas.md#handles) `@X(:P)~` of a type with a revision version in a route from the owner is an error: a
   revision counts changes of the whole state, which the projected side cannot follow, so such handles cross that
   route unpinned. A content hash pins the projection's own hash. Without `as` the other side reads full views and
@@ -99,12 +102,15 @@ where a [computed expression](Schemas.md#computed-fields) may, after an operator
 - **`accepting changes from`** names the other side, whose [change requests](HostRuntime.md#change-requests) to the
   type's store the owner accepts for its decision: `server owns @Unit accepting changes from client`. It needs a type
   with state. Without it the owner answers every change request to the store with `#noRight`; with it, the owner's
-  change validator and change request handlers decide. An attached type's store follows its root's route.
-  *Since: Unreleased.*
+  change validator and change request handlers decide. Without a block an attached type's store follows its root's route.
+  *Since: Unreleased.* — *Not yet available:* this clause in a [block](#owns-blocks), and the rule of `accepting changes
+  from client where rule`, which reads what a [visibility rule](#visibility-rules) reads. Both are parsed and checked, and
+  then rejected with `schema.invalidRoute`, because no session carries them out yet.
 - **`subscribes`** names a handle type with state whose store the other side owns, directly or through its root:
-  `client subscribes @Unit`. The connection of that side keeps the whole store current through a
+  `client subscribes @Unit`, or one of its views, `client subscribes @Unit(:UnitPublic)`. The connection of that side keeps the whole store current through a
   [static subscription](#static-subscriptions). Like `owns` it carries no payload, has no class, rate, route index or
-  channel and does not count towards the route limit; a network names a handle type in at most one `subscribes` route.
+  channel and does not count towards the route limit; a network names a view in at most one `subscribes` route.
+  Without a projection it means the [unnamed view](#choosing-a-view), and a named one must be a view the network lists.
   *Since: Unreleased.*
 - **`party`** declares a [party value](#party-values): `party viewer: @Profile`. It is no route. *Since: Unreleased.*
 - **`visible where`** after `owns` gives the type's store a [visibility rule](#visibility-rules): `server owns @Profile
@@ -121,13 +127,77 @@ nowhere in a network.
 
 | Code | Condition |
 | --- | --- |
-| `schema.unknownName` | a route names no declared handle type with `@` or no declared projection after `owns ... as`, no declared message or message set without `:`, no declared schema with it, or a rate names no constant of its file; a set named with `:`, the spelling of 0.6.0, adds a hint to the spelling without it |
-| `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s`; `accepting changes from` names the owning side itself (reported at the side); or a `subscribes` route names a type no side owns or one its own side owns |
-| `schema.duplicateRoute` | a side names the same root twice with the same verb, or two `owns` or two `subscribes` routes name the same handle type |
-| `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, a `subscribes` route names a type without state, or a route from the owner of a projected handle type pins a handle of it with a revision version (`@X(:P)~`); reported at the route's root |
-| `schema.invalidProjection` | the projection of an `owns` route does not narrow the handle type's state (reported at the projection), or a route from the owner carries a handle of that type in a view that is not the projection or one that narrows it (reported at the route's root) |
+| `schema.unknownName` | a route or a line of a block names no declared handle type with `@` or no declared projection after `as` or in `subscribes @X(:P)`, no declared message or message set without `:`, no declared schema with it, or a rate names no constant of its file; a set named with `:`, the spelling of 0.6.0, adds a hint to the spelling without it |
+| `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s`; `accepting changes from` names the owning side itself (reported at the side); or a `subscribes` route names a type no side owns or one its own side owns, a view the network does not list (reported at the projection), no view of a type with several views and no full state, or an attached type without a store; in a [block](#owns-blocks), `as` names another handle type than the block's, or `attached` no type with state attached to it (reported at the name) |
+| `schema.duplicateRoute` | a side names the same root twice with the same verb, two `owns` routes name the same handle type, two `subscribes` routes the same view, or two lines of a block the same view or attached type (reported at the second line) |
+| `schema.syntax` | a block is empty or lists no view (reported at `{`), a line starts with neither `as` nor `attached`, a clause or view stands beside the block, or `owns @X as @X` stands without one |
+| `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, a `subscribes` route names a type without state, or a route from the owner [pins a handle](#reading-handles) that reads a view without a version; reported at the route's root |
+| `schema.invalidProjection` | a projection after `as` does not narrow the handle type's state (reported at the projection), or a route from the owner carries a handle that [reads no listed view](#reading-handles) (reported at the route's root) |
 | `schema.tooLarge` | a network has more than 64 routes |
 | `schema.duplicateName` | a network declares a party value twice (reported at the second name) *Since: Unreleased.* |
+
+### Owns blocks
+
+> **Since: Unreleased**
+
+A block lists several views of a handle type's state, each with clauses of its own, so parties with different rights
+read different fields and entries of the same objects:
+
+```gess
+server owns @Workflow {
+  as @Workflow visible where party.isAdmin
+  as :WorkflowPublic visible where party.isPartner
+  as :ArchivedWorkflow visible where party.isAdmin
+}
+```
+
+- `as @X` lists the full state and names the block's own type; without that line the other side never reads the full
+  state. `as :P` lists a [projection](Schemas.md#projections) of the state, also a filtered one. A block lists at least one
+  view and each view once.
+- The clauses `sending state`, `accepting changes from` and `visible where` belong to their line. Nothing is inherited from
+  another line, and no clause stands outside the braces. A rule reads the full state, whatever its line lists.
+- Each view is a [store](#stores) of its own, with its own index, channel, cache and rule.
+- The order of the lines does not matter: the network orders the views of a type with the full state first and the
+  projections then in ascending scalar order of their names.
+- A route without a block equals a block with its one line, [network hash](#network-hash) included: `owns @X` is the line
+  `as @X`, and `owns @X as :P` the line `as :P`.
+- In a block a type attached to `@X` has no store unless a line names it: its handles may cross the network, but the other
+  side cannot read their state. Without a block its store follows the root's route, with the same `sending state` and
+  `accepting changes from`; a `visible where` rule on that route is therefore an error when the network reaches such a
+  type, and a block is the way to write it.
+
+*Not yet available:* a line `attached @Part clauses` gives a type with state attached to the block's root a store of its
+own with clauses of its own, whether or not a route reaches it. Such a line is parsed and checked, and then rejected with
+`schema.invalidRoute`, because no session keeps that store yet. Its [canonical form](#network-hash) is already fixed.
+
+#### Choosing a view
+
+Where a handle type stands without a view, as in `client subscribes @X`, it means the full state if the network lists it,
+and else the only listed view. With several projections and no full state there is no such view, and the name must be
+written. A named view, as in `client subscribes @X(:P)`, is exactly that view and never a wider one.
+`FindStore(typeName)` (Swift `findStore(_:)`) follows the first rule, `FindStore(typeName, viewName)` (Swift
+`findStore(_:_:)`) the second.
+
+#### Reading handles
+
+A handle that a route from the owner carries, at any depth of its root, reads the state of its object through one listed
+view. With one view it must be read as that view or as a projection that narrows it. With several, `@X(:P)` reads `:P` if it
+is listed, and else the nearest listed view that `:P` selects from, directly or through further projections, as long as
+neither `:P` nor a projection between them has a `where` of its own: reading such a wider view would show an entry the
+filter hides. `@X` reads the full state. A handle without such a view is `schema.invalidProjection`. Routes towards the
+owner may carry any handle.
+
+A [pinned](Schemas.md#handles) handle needs a view whose entries carry the version; otherwise it is `schema.invalidHandle`.
+A revision and a hash the owner computes count changes of the whole object, so a view that shows only a part of it would
+reveal that something hidden changed. The entries of these [stores](#stores) therefore carry no such version:
+
+- a projection among several views; `as @X` keeps the version;
+- every view of a block that has an `attached` line and either several views or a rule, and the stores of its `attached` lines,
+  whose version is their root's. *(Not yet available, like the lines.)*
+
+A `hash(#ges)` covers only the fields of the view itself, so every view of the type keeps it, but not the store of an
+`attached` line, whose version it is not. A handle of an attached type pins its root's version and needs a root view that
+carries it. A single view follows the rules of `as :P` above: its revision handles cross unpinned.
 
 ### Party values
 
@@ -180,7 +250,7 @@ changed value.
 
 > **Since: Unreleased**
 
-`visible where rule` after `owns @Name` decides per entry and party whether the owner shows an entry of the type's store
+`visible where rule` after `owns @Name` or in a line of its [block](#owns-blocks) decides per entry and party whether the owner shows an entry of the type's store
 to the other side; it never changes an entry's content, encoding or version. The rule is a
 [computed expression](Schemas.md#computed-fields) that gives a Boolean and reads:
 
@@ -228,7 +298,7 @@ The rule is part of the network hash.
 
 | Code | Condition |
 | --- | --- |
-| `schema.invalidRoute` | `visible where` follows a `sends`, `publishes` or `subscribes` route, the owned type has no state (reported at `visible`), the network has a store of a type attached to the owned type (reported at `visible`), or a party value has a type it cannot have (reported at the type) |
+| `schema.invalidRoute` | `visible where` follows a `sends`, `publishes` or `subscribes` route, the owned type has no state (reported at `visible`), the route has no [block](#owns-blocks) and the network has a store of a type attached to the owned type (reported at `visible`), or a party value has a type it cannot have (reported at the type) |
 | `schema.unknownName` | `party.name` names no party value of the network |
 | `schema.invalidExpression` | the rule gives no Boolean or reads what a computed expression cannot; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](#visibility-meta-members) stands outside a visibility rule, follows no handle, is none of `@root`, `@id` and `@part` (reported at its name), names a root, id or part the handle's type does not have, or an id or part that is a Text, or `@root` compares with a handle of another type |
 | `schema.computedMayBeAbsent` | the rule reads an optional field of the state that may be absent without `has value` or `default` |
@@ -262,11 +332,12 @@ party <name> <type>
 
 `<type>` is written as the [canonical form](Schemas.md#canonical-form) writes a field type, such as `@Profile`,
 `Boolean`, `Tag(#red #blue)` or `Number integer between 0e0 99e0`; a tag set or named type is written as the type it
-stands for. Then one `owns` line follows per `owns` route in ascending scalar order of the handle type's name
+stands for. Then one `owns` line follows per view of an `owns` route in ascending scalar order of the handle type's name,
+the views of one type with the full state first and then in ascending scalar order of the projection's name
 *(Since: Unreleased)*:
 
 ```text
-owns <client|server> <HandleName> <handle hash> <state hash> [as <ProjectionName> <projection hash>] [sending] [accepting] [visible <rule>]
+owns <client|server> <HandleName> <handle hash> <state hash> [as <ProjectionName> <projection hash>] [sending] [accepting [where <rule>]] [visible <rule>]
 ```
 
 `<handle hash>` is the [handle hash](Schemas.md#canonical-form) and `<state hash>` the schema hash of the state schema,
@@ -274,7 +345,18 @@ each as 16 lowercase hexadecimal digits, so both sides agree on the identity and
 `as` and the schema hash of the projection follow only with a projection, `sending` only with `sending state` and
 `accepting` only with `accepting changes from`, so an `owns` route without them keeps its line. `visible` and the
 [visibility rule](#visibility-rules) in the [prefix form](Schemas.md#canonical-form) of computed expressions follow only
-with a rule, and a network without party values and rules keeps its hash *(Since: Unreleased)*. One `store` line per [store](#stores) follows in store order:
+with a rule, and a network without party values and rules keeps its hash *(Since: Unreleased)*. `where` and the rule
+of `accepting changes from` follow `accepting` in the same form.
+
+*Not yet available:* the `owns` lines of a type are followed by one line per `attached` line of its block that has a rule, in
+ascending scalar order of the attached type's name, with the handle hash and state hash of the attached type:
+
+```text
+attached <client|server> <HandleName> <handle hash> <state hash> [accepting [where <rule>]] [visible <rule>]
+```
+
+An `attached` line without a rule shows only in the `store` line below, so a block whose lines say what a route without a
+block means has that route's hash. One `store` line per [store](#stores) follows in store order:
 
 ```text
 store <HandleName> <client|server> <ViewName> <view binding hash> [sending] [accepting] [subscribed]
@@ -597,17 +679,20 @@ encoder's output and accepted and rejected streams.
 
 > **Since: Unreleased**
 
-A network synchronizes one [store](Documents.md#the-store-model) per handle type it can carry with state:
+A network synchronizes one [store](Documents.md#the-store-model) per view of a handle type it can carry with state:
 
-- every type an `owns` route names that has a state, in the order of the `owns` lines of the [network
-  hash](#network-hash);
-- then every [attached](Schemas.md#handles) type with a state whose root an `owns` route names and that a route root or
-  the view of an earlier store reaches at any depth, in ascending scalar order of its name. Its root's owner owns it, and
-  it sends state when its root's store does.
+- every view of a type an `owns` route names that has a state, in the order of the `owns` lines of the [network
+  hash](#network-hash): one per route without a [block](#owns-blocks), one per `as` line of a block;
+- then every [attached](Schemas.md#handles) type with a state whose root an `owns` route without a block names and that a
+  route root, the view of an earlier store or a `subscribes` route reaches at any depth, in ascending scalar order of its
+  name. Its root's owner owns it, and it sends state when its root's store does.
+
+*Not yet available:* a session serves and reads only the [unnamed view](#choosing-a-view) of a type with several views. The
+stores of its other views exist, with their index and channel, but stay without a source and without entries.
 
 A stateless type has no store: its handles cross the network as identities only. A store's position, counting from 0,
 is its store index; its channel is the route count plus the index plus 1. The *view* of a store is the projection of
-its `owns` route, or else the type's state schema; it is bound with the network's parameter values, and every entry
+its `owns` route or line, or else the type's state schema; it is bound with the network's parameter values, and every entry
 travels in its encoding as an [entry](Schemas.md#entry-deltas).
 
 The owner registers a [resolver](HostRuntime.md#handles) per store it owns, and the host passes the party every call
@@ -744,7 +829,7 @@ version is rejected at that call ([versions](HostRuntime.md#handles)).
 
 Script-declared handle types never travel: a network names only handle types of its schema set, and a program's own
 types have no store or route. A per-field marker that sends one field's state while another field of the same type
-sends handles alone is not part of this version: the choice is one per handle type and network.
+sends handles alone is not part of this version: the choice is one per [view](#owns-blocks) of a handle type and network.
 
 #### Change requests
 

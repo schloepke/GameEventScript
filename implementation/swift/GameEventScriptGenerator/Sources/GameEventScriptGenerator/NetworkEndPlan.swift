@@ -83,7 +83,7 @@ struct GesNetworkEndPlan {
         names.append((swift ? "bound" : "Bound", "the bound network property"))
         if !network.parties.isEmpty { names.append(("Party", "\(GesSchemaPlanner.nestedTypeOrigin)of the party values")) }
         for owner in network.owners where owner.visibility != nil {
-            names.append((GesRulePlan.function(owner.handle, camel: swift), "the visibility rule function of @\(owner.handle)"))
+            names.append((GesRulePlan.function(owner, camel: swift), "the visibility rule function of @\(owner.handle)\(owner.view.isEmpty ? "" : " as :" + owner.view)"))
         }
         for route in network.routes {
             let label = "the route \(route.side) \(route.verb) \(route.written)"

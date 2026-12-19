@@ -17,6 +17,12 @@ extension GesTypeScriptEmitter {
         }
 
         for network in layout.networks {
+            // Stores that the layout lists name their views.
+            if !network.stores.isEmpty {
+                for store in network.stores { add(store.view) }
+                continue
+            }
+
             var owned: Set<String> = []
             for owner in network.owners {
                 owned.insert(owner.handle)
@@ -140,7 +146,8 @@ extension GesTypeScriptEmitter {
 
         func scratch(_ route: GesLayoutRoute) -> String { "__out" + (route.verb == "publishes" ? "Publish" : "Send") + route.root }
 
-        let stores = network.owners.filter { $0.side != "client" }
+        // The cache a lookup by the type alone gives; the client reads no projection among several views yet.
+        let stores = network.owners.filter { $0.side != "client" && $0.view.isEmpty }
         var names: [(name: String, origin: String)] = [
             ("end", "the wrapped end"), ("connection", "the connection"), ("close", "the close method"), ("poll", "the poll method"), ("connect", "the connect function"),
             ("constructor", "the constructor"), ("setToken", "the set token method"),

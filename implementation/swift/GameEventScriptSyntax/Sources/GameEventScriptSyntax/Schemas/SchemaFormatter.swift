@@ -100,17 +100,23 @@
                 }
                 for route in declaration.routes {
                     if route.subscribes {
-                        output += "  \(route.server ? "server" : "client") subscribes @\(route.root)\n"
+                        output += "  \(route.server ? "server" : "client") subscribes @\(route.root)"
+                        if !route.projection.isEmpty { output += "(:\(route.projection))" }
+                        output += "\n"
                         continue
                     }
                     if route.owns {
                         output += "  \(route.server ? "server" : "client") owns @\(route.root)"
-                        if !route.projection.isEmpty { output += " as :\(route.projection)" }
-                        if route.sendingState { output += " sending state" }
-                        if !route.changesFrom.isEmpty { output += " accepting changes from \(route.changesFrom)" }
-                        if let rule = route.visibility {
-                            output += " visible where "
-                            expression(rule, 0, &output)
+                        if route.block {
+                            output += " {\n"
+                            for line in route.lines {
+                                output += "   "
+                                ownsLine(line, &output)
+                                output += "\n"
+                            }
+                            output += "  }"
+                        } else {
+                            ownsLine(route.lines[0], &output)
                         }
                         output += "\n"
                         continue
@@ -173,6 +179,23 @@
             }
         }
         return output
+    }
+
+    /// A view or attached type of an `owns` route with its clauses, each part after a space.
+    private static func ownsLine(_ line: GesSchemaOwnsLineSyntax, _ output: inout String) {
+        if line.attached { output += " attached" } else if !line.handle.isEmpty || !line.projection.isEmpty { output += " as" }
+        if !line.handle.isEmpty { output += " @\(line.handle)" }
+        if !line.projection.isEmpty { output += " :\(line.projection)" }
+        if line.sendingState { output += " sending state" }
+        if !line.changesFrom.isEmpty { output += " accepting changes from \(line.changesFrom)" }
+        if let rule = line.changeRule {
+            output += " where "
+            expression(rule, 0, &output)
+        }
+        if let rule = line.visibility {
+            output += " visible where "
+            expression(rule, 0, &output)
+        }
     }
 
     /// The source spelling of an expression on one line.

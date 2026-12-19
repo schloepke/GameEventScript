@@ -105,6 +105,17 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(result.output, "")
     }
 
+    func testSchemaFormatWritesOwnsBlocks() throws {
+        let formatted =
+            "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n"
+        let source = try file(
+            "network.gess",
+            "network   :Game as { party admin: :Boolean, server publishes :World latest, client subscribes @A( :P ), server owns @A { as  :P visible where party.admin or\n open, as @A sending state accepting   changes from client where open visible where party.admin // all\n\n attached @B accepting changes from client }, server owns @C { as @C }, server owns @D as :P accepting changes from client where open }\n"
+        )
+        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
+        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
+    }
+
     func testSchemaSharedConstantsSpanFiles() throws {
         let limits = try file("limits.gess", "shared   constant $cap be 7\nconstant $local be 1\n")
         let box = try file("box.gess", "schema :Crate as { n: :Number integer between 0 and $cap }\n")

@@ -2760,3 +2760,1383 @@ schemaApi:
 gesBlock: expect
 schema: {"error": {"code": "schema.computedMayBeAbsent", "line": 8, "column": 38}}
 ```
+
+---
+
+## Test: a block lists several views of a type
+
+Each `as` line is a view with clauses of its own: an `owns` line and a `store` line of the canonical form, the full state first and then the projections in scalar order.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-views
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party isAdmin: :Boolean\n  party isPartner: :Boolean\n  server publishes :World latest\n  server owns @Workflow {\n    as :WorkflowPublic visible where party.isPartner\n    as @Workflow visible where party.isAdmin\n    as :ArchivedWorkflow sending state visible where party.isAdmin\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nparty isAdmin Boolean\nparty isPartner Boolean\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 visible (party isAdmin)\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as ArchivedWorkflow 3362a5c5d0b308ec sending visible (party isAdmin)\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856 visible (party isPartner)\nstore Workflow server Workflow b90b0882bbda1264\nstore Workflow server ArchivedWorkflow f0687ec72ef0f764 sending\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "070983d6eaea917a"}}
+```
+
+---
+
+## Test: the order of the lines does not matter
+
+The lines of `network-block-views` in another order, separated by commas, give the same canonical form and hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-views-reordered
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party isAdmin: :Boolean\n  party isPartner: :Boolean\n  server publishes :World latest\n  server owns @Workflow { as :ArchivedWorkflow sending state visible where party.isAdmin,, as @Workflow visible where party.isAdmin, as :WorkflowPublic visible where party.isPartner, }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nparty isAdmin Boolean\nparty isPartner Boolean\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 visible (party isAdmin)\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as ArchivedWorkflow 3362a5c5d0b308ec sending visible (party isAdmin)\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856 visible (party isPartner)\nstore Workflow server Workflow b90b0882bbda1264\nstore Workflow server ArchivedWorkflow f0687ec72ef0f764 sending\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "070983d6eaea917a"}}
+```
+
+---
+
+## Test: clauses are not inherited between lines
+
+Only the line that writes a clause has it: the full state is hidden behind a rule, the projection is visible to everyone.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-no-inheritance
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party isAdmin: :Boolean\n  party isPartner: :Boolean\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow sending state visible where party.isAdmin\n    as :WorkflowPublic\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nparty isAdmin Boolean\nparty isPartner Boolean\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 sending visible (party isAdmin)\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856\nstore Workflow server Workflow b90b0882bbda1264 sending\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "db2e311d810ea3aa"}}
+```
+
+---
+
+## Test: a route of the full state
+
+The canonical form that `network-block-full` repeats.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-route-full
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party isAdmin: :Boolean\n  party isPartner: :Boolean\n  server publishes :World latest\n  server owns @Workflow sending state visible where party.isAdmin\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nparty isAdmin Boolean\nparty isPartner Boolean\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 sending visible (party isAdmin)\nstore Workflow server Workflow b90b0882bbda1264 sending\n", "hash": "78d40d3dcc1a209e"}}
+```
+
+---
+
+## Test: a block with the full state equals the route
+
+A block with the one line `as @Workflow` has the canonical form and hash of `server owns @Workflow` with the same clauses.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-full
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party isAdmin: :Boolean\n  party isPartner: :Boolean\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow sending state visible where party.isAdmin\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nparty isAdmin Boolean\nparty isPartner Boolean\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 sending visible (party isAdmin)\nstore Workflow server Workflow b90b0882bbda1264 sending\n", "hash": "78d40d3dcc1a209e"}}
+```
+
+---
+
+## Test: a route of a projection
+
+The canonical form that `network-block-projection` repeats.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-route-projection
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party isAdmin: :Boolean\n  party isPartner: :Boolean\n  server publishes :World latest\n  server owns @Workflow as :WorkflowPublic visible where not isArchived\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nparty isAdmin Boolean\nparty isPartner Boolean\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856 visible (not (field isArchived))\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "a9926e796d37141d"}}
+```
+
+---
+
+## Test: a block with a projection equals the route
+
+A block with the one line `as :WorkflowPublic` has the canonical form and hash of `server owns @Workflow as :WorkflowPublic` with the same clauses.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-projection
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party isAdmin: :Boolean\n  party isPartner: :Boolean\n  server publishes :World latest\n  server owns @Workflow {\n    as :WorkflowPublic visible where not isArchived\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nparty isAdmin Boolean\nparty isPartner Boolean\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856 visible (not (field isArchived))\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "a9926e796d37141d"}}
+```
+
+---
+
+## Test: a rule in a block continues across lines
+
+A rule continues after an operator, and the next line starts another view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-rule-continues
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party isAdmin: :Boolean\n  party isPartner: :Boolean\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow visible where party.isAdmin or\n      not isArchived\n    as :WorkflowPublic // the partners\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nparty isAdmin Boolean\nparty isPartner Boolean\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 visible (or (party isAdmin) (not (field isArchived)))\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856\nstore Workflow server Workflow b90b0882bbda1264\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "dd3f330647ce6169"}}
+```
+
+---
+
+## Test: a stateless type in a block
+
+A type without state may have a block; it has an `owns` line and no store, as without one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-stateless
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Ping { as @Ping }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns server Ping 087a9f8dba8f157c none\n", "hash": "ae4f1a1de4992ba9"}}
+```
+
+---
+
+## Test: an attached type without a line has no store
+
+The root of the route reaches the attached type. Without a block its store follows the root; in a block it has no store, so the form ends with the store of the root.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-attached-without-line
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { personal: @AccountPersonal, account: @Account }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account { as @Account }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 c0cdfa3f33601857\nowns server Account d074973ff3a506ca 2b8b1f9d7e456674\nstore Account server Account b085d6c26b2902ad\n", "hash": "9a70d60e962f0604"}}
+```
+
+---
+
+## Test: an attached type without a block
+
+The same network without a block: the attached type has a store that follows the route of its root.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-route-attached-reached
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { personal: @AccountPersonal, account: @Account }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 c0cdfa3f33601857\nowns server Account d074973ff3a506ca 2b8b1f9d7e456674\nstore Account server Account b085d6c26b2902ad\nstore AccountPersonal server Personal b6a7637ba1995264\n", "hash": "07a32e55b3ace348"}}
+```
+
+---
+
+## Test: a block with a rule and an attached type without a line
+
+A rule needs no line for an attached type that has no store in the block.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-attached-rule
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { personal: @AccountPersonal }\nnetwork :Game as {\n  party account: @Account\n  server publishes :World latest\n  server owns @Account { as @Account visible where self = party.account }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 ed5699868a95ed68\nparty account @Account\nowns server Account d074973ff3a506ca 2b8b1f9d7e456674 visible (equal (self) (party account))\nstore Account server Account b085d6c26b2902ad\n", "hash": "9e3a716cd4a458a3"}}
+```
+
+---
+
+## Test: handles read the listed views
+
+A route from the owner carries a handle of a listed view, of an unfiltered projection of one, and of the full state, which alone may be pinned.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-handles
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow~, b: @Workflow(:WorkflowPublic), c: @Workflow(:Label), d: @Workflow(:ArchivedWorkflow) }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n    as :ArchivedWorkflow\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 70ea9312b3815ce1\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as ArchivedWorkflow 3362a5c5d0b308ec\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856\nstore Workflow server Workflow b90b0882bbda1264\nstore Workflow server ArchivedWorkflow f0687ec72ef0f764\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "ee4e7a68177dec40"}}
+```
+
+---
+
+## Test: handles towards the owner carry any view
+
+A route towards the owner is free.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-handles-inbound
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow~, b: @Workflow(:OpenLabel) }\nnetwork :Game as {\n  client publishes :World latest\n  server owns @Workflow {\n    as :WorkflowPublic\n    as :ArchivedWorkflow\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute client publishes World latest 0 7a5129d19c9c183d\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as ArchivedWorkflow 3362a5c5d0b308ec\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856\nstore Workflow server ArchivedWorkflow f0687ec72ef0f764\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "065a4cff9be44f8e"}}
+```
+
+---
+
+## Test: a pinned content hash of a view
+
+A content hash covers only the fields of the view itself, so it may be pinned in every view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-pinned-hash
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by hash(#ges)\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow~, b: @Workflow(:WorkflowPublic)~ }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 759a78f4fa60790b\nowns server Workflow 9725a2f1cc7b017b 1e5aa345b2026f11\nowns server Workflow 9725a2f1cc7b017b 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856\nstore Workflow server Workflow b90b0882bbda1264\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "f8bb1a7d4c46c0dd"}}
+```
+
+---
+
+## Test: subscribes names views
+
+Each `subscribes` route marks the store of its view; without a projection it means the full state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-views
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n    as :ArchivedWorkflow\n  }\n  client subscribes @Workflow(:ArchivedWorkflow)\n  client subscribes @Workflow\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as ArchivedWorkflow 3362a5c5d0b308ec\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856\nstore Workflow server Workflow b90b0882bbda1264 subscribed\nstore Workflow server ArchivedWorkflow f0687ec72ef0f764 subscribed\nstore Workflow server WorkflowPublic c7d59eff76877ad4\n", "hash": "1063b408cf06a8be"}}
+```
+
+---
+
+## Test: subscribes without a projection takes the only view
+
+A type with one view needs no name for it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-only-view
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow as :WorkflowPublic\n  client subscribes @Workflow\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856\nstore Workflow server WorkflowPublic c7d59eff76877ad4 subscribed\n", "hash": "537298b3b9736df5"}}
+```
+
+---
+
+## Test: subscribes names the only view
+
+The same network with the view named has the same canonical form and hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-named-only-view
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow as :WorkflowPublic\n  client subscribes @Workflow(:WorkflowPublic)\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns server Workflow 48ceb7507fafff74 1e5aa345b2026f11 as WorkflowPublic 58a6caab1a83b856\nstore Workflow server WorkflowPublic c7d59eff76877ad4 subscribed\n", "hash": "537298b3b9736df5"}}
+```
+
+---
+
+## Test: an empty block
+
+A block has at least one view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-empty
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 25}}
+```
+
+---
+
+## Test: a line starts with as or attached
+
+Any other word is `schema.syntax`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-line-word
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { visible where isOpen }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 27}}
+```
+
+---
+
+## Test: a block without a view
+
+An `attached` line alone is `schema.syntax`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-only-attached
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account { attached @AccountPersonal }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 24}}
+```
+
+---
+
+## Test: no clause before a block
+
+The clauses belong to the lines.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-clause-before
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow sending state { as @Workflow }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 39}}
+```
+
+---
+
+## Test: no projection before a block
+
+The views belong to the lines.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-projection-before
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow as :WorkflowPublic { as @Workflow }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 44}}
+```
+
+---
+
+## Test: no clause after a block
+
+The clauses belong to the lines.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-clause-after
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { as @Workflow } sending state\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 42}}
+```
+
+---
+
+## Test: lines are separated
+
+Two lines on one line need a comma.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-separator
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { as @Workflow as :WorkflowPublic }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 40}}
+```
+
+---
+
+## Test: the full state is named in a block only
+
+Without a block `owns @Workflow` already means the full state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-route-names-full-state
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow as @Workflow\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 28}}
+```
+
+---
+
+## Test: a block names its own type
+
+`as` with another handle type is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-other-type
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { as @Account }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 18, "column": 30}}
+```
+
+---
+
+## Test: a projection named twice
+
+A view named twice is `schema.duplicateRoute`, reported at the second line.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-duplicate-projection
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as :WorkflowPublic\n    as :WorkflowPublic sending state\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateRoute", "line": 20, "column": 5}}
+```
+
+---
+
+## Test: the full state named twice
+
+The full state is a view like the others.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-duplicate-full
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as @Workflow\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateRoute", "line": 20, "column": 5}}
+```
+
+---
+
+## Test: a block and a route of one type
+
+A second `owns` of the type is `schema.duplicateRoute`, whatever views it lists.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-second-owns
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { as @Workflow }\n  server owns @Workflow as :WorkflowPublic\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateRoute", "line": 19, "column": 3}}
+```
+
+---
+
+## Test: a view that is not declared
+
+As without a block.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-unknown-projection
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { as :Missing }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 18, "column": 30}}
+```
+
+---
+
+## Test: a view of another state
+
+As without a block.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-foreign-projection
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { as :AccountPublic }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidProjection", "line": 18, "column": 30}}
+```
+
+---
+
+## Test: a handle without projection needs the full state
+
+`@Workflow` reads the full state, which the block does not list.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-handle-full
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as :WorkflowPublic\n    as :ArchivedWorkflow\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidProjection", "line": 17, "column": 20}}
+```
+
+---
+
+## Test: a handle does not drop its own rule
+
+`:OpenLabel` selects from the listed `:WorkflowPublic` with a `where` of its own, which no listed view applies.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-handle-own-rule
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow(:OpenLabel) }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidProjection", "line": 17, "column": 20}}
+```
+
+---
+
+## Test: a handle does not drop a rule between
+
+`:OpenName` has no rule, but `:OpenLabel` between it and the listed `:WorkflowPublic` has one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-handle-rule-between
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: :List(@Workflow(:OpenName)) max 2 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidProjection", "line": 17, "column": 20}}
+```
+
+---
+
+## Test: a handle of a view beside the listed ones
+
+`:WorkflowPublic` selects from the full state, which the block does not list.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-handle-uncovered
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow(:WorkflowPublic) }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as :Label\n    as :ArchivedWorkflow\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidProjection", "line": 17, "column": 20}}
+```
+
+---
+
+## Test: a pinned handle of a projection among several views
+
+The entries of a projection among several views carry no revision.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-pinned-projection
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow(:WorkflowPublic)~ }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 17, "column": 20}}
+```
+
+---
+
+## Test: an owner hash among several views
+
+A hash of the owner covers the whole object, like a revision.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-pinned-owner-hash
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by hash(#sha256)\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow(:WorkflowPublic)~ }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 17, "column": 20}}
+```
+
+---
+
+## Test: a pinned handle that reads a wider view
+
+`@Workflow(:Label)` reads the listed `:WorkflowPublic`, whose entries carry no revision.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-pinned-wider
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @Workflow(:Label)~ }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 17, "column": 20}}
+```
+
+---
+
+## Test: a pinned attached handle among projections
+
+A handle of an attached type pins the version of its root, which no listed view carries.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-block-pinned-attached
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nprojection :AccountName of :AccountPublic as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { a: @AccountSeat~ }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account { as :AccountPublic, as :AccountName }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 18, "column": 20}}
+```
+
+---
+
+## Test: subscribes without a projection among projections
+
+Several views without the full state need a name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-ambiguous
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as :WorkflowPublic\n    as :ArchivedWorkflow\n  }\n  client subscribes @Workflow\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 22, "column": 21}}
+```
+
+---
+
+## Test: subscribes to an unlisted view
+
+A named view is never replaced by a wider one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-unlisted
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    as :WorkflowPublic\n  }\n  client subscribes @Workflow(:Label)\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 22, "column": 31}}
+```
+
+---
+
+## Test: subscribes to an unlisted projection of the only view
+
+Also with one view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-unlisted-single
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow\n  client subscribes @Workflow(:WorkflowPublic)\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 19, "column": 31}}
+```
+
+---
+
+## Test: subscribes to a view that is not declared
+
+The projection is a declared schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-unknown-view
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow\n  client subscribes @Workflow(:Missing)\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 19, "column": 31}}
+```
+
+---
+
+## Test: a view subscribed twice
+
+The unnamed view and its name are one view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-view-twice
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow as :WorkflowPublic\n  client subscribes @Workflow(:WorkflowPublic)\n  client subscribes @Workflow\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateRoute", "line": 20, "column": 3}}
+```
+
+---
+
+## Test: subscribes to an attached type without a line
+
+In a block an attached type without a line has no store.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-attached-without-line
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account { as @Account }\n  client subscribes @AccountPersonal\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 19, "column": 21}}
+```
+
+---
+
+## Test: subscribes names no view of an attached type
+
+An attached type has no projected view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-attached-view
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account\n  client subscribes @AccountPersonal(:AccountPublic)\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 19, "column": 38}}
+```
+
+---
+
+## Test: a projection in a subscribes route ends with a parenthesis
+
+The projection stands as in a handle type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-view-syntax
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow as :WorkflowPublic\n  client subscribes @Workflow(:WorkflowPublic\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 19, "column": 46}}
+```
+
+---
+
+## Test: an attached line names an attached type
+
+A type that is not attached to the root of the block is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-attached-other-type
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow {\n    as @Workflow\n    attached @AccountPersonal\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 20, "column": 14}}
+```
+
+---
+
+## Test: an attached line names a type with state
+
+A stateless attached type has nothing to read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-attached-stateless
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account {\n    as @Account\n    attached @AccountSeat\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 20, "column": 14}}
+```
+
+---
+
+## Test: an attached line names a declared type
+
+An unknown handle type is `schema.unknownName`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-attached-unknown
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account {\n    as @Account\n    attached @Missing\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 20, "column": 14}}
+```
+
+---
+
+## Test: an attached type named twice
+
+Reported at the second line.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-attached-twice
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account {\n    attached @AccountPersonal\n    as @Account\n    attached @AccountPersonal sending state\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateRoute", "line": 21, "column": 5}}
+```
+
+---
+
+## Test: an attached line accepts no changes from its owner
+
+As a view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-attached-own-side
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account {\n    as @Account\n    attached @AccountPersonal accepting changes from server\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 20, "column": 54}}
+```
+
+---
+
+## Test: the rule of an attached line reads the attached state
+
+The rule reads the fields of the attached type, not those of its root.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-attached-rule-state
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account {\n    as @Account\n    attached @AccountPersonal visible where name has value\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 20, "column": 45}}
+```
+
+---
+
+## Test: an attached line names no projection
+
+`attached` takes a handle type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-attached-projection
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Account { as @Account, attached :Personal }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 48}}
+```
+
+---
+
+## Test: a rule for changes is a Boolean
+
+`accepting changes from client where rule` reads what `visible where` reads.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-change-rule-boolean
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow accepting changes from client where title\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 18, "column": 61}}
+```
+
+---
+
+## Test: a rule for changes follows the side
+
+The rule belongs to the changes, so it stands directly after the side.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-change-rule-place
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow where isOpen\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 18, "column": 25}}
+```
+
+---
+
+## Test: a block accepting changes is not available yet
+
+Not yet available: a session checks no view of a block for changes, so the schema is rejected until it does.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-unavailable-block-changes
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow { as @Workflow accepting changes from client }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 18, "column": 63}}
+```
+
+---
+
+## Test: a rule for changes is not available yet
+
+Not yet available: a session applies no rule to changes, so the schema is rejected until it does.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-unavailable-change-rule
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Workflow accepting changes from client where not isArchived visible where isOpen\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 18, "column": 55}}
+```
+
+---
+
+## Test: an attached line is not available yet
+
+Not yet available: a session keeps no store of an attached line, so the schema is rejected until it does.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-unavailable-attached
+schemaApi:
+  sources: ["schema :Workflow as { title: :Text max 40, isOpen: :Boolean, isArchived: :Boolean }\nprojection :WorkflowPublic of :Workflow as { title, isOpen }\nprojection :ArchivedWorkflow of :Workflow where isArchived\nprojection :Label of :WorkflowPublic as { title }\nprojection :OpenLabel of :WorkflowPublic as { title } where isOpen\nprojection :OpenName of :OpenLabel as { title }\nschema :Account as { name: :Text max 40 }\nschema :Personal as { mail: :Text max 40 }\nprojection :AccountPublic of :Account as { name }\nhandle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision\nhandle @Account of :Account with id :Number integer between 0 and 999 versioned by revision\nhandle @AccountPersonal of :Personal attached to @Account\nhandle @AccountSeat attached to @Account with part :Number integer between 0 and 9\nhandle @Ping with id :Number integer between 0 and 99\nwire schema :World as { tick: :Number integer between 0 and 65535 }\nnetwork :Game as {\n  party account: @Account\n  server publishes :World latest\n  server owns @Account {\n    as @Account visible where self = party.account\n    attached @AccountPersonal sending state visible where self.@root = party.account\n  }\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 21, "column": 5}}
+```

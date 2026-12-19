@@ -569,7 +569,28 @@ internal sealed class GesResolvedType
 
     internal int EnclosingOffset { get; init; }
 
+    // The Tag field of `relative to enclosing g or t (...)` and where it stands, with the type each listed tag starts a
+    // path at; empty without the clause.
+    internal string EnclosingTag { get; init; } = "";
+
+    internal int EnclosingTagOffset { get; init; }
+
+    internal GesResolvedTagStart[] TagStarts { get; init; } = [];
+
     internal int Offset { get; init; }
+}
+
+// One `#tag: :Type` pair of an enclosing tag clause: the tag, where it stands, the type as resolved and the record a path
+// starts in, the type's schema or the element schema of its List.
+internal sealed class GesResolvedTagStart
+{
+    internal string Tag { get; init; } = "";
+
+    internal int Offset { get; init; }
+
+    internal GesResolvedType Type { get; init; } = null!;
+
+    internal GesResolvedDeclaration Start { get; init; } = null!;
 }
 
 internal sealed class GesResolvedField
@@ -1741,6 +1762,9 @@ internal sealed partial class GesFileScope
         RelativeToOffset = offset,
         Enclosing = type.Enclosing,
         EnclosingOffset = offset,
+        EnclosingTag = type.EnclosingTag,
+        EnclosingTagOffset = offset,
+        TagStarts = Array.ConvertAll(type.TagStarts, start => new GesResolvedTagStart { Tag = start.Tag, Offset = offset, Type = start.Type, Start = start.Start }),
         Offset = offset
     };
 
@@ -1866,8 +1890,34 @@ internal sealed partial class GesFileScope
             RelativeToOffset = type.RelativeToOffset,
             Enclosing = type.Enclosing,
             EnclosingOffset = type.EnclosingOffset,
+            EnclosingTag = type.EnclosingTag,
+            EnclosingTagOffset = type.EnclosingTagOffset,
+            TagStarts = type.TagStarts.Length > 0 ? TagStarts(type.TagStarts, all) : [],
             Offset = type.Offset
         };
+    }
+
+    // The pairs of an enclosing tag clause in written order: each tag once, each type a schema or a List of one schema, whose
+    // element the path then starts in (specs/Schemas.md#dependent-fields).
+    private GesResolvedTagStart[] TagStarts(GesSchemaTagStartSyntax[] written, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        var starts = new GesResolvedTagStart[written.Length];
+        for (var index = 0; index < written.Length; index++)
+        {
+            var pair = written[index];
+            var type = ResolveType(pair.Type, all);
+            for (var earlier = 0; earlier < index; earlier++)
+                if (starts[earlier].Tag == pair.Tag) throw Error(Code.InvalidAnchor, pair.Offset, $"Tag '#{pair.Tag}' is listed twice.");
+            var start = type switch
+            {
+                { Kind: GesSchemaTypeKind.Reference, Reference: { } schema } => schema,
+                { Kind: GesSchemaTypeKind.List, Depth: 0, Anchor: GesSchemaAnchorKind.None, Element: [{ Kind: GesSchemaTypeKind.Reference, Reference: { } element }] } => element,
+                _ => throw Error(Code.InvalidAnchor, pair.Type.Offset, $"'#{pair.Tag}' starts no record: its type is no schema and no List of one schema.")
+            };
+            starts[index] = new GesResolvedTagStart { Tag = pair.Tag, Offset = pair.Offset, Type = type, Start = start };
+        }
+
+        return starts;
     }
 
     // The schema `:Type of :Name` names where it names no named type or tag set; a message or network is neither.
@@ -2411,6 +2461,19 @@ internal static class GesSchemaCanonical
                 if (type.Relative) builder.Append(" relative");
                 if (type.RelativeTo.Length > 0) builder.Append(" to ").Append(type.RelativeTo);
                 if (type.Enclosing.Length > 0) builder.Append(" to enclosing ").Append(type.Enclosing);
+                if (type.EnclosingTag.Length > 0)
+                {
+                    builder.Append(" or ").Append(type.EnclosingTag).Append(" (");
+                    for (var index = 0; index < type.TagStarts.Length; index++)
+                    {
+                        if (index > 0) builder.Append(' ');
+                        builder.Append('#').Append(type.TagStarts[index].Tag).Append(' ');
+                        WriteType(type.TagStarts[index].Type, builder);
+                    }
+
+                    builder.Append(')');
+                }
+
                 break;
             case GesSchemaAnchorKind.Name: builder.Append(" name in ").Append(type.AnchorName); break;
             case GesSchemaAnchorKind.Argument: builder.Append(" argument of ").Append(type.AnchorName); break;

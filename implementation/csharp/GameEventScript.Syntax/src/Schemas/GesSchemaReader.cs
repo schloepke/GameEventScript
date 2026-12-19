@@ -1300,6 +1300,8 @@ internal sealed partial class GesSchemaSourceReader
         var relative = false;
         var (relativeTo, relativeToOffset) = ("", 0);
         var (enclosing, enclosingOffset) = ("", 0);
+        var (enclosingTag, enclosingTagOffset) = ("", 0);
+        GesSchemaTagStartSyntax[] tagStarts = [];
         if (anchor == GesSchemaAnchorKind.Path)
         {
             if (AtWords("with", "roots"))
@@ -1331,6 +1333,10 @@ internal sealed partial class GesSchemaSourceReader
                     else (relativeTo, relativeToOffset) = ReadAnchor("to", null);
                 }
             }
+
+            // `or t (#a: :A, ...)` after `relative to enclosing g`: an enclosing record whose Tag t holds a listed tag starts
+            // the path at the listed type.
+            if (enclosing.Length > 0 && AtWord("or")) (enclosingTag, enclosingTagOffset, tagStarts) = ReadTagStarts();
         }
 
         return new GesSchemaTypeSyntax
@@ -1349,8 +1355,38 @@ internal sealed partial class GesSchemaSourceReader
             RelativeToOffset = relativeToOffset,
             Enclosing = enclosing,
             EnclosingOffset = enclosingOffset,
+            EnclosingTag = enclosingTag,
+            EnclosingTagOffset = enclosingTagOffset,
+            TagStarts = tagStarts,
             Offset = offset
         };
+    }
+
+    // `or t (#a: :A, #b: :B)`: the Tag field t and one or more pairs of a tag and the type it starts a path at.
+    private (string Tag, int Offset, GesSchemaTagStartSyntax[] Starts) ReadTagStarts()
+    {
+        var (tag, tagOffset) = ReadAnchor("or", null);
+        Expect('(');
+        var starts = new List<GesSchemaTagStartSyntax>();
+        do
+        {
+            SkipTrivia();
+            var offset = _position;
+            Expect('#');
+            var name = ReadName(GesText.IsTagName, "tag name");
+            SkipSpaces();
+            Expect(':');
+            SkipSpaces();
+            if (++_typeNesting > MaximumTypeNesting) throw new SyntaxFailure(offset, $"Types nest at most {MaximumTypeNesting} levels.", Code.Cycle);
+            var type = ReadType();
+            _typeNesting--;
+            starts.Add(new GesSchemaTagStartSyntax { Tag = name, Offset = offset, Type = type });
+            SkipTrivia();
+        }
+        while (Consume(','));
+        Expect(')');
+        SkipSpaces();
+        return (tag, tagOffset, starts.ToArray());
     }
 
     // Reads `first [second] name`, where the reader stands at `first` or just after it, and returns the field name it ends with.

@@ -32347,6 +32347,399 @@ schema:
 
 ---
 
+## Test: a path that an enclosing tag starts
+
+`relative to enclosing g or t (#a: :A, ...)` lists the tags of an enclosing record that start a path, each with its type; the canonical form writes the pair of each tag and type in written order, a named type as the List it stands for.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: enclosing-tag-canonical
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  root: "UI_View"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema UI_View\nfield source Type schema\nfield body UI_Node\nschema UI_Node\nfield kind Tag(#grid #empty #text #stack #detail)\nfield path Text max 64 path in source relative to enclosing path or kind (#empty GridCell #stack List(GridCell) max 4 #detail List(Detail) max 2) optional\nfield at type at path optional\nfield children List(UI_Node) max 8 depth 4 optional\n"
+  hash: "07c4ec178e4c25a7"
+```
+
+---
+
+## Test: paths that an enclosing tag starts
+
+An enclosing node whose path gives no start starts the paths below it at the type its tag lists: `#empty` at `:GridCell`, `#stack` at the element of the named List type `:Cells`, `#detail` at the element of a List written in place; the nearest enclosing node decides, a path that selects a scalar gives no start, and `type at` such a path takes the type it selects.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: grid items {\n  text title\n  empty {\n    text column, at: 3\n    detail {\n      text note\n    }\n  }\n  stack {\n    text row\n  }\n  empty title {\n    text column\n  }\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a field of a tag start in a node of another tag
+
+Only a listed tag starts a path at its type, so `column` names no field below a `grid` node.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-other-node
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: grid items {\n  text column\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 8
+```
+
+---
+
+## Test: the nearest enclosing tag decides
+
+A `detail` node inside an `empty` node starts the paths below it at `:Detail`, so `column` names no field there.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-nearest
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty {\n  detail {\n    text column\n  }\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 5
+      column: 10
+```
+
+---
+
+## Test: an enclosing path before its tag
+
+In one record the path is tried first: an `empty` node whose path selects a record starts the paths below it there, not at `:GridCell`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-path-first
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty items {\n  text column\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 8
+```
+
+---
+
+## Test: the own tag starts no path
+
+The own record never counts, so the path of an `empty` node at the root starts at its anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-own-record
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty column\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 13
+```
+
+---
+
+## Test: type at a path that a tag starts
+
+`type at` a path that an enclosing tag starts takes the type the path selects there.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-type-at
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty {\n  text row, at: true\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 4
+      column: 17
+```
+
+---
+
+## Test: an open Tag that starts paths
+
+The Tag of the clause may be open; a record that holds a listed tag starts the path at its type, and a record of another tag is skipped.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-open
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :Tag max 16 optional\n  path: :UI_Path optional\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: [kind: #empty, children: [[kind: #text, path: column], [kind: #other, children: [[path: row]]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an open Tag of no listed tag
+
+A tag that the clause does not list starts no path, so the path starts at the enclosing path or the anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-open-unlisted
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :Tag max 16 optional\n  path: :UI_Path optional\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: [kind: #other, children: [[path: column]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 40
+```
+
+---
+
+## Test: an unknown type of a tag start
+
+A listed type is declared.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-unknown-type
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :Grid, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 7
+    column: 90
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a tag start that is no record
+
+A listed type is a schema or a List of one schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-no-record
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail | :Item) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 7
+    column: 126
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a tag listed twice
+
+Each tag of the clause starts one type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-repeated
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #empty: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 7
+    column: 101
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an enclosing field that is no Tag
+
+The field the clause names is a Tag in the enclosing records.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-not-tag
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or path (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 11
+    column: 9
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a tag that the closed Tag lacks
+
+Each listed tag is a member of a closed Tag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-not-member
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #note: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 11
+    column: 9
+    source: "schema0.gess"
+```
+
+---
+
 ## Test: a plain type as the source of paths
 
 A `:Type` anchor of any bound reads a handle's state or a schema's fields, whichever the value names, and a union of a `:Type` and a `:Handler in` alternative reads whichever the document holds.

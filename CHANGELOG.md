@@ -545,7 +545,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - States that blocks, change requests and loads write check `:Type` values against the field's bound and accept
   handler sets and dependent values, whose anchors only documents follow; before, every such state was `#fieldRule`.
 - Dependent fields for UI views: a path written `relative to enclosing g` continues the nearest enclosing record's
-  `g`, so every field of a node can read below its parent's `path`; a path's anchor may be a plain `:Type` or a union of
+  `g`, so every field of a node can read below its parent's `path`; `relative to enclosing g or t (#a: :A, …)` also
+  lets the nearest enclosing record whose `g` gives no start start the path at the schema, or the element of a List of
+  one schema, that its Tag `t` lists for the tag it holds, such as `or kind (#empty: :GridCell)` for the cells of a
+  grid; a path's anchor may be a plain `:Type` or a union of
   a `:Type` and a `:Handler in` alternative; keyed Lists may key their entries by an open Tag, `:Tag max n name in f`
   names one (bare `showAll` or `#showAll`); an enclosing path that selects a scalar keeps the start, so a `#when` on a
   Boolean or a button showing a Text does not change where paths below it start; and `name in` needs only a keyed List, while `with roots` still needs a

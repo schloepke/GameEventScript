@@ -808,6 +808,7 @@ enum GesModelLayoutBuilder {
         if type.isRelative { text += " relative" }
         if !type.relativeTo.isEmpty { text += " to " + type.relativeTo }
         if !type.relativeToEnclosing.isEmpty { text += " to enclosing " + type.relativeToEnclosing }
+        text += type.enclosingTagClause
         return text
     }
 

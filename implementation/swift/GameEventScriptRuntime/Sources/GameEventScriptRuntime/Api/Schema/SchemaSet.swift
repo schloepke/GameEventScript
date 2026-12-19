@@ -457,6 +457,15 @@ struct GesResolvedAxis {
     }
 }
 
+// One `#tag: :Type` pair of an enclosing tag clause: the tag, where it stands, the type as resolved and the record a path
+// starts in, the type's schema or the element schema of its List.
+struct GesResolvedTagStart {
+    let tag: String
+    let offset: Int
+    let type: GesResolvedType
+    let start: GesResolvedDeclaration
+}
+
 final class GesResolvedType {
     let kind: GesSchemaTypeKind
     let unit: GesQuantityUnit
@@ -505,6 +514,11 @@ final class GesResolvedType {
     // The enclosing field of `relative to enclosing g`; empty for plain `relative`, which continues the field's own name.
     var enclosing = ""
     var enclosingOffset = 0
+    // The Tag field of `relative to enclosing g or t (...)` and where it stands, with the type each listed tag starts a path
+    // at; empty without the clause.
+    var enclosingTag = ""
+    var enclosingTagOffset = 0
+    var tagStarts: [GesResolvedTagStart] = []
     // The schema a List with depth holds itself through: its element, alone or as the one schema alternative of a union.
     var recursion: GesResolvedDeclaration? { depth > 0 ? element?.first { $0.kind == .reference }?.reference : nil }
 
@@ -1559,6 +1573,9 @@ final class GesFileScope {
         copy.relativeToOffset = offset
         copy.enclosing = type.enclosing
         copy.enclosingOffset = offset
+        copy.enclosingTag = type.enclosingTag
+        copy.enclosingTagOffset = offset
+        copy.tagStarts = type.tagStarts.map { GesResolvedTagStart(tag: $0.tag, offset: offset, type: $0.type, start: $0.start) }
         return copy
     }
 
@@ -1722,7 +1739,30 @@ final class GesFileScope {
         resolved.relativeToOffset = type.relativeToOffset
         resolved.enclosing = type.enclosing
         resolved.enclosingOffset = type.enclosingOffset
+        resolved.enclosingTag = type.enclosingTag
+        resolved.enclosingTagOffset = type.enclosingTagOffset
+        if !type.tagStarts.isEmpty { resolved.tagStarts = try tagStarts(type.tagStarts, all) }
         return resolved
+    }
+
+    // The pairs of an enclosing tag clause in written order: each tag once, each type a schema or a List of one schema, whose
+    // element the path then starts in (specs/Schemas.md#dependent-fields).
+    private func tagStarts(_ written: [GesSchemaTagStartSyntax], _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedTagStart] {
+        var starts: [GesResolvedTagStart] = []
+        for pair in written {
+            let type = try resolveType(pair.type, all)
+            if starts.contains(where: { $0.tag == pair.tag }) { throw error(Code.invalidAnchor, pair.offset, "Tag '#\(pair.tag)' is listed twice.") }
+            let start: GesResolvedDeclaration
+            if type.kind == .reference, let schema = type.reference {
+                start = schema
+            } else if type.kind == .list, type.depth == 0, type.anchor == .none, let element = type.element, element.count == 1, element[0].kind == .reference, let schema = element[0].reference {
+                start = schema
+            } else {
+                throw error(Code.invalidAnchor, pair.type.offset, "'#\(pair.tag)' starts no record: its type is no schema and no List of one schema.")
+            }
+            starts.append(GesResolvedTagStart(tag: pair.tag, offset: pair.offset, type: type, start: start))
+        }
+        return starts
     }
 
     // The schema `:Type of :Name` names where it names no named type or tag set; a message or network is neither.
@@ -2110,6 +2150,15 @@ enum GesSchemaCanonical {
             if type.relative { output += " relative" }
             if !type.relativeTo.isEmpty { output += " to " + type.relativeTo }
             if !type.enclosing.isEmpty { output += " to enclosing " + type.enclosing }
+            if !type.enclosingTag.isEmpty {
+                output += " or " + type.enclosingTag + " ("
+                for (index, start) in type.tagStarts.enumerated() {
+                    if index > 0 { output += " " }
+                    output += "#" + start.tag + " "
+                    writeType(start.type, &output)
+                }
+                output += ")"
+            }
         case .name: output += " name in " + type.anchorName
         case .argument: output += " argument of " + type.anchorName
         case .handler: output += " in " + type.anchorName

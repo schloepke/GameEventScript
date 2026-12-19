@@ -20,7 +20,10 @@ internal enum GesAnchorNeedKind : byte
     Covering,
 
     // `relative` or `relative to enclosing g`: a field of the same name, or g, in an enclosing record, which may be absent.
-    Relative
+    Relative,
+
+    // `or t (...)` after `relative to enclosing g`: a Tag field t in an enclosing record, which may be absent.
+    EnclosingTag
 }
 
 // One anchor a dependent field looks up, where its name stands.
@@ -32,6 +35,9 @@ internal sealed class GesAnchorNeed
 
     // The anchor of a relative path, which the enclosing path must share.
     internal string PathAnchor { get; init; } = "";
+
+    // The pairs of an enclosing tag clause, whose tags a closed Tag t must hold.
+    internal GesResolvedTagStart[] TagStarts { get; init; } = [];
 
     internal string Declaration { get; init; } = "";
 
@@ -88,9 +94,12 @@ internal static class GesSchemaAnchors
     internal static bool NeedsEnclosingRecord(GesResolvedDeclaration declaration)
     {
         foreach (var need in declaration.OpenAnchors)
-            if (need.Kind != GesAnchorNeedKind.Relative) return true;
+            if (!Optional(need)) return true;
         return false;
     }
+
+    // Whether a record around the field may lack the anchor: an enclosing path or Tag that only gives a start where present.
+    private static bool Optional(GesAnchorNeed need) => need.Kind is GesAnchorNeedKind.Relative or GesAnchorNeedKind.EnclosingTag;
 
     // A root has no record around it, so every anchor its fields still look for is missing; a relative path then starts at
     // its anchor.
@@ -98,7 +107,7 @@ internal static class GesSchemaAnchors
     {
         foreach (var need in root.OpenAnchors)
         {
-            if (need.Kind == GesAnchorNeedKind.Relative) continue;
+            if (Optional(need)) continue;
             var what = need.Kind == GesAnchorNeedKind.Root ? "root list" : "anchor";
             throw need.Scope.Error(Code.UnknownName, need.Offset,
                 $"The {what} '{need.Name}' of a field of '{need.Declaration}' is no field of it or of a record that encloses it from the root '{root.Name}'.");
@@ -114,8 +123,8 @@ internal static class GesSchemaAnchors
         var open = new List<GesAnchorNeed>();
         foreach (var need in needs)
         {
-            // The own record is not enclosing, so a relative path looks only outward.
-            if (need.Kind != GesAnchorNeedKind.Relative && Find(declaration, need.Name) is { } field) Verify(need, field);
+            // The own record is not enclosing, so a relative path and its Tag look only outward.
+            if (!Optional(need) && Find(declaration, need.Name) is { } field) Verify(need, field);
             else open.Add(need);
         }
 
@@ -138,6 +147,19 @@ internal static class GesSchemaAnchors
                     needs.Add(type.Enclosing.Length > 0
                         ? Need(GesAnchorNeedKind.Relative, type.Enclosing, type.EnclosingOffset, type.AnchorName)
                         : Need(GesAnchorNeedKind.Relative, field.Name, type.AnchorOffset, type.AnchorName));
+                }
+
+                if (type.EnclosingTag.Length > 0)
+                {
+                    needs.Add(new GesAnchorNeed
+                    {
+                        Kind = GesAnchorNeedKind.EnclosingTag,
+                        Name = type.EnclosingTag,
+                        TagStarts = type.TagStarts,
+                        Declaration = declaration.Name,
+                        Offset = type.EnclosingTagOffset,
+                        Scope = field.Scope
+                    });
                 }
 
                 break;
@@ -190,6 +212,12 @@ internal static class GesSchemaAnchors
 
     private static void Verify(GesAnchorNeed need, GesResolvedField field)
     {
+        if (need.Kind == GesAnchorNeedKind.EnclosingTag)
+        {
+            VerifyTag(need, field);
+            return;
+        }
+
         var valid = need.Kind switch
         {
             GesAnchorNeedKind.Path => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Type
@@ -222,6 +250,17 @@ internal static class GesSchemaAnchors
             _ => $"a path in '{need.PathAnchor}', which a relative path continues"
         };
         throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' is not {expected}.");
+    }
+
+    // The Tag t of an enclosing tag clause: a closed or open Tag, whose closed tag set holds every listed tag.
+    private static void VerifyTag(GesAnchorNeed need, GesResolvedField field)
+    {
+        if (!Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Tag))
+            throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' is not a :Tag field, whose tag starts a path.");
+        foreach (var start in need.TagStarts)
+            foreach (var type in field.Alternatives)
+                if (type.Tags is { } tags && Array.IndexOf(tags, start.Tag) < 0)
+                    throw need.Scope.Error(Code.InvalidAnchor, start.Offset, $"'#{start.Tag}' is no tag of '{need.Name}'.");
     }
 
     // Why a field is no keyed List, or null when it is one: a List of one schema, or of a union of schemas, whose

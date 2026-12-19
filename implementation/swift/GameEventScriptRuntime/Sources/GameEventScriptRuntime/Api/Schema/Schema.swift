@@ -136,6 +136,9 @@ public struct GesSchemaType: Sendable {
     /// The enclosing field of a path written `relative to enclosing g`, or an empty string; a path written plain `relative`
     /// continues the enclosing field of its own name.
     public let relativeToEnclosing: String
+    /// The clause `or t (#a: :A, ...)` after `relative to enclosing g` as a reader writes it, or an empty string; generated
+    /// model comments describe the field with it.
+    @_spi(Generator) public let enclosingTagClause: String
     /// Whether a handle is written `@Name~` and carries its version.
     public let isVersioned: Bool
     /// The projection a handle written `@Name(:P)` reads through; nil for every other type (specs/Schemas.md#projections).
@@ -173,6 +176,26 @@ public struct GesSchemaType: Sendable {
         isRelative = type.relative
         relativeTo = type.relativeTo
         relativeToEnclosing = type.enclosing
+        enclosingTagClause = Self.tagClause(type)
+    }
+
+    // The enclosing tag clause as a reader writes it, ` or t (#a: :A, #b: :List(:B) max 4)`, or an empty string.
+    private static func tagClause(_ type: GesResolvedType) -> String {
+        if type.enclosingTag.isEmpty { return "" }
+        var text = " or " + type.enclosingTag + " ("
+        for (index, start) in type.tagStarts.enumerated() {
+            if index > 0 { text += ", " }
+            text += "#" + start.tag + ": "
+            if !start.type.named.isEmpty {
+                text += ":" + start.type.named
+            } else if start.type.kind == .reference {
+                text += ":" + start.start.name
+            } else {
+                text += ":List(:" + start.start.name + ")"
+                if let max = start.type.max { text += (start.type.exact ? " exactly " : " max ") + String(max) }
+            }
+        }
+        return text + ")"
     }
 
     /// The type name of a union alternative in its path, such as `facing:Tag`. Several Quantity alternatives differ by unit,

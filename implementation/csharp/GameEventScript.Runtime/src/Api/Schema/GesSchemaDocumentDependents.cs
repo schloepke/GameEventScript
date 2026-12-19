@@ -138,10 +138,12 @@ internal sealed partial class GesSchemaDocumentCheck
                 names.Add(name);
     }
 
-    // The enclosing field a relative path of a field continues: `g` of `relative to enclosing g`, else the field's own name.
+    // The enclosing field a relative path of a field continues: `g` of `relative to enclosing g`, else the field's own name;
+    // and the Tag t of `or t (...)`, whose tag may start it.
     private static void Enclosing(GesResolvedType type, string field, List<string> names)
     {
         if (type.Relative && type.RelativeTo.Length == 0) names.Add(type.Enclosing.Length > 0 ? type.Enclosing : field);
+        if (type.EnclosingTag.Length > 0) names.Add(type.EnclosingTag);
         foreach (var element in type.Element ?? []) Enclosing(element, field, names);
     }
 
@@ -507,8 +509,12 @@ internal sealed partial class GesSchemaDocumentCheck
         {
             var continued = type.Enclosing.Length > 0 ? type.Enclosing : _frame!.Current;
             for (var frame = _frame!.Outer; frame is not null; frame = frame.Outer)
+            {
                 if (frame.Selected.TryGetValue(continued, out var enclosing) && enclosing.Schema is not null)
                     return enclosing.Schema;
+                // A record whose path gives no start may give one by its tag.
+                if (type.EnclosingTag.Length > 0 && TagStart(type, frame) is { } tagged) return tagged;
+            }
         }
 
         var (anchor, _, _) = Anchor(type.AnchorName);
@@ -521,6 +527,15 @@ internal sealed partial class GesSchemaDocumentCheck
         }
 
         return Typed(anchor.Name).Schema;
+    }
+
+    // The record a listed tag starts a path in when the record of a frame holds it in the Tag of `or t (...)`.
+    private GesResolvedDeclaration? TagStart(GesResolvedType type, Frame frame)
+    {
+        if (!frame.Values.TryGetValue(type.EnclosingTag, out var written) || Given(written) is not { Kind: GesDocumentNodeKind.Tag } held) return null;
+        foreach (var start in type.TagStarts)
+            if (start.Tag == held.Name) return start.Start;
+        return null;
     }
 
     // The record a field leads into: its schema, or the element schema of its List.

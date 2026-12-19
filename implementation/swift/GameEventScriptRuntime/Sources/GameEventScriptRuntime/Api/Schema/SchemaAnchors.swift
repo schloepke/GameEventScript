@@ -16,6 +16,11 @@ enum GesAnchorNeedKind {
     case covering
     /// `relative` or `relative to enclosing g`: a field of the same name, or g, in an enclosing record, which may be absent.
     case relative
+    /// `or t (...)` after `relative to enclosing g`: a Tag field t in an enclosing record, which may be absent.
+    case enclosingTag
+
+    /// Whether a record around the field may lack the anchor: an enclosing path or Tag that only gives a start where present.
+    var isOptional: Bool { self == .relative || self == .enclosingTag }
 }
 
 /// One anchor a dependent field looks up, where its name stands. Needs compare by identity.
@@ -27,14 +32,17 @@ final class GesAnchorNeed {
     let declaration: String
     let offset: Int
     let scope: GesFileScope
+    /// The pairs of an enclosing tag clause, whose tags a closed Tag t must hold.
+    let tagStarts: [GesResolvedTagStart]
 
-    init(kind: GesAnchorNeedKind, name: String, pathAnchor: String, declaration: String, offset: Int, scope: GesFileScope) {
+    init(kind: GesAnchorNeedKind, name: String, pathAnchor: String, declaration: String, offset: Int, scope: GesFileScope, tagStarts: [GesResolvedTagStart] = []) {
         self.kind = kind
         self.name = name
         self.pathAnchor = pathAnchor
         self.declaration = declaration
         self.offset = offset
         self.scope = scope
+        self.tagStarts = tagStarts
     }
 }
 
@@ -84,13 +92,13 @@ enum GesSchemaAnchors {
     /// Whether a declaration's fields still look for an anchor or root list that no field of it holds; a relative path may
     /// start at its anchor instead.
     static func needsEnclosingRecord(_ declaration: GesResolvedDeclaration) -> Bool {
-        declaration.openAnchors.contains { $0.kind != .relative }
+        declaration.openAnchors.contains { !$0.kind.isOptional }
     }
 
     /// A root has no record around it, so every anchor its fields still look for is missing; a relative path then starts at
     /// its anchor.
     static func checkRoot(_ root: GesResolvedDeclaration) throws {
-        for need in root.openAnchors where need.kind != .relative {
+        for need in root.openAnchors where !need.kind.isOptional {
             let what = need.kind == .root ? "root list" : "anchor"
             throw need.scope.error(
                 Code.unknownName,
@@ -108,8 +116,8 @@ enum GesSchemaAnchors {
         }
         var open: [GesAnchorNeed] = []
         for need in needs {
-            // The own record is not enclosing, so a relative path looks only outward.
-            if need.kind != .relative, let field = find(declaration, need.name) {
+            // The own record is not enclosing, so a relative path and its Tag look only outward.
+            if !need.kind.isOptional, let field = find(declaration, need.name) {
                 try verify(need, field, declaration)
             } else {
                 open.append(need)
@@ -132,6 +140,19 @@ enum GesSchemaAnchors {
                 needs.append(
                     type.enclosing.isEmpty
                         ? need(.relative, field.name, type.anchorOffset, type.anchorName) : need(.relative, type.enclosing, type.enclosingOffset, type.anchorName)
+                )
+            }
+            if !type.enclosingTag.isEmpty {
+                needs.append(
+                    GesAnchorNeed(
+                        kind: .enclosingTag,
+                        name: type.enclosingTag,
+                        pathAnchor: "",
+                        declaration: declaration.name,
+                        offset: type.enclosingTagOffset,
+                        scope: field.scope,
+                        tagStarts: type.tagStarts
+                    )
                 )
             }
         case .name: needs.append(need(.name, type.anchorName, type.anchorOffset))
@@ -184,6 +205,10 @@ enum GesSchemaAnchors {
     }
 
     private static func verify(_ need: GesAnchorNeed, _ field: GesResolvedField, _ declaration: GesResolvedDeclaration) throws {
+        if need.kind == .enclosingTag {
+            try verifyTag(need, field)
+            return
+        }
         let alternatives = field.alternatives
         let valid: Bool
         switch need.kind {
@@ -196,7 +221,7 @@ enum GesSchemaAnchors {
             valid = alternatives.allSatisfy {
                 $0.kind == .text && ($0.anchor == .path || $0.anchor == .name || $0.anchor == .argument) || $0.kind == .tag && $0.anchor == .name
             }
-        case .relative: valid = pathOf(field)?.anchorName == need.pathAnchor
+        case .relative, .enclosingTag: valid = pathOf(field)?.anchorName == need.pathAnchor
         }
         if valid {
             // A document gives each entry of a root list a distinct name.
@@ -226,6 +251,20 @@ enum GesSchemaAnchors {
             default: "a path in '\(need.pathAnchor)', which a relative path continues"
             }
         throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' is not \(expected).")
+    }
+
+    /// The Tag t of an enclosing tag clause: a closed or open Tag, whose closed tag set holds every listed tag.
+    private static func verifyTag(_ need: GesAnchorNeed, _ field: GesResolvedField) throws {
+        if !field.alternatives.allSatisfy({ $0.kind == .tag }) {
+            throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' is not a :Tag field, whose tag starts a path.")
+        }
+        for start in need.tagStarts {
+            for type in field.alternatives {
+                if let tags = type.tags, !tags.contains(start.tag) {
+                    throw need.scope.error(Code.invalidAnchor, start.offset, "'#\(start.tag)' is no tag of '\(need.name)'.")
+                }
+            }
+        }
     }
 
     /// Why a field is no keyed List, or nil when it is one: a List of one schema, or of a union of schemas, whose

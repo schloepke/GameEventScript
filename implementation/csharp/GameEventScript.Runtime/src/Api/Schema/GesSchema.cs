@@ -222,6 +222,29 @@ public sealed class GesSchemaType
         IsRelative = type.Relative;
         RelativeTo = type.RelativeTo;
         RelativeToEnclosing = type.Enclosing;
+        EnclosingTagClause = TagClause(type);
+    }
+
+    // The enclosing tag clause as a reader writes it, ` or t (#a: :A, #b: :List(:B) max 4)`, or an empty string.
+    private static string TagClause(GesResolvedType type)
+    {
+        if (type.EnclosingTag.Length == 0) return "";
+        var builder = new System.Text.StringBuilder(" or ").Append(type.EnclosingTag).Append(" (");
+        for (var index = 0; index < type.TagStarts.Length; index++)
+        {
+            var start = type.TagStarts[index];
+            if (index > 0) builder.Append(", ");
+            builder.Append('#').Append(start.Tag).Append(": ");
+            if (start.Type.Named.Length > 0) builder.Append(':').Append(start.Type.Named);
+            else if (start.Type.Kind == GesSchemaTypeKind.Reference) builder.Append(':').Append(start.Start.Name);
+            else
+            {
+                builder.Append(":List(:").Append(start.Start.Name).Append(')');
+                if (start.Type.Max is { } max) builder.Append(start.Type.Exact ? " exactly " : " max ").Append(max);
+            }
+        }
+
+        return builder.Append(')').ToString();
     }
 
     internal static GesSchemaBound? BoundOf(GesResolvedValue? value) => value is null ? null : new GesSchemaBound(value);
@@ -342,6 +365,10 @@ public sealed class GesSchemaType
     /// <summary>Gets the enclosing field of a path written <c>relative to enclosing g</c>, or an empty string; a path
     /// written plain <c>relative</c> continues the enclosing field of its own name.</summary>
     public string RelativeToEnclosing { get; }
+
+    // The clause `or t (#a: :A, ...)` after `relative to enclosing g` as a reader writes it, or an empty string; generated
+    // model comments describe the field with it.
+    internal string EnclosingTagClause { get; }
 
     /// <summary>Gets whether a handle is written <c>@Name~</c> and carries its version.</summary>
     public bool IsVersioned { get; }

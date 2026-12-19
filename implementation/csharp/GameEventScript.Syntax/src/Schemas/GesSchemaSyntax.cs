@@ -256,10 +256,28 @@ internal sealed class GesSchemaTypeSyntax
 
     internal int EnclosingOffset { get; init; }
 
+    // The Tag field `t` of `relative to enclosing g or t (#a: :A, ...)` and where it starts, with the type each listed tag
+    // starts a path at (specs/Schemas.md#dependent-fields); empty without the clause.
+    internal string EnclosingTag { get; init; } = "";
+
+    internal int EnclosingTagOffset { get; init; }
+
+    internal GesSchemaTagStartSyntax[] TagStarts { get; init; } = [];
+
     // The label of a union alternative, such as `bind` in `bind: :Loadout_UnitBind`, or empty, and where it starts.
     internal string Label { get; set; } = "";
 
     internal int LabelOffset { get; set; }
+}
+
+// One `#tag: :Type` pair of an enclosing tag clause: the tag without '#', where it starts, and the type it starts a path at.
+internal sealed class GesSchemaTagStartSyntax
+{
+    internal string Tag { get; init; } = "";
+
+    internal int Offset { get; init; }
+
+    internal GesSchemaTypeSyntax Type { get; init; } = null!;
 }
 
 internal sealed class GesSchemaFieldSyntax

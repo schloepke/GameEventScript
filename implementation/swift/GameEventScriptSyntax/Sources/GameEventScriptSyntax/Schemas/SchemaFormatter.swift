@@ -510,6 +510,15 @@
             if type.relative { output += " relative" }
             if !type.relativeTo.isEmpty { output += " to " + type.relativeTo }
             if !type.enclosing.isEmpty { output += " to enclosing " + type.enclosing }
+            if !type.enclosingTag.isEmpty {
+                output += " or " + type.enclosingTag + " ("
+                for (index, start) in type.tagStarts.enumerated() {
+                    if index > 0 { output += ", " }
+                    output += "#" + start.tag + ": "
+                    Self.type(start.type, &output, "")
+                }
+                output += ")"
+            }
         case .name: output += " name in " + type.anchorName
         case .argument: output += " argument of " + type.anchorName
         case .handler: output += " in " + type.anchorName

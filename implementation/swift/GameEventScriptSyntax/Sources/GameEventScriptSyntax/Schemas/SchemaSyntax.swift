@@ -333,6 +333,18 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var relativeToOffset = 0
     @_spi(Syntax) public var enclosing = ""
     @_spi(Syntax) public var enclosingOffset = 0
+    /// The Tag field `t` of `relative to enclosing g or t (#a: :A, ...)` and where it starts, with the type each listed tag
+    /// starts a path at (specs/Schemas.md#dependent-fields); empty without the clause.
+    @_spi(Syntax) public var enclosingTag = ""
+    @_spi(Syntax) public var enclosingTagOffset = 0
+    @_spi(Syntax) public var tagStarts: [GesSchemaTagStartSyntax] = []
+}
+
+/// One `#tag: :Type` pair of an enclosing tag clause: the tag without `#`, where it starts, and the type it starts a path at.
+@_spi(Syntax) public struct GesSchemaTagStartSyntax: Sendable {
+    @_spi(Syntax) public let tag: String
+    @_spi(Syntax) public let offset: Int
+    @_spi(Syntax) public let type: GesSchemaTypeSyntax
 }
 
 @_spi(Syntax) public struct GesSchemaFieldSyntax: Sendable {

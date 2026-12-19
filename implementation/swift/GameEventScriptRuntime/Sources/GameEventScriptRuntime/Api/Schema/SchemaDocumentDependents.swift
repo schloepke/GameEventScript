@@ -127,9 +127,11 @@ extension GesSchemaDocumentCheck {
         for name in inner where !reference.fields.contains(where: { $0.name == name }) { names.append(name) }
     }
 
-    // The enclosing field a relative path of a field continues: `g` of `relative to enclosing g`, else the field's own name.
+    // The enclosing field a relative path of a field continues: `g` of `relative to enclosing g`, else the field's own name;
+    // and the Tag t of `or t (...)`, whose tag may start it.
     private static func enclosing(_ type: GesResolvedType, _ field: String, _ names: inout [String]) {
         if type.relative && type.relativeTo.isEmpty { names.append(type.enclosing.isEmpty ? field : type.enclosing) }
+        if !type.enclosingTag.isEmpty { names.append(type.enclosingTag) }
         for element in type.element ?? [] { enclosing(element, field, &names) }
     }
 
@@ -508,6 +510,8 @@ extension GesSchemaDocumentCheck {
             while let current = outer {
                 // A scalar keeps the start outside it.
                 if let enclosing = current.selected[continued], let schema = enclosing.schema { return schema }
+                // A record whose path gives no start may give one by its tag.
+                if !type.enclosingTag.isEmpty, let tagged = tagStart(type, current) { return tagged }
                 outer = current.outer
             }
         }
@@ -522,6 +526,12 @@ extension GesSchemaDocumentCheck {
             return message
         }
         return typed(Self.text(anchor.node)).schema
+    }
+
+    // The record a listed tag starts a path in when the record of a frame holds it in the Tag of `or t (...)`.
+    private func tagStart(_ type: GesResolvedType, _ frame: Frame) -> GesResolvedDeclaration? {
+        guard let written = frame.values[type.enclosingTag], case .tag(let held) = given(written.node, written.start) else { return nil }
+        return type.tagStarts.first { GesText.scalarEqual($0.tag, held) }?.start
     }
 
     // The record a field leads into: its schema, or the element schema of its List.

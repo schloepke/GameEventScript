@@ -665,6 +665,19 @@ internal static class GesSchemaFormatter
                 if (type.Relative) builder.Append(" relative");
                 if (type.RelativeTo.Length > 0) builder.Append(" to ").Append(type.RelativeTo);
                 if (type.Enclosing.Length > 0) builder.Append(" to enclosing ").Append(type.Enclosing);
+                if (type.EnclosingTag.Length > 0)
+                {
+                    builder.Append(" or ").Append(type.EnclosingTag).Append(" (");
+                    for (var index = 0; index < type.TagStarts.Length; index++)
+                    {
+                        if (index > 0) builder.Append(", ");
+                        builder.Append('#').Append(type.TagStarts[index].Tag).Append(": ");
+                        Type(type.TagStarts[index].Type, builder, "");
+                    }
+
+                    builder.Append(')');
+                }
+
                 break;
             case GesSchemaAnchorKind.Name: builder.Append(" name in ").Append(type.AnchorName); break;
             case GesSchemaAnchorKind.Argument: builder.Append(" argument of ").Append(type.AnchorName); break;

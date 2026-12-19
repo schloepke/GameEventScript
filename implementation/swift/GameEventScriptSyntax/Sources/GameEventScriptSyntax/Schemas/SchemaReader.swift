@@ -1162,6 +1162,32 @@
                 }
             }
         }
+        // `or t (#a: :A, ...)` after `relative to enclosing g`: an enclosing record whose Tag t holds a listed tag starts the
+        // path at the listed type.
+        if !type.enclosing.isEmpty && atWord("or") { try tagStarts(&type) }
+    }
+
+    // `or t (#a: :A, #b: :B)`: the Tag field t and one or more pairs of a tag and the type it starts a path at.
+    private mutating func tagStarts(_ type: inout GesSchemaTypeSyntax) throws {
+        (type.enclosingTag, type.enclosingTagOffset) = try anchorName("or", nil)
+        try expect(40)
+        repeat {
+            skipTrivia()
+            let offset = position
+            try expect(35)
+            let tag = try name(GesNames.plain, "tag name")
+            skipSpaces()
+            try expect(58)
+            skipSpaces()
+            typeNesting += 1
+            if typeNesting > Self.maximumTypeNesting { throw Failure(offset: offset, message: "Types nest at most \(Self.maximumTypeNesting) levels.", code: Code.cycle) }
+            let start = try self.type()
+            typeNesting -= 1
+            type.tagStarts.append(GesSchemaTagStartSyntax(tag: tag, offset: offset, type: start))
+            skipTrivia()
+        } while consume(44)
+        try expect(41)
+        skipSpaces()
     }
 
     // Reads `first [second] name`, where the reader stands at `first` or just after it, and returns the field name it ends with.

@@ -108,7 +108,7 @@ type        = ":Boolean"
             | ":Type" [ "handle" | "schema" | "named" | "of" ( "@" TypeName | ":" TypeName ) ] | ":HandlerSet"
             | "type" "at" LowerName | "value" "of" LowerName
 textanchor  = "path" "in" LowerName [ "with" "roots" LowerName { "," LowerName } ]
-              [ "relative" [ "to" [ "enclosing" ] LowerName ] ]
+              [ "relative" [ "to" ( LowerName | "enclosing" LowerName [ tagstarts ] ) ] ]
             | "name" "in" LowerName | "argument" "of" LowerName
 numeric     = ( ":Number" | ":Percentage" | quantity ) constraints
 quantity    = ":Quantity" "(" unit ")"
@@ -126,6 +126,7 @@ fallback    = "true" | "false" | "#" TagName | text | value | record | "[" "]"
 record      = "[" ":" "]" | "[" entry { "," entry } "]"
 entry       = LowerName ":" ( literal | "$" ConstantName | "true" | "false" | "#" TagName | text | record )
 tagset      = "(" "#" TagName { "," "#" TagName } ")"
+tagstarts   = "or" LowerName "(" "#" TagName ":" type { "," "#" TagName ":" type } ")"
 network     = "network" ":" TypeName "as" "{" ( route | party ) { sep ( route | party ) } "}"
 route       = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
               ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ]
@@ -1473,6 +1474,31 @@ schema :UI_Argument as {
   type, and `type at` the path takes what they select there; only `g` decides this, not the fields `g` itself is relative to. A required `g` that is absent is
   `document.missingAnchor` at the path, as a missing anchor is. *Since: Unreleased — an absent optional sibling.* Roots
   are not relative.
+- `relative to enclosing g or t (#a: :A, #b: :B, …)` also lets an enclosing record start the path by its tag: `t`
+  names a Tag field, closed or open, of the enclosing records, and each pair names a tag and the type a path starts in
+  when that record's `t` holds the tag. A listed type is a schema, or a List of one schema, written in place or as a named
+  type such as `type :Cells as :List(:GridCell) max 4`, whose element the path then starts in. The lookup stays outward
+  and the nearest record wins: from the record around the field's own record outward, the first record that gives a start
+  decides, trying first its `g` (as above, a `g` that selects a schema or the element schema of a List of one schema) and
+  then its `t`, which gives the listed type of the tag it holds. A record that gives neither, because it lacks both, its
+  `g` selects something else or its `t` holds an unlisted tag or nothing, is skipped. Without such a record the path
+  starts at its anchor. The own record never counts, so the tag of a field's own record does not start its paths.
+  `type at` such a path takes what it selects from the start the tag gives.
+
+  ```gess
+  schema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }
+  tags :UI_Kind as (#grid, #empty, #text)
+  type :UI_Path as :Text max 128 path in source with roots state relative to enclosing path or kind (#empty: :GridCell)
+  ```
+
+  In a document, `text column` inside an `empty` node checks against `:GridCell`, while the same path below a `grid`
+  node reads in the type the grid's `path` selects. The schema check, made where the schema is reached as for the other
+  anchors: a listed type that is not declared is `schema.unknownName`; a tag listed twice and a listed type that is no
+  schema and no List of one schema (a scalar, a union, a List of a union or of a scalar, a List with `depth` or
+  `covering`) are `schema.invalidAnchor` at the pair. `t` is looked up like `g`, only outward and in the nearest
+  enclosing record that declares a field of that name, which may be absent, as `g` may; where it is declared it must be
+  a Tag (`schema.invalidAnchor` otherwise), and a closed Tag must hold every listed tag (`schema.invalidAnchor` at the
+  tag that it lacks). *Since: Unreleased — tag starts of enclosing records.*
 - `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
@@ -1560,7 +1586,7 @@ the other declaration.*
 | `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number below 10^12, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
 | `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
-| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, or a `covering` List has an element without an `argument of` field *Since: Unreleased.* |
+| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or names a `t` that is no Tag or a closed Tag without the tag *Since: Unreleased.* |
 | `schema.invalidRoot` | a field that `name in` names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: Unreleased.* |
 | `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word |
 | `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: Unreleased.* |
@@ -1758,7 +1784,7 @@ The variable of a projection is not written, so renaming it keeps the hash.
 | `:Map(@Name → T) max n` | `Map(@Name -> <T>) max <n>`; `Map(@Name -> <T>)` without `max` |
 | `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type named`, `Type of @Name`, `Type of Name`, where `Name` is a schema, a named type or a tag set *Since: Unreleased.* |
 | `:HandlerSet`, `:Handler in f` | `HandlerSet`, `Handler in <f>` |
-| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written; `Text … name in <f>`, `Tag … name in <f>`, `Text … argument of <f>` |
+| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written, the last followed by ` or <t> (<#tag> <type> …)` for a tag clause, each pair in written order and a named type as the type it stands for, such as ` or kind (#empty GridCell #stack List(GridCell) max 4)`; a listed schema is written by name and not reached (*Since: Unreleased — tag starts of enclosing records*); `Text … name in <f>`, `Tag … name in <f>`, `Text … argument of <f>` |
 | `type at f`, `value of f` | `type at <f>`, `value of <f>` |
 | `covering f` | after a List, ` covering <f>` |
 

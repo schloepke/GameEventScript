@@ -24,10 +24,15 @@ public enum GesSubscriptionRefusal: Sendable {
 
     /// The owner cannot list the entries of a store or root target.
     case notEnumerable
+
+    /// The network does not list the view the target names, or lists several views without the full state and the target names
+    /// none (specs/Network.md#choosing-a-view). The receiving connection refuses it itself, without asking the owner.
+    case notShared
 }
 
 /// The target of a store subscription that a host sends over a change route (specs/HostRuntime.md#subscriptions): a whole
-/// store, a root's parts or one entry. Two targets are equal when they cover the same entries.
+/// store, a root's parts or one entry, read through one view. Two targets are equal when they cover the same entries and name
+/// the same view.
 public struct GesSubscriptionTarget: Hashable, Sendable, CustomStringConvertible {
     /// The handle type name, without `@`.
     public let typeName: String
@@ -38,20 +43,27 @@ public struct GesSubscriptionTarget: Hashable, Sendable, CustomStringConvertible
     /// The root's partless handle or the entry's handle, without version, reference or projection; nil for a store.
     public let handle: GesHandle?
 
-    private init(typeName: String, kind: GesSubscriptionKind, handle: GesHandle?) {
+    /// The name of the view the target subscribes to, without `:`: a projection, or the state schema for the full state. Empty
+    /// when the target names none: the full state, else the only view (specs/Network.md#choosing-a-view).
+    public let projection: String
+
+    private init(typeName: String, kind: GesSubscriptionKind, handle: GesHandle?, projection: String) {
         self.typeName = typeName
         self.kind = kind
         self.handle = handle
+        self.projection = projection
     }
 
     /// Creates the target of a whole store.
     ///
-    /// - Parameter typeName: The handle type name, without `@`.
+    /// - Parameters:
+    ///   - typeName: The handle type name, without `@`.
+    ///   - projection: The view's name without `:`, or empty to name none.
     /// - Returns: The store target.
     /// - Throws: `GesApiError` when the type name is empty.
-    public static func forStore(_ typeName: String) throws(GesApiError) -> GesSubscriptionTarget {
+    public static func forStore(_ typeName: String, projection: String = "") throws(GesApiError) -> GesSubscriptionTarget {
         if typeName.isEmpty { throw GesApiError.invalidArgument("The type name is empty.") }
-        return GesSubscriptionTarget(typeName: typeName, kind: .store, handle: nil)
+        return GesSubscriptionTarget(typeName: typeName, kind: .store, handle: nil, projection: projection)
     }
 
     /// Creates the target of a root's parts or of one entry.
@@ -59,21 +71,22 @@ public struct GesSubscriptionTarget: Hashable, Sendable, CustomStringConvertible
     /// - Parameters:
     ///   - handle: The handle; its version, reference and projection are dropped.
     ///   - root: Whether the handle names a root whose parts the target covers.
+    ///   - projection: The view's name without `:`, or empty to name none.
     /// - Returns: The root or entry target.
     /// - Throws: `GesApiError` when `root` is true and the handle has a part.
-    public static func forHandle(_ handle: GesHandle, root: Bool) throws(GesApiError) -> GesSubscriptionTarget {
+    public static func forHandle(_ handle: GesHandle, root: Bool, projection: String = "") throws(GesApiError) -> GesSubscriptionTarget {
         if root && handle.hasPart { throw GesApiError.invalidArgument("A root target has no part.") }
-        return make(handle, root: root)
+        return make(handle, root: root, projection: projection)
     }
 
     // A target whose handle the host already checked.
-    static func make(_ handle: GesHandle, root: Bool) -> GesSubscriptionTarget {
+    static func make(_ handle: GesHandle, root: Bool, projection: String = "") -> GesSubscriptionTarget {
         let plain = handle.version.isNothing && handle.ref.isNothing && handle.projection.isEmpty ? handle : handle.withView(.nothing, "")
-        return GesSubscriptionTarget(typeName: handle.typeName, kind: root ? .root : .entry, handle: plain)
+        return GesSubscriptionTarget(typeName: handle.typeName, kind: root ? .root : .entry, handle: plain, projection: projection)
     }
 
-    static func store(_ typeName: String) -> GesSubscriptionTarget { GesSubscriptionTarget(typeName: typeName, kind: .store, handle: nil) }
+    static func store(_ typeName: String) -> GesSubscriptionTarget { GesSubscriptionTarget(typeName: typeName, kind: .store, handle: nil, projection: "") }
 
-    /// `@X` for a store, otherwise the handle's text.
-    public var description: String { handle?.description ?? "@" + typeName }
+    /// `@X` for a store, otherwise the handle's text, followed by `(:P)` when the target names a view.
+    public var description: String { (handle?.description ?? "@" + typeName) + (projection.isEmpty ? "" : "(:" + projection + ")") }
 }

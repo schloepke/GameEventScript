@@ -11,7 +11,9 @@ extension GesNetworkConnection {
     private static let networkOrigin = GesSourceLocation(sourceName: "network")
 
     /// Registers the resolver that answers the other side's index and resolve requests for a store this side owns, and
-    /// whose states a value sent on a route with `sending state` carries. A later call replaces it.
+    /// whose states a value sent on a route with `sending state` carries. One call serves every view the network lists of the
+    /// type; with several, each resolve call asks for the full state, which the connection filters and projects for each view
+    /// (specs/Network.md#push-work). A later call replaces the resolver.
     /// - Parameters:
     ///   - type: The handle type of a store this side owns.
     ///   - resolver: The resolver; its `GesHandleResolver.handles(root:)` lists the store's objects.
@@ -26,14 +28,19 @@ extension GesNetworkConnection {
         if resolver.authority != .authoritative {
             throw GesApiError.invalidArgument("The side that owns a store reads it from an authoritative source, not a cache.")
         }
-        let link = try storeLink(type, true).link
-        if link.store.acceptsChanges && party < 1 {
+        let links = network.views(type.name).map { storeLinks[$0.index] }
+        guard let first = links.first, first.owner else { throw Self.noStore(type.name, true) }
+        if party < 1 && links.contains(where: { $0.store.acceptsChanges }) {
             throw GesApiError.invalidArgument("A store that accepts changes names the other side's party, at least 1, as their author.")
         }
-        link.binding = GesHandleBinding(type: link.type, resolver: resolver)
-        link.party = party
-        if link.subscribers.isEmpty { link.host = host }
-        serveWaitingSubscriptions(try storeIndex(type.name, true), link)
+        let subscribed = links.contains { !$0.subscribers.isEmpty }
+        let binding = GesHandleBinding(type: first.type, resolver: resolver)
+        for link in links {
+            link.binding = binding
+            link.party = party
+            if !subscribed { link.host = host }
+        }
+        for link in links { serveWaitingSubscriptions(link.store.index, link) }
     }
 
     /// Asks the owner for the index of a module of a store this side receives: the identity and version of each object.
@@ -42,11 +49,13 @@ extension GesNetworkConnection {
     /// - Parameters:
     ///   - type: The handle type of a store the other side owns.
     ///   - module: The module whose entries are listed, such as `drone`; empty for every entry.
+    ///   - projection: The view's name without `:`: a projection, or the state schema for the full state; empty for the full
+    ///     state or else the only view (specs/Network.md#choosing-a-view).
     /// - Returns: The send status.
-    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side receives, or the
-    ///   module name is longer than 256 UTF-8 bytes.
-    public func fetch(_ type: GesHandleType, module: String) throws -> GesNetworkSendStatus {
-        let (link, index) = try storeLink(type, false)
+    /// - Throws: `GesApiError.invalidArgument` when the network has no such store that this side receives, or the module name is
+    ///   longer than 256 UTF-8 bytes.
+    public func fetch(_ type: GesHandleType, module: String, projection: String = "") throws -> GesNetworkSendStatus {
+        let (link, index) = try storeLink(type, projection)
         if module.utf8.count > Link.maxModuleBytes { throw GesApiError.invalidArgument("The module name is longer than 256 UTF-8 bytes.") }
         if !live { return .notConnected }
         storeFrame.clear()
@@ -60,12 +69,15 @@ extension GesNetworkConnection {
 
     /// Requests the entries of handles of stores this side receives, as a program's miss does; handles already
     /// requested are skipped. Never throws for the connection's state.
-    /// - Parameter handles: The handles; versions and projections are ignored.
+    /// - Parameters:
+    ///   - handles: The handles; versions and projections are ignored.
+    ///   - projection: The view's name without `:`: a projection, or the state schema for the full state; empty for the full
+    ///     state or else the only view (specs/Network.md#choosing-a-view).
     /// - Returns: The send status.
-    /// - Throws: `GesApiError.invalidArgument` when a handle's type has no store this side receives.
-    public func resolve(_ handles: [GesHandle]) throws -> GesNetworkSendStatus {
+    /// - Throws: `GesApiError.invalidArgument` when a handle's type has no such store this side receives.
+    public func resolve(_ handles: [GesHandle], projection: String = "") throws -> GesNetworkSendStatus {
         var links = [Int](repeating: 0, count: handles.count)
-        for position in 0..<handles.count { links[position] = try storeIndex(handles[position].typeName, false) }
+        for position in 0..<handles.count { links[position] = try storeIndex(handles[position].typeName, false, projection) }
         if !live { return .notConnected }
         for index in 0..<storeLinks.count {
             let link = storeLinks[index]
@@ -79,34 +91,49 @@ extension GesNetworkConnection {
     }
 
     /// The current cache of a store this side receives; each change replaces it by a new store.
-    /// - Parameter type: The handle type of a store the other side owns.
+    /// - Parameters:
+    ///   - type: The handle type of a store the other side owns.
+    ///   - projection: The view's name without `:`: a projection, or the state schema for the full state; empty for the full
+    ///     state or else the only view (specs/Network.md#choosing-a-view).
     /// - Returns: The cache.
-    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side receives.
-    public func store(_ type: GesHandleType) throws -> GesStore { try storeLink(type, false).link.cache }
+    /// - Throws: `GesApiError.invalidArgument` when the network has no such store that this side receives.
+    public func store(_ type: GesHandleType, projection: String = "") throws -> GesStore { try storeLink(type, projection).link.cache }
 
-    /// The resolver a host registers for a store this side receives. It answers from the cache; a miss answers missing
-    /// and requests the entry, so a later read finds it.
+    /// The resolver a host registers for a handle type this side receives, one for all its views. It answers from the cache of
+    /// the view the read handle reads (specs/Network.md#reading-handles); a miss answers missing and requests the entry, so a
+    /// later read finds it. A handle that no listed view covers is answered as not visible.
     /// - Parameter type: The handle type of a store the other side owns.
     /// - Returns: The resolver, the same on each call.
     /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side receives.
     public func resolver(_ type: GesHandleType) throws -> any GesHandleResolver {
-        let (link, index) = try storeLink(type, false)
+        let views = network.views(type.name)
+        guard let first = views.first, !storeLinks[first.index].owner else { throw Self.noStore(type.name, false) }
+        let link = storeLinks[first.index]
         if let resolver = link.resolver { return resolver }
-        let resolver = StoreResolver(self, index)
+        let resolver = StoreResolver(self, views)
         link.resolver = resolver
         return resolver
     }
 
-    private func storeLink(_ type: GesHandleType, _ owner: Bool) throws -> (link: GesNetworkStoreLink, index: Int) {
-        let index = try storeIndex(type.name, owner)
+    // The store of a view of a type this side receives.
+    private func storeLink(_ type: GesHandleType, _ projection: String) throws -> (link: GesNetworkStoreLink, index: Int) {
+        let index = try storeIndex(type.name, false, projection)
         return (storeLinks[index], index)
     }
 
-    func storeIndex(_ typeName: String, _ owner: Bool) throws -> Int {
-        guard let store = network.findStore(typeName), storeLinks[store.index].owner == owner else {
-            throw GesApiError.invalidArgument(owner ? "The network has no store of @\(typeName) that this side owns." : "The network has no store of @\(typeName) that this side receives.")
-        }
+    func storeIndex(_ typeName: String, _ owner: Bool, _ projection: String = "") throws -> Int {
+        guard let store = findView(typeName, projection), storeLinks[store.index].owner == owner else { throw Self.noStore(typeName, owner, projection) }
         return store.index
+    }
+
+    // The store of exactly the named view, or without a name the full state's, else the only one; nil without it
+    // (specs/Network.md#choosing-a-view).
+    func findView(_ typeName: String, _ projection: String) -> GesNetworkStore? {
+        projection.isEmpty ? network.findStore(typeName) : network.findStore(typeName, projection)
+    }
+
+    private static func noStore(_ typeName: String, _ owner: Bool, _ projection: String = "") -> GesApiError {
+        .invalidArgument("The network has no store of @\(typeName)\(projection.isEmpty ? "" : "(:\(projection))") that this side \(owner ? "owns" : "receives").")
     }
 
     // Whether a latest slot's message waits for store frames queued before it (specs/Network.md#store-frames).
@@ -471,7 +498,7 @@ extension GesNetworkConnection {
         let entries = ownerEntries(link)
         for identity in identities {
             let held = withoutHeld ? .nothing : link.heldOf(entries.find(.init(GesStore.entryId(identity))))?.answer ?? .nothing
-            _ = storeBatch.add(identity, link.type, link.projection, link.party, heldVersion: held, partyValues: partyValues)
+            _ = storeBatch.add(identity, link.type, link.asked, link.party, heldVersion: held, partyValues: partyValues)
         }
         resolverDepth += 1
         defer { resolverDepth -= 1 }
@@ -479,7 +506,8 @@ extension GesNetworkConnection {
         let modelChecks = link.host?.modelChecks ?? false
         for position in 0..<storeBatch.count {
             let call = storeBatch[position]
-            let (state, owned) = try checked(link, entries, call, .init(GesStore.entryId(call.handle)), modelChecks)
+            var full: GesHandleState?
+            let (state, owned) = try checked(link, entries, call, .init(GesStore.entryId(call.handle)), modelChecks, &full)
             storeUnchanged.append(call.answer == .unchanged)
             storeStates.append(state)
             storeOwned.append(owned)
@@ -488,15 +516,17 @@ extension GesNetworkConnection {
 
     // Checks a resolver's answer through the owner entry table and applies the visibility rule with this connection's party
     // values: an object outside the rule of a filtered projection exists but is not part of the view, and an entry the rule
-    // does not show is not visible; both travel as notVisible, without a table entry.
+    // does not show is not visible; both travel as notVisible, without an owned state. The views of a type share the full check
+    // of one answer through `full`.
     func checked(
         _ link: GesNetworkStoreLink,
         _ entries: GesNetworkOwnerEntries,
         _ call: GesHandleResolveCall,
         _ id: GesNetworkStoreLink.Key,
-        _ modelChecks: Bool
+        _ modelChecks: Bool,
+        _ full: inout GesHandleState?
     ) throws -> (GesHandleState, GesNetworkOwnedState?) {
-        var (state, owned) = try entries.check(call, id, modelChecks: modelChecks)
+        var (state, owned) = try entries.check(call, id, modelChecks: modelChecks, &full)
         if state.state.isNothing && (call.answer == .state || call.answer == .document || call.answer == .model) {
             state.notVisible = true
             owned = nil
@@ -620,7 +650,7 @@ extension GesNetworkConnection {
         var cursor = GesWireCursor(Array(message[offset...]))
         let count = try cursor.readCount(Int64(message.count - offset))
         for _ in 0..<count {
-            let entry = try GesEntryDelta.readEntry(&cursor, link.type, Int64(link.frameLimit))
+            let entry = try GesEntryDelta.readEntry(&cursor, link.type, Int64(link.frameLimit), hidesVersion: link.store.hidesVersion)
             let text = GesStore.entryId(entry.identity)
             let id = GesNetworkStoreLink.Key(text)
             link.requested.remove(id)
@@ -940,7 +970,7 @@ extension GesNetworkConnection {
         if storeLinks.isEmpty || !network.carriesState(route) { return .queued }
         let value: GesValue
         do {
-            value = try GesSchemaValues.decode(network.roots[route], Array(payload), byteLimit: payload.count).value
+            value = try GesSchemaValues.decode(network.roots[route], Array(payload), byteLimit: payload.count, handleViews: network.severalViews).value
         } catch {
             // A payload that does not decode carries no state; the receiver rejects it.
             return .queued
@@ -1015,7 +1045,7 @@ extension GesNetworkConnection {
 
     // Notes a sent handle whose store this side owns with sending state.
     private func noteSent(_ handle: GesHandle) {
-        guard let store = network.findStore(handle.typeName) else { return }
+        guard let store = network.readStore(handle) else { return }
         let link = storeLinks[store.index]
         if !link.owner || !store.sendsState || link.binding == nil { return }
         let identity = handle.withView(.nothing, "")
@@ -1023,15 +1053,15 @@ extension GesNetworkConnection {
     }
 }
 
-// The resolver a host registers for a receiver store: it answers from the cache and requests what it misses. It holds
-// its connection weakly, since the connection keeps it.
+// The resolver a host registers for a type this side receives: it answers each call from the cache of the view the call's
+// projection reads and requests there what it misses. It holds its connection weakly, since the connection keeps it.
 private final class StoreResolver: GesHandleResolver {
     private weak var connection: GesNetworkConnection?
-    private let index: Int
+    private let views: [GesNetworkStore]
 
-    init(_ connection: GesNetworkConnection, _ index: Int) {
+    init(_ connection: GesNetworkConnection, _ views: [GesNetworkStore]) {
         self.connection = connection
-        self.index = index
+        self.views = views
     }
 
     func resolve(_ call: GesHandleResolveCall) throws {
@@ -1049,13 +1079,28 @@ private final class StoreResolver: GesHandleResolver {
         request(connection)
     }
 
-    func handles(root: GesHandle?) throws -> [GesHandle]? { connection?.storeLinks[index].cache.handles(root: root) }
+    // Handles are listed without naming a view; without the full state among several views nothing is listed.
+    func handles(root: GesHandle?) throws -> [GesHandle]? {
+        guard let connection, let store = connection.network.findStore(views[0].type.name) else { return nil }
+        return connection.storeLinks[store.index].cache.handles(root: root)
+    }
 
     var authority: GesHandleAuthority { .cache }
 
     func contains(_ handle: GesHandle) throws -> Bool? {
-        guard let connection, let entry = connection.storeLinks[index].cache[GesStore.entryId(handle)] else { return false }
+        guard let connection, let store = views.count == 1 ? views[0] : connection.network.readStore(handle) else { return false }
+        return Self.holds(connection.storeLinks[store.index], handle)
+    }
+
+    private static func holds(_ link: GesNetworkStoreLink, _ handle: GesHandle) -> Bool {
+        guard let entry = link.cache[GesStore.entryId(handle)] else { return false }
         return handle.version.isNothing || GesHandleStates.versionEquals(handle.version, entry.handle.version)
+    }
+
+    // The view a call reads; nil when the network lists none for its projection.
+    private func read(_ connection: GesNetworkConnection, _ call: GesHandleResolveCall) -> GesNetworkStoreLink? {
+        let store = views.count == 1 ? views[0] : connection.network.readStore(views[0].type, call.projection)
+        return store.map { connection.storeLinks[$0.index] }
     }
 
     // Answers from the cache what is current: everything once the connection is not connected, a pinned handle the cache
@@ -1064,28 +1109,39 @@ private final class StoreResolver: GesHandleResolver {
     // send queue waits in the unsent identities until it has room, its identities still pending.
     func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws {
         guard let connection, connection.live else { return try resolveMany(batch) }
-        let link = connection.storeLinks[index]
-        link.misses.removeAll(keepingCapacity: true)
-        link.missIds.removeAll(keepingCapacity: true)
+        for view in views {
+            connection.storeLinks[view.index].misses.removeAll(keepingCapacity: true)
+            connection.storeLinks[view.index].missIds.removeAll(keepingCapacity: true)
+        }
         for position in 0..<batch.count {
             let call = batch[position]
+            guard let link = read(connection, call) else { continue }
             let id = GesNetworkStoreLink.Key(GesStore.entryId(call.handle))
-            if try link.requested.contains(id) || link.unsentIds.contains(id) || call.isRepeated || contains(call.handle) == true && !call.handle.version.isNothing { continue }
+            if link.requested.contains(id) || link.unsentIds.contains(id) || call.isRepeated || Self.holds(link, call.handle) && !call.handle.version.isNothing { continue }
             if link.store.sendsState && !link.forgotten.contains(id) { continue }
             // An accepted subscription keeps the entry current: the owner pushes each change before later messages.
             if !link.subscriptions.isEmpty && !link.forgotten.contains(id) && GesNetworkConnection.subscribed(link, call.handle.withView(.nothing, ""), true) { continue }
             GesNetworkConnection.addMiss(link, call.handle)
         }
 
-        if !link.misses.isEmpty { _ = connection.requestEntries(index, link, false, keepUnsent: true) }
-        var pending = false
+        for view in views {
+            let link = connection.storeLinks[view.index]
+            if !link.misses.isEmpty { _ = connection.requestEntries(view.index, link, false, keepUnsent: true) }
+        }
+        var awaited: GesNetworkStoreLink?
         for position in 0..<batch.count {
             let call = batch[position]
+            guard let link = read(connection, call) else {
+                try call.setNotVisible()
+                continue
+            }
             let id = GesNetworkStoreLink.Key(GesStore.entryId(call.handle))
             if link.requested.contains(id) || link.unsentIds.contains(id) {
                 try call.setPending()
                 link.awaited.insert(id)
-                pending = true
+                if awaited === link { continue }
+                awaited = link
+                if !link.waiters.contains(where: { $0 === waiter }) { link.waiters.append(waiter) }
                 continue
             }
 
@@ -1097,12 +1153,10 @@ private final class StoreResolver: GesHandleResolver {
             }
             try link.cache.resolve(call)
         }
-
-        if pending && !link.waiters.contains(where: { $0 === waiter }) { link.waiters.append(waiter) }
     }
 
     private func answer(_ connection: GesNetworkConnection, _ call: GesHandleResolveCall) throws {
-        let link = connection.storeLinks[index]
+        guard let link = read(connection, call) else { return try call.setNotVisible() }
         let id = GesStore.entryId(call.handle)
         if link.cache[id] != nil {
             connection.storeClock += 1
@@ -1115,7 +1169,9 @@ private final class StoreResolver: GesHandleResolver {
 
     // A full queue leaves the misses unrequested, so a later read asks again.
     private func request(_ connection: GesNetworkConnection) {
-        let link = connection.storeLinks[index]
-        if !link.misses.isEmpty { _ = connection.requestEntries(index, link, true) }
+        for view in views {
+            let link = connection.storeLinks[view.index]
+            if !link.misses.isEmpty { _ = connection.requestEntries(view.index, link, true) }
+        }
     }
 }

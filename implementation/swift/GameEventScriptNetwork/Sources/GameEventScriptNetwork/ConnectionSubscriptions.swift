@@ -29,7 +29,9 @@ extension GesNetworkConnection {
             let link = storeLinks[index]
             if link.store.subscribed {
                 if !link.owner {
-                    link.subscriptions[0] = (try! GesSubscriptionTarget.forStore(link.type.name), false)
+                    // The target names the view where the type alone does not.
+                    let named = network.findStore(link.type.name) !== link.store
+                    link.subscriptions[0] = (try! GesSubscriptionTarget.forStore(link.type.name, projection: named ? link.store.view.name : ""), false)
                 } else if link.binding == nil {
                     link.staticPending = true
                 } else {
@@ -58,8 +60,8 @@ extension GesNetworkConnection {
         }
     }
 
-    // Receiver: whether the static subscription of a store keeps it current: declared before the handshake, afterwards while
-    // the owner has not refused it and the connection lasts.
+    // Receiver: whether the static subscription of a type's store keeps it current, that of the full state or else of the only
+    // view: declared before the handshake, afterwards while the owner has not refused it and the connection lasts.
     func subscribesStore(_ typeName: String) -> Bool {
         guard let store = network.findStore(typeName) else { return false }
         let link = storeLinks[store.index]
@@ -67,9 +69,15 @@ extension GesNetworkConnection {
         return state != .connected && state != .closed && state != .suspended || link.subscriptions[0] != nil
     }
 
-    // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked.
+    // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked. A view
+    // the network does not list, or none named among several without the full state, is refused here, without a frame
+    // (specs/Network.md#choosing-a-view).
     func sendSubscribe(_ target: GesSubscriptionTarget) -> Bool {
-        guard live, let store = network.findStore(target.typeName) else { return false }
+        if !live { return false }
+        guard let store = findView(target.typeName, target.projection) else {
+            if let view = network.views(target.typeName).first, !storeLinks[view.index].owner { _ = addSubscriptionRefused(-1, target, .notShared) }
+            return false
+        }
         let link = storeLinks[store.index]
         if link.owner { return false }
         let kind = target.kind == .store ? Link.storeTarget : target.kind == .root ? Link.rootTarget : Link.entryTarget
@@ -96,7 +104,7 @@ extension GesNetworkConnection {
 
     // Receiver: ends a subscription and tells the owner, if it can still be told.
     func sendUnsubscribe(_ target: GesSubscriptionTarget) {
-        guard let store = network.findStore(target.typeName) else { return }
+        guard let store = findView(target.typeName, target.projection) else { return }
         let link = storeLinks[store.index]
         guard let number = link.subscriptions.keys.sorted().first(where: { link.subscriptions[$0]!.target == target }) else { return }
         link.subscriptions.removeValue(forKey: number)
@@ -199,7 +207,7 @@ extension GesNetworkConnection {
         return true
     }
 
-    private static func sortedUnique(_ identities: [GesHandle]) -> [GesHandle] {
+    static func sortedUnique(_ identities: [GesHandle]) -> [GesHandle] {
         var sorted = identities
         sorted.sort { GesEntryDelta.compare($0, $1) < 0 }
         var kept = 0
@@ -284,6 +292,7 @@ extension GesNetworkConnection {
         case .limit: 0
         case .missing: 1
         case .notEnumerable: 2
+        case .notShared: 3
         }
     }
 
@@ -291,6 +300,7 @@ extension GesNetworkConnection {
         switch total {
         case 1: .missing
         case 2: .notEnumerable
+        case 3: .notShared
         default: .limit
         }
     }

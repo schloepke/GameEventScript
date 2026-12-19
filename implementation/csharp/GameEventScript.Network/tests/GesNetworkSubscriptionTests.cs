@@ -156,7 +156,7 @@ public sealed class GesNetworkSubscriptionTests
     }
 
     [TestMethod]
-    public void ASourceServesTheViewThatALookupByTypeGives()
+    public void ASourceServesEveryViewOfItsType()
     {
         var set = GesSchemaSet.Parse(Views);
         var network = set.Network("Game").Bind();
@@ -167,7 +167,8 @@ public sealed class GesNetworkSubscriptionTests
         var now = 0L;
         Settle(loop, ref now);
 
-        CollectionAssert.AreEqual(new[] { $"store {network.FindStore("Workflow")!.Index}" }, Drain(loop.Client));
+        // One call of Own serves the static subscriptions of both views, in view order.
+        CollectionAssert.AreEqual(new[] { $"store {network.FindStore("Workflow")!.Index}", $"store {network.FindStore("Workflow", "WorkflowPublic")!.Index}" }, Drain(loop.Client));
         Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Workflow"));
     }
 

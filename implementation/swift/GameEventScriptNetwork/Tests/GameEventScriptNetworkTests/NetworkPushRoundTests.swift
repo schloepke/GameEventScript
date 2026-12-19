@@ -146,7 +146,7 @@ final class NetworkPushRoundTests: XCTestCase {
 
     func testTheCoverageOfManySubscriptionsFollowsEachStartAndEnd() throws {
         let (network, _) = try arena()
-        let link = GesNetworkStoreLink(network.findStore("Bot")!, owner: true, frameLimit: Int64(Int32.max))
+        let link = GesNetworkStoreLink(network.findStore("Bot")!, views: network.views("Bot"), owner: true, frameLimit: Int64(Int32.max))
         let identities = try (0..<100).map { try GesHandle(typeName: "Bot", id: .integer(Int64($0))) }
         var number: UInt64 = 0
         var seed: UInt64 = 12_345

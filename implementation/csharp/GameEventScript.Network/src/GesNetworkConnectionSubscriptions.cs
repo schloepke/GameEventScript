@@ -49,7 +49,9 @@ public sealed partial class GesNetworkConnection
         {
             var link = _storeLinks[index];
             if (!link.Store.Subscribed) continue;
-            if (!link.Owner) link.Subscriptions[0] = (GesSubscriptionTarget.ForStore(link.Type.Name), false);
+            // The target names the view where the type alone does not.
+            if (!link.Owner)
+                link.Subscriptions[0] = (GesSubscriptionTarget.ForStore(link.Type.Name, ReferenceEquals(Network.FindStore(link.Type.Name), link.Store) ? "" : link.Store.View.Name), false);
             else if (link.Binding is null) link.StaticPending = true;
             else ServeStaticSubscription(index, link);
         }
@@ -74,8 +76,8 @@ public sealed partial class GesNetworkConnection
             if (!Live || !Serving(link, () => Subscribe(index, link, number, target))) return;
     }
 
-    // Receiver: whether the static subscription of a store keeps it current: declared before the handshake, afterwards while
-    // the owner has not refused it and the connection lasts.
+    // Receiver: whether the static subscription of a type's store keeps it current, that of the full state or else of the only
+    // view: declared before the handshake, afterwards while the owner has not refused it and the connection lasts.
     private bool SubscribesStore(string typeName)
     {
         if (Network.FindStore(typeName) is not { } store) return false;
@@ -84,10 +86,19 @@ public sealed partial class GesNetworkConnection
         return State < GesNetworkState.Connected || link.Subscriptions.ContainsKey(0);
     }
 
-    // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked.
+    // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked. A view
+    // the network does not list, or none named among several without the full state, is refused here, without a frame
+    // (specs/Network.md#choosing-a-view).
     private bool SendSubscribe(GesSubscriptionTarget target)
     {
-        if (!Live || Network.FindStore(target.TypeName) is not { } store) return false;
+        if (!Live) return false;
+        if (FindView(target.TypeName, target.Projection) is not { } store)
+        {
+            var views = Network.Views(target.TypeName);
+            if (views.Length > 0 && !_storeLinks[views[0].Index].Owner) AddSubscriptionRefused(-1, target, GesSubscriptionRefusal.NotShared);
+            return false;
+        }
+
         var link = _storeLinks[store.Index];
         if (link.Owner) return false;
         var kind = target.Kind switch { GesSubscriptionKind.Store => Link.StoreTarget, GesSubscriptionKind.Root => Link.RootTarget, _ => Link.EntryTarget };
@@ -116,7 +127,7 @@ public sealed partial class GesNetworkConnection
     // Receiver: ends a subscription and tells the owner, if it can still be told.
     private void SendUnsubscribe(GesSubscriptionTarget target)
     {
-        if (Network.FindStore(target.TypeName) is not { } store) return;
+        if (FindView(target.TypeName, target.Projection) is not { } store) return;
         var link = _storeLinks[store.Index];
         foreach (var pair in link.Subscriptions)
         {

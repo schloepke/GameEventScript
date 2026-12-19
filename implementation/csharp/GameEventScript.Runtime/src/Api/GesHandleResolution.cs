@@ -305,6 +305,9 @@ public sealed class GesHandleResolveCall
     internal string? Text { get; private set; }
     internal GesValue Version { get; private set; }
 
+    // Whether the answer of a versioned type comes from a store that hides its versions: the state is read without one.
+    internal bool Unversioned { get; private set; }
+
     /// <summary>Answers with the state as a Record of the state schema.</summary>
     /// <param name="record">The state Record.</param>
     public void SetState(GesValue record) => Set(AnswerKind.State, record, null, default);
@@ -381,6 +384,7 @@ public sealed class GesHandleResolveCall
         Model = null;
         Text = null;
         Version = default;
+        Unversioned = false;
     }
 
     internal void End()
@@ -396,9 +400,17 @@ public sealed class GesHandleResolveCall
         Model = null;
         Text = null;
         Version = default;
+        Unversioned = false;
     }
 
     internal void MarkRepeated() => _repeated = true;
+
+    // Answers with a state whose version the store it comes from hides (specs/Network.md#reading-handles).
+    internal void SetUnversioned(GesValue record)
+    {
+        Set(AnswerKind.State, record, null, default);
+        Unversioned = true;
+    }
 
     private void SetModel(IGesModel model, GesValue version)
     {

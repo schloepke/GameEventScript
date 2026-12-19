@@ -286,8 +286,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   its own: `GesNetwork.Subscriptions` lists `GesNetworkSubscription`s, `GesNetworkStore.Projection` names the view, and
   `GesBoundNetwork.FindStore(typeName, viewName)` (Swift `findStore(_:_:)`) finds it. The entries of a projection among
   several views carry no revision. Generated visibility functions of such a view name it
-  (`IsWorkflowAsWorkflowPublicVisible`), and the generation layout lists the `stores`. Not yet available: sessions serve only
-  the full state, or the only view; `accepting changes from` in a block, its rule `where` and `attached` lines are
+  (`IsWorkflowAsWorkflowPublicVisible`), and the generation layout lists the `stores`. Sessions serve every view: the owner
+  registers one resolver per type and asks it once per changed entry for all views, which filter, project and encode the
+  answer themselves; subscriptions, requests, sent state, limits and eviction work per view, and a commit arrives as one
+  frame per subscribed view. `GesSubscriptionTarget` names a view with `Projection` (`ForStore(typeName, projection)`,
+  `ForHandle(handle, root, projection)`), as do `Fetch`, `Resolve` and `Store` of a connection, and a view the network does
+  not list is refused without a frame with the new `GesSubscriptionRefusal.NotShared`. Not yet available: scripts cannot name
+  a view in `subscribe`; `accepting changes from` in a block, its rule `where` and `attached` lines are
   rejected with `schema.invalidRoute`; and the TypeScript client does not read such a network.
 - Visibility rules read who an entry belongs to: `.@root`, `.@id` and `.@part` of `self`, of party values and of handle
   fields, as in `server owns @Loadout visible where self.@root = party.account`, without reading a state. `@root` gives a

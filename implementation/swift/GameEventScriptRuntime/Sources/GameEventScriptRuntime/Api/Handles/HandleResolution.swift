@@ -255,6 +255,8 @@ public final class GesHandleResolveCall {
     @exclusivity(unchecked) private(set) var record = GesValue.nothing
     @exclusivity(unchecked) private(set) var text: String?
     @exclusivity(unchecked) private(set) var version = GesValue.nothing
+    // Whether the answer of a versioned type comes from a store that hides its versions: the state is read without one.
+    @exclusivity(unchecked) private(set) var unversioned = false
     @exclusivity(unchecked) private var answeredModel: (any GesModel)?
     // The projection plans of the host that owns the call: with them, the check projects a lazy state lazily
     // (specs/HostRuntime.md#lazy-records); without them it projects eagerly.
@@ -446,6 +448,7 @@ public final class GesHandleResolveCall {
         answeredModel = nil
         text = nil
         version = .nothing
+        unversioned = false
     }
 
     func end() {
@@ -460,12 +463,19 @@ public final class GesHandleResolveCall {
         answeredModel = nil
         text = nil
         version = .nothing
+        unversioned = false
     }
 
     /// Marks the call as a repeated ask after an arrival, as a host does for a held message; network tests use it
     /// through the SPI.
     @_spi(Network)
     public func markRepeated() { repeated = true }
+
+    // Answers with a state whose version the store it comes from hides (specs/Network.md#reading-handles).
+    func setUnversioned(_ record: GesValue) throws(GesApiError) {
+        try set(.state, record, nil, .nothing)
+        unversioned = true
+    }
 
     private func set(_ answer: AnswerKind, _ record: GesValue, _ text: String?, _ version: GesValue) throws(GesApiError) {
         guard currentHandle != nil else { throw .invalidOperation("The resolve call is only valid during its resolver invocation.") }

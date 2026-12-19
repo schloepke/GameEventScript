@@ -6,6 +6,8 @@ from core.corpus import InvalidDocument, closed
 from checks import change_checks
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
+# An owns line with a block of views (specs/Network.md#owns-blocks).
+OWNS_BLOCK = re.compile(r'\bowns\s+@\w+\s*\{')
 SIDES = ('client', 'server')
 STATES = {'hello', 'awaitHello', 'awaitAccept', 'connected', 'closed', 'suspended'}
 OPTIONS = {'transport', 'maxPacketBytes', 'maxPendingReceiveBytes', 'maxFramesPerSecond', 'maxSendQueueBytes',
@@ -25,7 +27,8 @@ LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMill
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
 TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
-NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'network-resume')
+NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'network-resume',
+                        'network-store-views')
 # The store steps of an owner: on the client side they need a client that owns stores with objects.
 OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer', 'setParty'}
 # The steps of a case whose server connection belongs to a server end: the end accepts and serves the topic steps.
@@ -69,8 +72,9 @@ def side(raw):
 def owned_objects(objects):
     if not isinstance(objects, list):
         raise InvalidDocument('An own step lists objects')
+    result = []
     for item in objects:
-        closed(item, {'id', 'part', 'state', 'revision', 'visible', 'visibleIf'}, 'owned object')
+        closed(item, {'id', 'part', 'state', 'revision', 'visible', 'visibleIf', 'count'}, 'owned object')
         key(item.get('id'), 'object id')
         if 'part' in item:
             key(item['part'], 'object part')
@@ -81,7 +85,21 @@ def owned_objects(objects):
             raise InvalidDocument('visible is true or false')
         if 'visibleIf' in item:
             text(item['visibleIf'], 'visibleIf party value')
-    return objects
+        if 'count' not in item:
+            result.append(item)
+            continue
+        # The same object under `count` consecutive integer ids, which the adapter receives as single objects.
+        first = integer(item['id'], 'object id', -2**63, 2**63 - 1)
+        single = {name: value for name, value in item.items() if name != 'count'}
+        result.extend({**single, 'id': first + offset} for offset in range(integer(item['count'], 'object count', 1, 1000)))
+    return result
+
+
+def view(value, result):
+    """The optional view a step names: a projection, or the state schema for the full state."""
+    if 'projection' in value:
+        result['projection'] = text(value['projection'], 'projection')
+    return result
 
 
 def sources(raw, label):
@@ -178,10 +196,11 @@ def step(raw):
         # Registers an owner's objects of a store: GES literal states, a revision for revision types, invisible objects.
         # An owner that is not enumerable cannot list its entries. One that answers unchanged does so while the held version
         # is the object's revision and traces "side unchanged id".
+        # One that traces its resolve calls logs "side resolves id full|projection[ held]" for each.
         # One that traces party values logs "side partyValues id json" for each resolve call.
         # One with decide: host decides the change requests its connection reports with an owner host without a Program
         # behind the same objects, whose participant traces "side proposal id[ part] json fields|-" and accepts.
-        closed(value, {'side', 'type', 'objects', 'party', 'enumerable', 'unchanged', 'traceParty', 'decide'}, 'own step')
+        closed(value, {'side', 'type', 'objects', 'party', 'enumerable', 'unchanged', 'traceParty', 'traceResolve', 'decide'}, 'own step')
         result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': owned_objects(value.get('objects'))}
         if 'party' in value:
             # The party of the resolve calls and, for a store that accepts changes, the author of the other side's requests.
@@ -202,6 +221,10 @@ def step(raw):
             if type(value['traceParty']) is not bool:
                 raise InvalidDocument('traceParty is true or false')
             result['traceParty'] = value['traceParty']
+        if 'traceResolve' in value:
+            if type(value['traceResolve']) is not bool:
+                raise InvalidDocument('traceResolve is true or false')
+            result['traceResolve'] = value['traceResolve']
         return result
     if name == 'setParty':
         # Sets the party values of the side's connection from GES document text, or clears them without values.
@@ -212,8 +235,8 @@ def step(raw):
         return result
     if name in ('storeSubscribe', 'storeUnsubscribe'):
         # A store subscription through the side's change route: the whole store, a root's parts or one entry.
-        closed(value, {'side', 'type', 'root', 'handle'}, name + ' step')
-        result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')}
+        closed(value, {'side', 'type', 'projection', 'root', 'handle'}, name + ' step')
+        result = view(value, {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')})
         if 'root' in value and 'handle' in value:
             raise InvalidDocument('A subscription step names a root or a handle')
         if 'root' in value:
@@ -242,11 +265,11 @@ def step(raw):
             result['remove'] = value['remove']
         return result
     if name == 'fetch':
-        closed(value, {'side', 'type', 'module'}, 'fetch step')
-        return {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'),
-                'module': text(value.get('module', ''), 'module')}
+        closed(value, {'side', 'type', 'projection', 'module'}, 'fetch step')
+        return view(value, {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'),
+                            'module': text(value.get('module', ''), 'module')})
     if name == 'resolve':
-        closed(value, {'side', 'handles'}, 'resolve step')
+        closed(value, {'side', 'handles', 'projection'}, 'resolve step')
         handles = value.get('handles')
         if not isinstance(handles, list):
             raise InvalidDocument('A resolve step lists handles')
@@ -256,10 +279,10 @@ def step(raw):
             key(item.get('id'), 'handle id')
             if 'part' in item:
                 key(item['part'], 'handle part')
-        return {'action': name, 'side': side(value.get('side')), 'handles': handles}
+        return view(value, {'action': name, 'side': side(value.get('side')), 'handles': handles})
     if name == 'read':
-        closed(value, {'side', 'type'}, 'read step')
-        return {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')}
+        closed(value, {'side', 'type', 'projection'}, 'read step')
+        return view(value, {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')})
     if name == 'list':
         closed(value, {'side', 'type', 'root'}, 'list step')
         result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')}
@@ -463,6 +486,8 @@ def needed_capabilities(request):
         needed.add('network-server-end')
     if request['options'].get('resumeWindowMicroseconds', 0) > 0 or {'maxSuspended', 'resume'} & set(request.get('serverEnd', {})):
         needed.add('network-resume')
+    if any(OWNS_BLOCK.search(source) for source in request['sources'] + request['clientSources']):
+        needed.add('network-store-views')
     return needed
 
 

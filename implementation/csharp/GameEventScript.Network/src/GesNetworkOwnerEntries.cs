@@ -115,8 +115,10 @@ internal sealed class GesNetworkOwnerEntries
     }
 
     // Checks the answer of a call; an answer of the same answer object, passed version and checks as the table's entry takes
-    // that entry's checked state. Answers without a state are checked each time and leave no entry.
-    internal GesHandleState Check(GesHandleResolveCall call, string id, bool modelChecks, out GesNetworkOwnedState? owned)
+    // that entry's checked state. Answers without a state are checked each time and leave no entry. With several views of the type
+    // the call asks for the full state, whose check `full` shares between their tables, and each table keeps its own view of it,
+    // also for an object outside a filtered view, so that the view's `where` runs once per answered state.
+    internal GesHandleState Check(GesHandleResolveCall call, string id, bool modelChecks, ref GesHandleState? full, out GesNetworkOwnedState? owned)
     {
         owned = null;
         var answer = call.Answer;
@@ -137,7 +139,7 @@ internal sealed class GesNetworkOwnerEntries
                 else slot.Owned = null;
             }
 
-            var unkept = GesHandleStates.Check(Store.Type, call, modelChecks);
+            var unkept = Viewed(call, modelChecks, ref full);
             // A state without an answer object to recognize it by gets an entry of its own, outside the table.
             if (!unkept.State.IsNothing) owned = new GesNetworkOwnedState(call.Handle, answer, this, call.Version, modelChecks, unkept);
             return unkept;
@@ -149,12 +151,19 @@ internal sealed class GesNetworkOwnerEntries
             return known.State;
         }
 
-        var state = GesHandleStates.Check(Store.Type, call, modelChecks);
-        if (state.State.IsNothing) return state;
+        var state = Viewed(call, modelChecks, ref full);
+        if (state.State.IsNothing && state.Full.IsNothing) return state;
         owned = new GesNetworkOwnedState(call.Handle, answer, source, call.Version, modelChecks, state);
         slot ??= Take(id, call.Handle);
         slot.Owned = owned;
         return state;
+    }
+
+    // The checked answer of a call in the store's view.
+    private GesHandleState Viewed(GesHandleResolveCall call, bool modelChecks, ref GesHandleState? full)
+    {
+        var checkedState = full ??= GesHandleStates.Check(Store.Type, call, modelChecks);
+        return Store.Projection is { } projection && call.Projection is null ? GesHandleStates.Through(Store.Type, call.Handle, projection, in checkedState) : checkedState;
     }
 
     // Encodes an entry's state in the store's view and hashes it (specs/Schemas.md#entry-deltas), once per table entry.
@@ -173,7 +182,8 @@ internal sealed class GesNetworkOwnerEntries
         if (owned.Find(held) is { } known) return known;
         if (!owned.HasNative)
         {
-            owned.Native = GesEntryDelta.NativeVersion(Store.Type, Store.BoundView, Store.View.Declaration, owned.State.Version, encoding.Bytes);
+            // A store that hides its versions writes none (specs/Network.md#reading-handles).
+            if (!Store.HidesVersion) owned.Native = GesEntryDelta.NativeVersion(Store.Type, Store.BoundView, Store.View.Declaration, owned.State.Version, encoding.Bytes);
             owned.HasNative = true;
         }
 

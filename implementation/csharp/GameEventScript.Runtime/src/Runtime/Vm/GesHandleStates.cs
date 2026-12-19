@@ -208,8 +208,21 @@ internal static class GesHandleStates
             return new GesHandleState(projected, viewVersion, false, full, computed);
         }
 
-        var version = Resolved(type, handle, passed, symbol, true);
+        var version = Resolved(type, handle, passed, symbol, !call.Unversioned);
         return new GesHandleState(projected, projected.IsNothing ? default : version, false, full, version);
+    }
+
+    // The state of one view of an object whose full state a resolver answered and the caller checked without a projection: what
+    // Check gives for a call with that projection (specs/Network.md#push-work). An object outside a filtered view keeps its full
+    // state and has no state there.
+    internal static GesHandleState Through(GesHandleType type, GesHandle handle, GesSchema projection, in GesHandleState full)
+    {
+        if (full.State.IsNothing) return full;
+        var view = projection.Declaration;
+        var projected = Project(view, full.State, new Symbol(handle), null);
+        if (projected.IsNothing) return new GesHandleState(default, default, false, full.State, full.Version);
+        var version = type.Version == GesHandleVersionKind.GesHash ? Hash(type, view, projected) : full.Version;
+        return new GesHandleState(projected, version, false, full.State, full.Version);
     }
 
     // The state of a narrower view derived from a cached wider state, with that view's version. A content hash the

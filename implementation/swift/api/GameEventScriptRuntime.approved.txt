@@ -839,6 +839,7 @@ symbol {"access":"public","declaration":"case notEnumerable","kind":"swift.enum.
 symbol {"access":"public","declaration":"case notEqual","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.notEqual"}
 symbol {"access":"public","declaration":"case notFound","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.notFound"}
 symbol {"access":"public","declaration":"case notOwned","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.notOwned"}
+symbol {"access":"public","declaration":"case notShared","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSubscriptionRefusal.notShared"}
 symbol {"access":"public","declaration":"case nothing","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.nothing"}
 symbol {"access":"public","declaration":"case number","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSchemaDefaultKind.number"}
 symbol {"access":"public","declaration":"case oneRandom","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.oneRandom"}
@@ -1735,6 +1736,7 @@ symbol {"access":"public","declaration":"let projection: GesSchema?","kind":"swi
 symbol {"access":"public","declaration":"let projection: GesSchema?","kind":"swift.property","path":"GameEventScriptRuntime.GesNetworkSubscription.projection"}
 symbol {"access":"public","declaration":"let projection: GesSchema?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.projection"}
 symbol {"access":"public","declaration":"let projection: String","kind":"swift.property","path":"GameEventScriptRuntime.GesHandle.projection"}
+symbol {"access":"public","declaration":"let projection: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSubscriptionTarget.projection"}
 symbol {"access":"public","declaration":"let projection: String?","kind":"swift.property","path":"GameEventScriptRuntime.GesTypeReference.projection"}
 symbol {"access":"public","declaration":"let proposed: GesValue","kind":"swift.property","path":"GameEventScriptRuntime.GesChangeEntry.proposed"}
 symbol {"access":"public","declaration":"let publish: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesTimerInfo.publish"}
@@ -2006,8 +2008,8 @@ symbol {"access":"public","declaration":"static func externalTypes(next: (any Ge
 symbol {"access":"public","declaration":"static func file(_ path: String) throws -> GesDocumentSchema","kind":"swift.type.method","path":"GameEventScriptRuntime.GesDocumentSchema.file(_:)"}
 symbol {"access":"public","declaration":"static func float(_ value: Double, unit: GesQuantityUnit = .none) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.float(_:unit:)"}
 symbol {"access":"public","declaration":"static func floatRange(from: Double, to: Double, step: Double = 1) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.floatRange(from:to:step:)"}
-symbol {"access":"public","declaration":"static func forHandle(_ handle: GesHandle, root: Bool) throws(GesApiError) -> GesSubscriptionTarget","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSubscriptionTarget.forHandle(_:root:)"}
-symbol {"access":"public","declaration":"static func forStore(_ typeName: String) throws(GesApiError) -> GesSubscriptionTarget","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSubscriptionTarget.forStore(_:)"}
+symbol {"access":"public","declaration":"static func forHandle(_ handle: GesHandle, root: Bool, projection: String = \"\") throws(GesApiError) -> GesSubscriptionTarget","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSubscriptionTarget.forHandle(_:root:projection:)"}
+symbol {"access":"public","declaration":"static func forStore(_ typeName: String, projection: String = \"\") throws(GesApiError) -> GesSubscriptionTarget","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSubscriptionTarget.forStore(_:projection:)"}
 symbol {"access":"public","declaration":"static func handle(_ value: GesHandle) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.handle(_:)"}
 symbol {"access":"public","declaration":"static func handler(_ value: GesMessageSignature) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.handler(_:)"}
 symbol {"access":"public","declaration":"static func handlerSet(_ signatures: [GesMessageSignature]) throws(GesApiError) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.handlerSet(_:)"}

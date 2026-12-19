@@ -148,7 +148,7 @@ final class NetworkSubscriptionTests: XCTestCase {
         XCTAssertNotNil(unnamed.findStore("Workflow", "WorkflowPublic"))
     }
 
-    func testASourceServesTheViewThatALookupByTypeGives() throws {
+    func testASourceServesEveryViewOfItsType() throws {
         let set = try GesSchemaSet(parsing: Self.views)
         let network = try set.network("Game").bind()
         let loop = try connected(network)
@@ -158,7 +158,8 @@ final class NetworkSubscriptionTests: XCTestCase {
         var now: Int64 = 0
         try settle(loop, &now)
 
-        XCTAssertEqual(drain(loop.client), ["store \(network.findStore("Workflow")!.index)"])
+        // One call of own serves the static subscriptions of both views, in view order.
+        XCTAssertEqual(drain(loop.client), ["store \(network.findStore("Workflow")!.index)", "store \(network.findStore("Workflow", "WorkflowPublic")!.index)"])
         XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Workflow"))
     }
 

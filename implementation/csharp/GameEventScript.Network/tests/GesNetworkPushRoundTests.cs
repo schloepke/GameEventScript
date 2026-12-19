@@ -167,7 +167,7 @@ public sealed class GesNetworkPushRoundTests
     public void TheCoverageOfManySubscriptionsFollowsEachStartAndEnd()
     {
         var (network, _) = Arena();
-        var link = new GesNetworkStoreLink(network.FindStore("Bot")!, true, int.MaxValue);
+        var link = new GesNetworkStoreLink(network.FindStore("Bot")!, network.Views("Bot"), true, int.MaxValue);
         var identities = Enumerable.Range(0, 100).Select(bot => GesHandle.Create("Bot", GesValue.GesInteger(bot))).ToArray();
         var number = 0UL;
         var seed = 12345UL;

@@ -230,7 +230,7 @@ the static store, of runtime with the encoder and of runtime, network client and
 budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `network-server-end`, `network-resume`,
 `schema-values`, `schema-computed` and `change-bases`, the two network ones because the recorded C# server stands in for
 the server end and the resuming server; cases that require the optional capabilities `literal-parsing`,
-`external-values`, `network-datagram`, `network-encryption` or `network-client-stores`, and the
+`external-values`, `network-datagram`, `network-encryption`, `network-client-stores` or `network-store-views`, and the
 `schemaApi` cases outside the codec and the change bases (missing `schema-api`), are reported as skipped, with their count per capability,
 and every other case must pass.
 

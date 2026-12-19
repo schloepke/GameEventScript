@@ -81,7 +81,9 @@ public sealed partial class GesNetworkConnection
             var link = _storeLinks[index];
             if (!link.Owner || link.Binding is not { } binding) continue;
             var store = index;
-            Serving(link, () => Retest(store, link, binding));
+            // One answer serves all views of a type; the first one re-tests them together.
+            if (!link.Several) Serving(link, () => Retest(store, link, binding));
+            else if (ReferenceEquals(link.Views[0], link.Store)) Serving(link, () => RetestViews(link, binding));
         }
     }
 
@@ -89,40 +91,9 @@ public sealed partial class GesNetworkConnection
     // not cover the old party values, and queues the changes as one pushed frame.
     private bool Retest(int index, Link link, GesHandleBinding binding)
     {
-        var identities = new List<GesHandle>();
-        foreach (var holding in link.Held.Values) identities.Add(holding.Slot.Identity);
         IReadOnlyList<GesHandle>? listed = null;
-        var listing = false;
-        foreach (var subscriber in link.Subscribers.Values)
-        {
-            var target = subscriber.Target;
-            if (target.Kind == GesSubscriptionKind.Entry)
-            {
-                identities.Add(target.Handle!.WithView(default, ""));
-                continue;
-            }
-
-            // A store or root target covers what the resolver lists; one that cannot list was refused at subscribe time.
-            if (!listing)
-            {
-                listed = ListHandles(binding);
-                listing = true;
-            }
-
-            foreach (var handle in listed ?? [])
-            {
-                if (handle is null || handle.TypeName != link.Type.Name) throw GesHandleStates.InvalidHandles(link.Type, "a handle of another type");
-                var identity = handle.WithView(default, "");
-                if (Link.Covers(target, identity)) identities.Add(identity);
-            }
-        }
-
+        var identities = Retested(link, binding, ref listed);
         if (identities.Count == 0) return true;
-        identities.Sort((left, right) => left.CompareTo(right));
-        var kept = 0;
-        for (var position = 0; position < identities.Count; position++)
-            if (kept == 0 || identities[kept - 1].CompareTo(identities[position]) != 0) identities[kept++] = identities[position];
-        identities.RemoveRange(kept, identities.Count - kept);
         _retesting = true;
         try
         {
@@ -133,6 +104,105 @@ public sealed partial class GesNetworkConnection
         {
             _retesting = false;
         }
+    }
+
+    // Owner: re-tests every view of a type with several as Retest does one: each entry any view needs is resolved once, then each
+    // view tests its own entries and queues its changes, in store order.
+    private bool RetestViews(Link first, GesHandleBinding binding)
+    {
+        IReadOnlyList<GesHandle>? listed = null;
+        var identities = new List<GesHandle>[first.Views.Length];
+        var union = new List<GesHandle>();
+        for (var view = 0; view < identities.Length; view++)
+        {
+            identities[view] = Retested(_storeLinks[first.Views[view].Index], binding, ref listed);
+            union.AddRange(identities[view]);
+        }
+
+        SortUnique(union);
+        if (union.Count == 0) return true;
+        var modelChecks = first.Host?.ModelChecks ?? false;
+        _retesting = true;
+        try
+        {
+            foreach (var identity in union) _storeBatch.Add(identity, first.Type, null, first.Party, default, _partyValues);
+            _resolverDepth++;
+            try
+            {
+                GesHandleStates.ResolveMany(binding, _storeBatch);
+            }
+            finally
+            {
+                _resolverDepth--;
+            }
+
+            var full = new GesHandleState?[union.Count];
+            for (var view = 0; view < identities.Length && Live; view++)
+            {
+                var index = first.Views[view].Index;
+                var link = _storeLinks[index];
+                var entries = OwnerEntries(link);
+                _storeStates.Clear();
+                _storeUnchanged.Clear();
+                _storeOwned.Clear();
+                var call = 0;
+                foreach (var identity in identities[view])
+                {
+                    // Both lists are in identity order, and the union holds every identity.
+                    while (union[call].CompareTo(identity) != 0) call++;
+                    _storeStates.Add(Checked(link, entries, _storeBatch[call], GesStore.EntryId(identity), modelChecks, link.Store.Visibility, ref full[call], out var owned));
+                    _storeUnchanged.Add(false);
+                    _storeOwned.Add(owned);
+                }
+
+                if (!ServeEntries(index, link, identities[view], true, Link.Pushed, resolved: true)) return false;
+            }
+
+            return true;
+        }
+        finally
+        {
+            _storeBatch.End();
+            _retesting = false;
+        }
+    }
+
+    // Owner: the entries of a store a party change re-tests, in identity order: those the receiver holds and those its
+    // subscriptions cover. A store or root target covers what the resolver lists, which the views of a type share in `listed`;
+    // one that cannot list was refused at subscribe time.
+    private List<GesHandle> Retested(Link link, GesHandleBinding binding, ref IReadOnlyList<GesHandle>? listed)
+    {
+        var identities = new List<GesHandle>();
+        foreach (var holding in link.Held.Values) identities.Add(holding.Slot.Identity);
+        foreach (var subscriber in link.Subscribers.Values)
+        {
+            var target = subscriber.Target;
+            if (target.Kind == GesSubscriptionKind.Entry)
+            {
+                identities.Add(target.Handle!.WithView(default, ""));
+                continue;
+            }
+
+            listed ??= ListHandles(binding) ?? [];
+            foreach (var handle in listed)
+            {
+                if (handle is null || handle.TypeName != link.Type.Name) throw GesHandleStates.InvalidHandles(link.Type, "a handle of another type");
+                var identity = handle.WithView(default, "");
+                if (Link.Covers(target, identity)) identities.Add(identity);
+            }
+        }
+
+        SortUnique(identities);
+        return identities;
+    }
+
+    private static void SortUnique(List<GesHandle> identities)
+    {
+        identities.Sort(static (left, right) => left.CompareTo(right));
+        var kept = 0;
+        for (var position = 0; position < identities.Count; position++)
+            if (kept == 0 || identities[kept - 1].CompareTo(identities[position]) != 0) identities[kept++] = identities[position];
+        identities.RemoveRange(kept, identities.Count - kept);
     }
 
     // A closed connection forgets its party values.

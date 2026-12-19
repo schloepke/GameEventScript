@@ -446,7 +446,7 @@ public final class GesNetworkConnection {
             localSends.append(false)
             maxBytes.append(storeFrames)
             topics.append(nil)
-            storeLinks.append(GesNetworkStoreLink(store, owner: (store.side == .client) == client, frameLimit: storeFrames))
+            storeLinks.append(GesNetworkStoreLink(store, views: network.views(store.type.name), owner: (store.side == .client) == client, frameLimit: storeFrames))
         }
         channelCount = routeCount + network.stores.count
         self.storeLinks = storeLinks

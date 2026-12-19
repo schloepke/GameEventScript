@@ -357,6 +357,8 @@ public struct GesSchemaReader {
     private var lists = GesListFrames()
     private var cursor = 0
     private var present = false
+    // Whether a decoded handle names the projection its field declares, which a value otherwise leaves to its type.
+    var handleViews = false
 
     /// Starts reading a record or message.
     /// - Parameters:

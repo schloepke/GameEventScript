@@ -178,6 +178,10 @@ written. A named view, as in `client subscribes @X(:P)`, is exactly that view an
 `FindStore(typeName)` (Swift `findStore(_:)`) follows the first rule, `FindStore(typeName, viewName)` (Swift
 `findStore(_:_:)`) the second.
 
+The [store subscriptions](#store-subscriptions), fetches, resolves and reads of a connection follow the same rules. A receiver
+that subscribes to a view the network does not list, or names no view where there is no unnamed one, is refused by its own
+connection with `notShared`, without a frame; the other calls reject it as an argument error.
+
 #### Reading handles
 
 A handle that a route from the owner carries, at any depth of its root, reads the state of its object through one listed
@@ -239,7 +243,7 @@ for example with `SetParty(nothing)`: until then the other side keeps seeing wha
 When the values change while connected, the owner re-tests at once, in every store it owns with a resolver, with a
 [visibility rule](#visibility-rules) or without, every entry the other side holds and every entry its
 [subscriptions](#store-subscriptions) cover: each resolve call passes the party values, so a resolver may hide entries by
-values no rule reads. It queues one pushed frame per store with the entries that became visible or changed, in full or
+values no rule reads. It asks the resolver once per entry for all [views](#owns-blocks) of a type and queues one pushed frame per store with the entries that became visible or changed, in full or
 as deltas, and `notVisible` markers for the held entries that no longer are, as a commit's push does. The frames are
 queued during the call, so a message sent after the call arrives after them. The resolver answers these reads without
 held versions, since what the other side holds was answered for the old values; a store whose answers did not change
@@ -687,21 +691,20 @@ A network synchronizes one [store](Documents.md#the-store-model) per view of a h
   route root, the view of an earlier store or a `subscribes` route reaches at any depth, in ascending scalar order of its
   name. Its root's owner owns it, and it sends state when its root's store does.
 
-*Not yet available:* a session serves and reads only the [unnamed view](#choosing-a-view) of a type with several views. The
-stores of its other views exist, with their index and channel, but stay without a source and without entries.
-
 A stateless type has no store: its handles cross the network as identities only. A store's position, counting from 0,
 is its store index; its channel is the route count plus the index plus 1. The *view* of a store is the projection of
 its `owns` route or line, or else the type's state schema; it is bound with the network's parameter values, and every entry
 travels in its encoding as an [entry](Schemas.md#entry-deltas).
 
-The owner registers a [resolver](HostRuntime.md#handles) per store it owns, and the host passes the party every call
-of that store reads. The resolver is authoritative: a writable or read-only native [source](HostRuntime.md#sources), a
+The owner registers one [resolver](HostRuntime.md#handles) per handle type it owns, which serves every view of the type, and
+the host passes the party every call of those stores reads. The resolver is authoritative: a writable or read-only native [source](HostRuntime.md#sources), a
 store read from files or any other authoritative resolver; registering a cache (authority `cache`) is an argument
 error, since a cache never makes a side the owner ([ownership](Language.md#ownership)). The receiver keeps a *cache*: a store of the same type and view behind the same read API, which
 the receiver reads but does not own. Each change replaces the cache by a new store, and the connection reports
 `storeUpdated` with the store index and the [cache view](#cache-updates) of the change. The cache is the receiver's only copy; a host registers the connection's
-resolver of the store to let scripts read it. That resolver answers from the cache; a handle the cache lacks answers
+resolver of the type to let scripts read it. With several views the resolver answers each call from the cache of the view the
+call's projection [reads](#reading-handles), and a call that reads none as missing; it lists the entries of the
+[unnamed view](#choosing-a-view), and cannot list when there is none. That resolver answers from the cache; a handle the cache lacks answers
 *missing* and, while the connection is connected, queues a resolve request for it, so a later read finds it. Its
 authority is `cache`, and it answers `contains` for a handle the cache holds, a pinned handle only in exactly its version.
 To a call whose [held version](HostRuntime.md#unchanged-answers) is the version the cache answers for the entry, the
@@ -757,6 +760,18 @@ where only changes travel, without checking, hashing or encoding a state. A fetc
 reports `queueFull`, and the host repeats it; the receiver's own resolve requests after an index or a miss wait in the
 queue regardless of its byte limit. An owner request that arrives while the send queue holds its byte limit waits, in
 arrival order, until the queue has room; waiting requests count toward the pending received bytes.
+
+**Several views.** The views of a [block](#owns-blocks) share the resolver and nothing else: each has its own index,
+requests, remembered entries, subscriptions and frames, and an entry may be held in one view and not in another. The owner
+asks the resolver for the full state, without a projection in the call; the resolver answers the object's state and need not
+know the views. A push and a party change ask once for all views, without a held version, because the views may hold different
+ones; an index, a request, a subscription's initial state and sent state ask for their view. Each view then applies its
+[rule](#visibility-rules) to that state, its projection and the projection's `where`. An entry that fails either is answered
+`notVisible` in that view, or left out of an index, like an object of a [filtered projection](#cache-eviction).
+
+The entries of a store [without a version](#reading-handles) carry *none* in the version field, and the resolver of its cache
+answers without one. An entry with a version there is malformed, so a change of a hidden field leaves no trace: an entry whose
+view encodes alike is not sent at all.
 
 #### Cache updates
 
@@ -874,13 +889,17 @@ by the host.
 
 A receiver keeps a cache current through [subscriptions](HostRuntime.md#subscriptions): the owner sends the initial
 state of what a subscription covers and then pushes each change of a covered entry. The connection's `ChangeRoute`
-(Swift `changeRoute`) carries them; its `Subscribe(target)` queues a subscribe frame on the channel of the target type's
-store with a subscription number one above the last of the connection, the target kind and the root or entry identity,
+(Swift `changeRoute`) carries them; its `Subscribe(target)` queues a subscribe frame on the channel of the target's
+store, the view it [names](#choosing-a-view), with a subscription number one above the last of the connection, the target kind and the root or entry identity,
 regardless of the send queue's byte limit. It answers false, and sends nothing, when the connection is not connected, the
 type has no store this side receives, a root target names a type without a part, an entry target's handle has a part
 exactly when its type has none, or the send queue holds its largest number of messages. `Unsubscribe(target)` ends the
 subscription at once and queues an unsubscribe frame with its number while the connection is connected; when the queue
 holds its largest number of messages it closes the connection with `network.queueFull`.
+
+A target without such a view is refused with `notShared`: `Subscribe` answers false, sends nothing and reports
+`subscriptionRefused` with the store index -1, which names no store. Targets of two views of a type are two subscriptions,
+each with its own number, initial state and end, and one entry may arrive through several.
 
 The owner answers a subscribe frame in arrival order:
 
@@ -914,14 +933,29 @@ is ignored.
 owns with `WithStoreListener`; a [server end](#ends) has one listener that pushes every change to all its clients'
 connections in one [push round](#push-work). After each commit the listener collects the created, changed and removed
 entries any subscription of the other side covers, resolves them in one batch and queues them, in identity order, as one
-pushed frame of one or more pages: entries in full, as deltas, `missing`, `notVisible` or `removed`, as an answer sends
+pushed frame per subscribed view, in store order, of one or more pages: entries in full, as deltas, `missing`, `notVisible` or `removed`, as an answer sends
 them. A push that does not fit the send queue or whose resolver fails closes the connection as an answer does; in a round
 a failing resolver closes every connection of its group.
+
+What a pushed frame holds for a changed entry that a subscription of its view covers depends on whether the view shows the
+entry, which takes a true [rule](#visibility-rules) and, for a [filtered projection](Schemas.md#filtered-projections), a state
+that passes its `where`, and on whether the receiver holds it in that view:
+
+| The entry | The receiver holds it | The receiver does not hold it |
+| --- | --- | --- |
+| is shown | a delta or the full state; nothing when its encoding is unchanged | the full state |
+| exists and is not shown | `notVisible` | nothing |
+| is missing or removed | `missing` or `removed` | nothing |
+
+So a commit that changes only entries a view does not show, or only fields it does not share, sends nothing for that view. A
+commit that moves an entry from one view to another arrives as one frame per view, in store order and not as one state: the
+receiver may apply the entry's arrival in the first view before its departure from the second, or the reverse, and for a
+moment hold it in both or in neither.
 
 **Receiving.** The receiver reports an accepted answer by no event and passes it to `AcceptSubscription` of its
 `ReceivingHost`, after the initial state it answers, once the embedding has taken the events received before it, so that
 the changes they carry fire before the acceptance; a refusal ends the subscription and reports `subscriptionRefused`
-with the store index, the target and the refusal (`limit`, `missing` or `notEnumerable`). The connection has already
+with the store index, the target and the refusal (`limit`, `missing` or `notEnumerable`, or its own `notShared`). The connection has already
 passed the refusal to `RefuseSubscription` of its `ReceivingHost` (Swift `receivingHost`, held weakly), the host whose
 change route it is, so the event only informs the embedding, which does not pass it on. An answer to a subscription the
 receiver ended already is ignored, and an acceptance still waiting in the event queue when its subscription ends is
@@ -963,17 +997,18 @@ resolver's answer depends only on the inputs of its call ([handles](HostRuntime.
 | Work of a push | Runs once per |
 |---|---|
 | collecting the created, changed and removed identities of the type, in identity order | change |
-| the resolve call and the [visibility rule](#visibility-rules) | changed entry and group |
-| checking the answered state, its encoding in the view, its [entry hash](Schemas.md#entry-deltas) and, for a type `versioned by hash(#ges)`, its native version | answered state, for all groups and connections |
-| the entry record, in full or as a delta | answered state and *base*: the entry hash a receiver holds, or none |
-| the coverage of the subscriptions, the comparison with what the receiver holds, the pages and their queueing | connection |
+| the resolve call | changed entry and group, for all [views](#owns-blocks) of the type |
+| the [visibility rule](#visibility-rules) | changed entry, group and view |
+| checking the answered state, its projection and filter, its encoding in the view, its [entry hash](Schemas.md#entry-deltas) and, for a type `versioned by hash(#ges)`, its native version | answered state and view, for all groups and connections |
+| the entry record, in full or as a delta | answered state, view and *base*: the entry hash a receiver holds, or none |
+| the coverage of the subscriptions, the comparison with what the receiver holds, the pages and their queueing | connection and subscribed view |
 
-A resolve call of a group passes as held version the version the group's first connection holding the entry holds. An
+A type with several views passes no held version ([several views](#stores)). With one view a resolve call of a group passes as held version the version the group's first connection holding the entry holds. An
 `unchanged` answer covers only the connections that hold that version: for the others the round resolves the entry once
 more without a held version. An answered state is the same when the resolver answers with the same Record, model or
 document under the same passed version; each connection then compares its entry hash with the one it holds and copies
 the entry record written for its base. Index, resolve and subscribe answers, [sent state](#sending-state) and the
-re-test of a party change resolve per connection, but check, encode and hash an answered state through the same table.
+re-test of a party change resolve per connection, the last once per entry for all views and the others per view, but check, encode and hash an answered state through the same table.
 The owner keeps the encoding of each entry's current state while some connection holds the entry; an encoding of an
 older state lives on while some connection holds it, as its base. An entry no connection holds any more, because the
 receivers dropped or evicted it or their connections closed, leaves the table; one that no connection took leaves it
@@ -997,7 +1032,8 @@ counting in the receiver's host. When a connection becomes connected:
 
 The subscription follows the rules of the other subscriptions: the same [limits](#limits) on the owner, which refuse it
 with `limit`; the same pushing, current cache and [eviction](#cache-eviction) exemption; the same refusal by the
-receiver when only subscribed entries could free the store bytes. A refusal ends it for that connection with a
+receiver when only subscribed entries could free the store bytes. Each subscribed view has a static subscription of its own,
+so a refusal ends only that view's; the limits count them all. A refusal ends it for that connection with a
 `subscriptionRefused` event; it is not repeated. A store subscription of the receiver's own on the same store is held
 beside it.
 
@@ -1010,7 +1046,9 @@ its side owns with `sending state`. Binding the network computes this per route 
 members, List and Map elements, Map keys and references. Bulk routes never carry state.
 
 Before a message on a route that carries state is queued, the owner collects the identities of every handle it names
-whose store sends state, at any depth, Map keys included, without repeats, and resolves them per store in one batch. It
+whose store sends state, at any depth, Map keys included, without repeats, and resolves them per store in one batch. A handle
+of a type with several views counts for the store of the view it [reads](#reading-handles) alone, and only when that line of
+the [block](#owns-blocks) has `sending state`. It
 then queues one entries frame per store, in identity order, with the entries the receiver lacks or holds at another
 entry hash, and a `missing` or `notVisible` marker for entries the receiver holds that are no longer visible. An
 entry the receiver holds at the same entry hash is not sent again. The message itself follows unchanged; a payload

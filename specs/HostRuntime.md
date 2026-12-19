@@ -206,8 +206,11 @@ message chains.
 A host keeps the entries of a type another host owns only as a cache. A [subscription](Language.md#subscriptions) asks
 that owner, through the type's change route, to keep the cache current. A `GesSubscriptionTarget` names what is
 subscribed: its `TypeName` without `@` and its `Kind`, `Store` for the whole store, `Root` for the parts of one root,
-or `Entry` for one entry, with the root or entry `Handle` (absent for a store). Two targets are equal when type, kind
-and handle identity are; the handle's version, reference and projection do not count.
+or `Entry` for one entry, with the root or entry `Handle` (absent for a store), and by its `Projection` the
+[view](Network.md#choosing-a-view) it reads, named without `:`: a projection, the state schema for the full state, or empty
+when it names none. Two targets are equal when type, kind, `Projection` and handle identity are, so two views of one entry are
+two subscriptions with counts of their own; the version, reference and projection of the handle do not count. The targets of
+scripts name no view.
 
 **Counting.** Each Program instance holds a set of targets; the host counts holders per target. `subscribe` of a target
 the instance already holds yields true and asks nothing. Otherwise, on a type with a route, the host calls the route's
@@ -233,7 +236,9 @@ several fail.
 for the entries it covers ([store subscriptions](Network.md#store-subscriptions)). A network connection passes such a
 refusal to its receiving host itself; another route's embedding passes it to `RefuseSubscription(target, reason)` (Swift `refuseSubscription(_:reason:)`), with a `GesSubscriptionRefusal` of
 `Limit` (a limit of the owner or of the cache), `Missing` (the owner has no object for an entry target; one it does not
-show is accepted, *Since: Unreleased*) or `NotEnumerable` (the owner cannot list the entries of a store or root target). Every instance gives the target up, its
+show is accepted, *Since: Unreleased*), `NotEnumerable` (the owner cannot list the entries of a store or root target) or
+`NotShared` (the network does not list the target's view; the connection refuses it itself while `Subscribe` yields false, so no
+instance holds it yet and only the observer hears it). Every instance gives the target up, its
 count becomes 0, and the observer hears `SubscriptionRefused(target, reason)` (Swift `subscriptionRefused(_:reason:)`);
 the route hears no unsubscription. It yields whether the host held the target. A target it does not hold changes
 nothing and yields false; the observer still hears the refusal when the type has a route, as for a

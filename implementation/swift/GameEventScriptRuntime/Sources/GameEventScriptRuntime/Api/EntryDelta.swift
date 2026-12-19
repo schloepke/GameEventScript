@@ -421,13 +421,14 @@ public enum GesEntryDelta {
     ///   - cursor: The cursor.
     ///   - type: The handle type.
     ///   - maxPayload: The largest payload.
+    ///   - hidesVersion: Whether the store hides its versions, so that its entries carry none (specs/Network.md#stores).
     /// - Throws: A ``GesWireError`` for malformed data.
-    public static func readEntry(_ cursor: inout GesWireCursor, _ type: GesHandleType, _ maxPayload: Int64) throws(GesWireError) -> GesEntryRead {
+    public static func readEntry(_ cursor: inout GesWireCursor, _ type: GesHandleType, _ maxPayload: Int64, hidesVersion: Bool = false) throws(GesWireError) -> GesEntryRead {
         let identity = try readIdentity(&cursor, type)
         guard let form = GesEntryForm(rawValue: try cursor.readByte()) else { throw GesWireError(code: GesWireError.invalidTag) }
         if form != .full && form != .delta { return GesEntryRead(identity: identity, form: form, version: zeroHash, native: .nothing, payload: []) }
         let version = try readHash(&cursor)
-        let native = try readNative(&cursor, type)
+        let native = try readNative(&cursor, type, hidden: hidesVersion)
         let payload = try cursor.readBytes(try cursor.readCount(maxPayload))
         return GesEntryRead(identity: identity, form: form, version: version, native: native, payload: payload)
     }
@@ -547,8 +548,8 @@ public enum GesEntryDelta {
         }
     }
 
-    // A native version, which every versioned type requires and an unversioned one leaves out.
-    private static func readNative(_ cursor: inout GesWireCursor, _ type: GesHandleType) throws(GesWireError) -> GesValue {
+    // A native version, which every versioned type requires and an unversioned one or a store that hides it leaves out.
+    private static func readNative(_ cursor: inout GesWireCursor, _ type: GesHandleType, hidden: Bool) throws(GesWireError) -> GesValue {
         let native: GesValue
         switch try cursor.readByte() {
         case noNative: native = .nothing
@@ -556,7 +557,7 @@ public enum GesEntryDelta {
         case bytesNative: native = .bytes(try cursor.readBytes(try cursor.readCount(Int64(GesHash32.length))))
         default: throw GesWireError(code: GesWireError.invalidTag)
         }
-        let required = type.version != .none
+        let required = !hidden && type.version != .none
         if required ? !GesHandleStates.isVersionOf(type.version, native) : !native.isNothing {
             throw GesWireError(code: GesWireError.missingVersion)
         }

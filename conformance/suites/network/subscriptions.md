@@ -23,7 +23,7 @@ This suite verifies [store subscriptions](../../../specs/Network.md#store-subscr
 unsubscribe call and `<side> storeChanged` for a commit reported to the owner's store listener. A store update lists the
 changes its cache watchers hear as `<side> storeChange created|changed|removed <id>[ <part>]`, followed by its cache view as
 in the store suite, and a refused subscription
-adds `<side> subscriptionRefused <store index> store <type>|root <type> <id>|entry <type> <id>[ <part>] limit|missing|notEnumerable`.
+adds `<side> subscriptionRefused <store index> store <type>|root <type> <id>|entry <type> <id>[ <part>] limit|missing|notEnumerable|notShared`.
 
 ---
 

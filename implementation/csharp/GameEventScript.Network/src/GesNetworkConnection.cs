@@ -196,7 +196,7 @@ public sealed partial class GesNetworkConnection
             var store = network.Stores[index];
             _classes[_routeCount + index] = GesNetworkClass.Reliable;
             _maxBytes[_routeCount + index] = storeFrames;
-            _storeLinks[index] = new GesNetworkStoreLink(store, store.Side == GesNetworkSide.Client == client, storeFrames);
+            _storeLinks[index] = new GesNetworkStoreLink(store, network.Views(store.Type.Name), store.Side == GesNetworkSide.Client == client, storeFrames);
         }
 
         _maxStoreBytes = options.MaxStoreBytes;

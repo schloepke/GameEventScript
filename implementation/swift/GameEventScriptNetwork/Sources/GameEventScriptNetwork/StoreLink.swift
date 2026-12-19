@@ -39,14 +39,24 @@ final class GesNetworkStoreLink {
 
     var type: GesHandleType { store.type }
 
+    // The stores of the type, one per view the network lists, in store order; all have the same owner.
+    let views: [GesNetworkStore]
+
+    // Whether the network lists several views of the type: each is a store of its own, while one resolver answers the full state
+    // for all of them (specs/Network.md#push-work).
+    let several: Bool
+
     // Whether this side owns the objects and answers the other side's requests.
     let owner: Bool
 
     // The largest store frame either side sends.
     let frameLimit: Int
 
-    // The projection the owner's resolver answers; nil for the full state.
+    // The projection the store's entries show; nil for the full state.
     let projection: GesSchema?
+
+    // The projection the owner's resolver is asked for: the store's with one view, none with several.
+    let asked: GesSchema?
 
     // Owner: the resolver of the type and the party it answers for; nil until own.
     var binding: GesHandleBinding?
@@ -189,11 +199,14 @@ final class GesNetworkStoreLink {
     var scratchLength: Int { min(store.boundView.maxByteCount, frameLimit) }
     lazy var deltaScratch = [UInt8](repeating: 0, count: scratchLength)
 
-    init(_ store: GesNetworkStore, owner: Bool, frameLimit: Int64) {
+    init(_ store: GesNetworkStore, views: [GesNetworkStore], owner: Bool, frameLimit: Int64) {
         self.store = store
+        self.views = views
+        several = views.count > 1
         self.owner = owner
         self.frameLimit = Int(frameLimit)
         projection = store.view.name == store.type.stateName ? nil : store.view
+        asked = several ? nil : projection
         cache = GesStore.cache(store.type, view: store.view)
     }
 

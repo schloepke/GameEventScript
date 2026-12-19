@@ -1903,15 +1903,17 @@ enum GameEventScript.Api.GesSubscriptionRefusal
   enum-field Limit = 0
   enum-field Missing = 1
   enum-field NotEnumerable = 2
+  enum-field NotShared = 3
 sealed class GameEventScript.Api.GesSubscriptionTarget
   method System.Boolean Equals(GameEventScript.Api.GesSubscriptionTarget other)
   method System.Boolean Equals(System.Object obj)
   method System.Int32 GetHashCode()
   method System.String ToString()
-  method static GameEventScript.Api.GesSubscriptionTarget ForHandle(GameEventScript.Api.GesHandle handle, System.Boolean root)
-  method static GameEventScript.Api.GesSubscriptionTarget ForStore(System.String typeName)
+  method static GameEventScript.Api.GesSubscriptionTarget ForHandle(GameEventScript.Api.GesHandle handle, System.Boolean root, System.String projection)
+  method static GameEventScript.Api.GesSubscriptionTarget ForStore(System.String typeName, System.String projection)
   property GameEventScript.Api.GesHandle Handle { get }
   property GameEventScript.Api.GesSubscriptionKind Kind { get }
+  property System.String Projection { get }
   property System.String TypeName { get }
 sealed class GameEventScript.Api.GesSystemClock
   ctor GesSystemClock()
@@ -2328,14 +2330,14 @@ static class GameEventScript.Network.GesNetworkCodes
   field static System.String TransportClosed
   field static System.String UnexpectedRoute
 sealed class GameEventScript.Network.GesNetworkConnection
-  method GameEventScript.Api.GesStore Store(GameEventScript.Api.GesHandleType type)
+  method GameEventScript.Api.GesStore Store(GameEventScript.Api.GesHandleType type, System.String projection)
   method GameEventScript.Api.IGesHandleResolver Resolver(GameEventScript.Api.GesHandleType type)
   method GameEventScript.Network.GesNetworkEvent NextEvent()
   method GameEventScript.Network.GesNetworkSendStatus AnswerChange(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.GesTransactionReason reason, System.String detail, System.Int32 conflicts, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> issues)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()
-  method GameEventScript.Network.GesNetworkSendStatus Fetch(GameEventScript.Api.GesHandleType type, System.String module)
+  method GameEventScript.Network.GesNetworkSendStatus Fetch(GameEventScript.Api.GesHandleType type, System.String module, System.String projection)
   method GameEventScript.Network.GesNetworkSendStatus Publish(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
-  method GameEventScript.Network.GesNetworkSendStatus Resolve(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> handles)
+  method GameEventScript.Network.GesNetworkSendStatus Resolve(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> handles, System.String projection)
   method GameEventScript.Network.GesNetworkSendStatus Send(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
   method System.Boolean Cancel(System.Int32 route, System.Int32 transferId, System.String code)
   method System.Int32 Transmit(System.Span<System.Byte> buffer)

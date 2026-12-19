@@ -228,12 +228,14 @@ enum NetworkApiObservations {
                         let owned = try handleType(set, step.text("type"))
                         let answersUnchanged = try step["unchanged"].map(boolean) ?? false
                         let traceParty = try step["traceParty"].map(boolean) ?? false
+                        let traceResolve = try step["traceResolve"].map(boolean) ?? false
                         let objects = try Objects(
                             owned,
                             step.values("objects"),
                             enumerable: try step["enumerable"].map(boolean) ?? true,
                             log: answersUnchanged ? (unchanged, name) : nil,
-                            partyLog: traceParty ? (unchanged, name) : nil
+                            partyLog: traceParty ? (unchanged, name) : nil,
+                            callLog: traceResolve ? (unchanged, name) : nil
                         )
                         owners[name + " " + owned.name] = objects
                         try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0))
@@ -266,13 +268,13 @@ enum NetworkApiObservations {
                         }
                         try connection.storeListener.storeChanged(changedType.name, created: created, changed: changed, removed: removed)
                         trace.append("\(name) storeChanged")
-                    case "fetch": trace.append("\(name) fetch \(try connection.fetch(handleType(set, step.text("type")), module: step.text("module")))")
+                    case "fetch": trace.append("\(name) fetch \(try connection.fetch(handleType(set, step.text("type")), module: step.text("module"), projection: view(step)))")
                     case "resolve":
                         let handles = try step.values("handles").map { try handle(handleType(set, $0.text("type")), $0) }
-                        trace.append("\(name) resolve \(try connection.resolve(handles))")
+                        trace.append("\(name) resolve \(try connection.resolve(handles, projection: view(step)))")
                     case "read":
-                        let cache = try connection.store(handleType(set, step.text("type")))
-                        trace.append("\(name) cache \(cache.type.name) \(cache.entries.count)")
+                        let cache = try connection.store(handleType(set, step.text("type")), projection: view(step))
+                        trace.append("\(name) cache \(cache.type.name)\(viewText(view(step))) \(cache.entries.count)")
                         for entry in cache.entries {
                             let part = entry.handle.hasPart ? " " + key(entry.handle.part) : ""
                             trace.append("\(name) entry \(key(entry.handle.id))\(part) \(version(entry.handle.version)) \(try entry.value.json())")
@@ -635,16 +637,22 @@ enum NetworkApiObservations {
         return value
     }
 
-    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry.
+    // The view a step names, empty for none, and its text behind a type's name in a trace line.
+    private static func view(_ step: Input) -> String { step["projection"]?.stringValue ?? "" }
+
+    private static func viewText(_ view: String) -> String { view.isEmpty ? "" : "(:\(view))" }
+
+    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry,
+    // and with the "projection" it reads through.
     private static func target(_ set: GesSchemaSet, _ step: Input) throws -> GesSubscriptionTarget {
         let type = try handleType(set, step.text("type"))
-        if let raw = step["handle"] { return try GesSubscriptionTarget.forHandle(handle(type, raw), root: false) }
+        if let raw = step["handle"] { return try GesSubscriptionTarget.forHandle(handle(type, raw), root: false, projection: view(step)) }
         if let raw = step["root"], let rootType = type.root {
             let rootHandle = try GesHandle(typeName: rootType.name, id: keyValue(raw))
             let handle = type.isKeyed ? try GesHandle(typeName: type.name, keyedBy: rootHandle) : try GesHandle(typeName: type.name, attachedTo: rootHandle)
-            return try GesSubscriptionTarget.forHandle(handle, root: true)
+            return try GesSubscriptionTarget.forHandle(handle, root: true, projection: view(step))
         }
-        return try GesSubscriptionTarget.forStore(type.name)
+        return try GesSubscriptionTarget.forStore(type.name, projection: view(step))
     }
 
     // Lines a step's resolvers log, traced after the step.
@@ -662,8 +670,18 @@ enum NetworkApiObservations {
         private let log: (lines: Log, side: String)?
         // Traces the party values each resolve call passes: "side partyValues id json".
         private let partyLog: (lines: Log, side: String)?
+        // Traces each resolve call with the projection it asks for: "side resolves id full|projection[ held]".
+        private let callLog: (lines: Log, side: String)?
 
-        init(_ type: GesHandleType, _ raw: [Input], enumerable: Bool, log: (lines: Log, side: String)? = nil, partyLog: (lines: Log, side: String)? = nil) throws {
+        init(
+            _ type: GesHandleType,
+            _ raw: [Input],
+            enumerable: Bool,
+            log: (lines: Log, side: String)? = nil,
+            partyLog: (lines: Log, side: String)? = nil,
+            callLog: (lines: Log, side: String)? = nil
+        ) throws {
+            self.callLog = callLog
             self.enumerable = enumerable
             self.log = log
             self.partyLog = partyLog
@@ -687,6 +705,10 @@ enum NetworkApiObservations {
 
         func resolve(_ call: GesHandleResolveCall) throws {
             if let partyLog { partyLog.lines.lines.append("\(partyLog.side) partyValues \(NetworkApiObservations.key(call.handle.id)) \(try call.partyValues.json())") }
+            if let callLog {
+                let held = call.heldVersion.isNothing ? "" : " held"
+                callLog.lines.lines.append("\(callLog.side) resolves \(NetworkApiObservations.key(call.handle.id)) \(call.projection?.name ?? "full")\(held)")
+            }
             guard let entry = objects[call.handle] else { return try call.setMissing() }
             // An object visible only to a party whose Boolean party value of the name is true.
             if !entry.visible || entry.visibleIf.map({ call.partyValues.asMap?.get($0) != .boolean(true) }) == true { return try call.setNotVisible() }
@@ -821,12 +843,14 @@ enum NetworkApiObservations {
         }
     }
 
-    // A subscription target in a trace line: `store <type>`, `root <type> <id>` or `entry <type> <id>[ <part>]`.
+    // A subscription target in a trace line: `store <type>`, `root <type> <id>` or `entry <type> <id>[ <part>]`, the type
+    // followed by `(:<view>)` when the target names one.
     private static func targetText(_ target: GesSubscriptionTarget) -> String {
-        switch target.kind {
-        case .store: "store \(target.typeName)"
-        case .root: "root \(target.typeName) \(key(target.handle!.id))"
-        case .entry: "entry \(target.typeName) \(key(target.handle!.id))\(target.handle!.hasPart ? " " + key(target.handle!.part) : "")"
+        let type = target.typeName + viewText(target.projection)
+        return switch target.kind {
+        case .store: "store \(type)"
+        case .root: "root \(type) \(key(target.handle!.id))"
+        case .entry: "entry \(type) \(key(target.handle!.id))\(target.handle!.hasPart ? " " + key(target.handle!.part) : "")"
         }
     }
 

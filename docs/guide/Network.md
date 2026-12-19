@@ -1033,8 +1033,25 @@ server owns @Profile {
 }
 ```
 
-*In progress, unreleased:* the block is read, checked and part of the network hash, but a session serves only the full
-state so far; [`owns` blocks](../../specs/Network.md#owns-blocks) describes it.
+Each view is a store of its own on both sides, while the server still registers one resolver for the type, which always
+answers the full state. The client names the view it wants, here through the connection's change route and cache:
+
+```csharp
+connection.ChangeRoute.Subscribe(GesSubscriptionTarget.ForStore("Profile", "ProfilePublic"));
+var guests = connection.Store(profile, "ProfilePublic");
+```
+
+```swift
+_ = try connection.changeRoute.subscribe(.forStore("Profile", projection: "ProfilePublic"))
+let guests = try connection.store(profile, projection: "ProfilePublic")
+```
+
+Without a name it gets the full state, or the only view. A view the network does not list is refused on the client with
+`notShared`. A profile that becomes private leaves `:ProfilePublic` as `notVisible` and stays in the staff's view, and a
+change of a field the public view does not show sends guests nothing; its entries carry no revision that would tell.
+
+*In progress, unreleased:* scripts still subscribe without a view, and changes and `attached` lines in a block are not
+available yet; [`owns` blocks](../../specs/Network.md#owns-blocks) describes the rules.
 
 **Set the values after login.** The generated typed end sets them with the generated `Account.Party`; values never
 travel, and setting them again re-tests what the client holds and pushes what became visible and `notVisible` markers

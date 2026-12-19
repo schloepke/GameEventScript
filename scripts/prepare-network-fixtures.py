@@ -4,8 +4,8 @@
 """Prepare the networkApi requests whose server side the C# fixture exporter records for a client-only port.
 
 The independent corpus parser prepares each case as the runner sends it. Only cases without the optional network
-capabilities a client port lacks (network-datagram, network-encryption, network-client-stores) are recorded; a client port
-skips the others. Cases with a server end (network-server-end) and resuming servers (network-resume) are recorded with
+capabilities a client port lacks (network-datagram, network-encryption, network-client-stores,
+network-store-views) are recorded; a client port skips the others. Cases with a server end (network-server-end) and resuming servers (network-resume) are recorded with
 the server end, which the replay stands in for.
 With --check, it instead verifies that an exported fixture directory records exactly these cases and their current
 Markdown documents (manifest SHA-256), so that a stale export fails before the replay.

@@ -101,8 +101,15 @@ final class GesNetworkOwnerEntries {
     }
 
     // Checks the answer of a call; an answer of the same answer object, passed version and checks as the table's entry takes
-    // that entry's checked state. Answers without a state are checked each time and leave no entry.
-    func check(_ call: GesHandleResolveCall, _ id: GesNetworkStoreLink.Key, modelChecks: Bool) throws -> (state: GesHandleState, owned: GesNetworkOwnedState?) {
+    // that entry's checked state. Answers without a state are checked each time and leave no entry. With several views of the type
+    // the call asks for the full state, whose check `full` shares between their tables, and each table keeps its own view of it,
+    // also for an object outside a filtered view, so that the view's `where` runs once per answered state.
+    func check(
+        _ call: GesHandleResolveCall,
+        _ id: GesNetworkStoreLink.Key,
+        modelChecks: Bool,
+        _ full: inout GesHandleState?
+    ) throws -> (state: GesHandleState, owned: GesNetworkOwnedState?) {
         let answer = call.answer
         let object = call.answerObject
         let text = call.answerText
@@ -111,18 +118,26 @@ final class GesNetworkOwnerEntries {
             if answer == .missing, let slot {
                 if slot.holders == 0 { drop(slot) } else { slot.owned = nil }
             }
-            let state = try GesHandleStates.check(store.type, call, modelChecks: modelChecks)
+            let state = try viewed(call, modelChecks, &full)
             // A state without an answer object to recognize it by gets an entry of its own, outside the table.
             if state.state.isNothing { return (state, nil) }
             return (state, GesNetworkOwnedState(call.handle, answer, nil, nil, call.passedVersion, modelChecks, state))
         }
 
         if let known = slot?.owned, known.matches(answer, object, text, call.passedVersion, modelChecks) { return (known.state, known) }
-        let state = try GesHandleStates.check(store.type, call, modelChecks: modelChecks)
-        if state.state.isNothing { return (state, nil) }
+        let state = try viewed(call, modelChecks, &full)
+        if state.state.isNothing && state.full.isNothing { return (state, nil) }
         let owned = GesNetworkOwnedState(call.handle, answer, object, text, call.passedVersion, modelChecks, state)
         (slot ?? take(id, call.handle)).owned = owned
         return (state, owned)
+    }
+
+    // The checked answer of a call in the store's view.
+    private func viewed(_ call: GesHandleResolveCall, _ modelChecks: Bool, _ full: inout GesHandleState?) throws -> GesHandleState {
+        let checked = try full ?? GesHandleStates.check(store.type, call, modelChecks: modelChecks)
+        full = checked
+        guard let projection = store.projection, call.projection == nil else { return checked }
+        return try GesHandleStates.through(store.type, call.handle, projection, checked)
     }
 
     // Encodes an entry's state in the store's view and hashes it (specs/Schemas.md#entry-deltas), once per table entry.
@@ -140,7 +155,8 @@ final class GesNetworkOwnerEntries {
         let encoding = try encode(owned)
         if let known = owned.find(base?.hash) { return known }
         if owned.native == nil {
-            owned.native = try GesEntryDelta.nativeVersion(store.type, store.boundView, store.view, owned.state.version, encoding.bytes)
+            // A store that hides its versions writes none (specs/Network.md#reading-handles).
+            owned.native = store.hidesVersion ? .nothing : try GesEntryDelta.nativeVersion(store.type, store.boundView, store.view, owned.state.version, encoding.bytes)
         }
         let item = GesEntryItem(owned.identity, encoding.hash, owned.native!, encoding.bytes)
         entry.clear()

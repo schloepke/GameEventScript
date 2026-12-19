@@ -41,12 +41,14 @@ internal sealed class GesNetworkStoreLink
 
     private byte[]? _deltaScratch;
 
-    internal GesNetworkStoreLink(GesNetworkStore store, bool owner, long frameLimit)
+    internal GesNetworkStoreLink(GesNetworkStore store, GesNetworkStore[] views, bool owner, long frameLimit)
     {
         Store = store;
+        Views = views;
         Owner = owner;
         FrameLimit = (int)frameLimit;
         Projection = ReferenceEquals(store.View.Declaration, store.Type.Resolved.State) ? null : store.View;
+        Asked = views.Length == 1 ? Projection : null;
         Cache = EmptyCache();
     }
 
@@ -57,14 +59,24 @@ internal sealed class GesNetworkStoreLink
 
     internal GesHandleType Type => Store.Type;
 
+    // The stores of the type, one per view the network lists, in store order; all have the same owner.
+    internal GesNetworkStore[] Views { get; }
+
+    // Whether the network lists several views of the type: each is a store of its own, while one resolver answers the full state
+    // for all of them (specs/Network.md#push-work).
+    internal bool Several => Views.Length > 1;
+
     // Whether this side owns the objects and answers the other side's requests.
     internal bool Owner { get; }
 
     // The largest store frame either side sends.
     internal int FrameLimit { get; }
 
-    // The projection the owner's resolver answers; null for the full state.
+    // The projection the store's entries show; null for the full state.
     internal GesSchema? Projection { get; }
+
+    // The projection the owner's resolver is asked for: the store's with one view, none with several.
+    internal GesSchema? Asked { get; }
 
     // Owner: the resolver of the type and the party it answers for; null until Own.
     internal GesHandleBinding? Binding { get; set; }

@@ -112,6 +112,9 @@ internal struct GesSchemaNode
     // A handle group of a keyed type, whose version is its own.
     internal bool KeyedHandle;
 
+    // The projection a handle group reads through; null for the full state.
+    internal string? HandleView;
+
     // A record of a packed schema, whose delta is its whole word.
     internal bool Packed;
     // A :Bytes max n: a Text on the wire whose bytes need not be UTF-8.
@@ -926,6 +929,7 @@ internal static class GesSchemaBinder
                 node.Kind = GesSchemaNodeKind.Group;
                 node.SchemaName = handle.Name;
                 node.KeyedHandle = handle.IsKeyed;
+                node.HandleView = type.Projection?.Name;
                 build.Nodes.Add(node);
                 var identity = handle.Root ?? handle;
                 AddType(build, identity.Scope, identity.Id, "id", path + ".id", false, false, lists);

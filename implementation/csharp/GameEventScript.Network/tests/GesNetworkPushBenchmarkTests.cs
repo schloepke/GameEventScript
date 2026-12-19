@@ -15,7 +15,9 @@ namespace GameEventScript.Tests.Native.Network;
 // subscribe to the store, in one shared push round as a server end runs it (phase C). Three stores of the same state:
 // versioned by revision, by hash(#ges), and by revision with a visibility rule; every connection has party values of its own,
 // so each forms a group of its own and the resolver answers once per connection, while checking, encoding, hashing and deltas
-// run once per change. A fourth variant gives every connection the same party values: one group, one resolve per change.
+// run once per change. A fourth variant gives every connection the same party values: one group, one resolve per change. A
+// fifth owns the type through a block of three views, the full state, a projection and a filtered one that every entry passes,
+// all subscribed by every connection, in a network of its own: one resolve per change and group, three entries and frames per connection.
 // Each row prints the owner's push and
 // the delivery (transmit, the receiver's apply: delta, entry hash check and decode) per push, per connection and per entry
 // and connection; the bytes per entry and connection are ratchets. Few-changed rows (artifacts/design/push-per-connection-draft.md,
@@ -49,6 +51,9 @@ public sealed class GesNetworkPushBenchmarkTests
         handle @BotCard of :BotCard with id :Number integer between 0 and 999999 versioned by revision
         handle @BotHash of :BotCard with id :Number integer between 0 and 999999 versioned by hash(#ges)
         handle @BotSeen of :BotCard with id :Number integer between 0 and 999999 versioned by revision
+        projection :BotHealth of :BotCard as { bot, health, shieldPoints, batteryCharge }
+        projection :BotWorking of :BotCard as { bot, hullTemperature, damageDealt, kills } where not hasScriptError
+        handle @BotView of :BotCard with id :Number integer between 0 and 999999 versioned by revision
         wire schema :Note as { value: :Number integer between 0 and 9 }
         network :Arena as {
           party viewer: :Number integer between 0 and 999999
@@ -60,12 +65,24 @@ public sealed class GesNetworkPushBenchmarkTests
           client subscribes @BotHash
           client subscribes @BotSeen
         }
+        network :Views as {
+          party viewer: :Number integer between 0 and 999999
+          server sends :Note reliable
+          server owns @BotView {
+            as @BotView
+            as :BotHealth
+            as :BotWorking
+          }
+          client subscribes @BotView
+          client subscribes @BotView(:BotHealth)
+          client subscribes @BotView(:BotWorking)
+        }
         """;
 
     private static readonly int[] Counts = [1, 10, 100, 1000];
 
     private static readonly (string Name, string Type, bool OneGroup)[] Variants =
-        [("revision", "BotCard", false), ("hash(#ges)", "BotHash", false), ("visibility", "BotSeen", false), ("one group", "BotCard", true)];
+        [("revision", "BotCard", false), ("hash(#ges)", "BotHash", false), ("visibility", "BotSeen", false), ("one group", "BotCard", true), ("three views", "BotView", false)];
 
     // The bytes the owner's push allocates per entry and connection, per variant and number of connections (1, 10, 100, 1000),
     // and the delivery's, as measured (rounded up); a benchmark that allocates less lowers them in the same change. Each row's
@@ -84,6 +101,7 @@ public sealed class GesNetworkPushBenchmarkTests
         ["hash(#ges)"] = ([8_210, 821.1, 82.13, 8.213], 4_108),
         ["visibility"] = ([5_281, 528.1, 52.81, 5.281], 4_021),
         ["one group"] = ([5_281, 528.1, 52.81, 5.281], 4_021),
+        ["three views"] = ([7_985, 798.5, 79.85, 7.985], 8_539),
     };
 
     // The few-changed rows: 5 changed entries per push, 100 and 1000 connections, a group per connection and one group.
@@ -116,22 +134,23 @@ public sealed class GesNetworkPushBenchmarkTests
     public void StorePushCost()
     {
         var set = GesSchemaSet.Parse(Source);
-        var network = set.Network("Arena").Bind();
+        var arena = set.Network("Arena").Bind();
+        var views = set.Network("Views").Bind();
         var states = new States(set.Schema("BotCard").Bind());
         var lines = new List<string>();
         var samples = new Dictionary<(string, int), Sample>();
         // One connection's pushes first let tiered compilation settle the code of each variant.
-        foreach (var (name, type, oneGroup) in Variants) Measure(network, states, type, oneGroup, 1, 300, 1);
+        foreach (var (name, type, oneGroup) in Variants) Measure(type == "BotView" ? views : arena, states, type, oneGroup, 1, 300, 1);
         foreach (var count in Counts)
         {
             // At 1000 connections one push after one warm-up push keeps the test short.
             foreach (var (name, type, oneGroup) in Variants)
             {
-                var sample = Measure(network, states, type, oneGroup, count, Math.Max(1, 16 / count), Math.Max(1, 128 / count));
+                var sample = Measure(type == "BotView" ? views : arena, states, type, oneGroup, count, Math.Max(1, 16 / count), Math.Max(1, 128 / count));
                 samples[(name, count)] = sample;
                 var perConnection = 1.0 / count;
                 var perEntry = perConnection / Entries;
-                lines.Add($"{name,-10} {count,5} conn: push {sample.PushMicroseconds:0.0} µs ({sample.PushMicroseconds * perConnection:0.0} µs/conn, "
+                lines.Add($"{name,-11} {count,5} conn: push {sample.PushMicroseconds:0.0} µs ({sample.PushMicroseconds * perConnection:0.0} µs/conn, "
                     + $"{sample.PushMicroseconds * perEntry:0.000} µs and {sample.PushBytes * perEntry:0} bytes/entry/conn); "
                     + $"delivery {sample.DeliveryMicroseconds:0.0} µs ({sample.DeliveryMicroseconds * perConnection:0.0} µs/conn, "
                     + $"{sample.DeliveryMicroseconds * perEntry:0.000} µs and {sample.DeliveryBytes * perEntry:0} bytes/entry/conn)");
@@ -205,7 +224,7 @@ public sealed class GesNetworkPushBenchmarkTests
             lines.Clear();
             foreach (var (name, typeName, _) in Variants)
             {
-                if (name is "visibility" or "one group") continue;
+                if (name is "visibility" or "one group" or "three views") continue;
                 var type = network.FindStore(typeName)!.Type;
                 var view = network.FindStore(typeName)!.View.Declaration;
                 var binding = new GesHandleBinding(type, new Owner(states, typeName));
@@ -361,7 +380,8 @@ public sealed class GesNetworkPushBenchmarkTests
 
         // The static subscriptions take the initial state.
         now = Math.Max(now, loops.Max(loop => loop.Now));
-        Deliver(loops, ref now, typeName);
+        var views = network.Views(typeName).Length;
+        Deliver(loops, ref now, typeName, views);
         var changed = states.Handles[typeName][..changedCount];
         var empty = Array.Empty<GesHandle>();
         double pushTicks = 0, pushBytes = 0, deliveryTicks = 0, deliveryBytes = 0;
@@ -380,7 +400,7 @@ public sealed class GesNetworkPushBenchmarkTests
             GesNetworkConnection.PushRound(servers, typeName, empty, changed, empty);
             var pushed = Stopwatch.GetTimestamp();
             var afterPush = GC.GetAllocatedBytesForCurrentThread();
-            Deliver(loops, ref now, typeName);
+            Deliver(loops, ref now, typeName, views);
             var delivered = Stopwatch.GetTimestamp();
             var afterDelivery = GC.GetAllocatedBytesForCurrentThread();
             if (push < warmup) continue;
@@ -402,8 +422,8 @@ public sealed class GesNetworkPushBenchmarkTests
         return new Sample(pushTicks * toMicroseconds, pushBytes / measured, deliveryTicks * toMicroseconds, deliveryBytes / measured);
     }
 
-    // Runs every connection to the next push time and checks that each receiver reported one store update.
-    private static void Deliver(GesNetworkSimulator[] loops, ref long now, string typeName)
+    // Runs every connection to the next push time and checks that each receiver reported one store update per view.
+    private static void Deliver(GesNetworkSimulator[] loops, ref long now, string typeName, int views)
     {
         now += PushInterval;
         foreach (var loop in loops)
@@ -416,7 +436,7 @@ public sealed class GesNetworkPushBenchmarkTests
                 else if (next.Kind == GesNetworkEventKind.Closed) Assert.Fail($"closed {next.Code} {next.Detail} {next.Cause}");
             }
 
-            Assert.AreEqual(1, updates, typeName);
+            Assert.AreEqual(views, updates, typeName);
         }
     }
 
@@ -446,7 +466,7 @@ public sealed class GesNetworkPushBenchmarkTests
         public States(GesBoundSchema bound)
         {
             var scratch = new byte[4096];
-            foreach (var typeName in new[] { "BotCard", "BotHash", "BotSeen" })
+            foreach (var typeName in new[] { "BotCard", "BotHash", "BotSeen", "BotView" })
                 Handles[typeName] = [.. Enumerable.Range(0, Entries).Select(bot => GesHandle.Create(typeName, GesValue.GesInteger(bot)))];
             for (var phase = 0; phase < 2; phase++)
             {

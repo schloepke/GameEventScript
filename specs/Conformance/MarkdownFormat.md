@@ -1326,7 +1326,11 @@ each resolve call after the step. *Since: Unreleased:* an `own` step with `decid
 type with the side's owner host without a Program (specs/HostRuntime.md#change-checks), behind the same resolver and with
 an accepting participant; each change request the side's connection reports is submitted to that host with the
 connection's answer sink and the host is pumped once, and the participant traces each proposed entry as `<side> proposal
-<id>[ <part>] <proposed value JSON> <field paths joined by ,>|-`. A payload is lowercase hexadecimal or a mapping of `length`
+<id>[ <part>] <proposed value JSON> <field paths joined by ,>|-`. *Since: Unreleased:* `fetch`, `resolve`, `read`,
+`storeSubscribe` and `storeUnsubscribe` may name a [view](../Network.md#choosing-a-view) with `projection`, which trace lines
+write as `<type>(:<view>)`; an object of `own` and `storeChanged` with `count`, 1 to 1000, stands for that many objects with
+consecutive ids from its integer `id`; and an `own` step with `traceResolve: true` traces each resolve call after the step as
+`<side> resolves <id> full|<projection>[ held]`, `held` when the call passes a held version. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 
 *Since: Unreleased:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a
@@ -1382,8 +1386,9 @@ needs beyond a client over a stream or message transport that receives stores, o
 `network-datagram` when either side's `transport` is `datagram` or a step is `cookie`, `network-encryption` when a side
 sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-client-stores` when a
 client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setParty`, which need a client that owns stores with objects,
-`network-server-end` when the case has `serverEnd`, and `network-resume` when the server's options set
-`resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`.
+`network-server-end` when the case has `serverEnd`, `network-resume` when the server's options set
+`resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`, and `network-store-views` when a source
+has an `owns` route with a [block](../Network.md#owns-blocks).
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
 features, such as the TypeScript client, skips exactly those cases; one that replays a recorded server, as the
 TypeScript client does, may run the server-side `network-server-end` and `network-resume` cases against it.

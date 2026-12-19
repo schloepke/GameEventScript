@@ -294,7 +294,8 @@ internal static class NetworkApiObservations
                             var owned = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
                             var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean(),
                                 step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (unchanged, name) : null,
-                                step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (unchanged, name) : null);
+                                step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (unchanged, name) : null,
+                                step.TryGetProperty("traceResolve", out var traceResolve) && traceResolve.GetBoolean() ? (unchanged, name) : null);
                             owners[name + " " + owned.Name] = objects;
                             connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
                             if (step.TryGetProperty("decide", out var decide) && decide.GetString() == "host")
@@ -335,16 +336,16 @@ internal static class NetworkApiObservations
                             break;
                         case "fetch":
                             var fetched = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
-                            trace.Add($"{name} fetch {SendStatus(connection.Fetch(fetched, step.GetProperty("module").GetString()!))}");
+                            trace.Add($"{name} fetch {SendStatus(connection.Fetch(fetched, step.GetProperty("module").GetString()!, View(step)))}");
                             break;
                         case "resolve":
                             var set = connection == client ? clientSet : serverSet;
                             var handles = step.GetProperty("handles").EnumerateArray().Select(raw => Handle(set, raw)).ToArray();
-                            trace.Add($"{name} resolve {SendStatus(connection.Resolve(handles))}");
+                            trace.Add($"{name} resolve {SendStatus(connection.Resolve(handles, View(step)))}");
                             break;
                         case "read":
-                            var cache = connection.Store(HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!));
-                            trace.Add($"{name} cache {cache.Type.Name} {cache.Entries.Count}");
+                            var cache = connection.Store(HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!), View(step));
+                            trace.Add($"{name} cache {cache.Type.Name}{ViewText(View(step))} {cache.Entries.Count}");
                             foreach (var entry in cache.Entries)
                                 trace.Add($"{name} entry {Key(entry.Handle.Id)}{(entry.Handle.HasPart ? " " + Key(entry.Handle.Part) : "")} {Version(entry.Handle.Version)} {entry.Value.ToJson()}");
                             break;
@@ -736,18 +737,24 @@ internal static class NetworkApiObservations
             ? version.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture)
             : Convert.ToHexString(version.AsBytes()).ToLowerInvariant();
 
-    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry.
+    // The view a step names, empty for none, and its text behind a type's name in a trace line.
+    private static string View(JsonElement step) => step.TryGetProperty("projection", out var projection) ? projection.GetString()! : "";
+
+    private static string ViewText(string view) => view.Length == 0 ? "" : "(:" + view + ")";
+
+    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry,
+    // and with the "projection" it reads through.
     private static GesSubscriptionTarget Target(GesSchemaSet set, JsonElement step)
     {
         var type = HandleType(set, step.GetProperty("type").GetString()!);
-        if (step.TryGetProperty("handle", out var handle)) return GesSubscriptionTarget.ForHandle(Handle(type, handle), false);
+        if (step.TryGetProperty("handle", out var handle)) return GesSubscriptionTarget.ForHandle(Handle(type, handle), false, View(step));
         if (step.TryGetProperty("root", out var root) && type.Root is { } rootType)
         {
             var rootHandle = GesHandle.Create(rootType.Name, KeyValue(root));
-            return GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle) : GesHandle.CreateAttached(type.Name, rootHandle), true);
+            return GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle) : GesHandle.CreateAttached(type.Name, rootHandle), true, View(step));
         }
 
-        return GesSubscriptionTarget.ForStore(type.Name);
+        return GesSubscriptionTarget.ForStore(type.Name, View(step));
     }
 
     // The objects of an owner: states parsed from GES literals, an optional revision, and objects the receiver may not read.
@@ -763,8 +770,14 @@ internal static class NetworkApiObservations
         // Traces the party values each resolve call passes: "side partyValues id json".
         private readonly (List<string> Lines, string Side)? _partyLog;
 
-        internal Objects(GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log = null, (List<string> Lines, string Side)? partyLog = null)
+        // Traces each resolve call with the projection it asks for: "side resolves id full|projection[ held]".
+        private readonly (List<string> Lines, string Side)? _callLog;
+
+        internal Objects(
+            GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log = null, (List<string> Lines, string Side)? partyLog = null,
+            (List<string> Lines, string Side)? callLog = null)
         {
+            _callLog = callLog;
             _enumerable = enumerable;
             _log = log;
             _partyLog = partyLog;
@@ -796,6 +809,7 @@ internal static class NetworkApiObservations
         public void Resolve(GesHandleResolveCall call)
         {
             if (_partyLog is { } partyLog) partyLog.Lines.Add($"{partyLog.Side} partyValues {Key(call.Handle.Id)} {call.PartyValues.ToJson()}");
+            if (_callLog is { } callLog) callLog.Lines.Add($"{callLog.Side} resolves {Key(call.Handle.Id)} {call.Projection?.Name ?? "full"}{(call.HeldVersion.IsNothing ? "" : " held")}");
             if (!_objects.TryGetValue(call.Handle, out var entry)) call.SetMissing();
             else if (!entry.Visible || entry.VisibleIf is { } party && !Allows(call, party)) call.SetNotVisible();
             else if (_log is { } log && entry.Revision is { } held && call.HeldVersion.ValueKind == GesBytecodeTypeKind.Integer && call.HeldVersion.AsInteger() == held)
@@ -1019,12 +1033,13 @@ internal static class NetworkApiObservations
         }
     }
 
-    // A subscription target in a trace line: `store <type>`, `root <type> <id>` or `entry <type> <id>[ <part>]`.
+    // A subscription target in a trace line: `store <type>`, `root <type> <id>` or `entry <type> <id>[ <part>]`, the type
+    // followed by `(:<view>)` when the target names one.
     private static string TargetText(GesSubscriptionTarget target) => target.Kind switch
     {
-        GesSubscriptionKind.Store => "store " + target.TypeName,
-        GesSubscriptionKind.Root => $"root {target.TypeName} {Key(target.Handle!.Id)}",
-        _ => $"entry {target.TypeName} {Key(target.Handle!.Id)}{(target.Handle!.HasPart ? " " + Key(target.Handle.Part) : "")}"
+        GesSubscriptionKind.Store => "store " + target.TypeName + ViewText(target.Projection),
+        GesSubscriptionKind.Root => $"root {target.TypeName}{ViewText(target.Projection)} {Key(target.Handle!.Id)}",
+        _ => $"entry {target.TypeName}{ViewText(target.Projection)} {Key(target.Handle!.Id)}{(target.Handle!.HasPart ? " " + Key(target.Handle.Part) : "")}"
     };
 
     // Up to 32 bytes as hexadecimal, longer payloads as their length and FNV-1a 64 hash.

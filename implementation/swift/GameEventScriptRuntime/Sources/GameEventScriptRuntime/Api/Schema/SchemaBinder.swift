@@ -120,6 +120,8 @@ public final class GesSchemaParameters {
     @_spi(Generator) public var valueKind = GesSchemaTypeKind.nothing
     @_spi(Generator) public var unit = GesQuantityUnit.none
     @_spi(Generator) public var schemaName = ""
+    // The projection a handle group reads through; nil for the full state.
+    var handleView: String?
     /// The value a value or document that leaves the field out takes, for the field's first node.
     var defaultValue: GesResolvedDefault?
 }
@@ -872,6 +874,7 @@ enum GesSchemaBinder {
             try checkRootReach(scope, handle, type.offset, build.levels)
             node.kind = .group
             info.schemaName = handle.name
+            info.handleView = type.projection?.name
             node.keyedHandle = handle.isKeyed
             let identity = handle.root ?? handle
             try addType(&build, identity.scope, identity.id, "id", path + ".id", optional: false, key: false, lists)

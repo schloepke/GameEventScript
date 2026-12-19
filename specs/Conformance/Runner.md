@@ -100,6 +100,7 @@ V1 defines these optional IDs:
 - `network-server-end`: a server end that owns the server connection of a network session (`serverEnd` cases)
 - `network-resume`: a server that keeps and resumes the sessions of reconnecting clients
   ([resuming](../Network.md#resuming))
+- `network-store-views`: stores of the [views of an `owns` block](../Network.md#owns-blocks)
 - `schema-values`: the value codec of schemas bound from a [generation layout](../Schemas.md#generation-layout)
   instead of schema sources (`schemaApi` codec cases)
 - `schema-computed`: with `schema-values`, decoding derives [computed fields](../Schemas.md#computed-fields) from the
@@ -109,7 +110,7 @@ V1 defines these optional IDs:
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
 `external-values`, `lazy-records` and `message-derivation`; its network client without datagrams, GES encryption and stores of its own omits
-`network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
+`network-datagram`, `network-encryption`, `network-client-stores` and, until it reads such networks, `network-store-views`. It runs `network-server-end` and `network-resume`
 cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 
 > **Since: Unreleased** — `schema-values`, `schema-computed`, `lazy-records`, `message-derivation`

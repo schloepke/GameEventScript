@@ -153,7 +153,8 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     /// The owner or this side's cache refused a store subscription this side sent through `GesNetworkConnection.changeRoute`
     /// (specs/Network.md#store-subscriptions): `GesNetworkEvent.subscription` and `GesNetworkEvent.refusal` tell which and
     /// why. The connection has already ended it in its `GesNetworkConnection.receivingHost`; the event only informs the
-    /// embedding, which does not pass it on. `GesNetworkEvent.route` tells the store index of the target's type.
+    /// embedding, which does not pass it on. `GesNetworkEvent.route` tells the index of the target's store, -1 with
+    /// `GesSubscriptionRefusal.notShared`, for which there is none.
     case subscriptionRefused
 }
 

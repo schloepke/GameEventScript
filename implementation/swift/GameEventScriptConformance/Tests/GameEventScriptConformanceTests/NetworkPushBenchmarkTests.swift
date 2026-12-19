@@ -12,7 +12,10 @@ import XCTest
 /// subscribe to the store, in one shared push round as a server end runs it (phase C). Three stores of the same state:
 /// versioned by revision, by hash(#ges), and by revision with a visibility rule; every connection has party values of its own,
 /// so each forms a group of its own and the resolver answers once per connection, while checking, encoding, hashing and deltas
-/// run once per change. A fourth variant gives every connection the same party values: one group, one resolve per change.
+/// run once per change. A fourth variant gives every connection the same party values: one group, one resolve per change. A
+/// fifth owns the type through a block of three views, the full state, a projection and a filtered one that every entry passes,
+/// all subscribed by every connection, in a network of its own: one resolve per change and group, three entries and frames per
+/// connection.
 /// Each row prints the owner's push and
 /// the delivery (transmit, the receiver's apply: delta, entry hash check and decode) per push, per connection and per entry
 /// and connection; the allocations per entry and connection are ratchets. Few-changed rows
@@ -43,6 +46,9 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         handle @BotCard of :BotCard with id :Number integer between 0 and 999999 versioned by revision
         handle @BotHash of :BotCard with id :Number integer between 0 and 999999 versioned by hash(#ges)
         handle @BotSeen of :BotCard with id :Number integer between 0 and 999999 versioned by revision
+        projection :BotHealth of :BotCard as { bot, health, shieldPoints, batteryCharge }
+        projection :BotWorking of :BotCard as { bot, hullTemperature, damageDealt, kills } where not hasScriptError
+        handle @BotView of :BotCard with id :Number integer between 0 and 999999 versioned by revision
         wire schema :Note as { value: :Number integer between 0 and 9 }
         network :Arena as {
           party viewer: :Number integer between 0 and 999999
@@ -54,12 +60,25 @@ final class NetworkPushBenchmarkTests: XCTestCase {
           client subscribes @BotHash
           client subscribes @BotSeen
         }
+        network :Views as {
+          party viewer: :Number integer between 0 and 999999
+          server sends :Note reliable
+          server owns @BotView {
+            as @BotView
+            as :BotHealth
+            as :BotWorking
+          }
+          client subscribes @BotView
+          client subscribes @BotView(:BotHealth)
+          client subscribes @BotView(:BotWorking)
+        }
         """
 
     private static let counts = [1, 10, 100, 1000]
 
     private static let variants: [(name: String, type: String, oneGroup: Bool)] = [
         ("revision", "BotCard", false), ("hash(#ges)", "BotHash", false), ("visibility", "BotSeen", false), ("one group", "BotCard", true),
+        ("three views", "BotView", false),
     ]
 
     // Upper bounds of the allocations of the owner's push per entry and connection, per variant and number of connections (1,
@@ -78,6 +97,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         "hash(#ges)": ([102, 10.3, 1.1, 0.2], 29.6),
         "visibility": ([64.3, 6.5, 0.7, 0.2], 27.6),
         "one group": ([64.3, 6.5, 0.7, 0.2], 27.6),
+        "three views": ([98, 9.8, 1, 0.2], 69.3),
     ]
 
     // The few-changed rows: 5 changed entries per push, 100 and 1000 connections, a group per connection and one group.
@@ -113,19 +133,20 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
             let set = try GesSchemaSet(parsing: Self.source)
             let network = try set.network("Arena").bind()
+            let views = try set.network("Views").bind()
             let states = try States(try set.schema("BotCard").bind())
             var lines: [String] = []
             var samples: [(name: String, count: Int, sample: Sample)] = []
             // One connection's pushes first warm caches and code of each variant.
-            for variant in Self.variants { _ = try measure(network, states, variant.type, oneGroup: variant.oneGroup, count: 1, warmup: 50, measured: 1) }
+            for variant in Self.variants { _ = try measure(variant.type == "BotView" ? views : network, states, variant.type, oneGroup: variant.oneGroup, count: 1, warmup: 50, measured: 1) }
             for count in Self.counts {
                 // At 1000 connections one push after one warm-up push keeps the test short.
                 for variant in Self.variants {
-                    let sample = try measure(network, states, variant.type, oneGroup: variant.oneGroup, count: count, warmup: max(1, 16 / count), measured: max(1, 128 / count))
+                    let sample = try measure(variant.type == "BotView" ? views : network, states, variant.type, oneGroup: variant.oneGroup, count: count, warmup: max(1, 16 / count), measured: max(1, 128 / count))
                     samples.append((variant.name, count, sample))
                     let perConnection = 1 / Double(count)
                     let perEntry = perConnection / Double(Self.entries)
-                    let label = variant.name.padding(toLength: 10, withPad: " ", startingAt: 0)
+                    let label = variant.name.padding(toLength: 11, withPad: " ", startingAt: 0)
                     lines.append(
                         "\(label) \(count) conn: push \(format(sample.pushMicroseconds, 1)) µs (\(format(sample.pushMicroseconds * perConnection, 1)) µs/conn, "
                             + "\(format(sample.pushMicroseconds * perEntry, 3)) µs, \(format(sample.pushAllocations * perEntry, 1)) allocations and "
@@ -199,7 +220,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             let sha = GesSha256()
             for _ in 0..<2 {
                 lines.removeAll()
-                for variant in Self.variants where variant.name != "visibility" && variant.name != "one group" {
+                for variant in Self.variants where variant.name != "visibility" && variant.name != "one group" && variant.name != "three views" {
                     let store = network.findStore(variant.type)!
                     let type = store.type
                     let binding = GesHandleBinding(type: type, resolver: Owner(states, variant.type))
@@ -380,7 +401,8 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         let servers = loops.map(\.server)
         // The static subscriptions take the initial state.
         var now = loops.map(\.now).max()!
-        try deliver(loops, &now, typeName)
+        let views = network.views(typeName).count
+        try deliver(loops, &now, typeName, views)
         let changed = Array(states.handles[typeName]![..<changedCount])
         var total = Sample()
         for push in 0..<(warmup + measured) {
@@ -391,7 +413,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             let pushSample = ges_allocation_end()
             let pushed = ges_monotonic_nanoseconds()
             XCTAssertTrue(ges_allocation_begin())
-            try deliver(loops, &now, typeName)
+            try deliver(loops, &now, typeName, views)
             let deliverySample = ges_allocation_end()
             let delivered = ges_monotonic_nanoseconds()
             XCTAssertTrue(pushSample.valid && deliverySample.valid)
@@ -420,8 +442,8 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         )
     }
 
-    // Runs every connection to the next push time and checks that each receiver reported one store update.
-    private func deliver(_ loops: [GesNetworkSimulator], _ now: inout Int64, _ typeName: String) throws {
+    // Runs every connection to the next push time and checks that each receiver reported one store update per view.
+    private func deliver(_ loops: [GesNetworkSimulator], _ now: inout Int64, _ typeName: String, _ views: Int) throws {
         now += Self.pushInterval
         for loop in loops {
             try loop.advance(now)
@@ -432,7 +454,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
                 if next.kind == .storeUpdated { updates += 1 }
                 if next.kind == .closed { XCTFail("closed \(next.code)") }
             }
-            XCTAssertEqual(updates, 1, typeName)
+            XCTAssertEqual(updates, views, typeName)
         }
     }
 
@@ -465,7 +487,7 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         var handles: [String: [GesHandle]] = [:]
 
         init(_ bound: GesBoundSchema) throws {
-            for typeName in ["BotCard", "BotHash", "BotSeen"] {
+            for typeName in ["BotCard", "BotHash", "BotSeen", "BotView"] {
                 handles[typeName] = try (0..<NetworkPushBenchmarkTests.entries).map { try GesHandle(typeName: typeName, id: .integer(Int64($0))) }
             }
             for phase in 0..<2 {

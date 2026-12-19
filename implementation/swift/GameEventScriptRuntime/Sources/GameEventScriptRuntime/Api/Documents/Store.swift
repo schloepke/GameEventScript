@@ -443,7 +443,8 @@ public final class GesStore: GesHandleResolver {
                 try call.setUnchanged()
                 return
             }
-            if cached.native.isNothing { try call.setState(cached.value) } else { try call.setState(cached.value, version: cached.native) }
+            // An entry of a versioned type without one comes from a store that hides its versions (specs/Network.md#stores).
+            if cached.native.isNothing { try call.setUnversioned(cached.value) } else { try call.setState(cached.value, version: cached.native) }
             return
         }
         guard let id = Self.idOf(type, handle), let entry = self[id] else {

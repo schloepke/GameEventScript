@@ -186,8 +186,26 @@ public enum GesHandleStates {
             return GesHandleState(state: projected, version: viewVersion, full: full, fullVersion: computed)
         }
 
-        let version = try resolved(type, handle, passed, symbol, required: true)
+        let version = try resolved(type, handle, passed, symbol, required: !call.unversioned)
         return GesHandleState(state: projected, version: projected.isNothing ? .nothing : version, full: full, fullVersion: version)
+    }
+
+    /// The state of one view of an object whose full state a resolver answered and the caller checked without a projection: what
+    /// `check` gives for a call with that projection (specs/Network.md#push-work). An object outside a filtered view keeps its
+    /// full state and has no state there.
+    /// - Parameters:
+    ///   - type: The handle type.
+    ///   - handle: The read handle.
+    ///   - projection: The view's projection.
+    ///   - full: The checked full state.
+    /// - Throws: A handle fault when the state does not fit the projection.
+    public static func through(_ type: GesHandleType, _ handle: GesHandle, _ projection: GesSchema, _ full: GesHandleState) throws -> GesHandleState {
+        if full.state.isNothing { return full }
+        let view = projection.declaration
+        let projected = try project(view, full.state, Symbol(handle: handle), nil)
+        if projected.isNothing { return GesHandleState(state: .nothing, version: .nothing, full: full.state, fullVersion: full.version) }
+        let version = type.version == .gesHash ? try hash(type, view, projected) : full.version
+        return GesHandleState(state: projected, version: version, full: full.state, fullVersion: full.version)
     }
 
     // The state of a narrower view derived from a cached wider state, with that view's version. A content hash the

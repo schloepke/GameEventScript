@@ -53,45 +53,94 @@ extension GesNetworkConnection {
             let store = index
             index += 1
             guard link.owner, let binding = link.binding else { continue }
-            _ = serving(link) { try retest(store, link, binding) }
+            // One answer serves all views of a type; the first one re-tests them together.
+            if !link.several {
+                _ = serving(link) { try retest(store, link, binding) }
+            } else if link.views[0] === link.store {
+                _ = serving(link) { try retestViews(link, binding) }
+            }
         }
     }
 
     // Owner: re-tests the entries the receiver holds and those its subscriptions cover without the held versions, which do
     // not cover the old party values, and queues the changes as one pushed frame.
     private func retest(_ index: Int, _ link: GesNetworkStoreLink, _ binding: GesHandleBinding) throws -> Bool {
-        var identities: [GesHandle] = link.held.values.map(\.slot.identity)
         var listed: [GesHandle]?
-        var listing = false
+        let identities = try retested(link, binding, &listed)
+        if identities.isEmpty { return true }
+        retesting = true
+        defer { retesting = false }
+        try resolveStates(link, binding, identities, withoutHeld: true)
+        return try serveEntries(index, link, identities, true, Link.pushed, resolved: true)
+    }
+
+    // Owner: re-tests every view of a type with several as retest does one: each entry any view needs is resolved once, then each
+    // view tests its own entries and queues its changes, in store order.
+    private func retestViews(_ first: GesNetworkStoreLink, _ binding: GesHandleBinding) throws -> Bool {
+        var listed: [GesHandle]?
+        var identities: [[GesHandle]] = []
+        var union: [GesHandle] = []
+        for view in first.views {
+            let needed = try retested(storeLinks[view.index], binding, &listed)
+            union.append(contentsOf: needed)
+            identities.append(needed)
+        }
+        union = Self.sortedUnique(union)
+        if union.isEmpty { return true }
+        let modelChecks = first.host?.modelChecks ?? false
+        retesting = true
+        defer {
+            storeBatch.end()
+            retesting = false
+        }
+        for identity in union { _ = storeBatch.add(identity, first.type, nil, first.party, heldVersion: .nothing, partyValues: partyValues) }
+        do {
+            resolverDepth += 1
+            defer { resolverDepth -= 1 }
+            try GesHandleStates.resolveMany(binding, storeBatch)
+        }
+        var full = [GesHandleState?](repeating: nil, count: union.count)
+        for view in 0..<identities.count where live {
+            let index = first.views[view].index
+            let link = storeLinks[index]
+            let entries = ownerEntries(link)
+            storeStates.removeAll(keepingCapacity: true)
+            storeUnchanged.removeAll(keepingCapacity: true)
+            storeOwned.removeAll(keepingCapacity: true)
+            var call = 0
+            for identity in identities[view] {
+                // Both lists are in identity order, and the union holds every identity.
+                while GesEntryDelta.compare(union[call], identity) != 0 { call += 1 }
+                let (state, owned) = try checked(link, entries, storeBatch[call], .init(GesStore.entryId(identity)), modelChecks, &full[call])
+                storeStates.append(state)
+                storeUnchanged.append(false)
+                storeOwned.append(owned)
+            }
+            if try !serveEntries(index, link, identities[view], true, Link.pushed, resolved: true) { return false }
+        }
+        return true
+    }
+
+    // Owner: the entries of a store a party change re-tests, in identity order: those the receiver holds and those its
+    // subscriptions cover. A store or root target covers what the resolver lists, which the views of a type share in `listed`;
+    // one that cannot list was refused at subscribe time.
+    private func retested(_ link: GesNetworkStoreLink, _ binding: GesHandleBinding, _ listed: inout [GesHandle]?) throws -> [GesHandle] {
+        var identities: [GesHandle] = link.held.values.map(\.slot.identity)
         for subscriber in link.subscribers.values {
             let target = subscriber.target
             if target.kind == .entry {
                 identities.append(target.handle!.withView(.nothing, ""))
                 continue
             }
-            // A store or root target covers what the resolver lists; one that cannot list was refused at subscribe time.
-            if !listing {
-                listed = try listHandles(binding)
-                listing = true
-            }
-            for handle in listed ?? [] {
+            let handles = try listed ?? listHandles(binding) ?? []
+            listed = handles
+            for handle in handles {
                 if handle.typeName != link.type.name { throw GesHandleStates.invalidHandles(link.type, "a handle of another type") }
                 let identity = handle.withView(.nothing, "")
                 if Link.covers(target, identity) { identities.append(identity) }
             }
         }
-        if identities.isEmpty { return true }
-        identities.sort { GesEntryDelta.compare($0, $1) < 0 }
-        var kept = 0
-        for position in identities.indices where kept == 0 || GesEntryDelta.compare(identities[kept - 1], identities[position]) != 0 {
-            identities[kept] = identities[position]
-            kept += 1
-        }
-        identities.removeLast(identities.count - kept)
-        retesting = true
-        defer { retesting = false }
-        try resolveStates(link, binding, identities, withoutHeld: true)
-        return try serveEntries(index, link, identities, true, Link.pushed, resolved: true)
+        return Self.sortedUnique(identities)
     }
 
     // A closed connection forgets its party values.

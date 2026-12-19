@@ -519,7 +519,8 @@ public sealed partial class GesStore : IGesHandleResolver
                 return;
             }
 
-            if (cached.Native.IsNothing) call.SetState(cached.Value);
+            // An entry of a versioned type without one comes from a store that hides its versions (specs/Network.md#stores).
+            if (cached.Native.IsNothing) call.SetUnversioned(cached.Value);
             else call.SetState(cached.Value, cached.Native);
             return;
         }

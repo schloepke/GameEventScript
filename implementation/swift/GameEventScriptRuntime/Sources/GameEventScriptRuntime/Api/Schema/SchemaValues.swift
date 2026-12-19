@@ -129,8 +129,20 @@ public enum GesSchemaValues {
     /// - Returns: The value and the bytes it occupied.
     /// - Throws: `GesWireError` when the data is not a valid encoding.
     public static func decode(_ schema: GesBoundSchema, _ data: [UInt8], byteLimit: Int = .max) throws -> GesSchemaDecoded {
+        try decode(schema, data, byteLimit: byteLimit, handleViews: false)
+    }
+
+    /// Decodes a Record or Message; with handle views each handle names the projection its field declares, which a decoded
+    /// value otherwise leaves to its type.
+    /// - Parameters:
+    ///   - schema: The bound schema.
+    ///   - data: The data; it may continue after the record.
+    ///   - byteLimit: A limit on the bytes of this record.
+    ///   - handleViews: Whether handles name their field's projection.
+    @_spi(Network) public static func decode(_ schema: GesBoundSchema, _ data: [UInt8], byteLimit: Int, handleViews: Bool) throws -> GesSchemaDecoded {
         try data.withUnsafeBytes { bytes in
             var reader = GesSchemaReader(schema, data: bytes, byteLimit: byteLimit)
+            reader.handleViews = handleViews
             var current = schema
             var envelope: [GesMessageArgument]?
             if schema.kind == .messages {
@@ -625,7 +637,9 @@ public enum GesSchemaValues {
             child = schema.nodes[child].next
         }
         let part = child < node.next ? try decodeNode(&reader, schema, child) : .nothing
-        return GesHandle.fromWire(typeName: schema.infos[index].schemaName, id: id, version: version, part: part, isKeyed: node.keyedHandle)
+        let handle = GesHandle.fromWire(typeName: schema.infos[index].schemaName, id: id, version: version, part: part, isKeyed: node.keyedHandle)
+        guard reader.handleViews, let view = schema.infos[index].handleView else { return handle }
+        return handle.withView(version, view)
     }
 
     private static func decodeHandleMap(_ reader: inout GesSchemaReader, _ schema: GesBoundSchema, _ index: Int) throws -> GesValue {

@@ -282,6 +282,34 @@ class NetworkInputTests(unittest.TestCase):
             with self.subTest(case=case.metadata['networkApi']), self.assertRaises(InvalidDocument):
                 prepare(case)
 
+    def test_steps_name_views_and_objects_repeat(self):
+        steps = prepare(self.case('handshake-loopback', steps=[
+            {'own': {'side': 'server', 'type': 'Unit', 'traceResolve': True, 'objects': [{'id': 4, 'count': 2, 'state': '1'}, {'id': 9, 'state': '2'}]}},
+            {'storeSubscribe': {'side': 'client', 'type': 'Unit', 'projection': 'Label'}},
+            {'fetch': {'side': 'client', 'type': 'Unit', 'projection': 'Label'}},
+            {'read': {'side': 'client', 'type': 'Unit'}}]))['steps']
+        self.assertTrue(steps[0]['traceResolve'])
+        self.assertEqual([4, 5, 9], [item['id'] for item in steps[0]['objects']])
+        self.assertTrue(all('count' not in item for item in steps[0]['objects']))
+        self.assertEqual(['Label', 'Label'], [step['projection'] for step in steps[1:3]])
+        self.assertNotIn('projection', steps[3])
+        for step in ({'own': {'side': 'server', 'type': 'Unit', 'traceResolve': 1, 'objects': []}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 'a', 'count': 2, 'state': '1'}]}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1, 'count': 0, 'state': '1'}]}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1, 'count': 1001, 'state': '1'}]}},
+                     {'list': {'side': 'client', 'type': 'Unit', 'projection': 'Label'}},
+                     {'read': {'side': 'client', 'type': 'Unit', 'projection': 1}}):
+            with self.subTest(step=step), self.assertRaises(InvalidDocument):
+                prepare(self.case('handshake-loopback', steps=[step]))
+
+    def test_owns_blocks_need_store_views(self):
+        self.assertEqual(['network-store-views'], self.cases['views-selection'].metadata['requires']['optional'])
+        block = ['network :N as {\n  server owns @Unit {\n    as @Unit\n  }\n}\n']
+        prepare(self.case('handshake-loopback', optional=['network-store-views'], sources=block))
+        for case in (self.case('handshake-loopback', sources=block), self.case('handshake-loopback', optional=['network-store-views'])):
+            with self.subTest(case=case.metadata['networkApi']), self.assertRaises(InvalidDocument):
+                prepare(case)
+
     def test_client_end_cases_reach_the_adapter(self):
         request = prepare(self.cases['backoff'])
         self.assertEqual({'reconnect': {'firstDelayMicroseconds': 1000, 'factorPercent': 300, 'maxDelayMicroseconds': 5000, 'jitterPercent': 0}},

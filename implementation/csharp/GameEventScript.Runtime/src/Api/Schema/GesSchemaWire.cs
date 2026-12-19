@@ -385,6 +385,9 @@ public ref struct GesSchemaReader
     private int _cursor;
     private bool _present;
 
+    // Whether a decoded handle names the projection its field declares, which a value otherwise leaves to its type.
+    internal bool HandleViews;
+
     /// <summary>Starts reading a record or message.</summary>
     /// <param name="schema">The bound schema; for a message set, read the member first.</param>
     /// <param name="data">The data; it may continue after the record.</param>
@@ -397,6 +400,7 @@ public ref struct GesSchemaReader
         _lists = default;
         _cursor = 0;
         _present = false;
+        HandleViews = false;
     }
 
     // Starts reading one field's encoding at a node, as the matching writer constructor writes it.

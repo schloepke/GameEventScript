@@ -146,10 +146,13 @@ public static class GesSchemaValues
     /// <param name="byteLimit">An optional limit on the bytes of this record.</param>
     /// <returns>The value and the bytes it occupied.</returns>
     /// <exception cref="GesWireException">The data is not a valid encoding.</exception>
-    public static GesSchemaDecoded Decode(GesBoundSchema schema, ReadOnlySpan<byte> data, long byteLimit = long.MaxValue)
+    public static GesSchemaDecoded Decode(GesBoundSchema schema, ReadOnlySpan<byte> data, long byteLimit = long.MaxValue) => Decode(schema, data, byteLimit, false);
+
+    // With handle views each handle names the projection its field declares, which a decoded value otherwise leaves to its type.
+    internal static GesSchemaDecoded Decode(GesBoundSchema schema, ReadOnlySpan<byte> data, long byteLimit, bool handleViews)
     {
         if (schema is null) throw new ArgumentNullException(nameof(schema));
-        var reader = new GesSchemaReader(schema, data, byteLimit);
+        var reader = new GesSchemaReader(schema, data, byteLimit) { HandleViews = handleViews };
         var current = schema;
         List<GesMessageArgument>? envelope = null;
         if (schema.Kind == GesSchemaKind.Messages)
@@ -721,7 +724,8 @@ public static class GesSchemaValues
         }
 
         var part = child < node.Next ? DecodeNode(ref reader, schema, child) : default;
-        return GesValue.GesHandle(GesHandle.FromWire(node.SchemaName, id, version, part, node.KeyedHandle));
+        var handle = GesHandle.FromWire(node.SchemaName, id, version, part, node.KeyedHandle);
+        return GesValue.GesHandle(reader.HandleViews && node.HandleView is { } view ? handle.WithView(version, view) : handle);
     }
 
     private static GesValue DecodeHandleMap(ref GesSchemaReader reader, GesBoundSchema schema, int index)

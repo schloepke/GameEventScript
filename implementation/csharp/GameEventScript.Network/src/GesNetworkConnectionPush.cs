@@ -14,8 +14,9 @@ namespace GameEventScript.Network;
 // The shared push round (specs/Network.md#push-work): one store change pushed to all connections of an owning side at once. The
 // connections whose resolve calls see the same inputs form a group, which the resolver answers once per entry; the owner entry
 // table checks, encodes and hashes each answered state once and writes each entry record once per base the receivers hold.
-// The round finds the store once and each changed entry's slot in the owner entry table once; what remains per connection is
-// its coverage, the comparison with what it holds by slot number and its pushed frame.
+// The round finds the stores once and each changed entry's slot in an owner entry table once; what remains per connection and
+// view is its coverage, the comparison with what it holds by slot number and its pushed frame. A type with several views has one
+// store per view: a connection joins its group once per view it subscribes to, and one answer serves all of them.
 public sealed partial class GesNetworkConnection
 {
     private GesNetworkConnection[]? _self;
@@ -23,12 +24,12 @@ public sealed partial class GesNetworkConnection
     // The owner work this connection shares with the other connections of its server end; a lone connection owns its own.
     internal GesNetworkOwnerShare? OwnerShare { get; set; }
 
-    // Owner: pushes the changed entries of a store that the receiver's subscriptions cover as one pushed frame.
+    // Owner: pushes the changed entries of a type that the receiver's subscriptions cover as one pushed frame per view.
     private void PushChanges(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
         => PushRound(_self ??= [this], typeName, created, changed, removed);
 
-    // Pushes one store change to every connection that owns the store and has subscriptions: each receives one pushed frame with
-    // the changed entries its subscriptions cover, as if it had pushed alone. A failing resolver closes the connections of its
+    // Pushes one change of a type to every connection that owns it and has subscriptions: each receives per view, in store order,
+    // one pushed frame with the changed entries its subscriptions cover, as if it had pushed alone. A failing resolver closes the connections of its
     // group, an entry that fits no frame or a full send queue the connection concerned.
     internal static void PushRound(
         IReadOnlyList<GesNetworkConnection> connections, string typeName, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed)
@@ -36,33 +37,36 @@ public sealed partial class GesNetworkConnection
         if (typeName is null) return;
         GesNetworkPushRound? round = null;
         GesBoundNetwork? network = null;
-        GesNetworkStore? store = null;
+        GesNetworkStore[] views = [];
         try
         {
             foreach (var connection in connections)
             {
                 if (!connection.Live) continue;
-                // The connections of a server end share their network: its store is found once.
+                // The connections of a server end share their network: its stores are found once.
                 if (!ReferenceEquals(connection.Network, network))
                 {
                     network = connection.Network;
-                    store = network.FindStore(typeName);
+                    views = network.Views(typeName);
                 }
 
-                if (store is null) continue;
-                var link = connection._storeLinks[store.Index];
-                if (!link.Owner || link.Binding is null || link.Subscribers.Count == 0) continue;
-                var entries = connection.OwnerEntries(link);
-                if (round is null)
+                for (var view = 0; view < views.Length; view++)
                 {
-                    round = connection.OwnerShare!.Round;
-                    // A resolver that commits a change while a round runs starts a round of its own.
-                    if (round.Running) round = new GesNetworkPushRound();
-                    round.Begin(typeName, created, changed, removed, entries);
-                }
+                    var index = views[view].Index;
+                    var link = connection._storeLinks[index];
+                    if (!link.Owner || link.Binding is null || link.Subscribers.Count == 0) continue;
+                    var entries = connection.OwnerEntries(link);
+                    if (round is null)
+                    {
+                        round = connection.OwnerShare!.Round;
+                        // A resolver that commits a change while a round runs starts a round of its own.
+                        if (round.Running) round = new GesNetworkPushRound();
+                        round.Begin(typeName, created, changed, removed);
+                    }
 
-                if (round.Identities.Count == 0) return;
-                round.Add(connection, link, store.Index, entries);
+                    if (round.Identities.Count == 0) return;
+                    round.Add(connection, link, index, view, entries);
+                }
             }
 
             if (round is null) return;
@@ -77,7 +81,7 @@ public sealed partial class GesNetworkConnection
     // Owner: writes the pushed frame of one connection from its group's answers: for each covered entry the marker or the entry
     // record the owner entry table wrote for the base the connection holds; nothing when no entry changed for it. Each entry
     // takes one lookup by slot number in the held map; the group's entry keeps the record of the last base written.
-    private void WritePushed(Link link, int index, GesNetworkOwnerEntries entries, GesNetworkPushRound round, GesNetworkPushGroup group, List<int> positions)
+    private void WritePushed(Link link, int index, GesNetworkOwnerEntries entries, GesNetworkPushRound round, GesNetworkPushPart part, List<int> positions)
     {
         if (!Live) return;
         try
@@ -85,10 +89,11 @@ public sealed partial class GesNetworkConnection
             _storeBody.Clear();
             _storeCount = 0;
             var written = false;
+            var slots = round.Slots(part.View);
             foreach (var position in positions)
             {
-                var pushed = group.At(position);
-                var slot = round.Slot(entries, position);
+                var pushed = part.At(position);
+                var slot = slots.Slot(round, entries, position);
                 var held = link.HeldOf(slot);
                 // Unchanged answers the group's held version; a connection that holds another one takes the answer without it.
                 var unchanged = pushed.Unchanged;
@@ -99,7 +104,7 @@ public sealed partial class GesNetworkConnection
                 var entry = PutEntry(
                     link, entries, round.Identities[position], round.Ids[position], ref slot, held, state.NotVisible, state.AnswerVersion, unchanged,
                     fresh ? pushed.FreshOwned : pushed.Owned, true, pushed, out var write);
-                if (!ReferenceEquals(slot, taken)) round.Keep(entries, position, slot);
+                if (!ReferenceEquals(slot, taken)) slots.Keep(entries, position, slot);
                 if (!write) continue;
                 if (entry.Length + Link.HeaderBytes > link.FrameLimit)
                 {
@@ -142,27 +147,40 @@ public sealed partial class GesNetworkConnection
         return hash.ToHashCode();
     }
 
-    // The members of a push group: connections whose resolve calls see the same resolver, host, party, party values and entry table.
-    internal readonly record struct PushKey(GesNetworkConnection Connection, Link Link, GesNetworkOwnerEntries Entries);
+    // The members of a push group: connections whose resolve calls see the same resolver, host, party and party values and whose
+    // owner share and network give them the same entry tables. The link is that of any of the connection's views of the type,
+    // which have these inputs in common.
+    internal readonly record struct PushKey(GesNetworkConnection Connection, Link Link);
 
     internal sealed class PushKeyComparer : IEqualityComparer<PushKey>
     {
         internal static readonly PushKeyComparer Instance = new();
 
         public bool Equals(PushKey left, PushKey right)
-            => ReferenceEquals(left.Entries, right.Entries) && ReferenceEquals(left.Link.Binding!.Resolver, right.Link.Binding!.Resolver) &&
+            => ReferenceEquals(left.Connection.OwnerShare, right.Connection.OwnerShare) && ReferenceEquals(left.Connection.Network, right.Connection.Network) &&
+               ReferenceEquals(left.Link.Binding!.Resolver, right.Link.Binding!.Resolver) &&
                ReferenceEquals(left.Link.Host, right.Link.Host) && left.Link.Party == right.Link.Party &&
                left.Connection._partyHash == right.Connection._partyHash && SameParty(left.Connection._partyMap, right.Connection._partyMap);
 
         public int GetHashCode(PushKey key)
-            => HashCode.Combine(RuntimeHelpers.GetHashCode(key.Link.Binding!.Resolver), RuntimeHelpers.GetHashCode(key.Entries), key.Link.Party, key.Connection._partyHash);
+            => HashCode.Combine(RuntimeHelpers.GetHashCode(key.Link.Binding!.Resolver), RuntimeHelpers.GetHashCode(key.Connection.OwnerShare!), key.Link.Party, key.Connection._partyHash);
     }
 
     // Resolves the group's entries once: each call passes the version the group's first connection holding the entry holds
     // and the group's party values. Unchanged answers for a connection that holds another version are resolved once more
     // without one. The visibility rule runs once per entry with the group's party values.
-    internal void ResolveGroup(Link link, GesNetworkOwnerEntries entries, GesNetworkPushRound round, GesNetworkPushGroup group)
+    internal void ResolveGroup(GesNetworkPushRound round, GesNetworkPushGroup group)
     {
+        var part = group.Members[0].Part;
+        var link = part.Link!;
+        if (link.Several)
+        {
+            ResolveViews(link, round, group);
+            return;
+        }
+
+        var entries = part.Entries!;
+        var slots = round.Slots(part.View);
         var binding = link.Binding!;
         var modelChecks = link.Host?.ModelChecks ?? false;
         var rule = link.Store.Visibility;
@@ -171,26 +189,26 @@ public sealed partial class GesNetworkConnection
             var passed = default(GesValue);
             foreach (var member in group.Members)
             {
-                if (member.Link.HeldOf(round.Slot(member.Entries, position)) is not { } holding) continue;
+                if (member.Link.HeldOf(slots.Slot(round, member.Entries, position)) is not { } holding) continue;
                 passed = holding.Answer;
                 break;
             }
 
-            group.At(position).Passed = passed;
-            _storeBatch.Add(round.Identities[position], link.Type, link.Projection, link.Party, passed, _partyValues);
+            part.At(position).Passed = passed;
+            _storeBatch.Add(round.Identities[position], link.Type, link.Asked, link.Party, passed, _partyValues);
         }
 
-        ResolveBatch(link, entries, round, group, binding, modelChecks, rule, group.Union, false);
+        ResolveBatch(link, entries, round, group, part, binding, modelChecks, rule, group.Union, false);
 
         group.Again.Clear();
         foreach (var position in group.Union)
         {
-            var pushed = group.At(position);
+            var pushed = part.At(position);
             if (!pushed.Unchanged) continue;
             for (var member = 0; member < group.Members.Count; member++)
             {
-                var (_, memberLink, _, memberEntries) = group.Members[member];
-                if (memberLink.HeldOf(round.Slot(memberEntries, position)) is { } holding && GesHandleStates.VersionEquals(holding.Answer, pushed.Passed)) continue;
+                var (_, memberLink, _, memberEntries, _) = group.Members[member];
+                if (memberLink.HeldOf(slots.Slot(round, memberEntries, position)) is { } holding && GesHandleStates.VersionEquals(holding.Answer, pushed.Passed)) continue;
                 if (!group.Covers(member, position)) continue;
                 group.Again.Add(position);
                 break;
@@ -198,31 +216,67 @@ public sealed partial class GesNetworkConnection
         }
 
         if (group.Again.Count == 0) return;
-        foreach (var position in group.Again) _storeBatch.Add(round.Identities[position], link.Type, link.Projection, link.Party, default, _partyValues);
-        ResolveBatch(link, entries, round, group, binding, modelChecks, rule, group.Again, true);
+        foreach (var position in group.Again) _storeBatch.Add(round.Identities[position], link.Type, link.Asked, link.Party, default, _partyValues);
+        ResolveBatch(link, entries, round, group, part, binding, modelChecks, rule, group.Again, true);
+    }
+
+    // Resolves the group's entries once for all views of a type with several: each call asks for the full state and passes no
+    // version, because the views hold different parts of it. Each view then filters and projects the answer through its owner
+    // entry table and tests its own visibility rule.
+    private void ResolveViews(Link link, GesNetworkPushRound round, GesNetworkPushGroup group)
+    {
+        var modelChecks = link.Host?.ModelChecks ?? false;
+        foreach (var position in group.Union) _storeBatch.Add(round.Identities[position], link.Type, null, link.Party, default, _partyValues);
+        try
+        {
+            ResolveMembers(group, link.Binding!);
+            for (var call = 0; call < _storeBatch.Count; call++)
+            {
+                var position = group.Union[call];
+                GesHandleState? full = null;
+                for (var view = 0; view < group.PartCount; view++)
+                {
+                    var part = group.PartAt(view);
+                    if (!part.Covers(position)) continue;
+                    var pushed = part.At(position);
+                    pushed.State = Checked(part.Link!, part.Entries!, _storeBatch[call], round.Ids[position], modelChecks, part.Link!.Store.Visibility, ref full, out var owned);
+                    pushed.Owned = owned;
+                }
+            }
+        }
+        finally
+        {
+            _storeBatch.End();
+        }
+    }
+
+    // Asks the resolver for the batch while no member may change its party values.
+    private void ResolveMembers(GesNetworkPushGroup group, GesHandleBinding binding)
+    {
+        foreach (var member in group.Members) member.Connection._resolverDepth++;
+        try
+        {
+            GesHandleStates.ResolveMany(binding, _storeBatch);
+        }
+        finally
+        {
+            foreach (var member in group.Members) member.Connection._resolverDepth--;
+        }
     }
 
     private void ResolveBatch(
-        Link link, GesNetworkOwnerEntries entries, GesNetworkPushRound round, GesNetworkPushGroup group, GesHandleBinding binding, bool modelChecks, GesResolvedComputed? rule,
-        List<int> positions, bool fresh)
+        Link link, GesNetworkOwnerEntries entries, GesNetworkPushRound round, GesNetworkPushGroup group, GesNetworkPushPart part, GesHandleBinding binding, bool modelChecks,
+        GesResolvedComputed? rule, List<int> positions, bool fresh)
     {
         try
         {
-            foreach (var member in group.Members) member.Connection._resolverDepth++;
-            try
-            {
-                GesHandleStates.ResolveMany(binding, _storeBatch);
-            }
-            finally
-            {
-                foreach (var member in group.Members) member.Connection._resolverDepth--;
-            }
-
+            ResolveMembers(group, binding);
             for (var call = 0; call < _storeBatch.Count; call++)
             {
                 var position = positions[call];
-                var state = Checked(link, entries, _storeBatch[call], round.Ids[position], modelChecks, rule, out var owned);
-                var pushed = group.At(position);
+                GesHandleState? full = null;
+                var state = Checked(link, entries, _storeBatch[call], round.Ids[position], modelChecks, rule, ref full, out var owned);
+                var pushed = part.At(position);
                 if (fresh)
                 {
                     pushed.FreshState = state;
@@ -249,13 +303,13 @@ public sealed partial class GesNetworkConnection
 
     internal void PushMember(GesNetworkPushRound round, GesNetworkPushGroup group, int member)
     {
-        var (_, link, index, entries) = group.Members[member];
-        WritePushed(link, index, entries, round, group, group.Positions[member]);
+        var (_, link, index, entries, part) = group.Members[member];
+        WritePushed(link, index, entries, round, part, group.Positions[member]);
     }
 }
 
-// The scratch of one push round: the changed identities in identity order with their entry ids and their slots in the owner
-// entry table of the first connection, and the groups of connections.
+// The scratch of one push round: the changed identities in identity order with their entry ids, per view of the type their
+// slots in an owner entry table, and the groups of connections.
 internal sealed class GesNetworkPushRound
 {
     private readonly Dictionary<GesNetworkConnection.PushKey, GesNetworkPushGroup> _byKey = new(GesNetworkConnection.PushKeyComparer.Instance);
@@ -263,17 +317,12 @@ internal sealed class GesNetworkPushRound
     private readonly List<int> _covered = [];
     // The positions of all changed identities, which the members covering the whole store share.
     private readonly List<int> _all = [];
+    private readonly List<GesNetworkPushSlots> _slots = [];
     private int _groupCount;
 
     internal List<GesHandle> Identities { get; } = [];
 
     internal List<string> Ids { get; } = [];
-
-    // The slot of each changed identity in the round's table, null while no connection holds it; looked up once per round.
-    private readonly List<GesNetworkOwnerSlot?> _slots = [];
-
-    // The owner entry table the slots belong to: that of the round's first connection.
-    private GesNetworkOwnerEntries? _entries;
 
     internal bool Running { get; private set; }
 
@@ -281,13 +330,13 @@ internal sealed class GesNetworkPushRound
 
     internal GesNetworkPushGroup GroupAt(int index) => _groups[index];
 
+    // The slots of the changed identities in the tables of a view, by its position among the type's views.
+    internal GesNetworkPushSlots Slots(int view) => _slots[view];
+
     // Collects the changed identities of the type once for all connections.
-    internal void Begin(
-        string typeName, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed, GesNetworkOwnerEntries entries)
+    internal void Begin(string typeName, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed)
     {
         Running = true;
-        _entries = entries;
-        entries.BeginRound();
         Collect(typeName, created);
         Collect(typeName, changed);
         Collect(typeName, removed);
@@ -296,27 +345,7 @@ internal sealed class GesNetworkPushRound
         for (var position = 0; position < Identities.Count; position++)
             if (kept == 0 || Identities[kept - 1].CompareTo(Identities[position]) != 0) Identities[kept++] = Identities[position];
         Identities.RemoveRange(kept, Identities.Count - kept);
-        foreach (var identity in Identities)
-        {
-            var id = GesStore.EntryId(identity);
-            Ids.Add(id);
-            _slots.Add(entries.Find(id));
-        }
-    }
-
-    // The slot of a changed identity in a connection's table, null when no connection holds it: the round's for its own
-    // table, looked up by entry id in another.
-    internal GesNetworkOwnerSlot? Slot(GesNetworkOwnerEntries entries, int position)
-    {
-        if (!ReferenceEquals(entries, _entries)) return entries.Find(Ids[position]);
-        var slot = _slots[position];
-        return slot is { Removed: true } ? null : slot;
-    }
-
-    // Keeps the slot a connection took for a changed identity in the round's table for the connections after it.
-    internal void Keep(GesNetworkOwnerEntries entries, int position, GesNetworkOwnerSlot? slot)
-    {
-        if (slot is not null && ReferenceEquals(entries, _entries)) _slots[position] = slot;
+        foreach (var identity in Identities) Ids.Add(GesStore.EntryId(identity));
     }
 
     private void Collect(string typeName, IReadOnlyList<GesHandle>? handles)
@@ -326,10 +355,12 @@ internal sealed class GesNetworkPushRound
             if (handle is not null && handle.TypeName == typeName) Identities.Add(handle.WithView(default, ""));
     }
 
-    // Adds a connection to the group of its resolve inputs with the changed entries its subscriptions cover: all of them when one
-    // covers the whole store, which the members share.
-    internal void Add(GesNetworkConnection connection, GesNetworkStoreLink link, int index, GesNetworkOwnerEntries entries)
+    // Adds a connection to the group of its resolve inputs with the changed entries its subscriptions to one view cover: all of
+    // them when one covers the whole store, which the members share.
+    internal void Add(GesNetworkConnection connection, GesNetworkStoreLink link, int index, int view, GesNetworkOwnerEntries entries)
     {
+        while (_slots.Count <= view) _slots.Add(new GesNetworkPushSlots());
+        _slots[view].Begin(this, entries);
         List<int> covered;
         if (link.CoversStore)
         {
@@ -356,16 +387,15 @@ internal sealed class GesNetworkPushRound
         }
 
         if (covered.Count == 0) return;
-        var key = new GesNetworkConnection.PushKey(connection, link, entries);
+        var key = new GesNetworkConnection.PushKey(connection, link);
         if (!_byKey.TryGetValue(key, out var group))
         {
             if (_groupCount == _groups.Count) _groups.Add(new GesNetworkPushGroup());
             group = _groups[_groupCount++];
-            group.Begin(Identities.Count);
             _byKey.Add(key, group);
         }
 
-        group.Add(connection, link, index, entries, covered, ReferenceEquals(covered, _all));
+        group.Add(connection, link, index, view, entries, Identities.Count, covered, ReferenceEquals(covered, _all));
     }
 
     internal void End()
@@ -375,26 +405,60 @@ internal sealed class GesNetworkPushRound
         _byKey.Clear();
         Identities.Clear();
         Ids.Clear();
-        _slots.Clear();
         _all.Clear();
-        _entries?.EndRound();
-        _entries = null;
+        foreach (var slots in _slots) slots.End();
         Running = false;
     }
 }
 
-// One group of a push round: its connections with the entries each covers, and per changed entry the version passed, the
-// answer and, for connections that hold another version than the group's, the answer without a held version.
+// The slots of a round's changed identities in the owner entry table of one view, that of the first connection that subscribes to
+// the view, each null while no connection holds the identity; looked up once per round.
+internal sealed class GesNetworkPushSlots
+{
+    private readonly List<GesNetworkOwnerSlot?> _slots = [];
+    private GesNetworkOwnerEntries? _entries;
+
+    internal void Begin(GesNetworkPushRound round, GesNetworkOwnerEntries entries)
+    {
+        if (_entries is not null) return;
+        _entries = entries;
+        entries.BeginRound();
+        foreach (var id in round.Ids) _slots.Add(entries.Find(id));
+    }
+
+    // The slot of a changed identity in a connection's table, null when no connection holds it: the round's for its own
+    // table, looked up by entry id in another.
+    internal GesNetworkOwnerSlot? Slot(GesNetworkPushRound round, GesNetworkOwnerEntries entries, int position)
+    {
+        if (!ReferenceEquals(entries, _entries)) return entries.Find(round.Ids[position]);
+        var slot = _slots[position];
+        return slot is { Removed: true } ? null : slot;
+    }
+
+    // Keeps the slot a connection took for a changed identity in the round's table for the connections after it.
+    internal void Keep(GesNetworkOwnerEntries entries, int position, GesNetworkOwnerSlot? slot)
+    {
+        if (slot is not null && ReferenceEquals(entries, _entries)) _slots[position] = slot;
+    }
+
+    internal void End()
+    {
+        _slots.Clear();
+        _entries?.EndRound();
+        _entries = null;
+    }
+}
+
+// One group of a push round: its members, one per connection and subscribed view with the entries covered there, and per view
+// the answers of the changed entries.
 internal sealed class GesNetworkPushGroup
 {
     private readonly List<List<int>> _positionPool = [];
-    private GesNetworkPushEntry[] _entries = [];
-    private bool[] _union = [];
-    private bool _unionAll;
+    private readonly List<GesNetworkPushPart> _parts = [];
     private int _pooled;
-    private int _count;
 
-    internal List<(GesNetworkConnection Connection, GesNetworkStoreLink Link, int Index, GesNetworkOwnerEntries Entries)> Members { get; } = [];
+    // The members in connection order, those of one connection in store order.
+    internal List<(GesNetworkConnection Connection, GesNetworkStoreLink Link, int Index, GesNetworkOwnerEntries Entries, GesNetworkPushPart Part)> Members { get; } = [];
 
     internal List<List<int>> Positions { get; } = [];
 
@@ -403,27 +467,22 @@ internal sealed class GesNetworkPushGroup
 
     internal List<int> Again { get; } = [];
 
-    // The answers of a changed entry, reused from round to round.
-    internal GesNetworkPushEntry At(int position) => _entries[position];
+    // The parts by view; one without a member covers nothing.
+    internal int PartCount => _parts.Count;
 
-    internal void Begin(int count)
-    {
-        _count = count;
-        if (_entries.Length >= count) return;
-        var known = _entries.Length;
-        Array.Resize(ref _entries, count);
-        for (var position = known; position < count; position++) _entries[position] = new GesNetworkPushEntry();
-        _union = new bool[count];
-    }
+    internal GesNetworkPushPart PartAt(int view) => _parts[view];
 
     // Adds a member with the positions it covers; positions shared by every member covering all are kept, not copied.
-    internal void Add(GesNetworkConnection connection, GesNetworkStoreLink link, int index, GesNetworkOwnerEntries entries, List<int> covered, bool all)
+    internal void Add(GesNetworkConnection connection, GesNetworkStoreLink link, int index, int view, GesNetworkOwnerEntries entries, int count, List<int> covered, bool all)
     {
-        Members.Add((connection, link, index, entries));
+        while (_parts.Count <= view) _parts.Add(new GesNetworkPushPart(_parts.Count));
+        var part = _parts[view];
+        part.Begin(link, entries, count);
+        Members.Add((connection, link, index, entries, part));
         if (all)
         {
             Positions.Add(covered);
-            _unionAll = true;
+            part.CoverAll();
             return;
         }
 
@@ -432,22 +491,28 @@ internal sealed class GesNetworkPushGroup
         positions.Clear();
         positions.AddRange(covered);
         Positions.Add(positions);
-        foreach (var position in covered) _union[position] = true;
+        part.Cover(covered);
     }
 
     // Whether a member covers a position.
     internal bool Covers(int member, int position) => Positions[member].BinarySearch(position) >= 0;
+
+    private bool Covered(int position)
+    {
+        foreach (var part in _parts)
+            if (part.Covers(position)) return true;
+        return false;
+    }
 
     // Resolves the group's entries once and writes every member's pushed frame.
     internal void Push(GesNetworkPushRound round)
     {
         Union.Clear();
         for (var position = 0; position < round.Identities.Count; position++)
-            if (_unionAll || _union[position]) Union.Add(position);
-        var (first, link, _, entries) = Members[0];
+            if (Covered(position)) Union.Add(position);
         try
         {
-            first.ResolveGroup(link, entries, round, this);
+            Members[0].Connection.ResolveGroup(round, this);
         }
         catch (Exception exception) when (exception is GesVmException or GesWireException or ArgumentException or InvalidOperationException)
         {
@@ -461,14 +526,65 @@ internal sealed class GesNetworkPushGroup
     // Forgets the round's answers, so that the group keeps no state alive until the next round.
     internal void End()
     {
-        Array.Clear(_union, 0, _count);
-        _unionAll = false;
         _pooled = 0;
-        for (var position = 0; position < _count; position++) _entries[position].Clear();
+        foreach (var part in _parts) part.End();
         Members.Clear();
         Positions.Clear();
         Union.Clear();
         Again.Clear();
+    }
+}
+
+// One view in a push group: the store and entry table of its first member, whose answers the others share, the positions its
+// members cover, and per changed entry the version passed, the answer and, for connections that hold another version than the
+// group's, the answer without a held version.
+internal sealed class GesNetworkPushPart(int view)
+{
+    private GesNetworkPushEntry[] _entries = [];
+    private bool[] _covered = [];
+    private bool _all;
+    private int _count;
+
+    // The view's position among the type's views.
+    internal int View { get; } = view;
+
+    internal GesNetworkStoreLink? Link { get; private set; }
+
+    internal GesNetworkOwnerEntries? Entries { get; private set; }
+
+    // The answers of a changed entry, reused from round to round.
+    internal GesNetworkPushEntry At(int position) => _entries[position];
+
+    internal bool Covers(int position) => _all || position < _count && _covered[position];
+
+    internal void CoverAll() => _all = true;
+
+    internal void Cover(List<int> positions)
+    {
+        foreach (var position in positions) _covered[position] = true;
+    }
+
+    internal void Begin(GesNetworkStoreLink link, GesNetworkOwnerEntries entries, int count)
+    {
+        if (Link is not null) return;
+        Link = link;
+        Entries = entries;
+        _count = count;
+        if (_entries.Length >= count) return;
+        var known = _entries.Length;
+        Array.Resize(ref _entries, count);
+        for (var position = known; position < count; position++) _entries[position] = new GesNetworkPushEntry();
+        _covered = new bool[count];
+    }
+
+    internal void End()
+    {
+        Array.Clear(_covered, 0, _count);
+        for (var position = 0; position < _count; position++) _entries[position].Clear();
+        _all = false;
+        _count = 0;
+        Link = null;
+        Entries = null;
     }
 }
 

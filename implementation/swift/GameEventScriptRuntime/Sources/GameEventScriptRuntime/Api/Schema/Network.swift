@@ -280,7 +280,7 @@ public final class GesNetworkStore: @unchecked Sendable {
     public let subscribed: Bool
     /// Whether the entries of a type with versions carry none, since the version would tell of changes the view does not show
     /// (specs/Network.md#stores).
-    @_spi(Generator) public let hidesVersion: Bool
+    @_spi(Generator) @_spi(Network) public let hidesVersion: Bool
     // The rule of `accepting changes from side where rule`; nil without one.
     let changeRule: GesResolvedComputed?
     // The store's visibility rule and the network's party values it reads; nil without a rule.
@@ -482,21 +482,24 @@ public final class GesBoundNetwork: @unchecked Sendable {
     public let hash: UInt64
     /// The stores the network synchronizes, by store index (specs/Network.md#stores).
     public let stores: [GesNetworkStore]
-    // The stores of each handle type by its name, in store order, and the one that a lookup without a view gives.
-    private let storesByType: [String: (views: [GesNetworkStore], unnamed: GesNetworkStore?)]
+    // The stores of a handle type in store order, the declarations of their views, and the store that a lookup without a view
+    // gives.
+    private typealias TypeStores = (views: [GesNetworkStore], declarations: [GesResolvedDeclaration], unnamed: GesNetworkStore?)
+    private let storesByType: [String: TypeStores]
     private let carries: [Bool]
 
     init(network: GesNetwork, roots: [GesBoundSchema], stores: [GesNetworkStore]) {
         self.network = network
         self.roots = roots
         self.stores = stores
-        var byType: [String: (views: [GesNetworkStore], unnamed: GesNetworkStore?)] = [:]
+        var byType: [String: TypeStores] = [:]
         for store in stores where byType[store.type.name] == nil {
             // The full state comes first; without it, only a single view needs no name.
             let views = stores.filter { $0.type.name == store.type.name }
-            byType[store.type.name] = (views, store.projection == nil || views.count == 1 ? store : nil)
+            byType[store.type.name] = (views, views.map { $0.view.declaration }, store.projection == nil || views.count == 1 ? store : nil)
         }
         storesByType = byType
+        severalViews = byType.values.contains { $0.views.count > 1 }
         var carries = [Bool](repeating: false, count: roots.count)
         for index in 0..<roots.count {
             let route = network.routes[index]
@@ -566,16 +569,40 @@ public final class GesBoundNetwork: @unchecked Sendable {
     /// - Returns: The store, or nil when the network has none for the view.
     public func findStore(_ typeName: String, _ viewName: String) -> GesNetworkStore? { storesByType[typeName]?.views.first { $0.view.name == viewName } }
 
+    /// Whether the network lists several views of any handle type.
+    @_spi(Network) public let severalViews: Bool
+
+    /// The stores of a handle type, one per listed view in store order; empty without one.
+    /// - Parameter typeName: The handle type's name without `@`.
+    @_spi(Network) public func views(_ typeName: String) -> [GesNetworkStore] { storesByType[typeName]?.views ?? [] }
+
     // The store a handle with this projection, nil for the full state, reads (specs/Network.md#reading-handles); nil without one.
     func readStore(_ handle: GesResolvedHandle, _ projection: GesResolvedDeclaration?) -> GesNetworkStore? { Self.readStore(storesByType, handle, projection) }
 
+    /// The store a handle of a type reads through a projection; nil without one.
+    /// - Parameters:
+    ///   - type: The handle type.
+    ///   - projection: The projection, or nil for the full state.
+    @_spi(Network) public func readStore(_ type: GesHandleType, _ projection: GesSchema?) -> GesNetworkStore? { readStore(type.resolved, projection?.declaration) }
+
+    /// The store a handle reads by the projection it carries; nil without one, also for a projection its type does not have.
+    /// - Parameter handle: The handle.
+    @_spi(Network) public func readStore(_ handle: GesHandle) -> GesNetworkStore? {
+        guard let stores = storesByType[handle.typeName] else { return nil }
+        if stores.views.count == 1 { return stores.views[0] }
+        let type = stores.views[0].type
+        if handle.projection.isEmpty { return readStore(type.resolved, nil) }
+        guard let projection = type.findProjection(handle.projection) else { return nil }
+        return readStore(type.resolved, projection.declaration)
+    }
+
     private static func readStore(
-        _ stores: [String: (views: [GesNetworkStore], unnamed: GesNetworkStore?)],
+        _ stores: [String: TypeStores],
         _ handle: GesResolvedHandle,
         _ projection: GesResolvedDeclaration?
     ) -> GesNetworkStore? {
-        guard let state = handle.state, let views = stores[handle.name]?.views else { return nil }
-        return GesNetworkStore.read(state, projection, views.map { $0.view.declaration }).map { views[$0] }
+        guard let state = handle.state, let found = stores[handle.name] else { return nil }
+        return GesNetworkStore.read(state, projection, found.declarations).map { found.views[$0] }
     }
 
     /// Whether a reliable or latest route's root reaches a handle of a store its side owns and sends the state of: the walker

@@ -63,7 +63,9 @@ public sealed partial class GesNetworkConnection
 
     /// <summary>
     /// Registers the resolver that answers the other side's index and resolve requests for a store this side owns, and whose
-    /// states a value sent on a route with <c>sending state</c> carries. A later call replaces it.
+    /// states a value sent on a route with <c>sending state</c> carries. One call serves every view the network lists of the type;
+    /// with several, each resolve call asks for the full state, which the connection filters and projects for each view
+    /// (specs/Network.md#push-work). A later call replaces the resolver.
     /// </summary>
     /// <param name="type">The handle type of a store this side owns.</param>
     /// <param name="resolver">The resolver; its <see cref="IGesHandleResolver.Handles"/> lists the store's objects.</param>
@@ -84,13 +86,27 @@ public sealed partial class GesNetworkConnection
         if (resolver is null) throw new ArgumentNullException(nameof(resolver));
         if (resolver.Authority != GesHandleAuthority.Authoritative)
             throw new ArgumentException("The side that owns a store reads it from an authoritative source, not a cache.", nameof(resolver));
-        var link = StoreLink(type, true, out _);
-        if (link.Store.AcceptsChanges && party < 1)
-            throw new ArgumentException("A store that accepts changes names the other side's party, at least 1, as their author.", nameof(party));
-        link.Binding = new GesHandleBinding(link.Type, resolver);
-        link.Party = party;
-        if (link.Subscribers.Count == 0) link.Host = host;
-        ServeWaitingSubscriptions(StoreIndex(type.Name, true), link);
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        var views = Network.Views(type.Name);
+        if (views.Length == 0 || !_storeLinks[views[0].Index].Owner) throw NoStore(type.Name, true);
+        var subscribed = false;
+        foreach (var view in views)
+        {
+            if (view.AcceptsChanges && party < 1)
+                throw new ArgumentException("A store that accepts changes names the other side's party, at least 1, as their author.", nameof(party));
+            subscribed |= _storeLinks[view.Index].Subscribers.Count > 0;
+        }
+
+        var binding = new GesHandleBinding(views[0].Type, resolver);
+        foreach (var view in views)
+        {
+            var link = _storeLinks[view.Index];
+            link.Binding = binding;
+            link.Party = party;
+            if (!subscribed) link.Host = host;
+        }
+
+        foreach (var view in views) ServeWaitingSubscriptions(view.Index, _storeLinks[view.Index]);
     }
 
     /// <summary>
@@ -100,13 +116,15 @@ public sealed partial class GesNetworkConnection
     /// </summary>
     /// <param name="type">The handle type of a store the other side owns.</param>
     /// <param name="module">The module whose entries are listed, such as <c>drone</c>; empty for every entry.</param>
+    /// <param name="projection">The view's name without <c>:</c>: a projection, or the state schema for the full state; empty for
+    /// the full state or else the only view (specs/Network.md#choosing-a-view).</param>
     /// <returns>The send status.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="module"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The network has no store of the type that this side receives, or the module name is longer than 256 UTF-8 bytes.</exception>
-    public GesNetworkSendStatus Fetch(GesHandleType type, string module)
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The network has no such store that this side receives, or the module name is longer than 256 UTF-8 bytes.</exception>
+    public GesNetworkSendStatus Fetch(GesHandleType type, string module, string projection = "")
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
-        var link = StoreLink(type, false, out var index);
+        var link = StoreLink(type, projection, out var index);
         if (Encoding.UTF8.GetByteCount(module) > Link.MaxModuleBytes) throw new ArgumentException("The module name is longer than 256 UTF-8 bytes.", nameof(module));
         if (!Live) return GesNetworkSendStatus.NotConnected;
         _storeFrame.Clear();
@@ -123,17 +141,20 @@ public sealed partial class GesNetworkConnection
     /// skipped. Never throws for the connection's state.
     /// </summary>
     /// <param name="handles">The handles; versions and projections are ignored.</param>
+    /// <param name="projection">The view's name without <c>:</c>: a projection, or the state schema for the full state; empty for
+    /// the full state or else the only view (specs/Network.md#choosing-a-view).</param>
     /// <returns>The send status.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="handles"/> or one of its handles is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">A handle's type has no store this side receives.</exception>
-    public GesNetworkSendStatus Resolve(IReadOnlyList<GesHandle> handles)
+    /// <exception cref="ArgumentNullException"><paramref name="handles"/>, one of its handles or <paramref name="projection"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A handle's type has no such store this side receives.</exception>
+    public GesNetworkSendStatus Resolve(IReadOnlyList<GesHandle> handles, string projection = "")
     {
         if (handles is null) throw new ArgumentNullException(nameof(handles));
+        if (projection is null) throw new ArgumentNullException(nameof(projection));
         var links = new int[handles.Count];
         for (var position = 0; position < handles.Count; position++)
         {
             if (handles[position] is not { } handle) throw new ArgumentNullException(nameof(handles));
-            links[position] = StoreIndex(handle.TypeName, false);
+            links[position] = StoreIndex(handle.TypeName, false, projection);
         }
 
         if (!Live) return GesNetworkSendStatus.NotConnected;
@@ -153,14 +174,17 @@ public sealed partial class GesNetworkConnection
 
     /// <summary>Gets the current cache of a store this side receives; each change replaces it by a new store.</summary>
     /// <param name="type">The handle type of a store the other side owns.</param>
+    /// <param name="projection">The view's name without <c>:</c>: a projection, or the state schema for the full state; empty for
+    /// the full state or else the only view (specs/Network.md#choosing-a-view).</param>
     /// <returns>The cache.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The network has no store of the type that this side receives.</exception>
-    public GesStore Store(GesHandleType type) => StoreLink(type, false, out _).Cache;
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="projection"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The network has no such store that this side receives.</exception>
+    public GesStore Store(GesHandleType type, string projection = "") => StoreLink(type, projection, out _).Cache;
 
     /// <summary>
-    /// Gets the resolver a host registers for a store this side receives. It answers from the cache; a miss answers missing
-    /// and requests the entry, so a later read finds it.
+    /// Gets the resolver a host registers for a handle type this side receives, one for all its views. It answers from the cache of
+    /// the view the read handle reads (specs/Network.md#reading-handles); a miss answers missing and requests the entry, so a later
+    /// read finds it. A handle that no listed view covers is answered as not visible.
     /// </summary>
     /// <param name="type">The handle type of a store the other side owns.</param>
     /// <returns>The resolver, the same on each call.</returns>
@@ -168,23 +192,31 @@ public sealed partial class GesNetworkConnection
     /// <exception cref="ArgumentException">The network has no store of the type that this side receives.</exception>
     public IGesHandleResolver Resolver(GesHandleType type)
     {
-        var link = StoreLink(type, false, out var index);
-        return link.Resolver ??= new StoreResolver(this, index);
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        var views = Network.Views(type.Name);
+        if (views.Length == 0 || _storeLinks[views[0].Index].Owner) throw NoStore(type.Name, false);
+        return _storeLinks[views[0].Index].Resolver ??= new StoreResolver(this, views);
     }
 
-    private Link StoreLink(GesHandleType type, bool owner, out int index)
+    // The store of a view of a type this side receives.
+    private Link StoreLink(GesHandleType type, string projection, out int index)
     {
         if (type is null) throw new ArgumentNullException(nameof(type));
-        index = StoreIndex(type.Name, owner);
+        if (projection is null) throw new ArgumentNullException(nameof(projection));
+        index = StoreIndex(type.Name, false, projection);
         return _storeLinks[index];
     }
 
-    private int StoreIndex(string typeName, bool owner)
-    {
-        if (Network.FindStore(typeName) is not { } store || _storeLinks[store.Index].Owner != owner)
-            throw new ArgumentException(owner ? $"The network has no store of @{typeName} that this side owns." : $"The network has no store of @{typeName} that this side receives.");
-        return store.Index;
-    }
+    private int StoreIndex(string typeName, bool owner, string projection = "")
+        => FindView(typeName, projection) is { } store && _storeLinks[store.Index].Owner == owner ? store.Index : throw NoStore(typeName, owner, projection);
+
+    // The store of exactly the named view, or without a name the full state's, else the only one; null without it
+    // (specs/Network.md#choosing-a-view).
+    private GesNetworkStore? FindView(string typeName, string projection)
+        => projection.Length == 0 ? Network.FindStore(typeName) : Network.FindStore(typeName, projection);
+
+    private static ArgumentException NoStore(string typeName, bool owner, string projection = "")
+        => new($"The network has no store of @{typeName}{(projection.Length == 0 ? "" : "(:" + projection + ")")} that this side {(owner ? "owns" : "receives")}.");
 
     // Whether a latest slot's message waits for store frames queued before it (specs/Network.md#store-frames).
     private bool Barred(GesNetworkLatestSlot slot) => !slot.Started && slot.Barrier > _sendReliable.WrittenSerial;
@@ -590,7 +622,7 @@ public sealed partial class GesNetworkConnection
             foreach (var identity in identities)
             {
                 var held = withoutHeld ? default : link.HeldOf(entries.Find(GesStore.EntryId(identity)))?.Answer ?? default;
-                _storeBatch.Add(identity, link.Type, link.Projection, link.Party, held, _partyValues);
+                _storeBatch.Add(identity, link.Type, link.Asked, link.Party, held, _partyValues);
             }
 
             _resolverDepth++;
@@ -607,7 +639,8 @@ public sealed partial class GesNetworkConnection
             for (var position = 0; position < _storeBatch.Count; position++)
             {
                 var call = _storeBatch[position];
-                var state = Checked(link, entries, call, GesStore.EntryId(call.Handle), modelChecks, rule, out var owned);
+                GesHandleState? full = null;
+                var state = Checked(link, entries, call, GesStore.EntryId(call.Handle), modelChecks, rule, ref full, out var owned);
                 _storeUnchanged.Add(call.Answer == GesHandleResolveCall.AnswerKind.Unchanged);
                 _storeStates.Add(state);
                 _storeOwned.Add(owned);
@@ -621,10 +654,13 @@ public sealed partial class GesNetworkConnection
 
     // Checks a resolver's answer through the owner entry table and applies the visibility rule with this connection's party
     // values: an object outside the rule of a filtered projection exists but is not part of the view, and an entry the rule does
-    // not show is not visible; both travel as notVisible, without a table entry.
-    private GesHandleState Checked(Link link, GesNetworkOwnerEntries entries, GesHandleResolveCall call, string id, bool modelChecks, GesResolvedComputed? rule, out GesNetworkOwnedState? owned)
+    // not show is not visible; both travel as notVisible, without an owned state. The views of a type share the full check of one
+    // answer through `full`.
+    private GesHandleState Checked(
+        Link link, GesNetworkOwnerEntries entries, GesHandleResolveCall call, string id, bool modelChecks, GesResolvedComputed? rule, ref GesHandleState? full,
+        out GesNetworkOwnedState? owned)
     {
-        var state = entries.Check(call, id, modelChecks, out owned);
+        var state = entries.Check(call, id, modelChecks, ref full, out owned);
         if (state.State.IsNothing && call.Answer is GesHandleResolveCall.AnswerKind.State or GesHandleResolveCall.AnswerKind.Document or GesHandleResolveCall.AnswerKind.Model) state = new GesHandleState(default, default, true);
         else if (rule is not null && !state.State.IsNothing && !Shown(link, rule, call.Handle, in state)) state = new GesHandleState(default, default, true);
         else return state;
@@ -745,7 +781,7 @@ public sealed partial class GesNetworkConnection
         var removes = received.Removes;
         for (var position = 0; position < count; position++)
         {
-            var entry = GesEntryDelta.ReadEntry(ref cursor, link.Type, link.FrameLimit);
+            var entry = GesEntryDelta.ReadEntry(ref cursor, link.Type, link.FrameLimit, link.Store.HidesVersion);
             var id = GesStore.EntryId(entry.Identity);
             link.Requested.Remove(id);
             received.Arrived |= link.Awaited.Contains(id);
@@ -1088,7 +1124,7 @@ public sealed partial class GesNetworkConnection
         GesValue value;
         try
         {
-            value = GesSchemaValues.Decode(Network.Roots[route], payload, payload.Length).Value;
+            value = GesSchemaValues.Decode(Network.Roots[route], payload, payload.Length, Network.SeveralViews).Value;
         }
         catch (GesWireException)
         {
@@ -1182,18 +1218,19 @@ public sealed partial class GesNetworkConnection
         return true;
     }
 
-    // Notes a sent handle whose store this side owns with sending state.
+    // Notes a sent handle when this side owns the view it reads (specs/Network.md#reading-handles) with sending state.
     private void NoteSent(GesHandle handle)
     {
-        if (Network.FindStore(handle.TypeName) is not { } store) return;
+        if (Network.ReadStore(handle) is not { } store) return;
         var link = _storeLinks[store.Index];
         if (!link.Owner || !store.SendsState || link.Binding is null) return;
         var identity = handle.WithView(default, "");
         if (link.MissIds.Add(GesStore.EntryId(identity))) link.Misses.Add(identity);
     }
 
-    // The resolver a host registers for a receiver store: it answers from the cache and requests what it misses.
-    private sealed class StoreResolver(GesNetworkConnection connection, int index) : IGesHandleResolver
+    // The resolver a host registers for a type this side receives: it answers each call from the cache of the view the call's
+    // projection reads and requests there what it misses.
+    private sealed class StoreResolver(GesNetworkConnection connection, GesNetworkStore[] views) : IGesHandleResolver
     {
         public void Resolve(GesHandleResolveCall call)
         {
@@ -1207,16 +1244,26 @@ public sealed partial class GesNetworkConnection
             Request();
         }
 
-        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => connection._storeLinks[index].Cache.Handles(root);
+        // Handles are listed without naming a view; without the full state among several views nothing is listed.
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root)
+            => connection.Network.FindStore(views[0].Type.Name) is { } store ? connection._storeLinks[store.Index].Cache.Handles(root) : null;
 
         public GesHandleAuthority Authority => GesHandleAuthority.Cache;
 
         public bool? Contains(GesHandle handle)
         {
             if (handle is null) throw new ArgumentNullException(nameof(handle));
-            var link = connection._storeLinks[index];
-            if (link.Cache[GesStore.EntryId(handle)] is not { } entry) return false;
-            return handle.Version.IsNothing || GesHandleStates.VersionEquals(handle.Version, entry.Handle.Version);
+            return (views.Length == 1 ? views[0] : connection.Network.ReadStore(handle)) is { } store && Holds(connection._storeLinks[store.Index], handle);
+        }
+
+        private static bool Holds(Link link, GesHandle handle)
+            => link.Cache[GesStore.EntryId(handle)] is { } entry && (handle.Version.IsNothing || GesHandleStates.VersionEquals(handle.Version, entry.Handle.Version));
+
+        // The view a call reads; null when the network lists none for its projection.
+        private Link? Read(GesHandleResolveCall call)
+        {
+            var store = views.Length == 1 ? views[0] : connection.Network.ReadStore(views[0].Type.Resolved, call.Projection?.Declaration);
+            return store is null ? null : connection._storeLinks[store.Index];
         }
 
         // Answers from the cache what is current: everything once the connection is not connected, a pinned handle the
@@ -1227,37 +1274,50 @@ public sealed partial class GesNetworkConnection
         {
             if (batch is null) throw new ArgumentNullException(nameof(batch));
             if (waiter is null) throw new ArgumentNullException(nameof(waiter));
-            var link = connection._storeLinks[index];
             if (!connection.Live)
             {
                 ResolveMany(batch);
                 return;
             }
 
-            link.Misses.Clear();
-            link.MissIds.Clear();
+            foreach (var view in views)
+            {
+                connection._storeLinks[view.Index].Misses.Clear();
+                connection._storeLinks[view.Index].MissIds.Clear();
+            }
+
             for (var position = 0; position < batch.Count; position++)
             {
                 var call = batch[position];
+                if (Read(call) is not { } link) continue;
                 var id = GesStore.EntryId(call.Handle);
-                if (link.Requested.Contains(id) || link.UnsentIds.Contains(id) || call.Repeated || Contains(call.Handle) == true && !call.Handle.Version.IsNothing) continue;
+                if (link.Requested.Contains(id) || link.UnsentIds.Contains(id) || call.Repeated || Holds(link, call.Handle) && !call.Handle.Version.IsNothing) continue;
                 if (link.Store.SendsState && !link.Forgotten.Contains(id)) continue;
                 // An accepted subscription keeps the entry current: the owner pushes each change before later messages.
                 if (link.Subscriptions.Count > 0 && !link.Forgotten.Contains(id) && Subscribed(link, call.Handle.WithView(default, ""), true)) continue;
                 AddMiss(link, call.Handle);
             }
 
-            if (link.Misses.Count > 0) connection.RequestEntries(index, link, false, true);
-            var pending = false;
+            foreach (var view in views)
+                if (connection._storeLinks[view.Index] is { Misses.Count: > 0 } link) connection.RequestEntries(view.Index, link, false, true);
+            Link? awaited = null;
             for (var position = 0; position < batch.Count; position++)
             {
                 var call = batch[position];
+                if (Read(call) is not { } link)
+                {
+                    call.SetNotVisible();
+                    continue;
+                }
+
                 var id = GesStore.EntryId(call.Handle);
                 if (link.Requested.Contains(id) || link.UnsentIds.Contains(id))
                 {
                     call.SetPending();
                     link.Awaited.Add(id);
-                    pending = true;
+                    if (ReferenceEquals(awaited, link)) continue;
+                    awaited = link;
+                    if (!link.Waiters.Contains(waiter)) link.Waiters.Add(waiter);
                     continue;
                 }
 
@@ -1266,13 +1326,16 @@ public sealed partial class GesNetworkConnection
                 if (link.Cache[id] is not null) link.Uses[id] = ++connection._storeClock;
                 link.Cache.Resolve(call);
             }
-
-            if (pending && !link.Waiters.Contains(waiter)) link.Waiters.Add(waiter);
         }
 
         private void Answer(GesHandleResolveCall call)
         {
-            var link = connection._storeLinks[index];
+            if (Read(call) is not { } link)
+            {
+                call.SetNotVisible();
+                return;
+            }
+
             var id = GesStore.EntryId(call.Handle);
             if (link.Cache[id] is not null) link.Uses[id] = ++connection._storeClock;
             else if (connection.Live) AddMiss(link, call.Handle);
@@ -1282,8 +1345,8 @@ public sealed partial class GesNetworkConnection
         // A full queue leaves the misses unrequested, so a later read asks again.
         private void Request()
         {
-            var link = connection._storeLinks[index];
-            if (link.Misses.Count > 0) connection.RequestEntries(index, link, true);
+            foreach (var view in views)
+                if (connection._storeLinks[view.Index] is { Misses.Count: > 0 } link) connection.RequestEntries(view.Index, link, true);
         }
     }
 }

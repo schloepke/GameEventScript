@@ -463,8 +463,11 @@ internal static class GesNetworkReach
 /// <summary>A network bound to parameter values. Immutable; it can be shared between threads and connections.</summary>
 public sealed class GesBoundNetwork
 {
-    // The stores of each handle type by its name, in store order, and the one that a lookup without a view gives.
-    private readonly Dictionary<string, (GesNetworkStore[] Views, GesNetworkStore? Unnamed)> _storesByType = new(StringComparer.Ordinal);
+    private static readonly GesNetworkStore[] NoStores = [];
+
+    // The stores of each handle type by its name, in store order, the declarations of their views, and the store that a lookup
+    // without a view gives.
+    private readonly Dictionary<string, (GesNetworkStore[] Views, GesResolvedDeclaration[] Declarations, GesNetworkStore? Unnamed)> _storesByType = new(StringComparer.Ordinal);
     private readonly bool[] _carriesState;
 
     internal GesBoundNetwork(GesNetwork network, GesBoundSchema[] roots, GesNetworkStore[] stores)
@@ -477,7 +480,8 @@ public sealed class GesBoundNetwork
             if (_storesByType.ContainsKey(store.Type.Name)) continue;
             // The full state comes first; without it, only a single view needs no name.
             var views = Array.FindAll(stores, other => other.Type.Name == store.Type.Name);
-            _storesByType.Add(store.Type.Name, (views, store.Projection is null || views.Length == 1 ? store : null));
+            SeveralViews |= views.Length > 1;
+            _storesByType.Add(store.Type.Name, (views, Array.ConvertAll(views, view => view.View.Declaration), store.Projection is null || views.Length == 1 ? store : null));
         }
 
         _carriesState = new bool[roots.Length];
@@ -535,12 +539,28 @@ public sealed class GesBoundNetwork
         return null;
     }
 
+    // Whether the network lists several views of any handle type.
+    internal bool SeveralViews { get; }
+
+    // The stores of a handle type, one per listed view in store order; empty without one.
+    internal GesNetworkStore[] Views(string typeName) => _storesByType.TryGetValue(typeName, out var stores) ? stores.Views : NoStores;
+
     // The store a handle with this projection, null for the full state, reads (specs/Network.md#reading-handles); null without one.
     internal GesNetworkStore? ReadStore(GesResolvedHandle handle, GesResolvedDeclaration? projection)
     {
         if (handle.State is null || !_storesByType.TryGetValue(handle.Name, out var stores)) return null;
-        var read = GesNetworkStore.Read(handle.State, projection, Array.ConvertAll(stores.Views, store => store.View.Declaration));
+        var read = GesNetworkStore.Read(handle.State, projection, stores.Declarations);
         return read < 0 ? null : stores.Views[read];
+    }
+
+    // The store a handle reads by the projection it carries; null without one, also for a projection its type does not have.
+    internal GesNetworkStore? ReadStore(GesHandle handle)
+    {
+        if (!_storesByType.TryGetValue(handle.TypeName, out var stores)) return null;
+        if (stores.Views.Length == 1) return stores.Views[0];
+        var type = stores.Views[0].Type;
+        if (handle.Projection.Length == 0) return ReadStore(type.Resolved, null);
+        return type.FindProjection(handle.Projection) is { } projection ? ReadStore(type.Resolved, projection.Declaration) : null;
     }
 
     // Whether a reliable or latest route's root reaches a handle of a store its side owns and sends the state of: the walker plan of

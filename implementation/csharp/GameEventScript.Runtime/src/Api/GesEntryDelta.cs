@@ -324,14 +324,16 @@ internal static class GesEntryDelta
         buffer.WriteByte((byte)form);
     }
 
-    internal static GesEntryRead ReadEntry(ref GesWireCursor cursor, GesHandleType type, long maxPayload)
+    // Reads an entry of a store of the type. The entries of a store that hides its versions carry none
+    // (specs/Network.md#stores).
+    internal static GesEntryRead ReadEntry(ref GesWireCursor cursor, GesHandleType type, long maxPayload, bool hidesVersion = false)
     {
         var identity = ReadIdentity(ref cursor, type);
         var form = (GesEntryForm)cursor.ReadByte();
         if (form > GesEntryForm.NotVisible) throw new GesWireException(GesWireException.InvalidTag, "");
         if (form is not (GesEntryForm.Full or GesEntryForm.Delta)) return new GesEntryRead(identity, form, default, default, default);
         var version = ReadHash(ref cursor);
-        var native = ReadNative(ref cursor, type);
+        var native = ReadNative(ref cursor, type, hidesVersion);
         var payload = cursor.ReadBytes(cursor.ReadCount(maxPayload));
         return new GesEntryRead(identity, form, version, native, payload);
     }
@@ -431,8 +433,8 @@ internal static class GesEntryDelta
         }
     }
 
-    // A native version, which every versioned type requires and an unversioned one leaves out.
-    private static GesValue ReadNative(ref GesWireCursor cursor, GesHandleType type)
+    // A native version, which every versioned type requires and an unversioned one or a store that hides it leaves out.
+    private static GesValue ReadNative(ref GesWireCursor cursor, GesHandleType type, bool hidden)
     {
         var native = cursor.ReadByte() switch
         {
@@ -441,7 +443,7 @@ internal static class GesEntryDelta
             BytesNative => GesValue.GesBytes(cursor.ReadBytes(cursor.ReadCount(GesHash32.Length))),
             _ => throw new GesWireException(GesWireException.InvalidTag, "")
         };
-        var required = type.Version != GesHandleVersionKind.None;
+        var required = !hidden && type.Version != GesHandleVersionKind.None;
         if (required ? !GesHandleStates.IsVersionOf(type.Version, native) : !native.IsNothing)
             throw new GesWireException(GesWireException.MissingVersion, "");
         return native;

@@ -97,6 +97,18 @@ test("a subscription belongs to the view it names", () => {
     assert.equal(archived.subscription(entry), "none");
 });
 
+test("a change request belongs to the view of its cache", () => {
+    const office = connected();
+    const archived = office.workflowAsArchivedWorkflowStore;
+    const operation = { verb: "set", typeName: "Workflow", entry: workflow(""), field: "title", operand: GesValue.text("x") } as const;
+    archived.requestChange(1n, [operation, { ...operation, projection: "WorkflowPublic" }]);
+    office.workflowStore.requestChange(2n, [{ ...operation, projection: "Workflow" }]);
+    const refused = (send: () => void) => assert.throws(send, (error) => error instanceof GesApiError && error.reason === "invalidArgument");
+    refused(() => archived.requestChange(3n, [{ ...operation, projection: "Workflow" }]));
+    refused(() => archived.requestChange(3n, [operation, { ...operation, projection: "WorkflowLabel" }]));
+    refused(() => office.workflowStore.requestChange(3n, [{ ...operation, typeName: "Account", entry: GesHandle.create("Account", GesValue.text("ada")) }]));
+});
+
 test("a view the network does not list is refused without a frame", () => {
     const { connection } = connected();
     const packet = new Uint8Array(16384);

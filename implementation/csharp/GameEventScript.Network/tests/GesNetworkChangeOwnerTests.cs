@@ -125,6 +125,60 @@ public sealed class GesNetworkChangeOwnerTests
         }
     }
 
+    // The connection passes a repeat without the right on because the host knows its key, but the key expires before the host
+    // takes the request: neither the host nor the check runs it (specs/Network.md#rights-to-change).
+    [TestMethod]
+    public void ARepeatWithoutTheRightIsRejectedOnceItsKeyExpired()
+    {
+        var set = GesSchemaSet.Parse(Source.Replace("from client", "from client where health > 50", StringComparison.Ordinal));
+        var unit = set.HandleTypes.Single(type => type.Name == "Unit");
+        using var pair = GesNetworkPair.Synchronous(set.Network("Game").Bind(), "t"u8);
+        var units = new Units { [Scout] = State("Scout", 80) };
+        var clock = new GesVirtualClock();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleSource(unit, units).WithClock(clock).WithIdempotencyWindow(1_000).Build();
+        host.Start();
+        var server = new Requests();
+        var client = new Requests();
+        pair.Client.Poll(ref client);
+        pair.Server.Poll(ref server);
+        pair.Server.Connection(0).Own(unit, units, party: 1, host);
+        pair.Client.Poll(ref client);
+
+        Decide(Received(1, 10));
+        Decide(Received(2, 10));
+        var late = Received(3, 90);
+        clock.Advance(1_000);
+        Assert.AreEqual(GesTransactionReason.NoRight, GesChangeCheck.Check(late, new Owned(units)).Reason);
+        Decide(late);
+        pair.Client.Connection.ChangeRoute.Send(4, default, [Health(90)], false);
+        pair.Client.Poll(ref client);
+        pair.Server.Poll(ref server);
+        pair.Client.Poll(ref client);
+
+        Assert.IsEmpty(server.Taken());
+        CollectionAssert.AreEqual(new[] { "1 None", "2 None", "3 NoRight", "4 NoRight" }, client.Answers);
+        Assert.IsTrue(units[Scout].EqualsValue(State("Scout", 10)));
+        Assert.AreEqual(1, units.Commits);
+
+        static GesChangeOperation Health(long health) => new(GesChangeVerb.Set, "Unit", Scout, "health", 0, GesValue.GesInteger(health));
+
+        GesChangeRequest Received(long transaction, long health)
+        {
+            pair.Client.Connection.ChangeRoute.Send(transaction, GesValue.GesText("wound-1"), [Health(health)], false);
+            pair.Client.Poll(ref client);
+            pair.Server.Poll(ref server);
+            return server.Taken().Single().Request;
+        }
+
+        void Decide(GesChangeRequest request)
+        {
+            host.SubmitChangeRequest(request, pair.Server.Connection(0).ChangeAnswers);
+            host.ExecuteFrame(10_000);
+            pair.Server.Poll(ref server);
+            pair.Client.Poll(ref client);
+        }
+    }
+
     // The server's own units: an authoritative resolver, and a writable source for the host.
     private sealed class Units : Dictionary<GesHandle, GesValue>, IGesHandleSource
     {

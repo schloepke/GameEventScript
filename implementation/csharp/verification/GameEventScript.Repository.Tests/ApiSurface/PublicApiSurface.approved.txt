@@ -552,13 +552,14 @@ struct GameEventScript.Api.GesChangeIssue
   property System.Int32 Operation { get }
   property System.String Detail { get }
 sealed class GameEventScript.Api.GesChangeOperation
-  ctor GesChangeOperation(GameEventScript.Api.GesChangeVerb verb, System.String typeName, GameEventScript.Api.GesHandle entry, System.String field, System.Int32 index, GameEventScript.Runtime.Values.GesValue operand, GameEventScript.Api.GesChangeBase base)
+  ctor GesChangeOperation(GameEventScript.Api.GesChangeVerb verb, System.String typeName, GameEventScript.Api.GesHandle entry, System.String field, System.Int32 index, GameEventScript.Runtime.Values.GesValue operand, GameEventScript.Api.GesChangeBase base, System.String projection)
   property GameEventScript.Api.GesChangeBase Base { get }
   property GameEventScript.Api.GesChangeVerb Verb { get }
   property GameEventScript.Api.GesHandle Entry { get }
   property GameEventScript.Runtime.Values.GesValue Operand { get }
   property System.Int32 Index { get }
   property System.String Field { get }
+  property System.String Projection { get }
   property System.String TypeName { get }
 sealed class GameEventScript.Api.GesChangeProposal
   property GameEventScript.Api.GesChangeRequest Request { get }
@@ -593,9 +594,10 @@ struct GameEventScript.Api.GesCodeSegment
   property System.Int32 Count { get }
   property System.Int32 Length { get }
 sealed class GameEventScript.Api.GesCompensationRequest
-  ctor GesCompensationRequest(System.Int32 author, System.Int64 transaction, System.String typeName)
+  ctor GesCompensationRequest(System.Int32 author, System.Int64 transaction, System.String typeName, System.String projection)
   property System.Int32 Author { get }
   property System.Int64 Transaction { get }
+  property System.String Projection { get }
   property System.String TypeName { get }
 class GameEventScript.Api.GesCompileException
   ctor GesCompileException(GameEventScript.Api.GesDiagnostic diagnostic)

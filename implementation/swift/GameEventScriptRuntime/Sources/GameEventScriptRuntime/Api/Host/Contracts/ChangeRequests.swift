@@ -140,6 +140,10 @@ public struct GesChangeOperation {
     public let operand: GesValue
     /// The value the writer read before the operation, or nil when it carries none.
     public let base: GesChangeBase?
+    /// The name of the view the operation changes the entry through, without `:`; empty when it names none: the full state, else
+    /// the only view (specs/Network.md#choosing-a-view). A connection that received the operation names the projection of its
+    /// store and leaves the full state empty. The checks of a host do not read it.
+    public let projection: String
 
     /// Creates an operation.
     ///
@@ -153,9 +157,21 @@ public struct GesChangeOperation {
     ///   - operand: The value the verb writes or combines; Nothing for verbs without one.
     ///   - base: The value the writer read before the operation; nil for none. Only `set`, `removeFirst` and `remove`
     ///     carry one.
+    ///   - projection: The name of the view whose rights the operation uses, without `:`: a projection, or the state schema
+    ///     for the full state; empty to name none (specs/Network.md#rights-to-change). `field` names a field of the state, also
+    ///     through a projection that renames it.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when the entry, field or index does not fit the verb, the entry
     ///   names another type, or the verb carries no base.
-    public init(verb: GesChangeVerb, typeName: String, entry: GesHandle?, field: String?, index: Int = 0, operand: GesValue = .nothing, base: GesChangeBase? = nil) throws(GesApiError) {
+    public init(
+        verb: GesChangeVerb,
+        typeName: String,
+        entry: GesHandle?,
+        field: String?,
+        index: Int = 0,
+        operand: GesValue = .nothing,
+        base: GesChangeBase? = nil,
+        projection: String = ""
+    ) throws(GesApiError) {
         if index < 0 { throw .invalidArgument("A list element index is one-based; 0 names the field itself.") }
         let whole = verb == .remove || verb == .removeAll
         if verb != .removeAll {
@@ -180,6 +196,7 @@ public struct GesChangeOperation {
         self.index = index
         self.operand = operand
         self.base = base
+        self.projection = projection
     }
 
     // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
@@ -196,6 +213,7 @@ public struct GesChangeOperation {
         self.index = index
         self.operand = operand
         self.base = base
+        projection = ""
     }
 }
 
@@ -215,6 +233,10 @@ public struct GesChangeRequest {
     public let key: GesValue?
     // The key with its author, which the owner's key table holds; nil without a key.
     let idempotencyKey: GesIdempotencyKey?
+    /// The issues of a request that the network found without the right to its changes and passes on only because the owner's
+    /// host knows its key (specs/Network.md#rights-to-change): the host answers the repeat, but rejects the request with
+    /// `#noRight` when the key is free again by then. Nil for every other request.
+    @_spi(Network) public var refused: [GesChangeIssue]?
 
     /// Creates a change request.
     ///
@@ -498,6 +520,8 @@ public struct GesCompensationRequest: Sendable {
     public let transaction: Int64
     /// The type of the request's first operation, which routes the answer back to the writer.
     public let typeName: String
+    /// The name of the projection of that operation's view, without `:`; empty for the full state.
+    public let projection: String
 
     /// Creates a compensation request.
     ///
@@ -505,13 +529,15 @@ public struct GesCompensationRequest: Sendable {
     ///   - author: The host-local party number of the writer; at least 1.
     ///   - transaction: The writer's own transaction id of the request to compensate; at least 1.
     ///   - typeName: The type of the request's first operation, which routes the answer back to the writer.
+    ///   - projection: The name of the projection of that operation's view, without `:`; empty for the full state.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when the author or transaction is less than 1.
-    public init(author: Int, transaction: Int64, typeName: String) throws(GesApiError) {
+    public init(author: Int, transaction: Int64, typeName: String, projection: String = "") throws(GesApiError) {
         if author < 1 { throw .invalidArgument("The author of a compensation is a party number of at least 1.") }
         if transaction < 1 { throw .invalidArgument("A transaction id is at least 1.") }
         self.author = author
         self.transaction = transaction
         self.typeName = typeName
+        self.projection = projection
     }
 }
 

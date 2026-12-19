@@ -33,6 +33,9 @@ public sealed partial class GesNetworkConnection
     private ChangeEnd? _changeEnd;
     private readonly List<GesChangeOperation> _changeOperations = [];
 
+    // Owner: the store each operation of the request being received names.
+    private readonly List<int> _changeStores = [];
+
     // Receiver: the change requests sent and not yet answered, by the store index of their first operation, in send order.
     // A new session after a reconnect answers them #unreachable (specs/Network.md#reconnecting).
     private readonly List<(int Store, long Transaction)> _openChanges = [];
@@ -105,7 +108,7 @@ public sealed partial class GesNetworkConnection
     public GesNetworkSendStatus AnswerChange(GesChangeRequest request, GesTransactionReason reason, string? detail = null, int conflicts = 0, IReadOnlyList<GesChangeIssue>? issues = null)
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
-        var index = StoreIndex(request.Operations[0].TypeName, true);
+        var index = StoreIndex(request.Operations[0].TypeName, true, request.Operations[0].Projection);
         if (reason is < GesTransactionReason.None or > GesTransactionReason.OverwriteForbidden) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (detail is not null && (reason == GesTransactionReason.None || !IsDetail(detail)))
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
@@ -170,7 +173,8 @@ public sealed partial class GesNetworkConnection
     {
         if (transactionId < 1) throw new ArgumentException("A compensation names a transaction id.", nameof(transactionId));
         if (!Live) throw new InvalidOperationException("The connection is not connected.");
-        var index = StoreIndex(typeName, false);
+        // Among several views the first that accepts changes: the owner knows the request by its author and id.
+        var index = Array.Find(Network.Views(typeName), static view => view.AcceptsChanges) is { } store && !_storeLinks[store.Index].Owner ? store.Index : StoreIndex(typeName, false);
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.Compensate);
         _storeFrame.WriteVarint((ulong)transactionId);
@@ -195,7 +199,7 @@ public sealed partial class GesNetworkConnection
         var first = -1;
         foreach (var operation in operations)
         {
-            var index = StoreIndex(operation.TypeName, false);
+            var index = StoreIndex(operation.TypeName, false, operation.Projection);
             if (first < 0) first = index;
             _storeFrame.WriteVarint((ulong)index);
             _storeFrame.WriteByte((byte)operation.Verb);
@@ -316,8 +320,8 @@ public sealed partial class GesNetworkConnection
         }
     }
 
-    // Owner: reads a request. Stores that do not accept changes answer #noRight and an unowned one #notOwned at once;
-    // otherwise the host decides it.
+    // Owner: reads a request. One with an operation the other side has no right to is answered #noRight and one on an unowned
+    // store #notOwned at once; otherwise the host decides it.
     private bool ReceiveChangeRequest(int index, ReadOnlySpan<byte> message)
     {
         var cursor = new GesWireCursor(message.Slice(1));
@@ -328,13 +332,12 @@ public sealed partial class GesNetworkConnection
         var count = cursor.ReadCount(message.Length);
         if (count == 0) return Fail(GesNetworkCodes.Malformed);
         _changeOperations.Clear();
-        var accepts = true;
+        _changeStores.Clear();
         for (var position = 0; position < count; position++)
         {
             var store = checked((int)cursor.ReadVarint());
             if (store >= _storeLinks.Length || !_storeLinks[store].Owner || (position == 0 && store != index)) return Fail(GesNetworkCodes.Malformed);
             var link = _storeLinks[store];
-            accepts &= link.Store.AcceptsChanges;
             var verb = cursor.ReadByte();
             if (verb > (byte)GesChangeVerb.RemoveAll) return Fail(GesNetworkCodes.Malformed);
             var entry = cursor.ReadByte() switch
@@ -348,17 +351,114 @@ public sealed partial class GesNetworkConnection
             var element = checked((int)cursor.ReadVarint());
             var operand = GesValue.FromJson(cursor.ReadText(link.FrameLimit));
             var @base = ReadBase(ref cursor);
-            _changeOperations.Add(new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, field.Length == 0 ? null : field, element, operand, @base));
+            _changeOperations.Add(new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, field.Length == 0 ? null : field, element, operand, @base, link.Projection?.Name ?? ""));
+            _changeStores.Add(store);
         }
 
         if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
         var first = _storeLinks[index];
-        if (!accepts) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NoRight, null, 0, null));
-        if (first.Binding is null) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NotOwned, null, 0, null));
-        var received = new GesChangeRequest(first.Party, transaction, _changeOperations, (flags & OverwriteFlag) != 0, key);
+        if (!CheckRights(out var refused, out var owned)) return false;
+        if (refused is null && !owned) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NotOwned, null, 0, null));
+        // A repeat of a key the owner's host knows only fetches the first answer; the host checks the key once more.
+        if (refused is not null && !(owned && first.Host?.KnowsKey(first.Party, key) == true))
+            return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NoRight, null, 0, refused));
+        var received = new GesChangeRequest(first.Party, transaction, _changeOperations, (flags & OverwriteFlag) != 0, key) { Refused = refused };
         _changeOperations.Clear();
         return ReserveEvent(GesNetworkEventKind.ChangeRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
             || Fail(GesNetworkCodes.QueueFull);
+    }
+
+    // Owner: the rights of the other side to the operations of the received request (specs/Network.md#rights-to-change), each
+    // against the one view its store is. An issue names each operation without a right, none of them why; null when all have
+    // one. `owned` tells whether every store has a resolver; otherwise only stores that accept no changes refuse. False when it
+    // closed the connection.
+    private bool CheckRights(out List<GesChangeIssue>? refused, out bool owned)
+    {
+        var rights = new bool[_changeOperations.Count];
+        refused = null;
+        owned = _changeStores.TrueForAll(store => _storeLinks[store].Binding is not null);
+        for (var position = 0; position < rights.Length; position++) rights[position] = _storeLinks[_changeStores[position]].Store.AcceptsChanges;
+        for (var first = 0; owned && first < rights.Length; first++)
+        {
+            var index = _changeStores[first];
+            if (!rights[first] || _changeStores.IndexOf(index) < first) continue;
+            var link = _storeLinks[index];
+            if (!Serving(link, () => CheckRights(link, link.Binding!, index, rights))) return false;
+        }
+
+        for (var position = 0; position < rights.Length; position++)
+            if (!rights[position]) (refused ??= []).Add(new GesChangeIssue(position, GesTransactionReason.NoRight));
+        return true;
+    }
+
+    // Owner: grants the operations on one store that accepts changes. Through a projection an operation changes a shown field of
+    // an entry that exists. The entry must be visible through the view and pass the rule for changes; a missing entry is the
+    // host's to judge, but one the request creates must pass the rules as the request leaves it.
+    private bool CheckRights(Link link, GesHandleBinding binding, int index, bool[] rights)
+    {
+        var entries = new Dictionary<GesHandle, bool?>();
+        IReadOnlyList<GesHandle>? listed = null;
+        var state = link.Type.Resolved.State!;
+        for (var position = 0; position < rights.Length; position++)
+        {
+            if (_changeStores[position] != index) continue;
+            var operation = _changeOperations[position];
+            rights[position] = link.Projection is not { } projection
+                || operation.Field is { } field && projection.Declaration.FieldOf(state, field) >= 0;
+            if (!rights[position]) continue;
+            if (operation.Verb != GesChangeVerb.RemoveAll)
+            {
+                entries[operation.Entry!] = null;
+                continue;
+            }
+
+            // Removing all entries needs the right to each, so a resolver that lists none gives no right to them.
+            listed ??= ListHandles(binding);
+            if (listed is null) rights[position] = false;
+            else
+                foreach (var handle in listed)
+                {
+                    if (handle is null || handle.TypeName != link.Type.Name) throw GesHandleStates.InvalidHandles(link.Type, "a handle of another type");
+                    if (operation.Entry is null || GesHandle.KeyEquals(operation.Entry.Id, handle.Id)) entries[handle.WithView(default, "")] = null;
+                }
+        }
+
+        var identities = new List<GesHandle>(entries.Keys);
+        ResolveStates(link, binding, identities, withoutHeld: true);
+        for (var position = 0; position < identities.Count; position++)
+        {
+            var answered = _storeStates[position];
+            if (!answered.State.IsNothing) entries[identities[position]] = link.Store.ChangeRule is not { } rule || Shown(link, rule, identities[position], in answered);
+            else if (answered.NotVisible) entries[identities[position]] = false;
+        }
+
+        for (var position = 0; position < rights.Length; position++)
+        {
+            if (!rights[position] || _changeStores[position] != index) continue;
+            var operation = _changeOperations[position];
+            if (operation.Verb == GesChangeVerb.RemoveAll)
+            {
+                foreach (var (entry, right) in entries)
+                    if (right == false && (operation.Entry is null || GesHandle.KeyEquals(operation.Entry.Id, entry.Id))) rights[position] = false;
+            }
+            else
+            {
+                entries[operation.Entry!] ??= link.Projection is null && MayCreate(link, operation.Entry!);
+                rights[position] = entries[operation.Entry!] == true;
+            }
+        }
+
+        return true;
+    }
+
+    // Owner: whether the state the request gives an entry that is missing passes the rules of the full view.
+    private bool MayCreate(Link link, GesHandle entry)
+    {
+        if ((link.Store.Visibility ?? link.Store.ChangeRule) is null) return true;
+        var created = GesChangeCheck.Created(link.Type, _changeOperations.FindAll(operation => operation.Entry is { } changed && changed.Equals(entry)));
+        if (created.IsNothing) return true;
+        var state = new GesHandleState(created, default);
+        return (link.Store.Visibility is not { } visible || Shown(link, visible, entry, in state)) && (link.Store.ChangeRule is not { } rule || Shown(link, rule, entry, in state));
     }
 
     private bool Answered(GesNetworkSendStatus status) => status == GesNetworkSendStatus.Queued || Fail(GesNetworkCodes.QueueFull);
@@ -411,7 +511,7 @@ public sealed partial class GesNetworkConnection
         if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
         var link = _storeLinks[index];
         if (!link.Store.AcceptsChanges || link.Binding is null) return Answered(SendCompensationAnswer(index, transaction, GesTransactionReason.NotFound));
-        var received = new GesCompensationRequest(link.Party, transaction, link.Type.Name);
+        var received = new GesCompensationRequest(link.Party, transaction, link.Type.Name, link.Projection?.Name ?? "");
         return ReserveEvent(GesNetworkEventKind.CompensationRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
             || Fail(GesNetworkCodes.QueueFull);
     }
@@ -487,7 +587,7 @@ public sealed partial class GesNetworkConnection
             if (request is null) throw new ArgumentNullException(nameof(request));
             if (!IsCompensationReason(reason)) throw new ArgumentException($"The reason {reason} answers no compensation.", nameof(reason));
             // As a change answer: one the queue cannot take would leave the writer waiting, so it closes the connection.
-            if (connection.Live && connection.Network.FindStore(request.TypeName) is { } store && connection._storeLinks[store.Index].Owner
+            if (connection.Live && connection.FindView(request.TypeName, request.Projection) is { } store && connection._storeLinks[store.Index].Owner
                 && connection.SendCompensationAnswer(store.Index, request.Transaction, reason) != GesNetworkSendStatus.Queued)
                 connection.Fail(GesNetworkCodes.QueueFull);
         }
@@ -495,7 +595,7 @@ public sealed partial class GesNetworkConnection
         public void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
         {
             // An answer the queue cannot take would leave the writer waiting, so it closes the connection as an automatic one does.
-            if (connection.Live && connection.Network.FindStore(request.Operations[0].TypeName) is { } store && connection._storeLinks[store.Index].Owner
+            if (connection.Live && connection.FindView(request.Operations[0].TypeName, request.Operations[0].Projection) is { } store && connection._storeLinks[store.Index].Owner
                 && connection.SendChangeAnswer(store.Index, request.Transaction, answer.Reason, answer.Detail, answer.Conflicts, answer.Issues) != GesNetworkSendStatus.Queued)
                 connection.Fail(GesNetworkCodes.QueueFull);
         }

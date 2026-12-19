@@ -637,6 +637,14 @@ final class GesResolvedDeclaration {
         self.tags = tags
     }
 
+    // The field of a projection that takes a root field of the state it narrows by its name or renamed, through every projection
+    // between them; nil when none does, also for a field it takes only from inside a Record.
+    func fieldOf(_ state: GesResolvedDeclaration, _ name: String) -> Int? {
+        if self === state { return fields.firstIndex { GesText.scalarEqual($0.name, name) } }
+        guard let source, let taken = source.fieldOf(state, name) else { return nil }
+        return paths.firstIndex { $0.count == 1 && GesText.scalarEqual($0[0].name, source.fields[taken].name) }
+    }
+
     // Whether this schema is a projection that narrows the other: the other is its source or a schema its source narrows.
     func narrows(_ other: GesResolvedDeclaration) -> Bool {
         var source = self.source

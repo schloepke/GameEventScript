@@ -51,8 +51,8 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                     step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (_unchanged, name) : null,
                     step.TryGetProperty("traceResolve", out var traceResolve) && traceResolve.GetBoolean() ? (_unchanged, name) : null);
                 _owners[owned.Name] = objects;
-                connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
-                if (step.TryGetProperty("decide", out var decide) && decide.GetString() == "host") (_decider ??= new()).Own(owned, objects);
+                if (step.TryGetProperty("decide", out var decide) && decide.GetString() == "host") _decider = new GameEventScriptConformanceChangeOwner(owned, objects);
+                connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0, _decider?.Host);
                 break;
             case "setParty":
                 connection.SetParty(step.TryGetProperty("values", out var partyValues) ? GesDocument.Parse(partyValues.GetString()!).Value : default);
@@ -163,7 +163,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                 {
                     var entry = operation.Entry is { } handle ? Identity(handle) : "-";
                     var baseText = operation.Base is { } @base ? " " + BaseText(@base) : "";
-                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                 }
 
                 if (_decider is { } decider) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));
@@ -201,7 +201,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                 {
                     var entry = operation.Entry is { } handle ? Identity(handle) : "-";
                     var baseText = operation.Base is { } @base ? " " + BaseText(@base) : "";
-                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                 }
 
                 if (_decider is { } decider) trace.AddRange(decider.Decide(name, request, client.ChangeAnswers));
@@ -335,7 +335,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         _ => $"entry {target.TypeName}{ViewText(target.Projection)} {Identity(target.Handle!)}"
     };
 
-    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base"}: the operand is a GES literal.
+    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base", "projection"}: the operand is a GES literal.
     private GesChangeOperation Operation(JsonElement raw)
     {
         var verb = Enum.Parse<GesChangeVerb>(raw.GetProperty("verb").GetString()!, true);
@@ -347,7 +347,8 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
             raw.TryGetProperty("field", out var field) ? field.GetString() : null,
             raw.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
             raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing(),
-            raw.TryGetProperty("base", out var @base) ? ParseBase(@base.GetString()!) : null);
+            raw.TryGetProperty("base", out var @base) ? ParseBase(@base.GetString()!) : null,
+            View(raw));
     }
 
     private static GesChangeBase ParseBase(string text)

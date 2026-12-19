@@ -668,7 +668,8 @@ public sealed partial class GesNetworkConnection
         return state;
     }
 
-    // Whether the visibility rule of an owned store shows an entry to the connection's party: it reads the full state, which a
+    // Whether the visibility rule of an owned store shows an entry to the connection's party, or its rule for changes lets the
+    // party change it: it reads the full state, which a
     // resolver that answered with the view's Record did not give.
     private bool Shown(Link link, GesResolvedComputed rule, GesHandle handle, in GesHandleState state)
     {
@@ -677,7 +678,7 @@ public sealed partial class GesNetworkConnection
         {
             var symbol = handle.ToString();
             throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeInvalidHandleState,
-                $"The resolver of @{link.Type.Name} answered with :{link.Store.View.Name}; a store with a visibility rule needs the full state.", symbol);
+                $"The resolver of @{link.Type.Name} answered with :{link.Store.View.Name}; a store with a rule needs the full state.", symbol);
         }
 
         return GesSchemaValues.Visible(rule, link.Type.Resolved.State!, full, handle, _partyMap, _ruleScope);

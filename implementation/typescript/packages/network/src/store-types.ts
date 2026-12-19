@@ -165,9 +165,14 @@ export interface GesChangeOperation {
     readonly verb: GesChangeVerb;
     /** The handle type of the store the operation changes, without `@`. */
     readonly typeName: string;
+    /**
+     * The name of the view whose rights the operation uses, without `:`: a projection, or the state schema for the full state;
+     * absent for the cache's own view, or for another type its full state, else its only view.
+     */
+    readonly projection?: string;
     /** The entry; for `removeAll` optionally a root of the type, else required. Its version and projection are ignored. */
     readonly entry?: GesHandle;
-    /** The field path, such as `mass`; absent for the whole entry. */
+    /** The field of the state, such as `mass`, also where the view renames it; absent for the whole entry. */
     readonly field?: string;
     /** The one-based List element index, 0 or absent for the field itself. */
     readonly index?: number;

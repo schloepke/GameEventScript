@@ -728,6 +728,15 @@ internal sealed class GesResolvedDeclaration
 
     internal GesResolvedField[][] Paths { get; set; } = [];
 
+    // The field of a projection that takes a root field of the state it narrows by its name or renamed, through every projection
+    // between them; -1 when none does, also for a field it takes only from inside a Record.
+    internal int FieldOf(GesResolvedDeclaration state, string name)
+    {
+        if (this == state) return Array.FindIndex(Fields, field => string.Equals(field.Name, name, StringComparison.Ordinal));
+        var source = Source!.FieldOf(state, name);
+        return source < 0 ? -1 : Array.FindIndex(Paths, path => path.Length == 1 && string.Equals(path[0].Name, Source.Fields[source].Name, StringComparison.Ordinal));
+    }
+
     // The checked rule of a filtered projection over its source's fields, a Boolean; null without `where`.
     internal GesResolvedComputed? Filter { get; set; }
 

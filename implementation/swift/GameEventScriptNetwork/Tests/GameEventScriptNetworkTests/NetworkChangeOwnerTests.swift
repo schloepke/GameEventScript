@@ -75,6 +75,56 @@ final class NetworkChangeOwnerTests: XCTestCase {
         XCTAssertEqual(units.commits, 1)
     }
 
+    // The connection passes a repeat without the right on because the host knows its key, but the key expires before the host
+    // takes the request: neither the host nor the check runs it (specs/Network.md#rights-to-change).
+    func testARepeatWithoutTheRightIsRejectedOnceItsKeyExpired() throws {
+        let ruled = Self.source.split(separator: "\n", omittingEmptySubsequences: false).map { $0.hasSuffix("from client") ? $0 + " where health > 50" : $0 }.joined(separator: "\n")
+        let set = try GesSchemaSet(parsing: ruled)
+        let unit = set.handleTypes.first { $0.name == "Unit" }!
+        let pair = try GesNetworkPair.synchronous(network: set.network("Game").bind(), token: Array("t".utf8))
+        defer { pair.release() }
+        let units = Units()
+        units.states[Self.scout] = Self.state("Scout", 80)
+        let clock = GesVirtualClock()
+        let host = try GameEventScriptHost.makeBuilder().withHandleSource(units, for: unit).withClock(clock).withIdempotencyWindow(1_000).build()
+        _ = try host.start()
+        var answers: [String] = []
+
+        func send(_ transaction: Int64, _ key: GesValue?, _ health: Int64) throws -> GesChangeRequest? {
+            let operation = try GesChangeOperation(verb: .set, typeName: "Unit", entry: Self.scout, field: "health", operand: .integer(health))
+            try pair.client.connection.changeRoute.send(transaction, key: key, operations: [operation], overwrite: false)
+            try pair.client.poll { _ in }
+            var received: GesChangeRequest?
+            try pair.server.poll { if $0.kind == .changeRequested { received = $0.changeRequest } }
+            try pair.client.poll { answers.append(contentsOf: Self.answer($0)) }
+            return received
+        }
+
+        func decide(_ request: GesChangeRequest?) throws {
+            host.submitChangeRequest(try XCTUnwrap(request), sink: try pair.server.connection(client: 0).changeAnswers)
+            _ = try host.executeFrame(opcodeBudget: 10_000)
+            try pair.server.poll { _ in }
+            try pair.client.poll { answers.append(contentsOf: Self.answer($0)) }
+        }
+
+        try pair.client.poll { _ in }
+        try pair.server.poll { _ in }
+        try pair.server.connection(client: 0).own(unit, resolver: units, party: 1, host: host)
+        try pair.client.poll { _ in }
+
+        try decide(send(1, .text("wound-1"), 10))
+        try decide(send(2, .text("wound-1"), 10))
+        let late = try send(3, .text("wound-1"), 90)
+        try clock.advance(by: 1_000)
+        XCTAssertEqual(try GesChangeCheck.check(try XCTUnwrap(late), reader: Owned(units: units)).reason, .noRight)
+        try decide(late)
+        XCTAssertNil(try send(4, nil, 90))
+
+        XCTAssertEqual(answers, ["1 none", "2 none", "3 noRight", "4 noRight"])
+        XCTAssertEqual(units.states[Self.scout], Self.state("Scout", 10))
+        XCTAssertEqual(units.commits, 1)
+    }
+
     func testTheCheckDecidesWithoutAHost() throws {
         let pair = try GesNetworkPair.synchronous(network: Self.schemas.network("Game").bind(), token: Array("t".utf8))
         defer { pair.release() }

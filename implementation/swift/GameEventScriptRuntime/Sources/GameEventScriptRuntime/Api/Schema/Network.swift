@@ -289,6 +289,14 @@ public final class GesNetworkStore: @unchecked Sendable {
 
     /// Whether the store's owner tests a visibility rule (specs/Network.md#visibility-rules) before it shows an entry.
     @_spi(Network) public var hasVisibilityRule: Bool { rule != nil }
+    /// Whether the store has a rule for the changes the other side may request.
+    @_spi(Network) public var hasChangeRule: Bool { changeRule != nil }
+
+    /// Whether the store's view shows a root field of the type's state, by its name or renamed: always for the full state, and
+    /// not for a field a projection takes only from inside a Record.
+    /// - Parameter field: The field of the state.
+    /// - Returns: Whether the view shows it.
+    @_spi(Network) public func showsField(_ field: String) -> Bool { view.declaration.fieldOf(type.resolved.state!, field) != nil }
 
     init(_ plan: Plan, index: Int, channel: Int, boundView: GesBoundSchema) {
         self.index = index
@@ -716,13 +724,10 @@ extension GesFileScope {
         }
     }
 
-    /// Declarations that are checked and whose form is fixed, but that no session carries out yet: changes through a block and a
-    /// rule for changes, then attached lines. Each check goes with the step that makes its part available.
+    /// Declarations that are checked and whose form is fixed, but that no session carries out yet: attached lines.
     private func rejectUnavailable(_ network: GesSchemaDeclarationSyntax) throws {
         for route in network.routes {
             for line in route.lines {
-                if !line.changesFrom.isEmpty && route.block { throw error(Code.invalidRoute, line.changesOffset, "A block that accepts changes is not available yet.") }
-                if line.changeRule != nil { throw error(Code.invalidRoute, line.changeRuleOffset, "A rule for the changes a side accepts is not available yet.") }
                 if line.attached { throw error(Code.invalidRoute, line.offset, "An attached line is not available yet.") }
             }
         }

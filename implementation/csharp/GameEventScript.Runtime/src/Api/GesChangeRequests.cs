@@ -182,14 +182,20 @@ public sealed class GesChangeOperation
     /// The value the writer read before the operation; <see langword="null"/> for none. Only <see cref="GesChangeVerb.Set"/>,
     /// <see cref="GesChangeVerb.RemoveFirst"/> and <see cref="GesChangeVerb.Remove"/> carry one.
     /// </param>
-    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    /// <param name="projection">
+    /// The name of the view whose rights the operation uses, without <c>:</c>: a projection, or the state schema for the full
+    /// state; empty to name none (specs/Network.md#rights-to-change). <paramref name="field"/> names a field of the state, also
+    /// through a projection that renames it.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="projection"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The verb is undefined, the entry, field or index does not fit the verb, the entry names another type, or the verb
     /// carries no base.
     /// </exception>
-    public GesChangeOperation(GesChangeVerb verb, string typeName, GesHandle? entry, string? field, int index, GesValue operand, GesChangeBase? @base = null)
+    public GesChangeOperation(GesChangeVerb verb, string typeName, GesHandle? entry, string? field, int index, GesValue operand, GesChangeBase? @base = null, string projection = "")
     {
         if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        if (projection is null) throw new ArgumentNullException(nameof(projection));
         if (verb is < GesChangeVerb.Set or > GesChangeVerb.RemoveAll) throw new ArgumentException($"The verb {verb} is not defined.", nameof(verb));
         if (index < 0) throw new ArgumentException("A list element index is one-based; 0 names the field itself.", nameof(index));
         var whole = verb is GesChangeVerb.Remove or GesChangeVerb.RemoveAll;
@@ -212,6 +218,7 @@ public sealed class GesChangeOperation
         Index = index;
         Operand = operand;
         Base = @base;
+        Projection = projection;
     }
 
     // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
@@ -237,6 +244,13 @@ public sealed class GesChangeOperation
 
     /// <summary>Gets the value the writer read before the operation, or <see langword="null"/> when it carries none.</summary>
     public GesChangeBase? Base { get; }
+
+    /// <summary>
+    /// Gets the name of the view the operation changes the entry through, without <c>:</c>; empty when it names none: the full
+    /// state, else the only view (specs/Network.md#choosing-a-view). A connection that received the operation names the
+    /// projection of its store and leaves the full state empty. The checks of a host do not read it.
+    /// </summary>
+    public string Projection { get; }
 }
 
 /// <summary>
@@ -294,6 +308,11 @@ public sealed class GesChangeRequest
 
     // The key with its author, which the owner's key table holds; null without a key.
     internal GesIdempotencyKey? IdempotencyKey { get; }
+
+    // The issues of a request that the network found without the right to its changes and passes on only because the owner's
+    // host knows its key (specs/Network.md#rights-to-change): the host answers the repeat, but rejects the request with
+    // #noRight when the key is free again by then. Null for every other request.
+    internal IReadOnlyList<GesChangeIssue>? Refused { get; init; }
 }
 
 /// <summary>What a change request does to one entry: the state before it and the state it proposes.</summary>
@@ -644,15 +663,17 @@ public sealed class GesCompensationRequest
     /// <param name="author">The host-local party number of the writer; at least 1.</param>
     /// <param name="transaction">The writer's own transaction id of the request to compensate; at least 1.</param>
     /// <param name="typeName">The type of the request's first operation, which routes the answer back to the writer.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    /// <param name="projection">The name of the projection of that operation's view, without <c>:</c>; empty for the full state.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="projection"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="author"/> or <paramref name="transaction"/> is less than 1.</exception>
-    public GesCompensationRequest(int author, long transaction, string typeName)
+    public GesCompensationRequest(int author, long transaction, string typeName, string projection = "")
     {
         if (author < 1) throw new ArgumentOutOfRangeException(nameof(author), "The author of a compensation is a party number of at least 1.");
         if (transaction < 1) throw new ArgumentOutOfRangeException(nameof(transaction), "A transaction id is at least 1.");
         Author = author;
         Transaction = transaction;
         TypeName = typeName ?? throw new ArgumentNullException(nameof(typeName));
+        Projection = projection ?? throw new ArgumentNullException(nameof(projection));
     }
 
     /// <summary>Gets the host-local party number of the writer.</summary>
@@ -663,6 +684,9 @@ public sealed class GesCompensationRequest
 
     /// <summary>Gets the type of the request's first operation.</summary>
     public string TypeName { get; }
+
+    /// <summary>Gets the name of the projection of that operation's view, without <c>:</c>; empty for the full state.</summary>
+    public string Projection { get; }
 }
 
 /// <summary>Receives the owner's answer to a compensation request.</summary>

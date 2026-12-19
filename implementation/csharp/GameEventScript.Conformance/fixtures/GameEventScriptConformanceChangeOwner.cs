@@ -6,35 +6,28 @@ using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 
 // The owner host without a Program of one side of a networkApi case (specs/Conformance/MarkdownFormat.md#networkapi): it
-// owns the types an `own` step with `decide: host` names, behind the same resolvers as the side's connection, and decides
-// each change request the connection reports with the host's checks (specs/HostRuntime.md#change-checks). Its participant
+// owns the type an `own` step with `decide: host` names, behind the same resolver as the side's connection, which names it as
+// the store's host, and decides each change request the connection reports with the host's checks (specs/HostRuntime.md#change-checks). Its participant
 // traces each proposal as `<side> proposal <id>[ <part>] <proposed JSON> <fields>|-` and accepts it; the host answers through
 // the connection's answer sink.
 internal sealed class GameEventScriptConformanceChangeOwner
 {
-    private readonly GesHostBuilder _builder = GameEventScriptHost.CreateBuilder();
     private readonly Participant _participant = new();
-    private GameEventScriptHost? _host;
 
-    // Adds a type before the first request; the host is built when the first request arrives.
-    internal void Own(GesHandleType type, IGesHandleResolver resolver)
+    internal GameEventScriptConformanceChangeOwner(GesHandleType type, IGesHandleResolver resolver)
     {
-        if (_host is not null) throw new ArgumentException("The owner host decided a request already.");
-        _builder.WithHandleResolver(type, resolver).WithChangeParticipant(type.Name, _participant);
+        Host = GameEventScriptHost.CreateBuilder().WithHandleResolver(type, resolver).WithChangeParticipant(type.Name, _participant).Build();
+        Host.Start();
     }
+
+    internal GameEventScriptHost Host { get; }
 
     // Submits the request with the connection's answer sink, pumps the host once and returns the participant's lines.
     internal List<string> Decide(string side, GesChangeRequest request, IGesChangeAnswerSink answers)
     {
-        if (_host is null)
-        {
-            _host = _builder.Build();
-            _host.Start();
-        }
-
         _participant.Side = side;
-        _host.SubmitChangeRequest(request, answers);
-        _host.ExecuteFrame(10_000);
+        Host.SubmitChangeRequest(request, answers);
+        Host.ExecuteFrame(10_000);
         var lines = new List<string>(_participant.Lines);
         _participant.Lines.Clear();
         return lines;

@@ -371,6 +371,10 @@ public sealed partial class GameEventScriptHost
         ProcessChangeRequest(work.Request!, work.Sink!);
     }
 
+    // Whether the key of a party's request already has a first result here, settled or pending, which a repeat receives.
+    internal bool KnowsKey(int author, GesValue key)
+        => author > 0 && GesIdempotencyKeys.KeyOf(author, key) is { } known && Storage.Keys.Find(known) != 0;
+
     // Whether the owner keeps the before-images of a request: a party's request, with a compensation window.
     private bool KeepsImages(GesChangeRequest request) => request.Author != 0 && _compensationImages.Enabled;
 
@@ -392,6 +396,13 @@ public sealed partial class GameEventScriptHost
         else
         {
             storage.Begin();
+        }
+
+        // A request without the right to its changes reached the host only as a repeat of a key that is free by now.
+        if (request.Refused is { } refused && !storage.Rejected)
+        {
+            storage.Reject(GesTransactionReason.NoRight);
+            foreach (var issue in refused) storage.AddIssue(request.Operations, issue);
         }
 
         var checker = ChangeChecker;

@@ -294,8 +294,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   not list is refused without a frame with the new `GesSubscriptionRefusal.NotShared`. The TypeScript client keeps a
   cache per view (`store(type, projection)`, `readStore(handle)`, `subscribeStore(target)`), reads the views from the
   generation layout, whose stores then list `readBy` and whose handle fields name their `projection`, and gets generated
-  getters such as `workflowAsWorkflowPublicStore`. Not yet available: scripts cannot name a view in `subscribe`;
-  `accepting changes from` in a block, its rule `where` and `attached` lines are rejected with `schema.invalidRoute`.
+  getters such as `workflowAsWorkflowPublicStore`. Not yet available: scripts cannot name a view in `subscribe`, and
+  `attached` lines are rejected with `schema.invalidRoute`.
+- Rights to change state over a network (specs/Network.md#rights-to-change): each line of an `owns` block has its own `accepting
+  changes from client`, and `accepting changes from client where rule` names the entries the other side may change, as in
+  `as :WorkflowPublic accepting changes from client where owner = party.account visible where isOpen`. The owner checks every
+  operation against its one view: the entry must be visible through it and pass the rule, and a projection lets only its
+  own root fields be written, never whole entries, `removeAll` or new entries. Otherwise the whole request is
+  answered `#noRight` with an issue per such operation, which does not tell why. A key the host passed to `Own` already
+  knows passes, so a repeat receives its first answer. `GesChangeOperation` and `GesCompensationRequest` name the view with
+  `Projection`, the TypeScript operation with `projection`.
 - Visibility rules read who an entry belongs to: `.@root`, `.@id` and `.@part` of `self`, of party values and of handle
   fields, as in `server owns @Loadout visible where self.@root = party.account`, without reading a state. `@root` gives a
   handle of the root type that compares by `=` and `<>`; `@id` and `@part` are read when they are Numbers, while a Text

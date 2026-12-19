@@ -303,7 +303,8 @@ def step(raw):
         if not isinstance(operations, list):
             raise InvalidDocument('A change step lists operations')
         for item in operations:
-            closed(item, {'verb', 'type', 'entry', 'field', 'index', 'operand', 'base'}, 'change operation')
+            closed(item, {'verb', 'type', 'projection', 'entry', 'field', 'index', 'operand', 'base'}, 'change operation')
+            view(item, {})
             text(item.get('verb'), 'change verb')
             text(item.get('type'), 'handle type')
             if 'entry' in item:

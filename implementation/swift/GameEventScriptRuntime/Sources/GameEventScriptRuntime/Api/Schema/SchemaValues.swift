@@ -1243,6 +1243,20 @@ public enum GesSchemaValues {
         return visible(rule, store.type.resolved.state!, state, handle, party, scope)
     }
 
+    /// Whether a store's rule for changes lets a party change an entry (specs/Network.md#rights-to-change); a store without one
+    /// lets it change every visible entry.
+    /// - Parameters:
+    ///   - store: The store.
+    ///   - state: The entry's full state.
+    ///   - handle: The entry's identity.
+    ///   - party: The checked party values, or nil for none.
+    ///   - scope: The scope the rule reads through, which the call leaves cleared.
+    /// - Returns: Whether the rule is true.
+    @_spi(Network) public static func changes(_ store: GesNetworkStore, state: GesValue, handle: GesHandle, party: GesValueMap?, scope: StateScope) -> Bool {
+        guard let rule = store.changeRule else { return true }
+        return visible(rule, store.type.resolved.state!, state, handle, party, scope)
+    }
+
     /// Checks party values against a network's declarations (specs/Network.md#party-values) and returns them as a Map from
     /// name to value, with handles reduced to their identity and `nothing` values left out.
     /// - Parameters:

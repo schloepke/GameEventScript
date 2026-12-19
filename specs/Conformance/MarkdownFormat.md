@@ -1326,7 +1326,9 @@ each resolve call after the step. *Since: Unreleased:* an `own` step with `decid
 type with the side's owner host without a Program (specs/HostRuntime.md#change-checks), behind the same resolver and with
 an accepting participant; each change request the side's connection reports is submitted to that host with the
 connection's answer sink and the host is pumped once, and the participant traces each proposed entry as `<side> proposal
-<id>[ <part>] <proposed value JSON> <field paths joined by ,>|-`. *Since: Unreleased:* `fetch`, `resolve`, `read`,
+<id>[ <part>] <proposed value JSON> <field paths joined by ,>|-`. That host is also the one `Own` receives, so it answers for the
+[keys](../Network.md#rights-to-change) it knows, and an operation of a change request may name a view with `projection`.
+*Since: Unreleased:* `fetch`, `resolve`, `read`,
 `storeSubscribe` and `storeUnsubscribe` may name a [view](../Network.md#choosing-a-view) with `projection`, which trace lines
 write as `<type>(:<view>)`; an object of `own` and `storeChanged` with `count`, 1 to 1000, stands for that many objects with
 consecutive ids from its integer `id`; and an `own` step with `traceResolve: true` traces each resolve call after the step as

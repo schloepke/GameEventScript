@@ -177,6 +177,9 @@ class NetworkInputTests(unittest.TestCase):
             {'answer': {'side': 'server', 'reason': 'refused', 'detail': 'busy'}}]))['steps']
         self.assertEqual({'action': 'change', 'side': 'client', 'transaction': 1, 'operations': [operation]}, steps[0])
         self.assertEqual({'action': 'answer', 'side': 'server', 'reason': 'refused', 'detail': 'busy'}, steps[1])
+        viewed = {**operation, 'projection': 'Label'}
+        steps = prepare(self.case('handshake-loopback', steps=[{'change': {'side': 'client', 'transaction': 1, 'operations': [viewed]}}]))['steps']
+        self.assertEqual([viewed], steps[0]['operations'])
         issues = [{'operation': 0, 'detail': 'nameEmpty'}, {'operation': 1}]
         steps = prepare(self.case('handshake-loopback', steps=[{'answer': {'side': 'server', 'reason': 'refused', 'issues': issues}}]))['steps']
         self.assertEqual({'action': 'answer', 'side': 'server', 'reason': 'refused', 'issues': issues}, steps[0])
@@ -189,6 +192,7 @@ class NetworkInputTests(unittest.TestCase):
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set'}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'operand': 2}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'index': -1}]}},
+                     {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'projection': 1}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'entry': {'id': 1}}]}},
                      {'change': {'side': 'client', 'transaction': 1.5, 'operations': []}},
                      {'answer': {'side': 'server'}}, {'answer': {'side': 'server', 'reason': 'refused', 'detail': 1}},

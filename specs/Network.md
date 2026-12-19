@@ -101,11 +101,11 @@ where a [computed expression](Schemas.md#computed-fields) may, after an operator
   not resolve them; [sending state](#sending-state) owns the rules. *Since: Unreleased.*
 - **`accepting changes from`** names the other side, whose [change requests](HostRuntime.md#change-requests) to the
   type's store the owner accepts for its decision: `server owns @Unit accepting changes from client`. It needs a type
-  with state. Without it the owner answers every change request to the store with `#noRight`; with it, the owner's
-  change validator and change request handlers decide. Without a block an attached type's store follows its root's route.
-  *Since: Unreleased.* — *Not yet available:* this clause in a [block](#owns-blocks), and the rule of `accepting changes
-  from client where rule`, which reads what a [visibility rule](#visibility-rules) reads. Both are parsed and checked, and
-  then rejected with `schema.invalidRoute`, because no session carries them out yet.
+  with state. Without it the owner answers every change request to the store with `#noRight`; with it, the owner's host
+  decides the requests whose operations the other side has the [right](#rights-to-change) to. `accepting changes from client where
+  rule` adds a rule for the entries it may change, which reads what a [visibility rule](#visibility-rules) reads. In a
+  [block](#owns-blocks) the clause belongs to its line. Without a block an attached type's store follows its root's route.
+  *Since: Unreleased.*
 - **`subscribes`** names a handle type with state whose store the other side owns, directly or through its root:
   `client subscribes @Unit`, or one of its views, `client subscribes @Unit(:UnitPublic)`. The connection of that side keeps the whole store current through a
   [static subscription](#static-subscriptions). Like `owns` it carries no payload, has no class, rate, route index or
@@ -163,8 +163,8 @@ server owns @Workflow {
   `as @X`, and `owns @X as :P` the line `as :P`.
 - In a block a type attached to `@X` has no store unless a line names it: its handles may cross the network, but the other
   side cannot read their state. Without a block its store follows the root's route, with the same `sending state` and
-  `accepting changes from`; a `visible where` rule on that route is therefore an error when the network reaches such a
-  type, and a block is the way to write it.
+  `accepting changes from`; a rule on that route, `visible where` or `accepting changes from client where`, is therefore an error when the
+  network reaches such a type, and a block is the way to write it.
 
 *Not yet available:* a line `attached @Part clauses` gives a type with state attached to the block's root a store of its
 own with clauses of its own, whether or not a route reaches it. Such a line is parsed and checked, and then rejected with
@@ -298,11 +298,13 @@ the rule hides travels as `notVisible`, which tells the other side that an objec
 keeps no cache per party value and tests each answer anew. `GesSchemaValues.IsVisible(store, state, handle,
 partyValues)` (Swift `isVisible(_:state:handle:partyValues:)`) tests the rule for one entry as the owner does.
 
-The rule is part of the network hash.
+The rule is part of the network hash. The rule of `accepting changes from client where rule` is written, read and tested in the
+same way and fails with the same codes; it decides which of the visible entries the other side may
+[change](#rights-to-change).
 
 | Code | Condition |
 | --- | --- |
-| `schema.invalidRoute` | `visible where` follows a `sends`, `publishes` or `subscribes` route, the owned type has no state (reported at `visible`), the route has no [block](#owns-blocks) and the network has a store of a type attached to the owned type (reported at `visible`), or a party value has a type it cannot have (reported at the type) |
+| `schema.invalidRoute` | `visible where` follows a `sends`, `publishes` or `subscribes` route, the owned type has no state (reported at `visible`), the route has no [block](#owns-blocks) and the network has a store of a type attached to the owned type (reported at `visible`, else at the `where` of the rule for changes), or a party value has a type it cannot have (reported at the type) |
 | `schema.unknownName` | `party.name` names no party value of the network |
 | `schema.invalidExpression` | the rule gives no Boolean or reads what a computed expression cannot; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](#visibility-meta-members) stands outside a visibility rule, follows no handle, is none of `@root`, `@id` and `@part` (reported at its name), names a root, id or part the handle's type does not have, or an id or part that is a Text, or `@root` compares with a handle of another type |
 | `schema.computedMayBeAbsent` | the rule reads an optional field of the state that may be absent without `has value` or `default` |
@@ -851,12 +853,14 @@ sends handles alone is not part of this version: the choice is one per [view](#o
 A receiver sends the [change requests](HostRuntime.md#change-requests) of its host to the owner of a store whose route
 is `accepting changes from` its side. A connection's `ChangeRoute` (Swift `changeRoute`) is the route a host registers
 for each type whose store this side receives. Its send queues the operations of one block as one request frame on the
-channel of the first operation's store, in block order, with the overwrite flag, the block's idempotency key and each operation's base. It throws, which settles the transaction as `#unreachable`,
-when the connection is not connected, an operation names a type without a store this side receives, or the request does
+channel of the first operation's store, in block order, with the overwrite flag, the block's idempotency key and each operation's base. An
+operation goes to the [view](#choosing-a-view) its `Projection` names (Swift `projection`), without one to the unnamed
+view; a script names none. It throws, which settles the transaction as `#unreachable`,
+when the connection is not connected, an operation names a type or view without a store this side receives, or the request does
 not fit a store frame or the send queue's byte limit.
 
-The owner answers a request at once, without an event, when a store the request names does not accept changes
-(`#noRight`) or the first store has no registered resolver (`#notOwned`). Otherwise it reports `changeRequested` with the
+The owner answers a request at once, without an event, when an operation lacks the [right](#rights-to-change) to its change
+(`#noRight`) or a store the request names has no registered resolver (`#notOwned`). Otherwise it reports `changeRequested` with the
 store index and the request, whose author is the party the store's resolver was registered with; a store that accepts
 changes needs a party of at least 1. That party is the request's author in the owner's [key
 table](HostRuntime.md#idempotency-keys): a host that wants a repeat after a reconnect recognized passes the reconnected
@@ -869,13 +873,52 @@ answer on the request's channel regardless of the send queue's byte limit; an an
 connected is dropped. When the queue holds its largest number of messages, `AnswerChange` reports `queueFull`, and an
 automatic answer or one through the sink closes the connection with `network.queueFull`.
 
+<a id="rights-to-change"></a>**Rights to change** *(Since: Unreleased)*. The owner checks each operation of a request
+against the one store it names, so the rights of several views never add up. The other side has the right to an operation
+when all of the following hold:
+
+1. The store accepts changes from it.
+2. The entry is visible through the store's view: the resolver answers a state, and the `where` of a filtered projection and
+   the store's [visibility rule](#visibility-rules) pass on it.
+3. The rule of `accepting changes from client where rule`, if any, is true for the entry. It is tested like a visibility rule on the
+   entry's current full state with the connection's party values, so a resolver that answers with the view's Record closes
+   the connection with `network.storeFailed`.
+4. Through a projection the operation writes a field of the state that the view takes at its root, by its name or renamed. A field the view
+   takes from inside a Record (`icon: look.icon`) gives no right to that Record, and no projection gives the right to set or
+   remove a whole entry, to `removeAll` or to create an entry, since each writes fields the view does not show.
+
+An operation names the **field of the state**, also where a view renames it: through `as { label: title }` a change of the label
+writes `title`. Scripts already send this name, and the owner's host, its checks and its log know no other.
+
+**Entries that come and go.** Only the state before the request counts for an entry that exists, so a change that takes it out
+of the view, such as archiving it, is allowed. An entry that is missing has no state to test. Through the full state the
+request may create it: the visibility rule and the rule for changes are then tested on the state the request's operations leave it
+in, so nobody creates an entry they could not see or change. Operations that leave a missing entry without a valid state
+pass, and the host's checks reject them. `removeAll` needs the right to every entry it covers; a resolver that cannot list its
+entries gives none.
+
+**The refusal.** When one operation lacks its right, the owner rejects the whole request with `#noRight` and one
+[issue](HostRuntime.md#answer-issues) per such operation, each with the detail `noRight`. The answer does not tell which condition failed:
+a hidden entry, one the rule protects and, through a projection, a missing one are answered alike. Answers carry no state and no version, also not with `#conflict`.
+
+**Repeats.** A request whose key the owner's host already knows passes without these checks, since a [repeat](HostRuntime.md#idempotency-keys)
+runs nothing and only receives the first answer; without this, a repeated "archive" would be refused although it had worked.
+The host is the one passed to `Own`; without it every request is checked. Keys belong to the party of `Own`, so different users
+need different parties. If the key is free again when the host takes the request, for example because its time ran out, the
+host rejects the request with `#noRight` and the same issues, and so does [`GesChangeCheck`](HostRuntime.md#change-checks).
+
+The owner checks rights when the request arrives. An embedding that decides requests later than it reads the connection must
+itself handle what changed in between. The rights are no validation: the host's [checks](HostRuntime.md#change-checks),
+validators and handlers decide the requests that pass.
+
 The receiver reports the answer as `changeAnswered` with the store index, the transaction id of the request, the reason
 (`None` when applied), the detail, the number of parked conflicts and the issues; its host passes them to `ReceiveChangeAnswer`. The connection keeps no state of a
 request: a request whose answer never arrives, for example because the connection closed, is settled by the host's
 [timeout](HostRuntime.md#change-requests) or `Reset`.
 
 A receiver whose host applied a request after its timeout [compensates](HostRuntime.md#compensation) it through the same
-route: `Compensate(id, type)` queues a compensation frame on the channel of the type's store and throws as a send does.
+route: `Compensate(id, type)` queues a compensation frame on the channel of the type's store, among several views the first
+that accepts changes, and throws as a send does. The owner knows the request by its author and id, whatever view it used.
 The owner answers a compensation at once with `#notFound`, without an event, when the store does not accept changes or
 has no registered resolver, since it applied no request there. Otherwise it reports `compensationRequested` with the
 store index and a `GesCompensationRequest` of the resolver's party, the transaction id and the type; the host passes it

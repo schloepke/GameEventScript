@@ -238,12 +238,9 @@ enum NetworkApiObservations {
                             callLog: traceResolve ? (unchanged, name) : nil
                         )
                         owners[name + " " + owned.name] = objects
-                        try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0))
-                        if step["decide"]?.stringValue == "host" {
-                            let decider = deciders[name] ?? ChangeOwner()
-                            deciders[name] = decider
-                            try decider.own(owned, objects)
-                        }
+                        let decider = step["decide"]?.stringValue == "host" ? try ChangeOwner(owned, objects) : nil
+                        if let decider { deciders[name] = decider }
+                        try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0), host: decider?.host)
                     case "setParty":
                         try connection.setParty(step["values"] == nil ? .nothing : try GesDocument(parsing: step.text("values")).value)
                         trace.append("\(name) setParty")
@@ -503,7 +500,7 @@ enum NetworkApiObservations {
         for operation in request.operations {
             let entry = operation.entry.map { key($0.id) + ($0.hasPart ? " " + key($0.part) : "") } ?? "-"
             let operand = (try? operation.operand.json()) ?? "?"
-            trace.append("\(name) operation \(operation.verb) \(operation.typeName) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
+            trace.append("\(name) operation \(operation.verb) \(operation.typeName)\(viewText(operation.projection)) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
         }
     }
 
@@ -795,7 +792,8 @@ enum NetworkApiObservations {
             field: raw["field"]?.stringValue,
             index: Int(try raw["index"].map(integer) ?? 0),
             operand: raw["operand"] == nil ? .nothing : try GesValue(literal: raw.text("operand")),
-            base: try raw["base"].map { try AdapterChanges.parseBase($0.stringValue ?? "") }
+            base: try raw["base"].map { try AdapterChanges.parseBase($0.stringValue ?? "") },
+            projection: raw["projection"]?.stringValue ?? ""
         )
     }
 

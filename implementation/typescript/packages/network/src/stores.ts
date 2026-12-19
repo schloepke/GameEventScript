@@ -682,12 +682,12 @@ export class StoreLinks {
         }
         const count = cursor.count(message.length);
         if (count === 0) return this.fail(GesNetworkCodes.malformed);
-        let accepts = true;
+        const refused: number[] = [];
         for (let position = 0; position < count; position++) {
             const store = cursor.varint();
             const link = store < BigInt(this.links.length) ? this.links[Number(store)]! : undefined;
             if (link === undefined || !link.owner || (position === 0 && Number(store) !== index)) return this.fail(GesNetworkCodes.malformed);
-            accepts &&= link.store.acceptsChanges;
+            if (!link.store.acceptsChanges) refused.push(position);
             const verb = cursor.byte();
             if (verb > 9) return this.fail(GesNetworkCodes.malformed);
             const entry = cursor.byte();
@@ -707,16 +707,17 @@ export class StoreLinks {
             checkOperation(changeVerbs[verb]!, entry !== 0, field.length > 0, element, base !== 0);
         }
         if (!cursor.atEnd || transaction < 1n) return this.fail(GesNetworkCodes.malformed);
-        return this.answerChange(index, transaction, accepts ? "notOwned" : "noRight");
-    }
-
-    private answerChange(index: number, transaction: bigint, reason: GesTransactionReason): boolean {
         this.frame.clear();
         this.frame.byte(changeAnswerFrame);
         this.frame.varint(transaction);
-        this.frame.text(reason);
+        this.frame.text(refused.length > 0 ? "noRight" : "notOwned");
         this.frame.text("");
         this.frame.varint(0);
+        this.frame.varint(refused.length);
+        for (const position of refused) {
+            this.frame.varint(position);
+            this.frame.text("noRight");
+        }
         if (!this.room(this.frame.length, false)) return this.fail(GesNetworkCodes.queueFull);
         this.send(index);
         return true;
@@ -1294,7 +1295,8 @@ export class StoreLinks {
         frame.varint(operations.length);
         const own = this.links[index]!;
         for (const operation of operations) {
-            const link = operation.typeName === own.type.name ? own : this.receiver(operation.typeName);
+            const link = operation.typeName === own.type.name && !operation.projection ? own : this.receiver(operation.typeName, operation.projection);
+            if (operation === operations[0] && link !== own) throw new GesApiError("The first operation changes another store.");
             const verb = changeVerbs.indexOf(operation.verb);
             const entry = operation.entry;
             const field = operation.field ?? "";
@@ -1498,12 +1500,12 @@ export class GesNetworkCache implements GesStoreSource {
     /**
      * Sends the operations of one transaction to the owner of this store (specs/Network.md#change-requests); its answer
      * arrives as a `changeAnswered` event of this store. The first operation must change this store; later ones may
-     * change the owner's other stores. A key makes the request idempotent at the owner; overwrite skips the base checks.
+     * change the owner's other stores. An operation on this store's type that names no projection uses this view, every other
+     * one the full state, else the only view of its type. A key makes the request idempotent at the owner; overwrite skips the base checks.
      * @throws {@link GesApiError} `invalidArgument` for an invalid transaction id, operation or key, `invalidOperation`
      * when the connection is not connected, the request fits no store frame or the send queue is full.
      */
     requestChange(transaction: bigint | number, operations: readonly GesChangeOperation[], options: { readonly key?: GesValue | undefined; readonly overwrite?: boolean | undefined } = {}): void {
-        if (operations.length > 0 && operations[0]!.typeName !== this.typeName) throw new GesApiError("The first operation changes another store than @" + this.typeName + ".");
         this.links.requestChange(this.store.index, BigInt(transaction), operations, options.key ?? GesValue.nothing, options.overwrite === true);
     }
 

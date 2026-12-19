@@ -734,17 +734,12 @@ internal sealed partial class GesFileScope
         }
     }
 
-    // Declarations that are checked and whose form is fixed, but that no session carries out yet: changes through a block and a
-    // rule for changes, then attached lines. Each check goes with the step that makes its part available.
+    // Declarations that are checked and whose form is fixed, but that no session carries out yet: attached lines.
     private void RejectUnavailable(GesSchemaDeclarationSyntax network)
     {
         foreach (var route in network.Routes)
             foreach (var line in route.Lines)
             {
-                if (line.ChangesFrom.Length > 0 && route.Block)
-                    throw Error(Code.InvalidRoute, line.ChangesOffset, "A block that accepts changes is not available yet.");
-                if (line.ChangeRule is not null)
-                    throw Error(Code.InvalidRoute, line.ChangeRuleOffset, "A rule for the changes a side accepts is not available yet.");
                 if (line.Attached)
                     throw Error(Code.InvalidRoute, line.Offset, "An attached line is not available yet.");
             }

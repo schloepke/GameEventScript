@@ -68,7 +68,9 @@ Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.
   the full state or else the only view. `readStore(handle)` gives the cache of the nearest view a handle reads by the
   projection it carries, which decoding takes from the field. A `GesSubscriptionTarget` may name a view;
   `GesNetworkConnection.subscribeStore(target)` refuses an unlisted one with `notShared`, without asking the owner. The
-  entries of a projection among several views carry no version.
+  entries of a projection among several views carry no version. `requestChange` of a cache changes through its view; an
+  operation's `projection` names another one, and `field` is the field of the state, also where the view renames it
+  ([rights to change](../../specs/Network.md#rights-to-change)).
 - A view reads a cache through the `GesStoreSource` interface (`entries`, `entry`, `module`, `handles`, `listen`), whose
   `GesStoreEntry` holds the handle with its version, the view state as a Record, its full record, entry hash and
   native version (the content hash for a type versioned by `hash(#ges)`). `GesStaticStore` (phase C) implements the same interface.

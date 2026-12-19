@@ -1007,7 +1007,8 @@ idempotency `Key`, a Text or Number as a [block key](Language.md#transaction-key
 the constructor rejects another value and normalizes an integral Float to Int64). Each
 `GesChangeOperation` has a `Verb` (`Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append`, `RemoveFirst`,
 `Remove`, `RemoveAll`), a `TypeName` without `@`, an optional `Entry` handle, an optional `Field` name, a one-based
-`Index` (0 for none) and the `Operand`. `RemoveAll` without an entry removes every entry of the type, with a root
+`Index` (0 for none), the `Operand` and the `Projection` whose [view](Network.md#rights-to-change) a network sends it through,
+empty for none, which no host reads *(Since: Unreleased)*. `RemoveAll` without an entry removes every entry of the type, with a root
 handle every part of the root.
 
 **Queue.** A submitted request counts as a queued message for `MaxQueuedMessages`. When the queue is full, the host
@@ -1150,6 +1151,7 @@ The host makes the issues of its own checks, each with the reason's tag as detai
 | `#fieldRule`, `#typeMismatch`, `#indexOutOfBounds` of the replay | the operation that failed |
 | `#fieldRule` of the record rules | the first operation on the entry whose staged state breaks its type's rules |
 
+A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`.
 Every other reason of the host, `#notOwned`, `#readOnly`, `#sourceFailed`, `#severalSources`, the limits, `#undecided`
 and `#unreachable`, carries none, and so does a [change request handler](Language.md#change-requests)'s `reject`. A
 validator's or participant's rejection carries the issues of its decision, `Reject(reason, detail, issues)` (Swift
@@ -1290,7 +1292,8 @@ awaited with a timeout. `Reset` forgets them and fails an awaited compensation `
 
 **Owner.** An embedding or the [network](Network.md#change-requests) submits a compensation with
 `CompensateChangeRequest(request, sink)` (Swift `compensateChangeRequest(_:sink:)`), a `GesCompensationRequest` of the
-author party, the author's transaction id and the type. It counts as a queued message for `MaxQueuedMessages`; when the
+author party, the author's transaction id, the type and, for a [view](Network.md#change-requests) of it, the `Projection`,
+which the host does not read. It counts as a queued message for `MaxQueuedMessages`; when the
 queue is full the sink receives `#ownerLimit` at once. Otherwise the next frame takes it with the queued change requests,
 in submission order, and answers the sink exactly once with `CompensationAnswered(request, reason)`:
 

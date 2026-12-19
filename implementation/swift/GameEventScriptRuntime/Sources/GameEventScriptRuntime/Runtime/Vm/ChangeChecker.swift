@@ -63,6 +63,15 @@ final class GesChangeChecker {
         if !conflicts.isEmpty { try checkConflicts() }
     }
 
+    // Replays operations on an entry that is missing, without their bases, until one fails.
+    func create(_ operations: [GesChangeOperation]) throws {
+        creating = true
+        defer { creating = false }
+        for (index, operation) in operations.enumerated() where !storage.rejected { try replay(index, operation) }
+    }
+
+    private var creating = false
+
     // The record rules of the staged entries and the one source, as a commit checks them; a state that breaks its type's
     // record rules names the first operation on its entry as the issue. Returns false when the request is rejected.
     func checkProposal(_ request: GesChangeRequest) -> Bool {
@@ -89,7 +98,7 @@ final class GesChangeChecker {
 
     // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
     private func checkBase(_ index: Int, _ store: GesInternalStore, _ operation: GesChangeOperation) throws {
-        guard let written = operation.base else { return }
+        guard !creating, let written = operation.base else { return }
         let slot = store.find(operation.entry!)
         let current = try Self.pathBase(store, slot >= 0 ? store.record(slot) : .nothing, operation)
         if written == current { return }

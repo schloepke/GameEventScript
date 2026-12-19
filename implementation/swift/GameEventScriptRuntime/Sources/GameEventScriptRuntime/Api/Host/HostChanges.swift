@@ -311,6 +311,16 @@ extension GameEventScriptHost {
         try processChangeRequest(work.request!, work.sink!)
     }
 
+    /// Whether the key of a party's request already has a first result here, settled or pending, which a repeat receives.
+    /// - Parameters:
+    ///   - author: The party.
+    ///   - key: The request's key, or nil.
+    /// - Returns: Whether the host knows the key.
+    @_spi(Network) public func knowsKey(_ author: Int, _ key: GesValue?) -> Bool {
+        guard author > 0, let key, let known = GesIdempotencyKeys.keyOf(Int64(author), key) else { return false }
+        return storage.keys.find(known) != 0
+    }
+
     // Whether the owner keeps the before-images of a request: a party's request, with a compensation window.
     private func keepsImages(_ request: GesChangeRequest) -> Bool { request.author != 0 && compensationImages.enabled }
 
@@ -326,6 +336,11 @@ extension GameEventScriptHost {
             }
         } else {
             storage.begin()
+        }
+        // A request without the right to its changes reached the host only as a repeat of a key that is free by now.
+        if let refused = request.refused, !storage.rejected {
+            storage.reject(.noRight)
+            for issue in refused { storage.addIssue(request.operations, issue) }
         }
         let checker = changeChecker
         checker.bindings = handleResolvers

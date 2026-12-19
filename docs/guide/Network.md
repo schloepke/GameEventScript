@@ -748,6 +748,9 @@ a `transaction` block in a client script that changes units becomes a change req
   server owns @Unit as :UnitPublic sending state accepting changes from client
 ```
 
+Through a projection such as `:UnitPublic` a client may write only the fields it shows, and may not create or remove units;
+[rights to change](../../specs/Network.md#rights-to-change) has the rules.
+
 - The client host registers the connection's `ChangeRoute` (Swift `changeRoute`) for the type with
   `WithChangeRoute(type, route)`. The block stays `#pending` until the answer arrives.
 - The server registers the store with `Own(type, resolver, party)`, where the party, at least 1, names the client as
@@ -852,7 +855,8 @@ on Failed(t) {
 A TypeScript client finds them in its store's `changeAnswered` event as `{ operation, detail }`, the operation being the
 position in the list it passed to `requestChange`.
 
-Without `accepting changes from` the server answers every request with `#noRight`. A request whose answer never arrives,
+Without `accepting changes from` the server answers every request with `#noRight`, and so it does when the client may not
+see the entry or a rule `accepting changes from client where …` protects it ([several views](#party-values-and-visibility-rules)). A request whose answer never arrives,
 for example because the connection closed, is settled by the client host's timeout. [Change
 requests](../../specs/Network.md#change-requests) and [Host runtime](../../specs/HostRuntime.md#change-requests) define
 the rules; [Keep and change state with stores](Stores.md) shows the script side.
@@ -908,8 +912,8 @@ _ = try host.executeFrame(opcodeBudget: 10_000)
 To decide each request in game code instead of committing it, register the units with `WithHandleResolver` (Swift
 `withHandleResolver(_:for:)`) and a participant with `WithChangeParticipant` (Swift `withChangeParticipant(_:for:)`):
 the host proposes each checked request with its proposed states and changed fields, the participant writes an accepted
-one itself and reports it with `ReportChanges`. A native validator (`WithChangeValidator`) decides rights before the
-checks.
+one itself and reports it with `ReportChanges`. A native validator (`WithChangeValidator`) decides rights the network does
+not declare, before the checks.
 
 **The check alone.** An embedding that keeps keys, rights and its log itself calls the check directly. A reader gives
 the types it owns and their resolvers; the result is the reason, or the proposed state and changed fields of each entry.
@@ -1055,7 +1059,33 @@ Without a name it gets the full state, or the only view. A view the network does
 `notShared`. A profile that becomes private leaves `:ProfilePublic` as `notVisible` and stays in the staff's view, and a
 change of a field the public view does not show sends guests nothing; its entries carry no revision that would tell.
 
-*In progress, unreleased:* scripts still subscribe without a view, and changes and `attached` lines in a block are not
+**Changes through a view.** Each line says for itself whether the client may change entries, and which:
+
+```gess
+server owns @Profile {
+  as @Profile accepting changes from client visible where party.isAdmin
+  as :ProfilePublic accepting changes from client where self = party.viewer visible where card.isPublic or self = party.viewer
+}
+```
+
+Staff change every profile. A guest changes only their own, and only the fields `:ProfilePublic` shows: a projection never
+lets a client create, replace or remove whole entries. An operation names the view it goes through, and its field as the
+state calls it, also where the projection renames it:
+
+```ts
+guests.requestChange(transaction, [
+    { verb: "set", typeName: "Profile", entry: me, field: "name", operand: GesValue.text("Ada") },
+]);
+```
+
+In C# and Swift the operation's `Projection` (`projection`) names it; a TypeScript cache uses its own view. The server
+checks this before your host or handler sees the request and answers `#noRight` with the operations that lack the right, without
+saying whether the entry is hidden, protected or missing. Pass the deciding host to `Own` as well, so that a repeated
+request with a known key receives its first answer even when the first one, such as archiving, took the right away; and give
+each user a party of their own, since keys belong to a party. [Rights to
+change](../../specs/Network.md#rights-to-change) has the exact rules.
+
+*In progress, unreleased:* scripts still subscribe and change without a view, and `attached` lines in a block are not
 available yet; [`owns` blocks](../../specs/Network.md#owns-blocks) describes the rules.
 
 **Set the values after login.** The generated typed end sets them with the generated `Account.Party`; values never
@@ -1155,7 +1185,7 @@ wire schema :SessionToken as {
 network :Account as {
   party viewer: @Profile
   server sends :SessionToken reliable
-  server owns @Profile accepting changes from client visible where card.isPublic or self = party.viewer
+  server owns @Profile accepting changes from client where self = party.viewer visible where card.isPublic or self = party.viewer
 }
 ```
 

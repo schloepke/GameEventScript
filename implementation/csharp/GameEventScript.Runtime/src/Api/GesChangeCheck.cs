@@ -45,6 +45,7 @@ public static class GesChangeCheck
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         if (reader is null) throw new ArgumentNullException(nameof(reader));
+        if (request.Refused is { } refused) return new GesChangeCheckResult(GesTransactionReason.NoRight, [], refused);
         var storage = new GesStorage(1, Clock);
         var bindings = new Dictionary<string, GesHandleBinding>(StringComparer.Ordinal);
         HashSet<string>? unowned = null;
@@ -96,6 +97,30 @@ public static class GesChangeCheck
         }
 
         return new GesChangeCheckResult(GesTransactionReason.None, GesReadOnlyArray<GesChangeEntry>.FromOwnedArray(changes), GesChangeIssue.Empty);
+    }
+
+    // The state that operations on one missing entry create, normalized by the type's field rules; Nothing when they leave none
+    // or form no valid state, which the checks of the owner reject. Bases and the overwrite rule do not count here.
+    internal static GesValue Created(GesHandleType type, IReadOnlyList<GesChangeOperation> operations)
+    {
+        var storage = new GesStorage(1, Clock);
+        var resolver = new MissingResolver();
+        storage.DeclareExternal(type, resolver, false);
+        var checker = new GesChangeChecker(storage, new Dictionary<string, GesHandleBinding>(StringComparer.Ordinal) { [type.Name] = new(type, resolver) }, false, true);
+        storage.Begin();
+        checker.Create(operations);
+        var staged = new List<(GesHandle Entry, GesValue Current, GesValue Proposed)>();
+        if (!storage.Rejected && storage.CheckProposal()) storage.CollectChanges(staged);
+        storage.Discard();
+        return staged.Count == 0 ? default : staged[0].Proposed;
+    }
+
+    // A store without entries.
+    private sealed class MissingResolver : IGesHandleResolver
+    {
+        public void Resolve(GesHandleResolveCall call) => call.SetMissing();
+
+        public IReadOnlyList<GesHandle> Handles(GesHandle? root) => [];
     }
 
     // The idempotency keys of the working storage never run, so its clock never ticks.

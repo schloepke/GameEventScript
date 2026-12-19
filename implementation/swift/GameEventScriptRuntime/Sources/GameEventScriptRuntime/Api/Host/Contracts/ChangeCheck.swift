@@ -26,6 +26,7 @@ public enum GesChangeCheck {
     /// - Throws: `GesApiError.invalidOperation` when the reader answers a type of another name; a `GesFatalRuntimeError`
     ///   that a resolver or an external getter raises.
     public static func check(_ request: GesChangeRequest, reader: any GesChangeReader) throws -> GesChangeCheckResult {
+        if let refused = request.refused { return GesChangeCheckResult(reason: .noRight, changes: [], issues: refused) }
         let storage = GesStorage(logCapacity: 1, clock: nil)
         var bindings: [String: GesHandleBinding] = [:]
         var unowned: Set<String> = []
@@ -63,6 +64,34 @@ public enum GesChangeCheck {
             GesChangeEntry(entry: $0.entry, current: $0.current, proposed: $0.proposed, fields: GesChangeChecker.changedFields(request, $0.entry))
         }
         return GesChangeCheckResult(reason: .none, changes: changes, issues: [])
+    }
+
+    /// The state that operations on one missing entry create, normalized by the type's field rules; Nothing when they leave none
+    /// or form no valid state, which the checks of the owner reject. Bases and the overwrite rule do not count here.
+    /// - Parameters:
+    ///   - type: The entry's type.
+    ///   - operations: The operations of a request that name the entry, in request order.
+    /// - Returns: The state, or Nothing.
+    /// - Throws: A `GesFatalRuntimeError` that an external getter raises.
+    @_spi(Network) public static func created(_ type: GesHandleType, _ operations: [GesChangeOperation]) throws -> GesValue {
+        let storage = GesStorage(logCapacity: 1, clock: nil)
+        let resolver = MissingResolver()
+        _ = storage.declareExternal(type, resolver, false)
+        let checker = GesChangeChecker(storage, proposing: true)
+        checker.bindings = [type.name: GesHandleBinding(type: type, resolver: resolver)]
+        storage.begin()
+        defer { storage.discard() }
+        try checker.create(operations)
+        var staged: [(entry: GesHandle, current: GesValue, proposed: GesValue)] = []
+        if !storage.rejected && storage.checkProposal() { storage.collectChanges(&staged) }
+        return staged.first?.proposed ?? .nothing
+    }
+
+    // A store without entries.
+    private final class MissingResolver: GesHandleResolver {
+        func resolve(_ call: GesHandleResolveCall) throws { try call.setMissing() }
+
+        func handles(_ root: GesHandle?) -> [GesHandle]? { [] }
     }
 }
 

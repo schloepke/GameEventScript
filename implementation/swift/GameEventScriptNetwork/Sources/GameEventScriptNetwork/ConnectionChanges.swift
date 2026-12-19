@@ -72,7 +72,7 @@ extension GesNetworkConnection {
         conflicts: Int = 0,
         issues: [GesChangeIssue] = []
     ) throws -> GesNetworkSendStatus {
-        let index = try storeIndex(request.operations[0].typeName, true)
+        let index = try storeIndex(request.operations[0].typeName, true, request.operations[0].projection)
         if let detail, reason == .none || !Self.isDetail(detail) { throw GesApiError.invalidArgument("'\(detail)' is no detail of this answer.") }
         if conflicts < 0 || (conflicts > 0 && reason != .conflict) { throw GesApiError.invalidArgument("Only a #conflict answer parks conflicts.") }
         try Self.checkIssues(issues, reason, request.operations.count)
@@ -134,7 +134,13 @@ extension GesNetworkConnection {
     func sendCompensation(_ transactionId: Int64, _ typeName: String) throws {
         if transactionId < 1 { throw GesApiError.invalidArgument("A compensation names a transaction id.") }
         if !live { throw GesApiError.invalidOperation("The connection is not connected.") }
-        let index = try storeIndex(typeName, false)
+        // Among several views the first that accepts changes: the owner knows the request by its author and id.
+        let index: Int
+        if let store = network.views(typeName).first(where: \.acceptsChanges), !storeLinks[store.index].owner {
+            index = store.index
+        } else {
+            index = try storeIndex(typeName, false)
+        }
         storeFrame.clear()
         storeFrame.writeByte(Link.compensate)
         storeFrame.writeVarint(UInt64(transactionId))
@@ -155,7 +161,7 @@ extension GesNetworkConnection {
         storeFrame.writeVarint(UInt64(operations.count))
         var first = -1
         for operation in operations {
-            let index = try storeIndex(operation.typeName, false)
+            let index = try storeIndex(operation.typeName, false, operation.projection)
             if first < 0 { first = index }
             storeFrame.writeVarint(UInt64(index))
             storeFrame.writeByte(UInt8(Self.verbs.firstIndex(of: operation.verb)!))
@@ -266,8 +272,8 @@ extension GesNetworkConnection {
         }
     }
 
-    // Owner: reads a request. Stores that do not accept changes answer #noRight and an unowned one #notOwned at once;
-    // otherwise the host decides it.
+    // Owner: reads a request. One with an operation the other side has no right to is answered #noRight and one on an unowned
+    // store #notOwned at once; otherwise the host decides it.
     private func receiveChangeRequest(_ index: Int, _ message: [UInt8]) throws -> Bool {
         var cursor = GesWireCursor(Array(message[1...]))
         guard let transaction = Int64(exactly: try cursor.readVarint()) else { return fail(GesNetworkCodes.malformed) }
@@ -278,13 +284,14 @@ extension GesNetworkConnection {
         if count == 0 { return fail(GesNetworkCodes.malformed) }
         var operations: [GesChangeOperation] = []
         operations.reserveCapacity(count)
-        var accepts = true
+        // The store each operation names.
+        var stores: [Int] = []
+        stores.reserveCapacity(count)
         for position in 0..<count {
             guard let store = Int(exactly: try cursor.readVarint()), store < storeLinks.count, storeLinks[store].owner, position > 0 || store == index else {
                 return fail(GesNetworkCodes.malformed)
             }
             let link = storeLinks[store]
-            accepts = accepts && link.store.acceptsChanges
             let verb = try cursor.readByte()
             if Int(verb) >= Self.verbs.count { return fail(GesNetworkCodes.malformed) }
             let entry: GesHandle?
@@ -303,15 +310,130 @@ extension GesNetworkConnection {
             let operand = try GesValue(json: try cursor.readText(Int64(link.frameLimit)))
             let base = try Self.readBase(&cursor)
             operations.append(
-                try GesChangeOperation(verb: Self.verbs[Int(verb)], typeName: link.type.name, entry: entry, field: field.isEmpty ? nil : field, index: element, operand: operand, base: base)
+                try GesChangeOperation(
+                    verb: Self.verbs[Int(verb)],
+                    typeName: link.type.name,
+                    entry: entry,
+                    field: field.isEmpty ? nil : field,
+                    index: element,
+                    operand: operand,
+                    base: base,
+                    projection: link.projection?.name ?? ""
+                )
             )
+            stores.append(store)
         }
         if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
         let first = storeLinks[index]
-        if !accepts { return answered(sendChangeAnswer(index, transaction, .noRight, nil, 0)) }
-        if first.binding == nil { return answered(sendChangeAnswer(index, transaction, .notOwned, nil, 0)) }
-        let received = try GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: flags & Self.overwriteFlag != 0, key: key)
+        let owned = stores.allSatisfy { storeLinks[$0].binding != nil }
+        guard let refused = try checkRights(operations, stores, owned) else { return false }
+        if refused.isEmpty && !owned { return answered(sendChangeAnswer(index, transaction, .notOwned, nil, 0)) }
+        // A repeat of a key the owner's host knows only fetches the first answer; the host checks the key once more.
+        if !refused.isEmpty && !(owned && first.host?.knowsKey(first.party, key) == true) {
+            return answered(sendChangeAnswer(index, transaction, .noRight, nil, 0, refused))
+        }
+        var received = try GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: flags & Self.overwriteFlag != 0, key: key)
+        if !refused.isEmpty { received.refused = refused }
         return reserveEvent(.changeRequested, index, 0, .none, "", "", false, -1, 0, 0, received) != nil || fail(GesNetworkCodes.queueFull)
+    }
+
+    // Owner: the rights of the other side to the operations of a received request (specs/Network.md#rights-to-change), each
+    // against the one view its store is. An issue names each operation without a right, none of them why. `owned` tells whether
+    // every store has a resolver; otherwise only stores that accept no changes refuse. Nil when it closed the connection.
+    private func checkRights(_ operations: [GesChangeOperation], _ stores: [Int], _ owned: Bool) throws -> [GesChangeIssue]? {
+        var rights = stores.map { storeLinks[$0].store.acceptsChanges }
+        if owned {
+            for first in stores.indices where rights[first] && stores.firstIndex(of: stores[first]) == first {
+                let link = storeLinks[stores[first]]
+                let served = serving(link) {
+                    try checkRights(link, link.binding!, operations, stores, stores[first], &rights)
+                    return true
+                }
+                if !served { return nil }
+            }
+        }
+        return try rights.indices.filter { !rights[$0] }.map { try GesChangeIssue(operation: $0, detail: GesTransactionReason.noRight.tagName) }
+    }
+
+    // Owner: grants the operations on one store that accepts changes. Through a projection an operation changes a shown field of
+    // an entry that exists. The entry must be visible through the view and pass the rule for changes; a missing entry is the
+    // host's to judge, but one the request creates must pass the rules as the request leaves it.
+    private func checkRights(
+        _ link: GesNetworkStoreLink,
+        _ binding: GesHandleBinding,
+        _ operations: [GesChangeOperation],
+        _ stores: [Int],
+        _ index: Int,
+        _ rights: inout [Bool]
+    ) throws {
+        var identities: [GesHandle] = []
+        var named: Set<GesHandle> = []
+        // The right to each entry; none yet for a missing one.
+        var entries: [GesHandle: Bool] = [:]
+
+        func add(_ identity: GesHandle) {
+            if named.insert(identity).inserted { identities.append(identity) }
+        }
+
+        var listed: [GesHandle]?
+        var asked = false
+        for position in stores.indices where stores[position] == index {
+            let operation = operations[position]
+            if link.projection != nil && !(operation.field.map(link.store.showsField) ?? false) {
+                rights[position] = false
+                continue
+            }
+            if operation.verb != .removeAll {
+                add(operation.entry!)
+                continue
+            }
+            // Removing all entries needs the right to each, so a resolver that lists none gives no right to them.
+            if !asked {
+                listed = try listHandles(binding)
+                asked = true
+            }
+            guard let listed else {
+                rights[position] = false
+                continue
+            }
+            for handle in listed {
+                if handle.typeName != link.type.name { throw GesHandleStates.invalidHandles(link.type, "a handle of another type") }
+                if operation.entry.map({ GesHandle.keyEquals($0.id, handle.id) }) ?? true { add(handle.withView(.nothing, "")) }
+            }
+        }
+
+        try resolveStates(link, binding, identities, withoutHeld: true)
+        for (position, identity) in identities.enumerated() {
+            let answered = storeStates[position]
+            if !answered.state.isNothing {
+                entries[identity] = try !link.store.hasChangeRule || shown(link, identity, answered, changing: true)
+            } else if answered.notVisible {
+                entries[identity] = false
+            }
+        }
+
+        for position in stores.indices where stores[position] == index && rights[position] {
+            let operation = operations[position]
+            if operation.verb == .removeAll {
+                for (entry, right) in entries where !right && (operation.entry.map { GesHandle.keyEquals($0.id, entry.id) } ?? true) {
+                    rights[position] = false
+                }
+                continue
+            }
+            let entry = operation.entry!
+            let right = try entries[entry] ?? (link.projection == nil && mayCreate(link, operations, entry))
+            entries[entry] = right
+            rights[position] = right
+        }
+    }
+
+    // Owner: whether the state the request gives an entry that is missing passes the rules of the full view.
+    private func mayCreate(_ link: GesNetworkStoreLink, _ operations: [GesChangeOperation], _ entry: GesHandle) throws -> Bool {
+        if !link.store.hasVisibilityRule && !link.store.hasChangeRule { return true }
+        let created = try GesChangeCheck.created(link.type, operations.filter { $0.entry == entry })
+        if created.isNothing { return true }
+        return GesSchemaValues.shows(link.store, state: created, handle: entry, party: partyMap, scope: ruleScope)
+            && GesSchemaValues.changes(link.store, state: created, handle: entry, party: partyMap, scope: ruleScope)
     }
 
     private func answered(_ status: GesNetworkSendStatus) -> Bool { status == .queued || fail(GesNetworkCodes.queueFull) }
@@ -358,7 +480,7 @@ extension GesNetworkConnection {
         if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
         let link = storeLinks[index]
         if !link.store.acceptsChanges || link.binding == nil { return answered(sendCompensationAnswer(index, transaction, .notFound)) }
-        let received = try GesCompensationRequest(author: link.party, transaction: transaction, typeName: link.type.name)
+        let received = try GesCompensationRequest(author: link.party, transaction: transaction, typeName: link.type.name, projection: link.projection?.name ?? "")
         return reserveEvent(.compensationRequested, index, 0, .none, "", "", false, -1, 0, 0, nil, received) != nil || fail(GesNetworkCodes.queueFull)
     }
 
@@ -423,12 +545,12 @@ extension GesNetworkConnection {
                 return
             }
             // As a change answer: one the queue cannot take would leave the writer waiting, so it closes the connection.
-            guard connection.live, let store = connection.network.findStore(request.typeName), connection.storeLinks[store.index].owner else { return }
+            guard connection.live, let store = connection.findView(request.typeName, request.projection), connection.storeLinks[store.index].owner else { return }
             if connection.sendCompensationAnswer(store.index, request.transaction, reason) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }
         }
 
         func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
-            guard connection.live, let store = connection.network.findStore(request.operations[0].typeName), connection.storeLinks[store.index].owner else { return }
+            guard connection.live, let store = connection.findView(request.operations[0].typeName, request.operations[0].projection), connection.storeLinks[store.index].owner else { return }
             // An answer the queue cannot take would leave the writer waiting, so it closes the connection as an automatic one does.
             if connection.sendChangeAnswer(store.index, request.transaction, answer.reason, answer.detail, answer.conflicts, answer.issues) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }
         }

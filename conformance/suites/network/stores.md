@@ -2136,7 +2136,7 @@ network:
 
 ## Test: A store without accepting answers noRight at once
 
-`@Drone` does not accept changes: the owner answers `#noRight` without reporting the request.
+`@Drone` does not accept changes: the owner answers `#noRight` with the operation as its issue and does not report the request.
 
 ### Case description
 
@@ -2166,7 +2166,7 @@ network:
     - "server connected"
     - "client connected"
     - "client change sent"
-    - "client changeAnswered 0 5 noRight -"
+    - "client changeAnswered 0 5 noRight - issues 0:noRight"
 ```
 
 ---

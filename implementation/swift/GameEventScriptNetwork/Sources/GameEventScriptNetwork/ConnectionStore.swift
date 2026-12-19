@@ -537,17 +537,20 @@ extension GesNetworkConnection {
         return (state, owned)
     }
 
-    // Whether the visibility rule of an owned store shows an entry to the connection's party: it reads the full state, which a
-    // resolver that answered with the view's Record did not give.
-    private func shown(_ link: GesNetworkStoreLink, _ handle: GesHandle, _ state: GesHandleState) throws -> Bool {
+    // Whether the visibility rule of an owned store shows an entry to the connection's party, or with `changing` its rule for
+    // changes lets the party change it: it reads the full state, which a resolver that answered with the view's Record did not
+    // give.
+    func shown(_ link: GesNetworkStoreLink, _ handle: GesHandle, _ state: GesHandleState, changing: Bool = false) throws -> Bool {
         let full = link.projection == nil ? state.state : state.full
         if full.isNothing {
             throw GesHandleStates.invalidState(
-                "The resolver of @\(link.type.name) answered with :\(link.store.view.name); a store with a visibility rule needs the full state.",
+                "The resolver of @\(link.type.name) answered with :\(link.store.view.name); a store with a rule needs the full state.",
                 handle.description
             )
         }
-        return GesSchemaValues.shows(link.store, state: full, handle: handle, party: partyMap, scope: ruleScope)
+        return changing
+            ? GesSchemaValues.changes(link.store, state: full, handle: handle, party: partyMap, scope: ruleScope)
+            : GesSchemaValues.shows(link.store, state: full, handle: handle, party: partyMap, scope: ruleScope)
     }
 
     // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in. The frames

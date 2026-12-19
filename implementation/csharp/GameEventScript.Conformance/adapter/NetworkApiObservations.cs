@@ -297,12 +297,9 @@ internal static class NetworkApiObservations
                                 step.TryGetProperty("traceParty", out var traceParty) && traceParty.GetBoolean() ? (unchanged, name) : null,
                                 step.TryGetProperty("traceResolve", out var traceResolve) && traceResolve.GetBoolean() ? (unchanged, name) : null);
                             owners[name + " " + owned.Name] = objects;
-                            connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
-                            if (step.TryGetProperty("decide", out var decide) && decide.GetString() == "host")
-                            {
-                                if (!deciders.TryGetValue(name, out var decider)) deciders.Add(name, decider = new GameEventScriptConformanceChangeOwner());
-                                decider.Own(owned, objects);
-                            }
+                            GameEventScriptConformanceChangeOwner? decider = null;
+                            if (step.TryGetProperty("decide", out var decide) && decide.GetString() == "host") deciders.Add(name, decider = new GameEventScriptConformanceChangeOwner(owned, objects));
+                            connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0, decider?.Host);
                             break;
                         case "setParty":
                             connection.SetParty(step.TryGetProperty("values", out var partyValues) ? GesDocument.Parse(partyValues.GetString()!).Value : default);
@@ -524,7 +521,7 @@ internal static class NetworkApiObservations
                 {
                     var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
                     var baseText = operation.Base is { } @base ? " " + AdapterChanges.BaseText(@base) : "";
-                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                 }
 
                 if (deciders.TryGetValue(name, out var decider)) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));
@@ -928,7 +925,7 @@ internal static class NetworkApiObservations
         _ => "invalidRoute"
     };
 
-    // An operation of {"verb", "type", "entry", "field", "index", "operand"}: the operand is a GES literal.
+    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base", "projection"}: the operand is a GES literal.
     private static GesChangeOperation Operation(GesSchemaSet set, JsonElement raw)
     {
         var verb = Enum.Parse<GesChangeVerb>(raw.GetProperty("verb").GetString()!, true);
@@ -940,7 +937,8 @@ internal static class NetworkApiObservations
             raw.TryGetProperty("field", out var field) ? field.GetString() : null,
             raw.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
             raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing(),
-            raw.TryGetProperty("base", out var @base) ? AdapterChanges.ParseBase(@base.GetString()!) : null);
+            raw.TryGetProperty("base", out var @base) ? AdapterChanges.ParseBase(@base.GetString()!) : null,
+            View(raw));
     }
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
@@ -1012,7 +1010,7 @@ internal static class NetworkApiObservations
                     {
                         var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
                         var baseText = operation.Base is { } @base ? " " + AdapterChanges.BaseText(@base) : "";
-                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                     }
 
                     if (deciders.TryGetValue(name, out var decider)) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));

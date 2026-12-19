@@ -881,7 +881,7 @@ class ClientStores {
                     changeKey = GesValue.fromJson(text(found));
                 }
                 if (operations.length === 0) throw new GesApiError("A change request has at least one operation.");
-                this.connection.store(operations[0]!.typeName).requestChange(BigInt(integer(step["transaction"])), operations, { key: changeKey, overwrite: step["overwrite"] === true });
+                this.connection.store(operations[0]!.typeName, operations[0]!.projection).requestChange(BigInt(integer(step["transaction"])), operations, { key: changeKey, overwrite: step["overwrite"] === true });
                 return [name + " change sent"];
             }
             case "compensate":
@@ -918,7 +918,7 @@ class ClientStores {
         return GesSubscriptionTarget.store(type.name, view(step));
     }
 
-    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base"}; the operand's value comes from the fixture.
+    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base", "projection"}; the operand's value comes from the fixture.
     private operation(raw: JsonObject): GesChangeOperation {
         const verbText = text(raw["verb"]).toLowerCase();
         const verb = verbs.find((candidate) => candidate.toLowerCase() === verbText);
@@ -937,6 +937,7 @@ class ClientStores {
             ...("index" in raw ? { index: integer(raw["index"]) } : {}),
             ...(operand !== undefined ? { operand } : {}),
             ...("base" in raw ? { base: changeBase(text(raw["base"])) } : {}),
+            ...("projection" in raw ? { projection: view(raw) } : {}),
         };
     }
 }

@@ -66,6 +66,16 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         if (Conflicts.Count > 0) CheckConflicts();
     }
 
+    // Replays operations on an entry that is missing, without their bases, until one fails.
+    internal void Create(IReadOnlyList<GesChangeOperation> operations)
+    {
+        _creating = true;
+        for (var index = 0; index < operations.Count && !storage.Rejected; index++) Replay(index, operations[index]);
+        _creating = false;
+    }
+
+    private bool _creating;
+
     // The record rules of the staged entries and the one source, as a commit checks them; a state that breaks its type's
     // record rules names the first operation on its entry as the issue. Returns false when the request is rejected.
     internal bool CheckProposal(GesChangeRequest request)
@@ -105,7 +115,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
     private void CheckBase(int index, GesInternalStore store, GesChangeOperation operation)
     {
-        if (operation.Base is not { } written) return;
+        if (_creating || operation.Base is not { } written) return;
         var slot = store.Find(operation.Entry!);
         var current = PathBase(store, slot >= 0 ? store.Record(slot) : default, operation);
         if (written.Equals(current)) return;

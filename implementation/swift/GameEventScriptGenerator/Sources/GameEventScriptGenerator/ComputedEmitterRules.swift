@@ -69,8 +69,46 @@ extension GesComputedEmitter {
         switch node.op {
         case .`self`: GesComputedReach(text: rule!.handle)
         case .party: rule!.parties[node.path[0]]!
+        case .meta: metaReach(node, root)
         default: access.reach(self.root(node, root), owner(node), node.path)
         }
+    }
+
+    /// The whole number a meta member gives, with the range its key declares, and the text that reads it.
+    func metaRange(_ node: GesComputedNode, _ text: String) -> GesComputedReach {
+        let range = node.children[0].handleKey
+        let reach = GesComputedReach(text: text)
+        reach.integer = true
+        reach.big = ts
+        reach.lower = range.lower
+        reach.upper = range.upper
+        return reach
+    }
+
+    /// A Number meta member of a handle: a member of the generated handle type, optional where the handle is.
+    func metaReach(_ node: GesComputedNode, _ root: String) -> GesComputedReach {
+        let handle = reachOf(node.identified, root)
+        let key = metaKey(node)
+        var text = handle.text
+        if handle.nullable {
+            text = (text.contains("?") ? "(" + text + ")" : text) + "?." + key
+            if swift { text = "(" + text + ")" }
+        } else {
+            text += "." + key
+        }
+        let reach = metaRange(node, text)
+        reach.conditions = handle.conditions
+        reach.nullable = handle.nullable
+        return reach
+    }
+
+    /// The member of a generated handle type that holds the key a meta member reads: the part, or the id, which a type with a
+    /// root and a part holds in its root and one without a part as its own. For `@root` it is the root's id, which names the
+    /// root.
+    func metaKey(_ node: GesComputedNode) -> String {
+        if node.path[0] == "part" { return swift || ts ? "part" : "Part" }
+        let rooted = node.identified.handleKey.hasPart
+        return swift || ts ? rooted ? "root.id" : "id" : rooted ? "Root.Id" : "Id"
     }
 
     /// The record that the sums and polygons of a property read, and in a rule the state parameter.

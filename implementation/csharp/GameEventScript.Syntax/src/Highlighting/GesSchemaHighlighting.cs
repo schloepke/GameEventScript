@@ -57,6 +57,12 @@ internal static class GesSchemaHighlighting
                 if (position < text.Length && text[position] == '~') position++;
                 kind = GesSyntaxKind.Type;
             }
+            else if (c == '@' && start > 0 && text[start - 1] == '.' && position + 1 < text.Length && GesText.IsAsciiLower(text[position + 1]))
+            {
+                // A meta member of a handle in a visibility rule, `self.@root`.
+                position = WordEnd(text, position + 1);
+                kind = GesSyntaxKind.Builtin;
+            }
             else if (c == '#' && position + 1 < text.Length && GesText.IsAsciiLetter(text[position + 1]))
             {
                 position = WordEnd(text, position + 1);

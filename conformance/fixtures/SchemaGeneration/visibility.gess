@@ -32,6 +32,19 @@ handle @Guild of :Guild with id :Number integer between 0 and 999
 schema :Note as { text: :Text max 64, shared: :Boolean }
 handle @Note of :Note with id :Number integer between 0 and 999
 
+// Types with a root: the meta members of `self`, of a party value and of a handle field, present or not, in both forms.
+wire schema :Hand as { shared: :Boolean }
+handle @Hand of :Hand keyed by @Profile versioned by revision max 1000
+
+wire schema :Quest as {
+  rival: @Quest optional
+  helper: @Hand optional
+  seat: @Seat
+  bonus: :List(:Number integer) max 4
+}
+handle @Quest of :Quest keyed by @Guild with part :Number integer between 0 and 9
+handle @Seat of :Quest keyed by @Profile with part :Number integer between 0 and 999999999999999999
+
 wire schema :Lobby as { count: :Number integer between 0 and 99 }
 
 network :Account as {
@@ -42,11 +55,19 @@ network :Account as {
   party level: :Number integer between 0 and 99
   party reach: :Quantity(m) between 0m and 100m
   party share: :Percentage
+  party guild: @Guild
+  party quest: @Quest
   server publishes :Lobby reliable
   server owns @Profile visible where card.isPublic or self = party.viewer
   server owns @Member visible where party.admin or card.team = party.team and level >= party.level or
     rank has value and rank = party.rank or reach <= party.reach and share >= party.share or
     not (party.rank = #guest) and veteran and scores[:sum] > 100
   server owns @Guild visible where ticks + 1 > party.level or bonus[:sum] > 10 or party.admin
+  server owns @Hand visible where shared or self.@root = party.viewer
+  server owns @Quest visible where self.@root = party.guild or self.@part = party.quest.@part and self.@root <> party.quest.@root or
+    rival has value and rival.@root.@id < party.level or helper.@root has value and helper.@root = party.viewer or
+    (party.quest.@part default 9) > 8 and seat.@root <> party.viewer
+  server owns @Seat visible where bonus[:sum] + self.@part > 10 or rival.@part has value and rival.@part = party.level or
+    self.@root = party.viewer and party.quest.@root has value
   client owns @Note visible where shared or party.admin
 }

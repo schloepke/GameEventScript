@@ -3,10 +3,11 @@
 
 import ConformanceInstrumentation
 import GameEventScriptNetwork
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 import XCTest
 
-/// A warmed network session allocates nothing per round, plain and encrypted, over streams and datagrams.
+/// A warmed network session allocates nothing per round, plain and encrypted, over streams and datagrams, nor does a
+/// visibility rule with meta members.
 final class NetworkAllocationTests: XCTestCase {
     private static let source = """
         wire schema :World as { tick: :Number integer between 0 and 65535 }
@@ -36,6 +37,50 @@ final class NetworkAllocationTests: XCTestCase {
     func testWarmedDatagramSessionAllocatesNothing() throws {
         try measure(transport: .datagram, encrypted: false)
         try measure(transport: .datagram, encrypted: true)
+    }
+
+    func testWarmedVisibilityRulesAllocateNothing() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            let source = """
+                schema :Open as { open: :Boolean, peer: @Slot }
+                wire schema :Note as { value: :Number integer between 0 and 9 }
+                handle @Guild with id :Number integer between 0 and 999
+                handle @Slot of :Open keyed by @Guild with part :Number integer between 0 and 9
+                network :Game as {
+                  party guild: @Guild
+                  party slot: @Slot
+                  server sends :Note reliable
+                  server owns @Slot visible where self.@root = party.guild and self.@part < 5 or self.@root.@id > party.slot.@root.@id + 100 or
+                    peer.@root <> party.slot.@root and open
+                }
+                """
+            let store = try GesSchemaSet(parsing: source).network("Game").bind().stores[0]
+
+            func guild(_ id: Int64) throws -> GesHandle { try GesHandle(typeName: "Guild", id: .integer(id)) }
+
+            func slot(_ id: Int64, _ part: Int64) throws -> GesHandle { try GesHandle(typeName: "Slot", keyedBy: guild(id), part: .integer(part)) }
+
+            let party = GesValue.map(keys: ["guild", "slot"], values: [.handle(try guild(7)), .handle(try slot(3, 1))]).asMap
+            let state = GesValue.record(typeName: "Open", keys: ["open", "peer"], values: [.boolean(true), .handle(try slot(3, 9))])
+            let handles = [try slot(7, 4), try slot(7, 5), try slot(8, 4), try slot(104, 0)]
+            let scope = GesSchemaValues.StateScope()
+            var visible = 0
+
+            func round() {
+                for handle in handles where GesSchemaValues.shows(store, state: state, handle: handle, party: party, scope: scope) { visible += 1 }
+            }
+
+            round()
+            XCTAssertTrue(ges_allocation_begin())
+            for _ in 0..<1000 { round() }
+            let sample = ges_allocation_end()
+            XCTAssertTrue(sample.valid)
+            XCTAssertEqual(sample.allocations, 0)
+            XCTAssertEqual(visible, 2 * 1001, "Part 4 of the guild and the guild whose id is large enough.")
+        #endif
     }
 
     private func options(_ transport: GesNetworkTransport, encrypted: Bool, server: Bool) throws -> GesNetworkOptions {

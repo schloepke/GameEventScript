@@ -164,6 +164,13 @@ internal sealed partial class GesComputedEmitter
                 return Read(Root(node, root), Owner(node), node.Path, node.Type == GesComputedType.Percentage, IsSpatial(node.Type) ? node.Type : null);
             case GesComputedOp.Party:
                 return Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", ReachOf(node, root).Text);
+            case GesComputedOp.Meta:
+            {
+                var reach = MetaReach(node, root);
+                var read = Call("Read", reach.Text);
+                if (reach.Conditions.Count == 0) return read;
+                return $"({string.Join(" && ", reach.Conditions.ConvertAll(step => step.Condition))} ? {read} : {_helper}.{Camel("Nothing")})";
+            }
             case GesComputedOp.Vector or GesComputedOp.Point:
                 return Call(node.Op.ToString(), Expression(children[0], root), Expression(children[1], root), Expression(children[2], root));
             case GesComputedOp.Add or GesComputedOp.Subtract when IsSpatial(node.Type):
@@ -280,7 +287,7 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.HasValue:
             {
-                var child = children[0];
+                var child = children[0].Identified;
                 if (IsIdentity(child.Type) && child.Op is GesComputedOp.Literal or GesComputedOp.Self) return Call("Boolean", "true");
                 if (child.Op == GesComputedOp.Party) return Call("Boolean", ReachOf(child, root).Text + NotNull);
                 if (child.Type != GesComputedType.Record && !IsIdentity(child.Type)) return Call("Has", Expression(child, root));

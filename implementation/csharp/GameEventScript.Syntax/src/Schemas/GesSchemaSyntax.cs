@@ -337,7 +337,10 @@ internal enum GesSchemaExpressionKind : byte
     Self,
 
     // `party.name` (Name), a party value of the network a visibility rule reads.
-    Party
+    Party,
+
+    // A meta member `handle.@name` (Name) of a handle a visibility rule reads.
+    Meta
 }
 
 internal enum GesSchemaBinaryOperator : byte

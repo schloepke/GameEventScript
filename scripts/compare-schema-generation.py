@@ -201,7 +201,7 @@ PACKED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/packed.gess"
 NETWORK_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/network.gess"
 # Party values and visibility rules: a party struct, one rule function per held state and typed SetParty of the owning ends.
 VISIBILITY_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/visibility.gess"
-VISIBILITY_ROOTS = ["--root", "Account", "--root", "Profile", "--root", "Guild"]
+VISIBILITY_ROOTS = ["--root", "Account", "--root", "Profile", "--root", "Guild", "--root", "Hand", "--root", "Quest"]
 # A schema and a message of one name, which generate side by side only with a message suffix.
 MESSAGES_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/messages.gess"
 # Message sets with parameters: a wire set beside its model, and two model sets that convert into each other.

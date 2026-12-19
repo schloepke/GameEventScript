@@ -135,6 +135,9 @@
     case `self`
     /// `party.name`, a party value (the path's only name) of the network whose visibility rule reads it.
     case party
+    /// A meta member (the path's only name) of the handle that the child gives: `root`, the root's handle, or `id` or `part`,
+    /// a Number.
+    case meta
 
     /// The name in the canonical form and the layouts.
     @_spi(Generator) public var name: String {
@@ -198,6 +201,7 @@
         case .pointCount: "pointCount"
         case .`self`: "self"
         case .party: "party"
+        case .meta: "meta"
         }
     }
 
@@ -346,6 +350,16 @@
 
     static func of(handle: GesHandle) -> GesComputedValue { GesComputedValue(kind: .handle, integer: 0, number: 0, shape: .handle(handle)) }
 
+    /// The root of a handle of a type with a root, which holds that handle instead of a new one: the root has its id and no part.
+    static func of(rootOf handle: GesHandle) -> GesComputedValue { GesComputedValue(kind: .handle, integer: 1, number: 0, shape: .handle(handle)) }
+
+    var isRoot: Bool { kind == .handle && integer == 1 }
+
+    var handle: GesHandle {
+        guard case .handle(let handle) = shape else { preconditionFailure("The value is no handle.") }
+        return handle
+    }
+
     /// The name of a tag.
     @_spi(Generator) public var tagName: String {
         guard case .tag(let name) = shape else { preconditionFailure("The value is no Tag.") }
@@ -400,7 +414,7 @@
     /// The exact decimal of a literal, which the canonical form writes.
     @_spi(Generator) public let decimal: GesSchemaDecimal
     /// The field names from the record, or from the element for an item; for sum and count, the list; for a part, the part's
-    /// name.
+    /// name; for a meta member, its name.
     @_spi(Generator) public let path: [String]
     /// The first unit check.
     @_spi(Generator) public let first: Bool
@@ -413,12 +427,32 @@
     @_spi(Generator) public internal(set) var optionalSteps: [Bool] = []
     /// The members of the closed tag set a Tag field reads; nil for a tag literal and every other node.
     @_spi(Generator) public internal(set) var tags: [String]?
-    /// The handle type a handle field reads.
-    @_spi(Generator) public internal(set) var handleType = ""
+    /// The handle type a node of type Handle gives.
+    var handle: GesResolvedHandle?
     /// How many leading fields of the path `has value` around the read proves present.
     @_spi(Generator) public internal(set) var present = 0
     /// Whether the node gives nothing where an optional field it reads is absent; NaN, which is nothing too, is not counted.
     @_spi(Generator) public internal(set) var mayBeAbsent = false
+
+    /// The handle read whose identity a meta member gives, through every meta member; the node itself for any other node. A
+    /// meta member is present exactly where that handle is.
+    @_spi(Generator) public var identified: GesComputedNode {
+        var node = self
+        while node.op == .meta { node = node.children[0] }
+        return node
+    }
+
+    /// How a handle of the node's type is keyed: whether it has a part beside its root, and whether its id, or the part it
+    /// has, is a Text or a whole number with a declared range, unbounded without one.
+    @_spi(Generator) public var handleKey: (hasPart: Bool, isText: Bool, lower: Double, upper: Double) {
+        let type = handle!.id!
+        return (
+            hasPart: handle!.hasPart,
+            isText: type.kind == .text,
+            lower: type.constraints.lower.map { Double($0.value.canonical)! } ?? -Double.infinity,
+            upper: type.constraints.upper.map { Double($0.value.canonical)! } ?? Double.infinity
+        )
+    }
 
     init(
         _ op: GesComputedOp,
@@ -544,6 +578,26 @@ enum GesComputedMath {
             equal = sameUnit && GesComparison.near(a.numeric, b.numeric)
         }
         return .of(boolean: equal != negate)
+    }
+
+    /// `=` or `<>` of two handles of which at least one is the root of another. Binding gives both one handle type, whose handles
+    /// have no part, so the ids decide; a handle read from a state that holds one of another type is never equal.
+    static func equalRoots(_ a: GesComputedValue, _ b: GesComputedValue, _ type: String, _ negate: Bool) -> GesComputedValue {
+        if a.isNothing || b.isNothing { return .nothing }
+        let left = a.handle
+        let right = b.handle
+        let equal: Bool = (a.isRoot || GesText.scalarEqual(left.typeName, type)) && (b.isRoot || GesText.scalarEqual(right.typeName, type)) && GesHandle.keyEquals(left.id, right.id)
+        return .of(boolean: equal != negate)
+    }
+
+    /// A meta member of a handle of the type, without reading a state and without a new handle; nothing for nothing and for a
+    /// handle of another type, which only a state that does not fit its schema holds.
+    static func meta(_ value: GesComputedValue, _ type: String, _ name: String) -> GesComputedValue {
+        if value.kind != .handle { return .nothing }
+        let handle = value.handle
+        if !value.isRoot && !GesText.scalarEqual(handle.typeName, type) { return .nothing }
+        if name == "root" { return .of(rootOf: handle) }
+        return (name == "id" ? handle.id : handle.part).integerValue.map { .of(integer: $0) } ?? .nothing
     }
 
     static func not(_ a: GesComputedValue) -> GesComputedValue { a.kind == .true ? .of(boolean: false) : a.kind == .false ? .of(boolean: true) : .nothing }
@@ -842,6 +896,13 @@ enum GesComputedEvaluation {
         case .less, .lessOrEqual, .greater, .greaterOrEqual:
             let relation = node.op == .less ? 0 : node.op == .lessOrEqual ? 1 : node.op == .greater ? 2 : 3
             return GesComputedMath.compare(evaluate(children[0], scope, item), evaluate(children[1], scope, item), node.first, relation)
+        case .meta:
+            return GesComputedMath.meta(evaluate(children[0], scope, item), children[0].handle!.name, node.path[0])
+        case .equal where children[0].op == .meta || children[1].op == .meta, .notEqual where children[0].op == .meta || children[1].op == .meta:
+            let a = evaluate(children[0], scope, item)
+            let b = evaluate(children[1], scope, item)
+            guard let type = children[0].handle else { return GesComputedMath.equal(a, b, node.first, node.op == .notEqual) }
+            return GesComputedMath.equalRoots(a, b, type.name, node.op == .notEqual)
         case .equal, .notEqual:
             return GesComputedMath.equal(evaluate(children[0], scope, item), evaluate(children[1], scope, item), node.first, node.op == .notEqual)
         case .and, .or:
@@ -916,8 +977,8 @@ enum GesComputedCanonical {
         case .field, .item:
             output += node.op == .field ? "field" : "item"
             for name in node.path { output += " " + name }
-        case .part:
-            output += "part " + node.path[0] + " "
+        case .part, .meta:
+            output += node.op.name + " " + node.path[0] + " "
             write(node.children[0], &output)
         case .party:
             output += "party " + node.path[0]

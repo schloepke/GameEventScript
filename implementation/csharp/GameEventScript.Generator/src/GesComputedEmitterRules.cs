@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Generic;
+using System.Globalization;
 using GameEventScript.Api;
 
 namespace GameEventScript.Generator;
@@ -108,8 +109,48 @@ internal sealed partial class GesComputedEmitter
     {
         GesComputedOp.Self => new GesComputedReach { Text = _rule!.Handle },
         GesComputedOp.Party => _rule!.Parties[node.Path[0]],
+        GesComputedOp.Meta => MetaReach(node, root),
         _ => _access.Reach(Root(node, root), Owner(node), node.Path)
     };
+
+    // The whole number a meta member gives, with the range its key declares.
+    private GesComputedReach MetaRange(GesComputedNode node)
+    {
+        var constraints = node.Children[0].Handle!.Id.Constraints;
+        return new GesComputedReach
+        {
+            Integer = true,
+            Big = _ts,
+            Lower = constraints.Lower is { } lower ? double.Parse(lower.Value.Canonical, CultureInfo.InvariantCulture) : double.NegativeInfinity,
+            Upper = constraints.Upper is { } upper ? double.Parse(upper.Value.Canonical, CultureInfo.InvariantCulture) : double.PositiveInfinity
+        };
+    }
+
+    // A Number meta member of a handle: a member of the generated handle type, optional where the handle is.
+    private GesComputedReach MetaReach(GesComputedNode node, string root)
+    {
+        var handle = node.Identified;
+        var reach = ReachOf(handle, root);
+        var key = MetaKey(node);
+        var text = reach.Text;
+        if (reach.Nullable)
+        {
+            text = (text.Contains('?') ? "(" + text + ")" : text) + "?." + key;
+            if (_swift) text = "(" + text + ")";
+        }
+        else text += "." + key;
+        var range = MetaRange(node);
+        return new GesComputedReach { Text = text, Conditions = reach.Conditions, Nullable = reach.Nullable, Integer = true, Big = range.Big, Lower = range.Lower, Upper = range.Upper };
+    }
+
+    // The member of a generated handle type that holds the key a meta member reads: the part, or the id, which a type with a root
+    // and a part holds in its root and one without a part as its own. For `@root` it is the root's id, which names the root.
+    private string MetaKey(GesComputedNode node)
+    {
+        if (node.Path[0] == "part") return CamelCase ? "part" : "Part";
+        var rooted = node.Identified.Handle!.HasPart;
+        return CamelCase ? rooted ? "root.id" : "id" : rooted ? "Root.Id" : "Id";
+    }
 
     // The record that the sums and polygons of a property read, and in a rule the state parameter.
     private string RecordRoot => _rule is { } rule ? rule.State : _swift ? "self" : "this";

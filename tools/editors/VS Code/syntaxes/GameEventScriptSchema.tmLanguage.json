@@ -67,6 +67,11 @@
         {
           "match": "@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*(?:\\(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\\))?~?",
           "name": "support.type.handle.gameeventscript.schema"
+        },
+        {
+          "comment": "Meta members of a handle in a visibility rule, such as self.@root.",
+          "match": "(?<=\\.)@(?:root|id|part)\\b",
+          "name": "support.function.meta.gameeventscript.schema"
         }
       ]
     },

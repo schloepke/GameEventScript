@@ -144,7 +144,8 @@ one Number. A word of ASCII letters and digits is Keyword when it is one of `sch
 `depth`, `tags`, `wire`, `model`, `let`, `default`, `true`, `false`, `abstract`, `shared`, `with`, `all`, `without`, `computed`,
 `by`, `when`, `otherwise`, `or`, `not`, `of`, `min`, `clamp`, `abs`, `has`, `handle`, `attached`, `keyed`, `versioned`, `owns`, `projection` and `sending`, or `state` directly after `sending`, `to` directly after `attached`, `id` or `part` directly after `with`, or `revision` or `hash` directly after `by`, `block` directly before `word`, `value` or `body`, and those three directly after `block`; otherwise a word that starts with an
 uppercase letter, joined like a Type, is Message, and any other word is Identifier. `@` before an uppercase letter
-starts a Type joined the same way, including a directly following `(:Name)` and `~`, as in `@Unit(:UnitDisplay)~`. *Since: Unreleased — handles, projections, `sending state`, `exactly`, handle clauses, `shared`, block markers.*
+starts a Type joined the same way, including a directly following `(:Name)` and `~`, as in `@Unit(:UnitDisplay)~`. `@` directly after `.` and before a lowercase letter starts a Builtin over
+letters and digits, as in `self.@root`. *Since: Unreleased — handles, meta members, projections, `sending state`, `exactly`, handle clauses, `shared`, block markers.*
 A `"` or `'` starts a String that ends after the same quote, where a doubled quote stays inside, or else at the end of
 its line, as in `default "17:00"`. *Since: Unreleased — text defaults.*
 
@@ -161,7 +162,7 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | --- | --- | --- | --- | --- |
 | Plain | whitespace, line breaks, a BOM, unrecognized text | whitespace, other words | whitespace, line breaks, a BOM, unquoted words | whitespace, line breaks, a BOM, punctuation |
 | Keyword | keywords such as `transaction`, contextual keywords such as `between`, `from`, `first`, `resolved`, `handle`, the verbs `set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove` where they start a statement, the words of deferred sends such as `change`, `creation`, `removal`, `success`, `failure`, `conflict` and `result` after `emit on`, operators, `true`, `false`, `nothing` | directives, mnemonics, `unit`, `=` | `:Schema`, `true`, `false`, `nothing`, `with` | the schema keywords |
-| Builtin | intrinsics, selectors, `:namespace.name` extension names, units of `:Quantity(...)`, inline-assembly opcodes, handle meta members such as `@id` after `.` | — | `fibonacci` and `factorial` of `:Series` | — |
+| Builtin | intrinsics, selectors, `:namespace.name` extension names, units of `:Quantity(...)`, inline-assembly opcodes, handle meta members such as `@id` after `.` | — | `fibonacci` and `factorial` of `:Series` | meta members such as `@root` after `.` |
 | Identifier | variables, bindings, parameters, fields, members, argument labels, map keys | attribute names before `=` | keys, labels, handler parameters | other words starting in lowercase, such as field and parameter names |
 | Message | message and handler names | — | message names of `:Message` and `:Handler` | other words starting in uppercase |
 | Type | type names such as `:Number` and record types, handle types such as `@Target~` and `@Unit(:UnitDisplay)` | capitalized words that name no label | `:Name` of typed forms and the schema type, the `@Type` of a handle | `:Name`, `@Name` and `@Name~` |

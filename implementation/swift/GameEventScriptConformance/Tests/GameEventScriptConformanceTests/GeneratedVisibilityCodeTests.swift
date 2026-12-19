@@ -99,6 +99,7 @@ final class GeneratedVisibilityCodeTests: XCTestCase {
         let network = try network()
         var random = Seeded(state: 17)
         var tested = [0, 0]
+        var rooted = [0, 0]
         for round in 0..<3000 {
             let party = try randomParty(&random)
             var profile = VisibilityWire.Profile()
@@ -132,9 +133,36 @@ final class GeneratedVisibilityCodeTests: XCTestCase {
             let handle = try VisibilityWire.GuildHandle(id: Int64.random(in: 0..<1000, using: &random))
             visible = Account.isGuildVisible(guild, handle: handle, party: party)
             XCTAssertEqual(try runtime(network, "Guild", try guild.toGesValue(), handle.toHandle(), party), visible, "@Guild in round \(round)")
+
+            let quest = VisibilityWire.Quest()
+            quest.seat = try VisibilityWire.SeatHandle(root: randomProfile(&random), part: Int64.random(in: 0..<6, using: &random))
+            if Bool.random(using: &random) {
+                quest.rivalOptional = try VisibilityWire.QuestHandle(root: VisibilityWire.GuildHandle(id: Int64.random(in: 0..<100, using: &random)), part: Int64.random(in: 0..<10, using: &random))
+            }
+            if Bool.random(using: &random) { quest.helperOptional = try VisibilityWire.HandHandle(id: Bool.random(using: &random) ? "ann" : "bob") }
+            for _ in 0..<Int.random(in: 0..<5, using: &random) { quest.bonus.append(Int64.random(in: -4..<5, using: &random)) }
+            let questState = try quest.toGesValue()
+            let entry = try VisibilityWire.QuestHandle(root: VisibilityWire.GuildHandle(id: Int64.random(in: 0..<3, using: &random)), part: Int64.random(in: 0..<10, using: &random))
+            visible = Account.isQuestVisible(quest, handle: entry, party: party)
+            XCTAssertEqual(try runtime(network, "Quest", questState, entry.toHandle(), party), visible, "@Quest in round \(round)")
+            rooted[visible ? 1 : 0] += 1
+            let large = Int.random(in: 0..<4, using: &random) == 0
+            let seat = try VisibilityWire.SeatHandle(root: randomProfile(&random), part: large ? 999_999_999_999_999_999 - Int64.random(in: 0..<3, using: &random) : Int64.random(in: 0..<10, using: &random))
+            visible = Account.isSeatVisible(quest, handle: seat, party: party)
+            XCTAssertEqual(try runtime(network, "Seat", questState, seat.toHandle(), party), visible, "@Seat in round \(round)")
+            rooted[visible ? 1 : 0] += 1
+            var hand = VisibilityWire.Hand()
+            hand.shared = Int.random(in: 0..<4, using: &random) == 0
+            let handHandle = try VisibilityWire.HandHandle(id: Bool.random(using: &random) ? "ann" : "bob", version: Int64.random(in: 0..<10, using: &random))
+            visible = Account.isHandVisible(hand, handle: handHandle, party: party)
+            XCTAssertEqual(try runtime(network, "Hand", try hand.toGesValue(), handHandle.toHandle(), party), visible, "@Hand in round \(round)")
+            XCTAssertEqual(hand.shared || party.viewer?.id == handHandle.id, visible, "The owner of the root sees its entry.")
         }
+        XCTAssertTrue(rooted[0] > 100 && rooted[1] > 100, "The rooted entries are visible and hidden often enough to compare both.")
         XCTAssertTrue(tested[0] > 100 && tested[1] > 100, "The members are visible and hidden often enough to compare both.")
     }
+
+    private func randomProfile(_ random: inout Seeded) throws -> VisibilityWire.ProfileHandle { try VisibilityWire.ProfileHandle(id: Bool.random(using: &random) ? "ann" : "bob") }
 
     // Party values with each value absent or present.
     private func randomParty(_ random: inout Seeded) throws -> Account.Party {
@@ -148,6 +176,8 @@ final class GeneratedVisibilityCodeTests: XCTestCase {
         if present() { party.level = Int64.random(in: 0..<100, using: &random) }
         if present() { party.reach = Double(Int.random(in: 0...200, using: &random)) * 0.5 }
         if present() { party.share = Double(Int.random(in: 0...100, using: &random)) / 100 }
+        if present() { party.guild = try VisibilityWire.GuildHandle(id: Int64.random(in: 0..<3, using: &random)) }
+        if present() { party.quest = try VisibilityWire.QuestHandle(root: VisibilityWire.GuildHandle(id: Int64.random(in: 0..<3, using: &random)), part: Int64.random(in: 0..<10, using: &random)) }
         return party
     }
 }

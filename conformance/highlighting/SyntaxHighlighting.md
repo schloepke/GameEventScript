@@ -294,6 +294,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema meta members of handles in a visibility rule","language":"gess","source":"schema :C as { open: :Boolean, peer: @S optional }\nhandle @G with id :Number integer between 0 and 9\nhandle @S of :C keyed by @G with part :Number integer between 0 and 9\nwire schema :W as { open: :Boolean }\nnetwork :N as {\n  party guild: @G\n  server publishes :W latest\n  server owns @S visible where self.@root = party.guild and self.@part < 5 or\n    peer has value and peer.@root.@id = 3\n}\n","expect":[{"text":"self","kind":"keyword"},{"text":"@root","occurrence":0,"kind":"builtin"},{"text":"@part","kind":"builtin"},{"text":"peer","occurrence":2,"kind":"identifier"},{"text":"@root","occurrence":1,"kind":"builtin"},{"text":"@id","kind":"builtin"},{"text":"@G","occurrence":2,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema handle conflict policy","language":"gess","source":"schema :C as { keep: :Boolean, overwrite: :Boolean }\nhandle @U of :C with id :Text max 8 versioned by revision\n  conflicts keep max 8 without overwrite\nhandle @V with id :Text max 8 conflicts reject\n","expect":[{"text":"keep","occurrence":0,"kind":"identifier"},{"text":"overwrite","occurrence":0,"kind":"identifier"},{"text":"conflicts","occurrence":0,"kind":"keyword"},{"text":"keep","occurrence":1,"kind":"keyword"},{"text":"max","occurrence":1,"kind":"keyword"},{"text":"8","occurrence":2,"kind":"number"},{"text":"without","kind":"keyword"},{"text":"overwrite","occurrence":1,"kind":"keyword"},{"text":"reject","kind":"keyword"}],"diagnostics":[]}
 ```
 

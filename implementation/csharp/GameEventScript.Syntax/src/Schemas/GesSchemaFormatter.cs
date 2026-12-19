@@ -377,6 +377,10 @@ internal static class GesSchemaFormatter
                 builder.Append('.');
                 Name(expression.Name, builder);
                 break;
+            case GesSchemaExpressionKind.Meta:
+                Expression(children[0], 10, builder);
+                builder.Append(".@").Append(expression.Name);
+                break;
             case GesSchemaExpressionKind.Function when expression.Name is "atan2" or "hypot":
                 builder.Append(expression.Name).Append('(');
                 for (var index = 0; index < children.Length; index++)

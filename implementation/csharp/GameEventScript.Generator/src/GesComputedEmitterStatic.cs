@@ -185,6 +185,14 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Self or GesComputedOp.Party:
                 return Read(node, analysis);
+            case GesComputedOp.Meta:
+            {
+                var handle = Analyze(node.Children[0], analysis);
+                if (IsIdentity(node.Type)) return new Facts { MayBeNothing = handle.MayBeNothing };
+                var key = Declared(MetaRange(node), percentage: false);
+                key.MayBeNothing = handle.MayBeNothing;
+                return key;
+            }
             case GesComputedOp.Negate:
             {
                 var a = Analyze(children[0], analysis);
@@ -605,7 +613,7 @@ internal sealed partial class GesComputedEmitter
                     var literal = Literal(node);
                     return new Text(literal, literal.StartsWith("-", System.StringComparison.Ordinal) ? 9 : 10);
                 }
-            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Self or GesComputedOp.Party:
+            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Self or GesComputedOp.Party or GesComputedOp.Meta:
                 return Field(node, want, root);
             case GesComputedOp.Negate:
             {
@@ -940,7 +948,7 @@ internal sealed partial class GesComputedEmitter
         Text Right() => Emit(children[1], Want.Plain, root);
 
         // An optional field that is only ever absent reads its fallback directly.
-        if (children[0].Op is GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Party && children[0].Type != GesComputedType.Record)
+        if (children[0].Op is GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Party or GesComputedOp.Meta && children[0].Type != GesComputedType.Record)
         {
             var reach = ReachOf(children[0], root);
             if (reach.ComputedName.Length == 0 && reach.Conditions.Count + (reach.Nullable ? 1 : 0) > 0 && (reach.Conditions.Count == 0 || !reach.Nullable))
@@ -963,7 +971,7 @@ internal sealed partial class GesComputedEmitter
 
     private Text HasValue(GesComputedNode node, string root)
     {
-        var child = node.Children[0];
+        var child = node.Children[0].Identified;
         if (child.Type == GesComputedType.Record) return new Text(Present(Root(child, root), Owner(child), child.Path), 4);
         var facts = _facts[child];
         if (!facts.MayBeNothing) return new Text("true", 10);

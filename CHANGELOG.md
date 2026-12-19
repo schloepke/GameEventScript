@@ -279,6 +279,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   layout does, so `withComputedFields` and `GesStaticStore.read(json, layout)` derive the same computed fields from it,
   and a client that reads the model layout for its views needs no second generation layout for a store export. Binding,
   handle types and networks still need a generation layout and fail on a model layout with `GesApiError`.
+- Visibility rules read who an entry belongs to: `.@root`, `.@id` and `.@part` of `self`, of party values and of handle
+  fields, as in `server owns @Loadout visible where self.@root = party.account`, without reading a state. `@root` gives a
+  handle of the root type that compares by `=` and `<>`; `@id` and `@part` are read when they are Numbers, while a Text
+  one, a missing root, id or part, another handle type and a use outside a visibility rule are `schema.invalidExpression`.
+  The canonical form writes `(meta root (self))`, so rules without meta members keep their network hash and generated
+  code. `GesSchemaValues.IsVisible` and the generated `Is<Type>Visible` functions of C#, Swift and TypeScript support
+  them, and the highlighters and TextMate grammars color them like the meta members of scripts.
+  specs/Network.md#visibility-meta-members, specs/Schemas.md#generated-visibility-rules.
 - Networks declare party values and visibility rules: `party viewer: @Profile` declares a value the embedding will set
   per connection (a handle type, Boolean, closed Tag or number), and `server owns @Profile visible where card.isPublic
   or self = party.viewer` gives the owned store a rule that reads the full state, `self` (the entry's handle) and

@@ -175,6 +175,11 @@ extension GesComputedEmitter {
             return facts
         case .field, .item, .`self`, .party:
             return read(node, analysis)
+        case .meta:
+            let handle = analyze(children[0], analysis)
+            let facts = Self.isIdentity(node.type) ? Facts() : Self.declared(metaRange(node, ""))
+            facts.mayBeNothing = handle.mayBeNothing
+            return facts
         case .negate:
             let a = analyze(children[0], analysis)
             let facts = Facts(-a.upper, -a.lower)
@@ -586,7 +591,7 @@ extension GesComputedEmitter {
             // A negative literal is a negation, which a following member access would otherwise bind first.
             let text = literal(node)
             return Text(text, text.hasPrefix("-") ? 9 : 10)
-        case .field, .item, .`self`, .party:
+        case .field, .item, .`self`, .party, .meta:
             return fieldText(node, want, root)
         case .negate:
             let operand = emit(children[0], .plain, root)
@@ -818,7 +823,7 @@ extension GesComputedEmitter {
         // The fallback is emitted only in the form that uses it.
         let right = { self.emit(children[1], .plain, root) }
         // An optional field that is only ever absent reads its fallback directly.
-        if (children[0].op == .field || children[0].op == .item || children[0].op == .party) && children[0].type != .record {
+        if (children[0].op == .field || children[0].op == .item || children[0].op == .party || children[0].op == .meta) && children[0].type != .record {
             let reach = reachOf(children[0], root)
             if reach.computedName.isEmpty && reach.conditions.count + (reach.nullable ? 1 : 0) > 0 && (reach.conditions.isEmpty || !reach.nullable) {
                 let conditions = reach.conditions.filter { $0.step >= children[0].present }.map(\.condition)
@@ -834,7 +839,7 @@ extension GesComputedEmitter {
     }
 
     private func hasValue(_ node: GesComputedNode, _ root: String) -> Text {
-        let child = node.children[0]
+        let child = node.children[0].identified
         if child.type == .record { return Text(present(self.root(child, root), owner(child), child.path), 4) }
         let facts = self.facts[ObjectIdentifier(child)]!
         if !facts.mayBeNothing { return Text("true", 10) }

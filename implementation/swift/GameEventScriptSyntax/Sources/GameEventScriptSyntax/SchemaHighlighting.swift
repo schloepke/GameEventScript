@@ -44,6 +44,10 @@ enum GesSchemaHighlighting {
                 position = GesNames.handleProjectionEnd(bytes, GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1)))
                 if position < bytes.count && bytes[position] == 126 { position += 1 }
                 kind = .type
+            } else if byte == 64 && GesNames.lower(next) && start > 0 && bytes[start - 1] == 46 {
+                // A meta member of a handle in a visibility rule, `self.@root`.
+                position = wordEnd(bytes, position + 1)
+                kind = .builtin
             } else if byte == 35 && (GesNames.lower(next) || GesNames.upper(next)) {
                 position = wordEnd(bytes, position + 1)
                 kind = .tag

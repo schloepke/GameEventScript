@@ -253,7 +253,7 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaExpressionSyntax Function(string name, int offset, params GesSchemaExpressionSyntax[] arguments)
         => Checked(new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Function, Name = name, Children = arguments, Offset = offset });
 
-    // Member access `record.field`, the list aggregates `list[:sum]`, `list[:sum item => value]` and `list[:count]`, and the
+    // Member access `record.field`, the meta members `handle.@root`, `.@id` and `.@part`, the list aggregates `list[:sum]`, `list[:sum item => value]` and `list[:count]`, and the
     // projection `list[:select item => value]`.
     private GesSchemaExpressionSyntax ReadPostfix()
     {
@@ -265,6 +265,14 @@ internal sealed partial class GesSchemaSourceReader
                 var offset = ++_position;
                 var member = At("`") ? ReadQuotedName() : ReadName(GesText.IsFieldName, "field name");
                 value = Checked(new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Member, Name = member, Children = [value], Depth = value.Depth + 1, Offset = offset });
+                continue;
+            }
+
+            if (At(".@") && _position + 2 < _text.Length && GesText.IsAsciiLower(_text[_position + 2]))
+            {
+                var offset = _position += 2;
+                var meta = ReadName(GesText.IsFieldName, "meta member name");
+                value = Checked(new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Meta, Name = meta, Children = [value], Depth = value.Depth + 1, Offset = offset });
                 continue;
             }
 

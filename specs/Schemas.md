@@ -155,7 +155,7 @@ unary       = ( "-" | "not" | "abs" | function ) unary | power
 function    = "sqrt" | "√" | "cbrt" | "∛" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "exp" | "ln"
             | "floor" | "ceil" | "truncate" | "round" "half" ( "even" | "up" | "down" ) | "rad" | "deg"
 power       = ( postfix | ( "abs" | function ) "(" expression ")" ) [ "^" unary | "²" | "³" ]
-postfix     = primary { "." name | "[" ":" "count" "]" | "[" ":" "sum" [ LowerName "=>" expression ] "]" }
+postfix     = primary { "." name | ".@" LowerName | "[" ":" "count" "]" | "[" ":" "sum" [ LowerName "=>" expression ] "]" }
 primary     = literal | "true" | "false" | "$" ConstantName | "#" TagName | name | "(" expression ")"
             | "self" | "party" "." name
             | ( "min" | "max" ) "of" sum "and" sum { "and" sum }
@@ -743,7 +743,9 @@ schema :SoundMade as {
   [visibility rule](Network.md#visibility-rules) of a network's `owns` route: `self` is the entry's handle and
   `party.viewer` a [party value](Network.md#party-values) of the network. Both words are reserved in every computed
   expression, so a field named `self` or `party` is read in backticks there, as `` `party` ``; outside a visibility
-  rule `self` and `party.name` are `schema.invalidExpression`, and a bare `party` without `.name` is too.
+  rule `self` and `party.name` are `schema.invalidExpression`, and a bare `party` without `.name` is too. A rule also reads the
+  [meta members](Network.md#visibility-meta-members) `.@root`, `.@id` and `.@part` of a handle, written as in scripts;
+  elsewhere they are `schema.invalidExpression`.
 - **A sum adds from left to right**, starting with its first element; an empty list gives the integer 0, which the field's
   type gives its unit. That 0 has no unit, so a sum of quantities or percentages stands alone, as the expression, a value of
   a choice or a side of `default`; inside arithmetic it is `schema.invalidExpression`. A sum or count reads a list that is
@@ -1607,7 +1609,7 @@ the other declaration.*
 | `schema.packedTooWide` | a packed schema's fields take more than 64 bits or more than its declared `packed(n)` |
 | `schema.invalidAbstract` | an abstract schema is a field type, list element, union alternative, a bound or checked root, or a model root |
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields), the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) reads an optional field that may be absent without `has value` or `default`; a party value, which may be absent too, never asks for a guard |
-| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name` *(Since: Unreleased)* |
+| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, or a second `owns` or `subscribes` names the same handle type |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
@@ -1765,8 +1767,9 @@ fallback last, `min`, `max`, `clamp`, `default`, `hasValue`, `sum` with the list
 the functions `power` (also for `²` and `³`, whose exponent is `(number 2e0)` or `(number 3e0)`), `sqrt` (also for `√`),
 `cbrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `hypot`, `exp`, `ln`, `floor`, `ceil`, `truncate`,
 `roundHalfEven`, `roundHalfUp`, `roundHalfDown`, `rad` and `deg`. A name in backticks is written as its plain name.
-A [visibility rule](Network.md#visibility-rules) writes `self` as `(self)` and `party.name` as `(party <name>)`
-(*Since: Unreleased*).
+A [visibility rule](Network.md#visibility-rules) writes `self` as `(self)`, `party.name` as `(party <name>)` and a
+[meta member](Network.md#visibility-meta-members) as `(meta <name> <handle>)`, with `root`, `id` or `part` and the
+handle's own form, so `self.@root.@id` is `(meta id (meta root (self)))` (*Since: Unreleased*).
 The variable of a projection is not written, so renaming it keeps the hash.
 
 `<type>` is written as:
@@ -3194,7 +3197,8 @@ that is absent gives nothing, which the three-valued `and` and `or` take as the 
 or self = party.viewer` shows a public profile without a viewer, while a private one stays hidden until the viewer is
 its owner. The function follows the [computed fields](#computed-fields) exactly: the same analysis chooses the plain
 binary64 or Boolean form where the bits provably match, else the dynamic form over `GesComputed`, and sums and polygons
-become private static helpers of the network type. An owned type whose state the generation does not hold gets no
+become private static helpers of the network type. A [meta member](Network.md#visibility-meta-members) reads the members
+of the generated handle types, and a comparison with `@root` compares the ids alone. An owned type whose state the generation does not hold gets no
 function; generate with the state schema as an additional root. Networks without rules generate unchanged code.
 
 ### Schema sets
@@ -4002,7 +4006,9 @@ any, then `members` and `memberWidth`; a schema
   order, each with `name` and `type`, the type as the [network hash](Network.md#network-hash) writes it; an owner with a
   [visibility rule](Network.md#visibility-rules) adds `visible` after its other members, with `canonical`, the rule's
   prefix form, and `rule`, its checked expression tree as a computed field's `expression` writes it, where a party value
-  reads as `op` `party` with its name as `path` and `self` as `op` `self`.
+  reads as `op` `party` with its name as `path`, `self` as `op` `self`, and a
+  [meta member](Network.md#visibility-meta-members) as `op` `meta` with its name (`root`, `id` or `part`) as `path` and its
+  handle as the only operand, of type `Handle` for `root` and `Number` for `id` and `part`.
 - An encoding has `kind`, then `named` for a value written as a [named type](#declarations) of one alternative, and then
   the members of its kind. `named` is the declared name without `:`, such as `FieldError` for `message: :FieldError` with
   `type :FieldError as :Text max 128`, on a field, a List element, a Map value or a union alternative, also one that a named

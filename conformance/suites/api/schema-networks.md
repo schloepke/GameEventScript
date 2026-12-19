@@ -1971,6 +1971,709 @@ schema: {"error": {"code": "schema.invalidExpression", "line": 8, "column": 38}}
 
 ---
 
+## Test: a rule reads meta members of handles
+
+A meta member writes `(meta name value)` around the prefix form of its handle: `self`, a party value or a handle field, and `@root` of any of them again a handle with meta members of its own.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-meta
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@root = party.guild or self.@part < 5 and self.@root.@id > party.banner.@root.@id or party.banner.@part = self.@part or backup.@root has value and backup.@root <> party.account\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes Lobby reliable 0 2588d3a9ed271c60\nparty account @Account\nparty guild @Guild\nparty banner @Banner\nparty level Number integer between 0e0 999e0\nowns server Vault c46454e9364ffb2e 07919de3cca4e0ff visible (or (or (or (equal (meta root (self)) (party guild)) (and (less (meta part (self)) (number 5e0)) (greater (meta id (meta root (self))) (meta id (meta root (party banner)))))) (equal (meta part (party banner)) (meta part (self)))) (and (hasValue (meta root (field backup))) (notEqual (meta root (field backup)) (party account))))\nstore Vault server Slots d37f729e35192ed9\n", "hash": "104f81f3c5e486ae"}}
+```
+
+---
+
+## Test: a root is equal to its handle
+
+The party account is the root of the entry, so the rule is true.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-owner
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Loadout visible where self.@root = party.account\n}\n"]
+  network: "Game"
+  visible: {"store": "Loadout", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Loadout:ann"}, "party": {"type": ":Map", "entries": [{"key": "account", "value": {"type": ":Handle", "value": "@Account:ann"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: a root differs from another handle of its type
+
+The party account is another root, so the rule is false.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-stranger
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Loadout visible where self.@root = party.account\n}\n"]
+  network: "Game"
+  visible: {"store": "Loadout", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Loadout:ann"}, "party": {"type": ":Map", "entries": [{"key": "account", "value": {"type": ":Handle", "value": "@Account:bob"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a root compares with nothing while the party value is unset
+
+Without an account the comparison gives nothing, which hides the entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-unset
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Loadout visible where self.@root = party.account\n}\n"]
+  network: "Game"
+  visible: {"store": "Loadout", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Loadout:ann"}, "party": {"type": ":Map", "entries": []}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a negated root comparison hides while the party value is unset
+
+`not` of nothing is nothing, so the entry stays hidden until the account is set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-negated-unset
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Loadout visible where not (self.@root = party.account)\n}\n"]
+  network: "Game"
+  visible: {"store": "Loadout", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Loadout:ann"}, "party": {"type": ":Map", "entries": []}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a negated root comparison shows to another party
+
+`not` of false is true.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-negated-stranger
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Loadout visible where self.@root <> party.account\n}\n"]
+  network: "Game"
+  visible: {"store": "Loadout", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Loadout:ann"}, "party": {"type": ":Map", "entries": [{"key": "account", "value": {"type": ":Handle", "value": "@Account:bob"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: a root of a type with a part leaves the part out
+
+`@Vault:7/3` and `@Vault:7/4` share the root `@Guild:7`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-part
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@root = party.guild\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": [{"key": "guild", "value": {"type": ":Handle", "value": "@Guild:7"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: two roots compare
+
+The roots of a keyed handle and of an attached one are handles of one type, whatever their parts.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-root
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@root = party.banner.@root\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": [{"key": "banner", "value": {"type": ":Handle", "value": "@Banner:7/9"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: the id of a root is a Number
+
+`self.@root.@id` of `@Vault:7/3` is 7.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-id
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@root.@id < party.level\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": [{"key": "level", "value": {"type": ":Number.int64", "value": "8"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: the id of a party value is a Number
+
+`party.guild.@id` is 7, which is not below itself.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-party-id
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where party.guild.@id < self.@root.@id\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": [{"key": "guild", "value": {"type": ":Handle", "value": "@Guild:7"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a part is a Number
+
+`self.@part` of `@Vault:7/3` is 3.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-part
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@part + 1 = party.banner.@part\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": [{"key": "banner", "value": {"type": ":Handle", "value": "@Banner:1/4"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: a part of an unset party value is nothing
+
+The comparison gives nothing and hides the entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-part-unset
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@part <> party.banner.@part\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": []}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: a meta member of an unset party value takes a fallback
+
+`default` replaces the nothing of `party.banner.@part` by 3.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-part-default
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@part = (party.banner.@part default 3)\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": []}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: the root of a handle field
+
+A handle field allows the same members; the guard proves the optional field present.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-field-root
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where backup has value and backup.@root = party.account\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "backup", "value": {"type": ":Handle", "value": "@Loadout:ann~5"}}, {"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": [{"key": "account", "value": {"type": ":Handle", "value": "@Account:ann"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: the root of an absent handle field
+
+The guard is false, which hides the entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-field-root-absent
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where backup has value and backup.@root = party.account\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": [{"key": "account", "value": {"type": ":Handle", "value": "@Account:ann"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": false}
+```
+
+---
+
+## Test: has value of a root proves its handle
+
+`backup.@root has value` guards `backup` as `backup has value` does.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-has-value
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where backup.@root has value and backup.@root = party.account\n}\n"]
+  network: "Game"
+  visible: {"store": "Vault", "state": {"type": ":Slots", "entries": [{"key": "backup", "value": {"type": ":Handle", "value": "@Loadout:ann"}}, {"key": "shared", "value": {"type": ":Boolean", "value": false}}]}, "self": {"type": ":Handle", "value": "@Vault:7/3"}, "party": {"type": ":Map", "entries": [{"key": "account", "value": {"type": ":Handle", "value": "@Account:ann"}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"visible": true}
+```
+
+---
+
+## Test: the root of an optional handle field needs a guard
+
+An unguarded optional handle field may be absent, `schema.computedMayBeAbsent`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-unguarded
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where backup.@root = party.account\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.computedMayBeAbsent", "line": 15, "column": 44}}
+```
+
+---
+
+## Test: a root compares with handles of its type only
+
+The root of `@Vault` is a `@Guild`, not an `@Account`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-other-type
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@root = party.account\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 49}}
+```
+
+---
+
+## Test: a handle is not its root
+
+`self` is a `@Vault`, its root a `@Guild`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-self
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@root = self\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 49}}
+```
+
+---
+
+## Test: a type without a root has no @root
+
+`@Guild` is a root itself.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-missing
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where party.guild.@root = party.guild\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 49}}
+```
+
+---
+
+## Test: a root has no root
+
+A root never has a root of its own.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-root-twice
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@root.@root = party.guild\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 48}}
+```
+
+---
+
+## Test: a Text id is not read
+
+No expression reads a Text, so `@id` of an `@Account` is an error; the handles compare instead.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-id-text
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Loadout visible where self.@root.@id = party.account.@id\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 50}}
+```
+
+---
+
+## Test: a type with a root has no id of its own
+
+The id of `@Vault` is its root’s, read as `self.@root.@id`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-id-rooted
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@id = 7\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 42}}
+```
+
+---
+
+## Test: a Text part is not read
+
+The part of `@Chest` is a Text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-part-text
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Chest visible where self.@part = 1\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 42}}
+```
+
+---
+
+## Test: a type without a part has no @part
+
+`@Loadout` is one per account.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-part-missing
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Loadout visible where self.@part = 1\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 44}}
+```
+
+---
+
+## Test: a rule reads no other meta member
+
+`@version` needs the entry’s state, which a rule tests as a whole.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-meta-version
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@version = 1\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 42}}
+```
+
+---
+
+## Test: a meta member belongs to a handle
+
+`party.level` is a Number.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-meta-number
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where party.level.@id = 1\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 15, "column": 49}}
+```
+
+---
+
+## Test: a meta member stands directly after its point
+
+`.@` without a lowercase name is `schema.syntax`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-visibility-meta-name
+schemaApi:
+  sources: ["schema :Slots as { shared: :Boolean, backup: @Loadout optional }\nhandle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout of :Slots keyed by @Account versioned by revision max 100\nhandle @Vault of :Slots keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest of :Slots keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nwire schema :Lobby as { count: :Number integer between 0 and 99 }\nnetwork :Game as {\n  party account: @Account\n  party guild: @Guild\n  party banner: @Banner\n  party level: :Number integer between 0 and 999\n  server publishes :Lobby reliable\n  server owns @Vault visible where self.@Root = party.guild\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 15, "column": 40}}
+```
+
+---
+
+## Test: meta members belong to visibility rules
+
+A computed field reads no meta member of a handle field, as it reads no `self`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-meta-in-computed
+schemaApi:
+  sources: ["handle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout keyed by @Account versioned by revision max 100\nhandle @Vault keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nschema :Card as { vault: @Vault, guild: @Guild, mine: :Boolean computed by vault.@root = guild }\n"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 7, "column": 83}}
+```
+
+---
+
+## Test: meta members belong to visibility rules, not to projections
+
+The rule of a filtered projection reads no meta member.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-meta-in-filter
+schemaApi:
+  sources: ["handle @Account with id :Text max 32\nhandle @Guild with id :Number integer between 0 and 999\nhandle @Loadout keyed by @Account versioned by revision max 100\nhandle @Vault keyed by @Guild with part :Number integer between 0 and 9\nhandle @Chest keyed by @Account with part :Text max 8\nhandle @Banner attached to @Guild with part :Number integer between 0 and 9\nschema :Card as { vault: @Vault, level: :Number }\nprojection :Low of :Card as { level } where vault.@part < 5\n"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 8, "column": 52}}
+```
+
+---
+
 ## Test: self belongs to visibility rules
 
 `self` in a computed field is `schema.invalidExpression`.

@@ -93,7 +93,7 @@ extension GesFileScope {
     /// What `self` and `party.name` mean in the visibility rule of an owned type: the type's handle and the network's party
     /// values.
     private struct VisibilityContext {
-        let handle: String
+        let handle: GesResolvedHandle
         let network: String
         let parties: [GesResolvedParty]
     }
@@ -115,7 +115,7 @@ extension GesFileScope {
             syntax: GesSchemaFieldSyntax(offset: route.visibilityOffset, computed: syntax),
             lets: []
         )
-        let context = Context(state, state.computed, rule, visibility: VisibilityContext(handle: handle.name, network: network, parties: parties))
+        let context = Context(state, state.computed, rule, visibility: VisibilityContext(handle: handle, network: network, parties: parties))
         let result = try check(syntax, context).node
         if result.type != .boolean {
             throw error(Code.invalidExpression, syntax.offset, "The visibility rule of '@\(handle.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
@@ -237,6 +237,10 @@ extension GesFileScope {
             if node.present < node.optionalSteps.count { node.mayBeAbsent = node.optionalSteps[node.present...].contains(true) }
         case .hasValue:
             guardReads(children[0], present)
+        case .meta:
+            guardReads(children[0], present)
+            node.present = children[0].present
+            node.mayBeAbsent = children[0].mayBeAbsent
         case .and:
             guardReads(children[0], present)
             guardReads(children[1], present + proven(children[0]))
@@ -275,7 +279,10 @@ extension GesFileScope {
     /// The paths that a true condition proves present: its `has value` conjuncts.
     private static func proven(_ node: GesComputedNode) -> [(op: GesComputedOp, path: [String])] {
         if node.op == .and { return proven(node.children[0]) + proven(node.children[1]) }
-        if node.op == .hasValue, node.children[0].op == .field || node.children[0].op == .item { return [(node.children[0].op, node.children[0].path)] }
+        if node.op == .hasValue {
+            let read = node.children[0].identified
+            if read.op == .field || read.op == .item { return [(read.op, read.path)] }
+        }
         return []
     }
 
@@ -285,7 +292,7 @@ extension GesFileScope {
         case .list: "List"
         case .record: "record"
         case .vector, .point, .box, .disc, .poly: describeSpatial(node.type, node.unit)
-        case .handle: "@" + node.handleType
+        case .handle: "@" + node.handle!.name
         default: node.type.rawValue
         }
     }
@@ -335,7 +342,7 @@ extension GesFileScope {
                 throw error(Code.invalidExpression, syntax.offset, "self reads the entry only in a visibility rule; a field named self is written `self`.")
             }
             let node = GesComputedNode(.`self`, .handle)
-            node.handleType = entry.handle
+            node.handle = entry.handle
             return Checked(node: node)
         case .party:
             guard let visibility = context.visibility else {
@@ -346,6 +353,8 @@ extension GesFileScope {
             }
             // A party value may be absent, but its read never asks for a guard: a rule that gives nothing hides the entry.
             return Checked(node: Self.typeNode(found.type, .party, [found.name]).0)
+        case .meta:
+            return try meta(syntax, check(children[0], context).node, context)
         case .member:
             let target = try check(children[0], context)
             if target.node.type.isSpatial { return try part(syntax, target.node) }
@@ -594,7 +603,7 @@ extension GesFileScope {
             return (node, nil, nil)
         case .handle where type.handle != nil:
             let node = GesComputedNode(op, .handle, path: path)
-            node.handleType = type.handle!.name
+            node.handle = type.handle
             return (node, nil, nil)
         // Text, open tags and other types are not read; only has value may name them, and it rejects them.
         default: return (GesComputedNode(op, .record, path: path), nil, nil)
@@ -703,6 +712,36 @@ extension GesFileScope {
         }
     }
 
+    /// A meta member of a handle (specs/Network.md#visibility-rules): `@root` of a type with a root, a handle of the root type,
+    /// and `@id` of a type with an id of its own and `@part` of a type with a part where they are Numbers, since no expression
+    /// reads a Text. It reads the identity alone, so it gives nothing only where the handle is absent.
+    private func meta(_ syntax: GesSchemaExpressionSyntax, _ target: GesComputedNode, _ context: Context) throws -> Checked {
+        if context.visibility == nil { throw error(Code.invalidExpression, syntax.offset, "A visibility rule alone reads the meta member @\(syntax.name) of a handle.") }
+        if target.type != .handle { throw error(Code.invalidExpression, syntax.offset, "@\(syntax.name) reads a handle, but this is a \(Self.describe(target)).") }
+        let handle = target.handle!
+        switch syntax.name {
+        case "root":
+            guard let root = handle.root else { throw error(Code.invalidExpression, syntax.offset, "'@\(handle.name)' has no root.") }
+            let node = GesComputedNode(.meta, .handle, children: [target], path: ["root"])
+            node.handle = root
+            return Checked(node: node)
+        case "id", "part":
+            if syntax.name == "id" ? handle.root != nil : !handle.hasPart {
+                throw error(
+                    Code.invalidExpression,
+                    syntax.offset,
+                    syntax.name == "id" ? "'@\(handle.name)' has no id of its own; read that of its root, as @root.@id." : "'@\(handle.name)' has no part."
+                )
+            }
+            if handle.id.kind != .number {
+                throw error(Code.invalidExpression, syntax.offset, "The \(syntax.name) of '@\(handle.name)' is a Text, which a rule does not read; compare handles instead.")
+            }
+            return Checked(node: GesComputedNode(.meta, .number, children: [target], path: [syntax.name]))
+        default:
+            throw error(Code.invalidExpression, syntax.offset, "A visibility rule reads the meta members @root, @id and @part, not @\(syntax.name).")
+        }
+    }
+
     /// `=` and `<>` of tags or handles (specs/Schemas.md#computed-fields): tags of closed sets that share a member, a literal of
     /// the other side's set or two literals, and handles of one type, whose identity they compare. A comparison that can never
     /// be true, another operator and a mix of kinds have no use and are rejected, although a script would give a value.
@@ -714,7 +753,7 @@ extension GesFileScope {
                 "\(Self.describe(left)) \(GesSchemaFormatter.symbol(syntax.binary)) \(Self.describe(right)) has no value; tags and handles take only = and <>."
             )
         }
-        if left.type != right.type || (left.type == .handle && left.handleType != right.handleType) { throw different(syntax.children[1], left, right) }
+        if left.type != right.type || (left.type == .handle && left.handle!.name != right.handle!.name) { throw different(syntax.children[1], left, right) }
         if left.type == .tag {
             let never: Bool
             if let a = left.tags, let b = right.tags {

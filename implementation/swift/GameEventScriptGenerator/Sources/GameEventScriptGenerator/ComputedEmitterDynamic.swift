@@ -134,6 +134,11 @@ extension GesComputedEmitter {
             return read(self.root(node, root), owner(node), node.path, percentage: node.type == .percentage, spatial: node.type.isSpatial ? node.type : nil)
         case .party:
             return call(node.type == .percentage ? "ReadPercentage" : "Read", reachOf(node, root).text)
+        case .meta:
+            let reach = metaReach(node, root)
+            let read = call("Read", reach.text)
+            if reach.conditions.isEmpty { return read }
+            return "(\(reach.conditions.map(\.condition).joined(separator: " && ")) ? \(read) : \(helper).\(camel("Nothing")))"
         case .vector, .point:
             return call(Self.opName(node.op), expression(children[0], root), expression(children[1], root), expression(children[2], root))
         case .add where node.type.isSpatial, .subtract where node.type.isSpatial:
@@ -231,7 +236,7 @@ extension GesComputedEmitter {
             let (name, operand) = hold { expression(children[1], root) }
             return "(\(value) switch { { Kind: not 0 } \(name) => \(name), _ => \(operand) })"
         case .hasValue:
-            let child = children[0]
+            let child = children[0].identified
             if Self.isIdentity(child.type) && (child.op == .literal || child.op == .`self`) { return call("Boolean", "true") }
             if child.op == .party { return call("Boolean", reachOf(child, root).text + notNull) }
             if child.type != .record && !Self.isIdentity(child.type) { return call("Has", expression(child, root)) }

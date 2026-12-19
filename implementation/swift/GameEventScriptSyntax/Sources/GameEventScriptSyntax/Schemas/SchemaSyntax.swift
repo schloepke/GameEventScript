@@ -432,6 +432,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case `self`
     /// `party.name` with the name in `name`, a party value of the network a visibility rule reads.
     case party
+    /// A meta member `handle.@name` with the name in `name`, of a handle a visibility rule reads.
+    case meta
 }
 
 /// The binary operators of computed expressions.

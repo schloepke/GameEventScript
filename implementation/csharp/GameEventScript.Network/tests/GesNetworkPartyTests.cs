@@ -181,4 +181,43 @@ public sealed class GesNetworkPartyTests
         Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.AreEqual(3 * 1001, visible, "ann to its viewer, the public bob and the rank of the long name.");
     }
+
+    [TestMethod]
+    [TestCategory("Allocation")]
+    [DoNotParallelize]
+    public void WarmedMetaMembersAllocateNothing()
+    {
+        var network = GesSchemaSet.Parse("""
+            schema :Open as { open: :Boolean, peer: @Slot }
+            wire schema :Note as { value: :Number integer between 0 and 9 }
+            handle @Guild with id :Number integer between 0 and 999
+            handle @Slot of :Open keyed by @Guild with part :Number integer between 0 and 9
+            network :Game as {
+              party guild: @Guild
+              party slot: @Slot
+              server sends :Note reliable
+              server owns @Slot visible where self.@root = party.guild and self.@part < 5 or self.@root.@id > party.slot.@root.@id + 100 or
+                peer.@root <> party.slot.@root and open
+            }
+            """).Network("Game").Bind();
+        var store = network.Stores[0];
+        GesHandle Guild(long id) => GesHandle.Create("Guild", GesValue.GesInteger(id));
+        GesHandle Slot(long id, long part) => GesHandle.CreateKeyed("Slot", Guild(id), GesValue.GesInteger(part));
+        var party = GesValue.GesMap(("guild", GesValue.GesHandle(Guild(7))), ("slot", GesValue.GesHandle(Slot(3, 1)))).AsMap();
+        var state = GesValue.GesRecord("Open", ("open", GesValue.GesBoolean(true)), ("peer", GesValue.GesHandle(Slot(3, 9))));
+        var handles = new[] { Slot(7, 4), Slot(7, 5), Slot(8, 4), Slot(104, 0) };
+        var scope = new GesSchemaValues.StateScope();
+        var visible = 0;
+        void Round()
+        {
+            foreach (var handle in handles)
+                if (GesSchemaValues.Visible(store.Visibility!, store.Type.Resolved.State!, state, handle, party, scope)) visible++;
+        }
+
+        Round();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var round = 0; round < 1000; round++) Round();
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.AreEqual(2 * 1001, visible, "Part 4 of the guild and the guild whose id is large enough.");
+    }
 }

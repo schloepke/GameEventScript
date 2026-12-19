@@ -105,6 +105,14 @@
 					<key>name</key>
 					<string>support.type.handle.gameeventscript.schema</string>
 				</dict>
+				<dict>
+					<key>comment</key>
+					<string>Meta members of a handle in a visibility rule, such as self.@root.</string>
+					<key>match</key>
+					<string>(?&lt;=\.)@(?:root|id|part)\b</string>
+					<key>name</key>
+					<string>support.function.meta.gameeventscript.schema</string>
+				</dict>
 			</array>
 		</dict>
 		<key>tags</key>

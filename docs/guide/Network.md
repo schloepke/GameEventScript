@@ -1001,6 +1001,23 @@ The rule reads the entry's full state, `self` (the entry's handle, without its v
 sees every public profile and its own private one; the server leaves the others out of its index and answers them
 `notVisible`, as for a filtered projection.
 
+**Entries of an account.** A type `keyed by` or `attached to` a root shows its entries to the party that owns the root
+with the [meta member](../../specs/Network.md#visibility-meta-members) `@root`, without a copy of the owner in the state:
+
+```gess
+handle @Account of :AccountState with id :Text max 32
+handle @Loadout of :LoadoutState keyed by @Account with part :Number integer between 0 and 9
+
+network :Account as {
+  party account: @Account
+  server publishes :Directory reliable
+  server owns @Loadout visible where self.@root = party.account
+}
+```
+
+`self.@part < 5` and `self.@root.@id` read parts and ids that are Numbers; a Text id or part is compared only through
+the handles.
+
 **Hiding needs false or nothing.** The rule hides an entry only when it is false or gives nothing, and `or` and `and` are
 three-valued as in scripts: before the viewer is set, `party.viewer` is nothing, so `card.isPublic or self = party.viewer`
 is still true for a public profile, while a private one stays hidden. An absent party value inside a subexpression

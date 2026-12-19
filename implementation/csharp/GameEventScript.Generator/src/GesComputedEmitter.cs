@@ -254,10 +254,19 @@ internal sealed partial class GesComputedEmitter
     {
         var equal = node.Op == GesComputedOp.Equal;
         var present = new List<string>();
-        var a = IdentityOperand(node.Children[0], root, guarded, present);
-        var b = IdentityOperand(node.Children[1], root, guarded, present);
+        var roots = node.Children[0].Op == GesComputedOp.Meta || node.Children[1].Op == GesComputedOp.Meta;
+        var a = IdentityOperand(node.Children[0], root, guarded, present) + (roots ? "." + RootKey(node.Children[0]) : "");
+        var b = IdentityOperand(node.Children[1], root, guarded, present) + (roots ? "." + RootKey(node.Children[1]) : "");
         if (node.Children[0].Type == GesComputedType.Handle)
         {
+            if (roots)
+            {
+                // The root of a handle: the ids of both sides, since a root has no part.
+                var text = node.Children[0].Handle!.Id.Kind == GesSchemaTypeKind.Text;
+                if (_swift && text) return (present, (equal ? "" : "!") + a + ".utf8.elementsEqual(" + b + ".utf8)", equal ? 10 : 9);
+                return (present, a + (_ts ? equal ? " === " : " !== " : equal ? " == " : " != ") + b, 5);
+            }
+
             if (_ts) return (present, (equal ? "" : "!") + a + ".equals(" + b + ")", equal ? 10 : 9);
             return (present, a + (equal ? " == " : " != ") + b, 5);
         }
@@ -285,10 +294,15 @@ internal sealed partial class GesComputedEmitter
         return equal ? (present, any, shared.Count > 1 ? 3 : 4) : (present, "!(" + any + ")", 9);
     }
 
-    // The value of an operand of a tag or handle comparison; the conditions of its presence are added to `present`.
+    // The id of an operand where one of the two is the root of a handle: the root's id, or a root handle's own.
+    private string RootKey(GesComputedNode operand) => operand.Op == GesComputedOp.Meta ? MetaKey(operand) : CamelCase ? "id" : "Id";
+
+    // The value of an operand of a tag or handle comparison, for a root the handle it belongs to; the conditions of its presence
+    // are added to `present`.
     private string IdentityOperand(GesComputedNode operand, string root, bool guarded, List<string> present)
     {
         if (operand.Op == GesComputedOp.Literal) return "";
+        operand = operand.Identified;
         var reach = ReachOf(operand, root);
         foreach (var (step, condition) in reach.Conditions)
             if (!guarded || step >= operand.Present) present.Add(condition);

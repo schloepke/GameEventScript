@@ -188,6 +188,7 @@ to the other side; it never changes an entry's content, encoding or version. The
   view `as :P` the other side reads, so a rule may test a field the view does not share;
 - `self`, the entry's handle, a handle of the route's type that is never absent;
 - `party.name`, a [party value](#party-values) of this network;
+- the [meta members](#visibility-meta-members) `.@root`, `.@id` and `.@part` of these handles and of a handle field;
 - the constants of the network's file.
 
 An entry is visible only when the rule is **true**: false and nothing hide it. The three-valued `and`, `or` and `not`
@@ -195,6 +196,22 @@ of scripts decide what an absent value gives, and an unset party value is absent
 shows a public card to every party, even one whose viewer is not set, and a private card to nobody until the viewer is
 set, then to its owner alone; `not (self = party.viewer)` hides every entry while the viewer is not set. Reading a party
 value therefore never needs a guard, while an optional field of the state still does, as in a computed field.
+
+<a id="visibility-meta-members"></a>**Meta members.** A rule reads the identity of `self`, of a party value of a handle
+type and of a handle field of the state through [meta members](Language.md#handle-meta-members), without reading a state:
+
+| Member | Handle types | Gives |
+| --- | --- | --- |
+| `h.@root` | attached to or keyed by a root | the root's handle, which compares by `=` and `<>` with handles of the root type and has `@id` itself |
+| `h.@id` | with an id of their own that is a Number | that Number |
+| `h.@part` | with a part that is a Number | that Number |
+
+So `server owns @Loadout visible where self.@root = party.account` shows the entries of a type `keyed by @Account` to the
+party whose account is their root, and `self.@root.@id` reads the id of the root. A type with a root has no `@id` of its
+own in a rule, because in scripts it is a Map of the root's id and the part. No expression reads a Text, so a Text id or part is an error, while the handles that hold
+them still compare. A meta member gives nothing where its handle is absent, so one of a party value needs no guard and one
+of an optional handle field does; `h.@root has value` proves the same as `h has value`. Other meta members, and meta
+members outside a visibility rule, are errors.
 
 The owner applies the rule on every read it answers for the other side: an [index](#stores) leaves out the entries it
 hides, a resolve answers them `notVisible`, [sent state](#sending-state) leaves them out, and a
@@ -213,7 +230,7 @@ The rule is part of the network hash.
 | --- | --- |
 | `schema.invalidRoute` | `visible where` follows a `sends`, `publishes` or `subscribes` route, the owned type has no state (reported at `visible`), the network has a store of a type attached to the owned type (reported at `visible`), or a party value has a type it cannot have (reported at the type) |
 | `schema.unknownName` | `party.name` names no party value of the network |
-| `schema.invalidExpression` | the rule gives no Boolean or reads what a computed expression cannot; `self` or `party.name` stands outside a visibility rule, or `party` without `.name` |
+| `schema.invalidExpression` | the rule gives no Boolean or reads what a computed expression cannot; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](#visibility-meta-members) stands outside a visibility rule, follows no handle, is none of `@root`, `@id` and `@part` (reported at its name), names a root, id or part the handle's type does not have, or an id or part that is a Text, or `@root` compares with a handle of another type |
 | `schema.computedMayBeAbsent` | the rule reads an optional field of the state that may be absent without `has value` or `default` |
 | `schema.syntax` | `visible` without `where`, a party value without `:` and type, with `optional`, a `default` or a union |
 

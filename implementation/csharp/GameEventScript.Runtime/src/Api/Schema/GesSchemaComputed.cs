@@ -71,7 +71,10 @@ internal enum GesComputedOp : byte
 
     // The handle of the entry a visibility rule tests, and a party value (Path[0]) of its network.
     Self,
-    Party
+    Party,
+
+    // A meta member of the handle that the child gives, Path[0]: `root`, the root's handle, or `id` or `part`, a Number.
+    Meta
 }
 
 // The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, a record or list
@@ -113,7 +116,8 @@ internal sealed class GesComputedNode
     // The literal as an exact decimal, which the canonical form writes.
     internal GesSchemaDecimal Decimal { get; init; }
 
-    // The field names from the record, or from the element for Item; for Sum and Count, the list; for Part, the part's name.
+    // The field names from the record, or from the element for Item; for Sum and Count, the list; for Part, the part's name;
+    // for Meta, the member's name.
     internal string[] Path { get; init; } = [];
 
     // For a path: whether each field on it is optional, and how many of its leading fields `has value` around the read
@@ -134,8 +138,20 @@ internal sealed class GesComputedNode
     // The members of the closed tag set a Tag field reads; null for a tag literal and every other node.
     internal string[]? Tags { get; init; }
 
-    // The handle type a handle field reads.
-    internal string HandleType { get; init; } = "";
+    // The handle type a node of type Handle gives.
+    internal GesResolvedHandle? Handle { get; init; }
+
+    // The handle read whose identity a meta member gives, through every meta member; the node itself for any other node. A meta
+    // member is present exactly where that handle is.
+    internal GesComputedNode Identified
+    {
+        get
+        {
+            var node = this;
+            while (node.Op == GesComputedOp.Meta) node = node.Children[0];
+            return node;
+        }
+    }
 }
 
 internal enum GesComputedKind : byte
@@ -209,6 +225,13 @@ internal readonly struct GesComputedValue
     internal static GesComputedValue OfTag(string name) => new(GesComputedKind.Tag, 0, 0, name);
 
     internal static GesComputedValue OfHandle(GesHandle handle) => new(GesComputedKind.Handle, 0, 0, handle);
+
+    // The root of a handle of a type with a root, which holds that handle instead of a new one: the root has its id and no part.
+    internal static GesComputedValue OfRoot(GesHandle handle) => new(GesComputedKind.Handle, 1, 0, handle);
+
+    internal bool IsRoot => Kind == GesComputedKind.Handle && Integer == 1;
+
+    internal GesHandle Handle => (GesHandle)Shape!;
 
     internal GesVector Vector => (GesVector)Shape!;
 
@@ -342,6 +365,27 @@ internal static class GesComputedMath
         else if (a.Kind == GesComputedKind.Integer && b.Kind == GesComputedKind.Integer) equal = sameUnit && a.Integer == b.Integer;
         else equal = sameUnit && GesNumber.EqualsWithinUlps(a.Numeric, b.Numeric, GesNumber.RuntimeEqualityUlps);
         return GesComputedValue.OfBoolean(equal != negate);
+    }
+
+    // `=` or `<>` of two handles of which at least one is the root of another. Binding gives both one handle type, whose handles
+    // have no part, so the ids decide; a handle read from a state that holds one of another type is never equal.
+    internal static GesComputedValue EqualRoots(GesComputedValue a, GesComputedValue b, string type, bool negate)
+    {
+        if (a.IsNothing || b.IsNothing) return GesComputedValue.Nothing;
+        var equal = (a.IsRoot || a.Handle.TypeName == type) && (b.IsRoot || b.Handle.TypeName == type) && GesHandle.KeyEquals(a.Handle.Id, b.Handle.Id);
+        return GesComputedValue.OfBoolean(equal != negate);
+    }
+
+    // A meta member of a handle of the type, without reading a state and without a new handle; nothing for nothing and for a
+    // handle of another type, which only a state that does not fit its schema holds.
+    internal static GesComputedValue Meta(GesComputedValue value, string type, string name)
+    {
+        if (value.Kind != GesComputedKind.Handle) return GesComputedValue.Nothing;
+        var handle = value.Handle;
+        if (!value.IsRoot && handle.TypeName != type) return GesComputedValue.Nothing;
+        if (name == "root") return GesComputedValue.OfRoot(handle);
+        var key = name == "id" ? handle.Id : handle.Part;
+        return key.ValueKind == GesBytecodeTypeKind.Integer ? GesComputedValue.OfInteger(key.AsInteger()) : GesComputedValue.Nothing;
     }
 
     internal static GesComputedValue Not(GesComputedValue a)
@@ -679,6 +723,14 @@ internal static class GesComputedEvaluation
                 return GesComputedMath.Divide(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Second, node.Third);
             case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual:
                 return GesComputedMath.Compare(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Op - GesComputedOp.Less);
+            case GesComputedOp.Meta:
+                return GesComputedMath.Meta(Evaluate(children[0], scope, item), children[0].Handle!.Name, node.Path[0]);
+            case GesComputedOp.Equal or GesComputedOp.NotEqual when children[0].Op == GesComputedOp.Meta || children[1].Op == GesComputedOp.Meta:
+            {
+                var a = Evaluate(children[0], scope, item);
+                var b = Evaluate(children[1], scope, item);
+                return children[0].Handle is { } type ? GesComputedMath.EqualRoots(a, b, type.Name, node.Op == GesComputedOp.NotEqual) : GesComputedMath.Equal(a, b, node.First, node.Op == GesComputedOp.NotEqual);
+            }
             case GesComputedOp.Equal or GesComputedOp.NotEqual:
                 return GesComputedMath.Equal(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Op == GesComputedOp.NotEqual);
             case GesComputedOp.And or GesComputedOp.Or:
@@ -773,8 +825,8 @@ internal static class GesComputedCanonical
             case GesComputedOp.Party:
                 builder.Append("party ").Append(node.Path[0]);
                 break;
-            case GesComputedOp.Part:
-                builder.Append("part ").Append(node.Path[0]).Append(' ');
+            case GesComputedOp.Part or GesComputedOp.Meta:
+                builder.Append(Name(node.Op)).Append(' ').Append(node.Path[0]).Append(' ');
                 Write(node.Children[0], builder);
                 break;
             case GesComputedOp.Sum or GesComputedOp.Count:
@@ -860,6 +912,7 @@ internal static class GesComputedCanonical
         GesComputedOp.PointCount => "pointCount",
         GesComputedOp.Self => "self",
         GesComputedOp.Party => "party",
+        GesComputedOp.Meta => "meta",
         _ => "literal"
     };
 }

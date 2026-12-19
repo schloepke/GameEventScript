@@ -80,6 +80,7 @@ public sealed class GesVisibilityGeneratedCodeTests
         var network = Network();
         var random = new Random(17);
         var tested = new int[2];
+        var rooted = new int[2];
         for (var round = 0; round < 3000; round++)
         {
             var party = RandomParty(random);
@@ -113,10 +114,43 @@ public sealed class GesVisibilityGeneratedCodeTests
             var handle = new Wire.GuildHandle(random.Next(1000));
             visible = Wire.Account.IsGuildVisible(guild, handle, party);
             Assert.AreEqual(Runtime(network, "Guild", guild.ToGesValue(), handle.ToHandle(), party), visible, $"@Guild in round {round}");
+
+            var quest = new Wire.Quest { Seat = new Wire.SeatHandle(Owner(random), random.Next(6)) };
+            if (random.Next(2) == 0)
+            {
+                quest.HasRival = true;
+                quest.Rival = new Wire.QuestHandle(new Wire.GuildHandle(random.Next(100)), random.Next(10));
+            }
+
+            if (random.Next(2) == 0)
+            {
+                quest.HasHelper = true;
+                quest.Helper = new Wire.HandHandle(random.Next(2) == 0 ? "ann" : "bob");
+            }
+
+            for (var count = random.Next(5); count > 0; count--) quest.Bonus.Add(random.Next(-4, 5));
+            state = quest.ToGesValue();
+            var entry = new Wire.QuestHandle(new Wire.GuildHandle(random.Next(3)), random.Next(10));
+            visible = Wire.Account.IsQuestVisible(quest, entry, party);
+            Assert.AreEqual(Runtime(network, "Quest", state, entry.ToHandle(), party), visible, $"@Quest in round {round}");
+            rooted[visible ? 1 : 0]++;
+            var seat = new Wire.SeatHandle(Owner(random), random.Next(4) == 0 ? 999_999_999_999_999_999 - random.Next(3) : random.Next(10));
+            visible = Wire.Account.IsSeatVisible(quest, seat, party);
+            Assert.AreEqual(Runtime(network, "Seat", state, seat.ToHandle(), party), visible, $"@Seat in round {round}");
+            rooted[visible ? 1 : 0]++;
+            var hand = new Wire.Hand { Shared = random.Next(4) == 0 };
+            var handHandle = new Wire.HandHandle(random.Next(2) == 0 ? "ann" : "bob", random.Next(10));
+            visible = Wire.Account.IsHandVisible(hand, handHandle, party);
+            Assert.AreEqual(Runtime(network, "Hand", hand.ToGesValue(), handHandle.ToHandle(), party), visible, $"@Hand in round {round}");
+            Assert.AreEqual(hand.Shared || party.Viewer?.Id == handHandle.Id, visible, "The owner of the root sees its entry.");
         }
+
+        Assert.IsTrue(rooted[0] > 100 && rooted[1] > 100, "The rooted entries are visible and hidden often enough to compare both.");
 
         Assert.IsTrue(tested[0] > 100 && tested[1] > 100, "The members are visible and hidden often enough to compare both.");
     }
+
+    private static Wire.ProfileHandle Owner(Random random) => new Wire.ProfileHandle(random.Next(2) == 0 ? "ann" : "bob");
 
     // Party values with each value absent or present.
     private static Wire.Account.Party RandomParty(Random random)
@@ -129,6 +163,8 @@ public sealed class GesVisibilityGeneratedCodeTests
             Present() ? (Wire.Account.Party.RankTag)random.Next(3) : null,
             Present() ? random.Next(100) : null,
             Present() ? random.Next(201) * 0.5 : null,
-            Present() ? random.Next(101) / 100.0 : null);
+            Present() ? random.Next(101) / 100.0 : null,
+            Present() ? new Wire.GuildHandle(random.Next(3)) : null,
+            Present() ? new Wire.QuestHandle(new Wire.GuildHandle(random.Next(3)), random.Next(10)) : null);
     }
 }

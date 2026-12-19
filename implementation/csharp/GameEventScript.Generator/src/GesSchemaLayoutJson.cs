@@ -267,7 +267,7 @@ internal static class GesSchemaLayoutJson
                     : node.Type == GesComputedType.Tag ? (string)node.Literal.Shape! : node.Decimal.Canonical);
                 json.Boolean("integer", node.Literal.Kind == GesComputedKind.Integer);
                 break;
-            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Part or GesComputedOp.Party:
+            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Part or GesComputedOp.Party or GesComputedOp.Meta:
                 json.Strings("path", node.Path);
                 break;
             case GesComputedOp.Add or GesComputedOp.Subtract or GesComputedOp.Multiply or GesComputedOp.Divide:

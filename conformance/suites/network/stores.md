@@ -2620,6 +2620,59 @@ network:
 
 ---
 
+## Test: A visibility rule shows the entries of a root to its party
+
+`self.@root = party.account and self.@part < 5` hides every entry while the account is not set. Once it is `@Account:ann`, the index lists `ann/1` alone: part 7 fails the second condition and `bob/1` has another root.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: visibility-root
+networkApi:
+  sources: ["schema :Profile as { name: :Text max 16 }\nschema :Loadout as { label: :Text max 16 }\nhandle @Account of :Profile with id :Text max 32\nhandle @Loadout of :Loadout keyed by @Account with part :Number integer between 0 and 9\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  party account: @Account\n  server sends :Note reliable\n  server owns @Loadout visible where self.@root = party.account and self.@part < 5\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Loadout", "objects": [{"id": "ann", "part": 1, "state": ":Record(\"Loadout\", [label: \"one\"])"}, {"id": "ann", "part": 7, "state": ":Record(\"Loadout\", [label: \"spare\"])"}, {"id": "bob", "part": 1, "state": ":Record(\"Loadout\", [label: \"other\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Loadout", "module": ""}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Loadout"}}
+    - {"setParty": {"side": "server", "values": "account: @Account:ann"}}
+    - {"fetch": {"side": "client", "type": "Loadout", "module": ""}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Loadout"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client fetch queued"
+    - "client store 0"
+    - "client cache Loadout 0"
+    - "server setParty"
+    - "client fetch queued"
+    - "client store 0"
+    - "client cacheAdded ann 1"
+    - "client cache Loadout 1"
+    - "client entry ann 1 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Loadout\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
 ## Test: A resolver's notVisible stands against a visibility rule
 
 The stricter answer wins: with the viewer `ann` the rule shows `ann`, but the resolver answers it `notVisible`, and the receiver gets no entry; `cid`, which the resolver shows and the rule hides, is not visible either.

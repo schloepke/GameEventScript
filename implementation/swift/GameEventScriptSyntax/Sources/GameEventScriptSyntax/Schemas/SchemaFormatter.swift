@@ -209,6 +209,9 @@
         case .member:
             expression(children[0], 10, &output)
             output += "." + quoted(node.name)
+        case .meta:
+            expression(children[0], 10, &output)
+            output += ".@" + node.name
         case .function where node.name == "atan2" || node.name == "hypot":
             output += node.name + "("
             for (index, child) in children.enumerated() {

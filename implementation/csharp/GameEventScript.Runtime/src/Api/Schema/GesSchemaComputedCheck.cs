@@ -90,9 +90,9 @@ internal sealed partial class GesFileScope
     }
 
     // What `self` and `party.name` mean in the visibility rule of an owned type: the type's handle and the network's party values.
-    private sealed class VisibilityContext(string handle, string network, GesResolvedParty[] parties)
+    private sealed class VisibilityContext(GesResolvedHandle handle, string network, GesResolvedParty[] parties)
     {
-        internal string Handle { get; } = handle;
+        internal GesResolvedHandle Handle { get; } = handle;
 
         internal string Network { get; } = network;
 
@@ -183,7 +183,7 @@ internal sealed partial class GesFileScope
             Scope = this,
             Syntax = new GesSchemaFieldSyntax { Computed = syntax, Offset = route.VisibilityOffset }
         };
-        var context = new ComputedContext(state, new List<GesResolvedComputed>(state.Computed), rule) { Visibility = new VisibilityContext(handle.Name, network, parties) };
+        var context = new ComputedContext(state, new List<GesResolvedComputed>(state.Computed), rule) { Visibility = new VisibilityContext(handle, network, parties) };
         var result = CheckExpression(syntax, context).Node;
         if (result.Type != GesComputedType.Boolean)
             throw Error(Code.InvalidExpression, syntax.Offset, $"The visibility rule of '@{handle.Name}' gives a {Describe(result)}; a rule is a Boolean.");
@@ -209,6 +209,11 @@ internal sealed partial class GesFileScope
                 return;
             case GesComputedOp.HasValue:
                 Guard(children[0], present);
+                return;
+            case GesComputedOp.Meta:
+                Guard(children[0], present);
+                node.Present = children[0].Present;
+                node.MayBeAbsent = children[0].MayBeAbsent;
                 return;
             case GesComputedOp.And:
             {
@@ -271,8 +276,8 @@ internal sealed partial class GesFileScope
             Proven(node.Children[0], proven);
             Proven(node.Children[1], proven);
         }
-        else if (node.Op == GesComputedOp.HasValue && node.Children[0].Op is GesComputedOp.Field or GesComputedOp.Item)
-            proven.Add((node.Children[0].Op, node.Children[0].Path));
+        else if (node.Op == GesComputedOp.HasValue && node.Children[0].Identified is { Op: GesComputedOp.Field or GesComputedOp.Item } read)
+            proven.Add((read.Op, read.Path));
     }
 
     private static bool StartsWith(string[] path, string[] prefix)
@@ -289,7 +294,7 @@ internal sealed partial class GesFileScope
         GesComputedType.List => "List",
         GesComputedType.Record => "record",
         GesComputedType.Vector or GesComputedType.Point or GesComputedType.Box or GesComputedType.Disc or GesComputedType.Poly => DescribeSpatial(node.Type, node.Unit),
-        GesComputedType.Handle => "@" + node.HandleType,
+        GesComputedType.Handle => "@" + node.Handle!.Name,
         _ => node.Type.ToString()
     };
 
@@ -340,7 +345,7 @@ internal sealed partial class GesFileScope
             case GesSchemaExpressionKind.Self:
                 if (context.Visibility is not { } entry)
                     throw Error(Code.InvalidExpression, syntax.Offset, "self reads the entry only in a visibility rule; a field named self is written `self`.");
-                return new Checked(new GesComputedNode { Op = GesComputedOp.Self, Type = GesComputedType.Handle, HandleType = entry.Handle });
+                return new Checked(new GesComputedNode { Op = GesComputedOp.Self, Type = GesComputedType.Handle, Handle = entry.Handle });
             case GesSchemaExpressionKind.Party:
             {
                 if (context.Visibility is not { } visibility)
@@ -350,6 +355,8 @@ internal sealed partial class GesFileScope
                 // A party value may be absent, but its read never asks for a guard: a rule that gives nothing hides the entry.
                 return new Checked(TypeNode(found.Type, GesComputedOp.Party, [found.Name], syntax.Offset, out _, out _));
             }
+            case GesSchemaExpressionKind.Meta:
+                return Meta(syntax, CheckExpression(children[0], context).Node, context);
             case GesSchemaExpressionKind.Member:
             {
                 var target = CheckExpression(children[0], context);
@@ -439,6 +446,30 @@ internal sealed partial class GesFileScope
             }
             default:
                 return Aggregate(syntax, context);
+        }
+    }
+
+    // A meta member of a handle (specs/Network.md#visibility-rules): `@root` of a type with a root, a handle of the root type, and
+    // `@id` of a type with an id of its own and `@part` of a type with a part where they are Numbers, since no expression reads
+    // a Text. It reads the identity alone, so it gives nothing only where the handle is absent.
+    private Checked Meta(GesSchemaExpressionSyntax syntax, GesComputedNode target, ComputedContext context)
+    {
+        if (context.Visibility is null) throw Error(Code.InvalidExpression, syntax.Offset, $"A visibility rule alone reads the meta member @{syntax.Name} of a handle.");
+        if (target.Type != GesComputedType.Handle) throw Error(Code.InvalidExpression, syntax.Offset, $"@{syntax.Name} reads a handle, but this is a {Describe(target)}.");
+        var handle = target.Handle!;
+        switch (syntax.Name)
+        {
+            case "root":
+                if (handle.Root is not { } root) throw Error(Code.InvalidExpression, syntax.Offset, $"'@{handle.Name}' has no root.");
+                return new Checked(new GesComputedNode { Op = GesComputedOp.Meta, Type = GesComputedType.Handle, Path = ["root"], Children = [target], Handle = root });
+            case "id" or "part":
+                if (syntax.Name == "id" ? handle.Root is not null : !handle.HasPart)
+                    throw Error(Code.InvalidExpression, syntax.Offset, syntax.Name == "id" ? $"'@{handle.Name}' has no id of its own; read that of its root, as @root.@id." : $"'@{handle.Name}' has no part.");
+                if (handle.Id.Kind != GesSchemaTypeKind.Number)
+                    throw Error(Code.InvalidExpression, syntax.Offset, $"The {syntax.Name} of '@{handle.Name}' is a Text, which a rule does not read; compare handles instead.");
+                return new Checked(new GesComputedNode { Op = GesComputedOp.Meta, Type = GesComputedType.Number, Path = [syntax.Name], Children = [target] });
+            default:
+                throw Error(Code.InvalidExpression, syntax.Offset, $"A visibility rule reads the meta members @root, @id and @part, not @{syntax.Name}.");
         }
     }
 
@@ -549,7 +580,7 @@ internal sealed partial class GesFileScope
             case GesSchemaTypeKind.Tag when type.Tags is { } tags:
                 return new GesComputedNode { Op = op, Type = GesComputedType.Tag, Path = path, Tags = tags };
             case GesSchemaTypeKind.Handle when type.Handle is { } handle:
-                return new GesComputedNode { Op = op, Type = GesComputedType.Handle, Path = path, HandleType = handle.Name };
+                return new GesComputedNode { Op = op, Type = GesComputedType.Handle, Path = path, Handle = handle };
             default:
                 // Text, open tags and other types are not read; only has value may name them, and it rejects them.
                 return new GesComputedNode { Op = op, Type = GesComputedType.Record, Path = path };
@@ -679,7 +710,7 @@ internal sealed partial class GesFileScope
     {
         if (!equality)
             throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; tags and handles take only = and <>.");
-        if (left.Type != right.Type || left.Type == GesComputedType.Handle && left.HandleType != right.HandleType) throw Different(syntax.Children[1], left, right);
+        if (left.Type != right.Type || left.Type == GesComputedType.Handle && left.Handle!.Name != right.Handle!.Name) throw Different(syntax.Children[1], left, right);
         if (left.Type == GesComputedType.Tag)
         {
             var never = left.Tags is { } a && right.Tags is { } b ? !Array.Exists(a, tag => Array.IndexOf(b, tag) >= 0)

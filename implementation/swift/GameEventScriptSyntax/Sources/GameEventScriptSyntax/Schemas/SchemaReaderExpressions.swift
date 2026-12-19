@@ -194,8 +194,8 @@ extension GesSchemaSourceReader {
         return value
     }
 
-    /// Member access `record.field`, the list aggregates `list[:sum]`, `list[:sum item => value]` and `list[:count]`, and the
-    /// projection `list[:select item => value]`.
+    /// Member access `record.field`, the meta members `handle.@root`, `.@id` and `.@part`, the list aggregates `list[:sum]`,
+    /// `list[:sum item => value]` and `list[:count]`, and the projection `list[:select item => value]`.
     private mutating func readPostfix() throws -> GesSchemaExpressionSyntax {
         var value = try readPrimary()
         while true {
@@ -204,6 +204,13 @@ extension GesSchemaSourceReader {
                 let offset = position
                 let member = at("`") ? try readQuotedName() : try name(GesNames.plain, "field name")
                 value = try checked(GesSchemaExpressionSyntax(.member, offset: offset, name: member, children: [value]))
+                continue
+            }
+            if at(".@"), position + 2 < bytes.count, GesNames.lower(bytes[position + 2]) {
+                position += 2
+                let offset = position
+                let meta = try name(GesNames.plain, "meta member name")
+                value = try checked(GesSchemaExpressionSyntax(.meta, offset: offset, name: meta, children: [value]))
                 continue
             }
             if !at("[") { return value }

@@ -293,9 +293,15 @@ final class GesComputedEmitter {
     func identity(_ node: GesComputedNode, _ root: String, guarded: Bool) -> (present: [String], compared: String, precedence: Int) {
         let equal = node.op == .equal
         var present: [String] = []
-        let a = identityOperand(node.children[0], root, guarded, &present)
-        let b = identityOperand(node.children[1], root, guarded, &present)
+        let roots = node.children[0].op == .meta || node.children[1].op == .meta
+        let a = identityOperand(node.children[0], root, guarded, &present) + (roots ? "." + rootKey(node.children[0]) : "")
+        let b = identityOperand(node.children[1], root, guarded, &present) + (roots ? "." + rootKey(node.children[1]) : "")
         if node.children[0].type == .handle {
+            if roots {
+                // The root of a handle: the ids of both sides, since a root has no part.
+                if swift && node.children[0].handleKey.isText { return (present, (equal ? "" : "!") + a + ".utf8.elementsEqual(" + b + ".utf8)", equal ? 10 : 9) }
+                return (present, a + (ts ? equal ? " === " : " !== " : equal ? " == " : " != ") + b, 5)
+            }
             if ts { return (present, (equal ? "" : "!") + a + ".equals(" + b + ")", equal ? 10 : 9) }
             return (present, a + (equal ? " == " : " != ") + b, 5)
         }
@@ -323,9 +329,14 @@ final class GesComputedEmitter {
         return equal ? (present, any, shared.count > 1 ? 3 : 4) : (present, "!(" + any + ")", 9)
     }
 
-    /// The value of an operand of a tag or handle comparison; the conditions of its presence are added to `present`.
-    private func identityOperand(_ operand: GesComputedNode, _ root: String, _ guarded: Bool, _ present: inout [String]) -> String {
-        if operand.op == .literal { return "" }
+    /// The id of an operand where one of the two is the root of a handle: the root's id, or a root handle's own.
+    private func rootKey(_ operand: GesComputedNode) -> String { operand.op == .meta ? metaKey(operand) : swift || ts ? "id" : "Id" }
+
+    /// The value of an operand of a tag or handle comparison, for a root the handle it belongs to; the conditions of its
+    /// presence are added to `present`.
+    private func identityOperand(_ read: GesComputedNode, _ root: String, _ guarded: Bool, _ present: inout [String]) -> String {
+        if read.op == .literal { return "" }
+        let operand = read.identified
         let reach = reachOf(operand, root)
         for (step, condition) in reach.conditions where !guarded || step >= operand.present { present.append(condition) }
         if !reach.nullable { return reach.text }

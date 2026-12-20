@@ -146,7 +146,7 @@ final class GeneratedHandleStateBenchmarkTests: XCTestCase {
                 return line
             }
             print("Handle states per tick (Swift):\n" + lines.joined(separator: "\n"))
-            for row in Self.rows { XCTAssertLessThanOrEqual(samples[row.name]!.allocations, Self.bounds[row.name]!, row.name) }
+            for row in Self.rows { AllocationBounds.check(samples[row.name]!.allocations, Self.bounds[row.name]!, row.name) }
         #endif
     }
 

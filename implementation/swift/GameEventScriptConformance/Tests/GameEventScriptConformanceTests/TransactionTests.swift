@@ -5,7 +5,7 @@ import ConformanceInstrumentation
 import GameEventScriptCompiler
 import XCTest
 
-@_spi(Compiler) @testable import GameEventScriptRuntime
+@testable @_spi(Compiler) import GameEventScriptRuntime
 
 /// Host configuration of the storage (limit, log capacity, reset) has no Conformance transport, and the commit's
 /// allocation behaviour needs a native measurement, as in the C# tests.

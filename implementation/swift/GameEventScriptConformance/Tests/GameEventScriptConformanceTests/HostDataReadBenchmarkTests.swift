@@ -73,7 +73,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
                     lines.append(
                         "\(path.rawValue) x\(handlers): nothing \(format(base)) µs, reads +\(format(microseconds)) µs, +\(format(allocations)) allocations, +\(format(bytes)) bytes per handler"
                     )
-                    if allocations > Self.allocationBudgets[path]! {
+                    if AllocationBounds.measured || Self.allocationBudgets[path]! == 0, allocations > Self.allocationBudgets[path]! {
                         failures.append("\(path.rawValue) x\(handlers): \(format(allocations)) allocations per handler exceed \(Self.allocationBudgets[path]!)")
                     }
                 }

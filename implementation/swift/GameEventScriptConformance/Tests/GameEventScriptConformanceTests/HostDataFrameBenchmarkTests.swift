@@ -5,7 +5,7 @@ import ConformanceInstrumentation
 import GameEventScriptCompiler
 import XCTest
 
-@_spi(Network) @testable import GameEventScriptRuntime
+@testable @_spi(Network) import GameEventScriptRuntime
 
 /// The reads of a game server's bot per frame (docs/development/HostDataReadPerformance.md#8-step-16-host-data-reads): a
 /// small state record a resolver answers as a model with a new version on every read, and a frame of one handler that reads

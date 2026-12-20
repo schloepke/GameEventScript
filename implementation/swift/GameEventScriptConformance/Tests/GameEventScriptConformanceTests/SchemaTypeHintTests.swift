@@ -4,7 +4,7 @@
 import GameEventScriptCompiler
 import XCTest
 
-@_spi(Compiler) @testable import GameEventScriptRuntime
+@testable @_spi(Compiler) import GameEventScriptRuntime
 
 /// The schema types in scripts (specs/Schemas.md#schema-types-in-scripts) are covered by the Conformance suites
 /// compile.schema-types and runtime.schema-types; these tests cover what one schema set cannot declare there: several

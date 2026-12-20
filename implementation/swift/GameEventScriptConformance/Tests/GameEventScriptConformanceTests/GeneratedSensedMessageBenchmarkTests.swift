@@ -202,27 +202,27 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
             }
             print("Sensed(part, contact) per message (Swift):\n" + lines.joined(separator: "\n"))
             for (name, _) in Self.handlers {
-                XCTAssertLessThanOrEqual(samples["Eager \(name)"]!.buildAllocations, Self.eagerBuildAllocations, name)
-                XCTAssertLessThanOrEqual(samples["Generated \(name)"]!.buildAllocations, Self.generatedBuildAllocations, name)
-                XCTAssertLessThanOrEqual(samples["Prepared \(name)"]!.buildAllocations, Self.preparedBuildAllocations, name)
-                XCTAssertLessThanOrEqual(samples["External \(name)"]!.buildAllocations, Self.externalBuildAllocations, name)
+                AllocationBounds.check(samples["Eager \(name)"]!.buildAllocations, Self.eagerBuildAllocations, name)
+                AllocationBounds.check(samples["Generated \(name)"]!.buildAllocations, Self.generatedBuildAllocations, name)
+                AllocationBounds.check(samples["Prepared \(name)"]!.buildAllocations, Self.preparedBuildAllocations, name)
+                AllocationBounds.check(samples["External \(name)"]!.buildAllocations, Self.externalBuildAllocations, name)
             }
             // A lazy contact reads its fields without allocating, and builds its full map once for the text.
             XCTAssertEqual(samples["Generated nothing"]!.deliveryAllocations, 0)
             XCTAssertEqual(samples["Generated 3 fields"]!.deliveryAllocations, 0)
             XCTAssertEqual(samples["Generated 16 fields"]!.deliveryAllocations, 0)
-            XCTAssertLessThanOrEqual(samples["Generated as :Text"]!.deliveryAllocations, Self.lazyTextDeliveryAllocations)
+            AllocationBounds.check(samples["Generated as :Text"]!.deliveryAllocations, Self.lazyTextDeliveryAllocations)
             XCTAssertEqual(samples["Prepared nothing"]!.deliveryAllocations, 0)
             XCTAssertEqual(samples["Prepared 3 fields"]!.deliveryAllocations, 0)
             XCTAssertEqual(samples["Prepared 16 fields"]!.deliveryAllocations, 0)
-            XCTAssertLessThanOrEqual(samples["Prepared as :Text"]!.deliveryAllocations, Self.lazyTextDeliveryAllocations)
+            AllocationBounds.check(samples["Prepared as :Text"]!.deliveryAllocations, Self.lazyTextDeliveryAllocations)
             XCTAssertEqual(samples["Eager nothing"]!.deliveryAllocations, 0)
             XCTAssertEqual(samples["Eager 3 fields"]!.deliveryAllocations, 0)
             XCTAssertEqual(samples["Eager 16 fields"]!.deliveryAllocations, 0)
-            XCTAssertLessThanOrEqual(samples["Eager as :Text"]!.deliveryAllocations, Self.eagerTextDeliveryAllocations)
+            AllocationBounds.check(samples["Eager as :Text"]!.deliveryAllocations, Self.eagerTextDeliveryAllocations)
             XCTAssertEqual(samples["External nothing"]!.deliveryAllocations, 0)
-            XCTAssertLessThanOrEqual(samples["External 3 fields"]!.deliveryAllocations, Self.externalReadThreeDeliveryAllocations)
-            XCTAssertLessThanOrEqual(samples["External 16 fields"]!.deliveryAllocations, Self.externalReadAllDeliveryAllocations)
+            AllocationBounds.check(samples["External 3 fields"]!.deliveryAllocations, Self.externalReadThreeDeliveryAllocations)
+            AllocationBounds.check(samples["External 16 fields"]!.deliveryAllocations, Self.externalReadAllDeliveryAllocations)
         #endif
     }
 

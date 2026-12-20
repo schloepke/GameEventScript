@@ -713,7 +713,7 @@ final class LaunchProcess {
     // its group still runs or the process is not yet reaped, so no other process group can have its id.
     private func probe() -> Bool {
         locked {
-            if !isFinished && isEnded && ges_launch_signal(pid, 0) != 0 { isFinished = true }
+            if !isFinished && isEnded && ges_launch_group_runs(pid) == 0 { isFinished = true }
             return isFinished
         }
     }

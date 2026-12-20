@@ -4,7 +4,7 @@
 @_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
-@_spi(Compiler) @_spi(Network) @testable import GameEventScriptRuntime
+@testable @_spi(Compiler) @_spi(Network) import GameEventScriptRuntime
 
 /// The streaming content hash writer against the content hash by its definition (normalize, product JSON tree, text,
 /// SHA-256): every state the definition hashes gives the same hash without the writer giving up, and every state it rejects

@@ -460,7 +460,8 @@ only the signals end it ([Restarting processes](#restarting-processes)). Then it
 process together: each process group receives SIGINT, the groups that still run SIGTERM after 5 s and SIGKILL after
 another 5 s; a second Ctrl-C sends SIGKILL at once. The group of a process that ended receives them too, since it may
 hold what that process started, until the CLI sees it empty: from then on its id may name another process group, so the
-CLI never signals it again. The launch waits until every process and the other members of its group have ended (after
+CLI never signals it again. Ended processes that nobody has reaped, as in a container whose first process reaps none, do
+not keep a group. The launch waits until every process and the other members of its group have ended (after
 SIGKILL only for the processes) and at most 1 s more for their output. On Windows the processes receive no signal: after
 a Ctrl-C they have 10 s before their process trees are killed, and when a process ends, the trees of the others are
 killed at once.

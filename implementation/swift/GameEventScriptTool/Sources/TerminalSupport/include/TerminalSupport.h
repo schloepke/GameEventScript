@@ -30,6 +30,9 @@ void ges_build_ignore_interrupt(void);
 int ges_launch_wait(int pid, int *exit_code, int *signal_number);
 /* Sends a signal to the process group of a spawned program; 0, or the error (ESRCH once the group is empty). */
 int ges_launch_signal(int pid, int signal_number);
+/* Whether a process of a spawned program's group still runs. On Linux ended processes that nobody has reaped do not count:
+ * in a container whose first process reaps none they would keep the group forever. */
+int ges_launch_group_runs(int pid);
 /* Ignores SIGINT and SIGTERM, which `ges launch` then receives through dispatch sources, and restores their defaults. */
 void ges_launch_handle_signals(void);
 void ges_launch_restore_signals(void);

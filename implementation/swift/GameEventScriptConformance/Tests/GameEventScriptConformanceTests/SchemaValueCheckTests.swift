@@ -5,7 +5,7 @@ import Foundation
 @_spi(Syntax) import GameEventScriptSyntax
 import XCTest
 
-@_spi(Network) @testable import GameEventScriptRuntime
+@testable @_spi(Network) import GameEventScriptRuntime
 
 /// The direct check of a state value (`GesSchemaValueCheck`) accepts exactly the states the document check accepts after
 /// printing them and reading them back, and yields the same state (specs/HostRuntime.md#handles): random and mutated Records of

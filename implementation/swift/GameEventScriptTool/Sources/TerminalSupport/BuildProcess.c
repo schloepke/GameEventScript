@@ -8,11 +8,15 @@
 #define _GNU_SOURCE
 #endif
 #include "TerminalSupport.h"
+#include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdio.h>
+#include <string.h>
 #include <time.h>
 #include <sys/file.h>
 #include <sys/types.h>
@@ -128,6 +132,50 @@ int ges_launch_wait(int pid, int *exit_code, int *signal_number) {
 int ges_launch_signal(int pid, int signal_number) {
     if (pid <= 0) return ESRCH;
     return killpg((pid_t)pid, signal_number) == 0 ? 0 : errno;
+}
+
+#if defined(__linux__)
+/* Whether /proc lists a process of the group that has not ended; also when /proc cannot be read. A process whose first
+ * thread has ended while others run shows state Z too, but counts more than one thread. */
+static int group_lives(int group) {
+    DIR *processes = opendir("/proc");
+    if (processes == NULL) return 1;
+    int seen = 0;
+    int lives = 0;
+    struct dirent *entry;
+    while (!lives && (entry = readdir(processes)) != NULL) {
+        if (!isdigit((unsigned char)entry->d_name[0])) continue;
+        char path[64];
+        char text[512];
+        snprintf(path, sizeof path, "/proc/%.20s/stat", entry->d_name);
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        ssize_t count;
+        do { count = read(fd, text, sizeof text - 1); } while (count < 0 && errno == EINTR);
+        close(fd);
+        if (count <= 0) continue;
+        text[count] = 0;
+        char *fields = strrchr(text, ')');
+        char state;
+        int member;
+        long threads;
+        if (fields == NULL
+            || sscanf(fields + 1, " %c %*d %d %*d %*d %*d %*u %*u %*u %*u %*u %*u %*u %*d %*d %*d %*d %ld", &state, &member, &threads) != 3) continue;
+        seen = 1;
+        if (member == group && ((state != 'Z' && state != 'X') || threads > 1)) lives = 1;
+    }
+    closedir(processes);
+    return lives || !seen;
+}
+#endif
+
+int ges_launch_group_runs(int pid) {
+    if (ges_launch_signal(pid, 0) != 0) return 0;
+#if defined(__linux__)
+    return group_lives(pid);
+#else
+    return 1;
+#endif
 }
 
 void ges_launch_handle_signals(void) {

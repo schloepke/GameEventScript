@@ -5,7 +5,7 @@ import ConformanceInstrumentation
 import XCTest
 
 @testable import GameEventScriptNetwork
-@_spi(Network) @testable import GameEventScriptRuntime
+@testable @_spi(Network) import GameEventScriptRuntime
 
 /// Store pushes of an owner to many receivers (artifacts/design/subscription-hashing-draft.md, phase A): one owned store of
 /// 64 BotCard-like entries (12 fields), all 64 changed per push, pushed to 1, 10, 100 and 1000 in-process connections that
@@ -159,8 +159,8 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             print("Store pushes of 64 changed entries per push (Swift):\n" + lines.joined(separator: "\n"))
             for (name, count, sample) in samples {
                 let perEntry = 1 / Double(count) / Double(Self.entries)
-                XCTAssertLessThanOrEqual(sample.pushAllocations * perEntry, Self.bounds[name]!.push[Self.counts.firstIndex(of: count)!], "\(name) \(count) push")
-                XCTAssertLessThanOrEqual(sample.deliveryAllocations * perEntry, Self.bounds[name]!.delivery, "\(name) \(count) delivery")
+                AllocationBounds.check(sample.pushAllocations * perEntry, Self.bounds[name]!.push[Self.counts.firstIndex(of: count)!], "\(name) \(count) push")
+                AllocationBounds.check(sample.deliveryAllocations * perEntry, Self.bounds[name]!.delivery, "\(name) \(count) delivery")
             }
         #endif
     }
@@ -198,8 +198,8 @@ final class NetworkPushBenchmarkTests: XCTestCase {
             print("Store pushes of \(Self.fewChanged) of \(Self.entries) entries changed per push (Swift):\n" + lines.joined(separator: "\n"))
             for (name, count, sample) in samples {
                 let perEntry = 1 / Double(count) / Double(Self.fewChanged)
-                XCTAssertLessThanOrEqual(sample.pushAllocations * perEntry, Self.fewBounds[name]!.push[Self.fewCounts.firstIndex(of: count)!], "\(name) \(count) push")
-                XCTAssertLessThanOrEqual(sample.deliveryAllocations * perEntry, Self.fewBounds[name]!.delivery, "\(name) \(count) delivery")
+                AllocationBounds.check(sample.pushAllocations * perEntry, Self.fewBounds[name]!.push[Self.fewCounts.firstIndex(of: count)!], "\(name) \(count) push")
+                AllocationBounds.check(sample.deliveryAllocations * perEntry, Self.fewBounds[name]!.delivery, "\(name) \(count) delivery")
             }
         #endif
     }

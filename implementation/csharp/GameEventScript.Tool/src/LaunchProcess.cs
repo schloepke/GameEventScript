@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using GameEventScript.Syntax;
@@ -153,9 +154,48 @@ internal sealed class LaunchProcess
     {
         lock (_gate)
         {
-            if (!_finished && Ended && (_process is not null || Native.kill(-_pid, 0) != 0)) _finished = true;
+            if (!_finished && Ended && (_process is not null || !GroupRuns(_pid))) _finished = true;
             return _finished;
         }
+    }
+
+    // Whether a process of the group still runs. On Linux ended processes that nobody has reaped do not count: in a container
+    // whose first process reaps none they would keep the group forever.
+    private static bool GroupRuns(int group)
+    {
+        if (Native.kill(-group, 0) != 0) return false;
+        if (!OperatingSystem.IsLinux()) return true;
+        var seen = false;
+        try
+        {
+            foreach (var directory in Directory.EnumerateDirectories("/proc"))
+            {
+                if (!char.IsAsciiDigit(Path.GetFileName(directory)[0])) continue;
+                string text;
+                try
+                {
+                    text = File.ReadAllText(Path.Combine(directory, "stat"));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // The process is gone or hidden.
+                    continue;
+                }
+
+                // After the name in parentheses: state, parent, group, and the number of threads as the 18th field. A process
+                // whose first thread has ended while others run shows state Z too, but counts more than one thread.
+                var fields = text[(text.LastIndexOf(')') + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length < 18) continue;
+                seen = true;
+                if (fields[2] == group.ToString(CultureInfo.InvariantCulture) && (fields[0] is not ("Z" or "X") || fields[17] is not ("0" or "1"))) return true;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+
+        return !seen;
     }
 
     // Sends a signal to the process group, unless the process has finished. Windows has no signals: Kill stops the process

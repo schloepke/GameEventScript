@@ -33,6 +33,26 @@ final class LayoutTests: XCTestCase {
         XCTAssertThrowsError(try GesSchemaGenerator.layout(set, roots: [], parameters: parameters)) { XCTAssertEqual(($0 as? GesGeneratorError)?.code, "generate.usage") }
     }
 
+    func testTrimmingAppearsOnlyWhereItIsDeclared() throws {
+        let set = try GesSchemaSet(
+            parsing: """
+                type :Raw as :Text max 8 untrimmed
+                wire schema :World as { name: :Text max 8, raw: :Raw }
+                wire message Say(text: :Text max 8)
+                network :Plain as { client sends Say reliable, server publishes :World reliable }
+                network :Game as { trim text from client, client sends Say reliable, server publishes :World reliable }
+                """
+        )
+        let parameters = GesSchemaParameters()
+        let plain = try GesSchemaGenerator.layout(set, roots: ["Plain"], parameters: parameters)
+        let game = try GesSchemaGenerator.layout(set, roots: ["Game"], parameters: parameters)
+        XCTAssertEqual(plain.components(separatedBy: "\"untrimmed\": true").count, 2)
+        XCTAssertFalse(plain.contains("trimsText"))
+        XCTAssertEqual(game.components(separatedBy: "\"trimsText\": true").count, 2)
+        // The field and its named type.
+        XCTAssertEqual(try GesSchemaGenerator.modelLayout(set, roots: ["World"]).components(separatedBy: "\"untrimmed\": true").count, 3)
+    }
+
     func testOwnersCarryTheirProjectionAndSendingState() throws {
         let set = try GesSchemaSet(
             parsing: """

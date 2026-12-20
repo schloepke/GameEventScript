@@ -1223,6 +1223,7 @@ sealed class GameEventScript.Api.GesNetwork
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkOwner> Owners { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkRoute> Routes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkSubscription> Subscriptions { get }
+  property System.Boolean TrimsText { get }
   property System.String Name { get }
 enum GameEventScript.Api.GesNetworkClass
   enum-field Reliable = 0
@@ -1708,6 +1709,7 @@ sealed class GameEventScript.Api.GesSchemaType
   property System.Boolean IsExact { get }
   property System.Boolean IsInteger { get }
   property System.Boolean IsRelative { get }
+  property System.Boolean IsUntrimmed { get }
   property System.Boolean IsVersioned { get }
   property System.Boolean IsWrapping { get }
   property System.Int32 Depth { get }
@@ -1765,6 +1767,7 @@ static class GameEventScript.Api.GesSchemaValues
   method static System.Int32 Encode(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Runtime.Values.GesValue value, GameEventScript.Runtime.Values.GesValue baseline, System.Span<System.Byte> buffer)
   method static System.Int32 Encode(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Runtime.Values.GesValue value, System.Span<System.Byte> buffer)
   method static System.Int64 ReadKey(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> data)
+  method static System.String TrimText(System.String text)
 struct GameEventScript.Api.GesSchemaWriter
   ctor GesSchemaWriter(GameEventScript.Api.GesBoundSchema schema, System.Span<System.Byte> buffer)
   method System.Int32 Finish()

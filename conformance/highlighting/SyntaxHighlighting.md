@@ -342,6 +342,18 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema untrimmed Text","language":"gess","source":"schema :S as {\n  a: :Text max 8 untrimmed\n  b: :Text max 8\n    untrimmed // keeps its edges\n  untrimmed: :Boolean\n  trim: :Text max 8 // trim\n}\n","expect":[{"text":"untrimmed","occurrence":0,"kind":"keyword"},{"text":"untrimmed","occurrence":1,"kind":"keyword"},{"text":"untrimmed","occurrence":2,"kind":"identifier"},{"text":"trim","occurrence":3,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema network trims the client","language":"gess","source":"wire message M(trim: :Text max 8, text: :Text max 8, from: :Text max 8)\nnetwork :G as {\n  trim text from client\n  client sends M reliable\n}\n","expect":[{"text":"trim","occurrence":0,"kind":"identifier"},{"text":"text","occurrence":0,"kind":"identifier"},{"text":"from","occurrence":0,"kind":"identifier"},{"text":"trim","occurrence":1,"kind":"keyword"},{"text":"text","occurrence":1,"kind":"keyword"},{"text":"from","occurrence":1,"kind":"keyword"},{"text":"client","occurrence":0,"kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema network trims the server","language":"gess","source":"network :G as {\n  trim text from server\n}\n","expect":[{"text":"trim","occurrence":0,"kind":"keyword"},{"text":"text","occurrence":0,"kind":"keyword"},{"text":"from","occurrence":0,"kind":"keyword"},{"text":"server","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"s","occurrence":1}]}
+```
+
+```highlight
 {"name":"schema lease type without idle time","language":"gess","source":"handle @L of :C leases @U grace 60s\n","expect":[{"text":"leases","occurrence":0,"kind":"keyword"},{"text":"grace","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"g"}]}
 ```
 

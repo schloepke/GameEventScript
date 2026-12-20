@@ -97,7 +97,7 @@ type        = ":Boolean"
             | numeric
             | spatial
             | ":Tag" [ tagset | [ "max" maximum ] [ namein ] ]
-            | ":Text" [ "max" maximum ] [ textanchor ]
+            | ":Text" [ "max" maximum ] [ "untrimmed" ] [ textanchor ]
             | ":Bytes" [ "max" maximum ]
             | ":List" [ "(" union ")" [ ( "max" | "exactly" ) maximum ] [ "depth" depth ] [ covering ] ]
             | ":" TypeName
@@ -131,7 +131,7 @@ record      = "[" ":" "]" | "[" entry { "," entry } "]"
 entry       = LowerName ":" ( literal | "$" ConstantName | "true" | "false" | "#" TagName | text | record )
 tagset      = "(" "#" TagName { "," "#" TagName } ")"
 tagstarts   = "or" LowerName "(" "#" TagName ":" type { "," "#" TagName ":" type } ")"
-network     = "network" ":" TypeName "as" "{" ( route | party ) { sep ( route | party ) } "}"
+network     = "network" ":" TypeName "as" "{" ( route | party | trim ) { sep ( route | party | trim ) } "}"
 route       = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
               ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ]
               | "owns" "@" TypeName ( [ "as" ":" TypeName ] clauses | "{" ownsline { sep ownsline } "}" )
@@ -141,6 +141,7 @@ clauses     = [ "sending" "state" ]
               [ "accepting" "changes" "from" ( "client" | "server" ) [ "where" expression ] ]
               [ "visible" "where" expression ]
 party       = "party" LowerName ":" type
+trim        = "trim" "text" "from" "client"
 handle      = "handle" "@" TypeName [ "of" ":" TypeName ]
               ( "with" "id" handleid [ versioned ]
               | "attached" "to" "@" TypeName [ "with" "part" handleid ]
@@ -217,7 +218,7 @@ schema :Unit_Marker as {
 An error inside a continued alternative has the line and column of that alternative.
 
 <a id="clauses-across-lines"></a>**Clauses across lines.** A line break, comments and blank lines may precede each clause of
-a field and its type. These clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `or first`,
+a field and its type. These clauses are `max`, `untrimmed`, `exactly`, `depth`, `covering`, `path in`, `name in`, `or first`,
 `unless`, `when t (…)`, `argument of`, `with roots`, `relative`, `or t (…)`, `integer`, `between`, `wrapping`, `step`, `delta within`, `optional`, `key`, `block`,
 `default` and `computed by`:
 
@@ -441,7 +442,7 @@ Types:
 | `:Disc`, with an optional unit and block | a [Disc](PublicApi.md#geometry-library) in the plane z = 0: its `center`, a `:Point` of the unit and the block's x and y, and its `radius`; its block names only x, y and `radius` |
 | `:Tag(#a, #b)`, `:Tag max n`, `:Tag` | one tag of the closed set, a tag of at most `n` characters, or any tag |
 | `:Flags(#a, #b)` | any subset of 1 to 64 members, as a Map of the members with Boolean values; see [record values](#record-values) |
-| `:Text max n`, `:Text` | a text of at most `n` UTF-8 bytes, or any text |
+| `:Text max n`, `:Text` | a text of at most `n` UTF-8 bytes, or any text; `untrimmed` after it marks one whose [white space at both ends counts](#untrimmed-text) |
 | `:Bytes max n`, `:Bytes` | at most `n` bytes, or any [Bytes](Language.md#bytes) |
 | `:List(T) max n`, `:List(T)`, `:List` | at most `n` elements of `T`, any number of them, or any elements |
 | `:List(T) exactly n` | a [fixed List](#fixed-lists) of exactly `n` elements of `T` *Since: Unreleased.* |
@@ -584,7 +585,7 @@ schema :DriveUnit as {
   its kind would add a rule for a rare case. *Since: Unreleased — text defaults.*
 - **A sibling default** names another field of the same schema, whose value the field takes, after that field's own
   default; chains resolve in dependency order and must not form a cycle. Both have the same type, constraints included,
-  so every value of one is valid for the other without a check on read; only `delta within` may differ, since it constrains
+  so every value of one is valid for the other without a check on read; only `delta within` and [`untrimmed`](#untrimmed-text) may differ, since they constrain
   no value. A type that generated code declares per field, a closed Tag written in place, Flags, a union or a List of
   them, takes no sibling default; a [tag set](#declarations) shares its type, so its fields can. A range that the sibling
   shares only partly is no default but a rule that rejects data, which stays in host code like other such rules.
@@ -888,6 +889,45 @@ schema :Loadout as {
   [keyed](#keyed-lists) schema, whose delta form removes and adds elements; both are `schema.invalidConstraint`.
 - **Script records** spell the same type in a [record field](Language.md#records-and-custom-types) and fill it from
   their `default` the same way.
+
+### Untrimmed text
+
+> **Since: Unreleased**
+
+A Text often comes from a person who types it into a field, and the white space at its ends is an accident there. A
+[network](Network.md#trimmed-text) that says `trim text from client` declares that for every Text its client sends.
+`untrimmed` marks the Text types for which it is none, such as a chat line or a part of a longer text:
+
+```gess
+wire message Chat(text: :Text max 128 untrimmed)
+wire message Rename(name: :Text max 24)
+
+network :Game as {
+  trim text from client
+  client sends Rename reliable
+  client sends Chat reliable
+}
+```
+
+- **`untrimmed`** stands once, after `max` and before `path in`, `name in` and `argument of`, wherever a Text type stands: in
+  a field, an argument, a List element, a Map value, an alternative and a [named type](#declarations). It may start a line
+  like every [clause](#clauses-across-lines); with `:` after it there, it is the next field's name. `trim` and `untrimmed` are
+  no reserved words.
+- **The declared type decides.** A field of a named type has the mark of the Text the name stands for, also through several
+  names; its use takes no `untrimmed` of its own.
+- **It constrains nothing.** Every Text is valid with and without the word, and bytes, quantization, deltas and
+  [content hashes](#content-hash) are the same. Only the [canonical form](#canonical-form), and with it the schema hash of a
+  schema that uses the word, names it. Without a network that trims, the word has no effect and is no error.
+- **Ids are never trimmed**, so the id or part of a handle type takes no `untrimmed` in place: that is
+  `schema.invalidHandle`. A named type with the word may be an id; the word changes nothing there.
+- On any other type, twice or at another place `untrimmed` is `schema.syntax` at the word.
+
+**Trimming** removes the [white space](Semantics/Text.md#white-space) at both ends of a Text. White space inside stays, and a
+Text of only white space becomes the empty Text. `GesSchemaValues.TrimText` (Swift `trimText`, TypeScript
+`GesSchemaEncoder.trimText`) does it and returns its argument when there is nothing to remove. A form calls it when it takes
+over what was typed into a field whose type is not untrimmed, so that the form shows the Text the server will hold, and a
+length check or a comparison sees that Text. The schema description tells the mark as `IsUntrimmed` of a type and the
+network's line as `TrimsText`.
 
 ### Recursion
 
@@ -1946,7 +1986,7 @@ the other declaration.*
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields), the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) reads an optional field that may be absent without `has value` or `default`; a party value, which may be absent too, never asks for a guard |
 | `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
-| `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
+| `schema.duplicateRoute` | a network says [`trim text from client`](Network.md#trimmed-text) twice, a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
 | `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; `@Name in :P` names no [filtered projection](#restricted-handles) of the handle type or is a Map's key; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in a view the network does not [list](Network.md#reading-handles) *Since: Unreleased.* |
 | `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set, is a tag or text longer than `max`, has another kind than its field, stands on a key, a union, a dependent field or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
@@ -2120,7 +2160,7 @@ The variable of a projection is not written, so renaming it keeps the hash.
 | axis block | after the type, `{ <axis> <constraints> ; ... }` in order x, y, z, radius |
 | `:Tag(#a, #b)`, `:Tag max n`, `:Tag` | `Tag(#a #b)`, `Tag max <n>`, `Tag` |
 | `:Flags(#a, #b)` | `Flags(#a #b)` |
-| `:Text max n`, `:Text` | `Text max <n>`, `Text` |
+| `:Text max n`, `:Text` | `Text max <n>`, `Text`, then ` untrimmed` when written, also before an anchor below |
 | `:Bytes max n`, `:Bytes` | `Bytes max <n>`, `Bytes` |
 | `:Dice max n between a and b`, `:Dice` | `Dice max <n> between <a> <b>`, each part only when written; `Dice` |
 | `:List(T) max n`, `:List(T) exactly n` | `List(<T>) max <n>`, `List(<T>) exactly <n>`; `List(<T>)` and `List` without `max` or `T`; ` depth <d>` follows a [recursive List](#recursion) |
@@ -3079,7 +3119,7 @@ ges schema generate world.gess panels.gess --model view --language swift --names
 and output must differ. A schema field or a named type stays on one line while that fits 100 Unicode scalars and holds no axis
 block; otherwise each further alternative of its union takes a line of its own, starting with `| ` and indented one level beyond the
 field, with the marker after the last alternative. A line that is still wider ends with its type, and its
-[clauses](#clauses-across-lines) follow in groups, each on a line of its own: size and number constraints, the anchor, the marker, `block`,
+[clauses](#clauses-across-lines) follow in groups, each on a line of its own: size with `untrimmed` and number constraints, the anchor, the marker, `block`,
 and `default` or `computed by`. Those of an alternative's type stand one level beyond the alternative, those of the field one level beyond the
 field. A polygon keeps its `max` before its axis block, and a group is never broken, however wide it is. *Since: Unreleased — clauses on their own lines.*
 Message arguments stay on the line of their message. An option a command does not use is a usage error.
@@ -4290,7 +4330,7 @@ protocols it refines) and `fields` (the shared fields it requires besides those)
 `name`, `path`, `optional`, `key`, `default` as in the generation layout when it has one, and `type`. A type has `kind`,
 `named` after it under the rule of the [generation layout](#generation-layout) (*Since: Unreleased*), and the members of its kind: `number` adds `type`, `unit`,
 `integer`, `wrapping`, `lower`, `upper` and `step`, a bound as its canonical decimal or parameter name or `null`; `tag` adds
-`tags` and `max`, `flags` adds `tags`, `text` and `bytes` add `max`, `list` adds `max`, `fixed` (`true`) only for a [fixed List](#fixed-lists), `depth` only for a [recursive List](#recursion), and `element`, `dice` adds `max`, `lower` and `upper`, `point` and
+`tags` and `max`, `flags` adds `tags`, `text` and `bytes` add `max`, an [untrimmed](#untrimmed-text) `text` `untrimmed` (`true`) (*Since: Unreleased*), `list` adds `max`, `fixed` (`true`) only for a [fixed List](#fixed-lists), `depth` only for a [recursive List](#recursion), and `element`, `dice` adds `max`, `lower` and `upper`, `point` and
 `vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `union` adds `alternatives` and, for a [named union](#declarations) that stands alone, `union`
 with its name (*Since: Unreleased*), `handle` adds `name` and `versioned`, and `handleMap` adds `key`, the
 handle type, `max` and `value`, a field named `[]` (*Since: Unreleased* — handles);
@@ -4374,7 +4414,8 @@ any, then `members` and `memberWidth`; a schema
 - Networks are ordered as roots. A network has `name`, `hash` (its [network hash](Network.md#network-hash) with the
   given parameters) and `routes` in route order; a route has `index`, `side` (`client` or `server`), `verb` (`sends` or
   `publishes`), `root`, `class` (`reliable`, `latest` or `bulk`) and `rateMicroseconds`, the rounded `at most every`
-  interval or 0 without one. *Since: 0.6.0.* A network with `owns` routes adds `owners`, one per view in the order of the `owns`
+  interval or 0 without one. *Since: 0.6.0.* A network with [`trim text from client`](Network.md#trimmed-text) adds
+  `trimsText` (`true`) after its routes and party values. *Since: Unreleased.* A network with `owns` routes adds `owners`, one per view in the order of the `owns`
   lines of the [network hash](Network.md#network-hash), each with `side` and `handle`, the handle type's name without `@`, `projection`, the name of
   the projection after `as`, only with one, `sendingState: true` only with `sending state` and `acceptingChanges: true` only with `accepting changes from`; they
   have no index.
@@ -4415,7 +4456,8 @@ any, then `members` and `memberWidth`; a schema
   - `tag`: `tags`, without `#`, `tagSet` with the name of a [tag set](#declarations) the tag takes its members
     from, only then, and `width`.
   - `flags`: `tags`, the members without `#`, and `width`, their count.
-  - `text`: `tagName` for a `:Tag max n`, `maxCount` and `width`.
+  - `text`: `tagName` for a `:Tag max n`, `maxCount` and `width`, and for an [untrimmed](#untrimmed-text) Text
+    `untrimmed` (`true`) (*Since: Unreleased*).
   - `bytes`: `maxCount` and `width`.
   - `list`: `dice`, `maxCount`, `width`, `fixed` (`true`) only for a [fixed List](#fixed-lists), whose `width` is 0,
     `keyed`, `positionWidth`, `depth` only for a [recursive List](#recursion), and `element`.

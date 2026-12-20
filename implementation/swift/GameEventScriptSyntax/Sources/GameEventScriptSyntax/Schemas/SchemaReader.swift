@@ -288,6 +288,14 @@
                     skipSeparators()
                     continue
                 }
+                if atWord("trim") {
+                    try trim()
+                    if result.trimIndex != nil { throw Failure(offset: routeOffset, message: "A network says 'trim text from client' once.", code: Code.duplicateRoute) }
+                    result.trimIndex = result.routes.count
+                    try endEntry(125)
+                    skipSeparators()
+                    continue
+                }
                 let route = try route()
                 if !route.owns && !route.subscribes {
                     carrying += 1
@@ -596,8 +604,8 @@
     }
 
     /// Whether a clause of a field or its type follows, on this line or after line breaks and comments; the reader stays
-    /// before it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`,
-    /// `with roots`, `relative`, `or t (...)`, `or first`, `unless`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
+    /// before it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `untrimmed`, `path in`, `name in`,
+    /// `argument of`, `with roots`, `relative`, `or t (...)`, `or first`, `unless`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
     /// `key`, `block`, `default` and `computed`. On a later line a word before ':' names the next field: no clause is followed
     /// by ':', every field name is.
     private mutating func atFieldClause(_ written: String, _ second: String? = nil) -> Bool {
@@ -633,7 +641,7 @@
             valid =
                 constraints.integer && !constraints.wrapping && constraints.lower != nil && constraints.step == nil && constraints.delta == nil
                 && constraints.lower!.name.isEmpty && constraints.upper!.name.isEmpty
-        case .text: valid = type.max != nil
+        case .text: valid = type.max != nil && !type.untrimmed
         case .reference: valid = true
         default: valid = false
         }
@@ -663,6 +671,19 @@
         let partyType = try type()
         skipSpaces()
         return GesSchemaPartySyntax(name: partyName, type: partyType, offset: offset)
+    }
+
+    /// `trim text from client`: what the client sends is input, whose white space at the ends of a Text does not count (specs/Network.md#trimmed-text).
+    private mutating func trim() throws {
+        _ = word()
+        skipSpaces()
+        try expectWord("text")
+        skipSpaces()
+        try expectWord("from")
+        skipSpaces()
+        if atWord("server") { throw failure("Only the Texts a client sends are trimmed, 'trim text from client'.") }
+        try expectWord("client")
+        skipSpaces()
     }
 
     /// `visible where rule` after a route that is no owns route, which has no rule.
@@ -1037,6 +1058,14 @@
     }
 
     private mutating func type() throws -> GesSchemaTypeSyntax {
+        let result = try typeAndClauses()
+        if atFieldClause("untrimmed") {
+            throw failure(result.kind == .text ? "'untrimmed' stands once, after 'max' and before 'path in', 'name in' and 'argument of'." : "Only a Text type is untrimmed.")
+        }
+        return result
+    }
+
+    private mutating func typeAndClauses() throws -> GesSchemaTypeSyntax {
         var result = GesSchemaTypeSyntax()
         result.offset = position
         // `type at f` and `value of f`: a value whose type the anchor decides (specs/Schemas.md#dependent-fields).
@@ -1138,6 +1167,11 @@
         case .text:
             result.kind = .text
             try maximum(&result)
+            result.untrimmed = atFieldClause("untrimmed")
+            if result.untrimmed {
+                _ = word()
+                skipSpaces()
+            }
             try textAnchor(&result)
         case .bytes:
             result.kind = .bytes

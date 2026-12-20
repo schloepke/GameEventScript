@@ -114,7 +114,8 @@ internal static class GesSchemaHighlighting
                 // `on`, `remove` and a removal policy only in `on remove keep`, `on remove cascade` and `on remove restrict`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`, `@Name in`,
-                // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
+                // `with roots`, `relative to`, `to enclosing`, and `relative`, `covering` and `untrimmed` where no `:` makes them a field or
+                // label; `trim`, `text` and `from` only in `trim text from`;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `leases` only before `@` and `idle` and `grace` only after it;
@@ -122,6 +123,7 @@ internal static class GesSchemaHighlighting
                 var leases = word == "leases" && HandleFollows(text, position) || lease && word is "idle" or "grace";
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
+                    || word == "trim" && NextWord(text, position) == "text" || previous == "trim" && word == "text" || previous == "trim text" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash" && !names
                     || previous == "conflicts" && word is "keep" or "reject" || previous == "without" && word == "overwrite"
                     || word == "on" && NextWord(text, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && word is "keep" or "cascade" or "restrict"
@@ -129,7 +131,7 @@ internal static class GesSchemaHighlighting
                     || word is "path" or "name" && NextWord(text, position) == "in" || word is "argument" or "value" && NextWord(text, position) == "of"
                     || word == "type" && NextWord(text, position) == "at" || word == "in" && (previous is "path" or "name" || afterHandler)
                     || previous == "with" && word == "roots" || previous == "relative" && word == "to" || previous == "to" && word == "enclosing"
-                    || word is "relative" or "covering" && !FollowedByColon(text, position) || word == "named" && afterType
+                    || word is "relative" or "covering" or "untrimmed" && !FollowedByColon(text, position) || word == "named" && afterType
                     || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body"
                     || (previous == "or" && word == "first" || word == "unless") && names && !FollowedByColon(text, position)
                     || leases
@@ -138,7 +140,7 @@ internal static class GesSchemaHighlighting
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 names = previous == "name" && word == "in" || word == "covering" || names && word is not ("computed" or "where") && !FollowedByColon(text, position);
                 lease = leases;
-                previous = previous == "on" && word == "remove" ? "on remove" : word;
+                previous = previous == "on" && word == "remove" ? "on remove" : previous == "trim" && word == "text" ? "trim text" : word;
                 afterHandler = false;
                 afterType = false;
                 spans.Add(start, position - start, kind);

@@ -509,6 +509,9 @@ final class GesResolvedType {
     var depth = 0
     // Whether a List was written `exactly n`: it always holds max elements (specs/Schemas.md#fixed-lists).
     var exact = false
+
+    // Whether a Text was written `untrimmed` (specs/Schemas.md#untrimmed-text).
+    var untrimmed = false
     // The kind of type a `:Type` holds, and the handle type, schema or named type of `:Type of @Name` or `:Type of :Name`.
     var bound = GesSchemaTypeBound.any
     var boundHandle: GesResolvedHandle?
@@ -1652,6 +1655,7 @@ final class GesFileScope {
             offset: offset
         )
         copy.exact = type.exact
+        copy.untrimmed = type.untrimmed
         copy.depth = type.depth
         copy.handle = type.handle
         copy.versioned = type.versioned
@@ -1852,6 +1856,7 @@ final class GesFileScope {
         )
         resolved.depth = type.depth
         resolved.exact = type.exact
+        resolved.untrimmed = type.untrimmed
         if !type.key.isEmpty { resolved.handle = try handle(type.key, type.keyOffset) }
         resolved.bound = type.bound
         if type.kind == .type && !type.boundName.isEmpty {
@@ -2287,7 +2292,7 @@ enum GesSchemaCanonical {
             writeType(plain, &output)
             return true
         default:
-            writeType(type, &output)
+            writeType(type, &output, untrimmed: false)
             return true
         }
     }
@@ -2329,14 +2334,15 @@ enum GesSchemaCanonical {
         if !type.when.isEmpty { output += " when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: " ") + ")" }
     }
 
-    private static func writeUnion(_ alternatives: [GesResolvedType], _ output: inout String) {
+    private static func writeUnion(_ alternatives: [GesResolvedType], _ output: inout String, untrimmed: Bool = true) {
         for (index, alternative) in alternatives.enumerated() {
             if index > 0 { output += " | " }
-            writeType(alternative, &output)
+            writeType(alternative, &output, untrimmed: untrimmed)
         }
     }
 
-    private static func writeType(_ type: GesResolvedType, _ output: inout String) {
+    // The type with its clauses; `untrimmed` is left out only where two types are compared as defaults.
+    private static func writeType(_ type: GesResolvedType, _ output: inout String, untrimmed: Bool = true) {
         switch type.kind {
         case .quantity:
             output += "Quantity(\(type.unit.rawValue))"
@@ -2366,6 +2372,7 @@ enum GesSchemaCanonical {
         case .text, .bytes:
             output += type.kind.rawValue
             if let max = type.max { output += " max \(max)" }
+            if type.untrimmed, untrimmed { output += " untrimmed" }
             writeAnchor(type, &output)
         case .dice:
             output += "Dice"
@@ -2375,7 +2382,7 @@ enum GesSchemaCanonical {
             output += "List"
             if let element = type.element {
                 output += "("
-                writeUnion(element, &output)
+                writeUnion(element, &output, untrimmed: untrimmed)
                 output += ")"
             }
             if let max = type.max { output += (type.exact ? " exactly " : " max ") + "\(max)" }
@@ -2409,7 +2416,7 @@ enum GesSchemaCanonical {
                 break
             }
             output += "Map(@\(key.name) -> "
-            writeUnion(type.element!, &output)
+            writeUnion(type.element!, &output, untrimmed: untrimmed)
             output += ")"
             if let max = type.max { output += " max \(max)" }
         default: output += type.kind.rawValue

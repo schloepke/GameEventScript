@@ -89,7 +89,8 @@
                     type(party.type, &output, "  ")
                     output += "\n"
                 }
-                for route in declaration.routes {
+                for (index, route) in declaration.routes.enumerated() {
+                    if index == declaration.trimIndex { output += "  trim text from client\n" }
                     if route.subscribes {
                         output += "  \(route.server ? "server" : "client") subscribes @\(route.root)"
                         if !route.projection.isEmpty { output += "(:\(route.projection))" }
@@ -121,6 +122,7 @@
                     if let rate = route.rate { output += " at most every \(value(rate))" }
                     output += "\n"
                 }
+                if declaration.routes.count == declaration.trimIndex { output += "  trim text from client\n" }
                 output += "}\n"
             case .projection:
                 output += "projection :\(declaration.name) of :\(declaration.state)"
@@ -562,12 +564,13 @@
         constraints(type.constraints, &output, lead)
     }
 
-    // `max n` or `exactly n`, then `depth n`, as one group behind the lead; returns whether the type has one.
+    // `max n` or `exactly n`, then `depth n` or `untrimmed`, as one group behind the lead; returns whether the type has one.
     private static func size(_ type: GesSchemaTypeSyntax, _ output: inout String, _ lead: String) -> Bool {
         let sized = type.max != nil || !type.maxName.isEmpty
         if sized { output += lead + (type.exact ? "exactly " : "max ") + (type.max.map { "\($0)" } ?? type.maxName) }
         if type.depth > 0 { output += (sized ? " " : lead) + "depth \(type.depth)" }
-        return sized || type.depth > 0
+        if type.untrimmed { output += (sized ? " " : lead) + "untrimmed" }
+        return sized || type.depth > 0 || type.untrimmed
     }
 
     // The anchor after a `:Text`, `:Tag`, `:Handler` or `:List` behind the lead, as written; `in f` stays with its `:Handler`.

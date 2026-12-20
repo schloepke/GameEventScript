@@ -46,6 +46,8 @@ struct GesLayoutNetwork {
     var stores: [GesLayoutStore] = []
     // The party values in declared order, each with its type in the canonical form.
     var parties: [(name: String, type: String)] = []
+    // Whether the network says `trim text from client`.
+    var trimsText = false
     // The party values in declared order as generated code holds them.
     var partyPlans: [GesPartyPlan] = []
 
@@ -354,6 +356,8 @@ final class GesLayoutEncoding {
     var tags: [String] = []
     var tagSet = ""
     var tagName = false
+    // A Text written `untrimmed` (specs/Schemas.md#untrimmed-text).
+    var untrimmed = false
     var maxCount: Int64 = 0
     // A List of exactly maxCount elements, whose count the wire leaves out.
     var fixed = false
@@ -536,6 +540,7 @@ enum GesSchemaLayoutBuilder {
             subscriptions: subscriptions,
             stores: stores,
             parties: network.partyTypes,
+            trimsText: network.trimsText,
             partyPlans: network.partyDescriptions.map(GesPartyPlan.init)
         )
     }
@@ -721,6 +726,7 @@ enum GesSchemaLayoutBuilder {
         case .tag, .text:
             encoding.kind = .text
             encoding.tagName = node.isTagText
+            encoding.untrimmed = type.isUntrimmed
             encoding.maxCount = node.maxCount
             encoding.width = node.width
         case .list:

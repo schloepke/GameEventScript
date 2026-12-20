@@ -19,5 +19,12 @@
       "block body$0"
     ],
     "description": "Block body"
+  },
+  "Trim the client's Texts": {
+    "prefix": "gess-trim-text",
+    "body": [
+      "trim text from client$0"
+    ],
+    "description": "Trim the client's Texts"
   }
 }

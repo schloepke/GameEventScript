@@ -54,6 +54,29 @@ The class says how a route is delivered:
 `at most every` documents how often a topic should be updated; generated code exposes it as a
 constant, such as `Game.ServerPublishesWorldEveryMicroseconds`.
 
+### Text that people type
+
+> **Since: Unreleased**
+
+A name typed as `"Hornet "` means `Hornet`. A network with `trim text from client` says that for every Text of its client;
+`untrimmed` excepts the types where a space at the end counts, such as a chat line:
+
+```gess
+wire message Chat(text: :Text max 128 untrimmed)
+wire message Rename(name: :Text max 24)
+
+network :Lobby as {
+  trim text from client
+  client sends Rename reliable
+  client sends Chat reliable
+}
+```
+
+Let the form trim what it takes over, with the same function in every language, before it checks the length and sends:
+`GesSchemaValues.TrimText(input)` in C#, `GesSchemaValues.trimText(input)` in Swift and `GesSchemaEncoder.trimText(input)` from
+`@gameeventscript/runtime/encode` in TypeScript. Do not use the trim function of the platform: they differ in what they take for
+white space. [Untrimmed text](../../specs/Schemas.md#untrimmed-text) has the rules.
+
 ## 2. Generate the code
 
 Name the network as a root:

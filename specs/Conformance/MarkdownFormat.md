@@ -272,7 +272,7 @@ discriminator is `gesBlock: case`. It supports:
 | `handles` | mapping | no | [handle setup](#handle-setup) and scripted resolver answers |
 | `stepActions` | mapping | no | ordered host actions performed immediately before a named step's Receive |
 | `messageApi` | mapping | `messageApi` only | signature and message input |
-| `valueApi` | mapping | `valueApi` only | portable value construction, comparison, copy or literal parsing input |
+| `valueApi` | mapping | `valueApi` only | portable value construction, comparison, copy, literal parsing or Text trimming input |
 | `schemaApi` | mapping | `schemaApi` only | Schema sources, a root, parameters and what to encode, decode or check |
 | `networkApi` | mapping | `networkApi` only | Schema sources, a network, connection options and scripted session steps |
 | `documentApi` | mapping | `documentApi` only | GES document text or root value, with optional printing |
@@ -1267,6 +1267,21 @@ valueApi:
 ```yaml
 literal:
   unrecognized: true
+```
+
+> **Since: Unreleased** — Text trimming input
+
+Alternatively, `valueApi.trimText` is a non-empty list of Texts, each passed to
+`TrimText` ([Schemas](../Schemas.md#untrimmed-text)), and allows no other `valueApi`
+field. The expectation `trimmed` lists the results in the same order.
+
+```yaml
+valueApi:
+  trimText: ["  Hornet ", "Iron  Wolf"]
+```
+
+```yaml
+trimmed: ["Hornet", "Iron  Wolf"]
 ```
 
 ### `schemaApi`

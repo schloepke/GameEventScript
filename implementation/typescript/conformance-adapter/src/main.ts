@@ -20,6 +20,7 @@ import {
     GesMessageSignature,
     GesValue,
 } from "../../packages/runtime/src/index.js";
+import { GesSchemaEncoder } from "../../packages/runtime/src/encode.js";
 import { networkApi } from "./network.js";
 import { schemaApi } from "./schema.js";
 import { array, construct, encode, encodeMessage, fields, fromEntries, text, type Json, type JsonObject } from "./transport.js";
@@ -127,6 +128,7 @@ function valueApi(input: JsonObject): Json {
             },
         };
     }
+    if ("trimText" in input) return { status: "ok", trimmed: array(fields(input, "trimText")["trimText"]).map((item) => GesSchemaEncoder.trimText(text(item))) };
     fields(input, "value", "equalTo", "notEqualTo", "mutateSourceAfterCreate");
     const value = construct(input["value"], input["mutateSourceAfterCreate"] === true);
     const other = input["equalTo"] === null ? undefined : construct(input["equalTo"]);

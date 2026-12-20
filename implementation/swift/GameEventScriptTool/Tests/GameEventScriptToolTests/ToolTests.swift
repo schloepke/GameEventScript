@@ -126,6 +126,22 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
     }
 
+    func testSchemaFormatKeepsTrimmingInPlace() throws {
+        let formatted =
+            "network :Game as {\n  party viewer: @U\n  client sends Say reliable\n  trim text from client\n  server owns @U\n}\n\nschema :S as {\n"
+            + "  a: :Text max 8 untrimmed name in names optional\n"
+            + "  commentOfTheWorkflow: :Text\n    max 1024 untrimmed\n    path in source with roots state, parameters, questions\n    optional\n}\n"
+        let source =
+            "network :Game as {\n  party viewer: @U\n  client sends  Say reliable\n  trim   text from client // all\n  server owns @U\n}\nschema :S as {\n"
+            + "  a: :Text max 8  untrimmed name in names optional\n"
+            + "  commentOfTheWorkflow: :Text max 1024\n untrimmed path in source with roots state, parameters, questions optional\n}\n"
+        for (name, text) in [("trim.gess", source), ("formatted.gess", formatted)] {
+            let result = run(["schema", "format", try file(name, text)])
+            XCTAssertEqual(result.code, 0, result.error)
+            XCTAssertEqual(result.output, formatted)
+        }
+    }
+
     func testSchemaFormatWritesOwnsBlocks() throws {
         let formatted =
             "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n"

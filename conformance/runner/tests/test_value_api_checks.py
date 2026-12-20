@@ -202,6 +202,27 @@ class ValueApiTests(unittest.TestCase):
         plain = next(c for c in self.cases if c.id.endswith('map-ordering-and-copy'))
         self.assertEqual([], requests([plain])['cases'][0]['requires']['optional'])
 
+    def test_trimmed_texts_are_closed_and_compared_one_by_one(self):
+        case = next(c for c in self.cases if c.id.endswith('/trim-text-ends'))
+        request = prepare(case)
+        self.assertEqual(case.metadata['valueApi'], request)
+        expected = case.expected['trimmed']
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'trimmed': expected})[0])
+        status, differences = compare(case, {'status': 'ok', 'trimmed': request['trimText']})
+        self.assertEqual(('failed', '/trimmed/1'), (status, differences[0]['path']))
+        with self.assertRaises(InvalidDocument):
+            compare(case, {'status': 'ok', 'trimmed': expected[1:]})
+        for change in (
+            lambda c: c.expected['trimmed'].pop(),
+            lambda c: c.metadata['valueApi'].update(trimText=[]),
+            lambda c: c.metadata['valueApi'].update(trimText='a'),
+            lambda c: c.metadata['valueApi'].update(value={'type': ':Nothing'}),
+        ):
+            changed = copy.deepcopy(case)
+            change(changed)
+            with self.assertRaises(InvalidDocument):
+                prepare(changed)
+
     def test_record_forms_declare_their_capability(self):
         # A lazy input Record needs lazy-records and an external one external-values, in value and script cases alike.
         suites = Path(__file__).resolve().parents[3] / 'conformance/suites'

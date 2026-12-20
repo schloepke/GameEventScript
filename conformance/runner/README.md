@@ -308,7 +308,8 @@ Input Map/Record entries retain their original order and duplicate keys, includi
 nested collections, so normalization is exercised by the implementation.
 `api: {access: {value, external, fromEntries, members, readFields, materialize, toJson, toMessageJson}}` instead
 reports member reads, map traversal, field reads, materializations and the external field
-reads of an adapter-owned probe. A `schemaApi` case with `encodeExternal` wraps its `encode`
+reads of an adapter-owned probe. `api: {trimText}` is a list of Texts; the adapter reports
+the trimmed ones as `trimmed`, in order. A `schemaApi` case with `encodeExternal` wraps its `encode`
 Record in an adapter-owned external value of the same type name; `baselineExternal` does so for
 `baseline`, `baselineFailingField` makes a getter of it fail, `externalFields` for Record fields of `encode`, and `failingField` makes one getter fail, with `failingCode` as a deliberate fault.
 A `complete` Message passes through the lenient read; `completed` reports the completed Message with its strict

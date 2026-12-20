@@ -28,6 +28,9 @@ const messageLabel = "message";
 const twoTo53 = 2 ** 53;
 const twoTo63 = 2 ** 63;
 
+// The scalars of specs/Semantics/Text.md#white-space, each one UTF-16 unit.
+const whiteSpace = /[\t-\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+
 /**
  * Encodes GES values through bound types (specs/Schemas.md#record-values), as C# `GesSchemaValues.Encode` and Swift
  * `SchemaValues.encode`: a Record or Map through a schema, a Message through a message, and a Message through a message
@@ -41,6 +44,19 @@ const twoTo63 = 2 ** 63;
  * every value with `wire.typeMismatch`.
  */
 const GesSchemaEncoder = {
+    /**
+     * Returns a Text without the white space at both ends; white space inside stays, and a Text of only white space becomes
+     * empty. The set is that of GES (specs/Semantics/Text.md#white-space), not the one of `String.trim`. A form calls it when it
+     * takes a value whose type is not untrimmed.
+     */
+    trimText(text: string): string {
+        let start = 0;
+        let end = text.length;
+        while (start < end && whiteSpace.test(text[start]!)) start++;
+        while (end > start && whiteSpace.test(text[end - 1]!)) end--;
+        return text.slice(start, end);
+    },
+
     /**
      * Encodes a value into a new array of exactly the encoding's bytes.
      * @throws {@link GesWireError} with the stable `wire.*` code and the field's path when the value does not fit the type.

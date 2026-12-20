@@ -134,6 +134,9 @@ enum Validation {
                     if let probe = access["external"], probe != .null { try require(["counting", "typed", "failing", "faulting", "ordered", "sparse"].contains(probe.stringValue ?? "")) }
                     if access["value"] != .null { try value(access.required("value")) }
                     for path in access.values("members") { try require(path.arrayValue?.allSatisfy { $0.stringValue != nil } == true) }
+                case "valueApi" where api["trimText"] != nil:
+                    try self.fields(api, ["trimText"])
+                    _ = try strings(api.required("trimText"))
                 case "valueApi":
                     try self.fields(api, ["value", "equalTo", "notEqualTo", "mutateSourceAfterCreate"])
                     try require(api["mutateSourceAfterCreate"]?.boolValue != nil)

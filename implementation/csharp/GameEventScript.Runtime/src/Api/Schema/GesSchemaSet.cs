@@ -503,6 +503,9 @@ internal sealed class GesResolvedType
 
     internal long? Max { get; init; }
 
+    // Whether a Text was written `untrimmed` (specs/Schemas.md#untrimmed-text).
+    internal bool Untrimmed { get; init; }
+
     // Whether a List was written `exactly n`: it always holds Max elements (specs/Schemas.md#fixed-lists).
     internal bool Exact { get; init; }
 
@@ -1852,6 +1855,7 @@ internal sealed partial class GesFileScope
         Unit = type.Unit,
         Tags = type.Tags,
         Max = type.Max,
+        Untrimmed = type.Untrimmed,
         Exact = type.Exact,
         Element = type.Element is { } element ? Array.ConvertAll(element, item => Relocate(item, offset)) : null,
         Depth = type.Depth,
@@ -2031,6 +2035,7 @@ internal sealed partial class GesFileScope
             Unit = type.Unit,
             Tags = type.Tags,
             Max = max,
+            Untrimmed = type.Untrimmed,
             Exact = type.Exact,
             Element = type.Element is { } element ? ResolveUnion(element, all) : null,
             Depth = type.Depth,
@@ -2450,7 +2455,7 @@ internal static class GesSchemaCanonical
         return builder.ToString();
     }
 
-    // The canonical type of a field that a sibling may default to, without delta ranges, which constrain no value, and with
+    // The canonical type of a field that a sibling may default to, without delta ranges and `untrimmed`, which constrain no value, and with
     // the tag set a Tag takes its members from, since generated code names the type after it. Null for a union, Flags, a
     // closed Tag written in place and a List of one of them: generated code gives each such field a type of its own.
     internal static string? DefaultType(GesResolvedType[] alternatives)
@@ -2486,7 +2491,7 @@ internal static class GesSchemaCanonical
                 WriteType(new GesResolvedType { Kind = type.Kind, Unit = type.Unit, Max = type.Max, Axes = axes }, builder);
                 return true;
             default:
-                WriteType(type, builder);
+                WriteType(type, builder, untrimmed: false);
                 return true;
         }
     }
@@ -2494,16 +2499,17 @@ internal static class GesSchemaCanonical
     private static GesResolvedConstraints WithoutDelta(GesResolvedConstraints constraints)
         => new() { Integer = constraints.Integer, Wrapping = constraints.Wrapping, Lower = constraints.Lower, Upper = constraints.Upper, Step = constraints.Step };
 
-    private static void WriteUnion(GesResolvedType[] alternatives, StringBuilder builder)
+    private static void WriteUnion(GesResolvedType[] alternatives, StringBuilder builder, bool untrimmed = true)
     {
         for (var index = 0; index < alternatives.Length; index++)
         {
             if (index > 0) builder.Append(" | ");
-            WriteType(alternatives[index], builder);
+            WriteType(alternatives[index], builder, untrimmed);
         }
     }
 
-    private static void WriteType(GesResolvedType type, StringBuilder builder)
+    // The type with its clauses; `untrimmed` is left out only where two types are compared as defaults.
+    private static void WriteType(GesResolvedType type, StringBuilder builder, bool untrimmed = true)
     {
         switch (type.Kind)
         {
@@ -2571,6 +2577,7 @@ internal static class GesSchemaCanonical
             case GesSchemaTypeKind.Text:
                 builder.Append("Text");
                 if (type.Max is { } textMax) builder.Append(" max ").Append(textMax);
+                if (type.Untrimmed && untrimmed) builder.Append(" untrimmed");
                 WriteAnchor(type, builder);
                 break;
             case GesSchemaTypeKind.Bytes:
@@ -2587,7 +2594,7 @@ internal static class GesSchemaCanonical
                 if (type.Element is { } element)
                 {
                     builder.Append('(');
-                    WriteUnion(element, builder);
+                    WriteUnion(element, builder, untrimmed);
                     builder.Append(')');
                 }
 
@@ -2621,7 +2628,7 @@ internal static class GesSchemaCanonical
                 break;
             case GesSchemaTypeKind.Map when type.Handle is { } key:
                 builder.Append("Map(@").Append(key.Name).Append(" -> ");
-                WriteUnion(type.Element!, builder);
+                WriteUnion(type.Element!, builder, untrimmed);
                 builder.Append(')');
                 if (type.Max is { } mapMax) builder.Append(" max ").Append(mapMax);
                 break;

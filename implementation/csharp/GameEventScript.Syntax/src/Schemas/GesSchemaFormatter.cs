@@ -95,8 +95,11 @@ internal static class GesSchemaFormatter
                         builder.Append('\n');
                     }
 
-                    foreach (var route in declaration.Routes)
+                    for (var index = 0; index <= declaration.Routes.Length; index++)
                     {
+                        if (index == declaration.TrimIndex) builder.Append("  trim text from client\n");
+                        if (index == declaration.Routes.Length) break;
+                        var route = declaration.Routes[index];
                         if (route.Subscribes)
                         {
                             builder.Append("  ").Append(route.Server ? "server" : "client").Append(" subscribes @").Append(route.Root);
@@ -723,7 +726,7 @@ internal static class GesSchemaFormatter
         Constraints(type.Constraints, builder, lead);
     }
 
-    // `max n` or `exactly n`, then `depth n`, as one group behind the lead; returns whether the type has one.
+    // `max n` or `exactly n`, then `depth n` or `untrimmed`, as one group behind the lead; returns whether the type has one.
     private static bool Size(GesSchemaTypeSyntax type, StringBuilder builder, string lead)
     {
         var start = builder.Length;
@@ -736,6 +739,7 @@ internal static class GesSchemaFormatter
         }
 
         if (type.Depth > 0) builder.Append(lead).Append("depth ").Append(type.Depth);
+        if (type.Untrimmed) builder.Append(lead).Append("untrimmed");
         return builder.Length > start;
     }
 

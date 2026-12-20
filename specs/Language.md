@@ -1749,10 +1749,8 @@ exact scalar sequence. Empty pieces become `nothing`; nonempty pieces remain
 Text without trimming or literal recognition. An empty/non-Text separator or a
 non-Text receiver yields `nothing`.
 
-`text[:split on whitespace]` merges runs of the fixed Unicode White_Space set:
-U+0009–000D, 0020, 0085, 00A0, 1680, 2000–200A, 2028, 2029, 202F, 205F, 3000.
-Leading/trailing runs are discarded; empty or whitespace-only Text yields `[]`.
-U+200B and U+FEFF are not separators. `whitespace` is contextual in this selector.
+`text[:split on whitespace]` merges runs of GES [white space](Semantics/Text.md#white-space).
+Leading/trailing runs are discarded; empty or whitespace-only Text yields `[]`. `whitespace` is contextual in this selector.
 
 ```ges
 let parts be "A,,B,"[:split on ","] // ["A", nothing, "B", nothing]

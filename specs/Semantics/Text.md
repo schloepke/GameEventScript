@@ -126,6 +126,14 @@ representation. That choice must not change the observable unit above. A host
 may precompute scalar counts for linked string constants; this metadata is a
 runtime cache and never part of `GameEventScriptProgram`.
 
+### White space
+
+White space in a Text is the fixed Unicode White_Space set: U+0009–000D, 0020, 0085, 00A0, 1680, 2000–200A, 2028, 2029,
+202F, 205F and 3000. It is the same in every port and does not follow the Unicode version or the trim function of a
+platform. U+200B, U+200C, U+200D, U+2060 and U+FEFF are no white space.
+[`[:split on whitespace]`](../Language.md#text-splitting) separates at it, and
+[trimming](../Schemas.md#untrimmed-text) removes it at both ends of a Text.
+
 ## Casting Text to Text
 
 An explicit `as :Text` cast of a Text value preserves its exact Unicode scalar

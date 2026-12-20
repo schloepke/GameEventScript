@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Syntax;
 
@@ -35,6 +36,22 @@ public readonly struct GesSchemaDecoded
 /// </summary>
 public static class GesSchemaValues
 {
+    /// <summary>Returns a Text without the white space at both ends (specs/Semantics/Text.md#white-space); white space inside
+    /// stays, and a Text of only white space becomes empty. A form calls it when it takes a value whose type is not
+    /// untrimmed.</summary>
+    /// <param name="text">The Text.</param>
+    /// <returns>The trimmed Text, <paramref name="text"/> itself when there is nothing to trim.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    public static string TrimText(string text)
+    {
+        if (text is null) throw new ArgumentNullException(nameof(text));
+        var start = 0;
+        var end = text.Length;
+        while (start < end && GesDataConstruction.IsWhitespace(text[start])) start++;
+        while (end > start && GesDataConstruction.IsWhitespace(text[end - 1])) end--;
+        return end - start == text.Length ? text : text.Substring(start, end - start);
+    }
+
     /// <summary>Encodes a Record or Map through a schema, or a Message through a message.</summary>
     /// <param name="schema">The bound schema.</param>
     /// <param name="value">The value.</param>

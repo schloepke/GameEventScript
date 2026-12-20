@@ -213,6 +213,8 @@ final class GesModelValue {
     // The named type of one alternative the value was written as, or empty.
     var named = ""
     var max: Int64?
+    // A Text written `untrimmed` (specs/Schemas.md#untrimmed-text).
+    var untrimmed = false
     // A List of exactly max elements.
     var fixed = false
     var element: GesModelField?
@@ -722,6 +724,7 @@ enum GesModelLayoutBuilder {
         case .text:
             value.kind = .text
             value.max = type.max
+            value.untrimmed = type.isUntrimmed
             value.constraint = constraint(type)
         case .type:
             value.kind = .typeValue
@@ -1000,6 +1003,7 @@ enum GesModelLayoutJson {
             json.strings("tags", value.tags)
         case .text, .bytes:
             optional(&json, "max", value.max)
+            if value.untrimmed { json.boolean("untrimmed", true) }
         case .list:
             optional(&json, "max", value.max)
             if value.fixed { json.boolean("fixed", true) }

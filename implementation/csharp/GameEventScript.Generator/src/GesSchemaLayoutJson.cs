@@ -117,6 +117,7 @@ internal static class GesSchemaLayoutJson
                     json.EndArray();
                 }
 
+                if (network.TrimsText) json.Boolean("trimsText", true);
                 Lines(json, "owners", network.Owners);
                 Lines(json, "attached", network.Attached);
                 if (network.Subscriptions.Count > 0)
@@ -421,6 +422,7 @@ internal static class GesSchemaLayoutJson
                 json.Boolean("tagName", encoding.TagName);
                 json.Number("maxCount", encoding.MaxCount);
                 json.Number("width", encoding.Width);
+                if (encoding.Untrimmed) json.Boolean("untrimmed", true);
                 break;
             case GesLayoutKind.Bytes:
                 json.Number("maxCount", encoding.MaxCount);

@@ -181,6 +181,9 @@ final class GesResolvedParty {
 public final class GesNetwork: @unchecked Sendable {
     /// The declared name without the leading `:`.
     public let name: String
+    /// Whether the network says `trim text from client`: the Texts its client sends are input, whose white space at both ends
+    /// does not count unless their type is untrimmed (specs/Network.md#trimmed-text).
+    public let trimsText: Bool
     /// The routes in declared order; a route's position is its index.
     public let routes: [GesNetworkRoute]
     /// The views of the `owns` routes in ascending scalar order of the handle type's name, those of one type with the full state
@@ -238,8 +241,10 @@ public final class GesNetwork: @unchecked Sendable {
         attached: [GesNetworkAttached],
         subscriptions: [GesNetworkSubscription],
         parties: [GesResolvedParty],
+        trimsText: Bool,
         attachedStores: [GesResolvedHandle]
     ) {
+        self.trimsText = trimsText
         self.attached = attached
         self.parties = parties
         self.name = name
@@ -542,6 +547,7 @@ public final class GesBoundNetwork: @unchecked Sendable {
         }
         // One line per party value in declared order (specs/Network.md#network-hash).
         for party in network.parties { text += "party \(party.name) \(party.canonicalType)\n" }
+        if network.trimsText { text += "trim client\n" }
         for (index, owner) in network.owners.enumerated() {
             text += "owns \(owner.side == .client ? "client" : "server") \(owner.handle.name) \(GesSchemaCanonical.hex(owner.handle.hash)) "
             text += network.ownerStates[index].map { GesSchemaCanonical.hex($0.hash) } ?? "none"
@@ -754,7 +760,7 @@ extension GesFileScope {
                 }
             }
             networks.append(
-                GesNetwork(name: syntax.name, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, attachedStores: attachedStores)
+                GesNetwork(name: syntax.name, routes: routes, owners: owners, attached: attached, subscriptions: subscriptions, parties: parties, trimsText: syntax.trimIndex != nil, attachedStores: attachedStores)
             )
         }
     }

@@ -86,6 +86,7 @@ enum GesSchemaLayoutJson {
                     }
                     json.endArray()
                 }
+                if network.trimsText { json.boolean("trimsText", true) }
                 lines(&json, "owners", network.owners)
                 lines(&json, "attached", network.attached)
                 if !network.subscriptions.isEmpty {
@@ -304,6 +305,7 @@ enum GesSchemaLayoutJson {
             json.boolean("tagName", encoding.tagName)
             json.number("maxCount", encoding.maxCount)
             json.number("width", Int64(encoding.width))
+            if encoding.untrimmed { json.boolean("untrimmed", true) }
         case .bytes:
             json.number("maxCount", encoding.maxCount)
             json.number("width", Int64(encoding.width))

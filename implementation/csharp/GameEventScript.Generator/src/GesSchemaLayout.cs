@@ -70,13 +70,16 @@ internal sealed class GesSchemaLayout
 
 // A network root: its hash bound with the layout's parameters and its routes in declared order.
 internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRoute> routes, List<GesLayoutOwner> owners, List<GesLayoutOwner> attached,
-    List<GesLayoutSubscription> subscriptions, GesResolvedParty[] parties, List<GesLayoutStore> stores)
+    List<GesLayoutSubscription> subscriptions, GesResolvedParty[] parties, bool trimsText, List<GesLayoutStore> stores)
 {
     // The stores in store order, only when the owners alone do not tell them (specs/Schemas.md#generation-layout); else empty.
     internal List<GesLayoutStore> Stores { get; } = stores;
 
     // The party values in declared order.
     internal GesResolvedParty[] Parties { get; } = parties;
+
+    // Whether the network says `trim text from client`.
+    internal bool TrimsText { get; } = trimsText;
 
     // The views of the `owns` routes by handle type and view, one per route without a block.
     internal List<GesLayoutOwner> Owners { get; } = owners;
@@ -447,6 +450,9 @@ internal sealed class GesLayoutEncoding
     internal List<string> Tags = [];
     internal string TagSet = "";
     internal bool TagName;
+
+    // A Text written `untrimmed` (specs/Schemas.md#untrimmed-text).
+    internal bool Untrimmed;
     internal long MaxCount;
 
     // A List of exactly MaxCount elements, whose count the wire leaves out.
@@ -601,7 +607,7 @@ internal static class GesSchemaLayoutBuilder
         if (network.HasBlockStores)
             foreach (var store in bound.Stores)
                 stores.Add(new GesLayoutStore(store.Type.Name, Side(store.Side), store.View.Name, ReadBy(store), store.SendsState, store.AcceptsChanges, store.Subscribed, store.HidesVersion));
-        return new GesLayoutNetwork(network.Name, bound.Hash, routes, owners, attached, subscriptions, network.Parties, stores);
+        return new GesLayoutNetwork(network.Name, bound.Hash, routes, owners, attached, subscriptions, network.Parties, network.TrimsText, stores);
 
         static string Side(GesNetworkSide side) => side == GesNetworkSide.Client ? "client" : "server";
 
@@ -826,6 +832,7 @@ internal static class GesSchemaLayoutBuilder
             case GesSchemaTypeKind.Tag or GesSchemaTypeKind.Text:
                 encoding.Kind = GesLayoutKind.Text;
                 encoding.TagName = node.IsTagText;
+                encoding.Untrimmed = type.IsUntrimmed;
                 encoding.MaxCount = node.MaxCount;
                 encoding.Width = node.Width;
                 break;

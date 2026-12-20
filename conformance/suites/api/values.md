@@ -2483,3 +2483,75 @@ access:
   messageJson: { failure: probe.fault }
   externalFieldReads: 1
 ```
+
+---
+
+## Test: TrimText removes the white space at both ends
+
+White space inside a Text stays; a Text of only white space becomes empty, and a Text without any at its ends stays the same.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: trim-text-ends
+kind: valueApi
+level: atomic
+valueApi:
+  trimText: ["Hornet", "  Hornet ", "Hi\u000a", "\u0009\u0009Iron  Wolf\u000d\u000a", "Iron\u000a Wolf", "   ", "", "\u00e9 \u00e0 ", " 😀 ", "\u3000\u9df9\u3000"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+trimmed: ["Hornet", "Hornet", "Hi", "Iron  Wolf", "Iron\u000a Wolf", "", "", "\u00e9 \u00e0", "😀", "\u9df9"]
+```
+
+---
+
+## Test: TrimText knows every white space scalar
+
+Each scalar of the GES white space set disappears at both ends and stays inside.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: trim-text-white-space
+kind: valueApi
+level: atomic
+valueApi:
+  trimText: ["\u0009a\u0009b\u0009", "\u000aa\u000ab\u000a", "\u000ba\u000bb\u000b", "\u000ca\u000cb\u000c", "\u000da\u000db\u000d", " a b ", "\u0085a\u0085b\u0085", "\u00a0a\u00a0b\u00a0", "\u1680a\u1680b\u1680", "\u2000a\u2000b\u2000", "\u2001a\u2001b\u2001", "\u2002a\u2002b\u2002", "\u2003a\u2003b\u2003", "\u2004a\u2004b\u2004", "\u2005a\u2005b\u2005", "\u2006a\u2006b\u2006", "\u2007a\u2007b\u2007", "\u2008a\u2008b\u2008", "\u2009a\u2009b\u2009", "\u200aa\u200ab\u200a", "\u2028a\u2028b\u2028", "\u2029a\u2029b\u2029", "\u202fa\u202fb\u202f", "\u205fa\u205fb\u205f", "\u3000a\u3000b\u3000"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+trimmed: ["a\u0009b", "a\u000ab", "a\u000bb", "a\u000cb", "a\u000db", "a b", "a\u0085b", "a\u00a0b", "a\u1680b", "a\u2000b", "a\u2001b", "a\u2002b", "a\u2003b", "a\u2004b", "a\u2005b", "a\u2006b", "a\u2007b", "a\u2008b", "a\u2009b", "a\u200ab", "a\u2028b", "a\u2029b", "a\u202fb", "a\u205fb", "a\u3000b"]
+```
+
+---
+
+## Test: TrimText keeps every other scalar
+
+The neighbours of the set stay, and so do the separators U+001C to U+001F, U+180E, the zero width scalars U+200B, U+200C, U+200D and U+2060, and the byte order mark U+FEFF.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: trim-text-neighbours
+kind: valueApi
+level: atomic
+valueApi:
+  trimText: ["\u0008a\u0008", "\u000ea\u000e", "\u001ca\u001c", "\u001da\u001d", "\u001ea\u001e", "\u001fa\u001f", "!a!", "\u0084a\u0084", "\u0086a\u0086", "\u009fa\u009f", "\u00a1a\u00a1", "\u167fa\u167f", "\u1681a\u1681", "\u180ea\u180e", "\u1fffa\u1fff", "\u200ba\u200b", "\u200ca\u200c", "\u200da\u200d", "\u2027a\u2027", "\u202aa\u202a", "\u202ea\u202e", "\u2030a\u2030", "\u205ea\u205e", "\u2060a\u2060", "\u2fffa\u2fff", "\u3001a\u3001", "\ufeffa\ufeff"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+trimmed: ["\u0008a\u0008", "\u000ea\u000e", "\u001ca\u001c", "\u001da\u001d", "\u001ea\u001e", "\u001fa\u001f", "!a!", "\u0084a\u0084", "\u0086a\u0086", "\u009fa\u009f", "\u00a1a\u00a1", "\u167fa\u167f", "\u1681a\u1681", "\u180ea\u180e", "\u1fffa\u1fff", "\u200ba\u200b", "\u200ca\u200c", "\u200da\u200d", "\u2027a\u2027", "\u202aa\u202a", "\u202ea\u202e", "\u2030a\u2030", "\u205ea\u205e", "\u2060a\u2060", "\u2fffa\u2fff", "\u3001a\u3001", "\ufeffa\ufeff"]
+```

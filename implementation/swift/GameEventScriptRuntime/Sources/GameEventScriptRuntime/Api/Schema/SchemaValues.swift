@@ -16,6 +16,24 @@ public struct GesSchemaDecoded {
 /// have a field for each of its keys. Time-critical code uses `GesSchemaWriter` and
 /// `GesSchemaReader`.
 public enum GesSchemaValues {
+    /// Returns a Text without the white space at both ends (specs/Semantics/Text.md#white-space); white space inside stays, and
+    /// a Text of only white space becomes empty. A form calls it when it takes a value whose type is not untrimmed.
+    /// - Parameter text: The Text.
+    /// - Returns: The trimmed Text, the argument itself when there is nothing to trim.
+    public static func trimText(_ text: String) -> String {
+        let scalars = text.unicodeScalars
+        guard let first = scalars.first, let last = scalars.last, GesTextSplit.whitespace(first) || GesTextSplit.whitespace(last) else { return text }
+        var start = scalars.startIndex
+        while start < scalars.endIndex, GesTextSplit.whitespace(scalars[start]) { start = scalars.index(after: start) }
+        var end = scalars.endIndex
+        while end > start {
+            let previous = scalars.index(before: end)
+            if !GesTextSplit.whitespace(scalars[previous]) { break }
+            end = previous
+        }
+        return String(scalars[start..<end])
+    }
+
     /// Encodes a Record or Map through a schema, or a Message through a message.
     /// - Parameters:
     ///   - schema: The bound schema.

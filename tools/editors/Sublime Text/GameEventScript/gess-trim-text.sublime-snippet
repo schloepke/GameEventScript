@@ -1,0 +1,8 @@
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<snippet>
+<content>trim text from client$0</content>
+<tabTrigger>gess-trim-text</tabTrigger>
+<scope>source.gameeventscript.schema - comment - string</scope>
+<description>Trim the client's Texts</description>
+</snippet>

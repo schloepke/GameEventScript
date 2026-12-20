@@ -388,6 +388,26 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
     }
 
+    /// <summary>Verifies that the line <c>trim text from client</c> keeps its place among the routes and that <c>untrimmed</c>
+    /// stays beside <c>max</c>.</summary>
+    [TestMethod]
+    public void SchemaFormatKeepsTrimmingInPlace()
+    {
+        const string formatted = "network :Game as {\n  party viewer: @U\n  client sends Say reliable\n  trim text from client\n  server owns @U\n}\n\nschema :S as {\n"
+            + "  a: :Text max 8 untrimmed name in names optional\n"
+            + "  commentOfTheWorkflow: :Text\n    max 1024 untrimmed\n    path in source with roots state, parameters, questions\n    optional\n}\n";
+        Write("trim.gess", "network :Game as {\n  party viewer: @U\n  client sends  Say reliable\n  trim   text from client // all\n  server owns @U\n}\nschema :S as {\n"
+            + "  a: :Text max 8  untrimmed name in names optional\n"
+            + "  commentOfTheWorkflow: :Text max 1024\n untrimmed path in source with roots state, parameters, questions optional\n}\n");
+        Write("formatted.gess", formatted);
+        foreach (var file in new[] { "trim.gess", "formatted.gess" })
+        {
+            var format = Run("schema", "format", file);
+            Assert.AreEqual(0, format.ExitCode, format.StandardError);
+            Assert.AreEqual(formatted, format.StandardOutput.ReplaceLineEndings("\n"));
+        }
+    }
+
     /// <summary>Verifies that a shared constant is formatted with its marker, bounds a schema of another file and reports a
     /// repeated name with both places.</summary>
     [TestMethod]

@@ -21,6 +21,7 @@
   "schemaSnippets": [
     {"name": "Block head word", "trigger": "gess-block-word", "body": "block word$0"},
     {"name": "Block positional value", "trigger": "gess-block-value", "body": "block value$0"},
-    {"name": "Block body", "trigger": "gess-block-body", "body": "block body$0"}
+    {"name": "Block body", "trigger": "gess-block-body", "body": "block body$0"},
+    {"name": "Trim the client's Texts", "trigger": "gess-trim-text", "body": "trim text from client$0"}
   ]
 }

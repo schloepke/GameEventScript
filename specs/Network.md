@@ -52,7 +52,7 @@ network :Game as {
 The [schema grammar](Schemas.md#grammar) reads it:
 
 ```text
-network = "network" ":" TypeName "as" "{" ( route | party ) { sep ( route | party ) } "}"
+network = "network" ":" TypeName "as" "{" ( route | party | trim ) { sep ( route | party | trim ) } "}"
 route   = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
           ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ]
           | "owns" "@" TypeName ( [ "as" ":" TypeName ] clauses | "{" line { sep line } "}" )
@@ -62,9 +62,10 @@ clauses = [ "sending" "state" ]
           [ "accepting" "changes" "from" ( "client" | "server" ) [ "where" expression ] ]
           [ "visible" "where" expression ]
 party   = "party" LowerName ":" type
+trim    = "trim" "text" "from" "client"
 ```
 
-Routes, party values and the lines of an `owns` block are separated by commas or line breaks; repeated and trailing
+Routes, party values, the `trim` line and the lines of an `owns` block are separated by commas or line breaks; repeated and trailing
 separators are allowed. Each route and each line of a block stays on one line; only a rule may continue on later lines
 where a [computed expression](Schemas.md#computed-fields) may, after an operator, a keyword or a comma.
 
@@ -113,6 +114,8 @@ where a [computed expression](Schemas.md#computed-fields) may, after an operator
   Without a projection it means the [unnamed view](#choosing-a-view), and a named one must be a view the network lists.
   *Since: Unreleased.*
 - **`party`** declares a [party value](#party-values): `party viewer: @Profile`. It is no route. *Since: Unreleased.*
+- **`trim text from client`** declares that white space at the ends of the client's Texts does not count:
+  [trimmed text](#trimmed-text). It is no route, stands anywhere among them and at most once. *Since: Unreleased.*
 - **`visible where`** after `owns` gives the type's store a [visibility rule](#visibility-rules): `server owns @Profile
   visible where card.isPublic or self = party.viewer`. *Since: Unreleased.*
 - A side names a root at most once per verb.
@@ -129,12 +132,40 @@ nowhere in a network.
 | --- | --- |
 | `schema.unknownName` | a route or a line of a block names no declared handle type with `@` or no declared projection after `as` or in `subscribes @X(:P)`, no declared message or message set without `:`, no declared schema with it, or a rate names no constant of its file; a set named with `:`, the spelling of 0.6.0, adds a hint to the spelling without it |
 | `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s`; `accepting changes from` names the owning side itself (reported at the side); or a `subscribes` route names a type no side owns or one its own side owns, a view the network does not list (reported at the projection), no view of a type with several views and no full state, or an attached type without a store; an `owns` route names a [lease type](#lease-stores) whose root the same side does not own; in a [block](#owns-blocks), `as` names another handle type than the block's, or `attached` no type with state attached to it (reported at the name) |
-| `schema.duplicateRoute` | a side names the same root twice with the same verb, two `owns` routes name the same handle type, two `subscribes` routes the same view, or two lines of a block the same view or attached type (reported at the second line) |
-| `schema.syntax` | a block is empty or lists no view (reported at `{`), a line starts with neither `as` nor `attached`, a clause or view stands beside the block, or `owns @X as @X` stands without one |
+| `schema.duplicateRoute` | a side names the same root twice with the same verb, two `owns` routes name the same handle type, two `subscribes` routes the same view, two lines of a block the same view or attached type, or a network says `trim text from client` twice (reported at the second line) |
+| `schema.syntax` | `trim` is not followed by `text from client`, also for `trim text from server`; a block is empty or lists no view (reported at `{`), a line starts with neither `as` nor `attached`, a clause or view stands beside the block, or `owns @X as @X` stands without one |
 | `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, a `subscribes` route names a type without state, or a route from the owner [pins a handle](#reading-handles) that reads a view without a version; reported at the route's root |
 | `schema.invalidProjection` | a projection after `as` does not narrow the handle type's state (reported at the projection), or a route from the owner carries a handle that [reads no listed view](#reading-handles) (reported at the route's root) |
 | `schema.tooLarge` | a network has more than 64 routes |
 | `schema.duplicateName` | a network declares a party value twice (reported at the second name) *Since: Unreleased.* |
+
+### Trimmed text
+
+> **Since: Unreleased**
+
+`trim text from client` declares the Texts that the client sends as input of a person, whose white space at the ends is an
+accident: a name typed with a space behind it means the name. It covers every Text of the client's
+[routes](#declaration) and of its [change requests](#change-requests), at any depth, except those whose type says
+[`untrimmed`](Schemas.md#untrimmed-text), which owns the word and what trimming is. Ids and parts of handles, tags and Bytes
+are no such Texts.
+
+```gess
+network :Game as {
+  trim text from client
+  client sends ClientCommands reliable
+  server publishes :World latest
+}
+```
+
+- The line is part of the contract of both ends and so of the [network hash](#network-hash): a client built without it does not
+  open a session with a server that has it.
+- What the server sends is never trimmed, whichever side owns a store; `trim text from server` is `schema.syntax`.
+- The line changes no encoding: routes, stores and bytes are those of the same network without it.
+- A form reads it as `TrimsText` of the network (Swift `trimsText`, `trimsText` of the
+  [generation layout](Schemas.md#generation-layout)) and trims what it takes over with
+  [`TrimText`](Schemas.md#untrimmed-text), before it checks a length and before it sends.
+- The connection passes every Text on as it arrived; a server that relies on trimmed Texts of a client that does not trim
+  calls `TrimText` itself.
 
 ### Owns blocks
 
@@ -374,7 +405,8 @@ party <name> <type>
 
 `<type>` is written as the [canonical form](Schemas.md#canonical-form) writes a field type, such as `@Profile`,
 `Boolean`, `Tag(#red #blue)` or `Number integer between 0e0 99e0`; a tag set or named type is written as the type it
-stands for. Then one `owns` line follows per view of an `owns` route in ascending scalar order of the handle type's name,
+stands for. Then the line `trim client` follows only for a network with [`trim text from client`](#trimmed-text)
+*(Since: Unreleased)*, wherever the source has it, so every other network keeps its hash. Then one `owns` line follows per view of an `owns` route in ascending scalar order of the handle type's name,
 the views of one type with the full state first and then in ascending scalar order of the projection's name
 *(Since: Unreleased)*:
 

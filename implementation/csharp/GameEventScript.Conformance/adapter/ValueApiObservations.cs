@@ -33,6 +33,12 @@ internal static class ValueApiObservations
                 foreach (var name in path.EnumerateArray()) _ = name.GetString() ?? throw new ArgumentException("Member name required.");
             return;
         }
+        if (input.TryGetProperty("trimText", out var texts))
+        {
+            RuntimeValues.Fields(input, "trimText");
+            foreach (var text in texts.EnumerateArray()) _ = text.GetString() ?? throw new ArgumentException("Text required.");
+            return;
+        }
         RuntimeValues.Fields(input, "value", "equalTo", "notEqualTo", "mutateSourceAfterCreate");
         _ = input.GetProperty("mutateSourceAfterCreate").GetBoolean();
         foreach (var key in new[] { "value", "equalTo", "notEqualTo" })
@@ -43,6 +49,7 @@ internal static class ValueApiObservations
     {
         if (input.TryGetProperty("literal", out var literal)) return RunLiteral(literal);
         if (input.TryGetProperty("access", out var access)) return RunAccess(access);
+        if (input.TryGetProperty("trimText", out var texts)) return new { status = "ok", trimmed = texts.EnumerateArray().Select(text => GesSchemaValues.TrimText(text.GetString()!)).ToArray() };
         var value = Construct(input.GetProperty("value"), input.GetProperty("mutateSourceAfterCreate").GetBoolean());
         var equalInput = input.GetProperty("equalTo");
         var other = equalInput.ValueKind == JsonValueKind.Null ? (GesValue?)null : Construct(equalInput);

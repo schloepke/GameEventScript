@@ -339,6 +339,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var max: Int64?
     @_spi(Syntax) public var maxName = ""
     @_spi(Syntax) public var maxOffset = 0
+    /// Whether a Text was written `untrimmed`: a network that trims its client's Texts keeps it as sent.
+    @_spi(Syntax) public var untrimmed = false
     /// Whether a List's maximum was written `exactly n`: the List always holds that many elements.
     @_spi(Syntax) public var exact = false
     /// The alternatives of a List's element.
@@ -682,6 +684,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var routes: [GesSchemaRouteSyntax] = []
     /// The party values of a network in declared order.
     @_spi(Syntax) public var parties: [GesSchemaPartySyntax] = []
+    /// How many routes stand before a network's line `trim text from client`; nil without the line.
+    @_spi(Syntax) public var trimIndex: Int?
     /// The fields a projection takes from its source, which `state` names, in written order; `takesAll` without `as { … }`,
     /// where the projection takes every stored field of its source under its own name.
     @_spi(Syntax) public var taken: [GesSchemaTakenSyntax] = []

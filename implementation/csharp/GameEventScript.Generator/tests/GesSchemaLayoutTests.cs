@@ -56,6 +56,38 @@ public sealed class GesSchemaLayoutTests
     }
 
     [TestMethod]
+    public void TrimmingAppearsOnlyWhereItIsDeclared()
+    {
+        var set = GesSchemaSet.Parse("""
+            type :Raw as :Text max 8 untrimmed
+            wire schema :World as { name: :Text max 8, raw: :Raw }
+            wire message Say(text: :Text max 8)
+            network :Plain as { client sends Say reliable, server publishes :World reliable }
+            network :Game as { trim text from client, client sends Say reliable, server publishes :World reliable }
+            """);
+        var parameters = new GesSchemaParameters();
+        var plain = GesSchemaGenerator.Layout(set, ["Plain"], parameters);
+        var game = GesSchemaGenerator.Layout(set, ["Game"], parameters);
+        Assert.HasCount(2, plain.Split("\"untrimmed\": true"));
+        Assert.DoesNotContain("trimsText", plain);
+        Assert.HasCount(2, game.Split("\"trimsText\": true"));
+        // The field and its named type.
+        Assert.HasCount(3, GesSchemaGenerator.ModelLayout(set, ["World"]).Split("\"untrimmed\": true"));
+        // Neither word changes the generated data types.
+        foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+        {
+            var options = new GesSchemaGenerateOptions { Language = language };
+            var trimmed = GesSchemaSet.Parse("wire schema :World as { name: :Text max 8 }");
+            var untrimmed = GesSchemaSet.Parse("wire schema :World as { name: :Text max 8 untrimmed }");
+            var expected = GesSchemaGenerator.Generate(trimmed, ["World"], parameters, options);
+            var actual = GesSchemaGenerator.Generate(untrimmed, ["World"], parameters, options);
+            Assert.AreEqual(WithoutHashes(expected), WithoutHashes(actual).Replace("\"untrimmed\":true,", "").Replace(",\"untrimmed\":true", ""));
+        }
+    }
+
+    private static string WithoutHashes(string code) => System.Text.RegularExpressions.Regex.Replace(code, "(?i)(0x)?[0-9a-f_]{16,}", "#");
+
+    [TestMethod]
     public void TypeScriptWarnsAboutStoresTheClientOwns()
     {
         var set = GesSchemaSet.Parse("""

@@ -11,6 +11,7 @@ enum ApiObservations {
         case "valueApi":
             if let literal = input["literal"] { return try self.literal(literal) }
             if let access = input["access"] { return try self.access(access) }
+            if input["trimText"] != nil { return ["status": "ok", "trimmed": input.values("trimText").map { GesSchemaValues.trimText($0.stringValue!) }] }
             let value = try RuntimeValues.decode(input.required("value"), mutateSource: input["mutateSourceAfterCreate"]?.boolValue == true)
             let other = try input["equalTo"].flatMap { $0 == .null ? nil : try RuntimeValues.decode($0) }
             let different = try input["notEqualTo"].flatMap { $0 == .null ? nil : try RuntimeValues.decode($0) }

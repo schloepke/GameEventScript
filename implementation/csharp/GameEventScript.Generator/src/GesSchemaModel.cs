@@ -269,6 +269,9 @@ internal sealed class GesModelValue
     internal string Named = "";
     internal long? Max;
 
+    // A Text written `untrimmed` (specs/Schemas.md#untrimmed-text).
+    internal bool Untrimmed;
+
     // A List of exactly Max elements.
     internal bool Fixed;
     internal GesModelField? Element;
@@ -871,6 +874,7 @@ internal static class GesModelLayoutBuilder
             case GesSchemaTypeKind.Text:
                 value.Kind = GesModelKind.Text;
                 value.Max = type.Max;
+                value.Untrimmed = type.IsUntrimmed;
                 value.Constraint = Constraint(type);
                 break;
             case GesSchemaTypeKind.Type:
@@ -1200,6 +1204,7 @@ internal static class GesModelLayoutJson
                 break;
             case GesModelKind.Text or GesModelKind.Bytes:
                 Optional(json, "max", value.Max);
+                if (value.Untrimmed) json.Boolean("untrimmed", true);
                 break;
             case GesModelKind.List:
                 Optional(json, "max", value.Max);

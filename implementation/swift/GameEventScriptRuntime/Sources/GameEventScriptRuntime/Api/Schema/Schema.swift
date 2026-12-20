@@ -102,6 +102,9 @@ public struct GesSchemaType: Sendable {
     public let label: String
     /// The maximum of a Text in UTF-8 bytes, of a List in elements or of a Poly in points, if there is one.
     public let max: Int64?
+    /// Whether a Text is written `untrimmed`: white space at its ends counts, so a network that trims its client's Texts leaves
+    /// it as it is (specs/Schemas.md#untrimmed-text).
+    public let isUntrimmed: Bool
     /// Whether a List is fixed, written `exactly n`: it always holds `max` elements, which the wire writes without a count.
     public let isExact: Bool
     /// The alternatives of a List's element; empty when any element is allowed.
@@ -171,6 +174,7 @@ public struct GesSchemaType: Sendable {
         named = type.named
         label = type.label
         max = type.max
+        isUntrimmed = type.untrimmed
         isExact = type.exact
         element = (type.element ?? []).map(GesSchemaType.init)
         depth = type.depth

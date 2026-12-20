@@ -203,6 +203,7 @@ public sealed class GesSchemaType
         Named = type.Named;
         Label = type.Label;
         Max = type.Max;
+        IsUntrimmed = type.Untrimmed;
         IsExact = type.Exact;
         Element = GesSchema.Types(type.Element ?? []);
         Depth = type.Depth;
@@ -334,6 +335,10 @@ public sealed class GesSchemaType
 
     /// <summary>Gets the maximum of a Text in UTF-8 bytes, of a List in elements or of a Poly in points, if there is one.</summary>
     public long? Max { get; }
+
+    /// <summary>Gets whether a Text is written <c>untrimmed</c>: white space at its ends counts, so a network that trims its
+    /// client's Texts leaves it as it is (specs/Schemas.md#untrimmed-text).</summary>
+    public bool IsUntrimmed { get; }
 
     /// <summary>Gets whether a List is fixed, written <c>exactly n</c>: it always holds <see cref="Max"/> elements, which the
     /// wire writes without a count.</summary>

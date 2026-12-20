@@ -328,6 +328,7 @@ internal sealed partial class GesSchemaSourceReader
                 Expect('{');
                 var routes = new List<GesSchemaRouteSyntax>();
                 var parties = new List<GesSchemaPartySyntax>();
+                int? trimIndex = null;
                 SkipSeparators();
                 if (_position < _text.Length && _text[_position] == '}') throw Failure("A network has at least one route.");
                 // Owns and subscribes routes carry no payload and do not count towards the route limit.
@@ -344,6 +345,16 @@ internal sealed partial class GesSchemaSourceReader
                         continue;
                     }
 
+                    if (AtWord("trim"))
+                    {
+                        ReadTrim();
+                        if (trimIndex is not null) throw new SyntaxFailure(routeOffset, "A network says 'trim text from client' once.", Code.DuplicateRoute);
+                        trimIndex = routes.Count;
+                        EndEntry('}');
+                        SkipSeparators();
+                        continue;
+                    }
+
                     var route = ReadRoute();
                     if (!route.Owns && !route.Subscribes && ++carrying > MaximumRoutes) throw new SyntaxFailure(routeOffset, "A network has at most 64 routes.", Code.TooLarge);
                     routes.Add(route);
@@ -353,7 +364,7 @@ internal sealed partial class GesSchemaSourceReader
 
                 if (carrying == 0) throw new SyntaxFailure(offset, "A network has at least one route that sends or publishes.");
 
-                return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Network, Name = name, Offset = offset, Routes = routes.ToArray(), Parties = parties.ToArray() };
+                return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Network, Name = name, Offset = offset, Routes = routes.ToArray(), Parties = parties.ToArray(), TrimIndex = trimIndex };
             }
             case "handle":
                 return ReadHandle(offset);
@@ -648,8 +659,8 @@ internal sealed partial class GesSchemaSourceReader
     }
 
     // Whether a clause of a field or its type follows, on this line or after line breaks and comments; the reader stays before
-    // it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `path in`, `name in`, `argument of`, `with roots`,
-    // `relative`, `or t (...)`, `or first`, `unless`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
+    // it when it does. The clauses are `max`, `exactly`, `depth`, `covering`, `untrimmed`, `path in`, `name in`, `argument of`,
+    // `with roots`, `relative`, `or t (...)`, `or first`, `unless`, `when`, `integer`, `wrapping`, `between`, `step`, `delta`, `optional`,
     // `key`, `block`, `default` and `computed`.
     // On a later line a word before ':' names the next field: no clause is followed by ':', every field name is.
     private bool AtFieldClause(string word, string? second = null)
@@ -684,7 +695,7 @@ internal sealed partial class GesSchemaSourceReader
         {
             GesSchemaTypeKind.Number => type.Constraints is { Integer: true, Wrapping: false, Lower: not null, Step: null, Delta: null }
                 && type.Constraints.Lower.Name.Length == 0 && type.Constraints.Upper!.Name.Length == 0,
-            GesSchemaTypeKind.Text => type.Max is not null,
+            GesSchemaTypeKind.Text => type.Max is not null && !type.Untrimmed,
             GesSchemaTypeKind.Reference => true,
             _ => false
         };
@@ -800,6 +811,20 @@ internal sealed partial class GesSchemaSourceReader
         var type = ReadType();
         SkipSpaces();
         return new GesSchemaPartySyntax { Name = name, Type = type, Offset = offset };
+    }
+
+    // `trim text from client`: what the client sends is input, whose white space at the ends of a Text does not count (specs/Network.md#trimmed-text).
+    private void ReadTrim()
+    {
+        ReadWord();
+        SkipSpaces();
+        ExpectWord("text");
+        SkipSpaces();
+        ExpectWord("from");
+        SkipSpaces();
+        if (AtWord("server")) throw Failure("Only the Texts a client sends are trimmed, 'trim text from client'.");
+        ExpectWord("client");
+        SkipSpaces();
     }
 
     // `visible where rule` after a route that is no owns route, which has no rule.
@@ -1238,6 +1263,14 @@ internal sealed partial class GesSchemaSourceReader
 
     private GesSchemaTypeSyntax ReadType()
     {
+        var type = ReadTypeAndClauses();
+        if (AtFieldClause("untrimmed"))
+            throw Failure(type.Kind == GesSchemaTypeKind.Text ? "'untrimmed' stands once, after 'max' and before 'path in', 'name in' and 'argument of'." : "Only a Text type is untrimmed.");
+        return type;
+    }
+
+    private GesSchemaTypeSyntax ReadTypeAndClauses()
+    {
         var offset = _position;
         // `type at f` and `value of f`: a value whose type the anchor decides (specs/Schemas.md#dependent-fields).
         foreach (var (first, second, anchor) in new[] { ("type", "at", GesSchemaAnchorKind.TypeAt), ("value", "of", GesSchemaAnchorKind.ValueOf) })
@@ -1475,17 +1508,24 @@ internal sealed partial class GesSchemaSourceReader
         };
     }
 
-    // `:Text max n` with at most one anchor: `path in f [with roots r, s] [relative [to [enclosing] g]]`,
+    // `:Text max n [untrimmed]` with at most one anchor: `path in f [with roots r, s] [relative [to [enclosing] g]]`,
     // `name in f [or first] [when t (#a, ...)]`, with `f` or `h.l`, or `argument of f`.
     private GesSchemaTypeSyntax ReadText(int offset)
     {
         var max = ReadMax();
+        var untrimmed = AtFieldClause("untrimmed");
+        if (untrimmed)
+        {
+            ReadWord();
+            SkipSpaces();
+        }
+
         var anchor = AtFieldClause("path", "in") ? GesSchemaAnchorKind.Path
             : AtFieldClause("name", "in") ? GesSchemaAnchorKind.Name
             : AtFieldClause("argument", "of") ? GesSchemaAnchorKind.Argument
             : GesSchemaAnchorKind.None;
         if (anchor == GesSchemaAnchorKind.None)
-            return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Text, Max = max.Value, MaxName = max.Name, MaxOffset = max.Offset, Offset = offset };
+            return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Text, Max = max.Value, MaxName = max.Name, MaxOffset = max.Offset, Untrimmed = untrimmed, Offset = offset };
         var first = ReadWord();
         var (name, nameOffset) = ReadAnchor(first, first == "argument" ? "of" : "in");
         var roots = new List<string>();
@@ -1541,6 +1581,7 @@ internal sealed partial class GesSchemaSourceReader
             Max = max.Value,
             MaxName = max.Name,
             MaxOffset = max.Offset,
+            Untrimmed = untrimmed,
             Anchor = anchor,
             AnchorName = name,
             AnchorOffset = nameOffset,

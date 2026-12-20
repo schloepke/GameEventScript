@@ -247,6 +247,9 @@ internal sealed class GesSchemaTypeSyntax
 
     internal int MaxOffset { get; init; }
 
+    // Whether a Text was written `untrimmed`: a network that trims its client's Texts keeps it as sent.
+    internal bool Untrimmed { get; init; }
+
     // Whether a List's maximum was written `exactly n`: the List always holds that many elements.
     internal bool Exact { get; init; }
 
@@ -604,6 +607,9 @@ internal sealed class GesSchemaDeclarationSyntax
 
     // The party values of a network in declared order.
     internal GesSchemaPartySyntax[] Parties { get; init; } = [];
+
+    // How many routes stand before a network's line `trim text from client`; null without the line.
+    internal int? TrimIndex { get; init; }
 
     // The fields a projection takes from its source, which State names, in written order; TakesAll without `as { … }`,
     // where the projection takes every stored field of its source under its own name.

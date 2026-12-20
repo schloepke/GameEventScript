@@ -86,7 +86,8 @@ enum GesSchemaHighlighting {
                 // `on`, `remove` and a removal policy only in `on remove keep`, `on remove cascade` and `on remove restrict`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`, `@Name in`,
-                // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
+                // `with roots`, `relative to`, `to enclosing`, and `relative`, `covering` and `untrimmed` where no `:` makes them a field or
+                // label; `trim`, `text` and `from` only in `trim text from`;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `leases` only before `@` and `idle` and `grace` only after it;
@@ -102,6 +103,7 @@ enum GesSchemaHighlighting {
                 let removal: Bool = word == "on" && nextWord(bytes, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && policy
                 let first: Bool = (previous == "or" && word == "first" || word == "unless") && names && !followedByColon(bytes, position)
                 let leases: Bool = word == "leases" && handleFollows(bytes, position) || lease && (word == "idle" || word == "grace")
+                let trim: Bool = word == "trim" && nextWord(bytes, position) == "text" || previous == "trim" && word == "text" || previous == "trim text" && word == "from"
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
@@ -118,12 +120,13 @@ enum GesSchemaHighlighting {
                     || removal
                     || first
                     || leases
-                    || (word == "relative" || word == "covering") && !followedByColon(bytes, position)
+                    || trim
+                    || (word == "relative" || word == "covering" || word == "untrimmed") && !followedByColon(bytes, position)
                 kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
                 let named: Bool = previous == "name" && word == "in" || word == "covering"
                 names = named || names && word != "computed" && word != "where" && !followedByColon(bytes, position)
                 lease = leases
-                previous = previous == "on" && word == "remove" ? "on remove" : word
+                previous = previous == "on" && word == "remove" ? "on remove" : previous == "trim" && word == "text" ? "trim text" : word
                 afterHandler = false
                 afterType = false
                 spans.add(start, position, kind)

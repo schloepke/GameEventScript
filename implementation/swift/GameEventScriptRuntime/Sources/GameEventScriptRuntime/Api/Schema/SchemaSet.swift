@@ -895,6 +895,7 @@ final class GesFileScope {
                 }
                 handle.root = root
             }
+            if handle.isLease { try resolveLease(handle) }
             if syntax.onRemoveOffset > 0 {
                 if syntax.form != .keyed {
                     let problem = syntax.form == .attached ? "is attached to its root and always removed with it" : "has no root"
@@ -918,6 +919,34 @@ final class GesFileScope {
                 }
             }
         }
+    }
+
+    // The shortest and longest `idle` time and the longest `grace` time of a lease type, in microseconds: 10s, 24h and 1h.
+    private static let minimumIdleMicroseconds: Int64 = 10_000_000
+    private static let maximumIdleMicroseconds: Int64 = 86_400_000_000
+    private static let maximumGraceMicroseconds: Int64 = 3_600_000_000
+
+    // A lease type and the type it leases both have a state, a type has at most one lease type, and the times lie in their bounds.
+    private func resolveLease(_ handle: GesResolvedHandle) throws {
+        let syntax = handle.syntax
+        let root = handle.root!
+        if handle.state == nil {
+            throw error(Code.invalidHandle, syntax.rootOffset, "'@\(handle.name)' has no state; that of a lease type is the record its owner gives the holder.")
+        }
+        if root.syntax.state.isEmpty { throw error(Code.invalidHandle, syntax.rootOffset, "'@\(root.name)' has no state, so it has no entries to lease.") }
+        if root.leased { throw error(Code.invalidHandle, syntax.rootOffset, "'@\(root.name)' has two lease types; a type has at most one.") }
+        root.leased = true
+        let idle = try microseconds(syntax.idle!, "The idle time of a lease", Code.invalidHandle, Self.maximumIdleMicroseconds)
+        if idle.down < Self.minimumIdleMicroseconds || idle.up > Self.maximumIdleMicroseconds {
+            throw error(Code.invalidHandle, syntax.idle!.offset, "The idle time of a lease lies between 10s and 86400s.")
+        }
+        handle.idleMicroseconds = idle.up
+        guard let written = syntax.grace else { return }
+        let grace = try microseconds(written, "The grace time of a lease", Code.invalidHandle, Self.maximumGraceMicroseconds)
+        if grace.down < 0 || grace.up > Self.maximumGraceMicroseconds {
+            throw error(Code.invalidHandle, written.offset, "The grace time of a lease lies between 0s and 3600s.")
+        }
+        handle.graceMicroseconds = grace.up
     }
 
     // An id or part as written, or a named type whose single alternative is one, through other named types too; it resolves to

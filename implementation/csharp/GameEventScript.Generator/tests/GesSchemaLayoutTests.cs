@@ -214,6 +214,38 @@ public sealed class GesSchemaLayoutTests
     }
 
     [TestMethod]
+    public void ALeaseTypeGeneratesWhatItsKeyedTypeDoes()
+    {
+        const string declarations = """
+            schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
+            projection :Busy of :WorkflowLease as { since }
+            handle @Workflow of :Workflow with id :Text max 8 versioned by revision
+            schema :WorkflowLease as { holder: :Text max 8, since: :Number integer between 0 and 99 }
+            wire schema :World as { lease: @WorkflowLease, held: :List(@WorkflowLease) max 4 }
+            model schema :Memory as { lease: @WorkflowLease optional, seen: :Map(@WorkflowLease → :Number) max 4 }
+            network :Game as {
+              server publishes :World latest
+              server owns @Workflow
+              server owns @WorkflowLease { as @WorkflowLease accepting changes from client, as :Busy }
+            }
+
+            """;
+        var lease = GesSchemaSet.Parse(declarations + "handle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s grace 60s\n");
+        var keyed = GesSchemaSet.Parse(declarations + "handle @WorkflowLease of :WorkflowLease keyed by @Workflow\n");
+        Assert.IsTrue(lease.HandleType("WorkflowLease").IsKeyed);
+        var parameters = new GesSchemaParameters();
+        Assert.AreEqual(GesSchemaGenerator.Layout(keyed, ["Game"], parameters), GesSchemaGenerator.Layout(lease, ["Game"], parameters));
+        Assert.AreEqual(GesSchemaGenerator.ModelLayout(keyed, ["Memory"]), GesSchemaGenerator.ModelLayout(lease, ["Memory"]));
+        foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+        {
+            var options = new GesSchemaGenerateOptions { Language = language };
+            Assert.AreEqual(GesSchemaGenerator.Generate(keyed, ["Game"], parameters, options), GesSchemaGenerator.Generate(lease, ["Game"], parameters, options));
+            if (language != GesSchemaLanguage.TypeScript)
+                Assert.AreEqual(GesSchemaGenerator.GenerateModels(keyed, ["Memory"], options), GesSchemaGenerator.GenerateModels(lease, ["Memory"], options));
+        }
+    }
+
+    [TestMethod]
     public void TypesKeepTheNamedTypeTheyWereWrittenAs()
     {
         var set = GesSchemaSet.Parse("""

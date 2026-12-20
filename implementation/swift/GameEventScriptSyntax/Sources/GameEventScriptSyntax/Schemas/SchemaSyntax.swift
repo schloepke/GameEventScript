@@ -101,8 +101,8 @@ public enum GesSchemaAnchorKind: String, Sendable, Equatable {
     case covering = "Covering"
 }
 
-/// How a handle type names its objects: by its own id, as part of a root it is attached to, or keyed by a root with its
-/// own source.
+/// How a handle type names its objects: by its own id, as part of a root it is attached to, keyed by a root with its own
+/// source, or as the leases on a root's entries.
 @_spi(Syntax) public enum GesSchemaHandleForm: UInt8, Sendable, Equatable {
     /// A type with its own id, `with id`.
     case plain
@@ -110,6 +110,8 @@ public enum GesSchemaAnchorKind: String, Sendable, Equatable {
     case attached
     /// A type keyed by a root, `keyed by @Root`, with its own version, owner and source.
     case keyed
+    /// The leases on a root's entries, `leases @Root`: a keyed type without part, version and policies.
+    case lease
 }
 
 /// What the owner of a handle type does with a change request whose base no longer matches (specs/Schemas.md#handles).
@@ -688,7 +690,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var filter: GesSchemaExpressionSyntax?
     @_spi(Syntax) public var filterOffset = 0
     /// A handle declaration: its state schema (empty for a type without state), its form, the root without `@` of a type
-    /// attached to or keyed by one, the id of a plain type or the optional part of the others, the version kind and the
+    /// attached to or keyed by one or leasing one, the id of a plain type or the optional part of the others, the version kind and the
     /// revision's type, each with where it starts.
     @_spi(Syntax) public var state = ""
     @_spi(Syntax) public var stateOffset = 0
@@ -709,6 +711,10 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// What happens to the entries when their root is removed, and where the `on remove` clause starts (0 without one).
     @_spi(Syntax) public var onRemove = GesRemovePolicy.keep
     @_spi(Syntax) public var onRemoveOffset = 0
+    /// The times of a lease type, `idle <time> [grace <time>]`: how long a lease outlives its holder's last action, nil for
+    /// any other type, and how long it outlives the holder's suspended session, nil when not written.
+    @_spi(Syntax) public var idle: GesSchemaValueSyntax?
+    @_spi(Syntax) public var grace: GesSchemaValueSyntax?
     /// The group of a wire or model root, or nil when the declaration has no such role.
     @_spi(Syntax) public var wireGroup: String?
     @_spi(Syntax) public var modelGroup: String?

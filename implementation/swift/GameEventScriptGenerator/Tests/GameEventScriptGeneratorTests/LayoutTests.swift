@@ -215,6 +215,42 @@ final class LayoutTests: XCTestCase {
         }
     }
 
+    func testALeaseTypeGeneratesWhatItsKeyedTypeDoes() throws {
+        let declarations = """
+            schema :Workflow as { title: :Text max 8, isArchived: :Boolean }
+            projection :Busy of :WorkflowLease as { since }
+            handle @Workflow of :Workflow with id :Text max 8 versioned by revision
+            schema :WorkflowLease as { holder: :Text max 8, since: :Number integer between 0 and 99 }
+            wire schema :World as { lease: @WorkflowLease, held: :List(@WorkflowLease) max 4 }
+            model schema :Memory as { lease: @WorkflowLease optional, seen: :Map(@WorkflowLease → :Number) max 4 }
+            network :Game as {
+              server publishes :World latest
+              server owns @Workflow
+              server owns @WorkflowLease { as @WorkflowLease accepting changes from client, as :Busy }
+            }
+
+            """
+        let lease = try GesSchemaSet(parsing: declarations + "handle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s grace 60s\n")
+        let keyed = try GesSchemaSet(parsing: declarations + "handle @WorkflowLease of :WorkflowLease keyed by @Workflow\n")
+        XCTAssertTrue(try lease.handleType("WorkflowLease").isKeyed)
+        let parameters = GesSchemaParameters()
+        XCTAssertEqual(try GesSchemaGenerator.layout(keyed, roots: ["Game"], parameters: parameters), try GesSchemaGenerator.layout(lease, roots: ["Game"], parameters: parameters))
+        XCTAssertEqual(try GesSchemaGenerator.modelLayout(keyed, roots: ["Memory"]), try GesSchemaGenerator.modelLayout(lease, roots: ["Memory"]))
+        for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
+            let options = GesSchemaGenerateOptions(language: language)
+            XCTAssertEqual(
+                try GesSchemaGenerator.generate(keyed, roots: ["Game"], parameters: parameters, options: options),
+                try GesSchemaGenerator.generate(lease, roots: ["Game"], parameters: parameters, options: options)
+            )
+            if language != .typescript {
+                XCTAssertEqual(
+                    try GesSchemaGenerator.generateModels(keyed, roots: ["Memory"], options: options),
+                    try GesSchemaGenerator.generateModels(lease, roots: ["Memory"], options: options)
+                )
+            }
+        }
+    }
+
     func testTypesKeepTheNamedTypeTheyWereWrittenAs() throws {
         let set = try GesSchemaSet(
             parsing: """

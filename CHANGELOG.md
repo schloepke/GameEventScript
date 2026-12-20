@@ -11,6 +11,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Lease types (specs/Schemas.md#leases): in `.gess`, `handle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s
+  grace 60s` is a fourth form of a handle type, which holds one lease per entry of `@Workflow` with a record of the
+  application for its holder. `idle` lies between 10 seconds and 24 hours, `grace` between 0 and 1 hour. The type is
+  a keyed type in networks, documents, models and generated code, with the same canonical form and hash, and the times
+  are part of no hash. `ges schema format`, highlighting and the editor grammars know the form. GES only reads and checks
+  the declaration so far; nothing grants, ends or enforces a lease yet.
 - Checked slots for UI components (specs/Schemas.md#conditions-of-a-name): in `.gess`, `name in f` takes the
   conditions `when t (#a, …)` and `or first`, such as `slot: :Tag max 32 name in slots or first when kind (#slot)
   optional`. With `when` only a record whose closed Tag `t` holds a listed tag names an entry of the List, while every

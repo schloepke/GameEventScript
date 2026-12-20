@@ -1681,7 +1681,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
   handle carries at most one of version and ref. An attached handle's `Id`, `Version` and `Ref` are its root's and `Part` is
   its part; `CreateAttached` takes them from a root handle. A keyed handle's `Id` is its root's id, `Part` its
   part (Nothing for a part-less keyed type) and `Version` its own; `CreateKeyed` takes the id from a root handle
-  and ignores the root's version. `IsKeyed` tells the two apart, `HasPart` is set for every handle with a root. A handle names no root type, because its text form does
+  and ignores the root's version. `IsKeyed` tells the two apart; that of a handle type is also set for a [lease type](Schemas.md#leases). `HasPart` is set for every handle with a root. A handle names no root type, because its text form does
   not: the compiler supplies the root type of `h.root` from the catalog. The factories check the text form's rules, that an integer id fits Int64,
   and that a version is an integer or 20 or 32 bytes; they do not consult a catalog. Equality, hashing and order
   follow [Language](Language.md#handles) and ignore version and ref.

@@ -113,6 +113,8 @@ internal static class SchemaApiObservations
                     };
                 // As does what happens to a keyed type's entries when their root is removed, unless they stay.
                 if (handle.IsKeyed && handle.OnRemove != GesRemovePolicy.Keep) observed["onRemove"] = handle.OnRemove == GesRemovePolicy.Cascade ? "cascade" : "restrict";
+                // And the times of a lease type in microseconds.
+                if (handle.IsLease) observed["lease"] = new Dictionary<string, object> { ["idle"] = handle.IdleMicroseconds, ["grace"] = handle.GraceMicroseconds };
                 result["handle"] = observed;
                 if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) result["contentHash"] = ContentHash(handle, input.GetProperty("contentHash"));
                 if (input.GetProperty("changeBase") is { ValueKind: JsonValueKind.Object } changeBase) result["changeBase"] = ChangeBase(handle, changeBase);

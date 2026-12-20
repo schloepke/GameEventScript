@@ -365,7 +365,8 @@ internal sealed partial class GesSchemaSourceReader
     }
 
     // `handle @Name [of :State] (with id <type> | attached to @Root | keyed by @Root) [with part <type>] [versioned by <kind>]
-    // [conflicts reject | conflicts keep [max n]] [without overwrite] [on remove keep | cascade | restrict]`; a clause may follow a line break. The removed block, `composite`, `:Store(@Type)` and the old version types name the new form.
+    // [conflicts reject | conflicts keep [max n]] [without overwrite] [on remove keep | cascade | restrict]` or
+    // `handle @Name of :State leases @Root idle <time> [grace <time>]`; a clause may follow a line break. The removed block, `composite`, `:Store(@Type)` and the old version types name the new form.
     private GesSchemaDeclarationSyntax ReadHandle(int offset)
     {
         SkipSpaces();
@@ -408,8 +409,8 @@ internal sealed partial class GesSchemaSourceReader
             ExpectWord("id");
             SkipSpaces();
             id = ReadHandleKey("id");
-            if (AtClause("attached") || AtClause("keyed"))
-                throw new SyntaxFailure(_position, "A type attached to or keyed by a root has no 'with id'; its identity is the root's id and its part.");
+            if (AtClause("attached") || AtClause("keyed") || AtClause("leases"))
+                throw new SyntaxFailure(_position, "A type with a root has no 'with id'; its identity is the root's id and its part.");
         }
         else if (AtClause("attached") || AtClause("keyed"))
         {
@@ -433,9 +434,34 @@ internal sealed partial class GesSchemaSourceReader
                 id = ReadHandleKey("part");
             }
         }
+        else if (AtClause("leases"))
+        {
+            ReadWord();
+            SkipSpaces();
+            rootOffset = _position;
+            root = ReadHandleName();
+            SkipSpaces();
+            if (!AtClause("idle")) throw new SyntaxFailure(_position, LeaseRule);
+            var idle = ReadLeaseTime();
+            var grace = AtClause("grace") ? ReadLeaseTime() : null;
+            if (AtClause("with") || AtClause("versioned") || AtClause("conflicts") || AtClause("without") || AtClause("on")) throw new SyntaxFailure(_position, LeaseRule);
+            return new GesSchemaDeclarationSyntax
+            {
+                Kind = GesSchemaDeclarationKind.Handle,
+                Name = name,
+                Offset = offset,
+                State = state,
+                StateOffset = stateOffset,
+                Form = GesSchemaHandleForm.Lease,
+                Root = root,
+                RootOffset = rootOffset,
+                Idle = idle,
+                Grace = grace
+            };
+        }
         else
         {
-            throw new SyntaxFailure(_position, "A handle type has 'with id <type>', 'attached to @Root' or 'keyed by @Root'.");
+            throw new SyntaxFailure(_position, "A handle type has 'with id <type>', 'attached to @Root', 'keyed by @Root' or 'leases @Root'.");
         }
 
         var version = GesHandleVersionKind.None;
@@ -528,6 +554,19 @@ internal sealed partial class GesSchemaSourceReader
             OnRemove = onRemove,
             OnRemoveOffset = onRemoveOffset
         };
+    }
+
+    private const string LeaseRule = "A lease type has 'leases @Root idle <time> [grace <time>]' and no other clause.";
+
+    // The word `idle` or `grace` and its time, a literal or a constant, whose unit and bounds the set checks.
+    private GesSchemaValueSyntax ReadLeaseTime()
+    {
+        ReadWord();
+        SkipSpaces();
+        if (_position < _text.Length && GesText.IsAsciiLower(_text[_position])) throw Failure("The time of a lease is a literal or a constant.");
+        var time = ReadValue();
+        SkipSpaces();
+        return time;
     }
 
     // The n of `conflicts keep max n`: a decimal integer literal from 1 to 2147483647.

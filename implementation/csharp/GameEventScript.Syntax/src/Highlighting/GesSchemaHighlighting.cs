@@ -31,6 +31,8 @@ internal static class GesSchemaHighlighting
         var afterType = false;
         // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` and `unless` may follow.
         var names = false;
+        // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
+        var lease = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
         while (position < text.Length)
         {
@@ -115,7 +117,9 @@ internal static class GesSchemaHighlighting
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
+                // `leases` only before `@` and `idle` and `grace` only after it;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member.
+                var leases = word == "leases" && HandleFollows(text, position) || lease && word is "idle" or "grace";
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash" && !names
@@ -128,10 +132,12 @@ internal static class GesSchemaHighlighting
                     || word is "relative" or "covering" && !FollowedByColon(text, position) || word == "named" && afterType
                     || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body"
                     || (previous == "or" && word == "first" || word == "unless") && names && !FollowedByColon(text, position)
+                    || leases
                     || word == "visible" && NextWord(text, position) == "where"
                     || word is "self" or "party" && !FollowedByColon(text, position) && !(start > 0 && text[start - 1] == '.');
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 names = previous == "name" && word == "in" || word == "covering" || names && word is not ("computed" or "where") && !FollowedByColon(text, position);
+                lease = leases;
                 previous = previous == "on" && word == "remove" ? "on remove" : word;
                 afterHandler = false;
                 afterType = false;
@@ -195,6 +201,14 @@ internal static class GesSchemaHighlighting
         var at = position;
         while (at < text.Length && text[at] is ' ' or '\t') at++;
         return at + 1 < text.Length && text[at] == ':' && GesText.IsAsciiUpper(text[at + 1]);
+    }
+
+    // Whether a handle type `@Name` follows, after optional spaces, the word that ends at `position`.
+    private static bool HandleFollows(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at + 1 < text.Length && text[at] == '@' && GesText.IsAsciiUpper(text[at + 1]);
     }
 
     // The word after spaces that follows the word ending at `position`, or empty.

@@ -55,6 +55,8 @@ enum SchemaApiObservations {
                 }
                 // As does what happens to a keyed type's entries when their root is removed, unless they stay.
                 if handle.isKeyed && handle.onRemove != .keep { observed["onRemove"] = handle.onRemove == .cascade ? "cascade" : "restrict" }
+                // And the times of a lease type in microseconds.
+                if handle.isLease { observed["lease"] = ["idle": handle.idleMicroseconds, "grace": handle.graceMicroseconds] }
                 result["handle"] = observed
                 if let state = input["contentHash"], state != .null { result["contentHash"] = try contentHash(handle, state) }
                 if let base = input["changeBase"], base.objectValue != nil { result["changeBase"] = try changeBase(handle, base) }

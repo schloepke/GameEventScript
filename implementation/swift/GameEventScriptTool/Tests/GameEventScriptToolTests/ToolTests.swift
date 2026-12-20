@@ -115,6 +115,17 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(run(["schema", "format", source]).output, formatted)
     }
 
+    func testSchemaFormatWritesLeaseTypes() throws {
+        let formatted =
+            "constant $grace be 60s\n\nhandle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S leases @A idle 900s grace $grace\n\nhandle @C of :S leases @D idle 1500000ms\n\nhandle @E of :S leases @F idle 10s grace 0s\n"
+        let source = try file(
+            "leases.gess",
+            "constant $grace be 60s\nhandle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S\n  leases   @A\n  idle  900s\n  grace   $grace\nhandle @C of :S leases @D idle 1500000ms\nhandle @E of :S leases @F idle 10s grace 0s\n"
+        )
+        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
+        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
+    }
+
     func testSchemaFormatWritesOwnsBlocks() throws {
         let formatted =
             "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n"

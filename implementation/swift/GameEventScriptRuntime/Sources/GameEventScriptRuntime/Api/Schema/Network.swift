@@ -979,34 +979,37 @@ extension GesFileScope {
 
     /// A rate in microseconds, rounded up: a time quantity greater than zero and at most 3600 seconds.
     private func rateMicroseconds(_ value: GesSchemaValueSyntax) throws -> Int64 {
+        let micros = try microseconds(value, "A rate", Code.invalidRoute, Self.maximumRateMicroseconds).up
+        if micros <= 0 { throw error(Code.invalidRoute, value.offset, "A rate is greater than zero.") }
+        if micros > Self.maximumRateMicroseconds { throw error(Code.invalidRoute, value.offset, "A rate is at most 3600s.") }
+        return micros
+    }
+
+    /// A time quantity, a literal or a constant, in microseconds rounded down and up: -1 for a negative one and some number
+    /// above the maximum for one beyond it.
+    func microseconds(_ value: GesSchemaValueSyntax, _ what: String, _ code: String, _ maximum: Int64) throws -> (down: Int64, up: Int64) {
         var literal = value
         if !value.constant.isEmpty {
             guard let constant = constants[value.constant] else { throw error(Code.unknownName, value.offset, "Constant '$\(value.constant)' is neither declared in this file nor shared.") }
             literal = constant
         }
-        if literal.unit != .second || literal.isPercent { throw error(Code.invalidRoute, value.offset, "A rate is a time quantity.") }
-        let significand = literal.value.significand
-        if significand <= 0 { throw error(Code.invalidRoute, value.offset, "A rate is greater than zero.") }
+        if literal.unit != .second || literal.isPercent { throw error(code, value.offset, "\(what) is a time quantity.") }
+        var micros = literal.value.significand
+        if micros < 0 { return (-1, -1) }
         // The literal is significand × 10^exponent seconds, so significand × 10^(exponent + 6) microseconds.
         let shift = literal.value.exponent + 6
-        var micros = significand
-        if shift >= 0 {
-            var step = 0
-            while step < shift && micros <= Self.maximumRateMicroseconds {
-                micros *= 10
-                step += 1
-            }
-        } else {
-            var remainder = false
-            var step = 0
-            while step < -shift && micros != 0 {
-                remainder = remainder || micros % 10 != 0
-                micros /= 10
-                step += 1
-            }
-            if remainder { micros += 1 }
+        var remainder = false
+        var step = 0
+        while step < shift && micros <= maximum {
+            micros *= 10
+            step += 1
         }
-        if micros > Self.maximumRateMicroseconds { throw error(Code.invalidRoute, value.offset, "A rate is at most 3600s.") }
-        return micros
+        step = 0
+        while step < -shift && micros != 0 {
+            remainder = remainder || micros % 10 != 0
+            micros /= 10
+            step += 1
+        }
+        return (micros, remainder ? micros + 1 : micros)
     }
 }

@@ -168,6 +168,10 @@ internal static class GesSchemaFormatter
                         case GesSchemaHandleForm.Keyed:
                             builder.Append(" keyed by @").Append(declaration.Root);
                             break;
+                        case GesSchemaHandleForm.Lease:
+                            builder.Append(" leases @").Append(declaration.Root).Append(" idle ").Append(Value(declaration.Idle!));
+                            if (declaration.Grace is { } grace) builder.Append(" grace ").Append(Value(grace));
+                            break;
                     }
 
                     if (declaration.Id is { } key)

@@ -57,6 +57,8 @@ public sealed class GesHandleType
         if (Conflicts == GesConflictPolicy.Keep) MaxConflicts = handle.Syntax.MaxConflicts > 0 ? handle.Syntax.MaxConflicts : DefaultMaxConflicts;
         ForbidsOverwrite = handle.Syntax.WithoutOverwrite;
         OnRemove = handle.Attached ? GesRemovePolicy.Cascade : handle.Syntax.OnRemove;
+        IdleMicroseconds = handle.IdleMicroseconds;
+        GraceMicroseconds = handle.GraceMicroseconds;
         CanonicalForm = GesSchemaCanonical.HandleForm(handle);
         Hash = GesSchemaCanonical.Hash(CanonicalForm);
     }
@@ -130,6 +132,16 @@ public sealed class GesHandleType
     // Whether the type is attached to a root, whose owner's removal ends its entries on every client (specs/Network.md#attached-types).
     internal bool IsAttached => !IsInternal && !IsKeyed && Root is not null;
 
+    // Whether the type holds the leases on its root's entries (`leases @Root`), a keyed type without part, version and policies
+    // (specs/Schemas.md#handles).
+    internal bool IsLease => IdleMicroseconds > 0;
+
+    // The declared times of a lease type in microseconds, rounded up: how long a lease outlives its holder's last action, and
+    // how long the holder's suspended session; 0 for any other type. Owner policy only, outside the canonical form and the hashes.
+    internal long IdleMicroseconds { get; }
+
+    internal long GraceMicroseconds { get; }
+
     // The names of the keyed types of the schema set with `on remove cascade` or `on remove restrict` whose root this type is.
     internal List<string> RuledTypes { get; } = [];
 
@@ -178,7 +190,7 @@ public sealed class GesHandleType
     public GesHandleType? Root => IsInternal ? _internalRoot : _handle.Root?.Public;
 
     /// <summary>
-    /// Gets whether the type is keyed by its root (<c>keyed by @Root</c>): its objects have their own version, lifetime and source;
+    /// Gets whether the type is keyed by its root (<c>keyed by @Root</c>, or <c>leases @Root</c>): its objects have their own version, lifetime and source;
     /// otherwise a type with a root is attached to it (specs/Schemas.md#handles).
     /// </summary>
     public bool IsKeyed { get; }
@@ -305,7 +317,17 @@ internal sealed class GesResolvedHandle
     // Whether a type with a root names a part of it; one without a part is one per root and keyed by the root's id.
     internal bool HasPart => Root is not null && Syntax.Id is not null;
 
-    internal bool IsKeyed => Syntax.Form == GesSchemaHandleForm.Keyed;
+    // A type keyed by its root; a lease type is one.
+    internal bool IsKeyed => Syntax.Form is GesSchemaHandleForm.Keyed or GesSchemaHandleForm.Lease;
+
+    internal bool IsLease => Syntax.Form == GesSchemaHandleForm.Lease;
+
+    // Whether a lease type names this type as its root; a root has at most one.
+    internal bool Leased { get; set; }
+
+    internal long IdleMicroseconds { get; set; }
+
+    internal long GraceMicroseconds { get; set; }
 
     internal bool Attached => Syntax.Form == GesSchemaHandleForm.Attached;
 
@@ -323,7 +345,7 @@ internal sealed class GesResolvedHandle
     internal GesHandleType Public { get; set; } = null!;
 
     // `handle X` with its form and root, the id or part, the version of a type that is not attached and `stateless` for a type
-    // without state; the state's own hash joins only the link hash.
+    // without state; the state's own hash joins only the link hash. A lease type writes the keyed type it is, without its times.
     internal void WriteCanonical(StringBuilder builder)
     {
         builder.Append("handle ").Append(Name);
@@ -333,6 +355,7 @@ internal sealed class GesResolvedHandle
                 builder.Append(" attached ").Append(Root!.Name);
                 break;
             case GesSchemaHandleForm.Keyed:
+            case GesSchemaHandleForm.Lease:
                 builder.Append(" keyed ").Append(Root!.Name);
                 break;
         }

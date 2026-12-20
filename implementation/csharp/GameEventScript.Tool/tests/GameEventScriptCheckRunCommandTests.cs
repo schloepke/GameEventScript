@@ -417,6 +417,17 @@ public sealed class GameEventScriptCheckRunCommandTests
             Run("schema", "format", "roots.gess").StandardOutput.ReplaceLineEndings("\n"));
     }
 
+    /// <summary>Verifies that a lease type keeps its written times and writes its clauses on one line, and that its format is stable.</summary>
+    [TestMethod]
+    public void SchemaFormatWritesLeaseTypes()
+    {
+        const string formatted = "constant $grace be 60s\n\nhandle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S leases @A idle 900s grace $grace\n\nhandle @C of :S leases @D idle 1500000ms\n\nhandle @E of :S leases @F idle 10s grace 0s\n";
+        Write("leases.gess", "constant $grace be 60s\nhandle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S\n  leases   @A\n  idle  900s\n  grace   $grace\nhandle @C of :S leases @D idle 1500000ms\nhandle @E of :S leases @F idle 10s grace 0s\n");
+        Write("formatted.gess", formatted);
+        Assert.AreEqual(formatted, Run("schema", "format", "leases.gess").StandardOutput.ReplaceLineEndings("\n"));
+        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
+    }
+
     /// <summary>Verifies that the block of an owns route is formatted with one line per view and attached type, and that its
     /// format is stable.</summary>
     [TestMethod]

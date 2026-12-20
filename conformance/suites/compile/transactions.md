@@ -529,6 +529,45 @@ error:
 
 ---
 
+## Test: an internal store is no lease type
+
+`leases` belongs to `.gess` handle declarations; an internal store is declared `with id` or `keyed by`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: internal-store-leases
+sources:
+  - name: internal-store-leases.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+handle @Lease of :Unit leases @Unit idle 900s
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: parse
+  code: parse.syntax
+  sourceName: internal-store-leases.ges
+  line: 4
+  column: 24
+  endLine: 4
+  endColumn: 30
+```
+
+---
+
 ## Test: a transaction key is a Text or an integral Number
 
 A Boolean key is `validate.invalidTransactionKey`.

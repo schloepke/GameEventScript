@@ -1278,6 +1278,10 @@ contains any of `error` (`code` with optional `line` and `column`; it stands alo
 `error`) and `network` (`canonical` and `hash` of the bound network). The contract is [GES schemas](../Schemas.md);
 networks are owned by [GES network](../Network.md), *since 0.6.0*.
 
+*Since: Unreleased —* `handle` names a handle type, whose expectation `handle` holds its `canonical` form and `hash` and, where
+its declaration has them, the owner's `changes` (`conflicts`, `maxConflicts`, `forbidsOverwrite`), `onRemove` (`cascade` or
+`restrict`) and the `lease` times (`idle` and `grace`) in microseconds.
+
 *Since: Unreleased —* printing. `readDocument` (`text`, `expected` schema names) reads a document as a generated model
 does; its optional `print`, `true` or a print-format mapping as for `documentApi`, also prints the read value with
 `GesSchemaDocument.Print` and those layout options. Its expectation then holds `printed`, the exact text, and the printed

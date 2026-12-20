@@ -334,6 +334,14 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema lease type","language":"gess","source":"schema :C as { leases: :Boolean, idle: :Boolean, grace: :Boolean }\nhandle @U of :C with id :Text max 8\nhandle @L of :C\n  leases @U // who edits\n  idle 900s\n  grace $g\nprojection :P of :C as { leases, idle, grace }\n","expect":[{"text":"leases","occurrence":0,"kind":"identifier"},{"text":"idle","occurrence":0,"kind":"identifier"},{"text":"grace","occurrence":0,"kind":"identifier"},{"text":"leases","occurrence":1,"kind":"keyword"},{"text":"@U","occurrence":1,"kind":"type"},{"text":"idle","occurrence":1,"kind":"keyword"},{"text":"900s","occurrence":0,"kind":"number"},{"text":"grace","occurrence":1,"kind":"keyword"},{"text":"$g","occurrence":0,"kind":"constant"},{"text":"leases","occurrence":2,"kind":"identifier"},{"text":"idle","occurrence":2,"kind":"identifier"},{"text":"grace","occurrence":2,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema lease type without idle time","language":"gess","source":"handle @L of :C leases @U grace 60s\n","expect":[{"text":"leases","occurrence":0,"kind":"keyword"},{"text":"grace","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"g"}]}
+```
+
+```highlight
 {"name":"schema network without routes","language":"gess","source":"network :Game as {\n}\n","expect":[{"text":"network","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"}"}]}
 ```
 

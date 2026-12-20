@@ -1062,6 +1062,8 @@ internal sealed partial class GesFileScope
                 handle.Root = root;
             }
 
+            if (handle.IsLease) ResolveLease(handle);
+
             if (syntax.OnRemoveOffset > 0)
             {
                 if (!handle.IsKeyed)
@@ -1079,6 +1081,31 @@ internal sealed partial class GesFileScope
                     else if (bound.Value.Exponent + Digits(bound.Value.Significand) > 18)
                         throw Error(Code.InvalidHandle, bound.Offset, "An integer id or part lies within 18 digits.");
         }
+    }
+
+    // The shortest and longest `idle` time and the longest `grace` time of a lease type, in microseconds: 10s, 24h and 1h.
+    private const long MinimumIdleMicroseconds = 10_000_000;
+    private const long MaximumIdleMicroseconds = 86_400_000_000;
+    private const long MaximumGraceMicroseconds = 3_600_000_000;
+
+    // A lease type and the type it leases both have a state, a type has at most one lease type, and the times lie in their bounds.
+    private void ResolveLease(GesResolvedHandle handle)
+    {
+        var syntax = handle.Syntax;
+        var root = handle.Root!;
+        if (handle.State is null) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{handle.Name}' has no state; that of a lease type is the record its owner gives the holder.");
+        if (root.Syntax.State.Length == 0) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{root.Name}' has no state, so it has no entries to lease.");
+        if (root.Leased) throw Error(Code.InvalidHandle, syntax.RootOffset, $"'@{root.Name}' has two lease types; a type has at most one.");
+        root.Leased = true;
+        var idle = Microseconds(syntax.Idle!, "The idle time of a lease", Code.InvalidHandle, MaximumIdleMicroseconds);
+        if (idle.Down < MinimumIdleMicroseconds || idle.Up > MaximumIdleMicroseconds)
+            throw Error(Code.InvalidHandle, syntax.Idle!.Offset, "The idle time of a lease lies between 10s and 86400s.");
+        handle.IdleMicroseconds = idle.Up;
+        if (syntax.Grace is not { } written) return;
+        var grace = Microseconds(written, "The grace time of a lease", Code.InvalidHandle, MaximumGraceMicroseconds);
+        if (grace.Down < 0 || grace.Up > MaximumGraceMicroseconds)
+            throw Error(Code.InvalidHandle, written.Offset, "The grace time of a lease lies between 0s and 3600s.");
+        handle.GraceMicroseconds = grace.Up;
     }
 
     // An id or part as written, or a named type whose single alternative is one, through other named types too; it resolves to

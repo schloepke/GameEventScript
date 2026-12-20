@@ -957,33 +957,33 @@ internal sealed partial class GesFileScope
     // A rate in microseconds, rounded up: a time quantity greater than zero and at most 3600 seconds.
     private long RateMicroseconds(GesSchemaValueSyntax value)
     {
+        var micros = Microseconds(value, "A rate", Code.InvalidRoute, MaximumRateMicroseconds).Up;
+        if (micros <= 0) throw Error(Code.InvalidRoute, value.Offset, "A rate is greater than zero.");
+        if (micros > MaximumRateMicroseconds) throw Error(Code.InvalidRoute, value.Offset, "A rate is at most 3600s.");
+        return micros;
+    }
+
+    // A time quantity, a literal or a constant, in microseconds rounded down and up: -1 for a negative one and some number
+    // above the maximum for one beyond it.
+    private (long Down, long Up) Microseconds(GesSchemaValueSyntax value, string what, string code, long maximum)
+    {
         var literal = value;
         if (value.Constant.Length > 0 && !_constants.TryGetValue(value.Constant, out literal!))
             throw Error(Code.UnknownName, value.Offset, $"Constant '${value.Constant}' is neither declared in this file nor shared.");
         if (literal.Unit != GesQuantityUnit.UnitSecond || literal.IsPercent)
-            throw Error(Code.InvalidRoute, value.Offset, "A rate is a time quantity.");
-        var significand = literal.Value.Significand;
-        if (significand <= 0) throw Error(Code.InvalidRoute, value.Offset, "A rate is greater than zero.");
+            throw Error(code, value.Offset, $"{what} is a time quantity.");
+        var micros = literal.Value.Significand;
+        if (micros < 0) return (-1, -1);
         // The literal is significand × 10^exponent seconds, so significand × 10^(exponent + 6) microseconds.
         var shift = literal.Value.Exponent + 6;
-        var micros = significand;
-        if (shift >= 0)
+        var remainder = false;
+        for (var step = 0; step < shift && micros <= maximum; step++) micros *= 10;
+        for (var step = 0; step < -shift && micros != 0; step++)
         {
-            for (var step = 0; step < shift && micros <= MaximumRateMicroseconds; step++) micros *= 10;
-        }
-        else
-        {
-            var remainder = false;
-            for (var step = 0; step < -shift && micros != 0; step++)
-            {
-                remainder |= micros % 10 != 0;
-                micros /= 10;
-            }
-
-            if (remainder) micros++;
+            remainder |= micros % 10 != 0;
+            micros /= 10;
         }
 
-        if (micros > MaximumRateMicroseconds) throw Error(Code.InvalidRoute, value.Offset, "A rate is at most 3600s.");
-        return micros;
+        return (micros, remainder ? micros + 1 : micros);
     }
 }

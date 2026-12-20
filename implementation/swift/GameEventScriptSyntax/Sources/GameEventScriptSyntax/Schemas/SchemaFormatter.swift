@@ -144,6 +144,9 @@
                 switch declaration.form {
                 case .attached: output += " attached to @\(declaration.root)"
                 case .keyed: output += " keyed by @\(declaration.root)"
+                case .lease:
+                    output += " leases @\(declaration.root) idle " + value(declaration.idle!)
+                    if let grace = declaration.grace { output += " grace " + value(grace) }
                 case .plain: break
                 }
                 if let key = declaration.id {

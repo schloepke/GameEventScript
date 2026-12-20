@@ -370,8 +370,8 @@
         return result
     }
 
-    /// `handle @Name [of :State] (with id <type> | attached to @Root | keyed by @Root) [with part <type>] [versioned by <kind>]`;
-    /// a clause may follow a line break. The removed block, `composite`, `:Store(@Type)` and the old version types name the
+    /// `handle @Name [of :State] (with id <type> | attached to @Root | keyed by @Root) [with part <type>] [versioned by <kind>]`
+    /// with the owner's policies, or `handle @Name of :State leases @Root idle <time> [grace <time>]`; a clause may follow a line break. The removed block, `composite`, `:Store(@Type)` and the old version types name the
     /// new form.
     private mutating func handle(_ offset: Int) throws -> GesSchemaDeclarationSyntax {
         var result = GesSchemaDeclarationSyntax()
@@ -410,8 +410,8 @@
             try expectWord("id")
             skipSpaces()
             result.id = try handleKey("id")
-            if atClause("attached") || atClause("keyed") {
-                throw Failure(offset: position, message: "A type attached to or keyed by a root has no 'with id'; its identity is the root's id and its part.")
+            if atClause("attached") || atClause("keyed") || atClause("leases") {
+                throw Failure(offset: position, message: "A type with a root has no 'with id'; its identity is the root's id and its part.")
             }
         } else if atClause("attached") || atClause("keyed") {
             result.form = atWord("attached") ? .attached : .keyed
@@ -433,8 +433,22 @@
                 skipSpaces()
                 result.id = try handleKey("part")
             }
+        } else if atClause("leases") {
+            _ = word()
+            skipSpaces()
+            result.form = .lease
+            result.rootOffset = position
+            result.root = try handleName()
+            skipSpaces()
+            if !atClause("idle") { throw Failure(offset: position, message: Self.leaseRule) }
+            result.idle = try leaseTime()
+            if atClause("grace") { result.grace = try leaseTime() }
+            if atClause("with") || atClause("versioned") || atClause("conflicts") || atClause("without") || atClause("on") {
+                throw Failure(offset: position, message: Self.leaseRule)
+            }
+            return result
         } else {
-            throw Failure(offset: position, message: "A handle type has 'with id <type>', 'attached to @Root' or 'keyed by @Root'.")
+            throw Failure(offset: position, message: "A handle type has 'with id <type>', 'attached to @Root', 'keyed by @Root' or 'leases @Root'.")
         }
 
         if atClause("versioned") {
@@ -488,6 +502,18 @@
             skipSpaces()
         }
         return result
+    }
+
+    private static let leaseRule = "A lease type has 'leases @Root idle <time> [grace <time>]' and no other clause."
+
+    /// The word `idle` or `grace` and its time, a literal or a constant, whose unit and bounds the set checks.
+    private mutating func leaseTime() throws -> GesSchemaValueSyntax {
+        _ = word()
+        skipSpaces()
+        if position < bytes.count && GesNames.lower(bytes[position]) { throw failure("The time of a lease is a literal or a constant.") }
+        let time = try value()
+        skipSpaces()
+        return time
     }
 
     /// The n of `conflicts keep max n`: a decimal integer literal from 1 to 2147483647.

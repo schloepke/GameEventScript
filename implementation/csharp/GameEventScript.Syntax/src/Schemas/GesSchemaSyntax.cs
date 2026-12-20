@@ -13,12 +13,14 @@ internal enum GesSchemaFieldMarker : byte
     Key
 }
 
-// How a handle type names its objects: by its own id, as part of a root it is attached to, or keyed by a root with its own source.
+// How a handle type names its objects: by its own id, as part of a root it is attached to, keyed by a root with its own source,
+// or as the leases on a root's entries, a keyed type without part, version and policies.
 internal enum GesSchemaHandleForm : byte
 {
     Plain,
     Attached,
-    Keyed
+    Keyed,
+    Lease
 }
 
 internal enum GesSchemaDeclarationKind : byte
@@ -615,7 +617,7 @@ internal sealed class GesSchemaDeclarationSyntax
     internal int FilterOffset { get; init; }
 
     // A handle declaration: its state schema (empty for a type without state), its form, the root without `@` of a type attached to
-    // or keyed by one, the id of a plain type or the optional part of the others, the version kind and the revision's type, each
+    // or keyed by one or leasing one, the id of a plain type or the optional part of the others, the version kind and the revision's type, each
     // with where it starts.
     internal string State { get; init; } = "";
 
@@ -650,6 +652,12 @@ internal sealed class GesSchemaDeclarationSyntax
     internal GesRemovePolicy OnRemove { get; init; }
 
     internal int OnRemoveOffset { get; init; }
+
+    // The times of a lease type, `idle <time> [grace <time>]`: how long a lease outlives its holder's last action, null for any
+    // other type, and how long it outlives the holder's suspended session, null when not written.
+    internal GesSchemaValueSyntax? Idle { get; init; }
+
+    internal GesSchemaValueSyntax? Grace { get; init; }
 
     // The group of a wire or model root, or null when the declaration has no such role.
     internal string? WireGroup { get; set; }

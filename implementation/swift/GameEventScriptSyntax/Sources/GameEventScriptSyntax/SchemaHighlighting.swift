@@ -22,6 +22,8 @@ enum GesSchemaHighlighting {
         var afterType = false
         // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` and `unless` may follow.
         var names = false
+        // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
+        var lease = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
             position = 3
@@ -87,6 +89,7 @@ enum GesSchemaHighlighting {
                 // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label;
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
+                // `leases` only before `@` and `idle` and `grace` only after it;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member. Separate
                 // typed locals keep the expression below the type checker's limit.
                 let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
@@ -98,6 +101,7 @@ enum GesSchemaHighlighting {
                 let policy: Bool = word == "keep" || word == "cascade" || word == "restrict"
                 let removal: Bool = word == "on" && nextWord(bytes, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && policy
                 let first: Bool = (previous == "or" && word == "first" || word == "unless") && names && !followedByColon(bytes, position)
+                let leases: Bool = word == "leases" && handleFollows(bytes, position) || lease && (word == "idle" || word == "grace")
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
@@ -113,10 +117,12 @@ enum GesSchemaHighlighting {
                     || visibility
                     || removal
                     || first
+                    || leases
                     || (word == "relative" || word == "covering") && !followedByColon(bytes, position)
                 kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
                 let named: Bool = previous == "name" && word == "in" || word == "covering"
                 names = named || names && word != "computed" && word != "where" && !followedByColon(bytes, position)
+                lease = leases
                 previous = previous == "on" && word == "remove" ? "on remove" : word
                 afterHandler = false
                 afterType = false
@@ -172,6 +178,13 @@ enum GesSchemaHighlighting {
         var at = position
         while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
         return at + 1 < bytes.count && bytes[at] == 58 && GesNames.upper(bytes[at + 1])
+    }
+
+    // Whether a handle type `@Name` follows, after optional spaces, the word that ends at `position`.
+    private static func handleFollows(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at + 1 < bytes.count && bytes[at] == 64 && GesNames.upper(bytes[at + 1])
     }
 
     // The word after spaces that follows the word ending at `position`, or empty.

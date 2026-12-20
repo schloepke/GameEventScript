@@ -220,10 +220,14 @@ def prepare(case):
     if 'handle' in expected:
         if request['handle'] is None:
             raise InvalidDocument('A handle expectation requires a handle type')
-        if not isinstance(expected['handle'], dict) or set(expected['handle']) - {'changes', 'onRemove'} != {'canonical', 'hash'}:
-            raise InvalidDocument('A handle result has a canonical form, a hash and optionally the owner\'s change and removal policies')
+        if not isinstance(expected['handle'], dict) or set(expected['handle']) - {'changes', 'onRemove', 'lease'} != {'canonical', 'hash'}:
+            raise InvalidDocument('A handle result has a canonical form, a hash and optionally the owner\'s change and removal policies and the times of a lease type')
         if expected['handle'].get('onRemove', 'cascade') not in ('cascade', 'restrict'):
             raise InvalidDocument('A removal policy is cascade or restrict; keep is not written')
+        if 'lease' in expected['handle']:
+            lease = expected['handle']['lease']
+            if not isinstance(lease, dict) or set(lease) != {'idle', 'grace'} or any(type(time) is not int or time < 0 for time in lease.values()):
+                raise InvalidDocument('A lease has its idle and grace times in microseconds')
         if 'changes' in expected['handle']:
             changes = expected['handle']['changes']
             if not isinstance(changes, dict) or set(changes) != {'conflicts', 'maxConflicts', 'forbidsOverwrite'} \

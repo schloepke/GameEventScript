@@ -144,7 +144,8 @@ party       = "party" LowerName ":" type
 handle      = "handle" "@" TypeName [ "of" ":" TypeName ]
               ( "with" "id" handleid [ versioned ]
               | "attached" "to" "@" TypeName [ "with" "part" handleid ]
-              | "keyed" "by" "@" TypeName [ "with" "part" handleid ] [ versioned ] )
+              | "keyed" "by" "@" TypeName [ "with" "part" handleid ] [ versioned ]
+              | "leases" "@" TypeName "idle" bound [ "grace" bound ] )
 handleid    = ":Number" "integer" "between" bound "and" bound | ":Text" "max" integer
 versioned   = "versioned" "by" ( "revision" [ "max" bound ] | "hash" "(" ( "#ges" | "#sha256" | "#sha1" ) ")" )
 bound       = literal | "$" ConstantName
@@ -993,11 +994,13 @@ A line break or a comment may precede each clause. The forms the clauses replace
 block, `composite @Root`, `:Store(@Type)` as state and the version types `:Nothing`, `:Number integer`, `:Hash(...)`
 and `:ContentHash`, are `schema.syntax`, with a message that names the new form.
 
-**Identity.** A handle type names its objects in one of three forms:
+**Identity.** A handle type names its objects in one of four forms:
 
 - `with id <type>`: by an id of its own;
 - `attached to @Root [with part <type>]`: as a part of a root object;
-- `keyed by @Root [with part <type>]`: by a root object's id and a part, as an object of its own.
+- `keyed by @Root [with part <type>]`: by a root object's id and a part, as an object of its own;
+- `leases @Root idle <time> [grace <time>]`: by a root object's id, as the [lease](#leases) on that object. *Since:
+  Unreleased.*
 
 An id or part is an `integer` Number with a closed range or a Text with `max`; its bounds are literals or file
 constants, never lets or parameters, since a handle type is no schema. It may also be a [named type](#declarations) whose
@@ -1034,7 +1037,7 @@ declares objects of their own that a root's id and a part name: their identity i
 the root's version, and they have their own version, lifetime, owner and source. `@Stats~` exists exactly when
 `@Stats` has a version. Without `with part` a keyed type has one object per root id.
 
-A type's root is a handle type `with id`: a root that has a root itself, attached or keyed, is
+A type's root is a handle type `with id`: a root that has a root itself, attached, keyed or a lease type, is
 `schema.invalidHandle`. Every form compares and orders by type first, then by the root's id and then by the part, so
 handles of different types are never equal ([Language](Language.md#handles)).
 
@@ -1098,9 +1101,49 @@ owner policy only: it is part of no canonical form, hash, layout or encoding. A 
 own storage treats every policy as `keep`. Since a root has no root itself, a removal never reaches further than one level. An
 [internal store](Language.md#internal-stores) has no such clause, and its entries stay.
 
+<a id="leases"></a>**Leases.** *Since: Unreleased.* `leases @Root` declares the *lease type* of a root, whose entries say who works on
+an entry of the root: one lease per entry, named by the root's id, with the record that the application gives its holder as
+state. The application names the type and the record, and GES adds no field to it:
+
+```gess
+type :WorkflowId as :Text max 64
+schema :Workflow as { name: :Text max 80, archived: :Boolean }
+handle @Workflow of :Workflow with id :WorkflowId versioned by revision without overwrite
+
+schema :WorkflowLease as { holder: :Text max 64, since: :Number integer }
+projection :WorkflowBusy of :WorkflowLease as { since }
+handle @WorkflowLease of :WorkflowLease
+  leases @Workflow
+  idle 900s grace 60s
+```
+
+| Clause | Meaning | Bounds |
+| --- | --- | --- |
+| `idle <time>`, required | how long a lease outlives the last action of its holder | 10 seconds to 24 hours |
+| `grace <time>`, without it `0s` | how long a lease outlives the suspended session of its holder | 0 seconds to 1 hour |
+
+A time is a time quantity, a literal or a constant, which rounds up to whole microseconds like a network's
+[rate](Network.md#declaration); the bounds hold for the time as written. A time without a time unit or outside its bounds is
+`schema.invalidHandle` at the time. The clauses stand in this order. A lease type has no part, version, change policy or
+removal policy: a missing `idle`, another order and any other clause are `schema.syntax`.
+
+The root is a type `with id` that has a state, and the lease type has a state too; a root has at most one lease type. Every
+violation is `schema.invalidHandle` at the root's name, for a second lease type at that of the later one. The root may have
+projections and attached or keyed types as before, and the holder's record takes projections like every state.
+
+Everywhere else a lease type is the type `keyed by @Root` without a part and a version: its handles, documents, store
+files, networks, models and generated code are those of that type, and so are its [canonical form](#canonical-form) and
+its hashes. `idle` and `grace` are owner policy like `on remove`: they are part of no canonical form, hash, layout or
+encoding, so an owner changes them without new clients. The declaration changes nothing of the root. `leases`, `idle` and
+`grace` are no reserved words. An [internal store](Language.md#internal-stores) is never a lease type; there the clause is
+`parse.syntax`.
+
+GES does not enforce leases yet. It reads and checks the declaration and treats the entries as ordinary entries of a keyed
+type: nothing grants a lease, ends it after `idle` or `grace` or with its root, or refuses a change to a leased entry.
+
 **Networks.** A [network](Network.md#declaration) names the side that owns the objects of a handle type with
 `server owns @Target`. At most one `owns` route names a type per network; an attached type has no route of its own,
-since its root's owner owns it; a keyed type has its own. `server owns @Unit as :UnitPublic` lets the other side read the state only as that
+since its root's owner owns it; a keyed type, also a lease type, has its own. `server owns @Unit as :UnitPublic` lets the other side read the state only as that
 [projection](#projections), `sending state` declares that the owner sends the state along with its handles, and `accepting changes from client`
 that the owner takes change requests from the other side; `client subscribes @Unit` lets the other side keep the whole
 store current through a [static subscription](Network.md#static-subscriptions). An
@@ -1901,7 +1944,7 @@ the other declaration.*
 | `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
-| `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
+| `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
 | `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; `@Name in :P` names no [filtered projection](#restricted-handles) of the handle type or is a Map's key; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in a view the network does not [list](Network.md#reading-handles) *Since: Unreleased.* |
 | `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set, is a tag or text longer than `max`, has another kind than its field, stands on a key, a union, a dependent field or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
 
@@ -2019,7 +2062,7 @@ version <version>
 ```
 
 A [handle type](#handles) is a declaration reached like a schema. Its `handle` line names its form: ` attached <Root>`
-or ` keyed <Root>` for a type with a root, nothing for a type `with id`. A stateless type then writes `stateless`. A
+or ` keyed <Root>` for a type with a root, nothing for a type `with id`; a [lease type](#leases) writes ` keyed <Root>` and neither of its times. A stateless type then writes `stateless`. A
 type `with id` writes `id`, a type with a root and a part `part`; a part-less type writes neither. Every type that is
 not attached writes `version`, where `<version>` is `none`, `hash(#ges)`, `hash(#sha256)`, `hash(#sha1)` or
 `revision Number integer`, the last with ` between 0e0 and <n>` for `revision max n`. A type with a root is followed by

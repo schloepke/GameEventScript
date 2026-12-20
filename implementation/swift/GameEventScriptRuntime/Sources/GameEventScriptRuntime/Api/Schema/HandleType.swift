@@ -53,12 +53,16 @@ public final class GesHandleType: @unchecked Sendable {
     /// policy of a keyed type's `on remove` clause, `.keep` without one and for a type without a root, and `.cascade` for a
     /// type attached to a root. Owner policy only, outside the canonical form and the hashes.
     public let onRemove: GesRemovePolicy
+    /// The declared times of a lease type in microseconds, rounded up: how long a lease outlives its holder's last action, and
+    /// how long the holder's suspended session; 0 for any other type. Owner policy only, outside the canonical form and the hashes.
+    @_spi(Network) public let idleMicroseconds: Int64
+    @_spi(Network) public let graceMicroseconds: Int64
     /// The most `@Conflict` entries of a `conflicts keep` type without `max n`.
     static let defaultMaxConflicts = 64
     /// The root a type is attached to or keyed by; nil for a type without a root.
     public internal(set) var root: GesHandleType?
-    /// Whether the type is keyed by its root (`keyed by @Root`): its objects have their own version, lifetime and source;
-    /// otherwise a type with a root is attached to it (specs/Schemas.md#handles).
+    /// Whether the type is keyed by its root (`keyed by @Root`, or `leases @Root`): its objects have their own version,
+    /// lifetime and source; otherwise a type with a root is attached to it (specs/Schemas.md#handles).
     public let isKeyed: Bool
     /// The projections of the state schema in the schema set, the projections a handle of this type can read through, in
     /// ascending name order; empty for a type without state (specs/Schemas.md#projections).
@@ -86,6 +90,8 @@ public final class GesHandleType: @unchecked Sendable {
         maxConflicts = conflicts == .keep ? handle.syntax.maxConflicts > 0 ? handle.syntax.maxConflicts : Self.defaultMaxConflicts : 0
         forbidsOverwrite = handle.syntax.withoutOverwrite
         onRemove = handle.syntax.form == .attached ? .cascade : handle.syntax.onRemove
+        idleMicroseconds = handle.idleMicroseconds
+        graceMicroseconds = handle.graceMicroseconds
         canonicalForm = GesSchemaCanonical.handleForm(handle)
         hash = GesSchemaCanonical.hash(canonicalForm)
         isInternal = false
@@ -109,6 +115,8 @@ public final class GesHandleType: @unchecked Sendable {
         maxConflicts = 0
         forbidsOverwrite = false
         onRemove = .keep
+        idleMicroseconds = 0
+        graceMicroseconds = 0
         var form = "internal @" + name + " of :" + stateName
         if let root { form += " keyed by @" + root.name }
         if root == nil || hasPart {
@@ -128,6 +136,10 @@ public final class GesHandleType: @unchecked Sendable {
 
     // Whether the type is attached to a root, whose owner's removal ends its entries on every client (specs/Network.md#attached-types).
     var isAttached: Bool { !isInternal && !isKeyed && root != nil }
+
+    /// Whether the type holds the leases on its root's entries (`leases @Root`), a keyed type without part, version and
+    /// policies (specs/Schemas.md#handles).
+    @_spi(Network) public var isLease: Bool { idleMicroseconds > 0 }
 
     // The names of the keyed types of the schema set with `on remove cascade` or `on remove restrict` whose root this type is;
     // names, since the types hold their root. Complete before the set is published.
@@ -386,7 +398,16 @@ final class GesResolvedHandle {
     /// Whether a type with a root names a part of it; one without a part is one per root and keyed by the root's id.
     var hasPart: Bool { root != nil && syntax.id != nil }
 
-    var isKeyed: Bool { syntax.form == .keyed }
+    /// A type keyed by its root; a lease type is one.
+    var isKeyed: Bool { syntax.form == .keyed || syntax.form == .lease }
+
+    var isLease: Bool { syntax.form == .lease }
+
+    /// Whether a lease type names this type as its root; a root has at most one.
+    var leased = false
+
+    var idleMicroseconds: Int64 = 0
+    var graceMicroseconds: Int64 = 0
 
     var attached: Bool { syntax.form == .attached }
 
@@ -399,12 +420,13 @@ final class GesResolvedHandle {
     var versioned: Bool { versionKind != .none }
 
     /// `handle X` with its form and root, the id or part, the version of a type that is not attached and `stateless` for a
-    /// type without state; the state's own hash joins only the link hash.
+    /// type without state; the state's own hash joins only the link hash. A lease type writes the keyed type it is, without its
+    /// times.
     func writeCanonical(_ output: inout String) {
         output += "handle " + name
         switch syntax.form {
         case .attached: output += " attached " + root!.name
-        case .keyed: output += " keyed " + root!.name
+        case .keyed, .lease: output += " keyed " + root!.name
         case .plain: break
         }
         output += "\n"

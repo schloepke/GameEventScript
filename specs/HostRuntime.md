@@ -1005,14 +1005,18 @@ one.
 host owns as one [store document](Documents.md#stores) that `LoadStores` reads back to
 the same entries, with the given [layout options](Documents.md#recommended-layout); the
 blocks option writes records of state schemas with a block form as blocks. *Since: Unreleased — format.* `types` names the types without `@`, in the order of the header and
-the sections; without it, every owned type is printed in code-point order of the names,
-`@Conflict` only while it holds [parked conflicts](#parked-conflicts).
+the sections. Without it, the types the [host's own storage](#sources) keeps are printed in code-point order of the
+names: the internal types, those of `WithHandleStorage`, and `@Conflict` while it holds
+[parked conflicts](#parked-conflicts). A type with a native source, read-only or writable, and a
+[lease type](#leases-in-a-host) are printed only by naming them, since one load cannot change the host's storage
+and a native source together (`#severalSources`) and none changes a read-only one.
 The result is an empty Text when no type is printed. A name given twice, and a type the
 host does not own, is an argument error (`ArgumentException`, Swift
 `GesApiError.invalidArgument`): an unknown type, a cache, `@Transaction`, and an
 internal type whose declaring Programs are all detached.
 
-Owned are the host's own storage and every native source, read-only ones included. A
+Types a host owns, and so may name, are those of its own storage and of every native source, read-only ones
+included. A
 single type is printed at the root, several types in sections; a type without entries
 has no section. Entries follow in key order, each keyed by its handle without type and
 version. An entry writes the fields of its state that hold a value other than

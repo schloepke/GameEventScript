@@ -291,10 +291,11 @@ final class OwnershipTests: XCTestCase {
         source.hidden.insert(try target(5))
         source.states[try target(5)] = contact("Hidden", 1)
         let (host, _) = try start("on Read(target as @Target) { }") { try $0.withHandleResolver(source, for: Self.targetType()) }
-        XCTAssertEqual(try host.printStores(), ":Store(@Target)\n")
+        XCTAssertEqual(try host.printStores(["Target"]), ":Store(@Target)\n")
         try host.reportChanges([.init(kind: .changed, handle: target(9))])
         try pump(host)
-        XCTAssertEqual(try host.printStores(), ":Store(@Target)\n3: [label: \"Beta\", strength: 0]\n9: [label: \"Alpha\", strength: 42]\n")
+        XCTAssertEqual(try host.printStores(["Target"]), ":Store(@Target)\n3: [label: \"Beta\", strength: 0]\n9: [label: \"Alpha\", strength: 42]\n")
+        XCTAssertEqual(try host.printStores(), "")
 
         // A writable source prints what it holds and loads it back; the host's own storage prints its entries.
         let writable = Objects()
@@ -304,7 +305,8 @@ final class OwnershipTests: XCTestCase {
         XCTAssertEqual(printed, ":Store(@Target)\n1: [label: \"One\", strength: 1]\n")
         writable.states.removeAll()
         XCTAssertTrue(try written.loadStores(printed).isCommitted)
-        XCTAssertEqual(try written.printStores(), printed)
+        XCTAssertEqual(try written.printStores(["Target"]), printed)
+        XCTAssertEqual(try written.printStores(), "")
 
         let (stored, _) = try start("on Read(target as @Target) { transaction { set target.label to 'Two'; set target.strength to 0 } }", access: .writable) {
             try $0.withHandleStorage(Self.targetType()).withHandleStorage(Self.droneType())

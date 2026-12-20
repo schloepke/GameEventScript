@@ -260,10 +260,11 @@ public sealed class GesOwnershipTests
         source.Hidden.Add(Target(5));
         source.States[Target(5)] = Contact("Hidden", 1);
         var (host, _) = Start("on Read(target as @Target) { }", builder => builder.WithHandleResolver(TargetType, source));
-        Assert.AreEqual(":Store(@Target)\n", host.PrintStores());
+        Assert.AreEqual(":Store(@Target)\n", host.PrintStores(["Target"]));
         host.ReportChanges([new(GesHandleChangeKind.Changed, Target(9))]);
         Pump(host);
-        Assert.AreEqual(":Store(@Target)\n3: [label: \"Beta\", strength: 0]\n9: [label: \"Alpha\", strength: 42]\n", host.PrintStores());
+        Assert.AreEqual(":Store(@Target)\n3: [label: \"Beta\", strength: 0]\n9: [label: \"Alpha\", strength: 42]\n", host.PrintStores(["Target"]));
+        Assert.AreEqual("", host.PrintStores());
 
         // A writable source prints what it holds and loads it back; the host's own storage prints its entries.
         var writable = new Objects();
@@ -273,7 +274,8 @@ public sealed class GesOwnershipTests
         Assert.AreEqual(":Store(@Target)\n1: [label: \"One\", strength: 1]\n", printed);
         writable.States.Clear();
         Assert.IsTrue(written.LoadStores(printed).IsCommitted);
-        Assert.AreEqual(printed, written.PrintStores());
+        Assert.AreEqual(printed, written.PrintStores(["Target"]));
+        Assert.AreEqual("", written.PrintStores());
 
         var (stored, _) = Start("""
             on Read(target as @Target) { transaction { set target.label to 'Two'; set target.strength to 0 } }

@@ -261,7 +261,7 @@ for timer in host.pendingTimers {
     print("\(timer.name) sends \(timer.messageName) at \(timer.deadline)")
 }
 
-let saved = try host.printStores()               // a store document of every owned type
+let saved = try host.printStores()               // a store document of what the host keeps
 try host.reset()                                 // empties the stores, requeues initialization
 guard try host.start().state == .ready else {
     fatalError("Host startup failed.")
@@ -289,8 +289,9 @@ A commit that would exceed the storage limit is rejected as a whole.
 `snapshotStores()` returns an immutable table per store. `printStores(_:format:)`
 prints owned types as a [store document](../../specs/Documents.md#stores), and
 `loadStores(_:types:)` replaces exactly those types' entries in one
-transaction; without types, they use every owned type or every type of the
-document's header. See [Loading stores](../../specs/HostRuntime.md#loading-stores)
+transaction. Without types, the print holds what the host itself keeps, not the
+types of native sources, and the load every type of the document's header. See
+[Loading stores](../../specs/HostRuntime.md#loading-stores)
 and [Printing stores](../../specs/HostRuntime.md#printing-stores).
 
 Handle types from a schema can also live outside the scripts. Give the compiler

@@ -240,7 +240,7 @@ foreach (var store in host.SnapshotStores())
 foreach (var timer in host.PendingTimers)
     Console.WriteLine($"{timer.Name} sends {timer.MessageName} at {timer.Deadline}");
 
-var saved = host.PrintStores();                  // a store document of every owned type
+var saved = host.PrintStores();                  // a store document of what the host keeps
 host.Reset();                                    // empties the stores, requeues initialization
 if (host.Start().State != GesStartState.Ready)
     throw new InvalidOperationException("Host startup failed.");
@@ -266,8 +266,9 @@ A commit that would exceed the storage limit is rejected as a whole.
 `SnapshotStores()` returns an immutable table per store. `PrintStores(types)`
 prints owned types as a [store document](../../specs/Documents.md#stores), and
 `LoadStores(document, types)` replaces exactly those types' entries in one
-transaction; without `types`, they use every owned type or every type of the
-document's header. See [Loading stores](../../specs/HostRuntime.md#loading-stores)
+transaction. Without `types`, the print holds what the host itself keeps, not the
+types of native sources, and the load every type of the document's header. See
+[Loading stores](../../specs/HostRuntime.md#loading-stores)
 and [Printing stores](../../specs/HostRuntime.md#printing-stores).
 
 Handle types from a schema can also live outside the scripts. Give the compiler

@@ -1154,8 +1154,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `loadStores(_:types:)`) replaces the entries of the requested types with those of a store document as one ordinary
   transaction with id, log entry, observer callbacks and watcher sends, returning `GesStoreLoadResult`; internal types
   are read against the record constructor of their Program (specs/HostRuntime.md#loading-stores). `PrintStores(types)`
-  (Swift `printStores(_:)`) prints the owned types as a store document that `LoadStores` reads back: sections in the
-  given order or by name, entries in key order, without default-valued and computed fields (specs/HostRuntime.md#printing-stores). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
+  (Swift `printStores(_:)`) prints owned types as a store document that `LoadStores` reads back, without `types` those
+  of the host's own storage and none of a native source, so that the document always loads:
+  sections in the given order or by name, entries in key order, without default-valued and computed fields
+  (specs/HostRuntime.md#printing-stores). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
   binding (0x23) (specs/Bytecode.md#transactions, specs/BinaryFormat.md). The editor grammars, completions and
   snippets know `handle`, `transaction`, the verbs and the new selectors.
 - Change requests: a host that owns a handle type takes the transactions of other parties with

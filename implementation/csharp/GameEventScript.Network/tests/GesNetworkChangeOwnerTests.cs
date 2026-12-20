@@ -218,6 +218,53 @@ public sealed class GesNetworkChangeOwnerTests
         }
     }
 
+    // A parked conflict keeps the trimmed proposal beside the base and the current value, which keep their white space
+    // (specs/Network.md#trimmed-text, specs/HostRuntime.md#parked-conflicts).
+    [TestMethod]
+    public void AParkedConflictKeepsTheTrimmedProposal()
+    {
+        var set = GesSchemaSet.Parse(Source.Replace("network :Game as {", "network :Game as {\n  trim text from client", StringComparison.Ordinal));
+        var unit = set.HandleTypes.Single(type => type.Name == "Unit");
+        using var pair = GesNetworkPair.Synchronous(set.Network("Game").Bind(), "t"u8);
+        var units = new Units { [Scout] = State(" Ranger ", 80) };
+        var host = GameEventScriptHost.CreateBuilder().WithHandleSource(unit, units).Build();
+        host.Start();
+        var server = new Requests();
+        var client = new Requests();
+        Pump();
+        pair.Server.Connection(0).Own(unit, units, party: 1);
+        Pump();
+
+        pair.Client.Connection.ChangeRoute.Send(1, default, [new GesChangeOperation(GesChangeVerb.Set, "Unit", Scout, "name", GesValue.GesText("\tRaider "), GesChangeBase.Of(unit, State(" Scout ", 80), "name"))], false);
+        Pump();
+        CollectionAssert.AreEqual(new[] { "1 Conflict 1" }, client.Answers);
+        Assert.IsTrue(units[Scout].EqualsValue(State(" Ranger ", 80)));
+        // The default print holds the host's own storage, so the conflict without the units of the native source.
+        Assert.AreEqual(""""
+            :Store(@Conflict)
+            1/'Unit:scout/name': [
+              author: 1
+              base: """ Scout """
+              current: """ Ranger """
+              entry: "@Unit:scout"
+              path: "name"
+              proposed: """Raider"""
+              transaction: 1
+            ]
+
+            """".Replace("\r\n", "\n"), host.PrintStores());
+
+        void Pump()
+        {
+            pair.Client.Poll(ref client);
+            pair.Server.Poll(ref server);
+            foreach (var (index, request) in server.Taken()) host.SubmitChangeRequest(request, pair.Server.Connection(index).ChangeAnswers);
+            host.ExecuteFrame(10_000);
+            pair.Server.Poll(ref server);
+            pair.Client.Poll(ref client);
+        }
+    }
+
     // The server's own units: an authoritative resolver, and a writable source for the host.
     private sealed class Units : Dictionary<GesHandle, GesValue>, IGesHandleSource
     {

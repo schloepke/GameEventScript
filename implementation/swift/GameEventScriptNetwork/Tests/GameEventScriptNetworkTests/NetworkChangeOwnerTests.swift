@@ -169,6 +169,59 @@ final class NetworkChangeOwnerTests: XCTestCase {
         XCTAssertEqual(answers, ["1 none"])
     }
 
+    // A parked conflict keeps the trimmed proposal beside the base and the current value, which keep their white space
+    // (specs/Network.md#trimmed-text, specs/HostRuntime.md#parked-conflicts).
+    func testAParkedConflictKeepsTheTrimmedProposal() throws {
+        let trimming = Self.source.split(separator: "\n", omittingEmptySubsequences: false).map { $0 == "network :Game as {" ? $0 + "\n  trim text from client" : $0 }.joined(separator: "\n")
+        let set = try GesSchemaSet(parsing: trimming)
+        let unit = set.handleTypes.first { $0.name == "Unit" }!
+        let pair = try GesNetworkPair.synchronous(network: set.network("Game").bind(), token: Array("t".utf8))
+        defer { pair.release() }
+        let units = Units()
+        units.states[Self.scout] = Self.state(" Ranger ", 80)
+        let host = try GameEventScriptHost.makeBuilder().withHandleSource(units, for: unit).build()
+        _ = try host.start()
+        var answers: [String] = []
+
+        func pump() throws {
+            try pair.client.poll { answers.append(contentsOf: Self.answer($0)) }
+            var requests: [GesChangeRequest] = []
+            try pair.server.poll { if let request = $0.changeRequest { requests.append(request) } }
+            for request in requests { host.submitChangeRequest(request, sink: try pair.server.connection(client: 0).changeAnswers) }
+            _ = try host.executeFrame(opcodeBudget: 10_000)
+            try pair.server.poll { _ in }
+            try pair.client.poll { answers.append(contentsOf: Self.answer($0)) }
+        }
+
+        try pump()
+        try pair.server.connection(client: 0).own(unit, resolver: units, party: 1)
+        try pump()
+
+        let base = try GesChangeBase(of: unit, state: Self.state(" Scout ", 80), path: "name")
+        let operation = try GesChangeOperation(verb: .set, typeName: "Unit", entry: Self.scout, path: "name", operand: .text("\tRaider "), base: base)
+        try pair.client.connection.changeRoute.send(1, key: nil, operations: [operation], overwrite: false)
+        try pump()
+        XCTAssertEqual(answers, ["1 conflict 1"])
+        XCTAssertEqual(units.states[Self.scout], Self.state(" Ranger ", 80))
+        // The default print holds the host's own storage, so the conflict without the units of the native source.
+        XCTAssertEqual(
+            try host.printStores(),
+            #"""
+            :Store(@Conflict)
+            1/'Unit:scout/name': [
+              author: 1
+              base: """ Scout """
+              current: """ Ranger """
+              entry: "@Unit:scout"
+              path: "name"
+              proposed: """Raider"""
+              transaction: 1
+            ]
+
+            """#
+        )
+    }
+
     func testTheCheckDecidesWithoutAHost() throws {
         let pair = try GesNetworkPair.synchronous(network: Self.schemas.network("Game").bind(), token: Array("t".utf8))
         defer { pair.release() }

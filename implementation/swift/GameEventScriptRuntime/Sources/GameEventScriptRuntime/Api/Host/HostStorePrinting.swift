@@ -9,8 +9,9 @@ extension GameEventScriptHost {
     /// fields.
     ///
     /// - Parameters:
-    ///   - types: The handle type names without `@`, in section order; nil prints every type the host owns in code-point
-    ///     order of the names, `@Conflict` only while it holds parked conflicts.
+    ///   - types: The handle type names without `@`, in section order; nil prints the types the host's own storage keeps in
+    ///     code-point order of the names, `@Conflict` only while it holds parked conflicts. Types with a native source,
+    ///     read-only or writable, and lease types are printed only by naming them.
     ///   - format: The layout options; `blocks` writes the records of state schemas with a block form as blocks.
     /// - Returns: The store document, or an empty text when no type is printed.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when `types` names a type twice or a type the host does not own: an
@@ -26,8 +27,9 @@ extension GameEventScriptHost {
             }
             names = types
         } else {
-            // `@Conflict` always exists, but is printed by default only while it holds parked conflicts.
-            names = storage.allStores.filter { $0 !== storage.conflicts || $0.count > 0 }.map(\.type.name).filter { printedFields($0) != nil }
+            // Only the host's own storage: a load of it and a native source together would write several sources. `@Conflict`
+            // always exists, but is printed by default only while it holds parked conflicts.
+            names = storage.allStores.filter { $0.source == nil && ($0 !== storage.conflicts || $0.count > 0) }.map(\.type.name).filter { printedFields($0) != nil }
             names.sort(by: GesText.scalarLess)
         }
 

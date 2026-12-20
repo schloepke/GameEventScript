@@ -17,8 +17,9 @@ public sealed partial class GameEventScriptHost
     /// <see cref="LoadStores"/> reads back: entries in key order, without fields equal to their default or computed fields.
     /// </summary>
     /// <param name="types">
-    /// The handle type names without <c>@</c>, in section order; <see langword="null"/> prints every type the host owns in
-    /// code-point order of the names, <c>@Conflict</c> only while it holds parked conflicts.
+    /// The handle type names without <c>@</c>, in section order; <see langword="null"/> prints the types the host's own storage
+    /// keeps in code-point order of the names, <c>@Conflict</c> only while it holds parked conflicts. Types with a native
+    /// source, read-only or writable, and lease types are printed only by naming them.
     /// </param>
     /// <param name="format">The layout options; the defaults when <see langword="null"/>. <see cref="GesDocumentFormat.Blocks"/>
     /// writes the records of state schemas with a block form as blocks.</param>
@@ -38,7 +39,9 @@ public sealed partial class GameEventScriptHost
             names = [];
             foreach (var store in Storage.Stores)
             {
-                // `@Conflict` always exists, but is printed by default only while it holds parked conflicts.
+                // Only the host's own storage: a load of it and a native source together would write several sources. `@Conflict`
+                // always exists, but is printed by default only while it holds parked conflicts.
+                if (store.Source is not null) continue;
                 if (ReferenceEquals(store, Storage.Conflicts) && store.Count == 0) continue;
                 if (PrintedFields(store.Type.Name) is not null) names.Add(store.Type.Name);
             }

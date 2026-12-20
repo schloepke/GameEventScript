@@ -124,6 +124,9 @@ public sealed class GesHostLeasesTests
         Pump(owner);
         Pump(reader);
         Assert.IsTrue(owner.IsIdle && reader.IsIdle);
+        // Leases are no storage of a host: it prints them only by name.
+        Assert.AreEqual("", reader.PrintStores());
+        StringAssert.StartsWith(reader.PrintStores(["WorkflowLease"]), ":Store(@WorkflowLease)\n1: ");
 
         // A host that does not own the root ends nothing with its reset; the owner does, unless it keeps its storage.
         reader.Reset();

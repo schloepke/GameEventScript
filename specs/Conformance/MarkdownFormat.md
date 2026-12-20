@@ -573,7 +573,7 @@ cannot be read reports its diagnostics in phase `store` instead, with `code`, `l
 [`PrintStores`](../HostRuntime.md#printing-stores) call does and keeps the text in the scenario; the printed layout is
 not observed. Its target is a map with the optional `types`, a list of distinct handle type names without `@`, and the
 optional `blocks: true`, which prints with the blocks layout option:
-`printStores: {}` prints every owned type. With `expectResult` it reports true when the host printed and false when it
+`printStores: {}` prints the types of the host's own storage. With `expectResult` it reports true when the host printed and false when it
 refused the call: a type it does not own, or a call inside a native handler. `loadStores: { printed: true }` (with
 optional `types`) loads the text of the scenario's last successful print, or an empty text before any.
 

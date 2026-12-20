@@ -667,7 +667,7 @@ stepActions:
   look:
     - loadStores: { document: ":Store(@View)\nmain: [body: [path: level, send: SetLevel(level)], source: @Generator, actions: GeneratorActions]\n" }
       expectResult: true
-    - printStores: {}
+    - printStores: { types: [View] }
       expectResult: true
     - loadStores: { printed: true }
       expectResult: true
@@ -752,7 +752,7 @@ stepActions:
   look:
     - loadStores: { document: ":Store(@Zone)\nnorth: [area: [lower: :Point(0m, 0m), upper: :Point(4m, 2m)], outline: [:Point(0m, 0m), :Point(4m, 0m), :Point(0m, 2m)], reach: [center: :Point(1m, 1m), radius: 3m]]\n" }
       expectResult: true
-    - printStores: {}
+    - printStores: { types: [Zone] }
       expectResult: true
     - loadStores: { printed: true }
       expectResult: true
@@ -818,7 +818,7 @@ stepActions:
   look:
     - loadStores: { document: ":Store(@View)\nmain: [body: [kind: #column, gap: 2, children: [[kind: #row, path: 'rows', children: [[kind: #text, path: 'label']]], [kind: #spacer]]]]\n" }
       expectResult: true
-    - printStores: { blocks: true }
+    - printStores: { types: [View], blocks: true }
       expectResult: true
     - loadStores: { printed: true }
       expectResult: true
@@ -1067,6 +1067,127 @@ steps:
           - { name: tags, value: { type: ":Number.int64", value: "2" } }
           - { name: one, value: { type: ":Number.int64", value: "1" } }
           - { name: two, value: { type: ":Number.int64", value: "2" } }
+```
+
+---
+
+## Test: a print without names holds the host's own storage and loads back
+
+The host keeps the internal type `@Unit`, the external type `@Drone` and a parked conflict, beside the writable source of
+`@Target` and the read-only one of `@Probe`. The print without names holds the first three, so the load changes one source and
+commits; the print of every owned type does not load back, since it names a read-only source, and neither does one of own storage
+and the writable source whose entries both change (`#severalSources`). *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-own-storage
+sources:
+  - name: store-print-own-storage.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\nhandle @Drone of :Contact with id :Number integer between 0 and 255\nhandle @Probe of :Contact with id :Number integer between 0 and 255\n"]
+  resolvers: [Target, Probe]
+  sources: [Target]
+  storage: [Drone]
+  access: { Target: writable, Drone: writable, Probe: readOnly }
+  lists:
+    - { type: Target, handles: ["@Target:3"] }
+    - { type: Probe, handles: ["@Probe:5"] }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Probe:5", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 7\n" }
+stepActions:
+  fill:
+    - submitChangeRequest:
+        author: 4
+        transaction: 6
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: label, value: "'Gamma'", base: "bytes:00" }]
+      expectResult: true
+  look:
+    - printStores: {}
+      expectResult: true
+    - resetHost: host
+      expectResult: true
+    - startHost: host
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+  refused:
+    - printStores: { types: [Conflict, Drone, Probe, Target, Unit] }
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: false
+    - printStores: { types: [Target, Unit] }
+      expectResult: true
+  mixed:
+    - loadStores: { printed: true }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Fill(drone as @Drone) {
+  transaction { set @Unit(2).hp to 30; set drone.label to 'Seven'; set drone.strength to 1 }
+}
+on Change(target as @Target) {
+  transaction { set @Unit(2).hp to 31 }
+  transaction { set target.strength to 43 }
+}
+on Look(drone as @Drone, target as @Target, probe as @Probe) {
+  emit Out(hp: @Unit(2).hp, drone: drone.label, parked: @Conflict[:count], target: target.strength, probe: probe.strength)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| fill | Fill | completion | |
+| look | Look | completion | |
+| refused | Change | completion | |
+| mixed | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fill:
+    input:
+      args: [{ name: drone, value: { type: ":Handle", value: "@Drone:7" } }]
+    local: []
+  look:
+    input:
+      args: [{ name: drone, value: { type: ":Handle", value: "@Drone:7" } }, { name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: probe, value: { type: ":Handle", value: "@Probe:5" } }]
+    local:
+      - name: Out
+        args:
+          - { name: hp, value: { type: ":Number.int64", value: "30" } }
+          - { name: drone, value: { type: ":Text", value: "Seven" } }
+          - { name: parked, value: { type: ":Number.int64", value: "1" } }
+          - { name: target, value: { type: ":Number.int64", value: "42" } }
+          - { name: probe, value: { type: ":Number.int64", value: "7" } }
+  refused:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+  mixed:
+    input:
+      args: [{ name: drone, value: { type: ":Handle", value: "@Drone:7" } }, { name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: probe, value: { type: ":Handle", value: "@Probe:5" } }]
+    local:
+      - name: Out
+        args:
+          - { name: hp, value: { type: ":Number.int64", value: "31" } }
+          - { name: drone, value: { type: ":Text", value: "Seven" } }
+          - { name: parked, value: { type: ":Number.int64", value: "1" } }
+          - { name: target, value: { type: ":Number.int64", value: "43" } }
+          - { name: probe, value: { type: ":Number.int64", value: "7" } }
 ```
 
 ---

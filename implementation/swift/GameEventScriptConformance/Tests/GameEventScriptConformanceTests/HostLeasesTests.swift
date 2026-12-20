@@ -80,6 +80,9 @@ final class HostLeasesTests: XCTestCase {
         try pump(owner)
         try pump(reader)
         XCTAssertTrue(owner.isIdle && reader.isIdle)
+        // Leases are no storage of a host: it prints them only by name.
+        XCTAssertEqual(try reader.printStores(), "")
+        XCTAssertTrue(try reader.printStores(["WorkflowLease"]).hasPrefix(":Store(@WorkflowLease)\n1: "))
 
         // A host that does not own the root ends nothing with its reset; the owner does, unless it keeps its storage.
         try reader.reset()

@@ -331,8 +331,9 @@ save them. A [store document](../../specs/Documents.md#stores) holds the entries
 ```
 
 `LoadStores(document)` (Swift `loadStores(_:)`) replaces the entries of the document's types as one transaction; the
-record constructor fills omitted defaults and checks each field. `PrintStores()` (Swift `printStores()`) prints every
-owned type as a document that `LoadStores` reads back; entries no host owns print the same way through
+record constructor fills omitted defaults and checks each field. `PrintStores()` (Swift `printStores()`) prints
+what the host itself keeps as a document that `LoadStores` reads back, and `PrintStores(types)` prints the types you
+name, also those of a native source. Entries no host owns print the same way through
 `GesStore.Create(type, entries).Print()` (Swift `GesStore(type, entries:).text()`) for an external handle type. `SnapshotStores()` returns an immutable table per store, and
 `StorageBytes`, `StorageLimit` and `LastTransactionId` report the rest ([host storage](../../specs/PublicApi.md#host-storage)).
 `Reset()` empties the host's stores and transaction log; `Reset(keepStorage: true)` keeps them

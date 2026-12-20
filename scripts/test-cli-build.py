@@ -1424,6 +1424,27 @@ def run_case(command, case, workspace):
     return observations, tree(root)
 
 
+def runs(pid):
+    """Whether a process still runs. On Linux an ended one that nobody has reaped, as in a container whose first process
+    reaps none, does not."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] not in ("Z", "X")
+    except (OSError, IndexError):
+        # No /proc, as on macOS; or the process has ended by now.
+        return not Path("/proc/self/stat").exists()
+
+
+def kill(pid):
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def interrupt(command, step, directory, environment, workspace):
     """Sends SIGINT once stdout printed the line; stderr also reports a program that still runs or a temporary folder left."""
     _, arguments, line, *_ = step
@@ -1444,12 +1465,10 @@ def interrupt(command, step, directory, environment, workspace):
         rest, error = process.communicate()
     pid = directory / "pid"
     if pid.exists():
-        try:
-            os.kill(int(pid.read_text()), 0)
+        program = int(pid.read_text())
+        if runs(program):
             error += "The program still runs.\n"
-            os.kill(int(pid.read_text()), signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+            kill(program)
         pid.unlink()
     if any(path.name.startswith("ges-build-") for path in temporary.iterdir()):
         error += "A temporary folder is left.\n"
@@ -1512,12 +1531,10 @@ def watch(command, step, directory, environment):
     for reader in readers:
         reader.join(timeout=10)
     for pid in directory.glob("*.pid"):
-        try:
-            os.kill(int(pid.read_text()), 0)
+        text = pid.read_text().strip()
+        if text.isdigit() and runs(int(text)):
             problems += f"{pid.stem} still runs.\n"
-            os.kill(int(pid.read_text()), signal.SIGKILL)
-        except (ProcessLookupError, ValueError):
-            pass
+            kill(int(text))
         pid.unlink()
     output = "".join(line for line in streams["stdout"] if line is not None)
     error = "".join(line for line in streams["stderr"] if line is not None)

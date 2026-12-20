@@ -131,6 +131,8 @@ extension GesQuantityUnit {
         .init(text: "cm^3", unit: .cubicMeter, exponent: -6),
         .init(text: "°/s", unit: .degreePerSecond),
         .init(text: "m/s", unit: .meterPerSecond),
+        .init(text: "m/kW", unit: .meterPerWatt, exponent: -3),
+        .init(text: "m/W", unit: .meterPerWatt),
         .init(text: "m²", unit: .squareMeter),
         .init(text: "m^2", unit: .squareMeter),
         .init(text: "m³", unit: .cubicMeter),
@@ -325,6 +327,7 @@ extension GesQuantityUnit {
         case .henry: 47
         case .sievert: 48
         case .character: 49
+        case .meterPerWatt: 50
         }
     }
 
@@ -381,6 +384,7 @@ extension GesQuantityUnit {
         case 47: self = .henry
         case 48: self = .sievert
         case 49: self = .character
+        case 50: self = .meterPerWatt
         default: return nil
         }
     }
@@ -452,6 +456,7 @@ extension GesQuantityUnit {
         case "H": self = .henry
         case "Sv": self = .sievert
         case "ch": self = .character
+        case "m/W": self = .meterPerWatt
         default: return nil
         }
     }
@@ -561,6 +566,8 @@ extension GesQuantityUnit {
         case (.joule, .squareMeter): return .joulePerSquareMeter
         case (.wattPerKelvin, .meter): return .wattPerMeterKelvin
         case (.wattPerKelvin, .wattPerMeterKelvin): return .meter
+        case (.meter, .watt): return .meterPerWatt
+        case (.meter, .meterPerWatt): return .watt
         default: return nil
         }
     }
@@ -631,6 +638,7 @@ extension GesQuantityUnit {
         case (.lux, .squareMeter): .lumen
         case (.joulePerSquareMeter, .squareMeter): .joule
         case (.wattPerMeterKelvin, .meter): .wattPerKelvin
+        case (.meterPerWatt, .watt): .meter
         default: nil
         }
     }

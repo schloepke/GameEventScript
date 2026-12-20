@@ -108,6 +108,8 @@ private struct EveryUnit {
     var sievert: Double = 1
     @GesField(unit: .character)
     var character: Double = 1
+    @GesField(unit: .meterPerWatt)
+    var meterPerWatt: Double = 1
 }
 
 final class MacroUnitTableTests: XCTestCase {

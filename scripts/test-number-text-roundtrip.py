@@ -25,7 +25,7 @@ UNITS = ("none", "m", "s", "degree", "meterPerSecond", "meterPerSecondSquared", 
          "kilogramSquareMeter", "degreePerSecondSquared", "kilogramPerSecond", "ohm", "coulomb", "byte", "bytePerSecond",
          "displayPoint", "em", "newtonSecond", "newtonPerMeter", "newtonSecondPerMeter", "cubicMeterPerSecond", "kilogramPerSquareMeter",
          "decibelPerMeter", "farad", "lux", "lumen", "tesla", "wattPerMeterKelvin", "joulePerSquareMeter", "henry", "sievert",
-         "character")
+         "character", "meterPerWatt")
 
 
 def bits(value):

@@ -95,7 +95,7 @@ Phase D1, generated schema code ([specs/Schemas.md#typescript](../../specs/Schem
   wire records with `write`/`read`, deltas and keyed lists, models with `toGesValue`/`fromGesValue` and
   `toJson`/`fromJson`, tag sets, unions, message sets with `dispatch`, handles and, for a network root, the typed client
   end `Game.Client`, whose bound network comes from the layout the module embeds.
-- `Generated` holds the checked-in output for the fleet, network, network views, tree, geometry, computed, store and views fixtures,
+- `Generated` holds the checked-in output for the fleet, network, network views, tree, geometry, computed, radar, store and views fixtures,
   which the C# Generator tests and `scripts/compare-schema-generation.py` require current; `scripts/test-generated-schemas.py`
   compiles the TypeScript output of every corpus schema and runs its bytes through a harness.
 - An `optional` List of a model stays `undefined` unless given and never becomes `[]`: `toGesValue` leaves it out, and

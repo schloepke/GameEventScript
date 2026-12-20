@@ -39,6 +39,7 @@ UNIT_SPELLINGS = {
     'henry': ('H',),
     'sievert': ('Sv',),
     'character': ('ch',),
+    'meterPerWatt': ('m/W',),
 }
 UNITS = {spelling: ':' + name for name, spellings in UNIT_SPELLINGS.items() for spelling in (name, ':' + name, *spellings)}
 

@@ -1,0 +1,19 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the meter per watt: a radar's content states its range per power, which a document writes with `m/kW`, and
+// computed fields derive meters, watts and meters per watt from it, also as a Vector.
+wire(radar) model(radar) schema :ScanRange as {
+  focus: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW
+  full: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW
+}
+
+wire(radar) model(radar) schema :Radar as {
+  power: :Quantity(W) between 0W and 10kW step 1W
+  share: :Percentage between 0% and 100% step 1%
+  perPower: :ScanRange
+  range: :Quantity(m) computed by power * (perPower.full + (perPower.focus - perPower.full) * share)
+  measured: :Quantity(m/W) computed by range / 5kW
+  needed: :Quantity(W) computed by 0W when perPower.full = 0m/W, otherwise 100m / perPower.full
+  beam: :Vector(m) computed by :Vector(x: perPower.full, y: perPower.focus) * power
+  spread: :Vector(m/W) computed by beam / 4kW
+}

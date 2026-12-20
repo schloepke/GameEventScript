@@ -374,6 +374,13 @@ of attached spellings such as `10m/s`, `6m/s²`, `2/s` or `2m²`, which earlier
 versions read as a division or a power. Without a matching spelling the number
 ends before the letters, as before.
 
+> **Since: Unreleased** — `m/kW`
+
+`5m/kW` is 0.005 meters per watt even where a binding `kW` is visible; `5m / kW`
+divides by that binding. `50m / 2kW` and `50m/2kW` divide two quantities, and
+`5m/kWh` divides by a binding `kWh`, because no spelling matches up to a
+boundary.
+
 Literal value decoding shares the numeric conversion rules with text casts as
 defined in [Number semantics](Semantics/Numbers.md#shared-conversion-and-source-token-boundaries).
 The source lexer still owns token boundaries; in particular, commas remain
@@ -1971,6 +1978,7 @@ portable name used by bytecode, assembler text and host APIs:
 | henry | `H` | | `henry` |
 | sievert | `Sv` | | `sievert` |
 | character | `ch` | | `character` |
+| meter per watt | `m/W` | | `meterPerWatt` |
 
 Each quantity has exactly one unit: temperature is kelvin only, mass kilogram
 only, and display scales such as Celsius are the host's business. The square
@@ -1991,7 +1999,7 @@ are different units even though both are a force times a distance: `N × m`
 derives `J`, and `N·m` arises only from a literal, a cast or a derivation of
 its own.
 
-> **Since: Unreleased** — byte through character
+> **Since: Unreleased** — byte through meter per watt
 
 The byte carries an amount of data and the byte per second a data rate, such as
 a download size or a bandwidth. `:Quantity(B)` is a number of bytes; the
@@ -2005,8 +2013,9 @@ carries volume flow, the kilogram per square meter area density, the decibel
 per meter attenuation over distance, the farad capacitance, the lux
 illuminance, the lumen luminous flux, the tesla magnetic flux density, the watt
 per meter kelvin thermal conductivity, the joule per square meter energy per
-area, such as a fluence or a radiant exposure, the henry inductance and the
-sievert a radiation dose.
+area, such as a fluence or a radiant exposure, the henry inductance, the
+sievert a radiation dose and the meter per watt range per power, such as how far
+a radar reaches for the power it gets.
 
 The em, the character and the display point do not convert into each other or
 into meters: turning an em or a character into display points depends on the
@@ -2068,6 +2077,7 @@ formats with the base symbol:
 | `J/cm²`/`J/cm^2` | 10 000 J/m² |
 | `mH`, `µH`/`uH` | 0.001 H, 0.000001 H |
 | `mSv`, `µSv`/`uSv` | 0.001 Sv, 0.000001 Sv |
+| `m/kW` | 0.001 m/W |
 
 > **Since: Unreleased** — the spellings from `µs` on
 
@@ -2279,6 +2289,9 @@ multiplication is commutative; every other combination, such as `2N + 3J`,
 | `W/(m·K) × m` | `W/K` |
 | `W/K / m` | `W/(m·K)` |
 | `W/K / (W/(m·K))` | `m` |
+| `m / W` | `m/W` |
+| `m/W × W` | `m` |
+| `m / (m/W)` | `W` |
 
 > **Since: Unreleased** — the derivations from `B / s` on
 

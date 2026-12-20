@@ -509,12 +509,13 @@ room for likely game-domain units:
 | `47` | henry | `henry` | Inductance: coils, electrotechnical systems. |
 | `48` | sievert | `sievert` | Radiation dose. |
 | `49` | character | `character` | User-interface lengths as multiples of the advance width of the digit zero in the current font (CSS `ch`). |
-| `50`–`63` | reserved | | Additional built-in or domain units. |
+| `50` | meter per watt | `meterPerWatt` | Range per power: how far a radar, lamp or transmitter reaches per watt. |
+| `51`–`63` | reserved | | Additional built-in or domain units. |
 
-> **Since: Unreleased** — UnitIds 31 to 49
+> **Since: Unreleased** — UnitIds 31 to 50
 
-The six-bit unit field holds UnitIds 0 to 63. Programs may encode only the defined UnitIds 0 to 49;
-validation rejects the reserved ids 50 to 63. Unit arithmetic, symbols and literal spellings are
+The six-bit unit field holds UnitIds 0 to 63. Programs may encode only the defined UnitIds 0 to 50;
+validation rejects the reserved ids 51 to 63. Unit arithmetic, symbols and literal spellings are
 defined in [Language quantities](Language.md#quantities). The reserved ids keep additional units
 representable without reshaping the instruction word.
 

@@ -140,8 +140,8 @@ lengths (`12dp`, `1.5em`, `40ch`), impulses (`3N·s`), spring stiffness (`200N/m
 damping (`15N·s/m`), volume flows (`2L/s`), area densities (`40kg/m²`),
 attenuation (`3dB/km`), capacitance (`100µF`), illuminance (`500lx`), luminous
 flux (`800lm`), magnetic fields (`50µT`), thermal conductivity
-(`0.6W/(m·K)`), energy per area (`2J/cm²`), inductance (`10mH`) or radiation
-doses (`2mSv`).
+(`0.6W/(m·K)`), energy per area (`2J/cm²`), inductance (`10mH`), radiation
+doses (`2mSv`) or range per power (`50m/kW`).
 Prefixed spellings like `250ms`, `2km`, `2t`, `1KiB` or `3rpm` are converted to
 the base unit, here `0.25s`, `2000m`, `2000kg`, `1024B` and `18°/s`. Write the
 unit directly after the number and mind its case: `2T` is two tesla, `2t` two

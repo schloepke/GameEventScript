@@ -69,6 +69,11 @@ ges_step "esbuild fills-model test" "$workspace/node_modules/.bin/esbuild" packa
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/fills-model.test.mjs"
 ges_step "node fills-model test" node "$output/model-tests/fills-model.test.mjs"
+# Ranges per power in meters per watt, read from the bytes the other ports write.
+ges_step "esbuild radar-model test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/radar-model.test.ts --bundle --platform=node --format=esm \
+    --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
+    --outfile="$output/model-tests/radar-model.test.mjs"
+ges_step "node radar-model test" node "$output/model-tests/radar-model.test.mjs"
 # The generated client of a network with several views of a handle type.
 ges_step "esbuild network-views test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/network-views.test.ts --bundle --platform=node --format=esm \
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \

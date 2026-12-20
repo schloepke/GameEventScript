@@ -208,6 +208,10 @@ public enum GesQuantityUnit : byte
     /// Identifies the character (ch), the advance width of the digit zero in the current font.
     /// </summary>
     UnitCharacter = 49,
+    /// <summary>
+    /// Identifies the meter per watt (m/W), for range per power.
+    /// </summary>
+    UnitMeterPerWatt = 50,
 
     /// <summary>
     /// Identifies the unit invalid value.

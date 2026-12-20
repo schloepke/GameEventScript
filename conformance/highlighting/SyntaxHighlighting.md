@@ -38,6 +38,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"meter per watt literals and quantity type","language":"ges","source":"let a be 5m/kW\nlet b be 5m / kW\nlet c be 5m/kWh\nlet d be 50m/2kW\nlet x be 5 as :Quantity(m/W)","expect":[{"text":"5m/kW","kind":"number"},{"text":"5m","kind":"number","occurrence":1},{"text":"kW","kind":"identifier","occurrence":1},{"text":"5m","kind":"number","occurrence":2},{"text":"kWh","kind":"identifier"},{"text":"50m","kind":"number"},{"text":"2kW","kind":"number"},{"text":"m/W","kind":"builtin"}]}
+```
+
+```highlight
 {"name":"thermal unit literals and quantity types","language":"ges","source":"let g be 3W/K\nlet m be 250mW/K\nlet c be 2kJ/K\nlet split be 10W / K\nlet x be 5 as :Quantity(J/K)","expect":[{"text":"3W/K","kind":"number"},{"text":"250mW/K","kind":"number"},{"text":"2kJ/K","kind":"number"},{"text":"10W","kind":"number"},{"text":"J/K","kind":"builtin","occurrence":1}]}
 ```
 

@@ -229,6 +229,8 @@ SCANNER_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/scanner.gess"
 INTEGERS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/integers.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
+# Ranges per power in meters per watt, in models with documents and wire records that convert to them.
+RADAR_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/radar.gess"
 # Tag enums around the widths of an ordinal, whose Swift code alone has members beyond the cases.
 TAGSETS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/tagsets.gess"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
@@ -318,6 +320,11 @@ GOLDENS = (
     (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--wire", "integers", "--values", "--models", "GameEventScript.Tests.Generator.Integers.Model"], "csharp",
      "GameEventScript.Tests.Generator.Integers.Wire", CSHARP_GENERATED / "IntegersWire.g.cs"),
     (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--wire", "integers", "--values", "--models", "IntegersModel"], "swift", "IntegersWire", SWIFT_GENERATED / "IntegersWire.swift"),
+    (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--model", "radar", "--documents"], "csharp", "GameEventScript.Tests.Generator.Radar.Model", CSHARP_GENERATED / "RadarModel.g.cs"),
+    (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--model", "radar", "--documents"], "swift", "RadarModel", SWIFT_GENERATED / "RadarModel.swift"),
+    (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--wire", "radar", "--values", "--models", "GameEventScript.Tests.Generator.Radar.Model"], "csharp",
+     "GameEventScript.Tests.Generator.Radar.Wire", CSHARP_GENERATED / "RadarWire.g.cs"),
+    (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--wire", "radar", "--values", "--models", "RadarModel"], "swift", "RadarWire", SWIFT_GENERATED / "RadarWire.swift"),
 )
 TYPESCRIPT_GENERATED = ROOT / "implementation/typescript/Generated"
 # The checked-in TypeScript code, which both CLIs must find current: (directory, files, selection, file).
@@ -342,6 +349,9 @@ TYPESCRIPT_GOLDENS = (
     (UNIT_UNIONS_FIXTURE.parent, [UNIT_UNIONS_FIXTURE.name], ["--model", "ui"], TYPESCRIPT_GENERATED / "UnitUnionsModel.ts"),
     # Filled Lists that a model takes when a value leaves them out.
     (FILLS_FIXTURE.parent, [FILLS_FIXTURE.name], ["--model", "fills"], TYPESCRIPT_GENERATED / "FillsModel.ts"),
+    # Ranges per power in meters per watt, which the radar model test reads from the bytes of the other ports.
+    (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--wire", "radar"], TYPESCRIPT_GENERATED / "RadarWire.ts"),
+    (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--model", "radar"], TYPESCRIPT_GENERATED / "RadarModel.ts"),
 )
 BUILD_SCHEMA = ROOT / "implementation/schemas/build/GesBuild.gess"
 # The models of GES's own schemas that the CLIs embed, split by file, which both CLIs must find current:

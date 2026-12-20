@@ -3653,6 +3653,446 @@ error: { phase: compile, code: compile.unsupportedConstruct }
 
 ---
 
+## Test: the meter per watt `m/W` reads, converts and formats as its own unit
+
+> **Since: Unreleased**
+
+`m/W` is the meter per watt (UnitId 50) and `m/kW`, 0.001 m/W, its only prefixed spelling: source and `parse` read both, `:Quantity(m/W)` is the type and `as :Text` writes `m/W`; no other prefix is read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-watt-unit
+sources:
+  - name: meter-per-watt-unit.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  let assembled be asm { LoadFloat assembled, 0.05, #meterPerWatt }
+  emit Read(symbol: 3m/W, prefixed: 50m/kW, whole: 2000m/kW, negative: -5m/W, parsed: parse '50m/kW', exponent: parse '1e2m/W', converted: '50m/kW' as :Number, spaced: '5 m/W' as :Number)
+  emit Unread(kiloPerKilo: parse strict '5km/kW', kilometer: parse strict '5km/W', mega: parse strict '5m/MW', milli: parse strict '5m/mW', hour: parse strict '5m/kWh', lower: parse '5m/w')
+  emit Types(cast: 5 as :Quantity(m/W), castSpaced: 5 as :Quantity(m / W), check: 2m/W is :Quantity(m/W), notSpeed: 2m/W is :Quantity(m/s), notMeter: 2m/W is :Quantity(m), text: 3m/W as :Text, prefixedText: 50m/kW as :Text, assembled: assembled)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Read
+        args:
+          - name: symbol
+            value: { type: ":Quantity.int64", value: "3", unit: ":meterPerWatt" }
+          - name: prefixed
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: whole
+            value: { type: ":Quantity.int64", value: "2", unit: ":meterPerWatt" }
+          - name: negative
+            value: { type: ":Quantity.int64", value: "-5", unit: ":meterPerWatt" }
+          - name: parsed
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: exponent
+            value: { type: ":Quantity.int64", value: "100", unit: ":meterPerWatt" }
+          - name: converted
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: spaced
+            value: { type: ":Nothing" }
+      - name: Unread
+        args:
+          - name: kiloPerKilo
+            value: { type: ":Nothing" }
+          - name: kilometer
+            value: { type: ":Nothing" }
+          - name: mega
+            value: { type: ":Nothing" }
+          - name: milli
+            value: { type: ":Nothing" }
+          - name: hour
+            value: { type: ":Nothing" }
+          - name: lower
+            value: { type: ":Text", value: "5m/w" }
+      - name: Types
+        args:
+          - name: cast
+            value: { type: ":Quantity.int64", value: "5", unit: ":meterPerWatt" }
+          - name: castSpaced
+            value: { type: ":Quantity.int64", value: "5", unit: ":meterPerWatt" }
+          - name: check
+            value: { type: ":Boolean", value: true }
+          - name: notSpeed
+            value: { type: ":Boolean", value: false }
+          - name: notMeter
+            value: { type: ":Boolean", value: false }
+          - name: text
+            value: { type: ":Text", value: "3m/W" }
+          - name: prefixedText
+            value: { type: ":Text", value: "0.05m/W" }
+          - name: assembled
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+```
+
+---
+
+## Test: `5m/kW` is one literal, also beside a binding `kW`
+
+> **Since: Unreleased**
+
+Directly attached, `5m/kW` is the literal 0.005 m/W although a binding `kW` is visible. With a space it divides by the binding, and every attached text that no spelling matches up to a boundary, such as `5m/kWh`, `5m/mW`, `5km/kW` or `50m/2kW`, divides as well.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-watt-boundaries
+sources:
+  - name: meter-per-watt-boundaries.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  let kW be 2
+  let kWh be 4
+  let mW be 5
+  emit Attached(literal: 5m/kW, halved: 5m/kW/2, times: 5m/kW*2kW, speed: 3m/s)
+  emit Divided(spaced: 5m / kW, spaceAfter: 5m/ kW, spaceBefore: 5m /kW, grouped: (5m)/kW, kilometers: 5km/kW, milli: 5m/mW, longer: 5m/kWh, quantity: 50m / 2kW, quantityAttached: 50m/2kW)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Attached
+        args:
+          - name: literal
+            value: { type: ":Quantity.binary64", value: "0.005", unit: ":meterPerWatt" }
+          - name: halved
+            value: { type: ":Quantity.binary64", value: "0.0025", unit: ":meterPerWatt" }
+          - name: times
+            value: { type: ":Quantity.int64", value: "10", unit: ":meter" }
+          - name: speed
+            value: { type: ":Quantity.int64", value: "3", unit: ":meterPerSecond" }
+      - name: Divided
+        args:
+          - name: spaced
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":meter" }
+          - name: spaceAfter
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":meter" }
+          - name: spaceBefore
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":meter" }
+          - name: grouped
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":meter" }
+          - name: kilometers
+            value: { type: ":Quantity.int64", value: "2500", unit: ":meter" }
+          - name: milli
+            value: { type: ":Quantity.int64", value: "1", unit: ":meter" }
+          - name: longer
+            value: { type: ":Quantity.binary64", value: "1.25", unit: ":meter" }
+          - name: quantity
+            value: { type: ":Quantity.binary64", value: "0.025", unit: ":meterPerWatt" }
+          - name: quantityAttached
+            value: { type: ":Quantity.binary64", value: "0.025", unit: ":meterPerWatt" }
+```
+
+---
+
+## Test: the meter per watt derives from meters and watts
+
+> **Since: Unreleased**
+
+A range per power follows three derivations, identically for constant-folded literals and runtime arguments: `m / W`, `m/W × W` in both orders and `m / (m/W)`, also for a vector in place of the meters. A range between two sectors, `power * (full + (focus - full) * share)`, is in meters, in a handler and as a computed field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-watt-derivations
+sources:
+  - name: meter-per-watt-derivations.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Radar as {
+  power: :Quantity(W),
+  share: :Percentage,
+  focus: :Quantity(m/W),
+  full: :Quantity(m/W),
+  range: :Quantity(m) computed by power * (full + (focus - full) * share)
+}
+on Derive(power, range, perPower, focus, full, share, reach, ratio) {
+  emit Runtime(perPower: range / power, range: perPower * power, rangeSwapped: power * perPower, power: range / perPower, vectorPerPower: reach / power, vector: ratio * power, vectorSwapped: power * ratio, sector: power * (full + (focus - full) * share), computed: :Radar(power: power, share: share, focus: focus, full: full).range)
+  emit Folded(perPower: 100m / 2kW, range: 50m/kW * 2kW, rangeSwapped: 2kW * 50m/kW, power: 100m / 50m/kW, powerGrouped: 100m / (50m/kW), vectorPerPower: :Vector(x: 1000m, y: 2000m) / 2kW, vector: :Vector(x: 0.5m/W, y: 1m/W) * 2kW, vectorSwapped: 2kW * :Vector(x: 0.5m/W, y: 1m/W), sector: 2kW * (50m/kW + (100m/kW - 50m/kW) * 25%), equal: 100m / 2kW = 50m/kW, back: 50m/kW * 2kW = 100m)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Derive | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    input:
+      args:
+        - name: power
+          value: { type: ":Quantity.int64", value: "2000", unit: ":watt" }
+        - name: range
+          value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+        - name: perPower
+          value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+        - name: focus
+          value: { type: ":Quantity.binary64", value: "0.1", unit: ":meterPerWatt" }
+        - name: full
+          value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+        - name: share
+          value: { type: ":Percentage", value: "0.25" }
+        - name: reach
+          value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+        - name: ratio
+          value: { type: ":Vector", x: "0.5", y: "1", z: "0", unit: ":meterPerWatt" }
+    local:
+      - name: Runtime
+        args:
+          - name: perPower
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: range
+            value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+          - name: rangeSwapped
+            value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+          - name: power
+            value: { type: ":Quantity.int64", value: "2000", unit: ":watt" }
+          - name: vectorPerPower
+            value: { type: ":Vector", x: "0.5", y: "1", z: "0", unit: ":meterPerWatt" }
+          - name: vector
+            value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+          - name: vectorSwapped
+            value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+          - name: sector
+            value: { type: ":Quantity.int64", value: "125", unit: ":meter" }
+          - name: computed
+            value: { type: ":Quantity.int64", value: "125", unit: ":meter" }
+      - name: Folded
+        args:
+          - name: perPower
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: range
+            value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+          - name: rangeSwapped
+            value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+          - name: power
+            value: { type: ":Quantity.int64", value: "2000", unit: ":watt" }
+          - name: powerGrouped
+            value: { type: ":Quantity.int64", value: "2000", unit: ":watt" }
+          - name: vectorPerPower
+            value: { type: ":Vector", x: "0.5", y: "1", z: "0", unit: ":meterPerWatt" }
+          - name: vector
+            value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+          - name: vectorSwapped
+            value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+          - name: sector
+            value: { type: ":Quantity.int64", value: "125", unit: ":meter" }
+          - name: equal
+            value: { type: ":Boolean", value: true }
+          - name: back
+            value: { type: ":Boolean", value: true }
+```
+
+---
+
+## Test: the meter per watt derives nothing beyond its table
+
+> **Since: Unreleased**
+
+The three derivations are the only ones: every other product or quotient of a meter per watt, also a physically meaningful one such as `m/W × N`, and a sum with another unit are `nothing`, while the same-unit rules, scaling by a unitless number and percentages apply.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-watt-non-derivations
+sources:
+  - name: meter-per-watt-non-derivations.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Rejected(energy: 5m/W * 2J, intensity: 5m/W * 2W/m², speed: 6m/s / 3m/W, overMeter: 6m/W / 2m, force: 5m/W * 2N, time: 5m/W * 2s, squared: 2m/W * 3m/W, overPower: 6m/W / 2W, inverse: 6W / 2m, meterOverEnergy: 6m / 2J, meterTimesPower: 2m * 3W, area: 2m² / 1W, sum: 2m/W + 1m, integer: 10m div 2W)
+  emit Kept(sum: 2m/W + 1m/W, difference: 5m/W - 2m/W, ratio: 4m/W / 2m/W, scaled: 2m/W * 3, divided: 6m/W / 4, percent: 200m/W * 50%, offset: 200m/W + 50%, larger: 3m/W > 2m/W)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Rejected
+        args:
+          - name: energy
+            value: { type: ":Nothing" }
+          - name: intensity
+            value: { type: ":Nothing" }
+          - name: speed
+            value: { type: ":Nothing" }
+          - name: overMeter
+            value: { type: ":Nothing" }
+          - name: force
+            value: { type: ":Nothing" }
+          - name: time
+            value: { type: ":Nothing" }
+          - name: squared
+            value: { type: ":Nothing" }
+          - name: overPower
+            value: { type: ":Nothing" }
+          - name: inverse
+            value: { type: ":Nothing" }
+          - name: meterOverEnergy
+            value: { type: ":Nothing" }
+          - name: meterTimesPower
+            value: { type: ":Nothing" }
+          - name: area
+            value: { type: ":Nothing" }
+          - name: sum
+            value: { type: ":Nothing" }
+          - name: integer
+            value: { type: ":Nothing" }
+      - name: Kept
+        args:
+          - name: sum
+            value: { type: ":Quantity.int64", value: "3", unit: ":meterPerWatt" }
+          - name: difference
+            value: { type: ":Quantity.int64", value: "3", unit: ":meterPerWatt" }
+          - name: ratio
+            value: { type: ":Number.int64", value: "2" }
+          - name: scaled
+            value: { type: ":Quantity.int64", value: "6", unit: ":meterPerWatt" }
+          - name: divided
+            value: { type: ":Quantity.binary64", value: "1.5", unit: ":meterPerWatt" }
+          - name: percent
+            value: { type: ":Quantity.int64", value: "100", unit: ":meterPerWatt" }
+          - name: offset
+            value: { type: ":Quantity.int64", value: "300", unit: ":meterPerWatt" }
+          - name: larger
+            value: { type: ":Boolean", value: true }
+```
+
+---
+
+## Test: `m/kW` is not a quantity type name
+
+> **Since: Unreleased**
+
+Like every prefixed spelling, `m/kW` names no quantity type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-kilowatt-type-name-rejected
+kind: compileError
+sources:
+  - name: meter-per-kilowatt-type-name-rejected.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start(value) { emit Done(value: value as :Quantity(m/kW)) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: compile, code: compile.unsupportedConstruct }
+```
+
+---
+
+## Test: `5m/MW` is no literal
+
+> **Since: Unreleased**
+
+`m/kW` is the only prefixed spelling, so `5m/MW` is `5m` divided by the message name `MW`, a syntax error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-megawatt-rejected
+kind: compileError
+sources:
+  - name: meter-per-megawatt-rejected.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { emit Done(value: 5m/MW) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.syntax }
+```
+
+---
+
 ## Test: unit operands use portable unit names in the assembler dump
 
 The assembler dump writes every unit operand as `unit:` followed by the portable unit name.

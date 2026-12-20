@@ -10,5 +10,5 @@
       "@gameeventscript/network": ["../../src/index.ts"]
     }
   },
-  "include": ["*.ts", "../../../../Generated/FillsModel.ts", "../../../../Generated/NetworkViewsWire.ts", "../../../../Generated/StoreModel.ts", "../../../../Generated/TreeModel.ts", "../../../../Generated/ViewsModel.ts", "../../../../types/node.d.ts"]
+  "include": ["*.ts", "../../../../Generated/FillsModel.ts", "../../../../Generated/NetworkViewsWire.ts", "../../../../Generated/RadarModel.ts", "../../../../Generated/RadarWire.ts", "../../../../Generated/StoreModel.ts", "../../../../Generated/TreeModel.ts", "../../../../Generated/ViewsModel.ts", "../../../../types/node.d.ts"]
 }

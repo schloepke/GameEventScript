@@ -314,6 +314,34 @@ schema:
 
 ---
 
+## Test: the meter per watt binds with its portable name
+
+> **Since: Unreleased**
+
+A `m/W` field uses the portable unit name `meterPerWatt` in the canonical form, the bound `1m/kW` is `1e-3`, and a unit union tells it apart from the meter.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-meter-per-watt
+schemaApi:
+  sources:
+    - "schema :ScanRange as {\n  focus: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n  reach: :Quantity(m) | :Quantity(m/W)\n}\n"
+  root: "ScanRange"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema ScanRange\nfield focus Quantity(meterPerWatt) between 0e0 1e0 step 1e-3\nfield reach Quantity(meter) | Quantity(meterPerWatt)\n"
+  hash: "7c3c4491482cf98a"
+```
+
+---
+
 ## Test: names of platform types
 
 A schema and fields may take names that the platforms give their own types, such as `Math`,
@@ -4680,6 +4708,180 @@ schema:
             value: "1200"
             unit: ":watt"
     byteCount: 3
+```
+
+---
+
+## Test: a range derived from the range per power
+
+> **Since: Unreleased**
+
+Power times a meter per watt gives meters in either order, meters over watts give a meter per watt and meters over a meter per watt give watts, for numbers and vectors, with the values a script record gives. The quantized `50m/kW` and `100m/kW` are 0.05 m/W and 0.1 m/W.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-range-per-power
+schemaApi:
+  sources:
+    - "schema :ScanRange as {\n  focus: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n  full: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n}\nschema :Radar as {\n  power: :Quantity(W) between 0W and 10kW step 1W\n  share: :Percentage between 0% and 100% step 1%\n  perPower: :ScanRange\n  range: :Quantity(m) computed by power * (perPower.full + (perPower.focus - perPower.full) * share)\n  swapped: :Quantity(m) computed by perPower.full * power\n  measured: :Quantity(m/W) computed by swapped / 4kW\n  needed: :Quantity(W) computed by 0W when perPower.full = 0m/W, otherwise 100m / perPower.full\n  beam: :Vector(m) computed by :Vector(x: perPower.full, y: perPower.focus) * power\n  spread: :Vector(m/W) computed by beam / 4kW\n}\n"
+  root: "Radar"
+  encode:
+    type: ":Radar"
+    entries:
+      - key: "perPower"
+        value:
+          type: ":ScanRange"
+          entries:
+            - key: "focus"
+              value:
+                type: ":Quantity.binary64"
+                value: "0.1"
+                unit: ":meterPerWatt"
+            - key: "full"
+              value:
+                type: ":Quantity.binary64"
+                value: "0.05"
+                unit: ":meterPerWatt"
+      - key: "power"
+        value:
+          type: ":Quantity.int64"
+          value: "2000"
+          unit: ":watt"
+      - key: "share"
+        value:
+          type: ":Percentage"
+          value: "0.25"
+  decode: "d047860c1900"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "d047860c1900"
+  decoded:
+    value:
+      type: ":Radar"
+      entries:
+        - key: "beam"
+          value:
+            type: ":Vector"
+            x: "100"
+            y: "200"
+            z: "0"
+            unit: ":meter"
+        - key: "measured"
+          value:
+            type: ":Quantity.binary64"
+            value: "0.025"
+            unit: ":meterPerWatt"
+        - key: "needed"
+          value:
+            type: ":Quantity.int64"
+            value: "2000"
+            unit: ":watt"
+        - key: "perPower"
+          value:
+            type: ":ScanRange"
+            entries:
+              - key: "focus"
+                value:
+                  type: ":Quantity.binary64"
+                  value: "0.1"
+                  unit: ":meterPerWatt"
+              - key: "full"
+                value:
+                  type: ":Quantity.binary64"
+                  value: "0.05"
+                  unit: ":meterPerWatt"
+        - key: "power"
+          value:
+            type: ":Quantity.int64"
+            value: "2000"
+            unit: ":watt"
+        - key: "range"
+          value:
+            type: ":Quantity.int64"
+            value: "125"
+            unit: ":meter"
+        - key: "share"
+          value:
+            type: ":Percentage"
+            value: "0.25"
+        - key: "spread"
+          value:
+            type: ":Vector"
+            x: "0.025"
+            y: "0.05"
+            z: "0"
+            unit: ":meterPerWatt"
+        - key: "swapped"
+          value:
+            type: ":Quantity.int64"
+            value: "100"
+            unit: ":meter"
+    byteCount: 6
+```
+
+---
+
+## Test: a document with ranges per power
+
+> **Since: Unreleased**
+
+A document states the range per power with `m/kW` and fits the `:Quantity(m/W)` fields of its schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-range-per-power
+schemaApi:
+  sources:
+    - "schema :ScanRange as {\n  focus: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n  full: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n}\nschema :Radar as {\n  power: :Quantity(W) between 0W and 10kW step 1W\n  share: :Percentage between 0% and 100% step 1%\n  perPower: :ScanRange\n  range: :Quantity(m) computed by power * (perPower.full + (perPower.focus - perPower.full) * share)\n  swapped: :Quantity(m) computed by perPower.full * power\n  measured: :Quantity(m/W) computed by swapped / 4kW\n  needed: :Quantity(W) computed by 0W when perPower.full = 0m/W, otherwise 100m / perPower.full\n  beam: :Vector(m) computed by :Vector(x: perPower.full, y: perPower.focus) * power\n  spread: :Vector(m/W) computed by beam / 4kW\n}\n"
+  document: ":Schema(:Radar)\npower: 2kW\nshare: 25%\nperPower: [focus: 100m/kW, full: 50m/kW]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a meter per watt derives no other unit
+
+> **Since: Unreleased**
+
+A meter per watt times joules has no derivation, so the expression is `schema.unitMismatch`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-meter-per-watt-energy
+schemaApi:
+  sources:
+    - "schema :S as {\n  reach: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n  range: :Quantity(m) computed by reach * 2J\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unitMismatch"
+    line: 3
+    column: 35
 ```
 
 ---

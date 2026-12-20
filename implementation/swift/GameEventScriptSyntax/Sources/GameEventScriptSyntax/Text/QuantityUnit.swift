@@ -103,6 +103,8 @@ public enum GesQuantityUnit: String, Hashable, Sendable {
     case sievert
     /// A user-interface length measured in characters, the advance width of the digit zero in the current font.
     case character
+    /// Range per power measured in meters per watt.
+    case meterPerWatt
 
     /// Canonical text suffix that formatting appends, such as `m`, `m/s` or `°/s`; empty for unitless values.
     public var suffix: String {
@@ -157,6 +159,7 @@ public enum GesQuantityUnit: String, Hashable, Sendable {
         case .henry: "H"
         case .sievert: "Sv"
         case .character: "ch"
+        case .meterPerWatt: "m/W"
         }
     }
 }

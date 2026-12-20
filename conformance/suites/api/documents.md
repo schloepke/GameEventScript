@@ -788,6 +788,90 @@ document:
 
 ---
 
+## Test: the meter per watt reads with its prefixed spelling
+
+> **Since: Unreleased**
+
+This case checks the following contract: Documents read `m/W` and `m/kW` as the meter per watt, also after an exponent, and print them back to equal values.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "meter-per-watt"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "exponent: 1e2m/W\nnegative: -0.5m/W\nrangePerPower: [focus: 100m/kW, full: 50m/kW]\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "exponent"
+        value:
+          type: ":Quantity.int64"
+          value: "100"
+          unit: ":meterPerWatt"
+      - key: "negative"
+        value:
+          type: ":Quantity.binary64"
+          value: "-0.5"
+          unit: ":meterPerWatt"
+      - key: "rangePerPower"
+        value:
+          type: ":Map"
+          entries:
+            - key: "focus"
+              value:
+                type: ":Quantity.binary64"
+                value: "0.1"
+                unit: ":meterPerWatt"
+            - key: "full"
+              value:
+                type: ":Quantity.binary64"
+                value: "0.05"
+                unit: ":meterPerWatt"
+```
+
+---
+
+## Test: a meter per watt with another prefix is unknown
+
+> **Since: Unreleased**
+
+This case checks the following contract: `m/kW` is the only prefixed spelling of the meter per watt, so `5km/kW` is `document.unknownUnit` at the start of the token.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "meter-per-watt-prefix"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "reach: 5km/kW"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "unknownUnit"
+    line: 1
+    column: 8
+```
+
+---
+
 ## Test: `KB` is an ambiguous unit
 
 > **Since: Unreleased**

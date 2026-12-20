@@ -137,6 +137,8 @@ public static class GesQuantityUnits
         new("cm^3", UnitCubicMeter, -6),
         new("°/s", UnitDegreePerSecond),
         new("m/s", UnitMeterPerSecond),
+        new("m/kW", UnitMeterPerWatt, -3),
+        new("m/W", UnitMeterPerWatt),
         new("m²", UnitSquareMeter),
         new("m^2", UnitSquareMeter),
         new("m³", UnitCubicMeter),
@@ -276,7 +278,7 @@ public static class GesQuantityUnits
     /// <param name="unit">The unit value.</param>
     /// <returns><see langword="true"/> for a defined unit other than <see cref="GesQuantityUnit.UnitNone"/>.</returns>
     public static bool IsNumericUnit(this GesQuantityUnit unit)
-        => (uint)unit - 1 <= (uint)UnitCharacter - 1; // UnitIds 1 to 49
+        => (uint)unit - 1 <= (uint)UnitMeterPerWatt - 1; // UnitIds 1 to 50
 
     internal static GesQuantityUnit ToStoredUnit(this GesQuantityUnit? unit)
         => unit is { } value && value.IsNumericUnit() ? value : UnitNone;
@@ -349,6 +351,7 @@ public static class GesQuantityUnits
             UnitHenry => "henry",
             UnitSievert => "sievert",
             UnitCharacter => "character",
+            UnitMeterPerWatt => "meterPerWatt",
             _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown GameEventScript numeric unit.")
         };
 
@@ -409,6 +412,7 @@ public static class GesQuantityUnits
             UnitHenry => "H",
             UnitSievert => "Sv",
             UnitCharacter => "ch",
+            UnitMeterPerWatt => "m/W",
             _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown GameEventScript numeric unit.")
         };
 
@@ -469,6 +473,7 @@ public static class GesQuantityUnits
             "henry" => UnitHenry,
             "sievert" => UnitSievert,
             "character" => UnitCharacter,
+            "meterPerWatt" => UnitMeterPerWatt,
             _ => null
         };
 
@@ -543,6 +548,7 @@ public static class GesQuantityUnits
             "H" => UnitHenry,
             "Sv" => UnitSievert,
             "ch" => UnitCharacter,
+            "m/W" => UnitMeterPerWatt,
             _ => null
         };
 
@@ -670,6 +676,8 @@ public static class GesQuantityUnits
             (UnitJoule, UnitSquareMeter) => UnitJoulePerSquareMeter,
             (UnitWattPerKelvin, UnitMeter) => UnitWattPerMeterKelvin,
             (UnitWattPerKelvin, UnitWattPerMeterKelvin) => UnitMeter,
+            (UnitMeter, UnitWatt) => UnitMeterPerWatt,
+            (UnitMeter, UnitMeterPerWatt) => UnitWatt,
             _ => null
         };
     }
@@ -744,6 +752,7 @@ public static class GesQuantityUnits
             (UnitLux, UnitSquareMeter) => UnitLumen,
             (UnitJoulePerSquareMeter, UnitSquareMeter) => UnitJoule,
             (UnitWattPerMeterKelvin, UnitMeter) => UnitWattPerKelvin,
+            (UnitMeterPerWatt, UnitWatt) => UnitMeter,
             _ => null
         };
 }

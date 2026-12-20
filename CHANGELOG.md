@@ -263,11 +263,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   the typed server `Resume(client, previous)`; Swift adds the cases `reconnecting`, `reconnected`, `clientSuspended` and
   `clientResumed` with `setToken(_:)` and `resume(client:previous:)`; the TypeScript client end adds the events
   `reconnecting` and `reconnected` and `setToken(token)`.
+- Quantity unit `m/W` (UnitId 50, portable name `meterPerWatt`, C# `GesQuantityUnit.UnitMeterPerWatt`, Swift
+  `.meterPerWatt`, TypeScript `GesQuantityUnit.meterPerWatt`): the meter per watt, for how far something reaches per power,
+  such as a radar. `50m/kW` is the one prefixed spelling, 0.05 m/W, and `:Quantity(m/W)` the type. `m / W` gives `m/W`,
+  `m/W × W` gives `m` and `m / (m/W)` gives `W`, for numbers and vectors; there are no other derivations, so `50m / 2kW`
+  is now `0.025m/W` where it was `nothing`. An attached `5m/kW` is now this literal even where a binding `kW` is visible;
+  before, it divided `5m` by that binding, which `5m / kW` still does. `50m/2kW` and `5m/kWh` parse as before. UnitId 51 is
+  now the first reserved id. specs/Language.md#quantities, specs/Bytecode.md.
 - Quantity unit `ch` (UnitId 49, portable name `character`, C# `GesQuantityUnit.UnitCharacter`, Swift `.character`,
   TypeScript `GesQuantityUnit.character`): the CSS character unit, a multiple of the advance width of the digit zero in
   the current font, for user-interface lengths beside `dp` and `em`. Like them it is a base unit of its own with no
   prefixes, no conversion into `em`, `dp` or meters and no derivations; `40ch` is a literal, `:Quantity(ch)` its type,
-  and source, `parse`, documents, schemas and value JSON read and write `ch`. UnitId 50 is now the first reserved id.
+  and source, `parse`, documents, schemas and value JSON read and write `ch`.
   specs/Language.md#quantities, specs/Bytecode.md.
 - A rejected change request names the operations it concerns: beside its one reason and detail, an answer carries
   issues, each the 0-based position of an operation and an optional detail tag (C# `GesChangeIssue`, Swift

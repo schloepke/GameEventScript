@@ -310,4 +310,56 @@ public sealed class GesNetworkSocketAddressTests
         using var allowed = new GesNetworkClientEnd(Game(), connector, Options(transport), default, clock);
         Run(allowed, new Recorder(), server, serverEvents, () => serverEvents.Events.Count == 2);
     }
+
+    private sealed class ManualClock : IGesClock
+    {
+        public long ElapsedMicroseconds { get; set; }
+    }
+
+    [TestMethod]
+    public async Task AServerEndWithAWrappedAcceptorWaitsOnItsListener()
+    {
+        using var listener = WebSocketListener("127.0.0.1");
+        var acceptor = new Refusing(listener, address => address.IsIn(GesNetworkAddress.Parse("203.0.113.0"), 24));
+        // The server's time stands still, so before the last step only its sockets can end a wait.
+        var clock = new ManualClock();
+        using var server = new GesNetworkServerEnd(Game(), acceptor, clock);
+        Assert.ThrowsExactly<ArgumentException>(() => server.Wait());
+        Assert.ThrowsExactly<ArgumentNullException>(() => server.Wait(null!));
+        var serverEvents = new Recorder();
+        using var limit = new CancellationTokenSource(Limit);
+        async Task WaitUntil(Func<bool> done)
+        {
+            while (!done())
+            {
+                await server.WaitAsync(listener, limit.Token);
+                server.Poll(ref serverEvents);
+            }
+        }
+
+        // A client of the refused address wakes the end, which never sees it.
+        using var refused = await Connect(listener);
+        Assert.AreEqual("101", await Upgrade(refused, "X-Forwarded-For: 203.0.113.7\r\n"));
+        await WaitUntil(() => acceptor.Refused == 1);
+        Assert.IsEmpty(serverEvents.Events);
+
+        // The bytes of an accepted client wake it.
+        var connector = GesNetworkSocketConnector.WebSocket(new Uri($"ws://127.0.0.1:{listener.LocalEndPoint.Port}/game"));
+        using var client = new GesNetworkClientEnd(Game(), connector, Options(GesNetworkTransport.Message), default, new GesSystemClock());
+        var clientEvents = new Recorder();
+        Run(client, clientEvents, server, serverEvents, () => serverEvents.Events.Count == 2 && clientEvents.Events.Count == 1);
+        client.Close("bye");
+        client.Poll(ref clientEvents);
+        await WaitUntil(() => server.ClientCount == 0);
+
+        // Without further bytes the deadline ends it. A signal left over can end the first wait only.
+        using var second = new GesNetworkClientEnd(Game(), connector, Options(GesNetworkTransport.Message), default, new GesSystemClock());
+        var secondEvents = new Recorder();
+        Run(second, secondEvents, server, serverEvents, () => server.ClientCount == 1 && secondEvents.Events.Count == 1);
+        Assert.AreNotEqual(long.MaxValue, server.NextDeadline);
+        clock.ElapsedMicroseconds = server.NextDeadline - 20_000;
+        await server.WaitAsync(listener, limit.Token);
+        await server.WaitAsync(listener, limit.Token);
+        server.Wait(listener);
+    }
 }

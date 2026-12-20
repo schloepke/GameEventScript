@@ -432,7 +432,8 @@ public final class GesNetworkServerEnd {
         _ = after(.queued)
     }
 
-    /// Closes the connections of all clients.
+    /// Closes the connections of all clients. This only queues the close packets, which the next poll sends: poll once
+    /// more before releasing the end.
     /// - Parameter detail: The detail sent to the clients.
     public func close(_ detail: String) {
         close(detail, reconnect: false)
@@ -440,7 +441,7 @@ public final class GesNetworkServerEnd {
 
     /// Closes the connections of all clients; with `reconnect` it closes them with `network.restarting` instead of
     /// `network.closed`, so that client ends with a reconnect policy connect again (specs/Network.md#reconnecting), for
-    /// example to a restarted server.
+    /// example to a restarted server. The next poll sends the close packets, as with `close(_:)`.
     /// - Parameters:
     ///   - detail: The detail sent to the clients.
     ///   - reconnect: Whether the clients should connect again.

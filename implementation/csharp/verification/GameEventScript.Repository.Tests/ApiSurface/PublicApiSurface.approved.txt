@@ -2768,9 +2768,11 @@ sealed class GameEventScript.Network.Sockets.GesNetworkSocketSession
   property GameEventScript.Network.GesNetworkConnection Connection { get }
 static class GameEventScript.Network.Sockets.GesNetworkSocketWaits
   method static System.Threading.Tasks.ValueTask WaitAsync(GameEventScript.Network.GesNetworkClientEnd end, System.Threading.CancellationToken cancellationToken)
+  method static System.Threading.Tasks.ValueTask WaitAsync(GameEventScript.Network.GesNetworkServerEnd end, GameEventScript.Network.Sockets.GesNetworkSocketListener listener, System.Threading.CancellationToken cancellationToken)
   method static System.Threading.Tasks.ValueTask WaitAsync(GameEventScript.Network.GesNetworkServerEnd end, System.Threading.CancellationToken cancellationToken)
   method static System.Void Wait(GameEventScript.Network.GesNetworkClientEnd end)
   method static System.Void Wait(GameEventScript.Network.GesNetworkServerEnd end)
+  method static System.Void Wait(GameEventScript.Network.GesNetworkServerEnd end, GameEventScript.Network.Sockets.GesNetworkSocketListener listener)
 struct GameEventScript.Runtime.Values.GesDataList
   ctor GesDataList(GameEventScript.Runtime.Values.GesValue[] items)
   method GameEventScript.Runtime.Values.GesDataList.Enumerator GetEnumerator()

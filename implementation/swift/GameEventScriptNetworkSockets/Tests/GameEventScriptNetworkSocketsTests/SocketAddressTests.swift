@@ -336,6 +336,85 @@ final class SocketAddressTests: XCTestCase {
             server.release()
         }
     }
+
+    private final class ManualClock: GesClock {
+        var elapsedMicroseconds: Int64 = 0
+    }
+
+    // Hands an end to a child task; the test touches it only there until the task ends.
+    private struct Unchecked<Value>: @unchecked Sendable {
+        let value: Value
+    }
+
+    // Waits on the listener and returns whether the wait ended before the limit.
+    private static func waits(_ server: GesNetworkServerEnd, on listener: GesNetworkSocketListener) async -> Bool {
+        let ends = Unchecked(value: (server, listener))
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                await ends.value.0.wait(on: ends.value.1)
+                return true
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(limit) * 1000)
+                return false
+            }
+            let ended = await group.next() ?? false
+            group.cancelAll()
+            return ended
+        }
+    }
+
+    func testAServerEndWithAWrappedAcceptorWaitsOnItsListener() async throws {
+        let listener = try await Self.webSocketListener(["127.0.0.1"])
+        let blocked = try address("203.0.113.0")
+        let acceptor = Refusing(listener) { (try? $0.isIn(blocked, length: 24)) == true }
+        // The server's time stands still, so before the last step only its sockets can end a wait.
+        let clock = ManualClock()
+        let server = try GesNetworkServerEnd(network: Self.game(), acceptor: acceptor, clock: clock)
+        defer { server.release() }
+        do {
+            try await server.wait()
+            XCTFail("The acceptor is no socket listener.")
+        } catch GesApiError.invalidArgument {}
+        let serverEvents = Recorder()
+
+        func waitUntil(_ done: () -> Bool) async throws {
+            while !done() {
+                guard await Self.waits(server, on: listener) else { return XCTFail("The wait did not end: \(serverEvents.events).") }
+                try server.poll(serverEvents.handle)
+            }
+        }
+
+        // A client of the refused address wakes the end, which never sees it.
+        let refused = try await Self.connect(listener)
+        let status = try await refused.upgrade("X-Forwarded-For: 203.0.113.7\r\n")
+        XCTAssertEqual(status, "101")
+        try await waitUntil { acceptor.refused == 1 }
+        XCTAssertEqual(serverEvents.events, [])
+
+        // The bytes of an accepted client wake it.
+        let connector = try GesNetworkSocketConnector.webSocket("ws://127.0.0.1:\(listener.localEndPoint.port!)/game")
+        let client = try GesNetworkClientEnd(network: Self.game(), connector: connector, options: Self.options(.message), token: [], clock: GesSystemClock())
+        defer { client.release() }
+        let clientEvents = Recorder()
+        try Self.run(client, clientEvents, server, serverEvents) { serverEvents.events.count == 2 && clientEvents.events.count == 1 }
+        client.close("bye")
+        try client.poll(clientEvents.handle)
+        try await waitUntil { server.clientCount == 0 }
+
+        // Without further bytes the deadline ends it. A signal left over can end the first wait only.
+        let second = try GesNetworkClientEnd(network: Self.game(), connector: connector, options: Self.options(.message), token: [], clock: GesSystemClock())
+        defer { second.release() }
+        let secondEvents = Recorder()
+        try Self.run(second, secondEvents, server, serverEvents) { server.clientCount == 1 && secondEvents.events.count == 1 }
+        XCTAssertNotEqual(server.nextDeadline, .max)
+        clock.elapsedMicroseconds = server.nextDeadline - 20_000
+        for _ in 0..<2 {
+            let ended = await Self.waits(server, on: listener)
+            XCTAssertTrue(ended)
+        }
+        try? await refused.channel.close()
+    }
 }
 
 // Moves the bytes of a raw socket into an inbox.

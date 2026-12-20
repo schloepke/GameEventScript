@@ -567,9 +567,9 @@ final class Gate: GesNetworkAcceptor {
 let end = try GesNetworkServerEnd(network: Net.Game.bound, acceptor: Gate(listener, bans), clock: GesSystemClock())
 ```
 
-A TCP or WebSocket client sees the connection close, a UDP client times out. `WaitAsync` and `wait()`
-need the socket listener itself as acceptor, so a server with a wrapped one polls at its own pace, such as
-once per frame.
+A TCP or WebSocket client sees the connection close, a UDP client times out. A server that
+waits between its polls passes the listener the gate wraps, because the end only knows the gate:
+`await end.WaitAsync(listener)` or the blocking `end.Wait(listener)`, Swift `await end.wait(on: listener)`.
 
 **Reconnecting.** *(Since: Unreleased)* A client end with a reconnect policy connects again when its
 session loses the transport, times out or the server restarts; the connector opens a new socket for

@@ -261,7 +261,9 @@ export class GesNetworkClientEnd {
 
     /**
      * Closes the session with `network.closed` and the detail; sends that still wait are dropped. It also stops
-     * reconnecting, and a connection without a transport sends nothing.
+     * reconnecting, and a connection without a transport sends nothing. This only queues the close packet, which the
+     * next poll sends: a caller that will not poll again, such as a page in `pagehide`, polls once after it, else the
+     * server only sees the transport end and keeps the session for its resume window, if it has one.
      */
     close(detail: string): void {
         this.dropQueue();

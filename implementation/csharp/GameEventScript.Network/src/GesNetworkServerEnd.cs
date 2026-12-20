@@ -443,14 +443,18 @@ public sealed class GesNetworkServerEnd : IDisposable
         After(GesNetworkSendStatus.Queued);
     }
 
-    /// <summary>Closes the connections of all clients.</summary>
+    /// <summary>
+    /// Closes the connections of all clients. This only queues the close packets, which the next poll sends: poll once more
+    /// before disposing the end.
+    /// </summary>
     /// <param name="detail">The detail sent to the clients.</param>
     public void Close(string detail) => Close(detail, reconnect: false);
 
     /// <summary>
     /// Closes the connections of all clients; with <paramref name="reconnect"/> it closes them with <c>network.restarting</c>
     /// instead of <c>network.closed</c>, so that client ends with a reconnect policy connect again
-    /// (specs/Network.md#reconnecting), for example to a restarted server.
+    /// (specs/Network.md#reconnecting), for example to a restarted server. The next poll sends the close packets, as with
+    /// <see cref="Close(string)"/>.
     /// </summary>
     /// <param name="detail">The detail sent to the clients.</param>
     /// <param name="reconnect">Whether the clients should connect again.</param>

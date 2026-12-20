@@ -659,7 +659,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `GesNetworkServerEnd` and of the generated typed server ends gives the IP address and port of a client's transport, and
   the events `Connecting`, `ClientConnected` and `ClientResumed` carry it. The new `GesNetworkAddress` reads, prints and
   compares IPv4 and IPv6 addresses and gives their network (`Prefix`, `IsIn`). An own `IGesNetworkLink` (Swift
-  `GesNetworkLink`) may supply an address; without one there is none, as in process.
+  `GesNetworkLink`) may supply an address; without one there is none, as in process. An acceptor that wraps the socket
+  listener can refuse an address before the handshake, and its server end waits with `Wait(listener)` and
+  `WaitAsync(listener)` (Swift `wait(on:)`, specs/Network.md#waiting).
 - Trusted proxies (specs/Network.md#trusted-proxies): `GesNetworkSocketListener.ListenWebSocket` takes `trustedProxies`,
   addresses and networks of proxies whose `X-Forwarded-For` header names the client. The bound of 8 waiting clients per
   address then counts the address of the client instead of that of the proxy. Name only the proxies themselves: each

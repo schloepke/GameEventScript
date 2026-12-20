@@ -2440,7 +2440,9 @@ reports `clientSuspended` once per drop and `clientResumed` once the client's fi
 commits the resumption *(Since: Unreleased)*.
 
 **Closing.** `close` closes the client's connection, one client's or every client's with
-a detail; the `close` packets leave with the next `poll`. Closing every client with
+a detail; the `close` packets leave with the next `poll`. A host that will not poll again, such
+as a page that is left, polls once after `close`; otherwise the peer only sees the transport end,
+and a server with a [resume window](#resuming) keeps the session until it passes. Closing every client with
 `reconnect` uses `network.restarting`, so that client ends with a reconnect policy connect
 again, for example to a restarted server *(Since: Unreleased)*. Releasing an end releases its
 transports once the packets already handed to them have left; a released end cannot be
@@ -2689,9 +2691,14 @@ count for the proxy's.
 
 The socket packages wait on an end until one of its sockets has input or its next
 deadline passes, whichever comes first, without polling: C# `WaitAsync` and a blocking
-`Wait`, Swift `wait() async`. The core has no wait. A server end can wait only when its
-acceptor is the socket listener itself; with a [wrapped acceptor](#client-addresses) the host
-polls at its own pace.
+`Wait`, Swift `wait() async`. The core has no wait. Without an argument a server end can wait
+only when its acceptor is the socket listener itself.
+
+*(Since: Unreleased)* With a [wrapped acceptor](#client-addresses) the host passes the listener: C#
+`WaitAsync(listener)` and `Wait(listener)`, Swift `wait(on: listener) async`. It must be the one the
+end's acceptor takes its connections from. The socket package does not check this: with another
+listener the wait ends only at the end's deadline or for that listener's work. A connection the
+acceptor refuses ends a wait too.
 
 ### Pairs
 

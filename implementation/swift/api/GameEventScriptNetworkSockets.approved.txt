@@ -22,6 +22,7 @@ symbol {"access":"public","declaration":"func transmit() throws","kind":"swift.m
 symbol {"access":"public","declaration":"func update(now: Int64) throws","kind":"swift.method","path":"GameEventScriptNetworkSockets.GesNetworkSocketSession.update(now:)"}
 symbol {"access":"public","declaration":"func wait() async throws","kind":"swift.method","path":"GameEventScriptNetworkSockets.GesNetworkClientEnd.wait()","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func wait() async throws","kind":"swift.method","path":"GameEventScriptNetworkSockets.GesNetworkServerEnd.wait()","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
+symbol {"access":"public","declaration":"func wait(on listener: GesNetworkSocketListener) async","kind":"swift.method","path":"GameEventScriptNetworkSockets.GesNetworkServerEnd.wait(on:)","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"init(_ message: String)","kind":"swift.init","path":"GameEventScriptNetworkSockets.GesNetworkSocketError.init(_:)"}
 symbol {"access":"public","declaration":"let connection: GesNetworkConnection","kind":"swift.property","path":"GameEventScriptNetworkSockets.GesNetworkSocketSession.connection"}
 symbol {"access":"public","declaration":"let localEndPoint: SocketAddress","kind":"swift.property","path":"GameEventScriptNetworkSockets.GesNetworkSocketListener.localEndPoint"}

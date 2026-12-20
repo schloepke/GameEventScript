@@ -261,6 +261,8 @@ public final class GesNetworkClientEnd {
 
     /// Closes the connection with a detail and drops the sends that wait for the handshake; it also stops reconnecting,
     /// and a connection without a transport sends nothing. Does nothing once closed.
+    /// This only queues the close packet, which the next poll sends: a caller that will not poll again polls once after
+    /// it, else the server only sees the transport end and keeps the session for its resume window, if it has one.
     /// - Parameter detail: The detail sent to the server.
     public func close(_ detail: String) {
         dropQueue()

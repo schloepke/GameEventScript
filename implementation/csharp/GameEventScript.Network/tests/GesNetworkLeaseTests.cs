@@ -535,7 +535,7 @@ public sealed class GesNetworkLeaseTests
             if (hostFirst) host = Host();
             pair.Server.AddLeases(leases);
             host ??= Host();
-            pair.Server.Connection(0).Own(Workflow, host.Storage.Store("Workflow")!, 1, host);
+            pair.Server.Connection(0).Own(Workflow, host.StorageResolver(Workflow), 1, host);
             var client = new Recorder();
             var server = new Owner();
             Poll();

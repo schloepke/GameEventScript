@@ -29,6 +29,10 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private GesValue[][] _columns = [];
     // The Record of each entry, built at its first read after a change.
     private GesValue[] _records = [];
+    // The state of each entry as a script reads it, computed fields included, and its key with its revision where the type is
+    // versioned: built at the first native read or resolve after a change (specs/HostRuntime.md#reading-the-storage).
+    private GesValue[] _states = [];
+    private GesHandle?[] _stored = [];
     private string[] _fieldNames = [];
     private GesValue[] _defaults = [];
     // The element bound of each list field of an external store's schema; 0 for none.
@@ -130,14 +134,17 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The distinct targets of the store that subscriptions hold (specs/HostRuntime.md#subscriptions).
     internal int Subscriptions { get; set; }
 
-    // The native listener of the store's changes (specs/HostRuntime.md#store-listeners).
-    internal IGesStoreListener? Listener { get; set; }
+    // The native listeners of the store's changes in registration order, or null (specs/HostRuntime.md#store-listeners).
+    internal IGesStoreListener[]? Listeners { get; set; }
+
+    // Counts the changes of the entries, so that a native enumeration notices one (specs/HostRuntime.md#reading-the-storage).
+    internal int Stamp { get; private set; }
 
     // Whether the host enforces leases on the type's entries, which end with them.
     internal bool Leased { get; set; }
 
     // Whether a commit records the store's events: while a send watches it, a listener hears it or leases end with its entries.
-    internal bool RecordsEvents => Watchers > 0 || Listener is not null || Leased;
+    internal bool RecordsEvents => Watchers > 0 || Listeners is not null || Leased;
 
     // The logical bytes of all entries.
     internal long Bytes { get; private set; }
@@ -240,13 +247,18 @@ internal sealed class GesInternalStore : IGesHandleResolver
             Array.Copy(_revisions, slot, _revisions, slot + 1, move);
             Array.Copy(_bytes, slot, _bytes, slot + 1, move);
             Array.Copy(_records, slot, _records, slot + 1, move);
+            Array.Copy(_states, slot, _states, slot + 1, move);
+            Array.Copy(_stored, slot, _stored, slot + 1, move);
             for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], slot, _columns[field], slot + 1, move);
         }
 
+        Stamp++;
         _keys[slot] = key;
         _revisions[slot] = 0;
         _bytes[slot] = 0;
         _records[slot] = default;
+        _states[slot] = default;
+        _stored[slot] = null;
         for (var field = 0; field < _columns.Length; field++) _columns[field][slot] = _defaults[field];
         Count++;
         return slot;
@@ -255,6 +267,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // Removes an entry; the removal takes the type's next revision.
     internal void Remove(int slot)
     {
+        Stamp++;
         _revision++;
         Bytes -= _bytes[slot];
         var move = Count - slot - 1;
@@ -264,12 +277,16 @@ internal sealed class GesInternalStore : IGesHandleResolver
             Array.Copy(_revisions, slot + 1, _revisions, slot, move);
             Array.Copy(_bytes, slot + 1, _bytes, slot, move);
             Array.Copy(_records, slot + 1, _records, slot, move);
+            Array.Copy(_states, slot + 1, _states, slot, move);
+            Array.Copy(_stored, slot + 1, _stored, slot, move);
             for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], slot + 1, _columns[field], slot, move);
         }
 
         Count--;
         _keys[Count] = null!;
         _records[Count] = default;
+        _states[Count] = default;
+        _stored[Count] = null;
         for (var field = 0; field < _columns.Length; field++) _columns[field][Count] = default;
     }
 
@@ -280,14 +297,20 @@ internal sealed class GesInternalStore : IGesHandleResolver
         Bytes += bytes - _bytes[slot];
         _bytes[slot] = bytes;
         if (!changed) return;
+        Stamp++;
         _revisions[slot] = ++_revision;
         _records[slot] = default;
+        _states[slot] = default;
+        _stored[slot] = null;
     }
 
     internal void Clear()
     {
+        Stamp++;
         Array.Clear(_keys, 0, Count);
         Array.Clear(_records, 0, Count);
+        Array.Clear(_states, 0, Count);
+        Array.Clear(_stored, 0, Count);
         for (var field = 0; field < _columns.Length; field++) Array.Clear(_columns[field], 0, Count);
         Count = 0;
         Bytes = 0;
@@ -385,14 +408,37 @@ internal sealed class GesInternalStore : IGesHandleResolver
         return true;
     }
 
+    // Whether the store is the host's own storage of an external type, whose committed states a read takes unchecked.
+    private bool OwnStorage => Source is null && External;
+
+    // The state of an entry as a script reads it (specs/HostRuntime.md#reading-the-storage): the stored Record, with the
+    // computed fields of the schemas it reaches added; built once per change. A committed state was checked and normalized.
+    internal GesValue State(int slot)
+    {
+        ref var state = ref _states[slot];
+        if (state.ObjectValue is GesCustomObject) return state;
+        state = _computed is null ? Record(slot) : GesHandleStates.Derived(Type, Record(slot));
+        return state;
+    }
+
+    // The key of an entry with its revision where the type is versioned, and its state; both built once per change.
+    internal GesStoredEntry StoredEntry(int slot)
+    {
+        ref var stored = ref _stored[slot];
+        stored ??= Type.Version == GesHandleVersionKind.Revision ? _keys[slot].WithVersion(GesValue.GesInteger(_revisions[slot])) : _keys[slot];
+        return new GesStoredEntry(stored, State(slot));
+    }
+
     public void Resolve(GesHandleResolveCall call)
     {
         var slot = Find(call.Handle);
         if (slot < 0) call.SetMissing();
+        else if (OwnStorage) call.SetCommitted(State(slot), Type.Version == GesHandleVersionKind.Revision ? GesValue.GesInteger(_revisions[slot]) : default);
         else if (Type.IsInternal || Type.Version == GesHandleVersionKind.Revision) call.SetState(Record(slot), GesValue.GesInteger(_revisions[slot]));
         else call.SetState(Record(slot));
     }
 
+    // The keys in key order, of the store or of the parts of one root, which follow each other.
     public IReadOnlyList<GesHandle> Handles(GesHandle? root)
     {
         if (root is null)
@@ -402,10 +448,11 @@ internal sealed class GesInternalStore : IGesHandleResolver
             return all;
         }
 
-        var parts = new List<GesHandle>();
-        for (var slot = 0; slot < Count; slot++)
-            if (GesHandle.KeyEquals(_keys[slot].Id, root.Id))
-                parts.Add(_keys[slot]);
+        var start = FindId(root.Id);
+        var end = start;
+        while (HasId(end, root.Id)) end++;
+        var parts = new GesHandle[end - start];
+        Array.Copy(_keys, start, parts, 0, parts.Length);
         return parts;
     }
 
@@ -414,10 +461,10 @@ internal sealed class GesInternalStore : IGesHandleResolver
     public IEnumerable<(GesHandle Handle, GesValue State)> Enumerate(GesHandle? root)
     {
         var versioned = Type.IsInternal || Type.Version == GesHandleVersionKind.Revision;
-        for (var slot = 0; slot < Count; slot++)
+        for (var slot = root is null ? 0 : FindId(root.Id); slot < Count; slot++)
         {
             var key = _keys[slot];
-            if (root is not null && !GesHandle.KeyEquals(key.Id, root.Id)) continue;
+            if (root is not null && !GesHandle.KeyEquals(key.Id, root.Id)) yield break;
             yield return (versioned ? key.WithVersion(GesValue.GesInteger(_revisions[slot])) : key, Record(slot));
         }
     }
@@ -431,6 +478,8 @@ internal sealed class GesInternalStore : IGesHandleResolver
         Array.Resize(ref _revisions, capacity);
         Array.Resize(ref _bytes, capacity);
         Array.Resize(ref _records, capacity);
+        Array.Resize(ref _states, capacity);
+        Array.Resize(ref _stored, capacity);
         for (var field = 0; field < _columns.Length; field++) Array.Resize(ref _columns[field], capacity);
     }
 

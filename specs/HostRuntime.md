@@ -793,9 +793,10 @@ SHA digests.
 
 A *store listener* is native code that hears the changes of one type the host owns, for example a connection that
 pushes them to its subscribers. The builder registers it with `WithStoreListener(typeName, listener)` (Swift
-`withStoreListener(_:for:)`), one per type: a second listener for the type, the type `Transaction`, and a type with a
-change route or a cache resolver in the builder are argument errors, as is a later route or cache resolver for a type
-with a listener. An internal type is named before a Program declares it.
+`withStoreListener(_:for:)`). A type may have several listeners, for example the connections of a server and a writer of
+files; the same listener object twice for one type, the type `Transaction`, and a type with a change route or a cache
+resolver in the builder are argument errors, as is a later route or cache resolver for a type with a listener. An
+internal type is named before a Program declares it.
 
 - **Calls.** After each commit that changed the type, the host calls the listener's `StoreChanged(typeName, created,
   changed, removed)` (Swift `storeChanged(_:created:changed:removed:)`) once, with the keys of the entries the commit
@@ -803,10 +804,14 @@ with a listener. An internal type is named before a Program declares it.
   [change request](#change-requests), a [compensation](#compensation) or a [store load](#loading-stores); a batch a
   native source [reports](#sources) counts as one commit too. A commit that leaves the type unchanged calls nothing.
   The host owns the lists; they are valid only during the call.
+- **Reset.** `Reset()` without keeping the storage calls the listeners of each type of its own storage that held entries
+  once, after the host is back in the loading state, with all of them as removed and the other lists empty, in code-point
+  order of the type names; so subscribers drop them. `Reset(keepStorage: true)` calls nothing.
 - **Order.** The listeners hear a commit before its watchers fire, one call per changed type in the order the commit
-  first changed each type.
-- **Failure.** A fatal exception propagates like one of a native handler. Any other exception is reported to the
-  observer as `runtime.storeListenerFailure`; the commit stands and the host goes on.
+  first changed each type. The listeners of one type hear the same lists in the order of their registration.
+- **Failure.** A fatal exception propagates like one of a native handler, and the type's later listeners are not called.
+  Any other exception is reported to the observer as `runtime.storeListenerFailure`; the next listener still hears the
+  lists, the commit stands and the host goes on.
 
 ## Storage
 
@@ -1007,6 +1012,41 @@ a script handler is paused, with `InvalidOperationException` (Swift
 `GesApiError.invalidOperation`). Loading works on a loading host as well as on a ready
 one.
 
+### Reading the storage
+
+> **Since: Unreleased**
+
+Native code reads the committed entries of the types the host [stores itself](#sources) (`WithHandleStorage`) without a
+copy; a script's internal stores stay private to its Programs.
+
+| Call (C#; Swift in [PublicApi](PublicApi.md#reading-the-storage)) | Gives |
+| --- | --- |
+| `StorageResolver(type)` | the type's authoritative resolver, for a [network](Network.md#stores) connection or another reader |
+| `StoredState(handle)` | one entry, or none (C# null, Swift nil) |
+| `StoredEntries(type, root)` | the entries in key order, or those of one root's parts |
+
+- **Types.** Each call takes a type registered with `WithHandleStorage`; any other type, internal ones and those of a
+  native source or a cache included, is an argument error.
+- **Resolver.** The resolver is the same object for the life of the host, before `Start` and across resets, so that all
+  connections of a server form one group in a [push round](Network.md#push-work). It answers each entry with its
+  committed state and revision, lists handles in key order and the parts of one root by a search among the sorted keys,
+  and enumerates them. Its answers are states the host checked and normalized when it committed them, so a reader takes
+  them unchecked.
+- **Entries.** An entry (`GesStoredEntry`) holds the handle, with the revision as its version where the type is
+  versioned by revision, and the state Record a script reads with `as :State`, computed fields included. Both are built at
+  the first read after a change and kept with the entry until the next one, so repeated reads allocate nothing and hand
+  out the same objects, the resolver's answers included. `StoredState` ignores a version, ref or projection of the handle;
+  an id of [several values](Schemas.md#ids-of-several-values) names an entry only in its canonical spelling.
+- **Committed states only.** A transaction block or change request stages its changes apart from the storage, so a read
+  while it runs, from an extension, a validator or a participant, sees the state before it. A [store
+  listener](#store-listeners) reads the whole commit, every type of it included.
+- **When.** The host is serial and these calls belong to its caller: between frames, in a store listener, a change
+  validator or participant, a native handler or an extension. Nothing is synchronized.
+- **Enumeration.** `StoredEntries` reads lazily and ends before the type's next change: going on with an enumeration
+  after a commit, store load or reset that changed the type's entries is a usage error, C# `InvalidOperationException` and
+  a trap in Swift, whose iterators cannot throw. A change of another type leaves it valid. A list taken first
+  (`ToList()`, `Array(...)`) lasts.
+
 ### Printing stores
 
 `PrintStores(types, format)` (Swift `printStores(_:format:)`) prints the entries of handle types the
@@ -1156,7 +1196,8 @@ the route and the other checks:
    reaches a limit or pauses is `#undecided`. A handler runs to its end at once, between messages.
 8. *Decision.* A request of a read-only type goes to that type's participant (`WithChangeParticipant`, Swift
    `withChangeParticipant(_:_:)`); every other request commits as one transaction with the storage limit, `Commit` and
-   watchers of a block.
+   watchers of a block. Its staged entries are those check 6 passed and normalized, which nothing changes in between, so
+   the commit neither checks nor normalizes them again.
 
 Every checked request takes the next transaction id, rejected ones included, and enters the
 [log](#transaction-log); a request rejected at once for a full queue takes none.

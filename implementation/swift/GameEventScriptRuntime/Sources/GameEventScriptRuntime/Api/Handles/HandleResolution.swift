@@ -285,6 +285,8 @@ public final class GesHandleResolveCall {
     @exclusivity(unchecked) private(set) var version = GesValue.nothing
     // Whether the answer of a versioned type comes from a store that hides its versions: the state is read without one.
     @exclusivity(unchecked) private(set) var unversioned = false
+    // Whether the state answer is a committed state of a host's own storage, which the check takes as it is.
+    @exclusivity(unchecked) private(set) var committed = false
     @exclusivity(unchecked) private var answeredModel: (any GesModel)?
     // The projection plans of the host that owns the call: with them, the check projects a lazy state lazily
     // (specs/HostRuntime.md#lazy-records); without them it projects eagerly.
@@ -477,6 +479,7 @@ public final class GesHandleResolveCall {
         text = nil
         version = .nothing
         unversioned = false
+        committed = false
     }
 
     func end() {
@@ -492,6 +495,7 @@ public final class GesHandleResolveCall {
         text = nil
         version = .nothing
         unversioned = false
+        committed = false
     }
 
     /// Marks the call as a repeated ask after an arrival, as a host does for a held message; network tests use it
@@ -505,6 +509,12 @@ public final class GesHandleResolveCall {
         unversioned = true
     }
 
+    // Answers with a committed state of a host's own storage (specs/HostRuntime.md#reading-the-storage).
+    func setCommitted(_ state: GesValue, version: GesValue) throws(GesApiError) {
+        try set(.state, state, nil, version)
+        committed = answer == .state
+    }
+
     private func set(_ answer: AnswerKind, _ record: GesValue, _ text: String?, _ version: GesValue) throws(GesApiError) {
         guard currentHandle != nil else { throw .invalidOperation("The resolve call is only valid during its resolver invocation.") }
         if !version.isNothing, let type = currentHandleType, type.version == .none { throw .invalidArgument("@\(type.name) has no version.") }
@@ -513,6 +523,7 @@ public final class GesHandleResolveCall {
         answeredModel = nil
         self.text = text
         self.version = version
+        committed = false
     }
 }
 

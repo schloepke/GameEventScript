@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
@@ -56,6 +57,80 @@ public sealed partial class GameEventScriptHost
     {
         if (typeName is null) throw new ArgumentNullException(nameof(typeName));
         return Storage.Store(typeName)?.MaxEntryBytes ?? 0;
+    }
+
+    /// <summary>
+    /// Returns the resolver of a handle type whose source is this host's own storage (<see cref="GesHostBuilder.WithHandleStorage"/>),
+    /// for a network connection or another reader that serves its entries (specs/HostRuntime.md#reading-the-storage). It is
+    /// authoritative, answers each entry with its committed state and revision, lists handles in key order and the parts of
+    /// one root, and is the same object for the life of the host.
+    /// </summary>
+    /// <param name="type">The handle type registered with <see cref="GesHostBuilder.WithHandleStorage"/>.</param>
+    /// <returns>The resolver; it is used from the host's serial path, like the host itself.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The type's source in this host is not its own storage.</exception>
+    public IGesHandleResolver StorageResolver(GesHandleType type)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        return OwnStore(type.Name, nameof(type));
+    }
+
+    /// <summary>
+    /// Reads one committed entry of this host's own storage without copying it (specs/HostRuntime.md#reading-the-storage). A
+    /// running transaction block is not seen: its changes count once it commits.
+    /// </summary>
+    /// <param name="handle">The entry's handle; a version, ref or projection it carries is ignored.</param>
+    /// <returns>The entry, or <see langword="null"/> when the storage holds none of that handle.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="handle"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The handle's type has another source in this host than its own storage.</exception>
+    public GesStoredEntry? StoredState(GesHandle handle)
+    {
+        if (handle is null) throw new ArgumentNullException(nameof(handle));
+        var store = OwnStore(handle.TypeName, nameof(handle));
+        // An id of several values that is not spelled canonically names no entry.
+        if (!store.Type.TakesId(handle)) return null;
+        var key = handle.HasVersion || !handle.Ref.IsNothing || handle.Projection.Length > 0 ? handle.WithView(default, "") : handle;
+        var slot = store.Find(key);
+        return slot < 0 ? null : store.StoredEntry(slot);
+    }
+
+    /// <summary>
+    /// Enumerates the committed entries of a handle type of this host's own storage in key order, or the parts of one root,
+    /// without copying them (specs/HostRuntime.md#reading-the-storage). The enumeration ends before the type's next change:
+    /// going on with it after a commit, store load or reset that changed the type's entries throws, so take a list first to
+    /// keep the entries across a change.
+    /// </summary>
+    /// <param name="type">The handle type registered with <see cref="GesHostBuilder.WithHandleStorage"/>.</param>
+    /// <param name="root">The root whose parts are read, or <see langword="null"/> for every entry.</param>
+    /// <returns>The entries, lazily.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The type's source in this host is not its own storage.</exception>
+    /// <exception cref="InvalidOperationException">Thrown while enumerating after the type's entries changed.</exception>
+    public IEnumerable<GesStoredEntry> StoredEntries(GesHandleType type, GesHandle? root = null)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        var store = OwnStore(type.Name, nameof(type));
+        return root is not null && !store.Type.TakesId(root) ? [] : Entries(store, root);
+    }
+
+    private static IEnumerable<GesStoredEntry> Entries(GesInternalStore store, GesHandle? root)
+    {
+        var stamp = store.Stamp;
+        var slot = root is null ? 0 : store.FindId(root.Id);
+        while (true)
+        {
+            if (store.Stamp != stamp) throw new InvalidOperationException($"The storage of @{store.Type.Name} changed during the enumeration.");
+            if (slot >= store.Count || (root is not null && !store.HasId(slot, root.Id))) yield break;
+            yield return store.StoredEntry(slot++);
+        }
+    }
+
+    // The store of a type whose source is the host's own storage.
+    private GesInternalStore OwnStore(string typeName, string parameter)
+    {
+        if (!HandleResolvers.TryGetValue(typeName, out var binding) || binding.Kind != GesHandleSourceKind.Storage)
+            throw new ArgumentException($"The source of @{typeName} in this host is not its own storage.", parameter);
+        return (GesInternalStore)binding.Resolver;
     }
 
     /// <summary>

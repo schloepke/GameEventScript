@@ -38,6 +38,59 @@ extension GameEventScriptHost {
     /// - Returns: The bytes of one entry, or 0 when no loaded Program declares an internal type of that name.
     public func entryBytes(of typeName: String) -> Int64 { storage.store(typeName)?.maxEntryBytes ?? 0 }
 
+    /// Returns the resolver of a handle type whose source is this host's own storage
+    /// (``GesHostBuilder/withHandleStorage(_:)``), for a network connection or another reader that serves its entries
+    /// (specs/HostRuntime.md#reading-the-storage). It is authoritative, answers each entry with its committed state and
+    /// revision, lists handles in key order and the parts of one root, and is the same object for the life of the host.
+    ///
+    /// The resolver is used from the host's serial path, like the host itself.
+    ///
+    /// - Parameter type: The handle type registered with ``GesHostBuilder/withHandleStorage(_:)``.
+    /// - Returns: The resolver.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type's source in this host is not its own storage.
+    public func storageResolver(_ type: GesHandleType) throws(GesApiError) -> any GesHandleResolver {
+        try ownStore(type.name)
+    }
+
+    /// Reads one committed entry of this host's own storage without copying it (specs/HostRuntime.md#reading-the-storage). A
+    /// running transaction block is not seen: its changes count once it commits.
+    ///
+    /// - Parameter handle: The entry's handle; a version, ref or projection it carries is ignored.
+    /// - Returns: The entry, or nil when the storage holds none of that handle.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the handle's type has another source in this host than its own
+    ///   storage.
+    public func storedState(_ handle: GesHandle) throws(GesApiError) -> GesStoredEntry? {
+        let store = try ownStore(handle.typeName)
+        // An id of several values that is not spelled canonically names no entry.
+        if !store.type.takesId(handle) { return nil }
+        let key = handle.hasVersion || !handle.ref.isNothing || !handle.projection.isEmpty ? handle.withView(.nothing, "") : handle
+        let slot = store.find(key)
+        return slot < 0 ? nil : store.storedEntry(slot)
+    }
+
+    /// Returns the committed entries of a handle type of this host's own storage in key order, or the parts of one root,
+    /// read lazily without copying them (specs/HostRuntime.md#reading-the-storage). The iteration ends before the type's next
+    /// change: going on with it after a commit, store load or reset that changed the type's entries is a programming error
+    /// that traps, so take an `Array` first to keep the entries across a change.
+    ///
+    /// - Parameters:
+    ///   - type: The handle type registered with ``GesHostBuilder/withHandleStorage(_:)``.
+    ///   - root: The root whose parts are read, or nil for every entry.
+    /// - Returns: The entries.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type's source in this host is not its own storage.
+    public func storedEntries(_ type: GesHandleType, root: GesHandle? = nil) throws(GesApiError) -> GesStoredEntries {
+        let store = try ownStore(type.name)
+        return GesStoredEntries(store: store, root: root.flatMap { store.type.takesId($0) ? $0 : nil }, empty: root.map { !store.type.takesId($0) } ?? false)
+    }
+
+    // The store of a type whose source is the host's own storage.
+    private func ownStore(_ typeName: String) throws(GesApiError) -> GesInternalStore {
+        guard let binding = handleResolvers[typeName], binding.kind == .storage, let store = binding.resolver as? GesInternalStore else {
+            throw GesApiError.invalidArgument("The source of @\(typeName) in this host is not its own storage.")
+        }
+        return store
+    }
+
     /// Takes a read-only snapshot of the internal stores of this host, one table per handle type in type-name order, for
     /// tools and consoles; `@Conflict` appears only while it holds parked conflicts.
     ///

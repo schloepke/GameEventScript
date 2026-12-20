@@ -215,7 +215,9 @@ internal static class GesHandleStates
 
         var projection = call.Projection;
         GesValue state;
-        var delivered = answer switch
+        // A committed state of the host's own storage was checked and normalized when it was committed and carries its computed
+        // fields; it is taken as it is (specs/HostRuntime.md#reading-the-storage).
+        var delivered = call.Committed ? CommittedState(type, call.Record, out state) : answer switch
         {
             GesHandleResolveCall.AnswerKind.Document => CheckedState(type, projection, call.Text!, symbol, true, out state),
             GesHandleResolveCall.AnswerKind.Model => ModelState(type, projection, call.Model!, symbol, modelChecks, out state),
@@ -379,6 +381,20 @@ internal static class GesHandleStates
         {
             return null;
         }
+    }
+
+    // The state a script reads of a Record a block committed to the host's own storage: checked and normalized as a Record
+    // answer is, with the computed fields added.
+    internal static GesValue Derived(GesHandleType type, GesValue record)
+    {
+        CheckedRecord(type, null, record, new Symbol("@" + type.Name), true, out var state);
+        return state;
+    }
+
+    private static GesResolvedDeclaration CommittedState(GesHandleType type, GesValue record, out GesValue state)
+    {
+        state = record;
+        return type.Resolved.State!;
     }
 
     // The same for a caller that reports why a state does not fit: it throws runtime.invalidHandleState.

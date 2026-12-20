@@ -120,17 +120,28 @@ internal sealed class GesStorage
         return false;
     }
 
-    // The native store listeners by type name (specs/HostRuntime.md#store-listeners); a store takes its listener when it is
-    // created.
-    private Dictionary<string, IGesStoreListener>? _listeners;
+    // The native store listeners by type name in registration order (specs/HostRuntime.md#store-listeners); a store takes its
+    // listeners when it is created.
+    private Dictionary<string, IGesStoreListener[]>? _listeners;
 
-    internal void SetListeners(Dictionary<string, IGesStoreListener> listeners)
+    internal void SetListeners(Dictionary<string, IGesStoreListener[]> listeners)
     {
         _listeners = listeners;
-        foreach (var store in _stores.Values) store.Listener = Listener(store.Type.Name);
+        foreach (var store in _stores.Values) store.Listeners = Listeners(store.Type.Name);
     }
 
-    private IGesStoreListener? Listener(string typeName) => _listeners is not null && _listeners.TryGetValue(typeName, out var listener) ? listener : null;
+    private IGesStoreListener[]? Listeners(string typeName) => _listeners is not null && _listeners.TryGetValue(typeName, out var listeners) ? listeners : null;
+
+    // The stores of the host's own storage that have listeners and entries, in the scalar order of their type names: those a
+    // reset without the storage empties and reports (specs/HostRuntime.md#store-listeners).
+    internal List<GesInternalStore>? ListenedOwnStores()
+    {
+        List<GesInternalStore>? stores = null;
+        foreach (var store in _stores.Values)
+            if (store.Source is null && store.Listeners is not null && store.Count > 0) (stores ??= []).Add(store);
+        stores?.Sort(static (left, right) => GesText.ScalarComparer.Compare(left.Type.Name, right.Type.Name));
+        return stores;
+    }
 
     internal GesInternalStore? Store(string typeName) => _stores.TryGetValue(typeName, out var store) ? store : null;
 
@@ -143,7 +154,7 @@ internal sealed class GesStorage
     {
         created = false;
         if (_stores.TryGetValue(type.Name, out var store)) return store.Hash == hash && store.MaxEntryBytes == entryBytes ? store : null;
-        store = new GesInternalStore(type, hash, entryBytes) { Listener = Listener(type.Name) };
+        store = new GesInternalStore(type, hash, entryBytes) { Listeners = Listeners(type.Name) };
         _stores.Add(type.Name, store);
         created = true;
         return store;
@@ -153,7 +164,7 @@ internal sealed class GesStorage
     // the shadow of a native source, writable or read-only.
     internal GesInternalStore DeclareExternal(GesHandleType type, IGesHandleResolver? source, bool writable)
     {
-        var store = new GesInternalStore(type, source, writable) { Listener = Listener(type.Name) };
+        var store = new GesInternalStore(type, source, writable) { Listeners = Listeners(type.Name) };
         _stores.Add(type.Name, store);
         if (source is IGesHandleSource && writable) _writable.Add(store);
         if (source is not null) return store;
@@ -239,6 +250,7 @@ internal sealed class GesStorage
         ClearOperations();
         InBlock = true;
         Overwrite = overwrite;
+        _proposalChecked = false;
         Parked = 0;
         LimitExempt = false;
         _replaced = null;
@@ -437,8 +449,9 @@ internal sealed class GesStorage
         InBlock = false;
         if (_operations.Count > 0) return CommitRouted(observer);
         long delta = 0;
-        if (_reason == GesTransactionReason.None) CheckOneSource();
-        if (_reason == GesTransactionReason.None) NormalizeExternal();
+        // A change request's proposal was checked and normalized already, and nothing changed its rows since.
+        if (_reason == GesTransactionReason.None && !_proposalChecked) CheckOneSource();
+        if (_reason == GesTransactionReason.None && !_proposalChecked) NormalizeExternal();
         if (_rooted && _reason == GesTransactionReason.None)
         {
             if (_replaced is not null) CheckLoadedRoots();
@@ -554,8 +567,12 @@ internal sealed class GesStorage
         if (_reason == GesTransactionReason.None) CheckOneSource();
         if (_reason == GesTransactionReason.None) NormalizeExternal();
         if (_rooted && _reason == GesTransactionReason.None) CheckRoots();
-        return _reason == GesTransactionReason.None;
+        _proposalChecked = _reason == GesTransactionReason.None;
+        return _proposalChecked;
     }
+
+    // Whether CheckProposal accepted the running block's rows, so that its commit neither checks nor normalizes them again.
+    private bool _proposalChecked;
 
     // Rejects a block that leaves an entry it writes without its root (specs/HostRuntime.md#entries-and-their-root): one it
     // creates, or one whose root it removes. An entry that had no root before the block may change. The state after all
@@ -976,6 +993,7 @@ internal sealed class GesStorage
         }
 
         _rowCount = 0;
+        _proposalChecked = false;
     }
 
     private sealed class Row

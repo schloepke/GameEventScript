@@ -167,8 +167,11 @@ public enum GesHandleStates {
         }
 
         let projection = call.projection
+        // A committed state of the host's own storage was checked and normalized when it was committed and carries its computed
+        // fields; it is taken as it is (specs/HostRuntime.md#reading-the-storage).
         let (delivered, state) =
             switch answer {
+            case _ where call.committed: (type.resolved.state!, call.record)
             case .document: try checkedState(type, projection, call.text!, symbol, derive: true)
             case .model: try modelState(type, projection, call.anyModel!, symbol, checks: modelChecks)
             default: try checkedRecord(type, projection, call.record, symbol, derive: true)
@@ -322,6 +325,12 @@ public enum GesHandleStates {
     // (specs/HostRuntime.md#sources); nil when it does not fit the state schema.
     static func normalized(_ type: GesHandleType, _ record: GesValue) -> GesValue? {
         try? checked(type, record)
+    }
+
+    // The state a script reads of a Record a block committed to the host's own storage: checked and normalized as a Record
+    // answer is, with the computed fields added.
+    static func derived(_ type: GesHandleType, _ record: GesValue) throws -> GesValue {
+        try checkedRecord(type, nil, record, Symbol(text: "@" + type.name), derive: true).1
     }
 
     // The same for a caller that reports why a state does not fit: it throws runtime.invalidHandleState.

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
 
 namespace GameEventScript.Api;
 
@@ -109,8 +110,21 @@ public sealed partial class GameEventScriptHost
         // Held states may predate the reset; every later read asks its resolver afresh.
         HandleCache.Clear();
 
+        // The entries the reset empties, which the listeners of their stores hear as removed once the host is loading again.
+        List<(GesInternalStore Store, GesHandle[] Keys)>? emptied = null;
         if (!keepStorage)
         {
+            if (Storage.ListenedOwnStores() is { } listened)
+            {
+                emptied = new(listened.Count);
+                foreach (var store in listened)
+                {
+                    var keys = new GesHandle[store.Count];
+                    for (var slot = 0; slot < keys.Length; slot++) keys[slot] = store.Key(slot);
+                    emptied.Add((store, keys));
+                }
+            }
+
             Storage.Clear();
             Storage.Log.Clear();
             _vm?.ClearHandleCaches();
@@ -128,6 +142,7 @@ public sealed partial class GameEventScriptHost
         }
 
         _observer?.HostReset();
+        if (emptied is not null) NotifyEmptied(emptied);
     }
 
     internal bool SendNamedFromContext(GameEventScriptMessage message, bool publish, long microseconds, object name, bool repeat)

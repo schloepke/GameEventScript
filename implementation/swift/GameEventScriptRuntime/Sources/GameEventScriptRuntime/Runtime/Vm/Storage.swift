@@ -86,13 +86,19 @@ final class GesStorage {
     // The entries the latest commit inserted, changed or removed in stores with watchers; the host takes them after the commit.
     var events: [GesStoreEvent] = []
 
-    // The native store listeners by type name (specs/HostRuntime.md#store-listeners); a store takes its listener when it is
-    // created.
-    private var listeners: [String: any GesStoreListener] = [:]
+    // The native store listeners by type name in registration order (specs/HostRuntime.md#store-listeners); a store takes its
+    // listeners when it is created.
+    private var listeners: [String: [any GesStoreListener]] = [:]
 
-    func setListeners(_ listeners: [String: any GesStoreListener]) {
+    func setListeners(_ listeners: [String: [any GesStoreListener]]) {
         self.listeners = listeners
-        for store in stores.values { store.listener = listeners[store.type.name] }
+        for store in stores.values { store.listeners = listeners[store.type.name] ?? [] }
+    }
+
+    // The stores of the host's own storage that have listeners and entries, in the scalar order of their type names: those a
+    // reset without the storage empties and reports (specs/HostRuntime.md#store-listeners).
+    func listenedOwnStores() -> [GesInternalStore] {
+        stores.values.filter { $0.source == nil && !$0.listeners.isEmpty && $0.count > 0 }.sorted { GesText.scalarLess($0.type.name, $1.type.name) }
     }
 
     func store(_ typeName: String) -> GesInternalStore? { stores[typeName] }
@@ -140,7 +146,7 @@ final class GesStorage {
     func declare(_ type: GesHandleType, _ hash: UInt64, _ entryBytes: Int64) -> (store: GesInternalStore, created: Bool)? {
         if let store = stores[type.name] { return store.hash == hash && store.maxEntryBytes == entryBytes ? (store, false) : nil }
         let store = GesInternalStore(type: type, hash: hash, entryBytes: entryBytes)
-        store.listener = listeners[type.name]
+        store.listeners = listeners[type.name] ?? []
         stores[type.name] = store
         return (store, true)
     }
@@ -149,7 +155,7 @@ final class GesStorage {
     // the shadow of a native source, writable or read-only.
     func declareExternal(_ type: GesHandleType, _ source: (any GesHandleResolver)?, _ writable: Bool) -> GesInternalStore {
         let store = GesInternalStore(type: type, source: source, writable: writable)
-        store.listener = listeners[type.name]
+        store.listeners = listeners[type.name] ?? []
         stores[type.name] = store
         if source is any GesHandleSource && writable { self.writable.append(store) }
         if source != nil { return store }
@@ -220,6 +226,7 @@ final class GesStorage {
         clearOperations()
         inBlock = true
         self.overwrite = overwrite
+        proposalChecked = false
         parked = 0
         limitExempt = false
         replaced = nil
@@ -406,8 +413,9 @@ final class GesStorage {
         inBlock = false
         if !operations.isEmpty { return commitRouted(observer) }
         var delta: Int64 = 0
-        if reason == .none { checkOneSource() }
-        if reason == .none { normalizeExternal() }
+        // A change request's proposal was checked and normalized already, and nothing changed its rows since.
+        if reason == .none && !proposalChecked { checkOneSource() }
+        if reason == .none && !proposalChecked { normalizeExternal() }
         if rooted && reason == .none {
             if replaced != nil {
                 checkLoadedRoots()
@@ -496,8 +504,12 @@ final class GesStorage {
         if reason == .none { checkOneSource() }
         if reason == .none { normalizeExternal() }
         if rooted && reason == .none { checkRoots() }
-        return reason == .none
+        proposalChecked = reason == .none
+        return proposalChecked
     }
+
+    // Whether `checkProposal` accepted the running block's rows, so that its commit neither checks nor normalizes them again.
+    private var proposalChecked = false
 
     // Rejects a block that leaves an entry it writes without its root (specs/HostRuntime.md#entries-and-their-root): one it
     // creates, or one whose root it removes. An entry that had no root before the block may change. The state after all
@@ -851,6 +863,7 @@ final class GesStorage {
             row.key = nil
         }
         rowCount = 0
+        proposalChecked = false
     }
 }
 

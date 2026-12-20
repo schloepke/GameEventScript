@@ -25,6 +25,10 @@ final class GesInternalStore: GesHandleResolver {
     private var columns: [[GesValue]] = []
     // The Record of each entry, built at its first read after a change; Nothing until then.
     private var records: [GesValue] = []
+    // The state of each entry as a script reads it, computed fields included, and its key with its revision where the type is
+    // versioned: built at the first native read or resolve after a change (specs/HostRuntime.md#reading-the-storage).
+    private var states: [GesValue] = []
+    private var stored: [GesHandle?] = []
     private var fieldNames: [String] = []
     private(set) var defaults: [GesValue] = []
     // The element bound of each list field of an external store's schema; 0 for none.
@@ -47,12 +51,14 @@ final class GesInternalStore: GesHandleResolver {
     var watchers = 0
     // The distinct targets of the store that subscriptions hold (specs/HostRuntime.md#subscriptions).
     var subscriptions = 0
-    // The native listener of the store's changes (specs/HostRuntime.md#store-listeners).
-    var listener: (any GesStoreListener)?
+    // The native listeners of the store's changes in registration order (specs/HostRuntime.md#store-listeners).
+    var listeners: [any GesStoreListener] = []
+    // Counts the changes of the entries, so that a native enumeration notices one (specs/HostRuntime.md#reading-the-storage).
+    private(set) var stamp = 0
     // Whether the host enforces leases on the type's entries, which end with them.
     var leased = false
     // Whether a commit records the store's events: while a send watches it, a listener hears it or leases end with its entries.
-    var recordsEvents: Bool { watchers > 0 || listener != nil || leased }
+    var recordsEvents: Bool { watchers > 0 || !listeners.isEmpty || leased }
     // The logical bytes of all entries.
     private(set) var bytes: Int64 = 0
     // Whether the store knows its fields and defaults, which the first block that writes it passes once.
@@ -198,13 +204,18 @@ final class GesInternalStore: GesHandleResolver {
             revisions[index] = revisions[index - 1]
             entryByteCounts[index] = entryByteCounts[index - 1]
             records[index] = records[index - 1]
+            states[index] = states[index - 1]
+            stored[index] = stored[index - 1]
             for field in 0..<columns.count { columns[field][index] = columns[field][index - 1] }
             index -= 1
         }
+        stamp &+= 1
         keys[slot] = key
         revisions[slot] = 0
         entryByteCounts[slot] = 0
         records[slot] = .nothing
+        states[slot] = .nothing
+        stored[slot] = nil
         for field in 0..<columns.count { columns[field][slot] = defaults[field] }
         count += 1
         return slot
@@ -212,6 +223,7 @@ final class GesInternalStore: GesHandleResolver {
 
     // Removes an entry; the removal takes the type's next revision.
     func remove(_ slot: Int) {
+        stamp &+= 1
         revision += 1
         bytes -= entryByteCounts[slot]
         var index = slot
@@ -220,12 +232,16 @@ final class GesInternalStore: GesHandleResolver {
             revisions[index] = revisions[index + 1]
             entryByteCounts[index] = entryByteCounts[index + 1]
             records[index] = records[index + 1]
+            states[index] = states[index + 1]
+            stored[index] = stored[index + 1]
             for field in 0..<columns.count { columns[field][index] = columns[field][index + 1] }
             index += 1
         }
         count -= 1
         keys[count] = nil
         records[count] = .nothing
+        states[count] = .nothing
+        stored[count] = nil
         for field in 0..<columns.count { columns[field][count] = .nothing }
     }
 
@@ -239,15 +255,21 @@ final class GesInternalStore: GesHandleResolver {
         bytes += entryBytes - entryByteCounts[slot]
         entryByteCounts[slot] = entryBytes
         if !changed { return }
+        stamp &+= 1
         revision += 1
         revisions[slot] = revision
         records[slot] = .nothing
+        states[slot] = .nothing
+        stored[slot] = nil
     }
 
     func clear() {
+        stamp &+= 1
         for slot in 0..<count {
             keys[slot] = nil
             records[slot] = .nothing
+            states[slot] = .nothing
+            stored[slot] = nil
             for field in 0..<columns.count { columns[field][slot] = .nothing }
         }
         count = 0
@@ -324,10 +346,37 @@ final class GesInternalStore: GesHandleResolver {
         return true
     }
 
+    // Whether the store is the host's own storage of an external type, whose committed states a read takes unchecked.
+    private var ownStorage: Bool { source == nil && external }
+
+    // The state of an entry as a script reads it (specs/HostRuntime.md#reading-the-storage): the stored Record, with the
+    // computed fields of the schemas it reaches added; built once per change. A committed state was checked and normalized.
+    func state(_ slot: Int) -> GesValue {
+        if states[slot].kind == .record { return states[slot] }
+        // A committed state fits its schema; should deriving fail all the same, the stored fields are read.
+        let state = computed == nil ? record(slot) : (try? GesHandleStates.derived(type, record(slot))) ?? record(slot)
+        states[slot] = state
+        return state
+    }
+
+    // The key of an entry with its revision where the type is versioned, and its state; both built once per change.
+    func storedEntry(_ slot: Int) -> GesStoredEntry {
+        let handle: GesHandle
+        if let known = stored[slot] {
+            handle = known
+        } else {
+            handle = type.version == .revision ? keys[slot]!.withView(.integer(revisions[slot]), "") : keys[slot]!
+            stored[slot] = handle
+        }
+        return GesStoredEntry(handle: handle, state: state(slot))
+    }
+
     func resolve(_ call: GesHandleResolveCall) throws {
         let slot = find(call.handle)
         if slot < 0 {
             try call.setMissing()
+        } else if ownStorage {
+            try call.setCommitted(state(slot), version: type.version == .revision ? .integer(revisions[slot]) : .nothing)
         } else if type.isInternal || type.version == .revision {
             try call.setState(record(slot), version: .integer(revisions[slot]))
         } else {
@@ -335,11 +384,14 @@ final class GesInternalStore: GesHandleResolver {
         }
     }
 
+    // The keys in key order, of the store or of the parts of one root, which follow each other.
     func handles(root: GesHandle?) throws -> [GesHandle]? {
+        guard let root else { return (0..<count).map { keys[$0]! } }
         var result: [GesHandle] = []
-        for slot in 0..<count {
-            let key = keys[slot]!
-            if root == nil || GesHandle.keyEquals(key.id, root!.id) { result.append(key) }
+        var slot = findId(root.id)
+        while hasId(slot, root.id) {
+            result.append(keys[slot]!)
+            slot += 1
         }
         return result
     }
@@ -348,13 +400,13 @@ final class GesInternalStore: GesHandleResolver {
     // the read reaches it (specs/HostRuntime.md#stores).
     func enumerate(root: GesHandle?) throws -> GesHandleEnumeration? {
         let versioned = type.isInternal || type.version == .revision
-        var slot = 0
+        var slot = root.map { findId($0.id) } ?? 0
         return GesHandleEnumeration { [self] () -> (handle: GesHandle, state: GesValue)? in
             while slot < count {
                 let current = slot
                 slot += 1
                 let key = keys[current]!
-                if let root, !GesHandle.keyEquals(key.id, root.id) { continue }
+                if let root, !GesHandle.keyEquals(key.id, root.id) { return nil }
                 return (handle: versioned ? key.withView(.integer(revisions[current]), "") : key, state: record(current))
             }
             return nil
@@ -370,6 +422,8 @@ final class GesInternalStore: GesHandleResolver {
         revisions.append(contentsOf: repeatElement(0, count: extra))
         entryByteCounts.append(contentsOf: repeatElement(0, count: extra))
         records.append(contentsOf: repeatElement(.nothing, count: extra))
+        states.append(contentsOf: repeatElement(.nothing, count: extra))
+        stored.append(contentsOf: repeatElement(nil, count: extra))
         for field in 0..<columns.count { columns[field].append(contentsOf: repeatElement(.nothing, count: extra)) }
     }
 

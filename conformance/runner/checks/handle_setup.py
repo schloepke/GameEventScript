@@ -114,7 +114,7 @@ def lease_setup(raw):
 
 
 ACCESS = {'writable', 'acceptsChanges', 'readOnly', 'cached'}
-# A store listener records each call; a failing one throws after recording.
+# A store listener records each call; a failing one throws after recording. A type may have several.
 LISTENERS = ('record', 'fail')
 
 
@@ -188,8 +188,12 @@ def prepare(case):
         raise InvalidDocument('A routed type is owned by another host')
     views = view_setup(raw.get('views', {}), caches, routes)
     listeners = raw.get('listeners', {})
-    if not isinstance(listeners, dict) or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) or mode not in LISTENERS for name, mode in listeners.items()):
+    if not isinstance(listeners, dict) or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) for name in listeners):
         raise InvalidDocument('listeners map handle types without @ to record or fail')
+    # A type takes one listener or several in registration order; adapters receive a list.
+    listeners = {name: [modes] if isinstance(modes, str) else modes for name, modes in listeners.items()}
+    if any(not isinstance(modes, list) or not modes or any(mode not in LISTENERS for mode in modes) for modes in listeners.values()):
+        raise InvalidDocument('listeners map handle types without @ to record or fail, or to a non-empty list of them')
     if set(listeners) & (set(routes) | set(caches)):
         raise InvalidDocument('A store listener belongs to a type the host owns')
     leases = lease_setup(raw['leases']) if 'leases' in raw else None

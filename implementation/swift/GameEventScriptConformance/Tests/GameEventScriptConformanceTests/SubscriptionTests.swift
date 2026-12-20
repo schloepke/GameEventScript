@@ -148,7 +148,10 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withHandleResolver(Failing(), for: type).withStoreListener(Listener(), for: "Target"))
         XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Target").withHandleResolver(Failing(), for: type))
         XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Transaction"))
-        XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Target").withStoreListener(Listener(), for: "Target"))
+        // A type takes several listeners, but each one once.
+        let listener = Listener()
+        XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withStoreListener(listener, for: "Target").withStoreListener(listener, for: "Target"))
+        _ = try GameEventScriptHost.makeBuilder().withStoreListener(listener, for: "Target").withStoreListener(Listener(), for: "Target").build()
 
         _ = try GameEventScriptHost.makeBuilder().withHandleResolver(Owner(), for: type).withStoreListener(Listener(), for: "Target").build()
         _ = try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Target").withHandleResolver(Owner(), for: type).build()

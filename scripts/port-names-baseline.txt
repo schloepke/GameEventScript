@@ -274,6 +274,7 @@ only	swift	Runtime	GesSelectionOrder
 only	swift	Runtime	GesSha256
 only	swift	Runtime	GesSignatureStorage
 only	swift	Runtime	GesStartDiagnostic
+only	swift	Runtime	GesStoredEntries
 only	swift	Runtime	GesTag
 only	swift	Runtime	GesTagSet
 only	swift	Runtime	GesTextSplit

@@ -176,7 +176,10 @@ public sealed class GesSubscriptionTests
         Assert.ThrowsExactly<ArgumentException>(() => GameEventScriptHost.CreateBuilder().WithHandleResolver(type, new Failing()).WithStoreListener("Target", new Listener()));
         Assert.ThrowsExactly<ArgumentException>(() => GameEventScriptHost.CreateBuilder().WithStoreListener("Target", new Listener()).WithHandleResolver(type, new Failing()));
         Assert.ThrowsExactly<ArgumentException>(() => GameEventScriptHost.CreateBuilder().WithStoreListener("Transaction", new Listener()));
-        Assert.ThrowsExactly<ArgumentException>(() => GameEventScriptHost.CreateBuilder().WithStoreListener("Target", new Listener()).WithStoreListener("Target", new Listener()));
+        // A type takes several listeners, but each one once.
+        var listener = new Listener();
+        Assert.ThrowsExactly<ArgumentException>(() => GameEventScriptHost.CreateBuilder().WithStoreListener("Target", listener).WithStoreListener("Target", listener));
+        GameEventScriptHost.CreateBuilder().WithStoreListener("Target", listener).WithStoreListener("Target", new Listener()).Build();
 
         GameEventScriptHost.CreateBuilder().WithHandleResolver(type, new Owner()).WithStoreListener("Target", new Listener()).Build();
         GameEventScriptHost.CreateBuilder().WithStoreListener("Target", new Listener()).WithHandleResolver(type, new Owner()).Build();

@@ -325,6 +325,16 @@ public sealed class GesHandleResolveCall
     // Whether the answer of a versioned type comes from a store that hides its versions: the state is read without one.
     internal bool Unversioned { get; private set; }
 
+    // Whether the state answer is a committed state of a host's own storage, which the check takes as it is.
+    internal bool Committed { get; private set; }
+
+    // Answers with a committed state of a host's own storage (specs/HostRuntime.md#reading-the-storage).
+    internal void SetCommitted(GesValue state, GesValue version)
+    {
+        Set(AnswerKind.State, state, null, version);
+        Committed = Answer == AnswerKind.State;
+    }
+
     /// <summary>Answers with the state as a Record of the state schema.</summary>
     /// <param name="record">The state Record.</param>
     public void SetState(GesValue record) => Set(AnswerKind.State, record, null, default);
@@ -402,6 +412,7 @@ public sealed class GesHandleResolveCall
         Text = null;
         Version = default;
         Unversioned = false;
+        Committed = false;
     }
 
     internal void End()
@@ -418,6 +429,7 @@ public sealed class GesHandleResolveCall
         Text = null;
         Version = default;
         Unversioned = false;
+        Committed = false;
     }
 
     internal void MarkRepeated() => _repeated = true;
@@ -445,6 +457,7 @@ public sealed class GesHandleResolveCall
         Model = null;
         Text = text;
         Version = version;
+        Committed = false;
     }
 }
 

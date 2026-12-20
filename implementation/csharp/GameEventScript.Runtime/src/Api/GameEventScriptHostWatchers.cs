@@ -163,14 +163,15 @@ public sealed partial class GameEventScriptHost
     private readonly List<GesInternalStore> _listenedStores = [];
 
     // Hands each listener the entries the latest commit or reported batch created, changed and removed in its store, in
-    // application order, before any send fires (specs/HostRuntime.md#store-listeners).
+    // application order, before any send fires (specs/HostRuntime.md#store-listeners). The listeners of one store hear the
+    // same lists in registration order; one that fails is reported and the next ones still hear them.
     private void NotifyListeners(List<GesStoreEvent> events)
     {
         var stores = _listenedStores;
         for (var start = 0; start < events.Count; start++)
         {
             var store = events[start].Store;
-            if (store.Listener is not { } listener || stores.Contains(store)) continue;
+            if (store.Listeners is not { } listeners || stores.Contains(store)) continue;
             stores.Add(store);
             for (var index = start; index < events.Count; index++)
             {
@@ -179,10 +180,9 @@ public sealed partial class GameEventScriptHost
                 (change.Kind switch { GesStoreEventKind.Insert => _listenedCreated, GesStoreEventKind.Remove => _listenedRemoved, _ => _listenedChanged }).Add(change.Key);
             }
 
-            _callbackDepth++;
             try
             {
-                listener.StoreChanged(store.Type.Name, _listenedCreated, _listenedChanged, _listenedRemoved);
+                CallListeners(store, listeners);
             }
             catch (GesFatalRuntimeException)
             {
@@ -190,21 +190,52 @@ public sealed partial class GameEventScriptHost
                 events.Clear();
                 throw;
             }
-            catch (Exception exception)
-            {
-                _observer?.RuntimeError(CreateRuntimeDiagnostic(GesDiagnosticCodes.RuntimeStoreListenerFailure,
-                    $"The listener of @{store.Type.Name} failed.", GesRuntimeExceptionText.Describe(exception)));
-            }
-            finally
-            {
-                _callbackDepth--;
-                _listenedCreated.Clear();
-                _listenedChanged.Clear();
-                _listenedRemoved.Clear();
-            }
         }
 
         stores.Clear();
+    }
+
+    // Calls the listeners of one store with the collected lists and clears them afterwards.
+    private void CallListeners(GesInternalStore store, IGesStoreListener[] listeners)
+    {
+        _callbackDepth++;
+        try
+        {
+            foreach (var listener in listeners)
+            {
+                try
+                {
+                    listener.StoreChanged(store.Type.Name, _listenedCreated, _listenedChanged, _listenedRemoved);
+                }
+                catch (GesFatalRuntimeException)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    _observer?.RuntimeError(CreateRuntimeDiagnostic(GesDiagnosticCodes.RuntimeStoreListenerFailure,
+                        $"The listener of @{store.Type.Name} failed.", GesRuntimeExceptionText.Describe(exception)));
+                }
+            }
+        }
+        finally
+        {
+            _callbackDepth--;
+            _listenedCreated.Clear();
+            _listenedChanged.Clear();
+            _listenedRemoved.Clear();
+        }
+    }
+
+    // Reports the entries a reset without the storage emptied to the listeners of their stores as removed, one call per store
+    // in type-name order (specs/HostRuntime.md#store-listeners).
+    private void NotifyEmptied(List<(GesInternalStore Store, GesHandle[] Keys)> emptied)
+    {
+        foreach (var (store, keys) in emptied)
+        {
+            _listenedRemoved.AddRange(keys);
+            CallListeners(store, store.Listeners!);
+        }
     }
 
     // Fires the deferred sends that watch the entries the latest commit changed: sends in setup order, entries in key order.

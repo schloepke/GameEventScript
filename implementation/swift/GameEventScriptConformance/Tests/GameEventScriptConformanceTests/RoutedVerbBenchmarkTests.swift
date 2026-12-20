@@ -218,7 +218,86 @@ final class RoutedVerbBenchmarkTests: XCTestCase {
             print(
                 "Owned request (Swift): median \(format(median)) µs, fastest \(format(fastest)) µs, \(format(allocations)) allocations, \(format(Double(sample.bytes) / Double(measured))) bytes per request of 3 operations"
             )
-            XCTAssertLessThanOrEqual(allocations, 130)
+            AllocationBounds.check(allocations, 80)
+        #endif
+    }
+
+    private static let workflowState = """
+        schema :Step as {
+          title: :Text max 40
+          owner: :Text max 20
+          done: :Boolean
+          estimate: :Number integer between 0 and 1000
+          notes: :List(:Text max 40) max 4
+        }
+        schema :Workflow as {
+          name: :Text max 40
+          revision: :Number integer between 0 and 100000
+          steps: :List(:Step) max 16
+        }
+        handle @Workflow of :Workflow with id :Number integer between 0 and 65535
+        """
+
+    // A change request of one operation to an entry of ten steps, as a workflow editor sends it: the host checks it, normalizes
+    // the entry and commits it into its own storage. Two requests that undo each other keep the entry's size.
+    func testOwnedWorkflowRequestCost() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            let type = try XCTUnwrap(try GesSchemaSet(parsing: Self.workflowState).handleTypes.first { $0.name == "Workflow" })
+            let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
+            _ = try host.startForTest()
+            let sink = Sink()
+            let entry = try GesHandle(typeName: "Workflow", id: .integer(1))
+            let steps: [GesValue] = (0..<10).map { index in
+                .record(
+                    typeName: "Step",
+                    [
+                        ("title", .text("Step \(index + 1) of the release")), ("owner", .text("Ada")), ("done", .boolean(false)), ("estimate", .integer(Int64(10 * index))),
+                        ("notes", .list([.text("check"), .text("sign")])),
+                    ]
+                )
+            }
+            let start = GesValue.record(typeName: "Workflow", [("name", .text("Release 0.7")), ("revision", .integer(1)), ("steps", .list(steps))])
+            try host.submitChangeRequest(
+                GesChangeRequest(author: 1, transaction: 1, operations: [GesChangeOperation(verb: .set, typeName: "Workflow", entry: entry, path: nil, operand: start)]),
+                sink: sink
+            )
+            _ = try host.runToCompletion()
+            let requests = [
+                try GesChangeRequest(author: 1, transaction: 2, operations: [GesChangeOperation(verb: .set, typeName: "Workflow", entry: entry, path: "steps[5].done", operand: .boolean(true))]),
+                try GesChangeRequest(author: 1, transaction: 3, operations: [GesChangeOperation(verb: .set, typeName: "Workflow", entry: entry, path: "steps[5].done", operand: .boolean(false))]),
+            ]
+
+            func run(_ count: Int) throws {
+                for index in 0..<count {
+                    try host.submitChangeRequest(requests[index % 2], sink: sink)
+                    _ = try host.runToCompletion()
+                }
+            }
+
+            let measured = 20_000
+            try run(measured)
+            XCTAssertEqual(sink.applied, 1 + measured)
+            var times: [UInt64] = []
+            for _ in 0..<Self.samples {
+                let start = ges_monotonic_nanoseconds()
+                try run(measured)
+                times.append(ges_monotonic_nanoseconds() - start)
+            }
+            XCTAssertTrue(ges_allocation_begin())
+            try run(measured)
+            let sample = ges_allocation_end()
+            XCTAssertTrue(sample.valid)
+            times.sort()
+            let median = Double(times[Self.samples / 2]) / Double(measured) / 1000
+            let fastest = Double(times[0]) / Double(measured) / 1000
+            let allocations = Double(sample.allocations) / Double(measured)
+            print(
+                "Owned workflow request (Swift): median \(format(median)) µs, fastest \(format(fastest)) µs, \(format(allocations)) allocations, \(format(Double(sample.bytes) / Double(measured))) bytes per request of 1 operation on 10 steps"
+            )
+            AllocationBounds.check(allocations, 450)
         #endif
     }
 

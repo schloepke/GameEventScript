@@ -861,7 +861,9 @@ Through a projection such as `:UnitPublic` a client may write only the fields it
 - The client host registers the connection's `ChangeRoute` (Swift `changeRoute`) for the type with
   `WithChangeRoute(type, route)`. The block stays `#pending` until the answer arrives.
 - The server registers the store with `Own(type, resolver, party)`, where the party, at least 1, names the client as
-  the author of its requests, for example `Own(Unit, Units, party: client + 1)`. Its connection reports
+  the author of its requests, for example `Own(Unit, Units, party: client + 1)`. A host that keeps the units itself
+  (`WithHandleStorage`) gives the resolver with `host.StorageResolver(Unit)` (Swift `storageResolver(_:)`), as the
+  [next section](#an-owner-without-a-program) shows. Its connection reports
   `ChangeRequested` with the request. The server's host decides it with
   `SubmitChangeRequest(request, connection.ChangeAnswers)`, or the server answers directly with
   `AnswerChange(request, reason)`.
@@ -1043,6 +1045,50 @@ try server.poll { event in
 }
 _ = try host.executeFrame(opcodeBudget: 10_000)
 ```
+
+**The host keeps the units.** The simplest owner needs no source of yours at all: register the type with
+`WithHandleStorage`, and the host keeps the entries, commits accepted requests, counts them against its storage limit and
+prints and loads them as a store document. `StorageResolver(type)` (Swift `storageResolver(_:)`) is the resolver every
+connection owns the type with; it is one object for the host's life, so the end checks, encodes and hashes each changed
+entry once for all its clients. A type takes several store listeners, for example the end's and one that writes a file,
+and each hears every commit, in the order they were registered:
+
+```csharp
+var host = GameEventScriptHost.CreateBuilder()
+    .WithHandleStorage(unit)
+    .WithStoreListener("Unit", server.End.StoreListener)
+    .WithStoreListener("Unit", files)                   // files: your IGesStoreListener, writes the units' file
+    .Build();
+host.Start();
+
+// when a client connects
+server.Connection(client).Own(unit, host.StorageResolver(unit), party: client + 1, host);
+
+// game code reads the committed units without a copy
+foreach (var entry in host.StoredEntries(unit))
+    Draw(Game.Unit.ModelReader.Read(entry.State));
+```
+
+```swift
+let host = try GameEventScriptHost.makeBuilder()
+    .withHandleStorage(unit)
+    .withStoreListener(server.end.storeListener, for: "Unit")
+    .withStoreListener(files, for: "Unit")             // files: your GesStoreListener, writes the units' file
+    .build()
+_ = try host.start()
+
+// when a client connects
+try server.connection(client: client).own(unit, resolver: host.storageResolver(unit), party: client + 1, host: host)
+
+// game code reads the committed units without a copy
+for entry in try host.storedEntries(unit) { draw(try Game.Unit(gesValue: entry.state)) }
+```
+
+`StoredState(handle)` (Swift `storedState(_:)`) reads one entry. Both give the committed state with its computed fields,
+the Record a script reads, and the handle with its revision; a request or block that runs meanwhile counts once it
+commits. Take a list of the entries (`ToList()`, `Array(...)`) to keep them across a change: an enumeration ends with the
+type's next change. A `Reset()` that empties the storage tells the listeners, so the clients drop the units.
+[Reading the storage](../../specs/HostRuntime.md#reading-the-storage) has the rules.
 
 To decide each request in game code instead of committing it, register the units with `WithHandleResolver` (Swift
 `withHandleResolver(_:for:)`) and a participant with `WithChangeParticipant` (Swift `withChangeParticipant(_:for:)`):
@@ -1785,7 +1831,7 @@ public sealed class AppServer(GesNetworkServerEnd end, Func<string, string?> use
 
 var server = new AppServer(end, logins.UserOf, user => new Account.Party(viewer: new ProfileHandle(user)).ToGesValue());
 server.On(Model.Rename.ModelReader, (rename, client) => game.Rename(client, rename.Name));
-server.Own(profile, profiles, host); // host: an owner host without a Program, as above, pumped beside server.Poll()
+server.Own(profile, host.StorageResolver(profile), host); // host keeps the profiles (WithHandleStorage), pumped beside server.Poll()
 ```
 
 ```swift
@@ -1842,7 +1888,7 @@ public final class AppServer {
 
 let server = AppServer(end: end, userOf: logins.user, partyOf: { try Net.Account.Party(viewer: Net.ProfileHandle(id: $0)).toGesValue() })
 server.on(Model.Rename.self) { rename, client in game.rename(client, rename.name) }
-server.own(profile, source: profiles, host: host) // host: an owner host without a Program, as above, pumped beside server.poll()
+server.own(profile, source: try host.storageResolver(profile), host: host) // host keeps the profiles (withHandleStorage), pumped beside server.poll()
 ```
 
 - **Client bytes.** A message that does not decode never reaches the handler. The end closes that client with the detail a

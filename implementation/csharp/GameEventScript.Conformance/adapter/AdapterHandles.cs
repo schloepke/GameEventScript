@@ -77,7 +77,8 @@ internal sealed class AdapterHandles
             "listeners",
             "leases");
         AdapterChanges.Validate(store);
-        if (store.GetProperty("listeners").ValueKind != JsonValueKind.Object || store.GetProperty("listeners").EnumerateObject().Any(item => item.Value.GetString() is not ("record" or "fail")))
+        if (store.GetProperty("listeners").ValueKind != JsonValueKind.Object || store.GetProperty("listeners").EnumerateObject().Any(item =>
+                item.Value.ValueKind != JsonValueKind.Array || item.Value.GetArrayLength() == 0 || item.Value.EnumerateArray().Any(mode => mode.ValueKind != JsonValueKind.String || mode.GetString() is not ("record" or "fail"))))
             throw new ArgumentException("Invalid store listeners.");
         _ = Parse(store.GetProperty("schemas"));
         if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");
@@ -213,7 +214,8 @@ internal sealed class AdapterHandles
         }
 
         foreach (var item in _store.GetProperty("listeners").EnumerateObject())
-            builder.WithStoreListener(item.Name, new RecordingListener(_storeChanges, item.Value.GetString() == "fail"));
+            foreach (var mode in item.Value.EnumerateArray())
+                builder.WithStoreListener(item.Name, new RecordingListener(_storeChanges, mode.GetString() == "fail"));
     }
 
     internal void Clear()

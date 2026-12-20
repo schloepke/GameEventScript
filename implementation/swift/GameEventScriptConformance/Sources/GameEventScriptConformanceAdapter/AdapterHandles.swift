@@ -48,7 +48,9 @@ struct AdapterHandles {
             ]
         )
         try AdapterChanges.validate(store)
-        guard let listeners = try store.required("listeners").objectValue, listeners.allSatisfy({ ["record", "fail"].contains($0.value.stringValue) }) else {
+        guard let listeners = try store.required("listeners").objectValue,
+            listeners.allSatisfy({ item in item.value.arrayValue.map { !$0.isEmpty && $0.allSatisfy { ["record", "fail"].contains($0.stringValue) } } ?? false })
+        else {
             throw ConformanceExecutionError.invalidInput("Invalid store listeners.")
         }
         _ = try parse(store.required("schemas"))
@@ -154,7 +156,7 @@ struct AdapterHandles {
             }
         }
         for item in try store.required("listeners").objectValue ?? [] {
-            try builder.withStoreListener(RecordingListener(records, fail: item.value.stringValue == "fail"), for: item.key)
+            for mode in item.value.arrayValue ?? [] { try builder.withStoreListener(RecordingListener(records, fail: mode.stringValue == "fail"), for: item.key) }
         }
     }
 

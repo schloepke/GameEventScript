@@ -278,19 +278,22 @@ public sealed class GesHostBuilder
         return this;
     }
 
-    private Dictionary<string, IGesStoreListener>? _storeListeners;
+    private Dictionary<string, List<IGesStoreListener>>? _storeListeners;
 
     /// <summary>
-    /// Registers the native listener of a handle type the hosts this builder builds own (specs/HostRuntime.md#store-listeners):
+    /// Registers a native listener of a handle type the hosts this builder builds own (specs/HostRuntime.md#store-listeners):
     /// it hears the entries each commit that changed the type and each batch its native source reports created, changed and
-    /// removed. An internal type has no source here yet; its Programs declare it when they load.
+    /// removed, and a reset without the storage reports the entries it empties as removed. A type may have several listeners,
+    /// which the host calls in registration order with the same lists. An internal type has no source here yet; its Programs
+    /// declare it when they load.
     /// </summary>
     /// <param name="typeName">The handle type name without <c>@</c>.</param>
     /// <param name="listener">The listener. It is shared by every host this builder builds afterwards.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="listener"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The type is named <c>Transaction</c>, has a change route or a cache resolver in this builder, or already has a listener.
+    /// The type is named <c>Transaction</c> or has a change route or a cache resolver in this builder, or the listener is already
+    /// registered for the type.
     /// </exception>
     public GesHostBuilder WithStoreListener(string typeName, IGesStoreListener listener)
     {
@@ -300,9 +303,11 @@ public sealed class GesHostBuilder
             throw new ArgumentException("The handle type Transaction belongs to the host's transaction log.", nameof(typeName));
         if (_changeRoutes?.ContainsKey(typeName) == true || _handleResolvers?.TryGetValue(typeName, out var binding) == true && !Owned(binding!))
             throw new ArgumentException($"The handle type {typeName} is owned by another host.", nameof(typeName));
-        _storeListeners ??= new Dictionary<string, IGesStoreListener>(StringComparer.Ordinal);
-        if (_storeListeners.ContainsKey(typeName)) throw new ArgumentException($"The handle type {typeName} already has a store listener.", nameof(typeName));
-        _storeListeners.Add(typeName, listener);
+        _storeListeners ??= new Dictionary<string, List<IGesStoreListener>>(StringComparer.Ordinal);
+        if (!_storeListeners.TryGetValue(typeName, out var listeners)) _storeListeners.Add(typeName, listeners = []);
+        if (listeners.Exists(known => ReferenceEquals(known, listener)))
+            throw new ArgumentException($"The listener is already registered for the handle type {typeName}.", nameof(listener));
+        listeners.Add(listener);
         return this;
     }
 
@@ -490,7 +495,13 @@ public sealed class GesHostBuilder
         if (_handleResolvers is { } resolvers)
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);
-        if (_storeListeners is { } listeners) host.Storage.SetListeners(new(listeners, StringComparer.Ordinal));
+        if (_storeListeners is { } listeners)
+        {
+            var copied = new Dictionary<string, IGesStoreListener[]>(StringComparer.Ordinal);
+            foreach (var pair in listeners) copied.Add(pair.Key, pair.Value.ToArray());
+            host.Storage.SetListeners(copied);
+        }
+
         host.Storage.Limit = _storageLimit;
         host.Storage.ConflictTextLimit = _conflictTextLimit;
         host.Storage.Keys.Window = _idempotencyWindow;

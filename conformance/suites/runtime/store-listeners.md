@@ -22,7 +22,8 @@ tags: [stores, transactions, host, ownership, subscriptions]
 These cases verify the host's [store listeners](../../../specs/HostRuntime.md#store-listeners): a listener hears the
 entries each commit or reported batch created, changed and removed in its store, once per commit, whether a block, a
 reported batch, an accepted change request, a compensation or a store load made it; a failing listener is reported
-and the commit stands. They also verify that [subscriptions](../../../specs/HostRuntime.md#subscriptions) of the host's
+and the commit stands; several listeners of one type hear the same lists in registration order; a reset without the
+storage reports the entries it empties as removed. They also verify that [subscriptions](../../../specs/HostRuntime.md#subscriptions) of the host's
 own types count as watches its source reads.
 
 ---
@@ -235,6 +236,151 @@ steps:
     diagnostics:
       - phase: runtime
         code: runtime.storeListenerFailure
+```
+
+---
+
+## Test: several listeners hear each commit in registration order
+
+A type with two listeners has both called with the same lists, the first one first; the first one fails, is reported,
+and the second one still hears the commit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: several-listeners-hear-each-commit
+sources:
+  - name: several-listeners-hear-each-commit.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  listeners: { Unit: [fail, record] }
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction {
+    set @Unit(1).hp to 7
+    set @Unit(2).hp to 8
+  }
+  let t be transaction { remove @Unit(1) }
+  emit Out(status: t.status)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    local:
+      - name: Out
+        args:
+          - { name: status, value: { type: ":Tag", value: "applied" } }
+    storeChanges:
+      - { type: Unit, created: ["@Unit:1", "@Unit:2"], changed: [], removed: [] }
+      - { type: Unit, created: ["@Unit:1", "@Unit:2"], changed: [], removed: [] }
+      - { type: Unit, created: [], changed: [], removed: ["@Unit:1"] }
+      - { type: Unit, created: [], changed: [], removed: ["@Unit:1"] }
+    diagnostics:
+      - phase: runtime
+        code: runtime.storeListenerFailure
+      - phase: runtime
+        code: runtime.storeListenerFailure
+```
+
+---
+
+## Test: a reset without the storage reports the emptied entries as removed
+
+A reset that empties the host's storage calls the listeners of every store it empties once, in the order of the type
+names, with all its entries as removed in key order; an empty store is not reported. The entries a later commit
+creates are created again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reset-reports-emptied-entries
+sources:
+  - name: reset-reports-emptied-entries.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  storage: [Target]
+  listeners: { Target: record, Unit: record, Item: record }
+stepActions:
+  again:
+    - resetHost: host
+      expectResult: true
+    - startHost: host
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+record :Item as { mass: :Number default 1 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+handle @Item of :Item with id :Number integer between 1 and 99
+on Seed(target as @Target) {
+  transaction {
+    set @Unit(2).hp to 20
+    set @Unit(1).hp to 10
+    set target.label to 'Three'
+  }
+}
+on Again {
+  emit Out(units: @Unit[:count], targets: @Target[:count])
+  transaction { set @Unit(5).hp to 5 }
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seed | Seed | completion | |
+| again | Again | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seed:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    storeChanges:
+      - { type: Unit, created: ["@Unit:2", "@Unit:1"], changed: [], removed: [] }
+      - { type: Target, created: ["@Target:3"], changed: [], removed: [] }
+  again:
+    local:
+      - name: Out
+        args:
+          - { name: units, value: { type: ":Number.int64", value: "0" } }
+          - { name: targets, value: { type: ":Number.int64", value: "0" } }
+    storeChanges:
+      - { type: Target, created: [], changed: [], removed: ["@Target:3"] }
+      - { type: Unit, created: [], changed: [], removed: ["@Unit:1", "@Unit:2"] }
+      - { type: Unit, created: ["@Unit:5"], changed: [], removed: [] }
 ```
 
 ---

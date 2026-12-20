@@ -61,13 +61,16 @@ class HandleSetupTests(unittest.TestCase):
                 handle_setup.prepare(self.with_setup(self.script, **changes))
 
     def test_store_listeners(self):
-        setup = handle_setup.prepare(self.with_setup(self.script, listeners={'Drone': 'record', 'Fleet': 'fail'}))
-        self.assertEqual({'Drone': 'record', 'Fleet': 'fail'}, setup['listeners'])
+        setup = handle_setup.prepare(self.with_setup(self.script, listeners={'Drone': 'record', 'Fleet': ['fail', 'record']}))
+        # A single mode is one listener; adapters always receive the list.
+        self.assertEqual({'Drone': ['record'], 'Fleet': ['fail', 'record']}, setup['listeners'])
         self.assertEqual({}, handle_setup.prepare(self.script)['listeners'])
         invalid = [
             (self.script, {'listeners': ['Drone']}),
             (self.script, {'listeners': {'@Drone': 'record'}}),
             (self.script, {'listeners': {'Drone': 'throw'}}),
+            (self.script, {'listeners': {'Drone': []}}),
+            (self.script, {'listeners': {'Drone': ['record', 'throw']}}),
             (self.script, {'listeners': {'Drone': 'record'}, 'caches': ['Drone']}),
             (self.script, {'listeners': {'Drone': 'record'}, 'routes': {'Drone': 'owner'}}),
             (self.compile, {'listeners': {'Drone': 'record'}}),

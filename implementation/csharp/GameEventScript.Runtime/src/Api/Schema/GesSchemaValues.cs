@@ -772,7 +772,7 @@ public static class GesSchemaValues
     // exact path of its value, so that a value takes the alternative the check chose rather than the first one its shape fits;
     // a Map of a chosen schema alternative becomes a Record of that schema, which a model reads as that alternative.
     internal static GesValue DocumentShapes(GesResolvedDeclaration schema, GesValue value, IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen = null)
-        => DocumentShapes(schema, value, "", chosen, value.CustomTypeName);
+        => DocumentShapes(schema, value, "", chosen is { Count: 0 } ? null : chosen, value.CustomTypeName);
 
     private static GesValue DocumentShapes(GesResolvedDeclaration schema, GesValue value, string position, IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen, string? name)
     {
@@ -784,7 +784,8 @@ public static class GesSchemaValues
             keys[index] = map.KeyAt(index);
             var entry = map.ValueAt(index);
             var field = Array.Find(schema.Fields, candidate => candidate.Name == keys[index]);
-            values[index] = field is null ? entry : DocumentShape(field.Alternatives, entry, GesSchemaDocumentCheck.Join(position, field.Name), chosen);
+            // Positions only name the alternatives a check chose; without any, none is written.
+            values[index] = field is null ? entry : DocumentShape(field.Alternatives, entry, chosen is null ? "" : GesSchemaDocumentCheck.Join(position, field.Name), chosen);
         }
 
         return name is not null ? GesValue.GesRecord(name, keys, values) : GesValue.GesMap(keys, values);
@@ -809,7 +810,7 @@ public static class GesSchemaValues
                 case GesSchemaTypeKind.List when type.Element is { } element && value.ValueKind == GesBytecodeTypeKind.List:
                     var list = value.AsList();
                     var shaped = new GesValue[list.Length];
-                    for (var index = 0; index < shaped.Length; index++) shaped[index] = DocumentShape(element, list[index], GesSchemaDocumentCheck.Element(position, index), chosen);
+                    for (var index = 0; index < shaped.Length; index++) shaped[index] = DocumentShape(element, list[index], chosen is null ? "" : GesSchemaDocumentCheck.Element(position, index), chosen);
                     return GesValue.GesList(shaped);
                 case GesSchemaTypeKind.Map when type.Handle is not null && type.Element is { } values && value.AsMap() is { } entries && value.CustomTypeName is null:
                 {
@@ -818,8 +819,8 @@ public static class GesSchemaValues
                     for (var index = 0; index < keys.Length; index++)
                     {
                         keys[index] = entries.KeyValueAt(index);
-                        var entry = entries.HandleKey(index) is { } handle ? GesSchemaDocumentCheck.Entry(position, handle) : GesSchemaDocumentCheck.Element(position, index);
-                        shapedValues[index] = DocumentShape(values, entries.ValueAt(index), GesSchemaDocumentCheck.Join(entry, "value"), chosen);
+                        var entry = chosen is null ? "" : entries.HandleKey(index) is { } handle ? GesSchemaDocumentCheck.Entry(position, handle) : GesSchemaDocumentCheck.Element(position, index);
+                        shapedValues[index] = DocumentShape(values, entries.ValueAt(index), chosen is null ? "" : GesSchemaDocumentCheck.Join(entry, "value"), chosen);
                     }
 
                     return GesValue.GesMapOfKeys(keys, shapedValues);

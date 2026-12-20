@@ -52,7 +52,7 @@ public sealed class GesNetworkRootTests
         var client = new Changes();
         Poll();
         var owner = pair.Server.Connection(0);
-        foreach (var type in Set.HandleTypes) owner.Own(type, host.Storage.Store(type.Name)!);
+        foreach (var type in Set.HandleTypes) owner.Own(type, host.StorageResolver(type));
         Assert.IsTrue(pair.Client.Connection.ChangeRoute.Subscribe(GesSubscriptionTarget.ForStore("Seat")));
         Assert.IsTrue(pair.Client.Connection.ChangeRoute.Subscribe(GesSubscriptionTarget.ForStore("Inventory")));
         Poll();

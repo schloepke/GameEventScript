@@ -1781,11 +1781,12 @@ receives the declarations, the host one resolver per type that reads state. Cont
 - `WatchedHandles` lists the watched entries and roots distinct and in key order, empty when nothing is watched and
   null (Swift nil) when a send or a store subscription watches the whole store. `IsWatched` and `WatchedHandles` count
   the subscriptions of the host's own types like watches. A throwing `WatchesChanged` is reported to the observer.
-- `WithStoreListener` takes one listener per type the host owns and throws `ArgumentException` (Swift
-  `GesApiError.invalidArgument`) for a second listener, the type `Transaction`, and a type with a change route or a
-  cache resolver; `WithChangeRoute` and `WithHandleResolver` with a cache resolver refuse a type with a listener. The
-  key lists are valid only during the call. A throwing listener is reported to the observer as
-  `runtime.storeListenerFailure` and leaves the commit in place.
+- `WithStoreListener` takes several listeners per type the host owns, called in registration order, and throws
+  `ArgumentException` (Swift `GesApiError.invalidArgument`) for the same listener object twice for one type, the type
+  `Transaction`, and a type with a change route or a cache resolver; `WithChangeRoute` and `WithHandleResolver` with a
+  cache resolver refuse a type with a listener. The key lists are valid only during the call. A throwing listener is
+  reported to the observer as `runtime.storeListenerFailure`, leaves the commit in place, and the next listener is still
+  called. `Reset()` without the storage reports the emptied entries as removed.
 - `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes
   `Catalog` to the compiler and `Extensions` to the host, each in front of its own catalog or registry. Without the
   catalog a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the
@@ -1795,6 +1796,24 @@ receives the declarations, the host one resolver per type that reads state. Cont
   block on an `AcceptsChanges` type sends a [change request](#change-requests).
   `Cached` marks a cache of another host's store: a block that writes it is `validate.invalidVerb` and a change request
   handler for it `validate.invalidChangeRequestHandler`.
+
+### Reading the storage
+
+> **Since: Unreleased**
+
+[Reading the storage](HostRuntime.md#reading-the-storage) of the types a host stores itself.
+
+| Concept | C# | Swift |
+| --- | --- | --- |
+| resolver | `IGesHandleResolver GameEventScriptHost.StorageResolver(GesHandleType type)` | `storageResolver(_:) throws(GesApiError) -> any GesHandleResolver` |
+| one entry | `GesStoredEntry? StoredState(GesHandle handle)` | `storedState(_:) throws(GesApiError) -> GesStoredEntry?` |
+| entries | `IEnumerable<GesStoredEntry> StoredEntries(GesHandleType type, GesHandle? root = null)` | `storedEntries(_:root:) throws(GesApiError) -> GesStoredEntries` |
+| entry | `readonly struct GesStoredEntry` with `Handle`, `State` | `struct GesStoredEntry` with `handle`, `state` |
+| sequence | — | `struct GesStoredEntries: Sequence` with `Iterator` |
+
+- A type without `WithHandleStorage` in the host is `ArgumentException` (Swift `GesApiError.invalidArgument`); a null
+  type or handle is `ArgumentNullException`.
+- Going on with an enumeration after its type changed throws `InvalidOperationException`; the Swift iterator traps.
 
 ### Change requests
 

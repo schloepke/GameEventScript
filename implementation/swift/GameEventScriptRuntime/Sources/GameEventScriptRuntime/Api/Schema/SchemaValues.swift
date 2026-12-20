@@ -706,8 +706,9 @@ public enum GesSchemaValues {
             let key = map.key(at: index)
             let entry = map.value(at: index)
             keys.append(key)
+            // Positions only name the alternatives a check chose; without any, none is written.
             values.append(
-                schema.fields.first { GesText.scalarEqual($0.name, key) }.map { documentShape($0.alternatives, entry, GesSchemaDocumentCheck.join(position, $0.name), chosen) } ?? entry
+                schema.fields.first { GesText.scalarEqual($0.name, key) }.map { documentShape($0.alternatives, entry, chosen.isEmpty ? "" : GesSchemaDocumentCheck.join(position, $0.name), chosen) } ?? entry
             )
         }
         if let name { return .record(typeName: name, keys: keys, values: values) }
@@ -720,7 +721,7 @@ public enum GesSchemaValues {
         _ position: String,
         _ chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType]
     ) -> GesValue {
-        let held = chosen[GesSchemaDocumentCheck.Choice(position, alternatives)]
+        let held = chosen.isEmpty ? nil : chosen[GesSchemaDocumentCheck.Choice(position, alternatives)]
         for type in held.map({ [$0] }) ?? alternatives {
             switch type.kind {
             case .box:
@@ -742,7 +743,7 @@ public enum GesSchemaValues {
             case .list:
                 if let element = type.element, value.valueKind == .list {
                     let list = value.asList
-                    return .list(list.indices.map { index in documentShape(element, list[index], GesSchemaDocumentCheck.element(position, index), chosen) })
+                    return .list(list.indices.map { index in documentShape(element, list[index], chosen.isEmpty ? "" : GesSchemaDocumentCheck.element(position, index), chosen) })
                 }
             case .map:
                 guard type.handle != nil, let element = type.element, value.customTypeName == nil, let entries = value.asMap else { continue }
@@ -752,8 +753,8 @@ public enum GesSchemaValues {
                 values.reserveCapacity(entries.length)
                 for index in 0..<entries.length {
                     keys.append(entries.keyValue(at: index))
-                    let entry = entries.handleKey(at: index).map { GesSchemaDocumentCheck.entry(position, $0) } ?? GesSchemaDocumentCheck.element(position, index)
-                    values.append(documentShape(element, entries.value(at: index), GesSchemaDocumentCheck.join(entry, "value"), chosen))
+                    let entry = chosen.isEmpty ? "" : entries.handleKey(at: index).map { GesSchemaDocumentCheck.entry(position, $0) } ?? GesSchemaDocumentCheck.element(position, index)
+                    values.append(documentShape(element, entries.value(at: index), chosen.isEmpty ? "" : GesSchemaDocumentCheck.join(entry, "value"), chosen))
                 }
                 // The keys are those of a Map, so they stay distinct.
                 if let shaped = try? GesValue.map(keyValues: keys, values: values) { return shaped }

@@ -201,25 +201,28 @@ public final class GesHostBuilder {
         return self
     }
 
-    private var storeListeners: [String: any GesStoreListener] = [:]
+    private var storeListeners: [String: [any GesStoreListener]] = [:]
 
-    /// Registers the native listener of a handle type the hosts this builder builds own
+    /// Registers a native listener of a handle type the hosts this builder builds own
     /// (specs/HostRuntime.md#store-listeners): it hears the entries each commit that changed the type and each batch its
-    /// native source reports created, changed and removed. An internal type has no source here yet; its Programs declare it
-    /// when they load. Returns this builder.
+    /// native source reports created, changed and removed, and a reset without the storage reports the entries it empties as
+    /// removed. A type may have several listeners, which the host calls in registration order with the same lists. An internal
+    /// type has no source here yet; its Programs declare it when they load. Returns this builder.
     ///
     /// - Parameters:
     ///   - listener: The listener. It is shared by every host this builder builds afterwards.
     ///   - typeName: The handle type name without `@`.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type is named `Transaction`, has a change route or a cache
-    ///   resolver in this builder, or already has a listener.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type is named `Transaction` or has a change route or a cache
+    ///   resolver in this builder, or the listener is already registered for the type.
     @discardableResult public func withStoreListener(_ listener: any GesStoreListener, for typeName: String) throws(GesApiError) -> Self {
         if typeName == GesHandleType.transactionTypeName { throw .invalidArgument("The handle type Transaction belongs to the host's transaction log.") }
         if changeRoutes.contains(where: { $0.type.name == typeName }) || handleSources.contains(where: { $0.type.name == typeName && !Self.owned($0) }) {
             throw .invalidArgument("The handle type \(typeName) is owned by another host.")
         }
-        if storeListeners[typeName] != nil { throw .invalidArgument("The handle type \(typeName) already has a store listener.") }
-        storeListeners[typeName] = listener
+        if storeListeners[typeName]?.contains(where: { $0 === listener }) == true {
+            throw .invalidArgument("The listener is already registered for the handle type \(typeName).")
+        }
+        storeListeners[typeName, default: []].append(listener)
         return self
     }
 

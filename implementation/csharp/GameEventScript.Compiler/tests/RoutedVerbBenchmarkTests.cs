@@ -190,7 +190,78 @@ public sealed class RoutedVerbBenchmarkTests
         var microseconds = times[Samples / 2] * 1_000_000.0 / Stopwatch.Frequency / measured;
         var fastest = times[0] * 1_000_000.0 / Stopwatch.Frequency / measured;
         Console.WriteLine($"Owned request (C#): median {microseconds:0.000} µs, fastest {fastest:0.000} µs, {(double)bytes / measured:0.0} bytes per request of 3 operations");
-        Assert.IsLessThanOrEqualTo(9000, (double)bytes / measured);
+        Assert.IsLessThanOrEqualTo(6000, (double)bytes / measured);
+    }
+
+    private const string WorkflowState = """
+        schema :Step as {
+          title: :Text max 40
+          owner: :Text max 20
+          done: :Boolean
+          estimate: :Number integer between 0 and 1000
+          notes: :List(:Text max 40) max 4
+        }
+        schema :Workflow as {
+          name: :Text max 40
+          revision: :Number integer between 0 and 100000
+          steps: :List(:Step) max 16
+        }
+        handle @Workflow of :Workflow with id :Number integer between 0 and 65535
+        """;
+
+    // A change request of one operation to an entry of ten steps, as a workflow editor sends it: the host checks it, normalizes
+    // the entry and commits it into its own storage. Two requests that undo each other keep the entry's size.
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    public void OwnedWorkflowRequestCost()
+    {
+        var type = GesSchemaSet.Parse([new GesSchemaSource("workflows.gess", WorkflowState)]).HandleTypes.Single(type => type.Name == "Workflow");
+        var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(type).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var sink = new Sink();
+        var entry = GesHandle.Create("Workflow", GesValue.GesInteger(1));
+        var steps = new GesValue[10];
+        for (var index = 0; index < steps.Length; index++)
+            steps[index] = GesValue.GesRecord("Step", ("title", GesValue.GesText($"Step {index + 1} of the release")), ("owner", GesValue.GesText("Ada")),
+                ("done", GesValue.GesBoolean(false)), ("estimate", GesValue.GesInteger(10 * index)), ("notes", GesValue.GesList([GesValue.GesText("check"), GesValue.GesText("sign")])));
+        var start = GesValue.GesRecord("Workflow", ("name", GesValue.GesText("Release 0.7")), ("revision", GesValue.GesInteger(1)), ("steps", GesValue.GesList(steps)));
+        host.SubmitChangeRequest(new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Set, "Workflow", entry, null, start)]), sink);
+        host.RunToCompletion();
+        GesChangeRequest[] requests =
+        [
+            new(1, 2, [new GesChangeOperation(GesChangeVerb.Set, "Workflow", entry, "steps[5].done", GesValue.GesBoolean(true))]),
+            new(1, 3, [new GesChangeOperation(GesChangeVerb.Set, "Workflow", entry, "steps[5].done", GesValue.GesBoolean(false))]),
+        ];
+
+        void Run(int count)
+        {
+            for (var index = 0; index < count; index++)
+            {
+                host.SubmitChangeRequest(requests[index % 2], sink);
+                host.RunToCompletion();
+            }
+        }
+
+        const int measured = 20_000;
+        Run(measured);
+        Assert.AreEqual(1 + measured, sink.Applied);
+        var times = new long[Samples];
+        long bytes = 0;
+        for (var sample = 0; sample < Samples; sample++)
+        {
+            bytes = GC.GetAllocatedBytesForCurrentThread();
+            var begin = Stopwatch.GetTimestamp();
+            Run(measured);
+            times[sample] = Stopwatch.GetTimestamp() - begin;
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        }
+
+        Array.Sort(times);
+        var microseconds = times[Samples / 2] * 1_000_000.0 / Stopwatch.Frequency / measured;
+        var fastest = times[0] * 1_000_000.0 / Stopwatch.Frequency / measured;
+        Console.WriteLine($"Owned workflow request (C#): median {microseconds:0.000} µs, fastest {fastest:0.000} µs, {(double)bytes / measured:0.0} bytes per request of 1 operation on 10 steps");
+        Assert.IsLessThanOrEqualTo(32000, (double)bytes / measured);
     }
 
     private sealed class Sink : IGesChangeAnswerSink

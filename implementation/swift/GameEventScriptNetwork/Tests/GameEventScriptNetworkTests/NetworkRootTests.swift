@@ -62,7 +62,7 @@ final class NetworkRootTests: XCTestCase {
 
         try poll()
         let owner = try pair.server.connection(client: 0)
-        for type in Self.schemas.handleTypes { try owner.own(type, resolver: host.storage.store(type.name)!) }
+        for type in Self.schemas.handleTypes { try owner.own(type, resolver: host.storageResolver(type)) }
         XCTAssertTrue(try pair.client.connection.changeRoute.subscribe(.forStore("Seat")))
         XCTAssertTrue(try pair.client.connection.changeRoute.subscribe(.forStore("Inventory")))
         try poll()

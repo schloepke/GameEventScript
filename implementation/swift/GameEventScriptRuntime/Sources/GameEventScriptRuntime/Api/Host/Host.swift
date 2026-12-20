@@ -1135,7 +1135,10 @@ extension GameEventScriptHost {
         storage.keys.clear()
         // Held states may predate the reset; every later read asks its resolver afresh.
         handleCache.clear()
+        // The entries the reset empties, which the listeners of their stores hear as removed once the host is loading again.
+        var emptied: [(store: GesInternalStore, keys: [GesHandle])] = []
         if !keepStorage {
+            for store in storage.listenedOwnStores() { emptied.append((store, (0..<store.count).map { store.key($0) })) }
             storage.clear()
             storage.log.clear()
             vm?.clearHandleCaches()
@@ -1150,6 +1153,7 @@ extension GameEventScriptHost {
             }
         }
         observer?.hostReset()
+        for (store, keys) in emptied { callListeners(store, created: [], changed: [], removed: keys) }
     }
 
     private static func timerPrecedes(_ left: GesNamedTimer, _ right: GesNamedTimer) -> Bool {
@@ -1811,14 +1815,16 @@ extension GameEventScriptHost {
     }
 
     // Hands each listener the entries the latest commit or reported batch created, changed and removed in its store, in
-    // application order, before any send fires (specs/HostRuntime.md#store-listeners). A fatal error ends the running
-    // handler, as a native publish's fault does; any other error is reported to the observer.
+    // application order, before any send fires (specs/HostRuntime.md#store-listeners). The listeners of one store hear the
+    // same lists in registration order. A fatal error ends the running handler, as a native publish's fault does, and the
+    // store's later listeners are not called; any other error is reported to the observer and the next listener still hears
+    // the lists.
     private func notifyListeners() {
         let events = storage.events
         var heard: [GesInternalStore] = []
         for start in events.indices {
             let store = events[start].store
-            guard let listener = store.listener, !heard.contains(where: { $0 === store }) else { continue }
+            guard !store.listeners.isEmpty, !heard.contains(where: { $0 === store }) else { continue }
             heard.append(store)
             var created: [GesHandle] = []
             var changed: [GesHandle] = []
@@ -1830,8 +1836,15 @@ extension GameEventScriptHost {
                 case .change: changed.append(events[index].key)
                 }
             }
-            callbackDepth += 1
-            defer { callbackDepth -= 1 }
+            callListeners(store, created: created, changed: changed, removed: removed)
+        }
+    }
+
+    // Calls the listeners of one store with the same lists, in registration order.
+    private func callListeners(_ store: GesInternalStore, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) {
+        callbackDepth += 1
+        defer { callbackDepth -= 1 }
+        for listener in store.listeners {
             do {
                 try listener.storeChanged(store.type.name, created: created, changed: changed, removed: removed)
             } catch let fault as any GesFatalRuntimeError {
@@ -1840,6 +1853,7 @@ extension GameEventScriptHost {
                 } else {
                     observer?.runtimeError(fault.diagnostic)
                 }
+                return
             } catch {
                 observer?.runtimeError(runtimeDiagnostic(GesDiagnosticCodes.runtimeStoreListenerFailure, error: error))
             }

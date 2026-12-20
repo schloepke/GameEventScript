@@ -4974,7 +4974,7 @@ binary:
 
 > **Since: Unreleased**
 
-The verbs are numbered 0 to 7; the removal of entries has no path.
+The verbs are numbered 0 to 9; the removal of entries has no path.
 
 ### Case description
 
@@ -4987,11 +4987,11 @@ binaryFixture:
   id: gesb-v1-transaction-path-unknown-verb
   resourceId: gesb-v1.transaction-path-unknown-verb
   relativePath: GesbV1/transaction-path-unknown-verb.gesb
-  sha256: 6E699B29D3425B827F97E128C56E692248C3334C3C1AF7FAF08C8D55D124DAAA
+  sha256: FB80AE38D17642DE061B802C1B320C7FAF77AA1B0396DB49AFF1BC15309CFDAC
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 0
-  derivation: "replace the verb (word D) of the first TransactionPath with 8 at file byte offset 378; retain all other bytes"
+  derivation: "replace the verb (word D) of the first TransactionPath with 10 at file byte offset 378; retain all other bytes"
 ```
 
 ### Source code under test
@@ -5340,6 +5340,290 @@ on Go(flow as @Flow, at) {
     remove first from flow.card.tags
     set flow.card.bio to 'y'
   }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: Canonical nested verb paths of an internal store read and rewrite
+
+> **Since: Unreleased**
+
+`Defaults` and `SetDefaults` teach the store the records of the path, and a checked cast lists the uncast value behind the indexes; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-internal
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-internal
+  resourceId: gesb-v1.transaction-path-internal
+  relativePath: GesbV1/transaction-path-internal.gesb
+  sha256: 132164679D50F257FC2CAA883F16FE7E796919134AB410248CD2A4649B7364EF
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: 132164679D50F257FC2CAA883F16FE7E796919134AB410248CD2A4649B7364EF
+  moduleName: paths
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: Defaults at a path takes no register list
+
+> **Since: Unreleased**
+
+`Defaults` reads only the store, the path and its label.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-defaults-list
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-defaults-list
+  resourceId: gesb-v1.transaction-path-defaults-list
+  relativePath: GesbV1/transaction-path-defaults-list.gesb
+  sha256: 0921263BF96D4BABAB4BF56372532DAE80B59836177D293B82B65B0EAFF24100
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the register list (word B) of the Defaults TransactionPath with 5 at file byte offset 395; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: SetDefaults at a path needs a record for each record of the path
+
+> **Since: Unreleased**
+
+`trail[].x` goes through one record, so its list holds one register.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-set-defaults-count
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-set-defaults-count
+  resourceId: gesb-v1.transaction-path-set-defaults-count
+  relativePath: GesbV1/transaction-path-set-defaults-count.gesb
+  sha256: 0FF8388BA10F0568096F81DD3DA1A5DDBDA9D45A6C9440AC4E7C5E36848EF60D
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the register list (word B) of the SetDefaults TransactionPath with the list of two registers (6) at file byte offset 507; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: SetDefaults at a path names no entry
+
+> **Since: Unreleased**
+
+`YRegister` is zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-set-defaults-handle
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-set-defaults-handle
+  resourceId: gesb-v1.transaction-path-set-defaults-handle
+  relativePath: GesbV1/transaction-path-set-defaults-handle.gesb
+  sha256: 0805150FB81FB7541D075CF5DAFE336ABDAEEDF01AEA745999C039422517D252
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace YRegister of the SetDefaults TransactionPath with 1 at file byte offset 503; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A path without a checked cast lists its indexes alone
+
+> **Since: Unreleased**
+
+The register of the uncast value needs the flag CheckedCast.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-checked-cast-missing
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-checked-cast-missing
+  resourceId: gesb-v1.transaction-path-checked-cast-missing
+  relativePath: GesbV1/transaction-path-checked-cast-missing.gesb
+  sha256: 540BB9C1F9E9007A0C57116C7C3A85A8CCB5DB3A8ADD6D3A3E66CDAA9DEEB76E
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the Modifiers of the Set TransactionPath with 0 at file byte offset 578; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: Only Set at a path has a checked cast
+
+> **Since: Unreleased**
+
+Arithmetic checks the kinds of its numbers itself.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-checked-cast-add
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-checked-cast-add
+  resourceId: gesb-v1.transaction-path-checked-cast-add
+  relativePath: GesbV1/transaction-path-checked-cast-add.gesb
+  sha256: F8CFF819105354D3D5B38F16C2545B381B5F5508BE452FC63D7F074621077693
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the verb (word D) of the Set TransactionPath with Add (1) at file byte offset 591; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
 }
 ```
 

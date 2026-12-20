@@ -618,6 +618,7 @@ internal sealed partial class GesBinaryBuilder
                 if (context.GetLabel(index).HasValue) return false;
                 if (context.GetInstruction(index) is not { } instruction) continue;
                 if (IsControlFlowBoundary(instruction.OpCode) || instruction is { OpCode: GesBytecodeOpCode.TransactionBegin, Flags: var flags } && (flags & GesInstructionFlag.Keyed) != 0 ||
+                    instruction is { OpCode: GesBytecodeOpCode.TransactionPath, Y.Kind: GesOperandKind.Label } ||
                     instruction.ReadsRegister(destination) || instruction.Destination.Kind == GesOperandKind.Register && instruction.Destination.RegisterRef.Id == destination.Id) return false;
             }
 

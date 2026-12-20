@@ -1222,7 +1222,7 @@ element. `name` is a field name of the state or of a record in it, in the names 
 2³¹−1 without sign or leading zero. A path has at most 16 parts, its names and indices counted alone. Each path has exactly
 one spelling, so equal texts are equal paths. The same spelling stands in the changes of a
 [proposal](#change-requests), the [issues](#answer-issues) and the keys of [parked conflicts](#parked-conflicts).
-The verbs of a [script](Language.md#places-inside-a-field) write such paths on external types with expressions as indexes.
+The verbs of a [script](Language.md#places-inside-a-field) write such paths with expressions as indexes, in an internal store through the records of the program.
 
 A path goes on through a record, also an optional one, and through one element of a List. Everything else only ends
 it: a union, a Map, a handle, a List inside a List, whose elements have no path, and a Vector, Point, Box, Disc or Poly.

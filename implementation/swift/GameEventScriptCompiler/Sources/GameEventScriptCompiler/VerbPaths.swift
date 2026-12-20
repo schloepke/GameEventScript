@@ -20,7 +20,8 @@ enum GesVerbTargetKind {
 
 // A resolved verb path: the store's type, the handle or store expression, the field and its index among the record's
 // fields in canonical (sorted) order, the element index, and the projection a projected binding reads through. A place inside a
-// field has the last field of its path, no position, and the path's text with `[]` for each of the indexes.
+// field has the last field of its path, no position, and the path's text with `[]` for each of the indexes; in an internal store
+// it also has the records the path goes through.
 struct GesVerbTarget {
     let kind: GesVerbTargetKind
     let type: GesHandleType
@@ -32,12 +33,20 @@ struct GesVerbTarget {
     var projection: String? = nil
     var path: String? = nil
     var indexes: [GesExpression] = []
+    var steps: [GesVerbStep]? = nil
+}
+
+// A field a path goes through in an internal store and the record it or, behind an index, each element of its List holds.
+struct GesVerbStep {
+    let field: String
+    let inList: Bool
+    let record: GesRecord
 }
 
 enum GesVerbPaths {
     // Resolves a path to its target, or an error message when the path does not name a part of a store this host may
     // write. A path starts at a handle, written `@X(key)` or a binding of that handle type, and goes through one top-level
-    // field and at most one list index, on an external type also further into records. An external type is writable unless `accessOf` marks it read only
+    // field and at most one list index, also further into records. An external type is writable unless `accessOf` marks it read only
     // (specs/Language.md#ownership); the host decides the rest when the block runs.
     static func resolve(
         _ path: GesExpression,
@@ -123,13 +132,8 @@ enum GesVerbPaths {
         }
         if steps.count > 1 {
             if !type.isInternal { return nested(type, record, current, steps, viewed) }
-            return .failure(
-                .init(
-                    type === GesHandleType.conflict
-                        ? "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries."
-                        : "'@\(typeName)' is stored by this program, whose verbs change whole fields; set '.\(steps[0].name)' to the whole value instead."
-                )
-            )
+            if type !== GesHandleType.conflict { return nestedInternal(type, record, current, steps, types) }
+            return .failure(.init("'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries."))
         }
 
         guard let field = record.fields.last(where: { $0.name == member }) else { return .failure(.init("':\(record.name)' has no field '\(member)'.")) }
@@ -151,7 +155,7 @@ enum GesVerbPaths {
         var text = ""
         for (position, (name, index)) in steps.enumerated() {
             guard let record = type.stateRecord(at: steps[..<position].map(\.name)) else {
-                return .failure(.init("'\(steps[position - 1].name)' holds no record, so a verb path cannot go on to '\(name)'."))
+                return .failure(noRecord(steps[position - 1].name, name))
             }
             guard let found = record.fields.first(where: { $0.name == name }) else {
                 return .failure(.init(record.computed.contains(name) ? "'\(name)' is computed by its record, so no verb sets it." : "':\(record.name)' has no field '\(name)'."))
@@ -165,10 +169,7 @@ enum GesVerbPaths {
             }
 
             if position == steps.count - 1 {
-                let parts = steps.count + indexes.count
-                if parts > GesCompilerSupport.maxChangePathParts {
-                    return .failure(.init("A verb path has at most \(GesCompilerSupport.maxChangePathParts) names and indexes of the state, and this one has \(parts)."))
-                }
+                if let error = tooLong(steps.count + indexes.count) { return .failure(error) }
                 return .success(
                     GesVerbTarget(
                         kind: index == nil ? .field : .element,
@@ -184,11 +185,69 @@ enum GesVerbPaths {
                     )
                 )
             }
-            if field.isTypedList && index == nil {
-                return .failure(.init("'\(name)' is a List, so a verb path names one of its elements, such as '\(name)[1].\(steps[position + 1].name)'."))
-            }
+            if field.isTypedList && index == nil { return .failure(noElement(name, steps[position + 1].name)) }
         }
         preconditionFailure("A nested path has steps.")
+    }
+
+    // The target of a verb at a place inside a field of an internal store's entry. The path goes through records the program
+    // defines, whose constructors make an absent one and keep its rules; a schema type of an external type has none.
+    private static func nestedInternal(
+        _ type: GesHandleType,
+        _ state: GesRecord,
+        _ handle: GesExpression,
+        _ steps: [(name: String, index: GesExpression?)],
+        _ types: [String: GesRecord]
+    ) -> Result<GesVerbTarget, GesVerbPathError> {
+        var record = state
+        var records: [GesVerbStep] = []
+        var indexes: [GesExpression] = []
+        var text = ""
+        for (position, (name, index)) in steps.enumerated() {
+            guard let field = record.fields.last(where: { $0.name == name }) else { return .failure(.init("':\(record.name)' has no field '\(name)'.")) }
+            if field.computed != nil { return .failure(.init("'\(name)' is computed by its record, so no verb sets it.")) }
+            if index != nil && !field.isTypedList { return .failure(.init("'\(name)' is no bounded List, so it has no elements.")) }
+            text += (position == 0 ? "" : ".") + name
+            if let index {
+                text += "[]"
+                indexes.append(index)
+            }
+
+            if position == steps.count - 1 {
+                if let error = tooLong(steps.count + indexes.count) { return .failure(error) }
+                return .success(
+                    GesVerbTarget(
+                        kind: index == nil ? .field : .element,
+                        type: type,
+                        record: state,
+                        handle: handle,
+                        field: field,
+                        fieldIndex: -1,
+                        index: index,
+                        path: text,
+                        indexes: indexes,
+                        steps: records
+                    )
+                )
+            }
+            let next = steps[position + 1].name
+            if field.isTypedList && index == nil { return .failure(noElement(name, next)) }
+            guard let inner = types[field.elementType ?? field.type] else { return .failure(noRecord(name, next)) }
+            records.append(GesVerbStep(field: name, inList: index != nil, record: inner))
+            record = inner
+        }
+        preconditionFailure("A nested path has steps.")
+    }
+
+    private static func tooLong(_ parts: Int) -> GesVerbPathError? {
+        let most = GesCompilerSupport.maxChangePathParts
+        return parts > most ? .init("A verb path has at most \(most) names and indexes of the state, and this one has \(parts).") : nil
+    }
+
+    private static func noRecord(_ field: String, _ next: String) -> GesVerbPathError { .init("'\(field)' holds no record, so a verb path cannot go on to '\(next)'.") }
+
+    private static func noElement(_ field: String, _ next: String) -> GesVerbPathError {
+        .init("'\(field)' is a List, so a verb path names one of its elements, such as '\(field)[1].\(next)'.")
     }
 
     // The names that lead from the state to what a field of a projection takes, through every projection between them; nil when

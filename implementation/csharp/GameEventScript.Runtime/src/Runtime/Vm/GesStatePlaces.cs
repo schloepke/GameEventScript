@@ -79,10 +79,58 @@ internal static class GesStatePlaces
         if (GesVirtualMachine.ElementIndex(storage, in slot, GesValue.GesInteger(at)) is not { } position) return false;
         var item = slot.AsList()[position];
         if (!WriteInto(storage, type.Element![0].Reference!, ref item, path, step + 1, verb, operand)) return false;
-        var copy = GesVirtualMachine.CopyList(in slot);
-        copy[position] = item;
-        slot.SetList(copy);
+        SetElement(ref slot, position, in item);
         return true;
+    }
+
+    // Applies a verb at a nested path to the value of a field in an internal store, whose records are those of the Program: they
+    // hold each of their fields, and one the verb sets to Nothing takes the value of the default record.
+    internal static bool Write(GesStorage storage, GesStoredPlace place, ref GesValue slot, in GesChangePath path, int step, GesChangeVerb verb, in GesValue operand, in GesValue fallback)
+    {
+        var at = path.Step(step).Index;
+        if (step == path.LastStep) return Apply(storage, ref slot, at, verb, operand, place.Bound, fallback);
+        if (at == 0) return WriteInto(storage, place, ref slot, path, step + 1, verb, operand);
+        if (GesVirtualMachine.ElementIndex(storage, in slot, GesValue.GesInteger(at)) is not { } position) return false;
+        var item = slot.AsList()[position];
+        if (!WriteInto(storage, place, ref item, path, step + 1, verb, operand)) return false;
+        SetElement(ref slot, position, in item);
+        return true;
+    }
+
+    private static bool WriteInto(GesStorage storage, GesStoredPlace place, ref GesValue record, in GesChangePath path, int step, GesChangeVerb verb, in GesValue operand)
+    {
+        ref readonly var created = ref place.Records[step - 1];
+        if (record.IsNothing)
+        {
+            if (!Creates(storage, path, step, verb, operand)) return false;
+            record = created;
+        }
+
+        var name = path.Step(step).Name;
+        if (record.ObjectValue is not GesCustomObject custom || created.ObjectValue is not GesCustomObject defaults || !string.Equals(custom.TypeName, defaults.TypeName, StringComparison.Ordinal) ||
+            defaults.Map.Get(name) is not { } fallback)
+            return Rejected(storage, GesTransactionReason.TypeMismatch);
+        var fields = custom.Map;
+        var value = fields.Get(name) ?? default;
+        if (!Write(storage, place, ref value, path, step, verb, operand, fallback)) return false;
+        record.SetRecord(custom.TypeName, fields.WithField(name, value));
+        return true;
+    }
+
+    private static void SetElement(ref GesValue list, int position, in GesValue item)
+    {
+        var copy = GesVirtualMachine.CopyList(in list);
+        copy[position] = item;
+        list.SetList(copy);
+    }
+
+    // Whether a verb creates the absent record its path goes on into at the step. One that only takes something away does not, and
+    // RemoveFirst rejects the block; an element the path names below is missing anyway.
+    private static bool Creates(GesStorage storage, in GesChangePath path, int step, GesChangeVerb verb, in GesValue operand)
+    {
+        if (EntersElement(path, step)) return true;
+        if (verb == GesChangeVerb.RemoveFirst) return Rejected(storage, GesTransactionReason.IndexOutOfBounds);
+        return verb != GesChangeVerb.Set || !operand.IsNothing;
     }
 
     // Writes below a record, which is created with its defaults when it is absent, unless the verb only takes something away.
@@ -90,16 +138,7 @@ internal static class GesStatePlaces
     {
         if (record.IsNothing)
         {
-            if (!EntersElement(path, step))
-            {
-                if (verb == GesChangeVerb.Set && operand.IsNothing) return false;
-                if (verb == GesChangeVerb.RemoveFirst)
-                {
-                    storage.Reject(GesTransactionReason.IndexOutOfBounds);
-                    return false;
-                }
-            }
-
+            if (!Creates(storage, path, step, verb, operand)) return false;
             record = Created(schema);
         }
 

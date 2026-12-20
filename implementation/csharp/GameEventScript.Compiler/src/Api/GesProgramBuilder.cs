@@ -213,7 +213,7 @@ public sealed class GesProgramBuilder
         }
 
         var handleTypes = BuildHandleTypeMap(modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, errors);
-        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), schemaTypeNames, errors);
+        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), schemaTypeNames, typeDefinitions, errors);
         _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
 
         errors.ThrowIfAny();

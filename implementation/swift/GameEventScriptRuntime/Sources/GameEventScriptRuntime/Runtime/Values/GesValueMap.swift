@@ -218,6 +218,14 @@ public struct GesValueMap: Hashable {
         return .init(canonicalKeys: keys, values: values)
     }
 
+    // A copy of a Record's fields with one of them set, where a field keeps its place when it holds Nothing.
+    func withField(_ key: String, _ value: GesValue) -> GesValueMap {
+        guard let index = indexOfKey(key) else { return with(key, value) }
+        var values = valueStorage
+        values[index] = value
+        return .init(canonicalKeys: keyStorage, values: values)
+    }
+
     // Key operands in scalar order for `selecting`; a map's own keys already are.
     static func sortedKeys(_ keys: [String]) -> [String] { keys.sorted(by: GesText.scalarLess) }
 

@@ -190,14 +190,38 @@ internal partial class GesVirtualMachine
         }
     }
 
-    // A verb at a place inside a field of an external type's entry (specs/Language.md#transactions): an owned entry is written as
-    // the replay of a change request writes it, a routed one takes one operation.
+    // A verb at a place inside a field of an entry (specs/Language.md#transactions): the entry of an owned external type is written
+    // as the replay of a change request writes it, a routed one takes one operation, and an internal store writes into the records
+    // of the Program, whose constructors run when the block ends.
     private void ExecuteTransactionPath(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
+        if (instruction.DU == GesPathVerb.Defaults)
+        {
+            if (storage.Store(FetchStringByPointer(instruction.StringIndex))?.Place(FetchStringByPointer(instruction.CU)) is not null) JumpAddress(instruction.TargetAddress);
+            return;
+        }
+
         if (storage.Rejected) return;
+        if (instruction.DU == GesPathVerb.SetDefaults)
+        {
+            SetPathDefaults(storage, instruction);
+            return;
+        }
+
         var verb = (GesChangeVerb)instruction.DU;
         var operand = verb == GesChangeVerb.RemoveFirst ? default : Register(instruction.AU);
+        if ((instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)
+        {
+            // A nothing written as such stays nothing; a cast that turned a value into nothing is a type mismatch.
+            if (Register(Program.UInt16IndexLists.Resolve(instruction.BU)[^1]).IsNothing) operand = default;
+            else if (operand.IsNothing)
+            {
+                storage.Reject(GesTransactionReason.TypeMismatch);
+                return;
+            }
+        }
+
         if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
         {
             ref readonly var target = ref Register(instruction.YRegister);
@@ -218,26 +242,43 @@ internal partial class GesVirtualMachine
         if (PendingRow(storage, instruction) is not { } pending || storage.Rejected) return;
         var (store, row) = pending;
         if (IndexedPath(storage, ActiveProgram!.ChangePath(instruction.CU), instruction.BU) is not { } path) return;
-        // The compiler writes no such path into an internal store, whose records their constructors keep.
-        var state = store.Type.IsInternal ? null : store.Type.Resolved.State;
+        if (store.Type.IsInternal)
+        {
+            if (store.Place(FetchStringByPointer(instruction.CU)) is not { Field: >= 0 } place) storage.Reject(GesTransactionReason.TypeMismatch);
+            else GesStatePlaces.Write(storage, place, ref storage.Field(row, place.Field), path, 0, verb, in operand, default);
+            return;
+        }
+
+        var state = store.Type.Resolved.State;
         var missing = state is null ? GesTransactionReason.TypeMismatch : GesStatePlaces.Missing(state, path);
         if (missing != GesTransactionReason.None) storage.Reject(missing);
         else GesStatePlaces.Write(storage, state!, ref storage.Field(row, store.FieldIndex(path.Name!)), path, verb, in operand);
     }
 
+    // Records what an internal store needs for a verb at a path: a default record for each record on it and the bound of its List.
+    private void SetPathDefaults(GesStorage storage, in GesBytecodeInstruction instruction)
+    {
+        if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is not null || StoreOf(storage, instruction.StringIndex) is not { } store) return;
+        var registers = Program.UInt16IndexLists.Resolve(instruction.BU);
+        var records = new GesValue[registers.Length];
+        for (var index = 0; index < records.Length; index++) records[index] = Register(registers[index]);
+        store.SetPlace(FetchStringByPointer(instruction.CU), new GesStoredPlace(store.FieldIndex(ActiveProgram!.ChangePath(instruction.CU).Name!), records, instruction.AU > 0 ? instruction.AU : long.MaxValue));
+    }
+
     // The path of a verb with the indexes its registers hold; null rejects. The place's List checks them against its length.
     private GesChangePath? IndexedPath(GesStorage storage, in GesChangePath template, ushort registers)
     {
+        var count = template.Indexes;
+        if (count == 0) return template;
         var list = Program.UInt16IndexLists.Resolve(registers);
-        if (list.Length == 0) return template;
         Span<int> indexes = stackalloc int[GesChangePath.MaxParts];
-        for (var position = 0; position < list.Length; position++)
+        for (var position = 0; position < count; position++)
         {
             if (RoutedIndex(storage, in Register(list[position])) is not { } index) return null;
             indexes[position] = index;
         }
 
-        return template.With(indexes.Slice(0, list.Length));
+        return template.With(indexes.Slice(0, count));
     }
 
     private void ExecuteTransactionVerb(in GesBytecodeInstruction instruction)

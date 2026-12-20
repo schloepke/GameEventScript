@@ -453,7 +453,8 @@ internal static class GesProgramDumper
             DiceCount => Immediate(instruction.Count),
             DiceSideCount => Immediate(instruction.ImmediateY),
             SpatialStart => Immediate(instruction.ImmediateX),
-            CountImmediate => Immediate(instruction.OpCode is GesBytecodeOpCode.SplitText or GesBytecodeOpCode.CancelTimers or GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe ? instruction.AU
+            CountImmediate => Immediate(instruction.OpCode is GesBytecodeOpCode.SplitText or GesBytecodeOpCode.CancelTimers or GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe
+                    or GesBytecodeOpCode.TransactionPath ? instruction.AU
                 : instruction.OpCode == GesBytecodeOpCode.TransactionVerb ? instruction.BU : instruction.ImmediateY),
             IndexImmediate => Immediate(instruction.Index),
             FromImmediate => Immediate(instruction.ImmediateX),
@@ -468,7 +469,12 @@ internal static class GesProgramDumper
             VerbKind => ((GesTransactionVerbKind)instruction.DU).ToString(),
             WatchCondition => FormatWatchCondition(instruction.DU),
             ArithmeticOperator => ((GesTransactionOperator)instruction.DU).ToString(),
-            PathVerb => ((GesChangeVerb)instruction.DU).ToString(),
+            PathVerb => instruction.DU switch
+            {
+                GesPathVerb.Defaults => "Defaults",
+                GesPathVerb.SetDefaults => "SetDefaults",
+                var verb => ((GesChangeVerb)verb).ToString(),
+            },
 
             JumpTarget => context.CodeLabel(instruction.TargetAddress),
             EntryTarget => context.CodeLabel(instruction.EntryAddress),
@@ -501,7 +507,7 @@ internal static class GesProgramDumper
             KeyNameList => context.ListLabel(instruction.SecondaryListIndex),
             ValueRegisterList => context.ListLabel(instruction.ListIndex),
             CaptureRegisterList => context.ListLabel(CaptureRegisterListIndex(instruction)),
-            IndexRegisterList => context.ListLabel(instruction.BU),
+            IndexRegisterList or RecordRegisterList => context.ListLabel(instruction.BU),
             TagRegisterList => context.ListLabel(GesOpcodePrinter.IsResultSend(instruction.OpCode) ? instruction.AU
                 : instruction.OpCode is GesBytecodeOpCode.EmitMessageWithTags or GesBytecodeOpCode.PublishMessageWithTags
                 ? instruction.SecondaryListIndex
@@ -562,7 +568,7 @@ internal static class GesProgramDumper
             if ((sendFlags & 0x80) != 0) builder.Append(separator).Append("Indirect");
             return;
         }
-        if (instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults)
+        if (instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults or GesBytecodeOpCode.TransactionPath)
         {
             var transactionFlags = instruction.Modifiers & 0xE0;
             if (transactionFlags == 0) return;
@@ -1540,6 +1546,8 @@ internal static class GesProgramDumper
                     return (CaptureRegisterListIndex(instruction), "Captures", ListRole.Registers);
                 case IndexRegisterList:
                     return (instruction.BU, "Indexes", ListRole.Registers);
+                case RecordRegisterList:
+                    return (instruction.BU, "Records", ListRole.Registers);
                 case TagRegisterList:
                     var index = GesOpcodePrinter.IsResultSend(instruction.OpCode) ? instruction.AU
                 : instruction.OpCode is GesBytecodeOpCode.EmitMessageWithTags or GesBytecodeOpCode.PublishMessageWithTags

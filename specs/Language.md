@@ -990,8 +990,8 @@ A verb outside a block is `validate.verbOutsideTransaction`.
 
 **Verbs.** A verb starts a statement only when an operand follows on the same line, so the verb words remain ordinary
 names elsewhere. A *path* starts at one entry, `@Name(key)`, `@Name(root, part)` or a binding of an internal handle
-type, or a binding of an external handle type, followed by at most one field and at most one List index. On an external
-type the path may go on [inside the field](#places-inside-a-field):
+type, or a binding of an external handle type, followed by at most one field and at most one List index, and may go on
+from there [inside the field](#places-inside-a-field):
 
 | Verb | Path | Effect |
 | --- | --- | --- |
@@ -1009,8 +1009,8 @@ read. A path that names no entry of a store with a state, an external type marke
 target does not admit (such as `append` to a List with an exact length, or `add` to a Text field), and a `.@member`
 are `validate.invalidVerb`.
 
-<a id="places-inside-a-field"></a>**Places inside a field.** On an external type, owned or routed, the path may go on through records and elements
-of Lists of records, and every verb but `remove` works at the place it ends at:
+<a id="places-inside-a-field"></a>**Places inside a field.** The path may go on through records and elements of Lists of records, and every verb but
+`remove` works at the place it ends at:
 
 ```ges
 transaction {
@@ -1021,17 +1021,15 @@ transaction {
 }
 ```
 
-A name or index the state's schema has no place for, a path that goes on below a List without an index or below a field
+A name or index the state's record type has no place for, a path that goes on below a List without an index or below a field
 that holds no record, a computed field at any depth and a path of more than 16 names and indexes are
 `validate.invalidVerb`; [Change paths](HostRuntime.md#change-paths) lists what a path goes through. Each index may be any
 expression; the indexes of a path run from left to right before the value. The verb does at its place what it does at a
-field of the entry, as the owner of a [change request](HostRuntime.md#change-paths) does it: a write below an absent record
-creates the record with its defaults, `set` to `nothing` there creates nothing, and no write creates an element, so an index
+field of the entry, on an external type as the owner of a [change request](HostRuntime.md#change-paths) does it: a write below an absent record
+creates the record with its defaults, in an internal store by its constructor without arguments, `set` to `nothing` there creates nothing, and no write creates an element, so an index
 outside its List rejects the block. A routed block sends one operation with the path, and on a type that asks for them
-its [base](HostRuntime.md#change-bases).
-
-The verbs of an internal store change whole fields, since the constructors of its records build them: `set @Unit(1).pos.x` is
-`validate.invalidVerb`, and `set @Unit(1).pos to :Pos(x: 3, y: @Unit(1).pos.y)` writes the record.
+its [base](HostRuntime.md#change-bases). In an internal store a path goes only through records the program defines; a field
+typed with a [schema type](Schemas.md) of an external type is written whole, since a script has no constructor for it.
 
 A binding of a [projected handle type](#projections) such as `reactor as @Reactor(:Hot)` writes the entry of
 `@Reactor`: a field of the projection names the place of the state it takes, through every projection between
@@ -1043,7 +1041,11 @@ not show and `set` of the whole entry are `validate.invalidVerb`; `remove reacto
 
 **Entries.** Writing a missing entry creates it from the record defaults first. When the block ends, every entry it
 wrote passes through its record's constructor whenever the record clamps, computes or bounds a field, so the store holds
-only Records the constructor can build: `add 200 to @Unit(2).hp` with `clamped between 0 and 100` stores 100.
+only Records the constructor can build: `add 200 to @Unit(2).hp` with `clamped between 0 and 100` stores 100. The same
+holds for the records that the block's paths lead through, such as the `weapon` of `set @Unit(2).weapon.power to 200`:
+where one of them clamps, computes or bounds a field, they pass through their constructors from the inside out, before the
+entry's, and behind a List in every element. Until then a later verb of the block works on what the earlier ones wrote, without
+clamps, at every depth.
 
 **Rejection.** A verb that cannot apply rejects the whole block; the remaining verbs are skipped and no store changes.
 None of these is a script fault:
@@ -1052,7 +1054,7 @@ None of these is a script fault:
 | --- | --- |
 | `#indexOutOfBounds` | an index outside the List, `append` beyond `max`, `remove first from` an empty List |
 | `#typeMismatch` | a value the field cannot hold, a handle of another type, arithmetic across units or on a non-number |
-| `#fieldRule` | normalization turned a field with a value into `nothing` |
+| `#fieldRule` | normalization turned a field with a value into `nothing`, of the entry or of a record on a written path |
 | `#storageLimit` | the commit would exceed the host's [storage limit](HostRuntime.md#storage) |
 | `#notOwned` | this host does not own the store: a cache or no source |
 | `#readOnly` | this host owns the store through a read-only source |

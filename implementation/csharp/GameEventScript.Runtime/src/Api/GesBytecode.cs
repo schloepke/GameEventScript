@@ -159,6 +159,18 @@ internal enum GesTransactionVerbKind : ushort
     SetDefaults = 6,
 }
 
+/// <summary>
+/// The DU words of a <see cref="GesBytecodeOpCode.TransactionPath"/> instruction beside its verbs, which are those of
+/// <see cref="GesChangeVerb"/> up to <see cref="GesChangeVerb.RemoveFirst"/>.
+/// </summary>
+internal static class GesPathVerb
+{
+    /// <summary>Jumps when the internal store knows the default records of the path.</summary>
+    internal const ushort Defaults = 8;
+    /// <summary>Records the default records of the path, which an absent record on it is made from.</summary>
+    internal const ushort SetDefaults = 9;
+}
+
 /// <summary>The operator of a <see cref="GesBytecodeOpCode.TransactionArithmetic"/> instruction, stored in its DU word.</summary>
 internal enum GesTransactionOperator : ushort
 {
@@ -1551,8 +1563,9 @@ public enum GesBytecodeOpCode : byte
     /// </summary>
     CheckSignature = 0xF2,
     /// <summary>
-    /// Stages any verb but a removal of entries at a place inside a field of an external type's entry: <c>CU</c> is the path's
-    /// text with <c>[]</c> for each index, <c>BU</c> the list of the registers that hold the indexes and <c>DU</c> the verb.
+    /// Stages any verb but a removal of entries at a place inside a field of an entry: <c>CU</c> is the path's text with
+    /// <c>[]</c> for each index, <c>BU</c> the list of the registers that hold the indexes and <c>DU</c> the verb. Two more
+    /// values of <c>DU</c> teach an internal store the default records of the path.
     /// </summary>
     TransactionPath = 0xF3,
 

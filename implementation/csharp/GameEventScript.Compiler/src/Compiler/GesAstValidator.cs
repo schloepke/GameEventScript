@@ -73,9 +73,9 @@ internal static class GesAstValidator
     internal static void ValidateModules(IReadOnlyList<GesParsedScript> modules, IReadOnlyDictionary<string, GesCallableDefinition> definitions,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesExpressionNode> constants,
         IReadOnlyDictionary<string, GesHandleType> handleTypes, HashSet<string>? enumerableHandleTypes, IReadOnlyDictionary<string, GesHandleAccess>? handleAccess,
-        bool hostLibrary, HashSet<string> schemaTypeNames, GesValidationErrors errors)
+        bool hostLibrary, HashSet<string> schemaTypeNames, IReadOnlyDictionary<string, GesTypeDefinitionNode> recordDefinitions, GesValidationErrors errors)
     {
-        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary, schemaTypeNames);
+        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary, schemaTypeNames, recordDefinitions);
         var changeRequestTypes = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < modules.Count; index++)
         {
@@ -328,7 +328,7 @@ internal static class GesAstValidator
         }
         else ValidateExpressionReferences(parsedScriptContext, path, callables, typeDefinitions, errors, scope.DeclaredTypes);
         if (verb.Value is not null) ValidateExpressionReferences(parsedScriptContext, verb.Value, callables, typeDefinitions, errors, scope.DeclaredTypes);
-        var target = GesVerbPaths.Resolve(verb.Path, name => scope.DeclaredTypes.TryGetValue(name, out var declared) ? declared : null, callables.HandleTypes, typeDefinitions, out var error, callables.HandleAccess);
+        var target = GesVerbPaths.Resolve(verb.Path, name => scope.DeclaredTypes.TryGetValue(name, out var declared) ? declared : null, callables.HandleTypes, callables.RecordDefinitions, out var error, callables.HandleAccess);
         error ??= target is null ? null : VerbError(verb.Verb, target);
         if (error is not null) errors.Add(parsedScriptContext, error, VerbName(verb.Verb), GesDiagnosticSymbolKind.Variable, GesDiagnosticCodes.ValidateInvalidVerb, verb);
     }
@@ -461,8 +461,12 @@ internal static class GesAstValidator
     // only on the callee, so every later classification reuses it instead of classifying the callee again.
     private sealed class ValidationCallables(IReadOnlyDictionary<string, GesCallableDefinition> definitions, IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
         HashSet<string>? enumerableHandleTypes = null,
-        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false, HashSet<string>? schemaTypeNames = null)
+        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false, HashSet<string>? schemaTypeNames = null,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode>? recordDefinitions = null)
     {
+        // The records the sources define, which a path goes through in an internal store because a constructor keeps their rules.
+        public IReadOnlyDictionary<string, GesTypeDefinitionNode> RecordDefinitions { get; } = recordDefinitions ?? NoRecordDefinitions;
+
         // The schema types the declared handle types make known, which a script names like a record but cannot construct.
         public bool IsSchemaType(string name) => schemaTypeNames is not null && schemaTypeNames.Contains(name);
 
@@ -1989,6 +1993,7 @@ internal static class GesAstValidator
     }
 
     private static readonly Dictionary<string, GesHandleType> NoHandleTypes = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, GesTypeDefinitionNode> NoRecordDefinitions = new(StringComparer.Ordinal);
 
     private static bool IsBuiltinConstructorType(string typeName)
         => typeName is "nothing" or "tag" or "text" or "percentage" or

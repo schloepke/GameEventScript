@@ -304,7 +304,7 @@ in order:
 | `TransactionArithmetic` | operator, store, handle register, value register, field, and with `Element` the element register |
 | `TransactionStore` | store, handle register, value register, field, with `Element` the element register, and with `CheckedCast` the uncast register |
 | `TransactionVerb` | verb, then for `Append` store, handle register, value register, field and bound; for `RemoveFirst` store, handle register and field; for `SetDefaults`, `RemoveEntry` and `RemoveParts` store and register; for `RemoveStore` the store; for `Reject` the reason |
-| `TransactionPath` | verb, store, handle register, without `RemoveFirst` the value register, path text reference, index register list |
+| `TransactionPath` | verb, then for `Defaults` store, path text reference and skip label; for `SetDefaults` store, path text reference, default record register list and bound; else store, handle register, without `RemoveFirst` the value register, path text reference, index register list |
 | `TransactionNext` | destination register, store, end label |
 | `TransactionReplace` | store, record register |
 | `TransactionCommit` | with `WithHandle` the destination register, else none |
@@ -314,10 +314,10 @@ in order:
 
 The operator prints as `Add`, `Subtract`, `Scale`, `Raise` or `Lower` and the verb as
 `Append`, `RemoveFirst`, `RemoveEntry`, `RemoveParts`, `RemoveStore`, `Reject` or
-`SetDefaults`. The verb of `TransactionPath` prints as `Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append` or
-`RemoveFirst`, and its comment quotes the store and the path, for example
+`SetDefaults`. The verb of `TransactionPath` prints as `Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append`,
+`RemoveFirst`, `Defaults` or `SetDefaults`, and its comment quotes the store and the path, for example
 `TransactionPath Set, T_Flow, r0(flow), r2, T_steps___name, Indexes_3 // "Flow", "steps[].name"`. A field prints as an integer immediate, or as `entry` for the whole entry
-(`0xFFFF`); the bound of `Append` prints as an integer immediate, and the reason of `Reject`
+(`0xFFFF`); the bound of `Append` and of `SetDefaults` at a path prints as an integer immediate, and the reason of `Reject`
 by its name (`StorageLimit`, `IndexOutOfBounds`, `TypeMismatch`, `FieldRule`, `NotOwned`).
 Nonzero flags print as `flags=` with `Overwrite` on `TransactionBegin`, `WithHandle` on
 `TransactionCommit`, `Iterate` on the store reads of keys, values and entries, `Element` for

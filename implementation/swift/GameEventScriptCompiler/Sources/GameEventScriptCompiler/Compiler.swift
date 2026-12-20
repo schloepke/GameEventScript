@@ -176,7 +176,7 @@ final class GesCompiler {
     let builder: GesBinaryBuilder
     // The internal stores the running transaction block writes, in first-write order, for its normalization loops; nil
     // outside a block.
-    var transactionWrites: [GesVerbTarget]?
+    var transactionWrites: [(type: GesHandleType, record: GesWrittenRecord)]?
 
     // Lowers the modules and declarations of a completed validation.
     init(_ validated: GesAstValidator, sources: [GesSource], options: GesCompileOptions) {

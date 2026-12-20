@@ -110,7 +110,7 @@ extension GesCompilerSupport {
             case .argumentNameList where instruction.opcode == .constructData: return 3
             case .sourceRegisterList: return 1
             case .targetRegisterList: return 0
-            case .captureRegisterList, .indexRegisterList: return 4
+            case .captureRegisterList, .indexRegisterList, .recordRegisterList: return 4
             case .tagRegisterList where instruction.opcode.isResultSend: return 3
             case .tagRegisterList where instruction.opcode == .emitMessageWithTags || instruction.opcode == .publishMessageWithTags: return 1
             default: return 2

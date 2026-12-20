@@ -41,7 +41,7 @@ enum GesProgramInternalValueValidator {
                         overwritten = overwritten || lists.contains(Int(i.word0), register)
                     } else if operand.isRegister && i.register(operand, position) == register {
                         if !allows(i, operand, kind) { throw GesProgramValidator.failure(.invalidOperand, 16, address) }
-                    } else if [.argumentRegisterList, .itemRegisterList, .valueRegisterList, .captureRegisterList, .indexRegisterList, .sourceRegisterList, .tagRegisterList].contains(operand) {
+                    } else if [.argumentRegisterList, .itemRegisterList, .valueRegisterList, .captureRegisterList, .indexRegisterList, .recordRegisterList, .sourceRegisterList, .tagRegisterList].contains(operand) {
                         if lists.contains(Int(i.list(operand)), register) { throw GesProgramValidator.failure(.invalidOperand, 16, address) }
                     }
                 }

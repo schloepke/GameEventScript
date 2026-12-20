@@ -88,6 +88,61 @@ enum GesStatePlaces {
         return true
     }
 
+    // Applies a verb at a nested path to the value of a field in an internal store, whose records are those of the Program: they
+    // hold each of their fields, and one the verb sets to Nothing takes the value of the default record.
+    static func write(
+        _ storage: GesStorage,
+        _ place: GesStoredPlace,
+        _ slot: inout GesValue,
+        _ path: GesChangePath,
+        _ position: Int,
+        _ verb: GesChangeVerb,
+        _ operand: GesValue,
+        _ fallback: GesValue
+    ) -> Bool {
+        let index = path.step(position).index
+        if position == path.lastStep { return apply(storage, &slot, index, verb, operand, place.bound, fallback) }
+        if index == 0 { return writeInto(storage, place, &slot, path, position + 1, verb, operand) }
+        guard let element = GesVirtualMachine.elementIndex(storage, slot, .integer(Int64(index))) else { return false }
+        var copy = slot.listValue!
+        if !writeInto(storage, place, &copy[element], path, position + 1, verb, operand) { return false }
+        slot = .list(copy)
+        return true
+    }
+
+    private static func writeInto(
+        _ storage: GesStorage,
+        _ place: GesStoredPlace,
+        _ record: inout GesValue,
+        _ path: GesChangePath,
+        _ position: Int,
+        _ verb: GesChangeVerb,
+        _ operand: GesValue
+    ) -> Bool {
+        let created = place.records[position - 1]
+        if record.isNothing {
+            if !creates(storage, path, position, verb, operand) { return false }
+            record = created
+        }
+
+        let name = path.step(position).name
+        guard let typeName = record.customTypeName, typeName == created.customTypeName, let fields = record.asMap, let fallback = created.asMap?.get(name) else {
+            return rejected(storage, .typeMismatch)
+        }
+        var value = fields.get(name) ?? .nothing
+        if !write(storage, place, &value, path, position, verb, operand, fallback) { return false }
+        record = .record(typeName: typeName, fields: fields.withField(name, value))
+        return true
+    }
+
+    // Whether a verb creates the absent record its path goes on into at the step. One that only takes something away does not,
+    // and removeFirst rejects the block; an element the path names below is missing anyway.
+    private static func creates(_ storage: GesStorage, _ path: GesChangePath, _ position: Int, _ verb: GesChangeVerb, _ operand: GesValue) -> Bool {
+        if entersElement(path, position) { return true }
+        if verb == .removeFirst { return rejected(storage, .indexOutOfBounds) }
+        return verb != .set || !operand.isNothing
+    }
+
     // Writes below a record, which is created with its defaults when it is absent, unless the verb only takes something away.
     private static func writeInto(
         _ storage: GesStorage,
@@ -100,10 +155,7 @@ enum GesStatePlaces {
     ) -> Bool {
         var target = record
         if target.isNothing {
-            if !entersElement(path, position) {
-                if verb == .set && operand.isNothing { return false }
-                if verb == .removeFirst { return rejected(storage, .indexOutOfBounds) }
-            }
+            if !creates(storage, path, position, verb, operand) { return false }
             target = created(schema)
         }
 

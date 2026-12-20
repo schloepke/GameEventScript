@@ -106,7 +106,7 @@ enum GesProgramValidator {
         var validatedLists: [Int: Set<UInt16>?] = [:]
         // A tag or type name shared by many instructions is checked once, so that a long name cannot make validation quadratic.
         var validatedNames: Set<Int> = []
-        var paths: [UInt16: (indexes: Int, endsInElement: Bool)] = [:]
+        var paths: [UInt16: (indexes: Int, records: Int, endsInElement: Bool)] = [:]
         for (index, instruction) in p.code.enumerated() { try validateInstruction(p, instruction, index, ids, handleTypeNames, storeTypeNames, &validatedLists, &validatedNames, &paths) }
         try GesProgramDebugValidator.validate(p)
         try GesProgramDebugValidator.validateOpaque(p)
@@ -235,7 +235,7 @@ enum GesProgramValidator {
         _ storeTypeNames: Set<String>,
         _ validatedLists: inout [Int: Set<UInt16>?],
         _ validatedNames: inout Set<Int>,
-        _ paths: inout [UInt16: (indexes: Int, endsInElement: Bool)]
+        _ paths: inout [UInt16: (indexes: Int, records: Int, endsInElement: Bool)]
     ) throws {
         if !validModifiers(i) { throw failure(.invalidOperand, 16, index) }
         if i.opcode.isResultSend {
@@ -289,7 +289,7 @@ enum GesProgramValidator {
                 // A path shared by many instructions is read once. A path of one name belongs to the other transaction opcodes.
                 if paths[i.c] == nil {
                     guard let (path, indexes) = GesChangePath.parseTemplate(p.stringConstants[Int(i.c)]), path.isNested else { throw failure(.invalidOperand, 16, index) }
-                    paths[i.c] = (indexes, path.endsInElement)
+                    paths[i.c] = (indexes, path.lastStep, path.endsInElement)
                 }
                 let verb = GesChangeVerb(pathVerb: i.d)
                 if paths[i.c]!.endsInElement && (verb == .append || verb == .removeFirst) { throw failure(.invalidOperand, 16, index) }
@@ -375,7 +375,12 @@ enum GesProgramValidator {
                 }
             }
         }
-        if i.opcode == .transactionPath && p.uint16IndexLists[Int(i.b)].count != paths[i.c]!.indexes { throw failure(.invalidOperand, 16, index) }
+        if i.opcode == .transactionPath && i.d != GesPathVerb.defaults {
+            // One register for each index, and with CheckedCast the uncast one; or one default record for each record of the path.
+            let path = paths[i.c]!
+            let registers = i.d == GesPathVerb.setDefaults ? path.records : path.indexes + (i.modifiers & 0x40 != 0 ? 1 : 0)
+            if p.uint16IndexLists[Int(i.b)].count != registers { throw failure(.invalidOperand, 16, index) }
+        }
         if i.opcode == .constructData {
             let type = p.stringConstants[Int(i.word1)]
             if type != "handlerSet" && p.uint16IndexLists[Int(i.a)].count > GesLiteralForms.maxParameters { throw failure(.invalidOperand, 16, index) }
@@ -405,6 +410,7 @@ enum GesProgramValidator {
         set(0xe0, [.emitNamed, .publishNamed, .emitOn, .publishOn])  // Repeat, WithTags, Indirect
         set(0x60, [.transactionBegin])  // Overwrite, Keyed
         set(0x60, [.transactionStore])  // Element, CheckedCast
+        set(0x40, [.transactionPath])  // CheckedCast
         set(0x20, [.transactionArithmetic, .makeHandle])  // Element
         set(0x20, [.transactionCommit])  // WithHandle
         return masks
@@ -444,8 +450,12 @@ enum GesProgramValidator {
             case nil: return false
             }
         case .transactionPath:
-            guard let verb = GesChangeVerb(pathVerb: i.d) else { return false }
-            return i.word0 == 0 && (verb != .removeFirst || i.a == 0)
+            if i.word0 != 0 || i.modifiers & 0x40 != 0 && i.d != GesChangeVerb.set.pathVerb { return false }
+            switch i.d {
+            case GesPathVerb.defaults: return i.a == 0 && i.b == 0
+            case GesPathVerb.setDefaults: return i.word2 == 0
+            default: return GesChangeVerb(pathVerb: i.d).map { $0 != .removeFirst || i.a == 0 } ?? false
+            }
         case .transactionNext:
             return i.payload == 0
         case .transactionDefaults, .transactionReplace:
@@ -527,7 +537,13 @@ extension GesBytecodeInstruction {
             case .removeStore: return [.verbKind, .storeName]
             default: return opcode.operands
             }
-        case .transactionPath: return GesChangeVerb(pathVerb: d) == .removeFirst ? [.pathVerb, .storeName, .objectRegister, .changePath, .indexRegisterList] : opcode.operands
+        case .transactionPath:
+            switch d {
+            case GesChangeVerb.removeFirst.pathVerb: return [.pathVerb, .storeName, .objectRegister, .changePath, .indexRegisterList]
+            case GesPathVerb.defaults: return [.pathVerb, .storeName, .changePath, .jumpTarget]
+            case GesPathVerb.setDefaults: return [.pathVerb, .storeName, .changePath, .recordRegisterList, .countImmediate]
+            default: return opcode.operands
+            }
         case .transactionBegin: return modifiers & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []
         case .transactionCommit: return element ? [.targetRegister] : []
         case .makeHandle: return element ? opcode.operands + [.auxARegister] : opcode.operands
@@ -566,7 +582,7 @@ extension GesBytecodeInstruction {
         case .messageShapeList where opcode == .loadMessage: word1
         case .keyNameList: word1
         case .argumentNameList where opcode == .constructData: a
-        case .captureRegisterList, .indexRegisterList: b
+        case .captureRegisterList, .indexRegisterList, .recordRegisterList: b
         case .tagRegisterList where opcode.isResultSend: a
         case .tagRegisterList where opcode == .emitMessageWithTags || opcode == .publishMessageWithTags: word1
         default: word2

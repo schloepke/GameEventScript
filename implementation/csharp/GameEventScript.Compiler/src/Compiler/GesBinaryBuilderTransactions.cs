@@ -45,10 +45,20 @@ internal sealed partial class GesBinaryBuilder
         => AddOpcode(GesBytecodeOpCode.TransactionVerb, x: GesOperand.Text(store), y: GesOperand.Register(target), c: GesOperand.U16(field),
             d: GesOperand.U16((ushort)GesTransactionVerbKind.RemoveFirst));
 
-    // A verb at a nested path, with `[]` for each index and the registers that hold them; RemoveFirst takes no value.
-    public GesBinaryBuilder TransactionPath(GesChangeVerb verb, string store, GesRegisterRef target, GesRegisterRef? value, string path, IReadOnlyList<GesRegisterRef> indexes)
-        => AddOpcode(GesBytecodeOpCode.TransactionPath, x: GesOperand.Text(store), y: GesOperand.Register(target), a: value is { } operand ? GesOperand.Register(operand) : default,
+    // A verb at a nested path, with `[]` for each index and the registers that hold them; RemoveFirst takes no value. A checked
+    // cast has the uncast value behind the indexes.
+    public GesBinaryBuilder TransactionPath(GesChangeVerb verb, string store, GesRegisterRef target, GesRegisterRef? value, string path, IReadOnlyList<GesRegisterRef> indexes, bool checkedCast = false)
+        => AddOpcode(GesBytecodeOpCode.TransactionPath, flags: checkedCast ? GesInstructionFlag.CheckedCast : GesInstructionFlag.None, x: GesOperand.Text(store), y: GesOperand.Register(target), a: value is { } operand ? GesOperand.Register(operand) : default,
             b: GesOperand.RegisterList(indexes), c: GesOperand.Text(path), d: GesOperand.U16((ushort)verb));
+
+    // Continues at the label when the internal store knows the default records of the path.
+    public GesBinaryBuilder TransactionPathDefaults(string store, string path, GesLabelRef skip)
+        => AddOpcode(GesBytecodeOpCode.TransactionPath, x: GesOperand.Text(store), y: GesOperand.Label(skip), c: GesOperand.Text(path), d: GesOperand.U16(GesPathVerb.Defaults));
+
+    // Records the default records of a path from the outside in and the bound of the List at its end, or 0.
+    public GesBinaryBuilder TransactionSetPathDefaults(string store, string path, IReadOnlyList<GesRegisterRef> records, ushort bound)
+        => AddOpcode(GesBytecodeOpCode.TransactionPath, x: GesOperand.Text(store), a: GesOperand.U16(bound), b: GesOperand.RegisterList(records), c: GesOperand.Text(path),
+            d: GesOperand.U16(GesPathVerb.SetDefaults));
 
     // Removes one entry, every part of a root, or with no target every entry of the store.
     public GesBinaryBuilder TransactionRemove(GesTransactionVerbKind kind, string store, GesRegisterRef? target)
@@ -71,6 +81,9 @@ internal sealed partial class GesBinaryBuilder
 
     public GesBinaryBuilder StoreBytes(GesRegisterRef destination, string store)
         => AddOpcode(GesBytecodeOpCode.StoreBytes, dst: GesOperand.Register(destination), x: GesOperand.Text(store));
+
+    public GesBinaryBuilder TransactionReject(GesTransactionReason reason)
+        => AddOpcode(GesBytecodeOpCode.TransactionVerb, c: GesOperand.U16((ushort)reason), d: GesOperand.U16((ushort)GesTransactionVerbKind.Reject));
 
     private GesBinaryBuilder TransactionVerb(GesTransactionVerbKind kind, string store, GesOperand target)
         => AddOpcode(GesBytecodeOpCode.TransactionVerb, x: GesOperand.Text(store), y: target, d: GesOperand.U16((ushort)kind));

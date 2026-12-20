@@ -140,13 +140,34 @@ extension GesVirtualMachine {
         }
     }
 
-    // A verb at a place inside a field of an external type's entry (specs/Language.md#transactions): an owned entry is written as
-    // the replay of a change request writes it, a routed one takes one operation.
+    // A verb at a place inside a field of an entry (specs/Language.md#transactions): the entry of an owned external type is written
+    // as the replay of a change request writes it, a routed one takes one operation, and an internal store writes into the records
+    // of the Program, whose constructors run when the block ends.
     func executeTransactionPath(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
+        if instruction.d == GesPathVerb.defaults {
+            if storage.store(text(instruction.word1))?.place(text(instruction.c)) != nil { ip = Int(instruction.word2) }
+            return
+        }
+
         if storage.rejected { return }
+        if instruction.d == GesPathVerb.setDefaults {
+            setPathDefaults(storage, instruction)
+            return
+        }
+
         let verb = GesChangeVerb(pathVerb: instruction.d)!
-        let operand = verb == .removeFirst ? .nothing : value(Int(instruction.a))
+        var operand = verb == .removeFirst ? .nothing : value(Int(instruction.a))
+        if instruction.modifiers & Self.checkedCastFlag != 0 {
+            // A nothing written as such stays nothing; a cast that turned a value into nothing is a type mismatch.
+            if value(Int(program.uint16IndexLists[Int(instruction.b)].last!)).isNothing {
+                operand = .nothing
+            } else if operand.isNothing {
+                storage.reject(.typeMismatch)
+                return
+            }
+        }
+
         var path = linked!.changePath(instruction.c)
         if let routed = storage.routed(text(instruction.word1)) {
             let target = value(Int(instruction.word2))
@@ -163,8 +184,16 @@ extension GesVirtualMachine {
         }
 
         guard let (store, row) = try pendingRow(storage, instruction), !storage.rejected, fillIndexes(storage, &path, instruction.b) else { return }
-        // The compiler writes no such path into an internal store, whose records their constructors keep.
-        guard !store.type.isInternal, let state = store.type.resolved.state else {
+        if store.type.isInternal {
+            guard let place = store.place(text(instruction.c)), place.field >= 0 else {
+                storage.reject(.typeMismatch)
+                return
+            }
+            var slot = storage.field(row, place.field)
+            if GesStatePlaces.write(storage, place, &slot, path, 0, verb, operand, .nothing) { storage.setField(row, place.field, slot) }
+            return
+        }
+        guard let state = store.type.resolved.state else {
             storage.reject(.typeMismatch)
             return
         }
@@ -176,6 +205,15 @@ extension GesVirtualMachine {
         let field = store.fieldIndex(path.name!)
         var slot = storage.field(row, field)
         if GesStatePlaces.write(storage, state, &slot, path, verb, operand) { storage.setField(row, field, slot) }
+    }
+
+    // Records what an internal store needs for a verb at a path: a default record for each record on it and the bound of its List.
+    private func setPathDefaults(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) {
+        let name = text(instruction.word1)
+        guard storage.routed(name) == nil, let store = Self.storeOf(storage, name) else { return }
+        let records = program.uint16IndexLists[Int(instruction.b)].map { value(Int($0)) }
+        let field = store.fieldIndex(linked!.changePath(instruction.c).name!)
+        store.setPlace(text(instruction.c), GesStoredPlace(field: field, records: records, bound: instruction.a > 0 ? Int64(instruction.a) : .max))
     }
 
     // Gives a verb's path the indexes its registers hold; false rejects. The place's List checks them against its length.

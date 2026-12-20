@@ -176,6 +176,16 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         return new GesValueMap(keys, values);
     }
 
+    // A copy of a Record's fields with one of them set, where a field keeps its place when it holds Nothing.
+    internal GesValueMap WithField(string key, in GesValue value)
+    {
+        var index = FindKeyIndex(key);
+        if (index < 0) return With(key, value);
+        var replaced = (GesValue[])_values.Clone();
+        replaced[index] = value;
+        return new GesValueMap(_keys, replaced);
+    }
+
     // A map of the same keys with other values, in the order of the keys.
     internal GesValueMap WithValues(GesValue[] values) => _handles is null ? new GesValueMap(_keys, values) : new GesValueMap(_keys[..TextKeyCount], _handles, values);
 

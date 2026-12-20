@@ -1310,33 +1310,268 @@ error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-se
 
 ---
 
-## Test: a verb on an internal store goes no deeper than a field
+## Test: a nested verb path on an internal store passes its records through their constructors
 
-The entries of a store this Program declares are built by the constructors of their records, so a verb changes a whole field:
-`set` the record instead.
+The store learns the default records of the path and the bound of its List once, then the verb is one `TransactionPath`. The value
+is cast to the type of its place, with the uncast one behind the indexes. Behind the verbs the elements of `trail` pass the
+constructor of `:Pos` before the entry passes that of `:Unit`.
 
 ### Case description
 
 ```yaml
 gesBlock: case
 id: nested-path-internal-store
+kind: bytecodeSnapshot
 sources:
   - name: nested-path-internal-store.ges
     program: main
-handles:
-  schemas: ["schema :Card as { bio: :Text max 8 optional, points: :Number integer between 0 and 100 default 5, level: :Number computed by points * 2, tags: :List(:Text max 4) max 3 default [], grid: :List(:Number) exactly 2 default 0 }\nschema :Step as { name: :Text max 8, card: :Card optional }\nschema :Flow as { card: :Card, steps: :List(:Step) max 4 default [], wins: :Number default 0 }\nprojection :Shown of :Flow as { title: card, bio: card.bio, wins }\nhandle @Flow of :Flow with id :Number integer between 0 and 999\n"]
-  resolvers: []
 ```
 
 ### Source code under test
 
 ```ges
 module main
-record :Pos as { x: :Number default 0 }
-record :Unit as { pos: :Pos default :Pos(0) }
+record :Pos as { x: :Number clamped between 0 and 9 default 0 }
+record :Unit as { pos: :Pos, trail: :List(:Pos) max 2 default [] }
 handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go(at) {
+  transaction {
+    set @Unit(1).trail[at].x to 3
+    append :Pos(x: 1) to @Unit(1).trail
+  }
+}
+```
+
+### Expected Game Event Script Assembler
+
+```gesa
+// -------------------------------------------------------------------------------
+//  Module: main
+//  Type: Game Event Script Assembler
+//  Format version: 1.0
+// -------------------------------------------------------------------------------
+
+.gesb 1
+.module "main"
+.program-version 0
+
+// -------------------------------------------------------------------------------
+.region "Source: nested-path-internal-store.ges"
+
+.segment source "nested-path-internal-store.ges"
+
+module main
+record :Pos as { x: :Number clamped between 0 and 9 default 0 }
+record :Unit as { pos: :Pos, trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go(at) {
+  transaction {
+    set @Unit(1).trail[at].x to 3
+    append :Pos(x: 1) to @Unit(1).trail
+  }
+}
+
+.region-end "Source: nested-path-internal-store.ges"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Text"
+
+.segment text
+
+T_at:				.text "at"
+T_Go:				.text "Go"
+T_x:				.text "x"
+T_Pos:				.text "Pos"
+T_pos:				.text "pos"
+T_trail:			.text "trail"
+T_Unit:				.text "Unit"
+T_trail___x:		.text "trail[].x"
+T_main:				.text "main"
+
+.region-end "Text"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Lists"
+
+.segment lists
+
+U16_0:				.u16 [0]
+U16_1:				.u16 []
+Keys_2:				.texts [T_x] // "x"
+Keys_3:				.texts [T_pos, T_trail] // "pos", "trail"
+U16_4:				.u16 [58184, 26798, 14633, 62575, 6, 0, 65535, 1, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 44, 0, 0, 0]
+Records_5:			.registers [r1]
+Indexes_6:			.registers [r0, r1]
+
+.region-end "Lists"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Bindings"
+
+.segment bind
+
+Handler_Go:			.bind MessageHandler id=0 name=T_Go args=[T_at] entry=Go // "Go(at)"
+Record_Pos:			.bind Record id=0 name=T_Pos args=[T_x] entry=record_Pos // "Pos(x)"
+Record_Unit:		.bind Record id=1 name=T_Unit args=[T_pos, T_trail] entry=record_Unit // "Unit(pos, trail)"
+StoreType_Unit:		.bind StoreType id=none name=T_Unit hash=0xf46f392968aee348 state=T_Unit id=integer(1..99) entryBytes=44 // "@Unit"
+
+.region-end "Bindings"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Code"
+
+.segment code
+
+.source-line "nested-path-internal-store.ges" 5 | on Go(at) {
+Go:					 // handler Go(at)
+					RegisterLocals #6
+
+.source-line "nested-path-internal-store.ges" 6 |   transaction {
+					TransactionBegin
+
+.source-line "nested-path-internal-store.ges" 7 |     set @Unit(1).trail[at].x to 3
+					TransactionPath Defaults, T_Unit, T_trail___x, Go_11 // "Unit", "trail[].x"
+					TransactionDefaults T_Unit, Go_8 // "Unit"
+					StageNothing
+					StageNothing
+					CreateRecord r1, Record_Unit // "Unit(pos, trail)"
+					TransactionVerb SetDefaults, T_Unit, r1 // "Unit"
+Go_8:				StageNothing
+					CreateRecord r1, Record_Pos // "Pos(x)"
+					TransactionPath SetDefaults, T_Unit, T_trail___x, Records_5, #0 // "Unit", "trail[].x"
+Go_11:				LoadInteger r1, #1
+					MakeHandle r2, T_Unit, r1 // "Unit"
+					LoadInteger r1, #3
+					CastNumeric r3, r1
+					TransactionPath Set, T_Unit, r2, r3, T_trail___x, Indexes_6 flags=CheckedCast // "Unit", "trail[].x"
+
+.source-line "nested-path-internal-store.ges" 8 |     append :Pos(x: 1) to @Unit(1).trail
+					TransactionDefaults T_Unit, Go_21 // "Unit"
+					StageNothing
+					StageNothing
+					CreateRecord r2, Record_Unit // "Unit(pos, trail)"
+					TransactionVerb SetDefaults, T_Unit, r2 // "Unit"
+Go_21:				LoadInteger r2, #1
+					MakeHandle r1, T_Unit, r2 // "Unit"
+					StageInteger #1
+					CreateRecord r2, Record_Pos // "Pos(x)"
+					CastCustom r3, r2, T_Pos // "Pos"
+					TransactionVerb Append, T_Unit, r1, r3, #1, #2 // "Unit"
+
+.source-line "nested-path-internal-store.ges" 6 |   transaction {
+Go_27:				TransactionNext r1, T_Unit, Go_51 // "Unit"
+					MemberAccess r2, T_pos, r1 // "pos"
+					MemberAccess r3, T_trail, r1 // "trail"
+					IteratorCreateOrJump r1, r3, Go_46
+					ListBuilderCreate r4
+Go_32:				IteratorNext r5, r1, Go_44
+					JumpIfNothing r5, Go_42
+					MemberAccess r6, T_x, r5 // "x"
+					StageRegister r6
+					CreateRecord r5, Record_Pos // "Pos(x)"
+					JumpIfNothing r6, Go_42
+					MemberAccess r6, T_x, r5 // "x"
+					JumpIfNothing r6, Go_41
+					Jump Go_42
+Go_41:				TransactionVerb Reject, FieldRule
+Go_42:				ListBuilderAdd r4, r5
+					Jump Go_32
+Go_44:				IteratorClose r1
+					ListBuilderFinish r3, r4
+Go_46:				StageRegister r2
+					StageRegister r3
+					CreateRecord r2, Record_Unit // "Unit(pos, trail)"
+					TransactionReplace T_Unit, r2 // "Unit"
+					Jump Go_27
+Go_51:				TransactionCommit
+
+.source-line "nested-path-internal-store.ges" 5 | on Go(at) {
+					ReturnVoid
+
+.source-line "nested-path-internal-store.ges" 2 | record :Pos as { x: :Number clamped between 0 and 9 default 0 }
+record_Pos:			 // record Pos(x)
+					RegisterLocals #2
+					JumpIfNothing r0(x), record_Pos_56
+					Jump record_Pos_57
+record_Pos_56:		LoadInteger r0(x), #0
+record_Pos_57:		CastNumeric r0(x), r0(x)
+					LoadInteger r1, #0
+					LoadInteger r2, #9
+					Clamp r0(x), r0(x), r1, r2
+					CastNumeric r0(x), r0(x)
+					StageRegister r0(x)
+					CreateMap r1, Keys_2 // "x"
+					CreateRecordValue r2, r1, T_Pos // "Pos"
+					ReturnValue r2
+
+.source-line "nested-path-internal-store.ges" 3 | record :Unit as { pos: :Pos, trail: :List(:Pos) max 2 default [] }
+record_Unit:		 // record Unit(pos, trail)
+					RegisterLocals #4
+					CastCustom r0(pos), r0(pos), T_Pos // "Pos"
+					JumpIfNothing r1(trail), record_Unit_70
+					Jump record_Unit_71
+record_Unit_70:		CreateList r1(trail)
+record_Unit_71:		ListBuilderCreate r2
+					LoadInteger r3, #0
+					LoadInteger r4, #2
+					Cast r1(trail), r1(trail), List
+					JumpIfNothing r1(trail), record_Unit_90
+					Count r3, r1(trail)
+					Greater r5, r3, r4
+					JumpIfTrue r5, record_Unit_90
+					IteratorCreateOrJump r3, r1(trail), record_Unit_90
+record_Unit_80:		IteratorNext r4, r3, record_Unit_87
+					CastCustom r4, r4, T_Pos // "Pos"
+					JumpIfNothing r4, record_Unit_85
+					ListBuilderAdd r2, r4
+					Jump record_Unit_80
+record_Unit_85:		IteratorClose r3
+					Jump record_Unit_90
+record_Unit_87:		IteratorClose r3
+					ListBuilderFinish r1(trail), r2
+					Jump record_Unit_91
+record_Unit_90:		LoadNothing r1(trail)
+record_Unit_91:		StageRegister r0(pos)
+					StageRegister r1(trail)
+					CreateMap r2, Keys_3 // "pos", "trail"
+					CreateRecordValue r3, r2, T_Unit // "Unit"
+					ReturnValue r3
+
+.region-end "Code"
+// -------------------------------------------------------------------------------
+
+```
+
+---
+
+## Test: a nested path on an internal store names a field of the record
+
+`:Card` has no field `color`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-path-internal-unknown
+sources:
+  - name: nested-path-internal-unknown.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Card as { points: :Number default 5, level: :Number computed by points * 2, tags: :List(:Text) max 2 default [] }
+record :Step as { card: :Card }
+record :Flow as { card: :Card, steps: :List(:Step) max 3 default [], any: :Number default 0 }
+handle @Flow of :Flow with id :Number integer between 0 and 9
 on Go {
-  transaction { set @Unit(1).pos.x to 3 }
+  transaction { set @Flow(1).card.color to 1 }
 }
 ```
 
@@ -1344,5 +1579,223 @@ on Go {
 
 ```yaml
 gesBlock: expect
-error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-store.ges, line: 6, column: 17 }
+error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-unknown.ges, line: 7, column: 17 }
+```
+
+---
+
+## Test: a nested path on an internal store names a computed field
+
+The record computes `level`, at any depth.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-path-internal-computed
+sources:
+  - name: nested-path-internal-computed.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Card as { points: :Number default 5, level: :Number computed by points * 2, tags: :List(:Text) max 2 default [] }
+record :Step as { card: :Card }
+record :Flow as { card: :Card, steps: :List(:Step) max 3 default [], any: :Number default 0 }
+handle @Flow of :Flow with id :Number integer between 0 and 9
+on Go {
+  transaction { set @Flow(1).steps[1].card.level to 1 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-computed.ges, line: 7, column: 17 }
+```
+
+---
+
+## Test: a nested path on an internal store goes on below a List
+
+A List of records needs the index of an element.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-path-internal-list
+sources:
+  - name: nested-path-internal-list.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Card as { points: :Number default 5, level: :Number computed by points * 2, tags: :List(:Text) max 2 default [] }
+record :Step as { card: :Card }
+record :Flow as { card: :Card, steps: :List(:Step) max 3 default [], any: :Number default 0 }
+handle @Flow of :Flow with id :Number integer between 0 and 9
+on Go {
+  transaction { set @Flow(1).steps.card.points to 1 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-list.ges, line: 7, column: 17 }
+```
+
+---
+
+## Test: a nested path on an internal store goes on below a number
+
+`any` holds no record.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-path-internal-no-record
+sources:
+  - name: nested-path-internal-no-record.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Card as { points: :Number default 5, level: :Number computed by points * 2, tags: :List(:Text) max 2 default [] }
+record :Step as { card: :Card }
+record :Flow as { card: :Card, steps: :List(:Step) max 3 default [], any: :Number default 0 }
+handle @Flow of :Flow with id :Number integer between 0 and 9
+on Go {
+  transaction { set @Flow(1).any.points to 1 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-no-record.ges, line: 7, column: 17 }
+```
+
+---
+
+## Test: remove takes no nested place of an internal store
+
+`remove` removes an entry; `set` to `nothing` gives a field its default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-path-internal-remove
+sources:
+  - name: nested-path-internal-remove.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Card as { points: :Number default 5, level: :Number computed by points * 2, tags: :List(:Text) max 2 default [] }
+record :Step as { card: :Card }
+record :Flow as { card: :Card, steps: :List(:Step) max 3 default [], any: :Number default 0 }
+handle @Flow of :Flow with id :Number integer between 0 and 9
+on Go {
+  transaction { remove @Flow(1).card.points }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-remove.ges, line: 7, column: 17 }
+```
+
+---
+
+## Test: a nested path on an internal store takes the verbs of its place
+
+`add` changes numbers, and `tags` holds Texts.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-path-internal-arithmetic
+sources:
+  - name: nested-path-internal-arithmetic.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Card as { points: :Number default 5, level: :Number computed by points * 2, tags: :List(:Text) max 2 default [] }
+record :Step as { card: :Card }
+record :Flow as { card: :Card, steps: :List(:Step) max 3 default [], any: :Number default 0 }
+handle @Flow of :Flow with id :Number integer between 0 and 9
+on Go {
+  transaction { add 1 to @Flow(1).card.tags }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-arithmetic.ges, line: 7, column: 17 }
+```
+
+---
+
+## Test: a nested path on an internal store stops at a schema type
+
+The field holds a schema type of an external handle type, for which a script has no constructor: `set` the field to a whole value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-path-internal-schema-type
+sources:
+  - name: nested-path-internal-schema-type.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { points: :Number integer between 0 and 100 default 5 }\nschema :Flow as { card: :Card }\nhandle @Flow of :Flow with id :Number integer between 0 and 999\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+record :Note as { card: :Card }
+handle @Note of :Note with id :Number integer between 0 and 9
+on Go(flow as @Flow) {
+  transaction { set @Note(1).card to flow.card }
+  transaction { set @Note(1).card.points to 1 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: nested-path-internal-schema-type.ges, line: 6, column: 17 }
 ```

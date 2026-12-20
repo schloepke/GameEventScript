@@ -113,6 +113,7 @@ internal static class GesOpcodePrinter
         ValueRegisterList,
         CaptureRegisterList,
         IndexRegisterList,
+        RecordRegisterList,
         SourceRegisterList,
         TargetRegisterList,
         TagRegisterList,
@@ -204,9 +205,13 @@ internal static class GesOpcodePrinter
                 GesTransactionVerbKind.RemoveStore => [VerbKind, StoreName],
                 _ => [VerbKind, FieldImmediate],
             },
-            GesBytecodeOpCode.TransactionPath => instruction.DU == (ushort)GesChangeVerb.RemoveFirst
-                ? [PathVerb, StoreName, ObjectRegister, ChangePath, IndexRegisterList]
-                : [PathVerb, StoreName, ObjectRegister, ValueRegister, ChangePath, IndexRegisterList],
+            GesBytecodeOpCode.TransactionPath => instruction.DU switch
+            {
+                (ushort)GesChangeVerb.RemoveFirst => [PathVerb, StoreName, ObjectRegister, ChangePath, IndexRegisterList],
+                GesPathVerb.Defaults => [PathVerb, StoreName, ChangePath, JumpTarget],
+                GesPathVerb.SetDefaults => [PathVerb, StoreName, ChangePath, RecordRegisterList, CountImmediate],
+                _ => [PathVerb, StoreName, ObjectRegister, ValueRegister, ChangePath, IndexRegisterList],
+            },
             GesBytecodeOpCode.TransactionNext => [TargetRegister, StoreName, JumpTarget],
             GesBytecodeOpCode.TransactionReplace => [StoreName, ObjectRegister],
             GesBytecodeOpCode.TransactionCommit => (instruction.InstructionFlags & GesInstructionFlag.WithHandle) != 0 ? [TargetRegister] : [],

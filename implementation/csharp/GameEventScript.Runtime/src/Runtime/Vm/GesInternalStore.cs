@@ -10,6 +10,10 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Runtime.Vm;
 
+// The entry's field a verb's path starts at, the default records on the path, from the outside in, which the constructors of the
+// Program build without arguments, and the most elements the List at its end may hold; long.MaxValue without a bound.
+internal sealed record GesStoredPlace(int Field, GesValue[] Records, long Bound);
+
 // The host's storage of one internal handle type (specs/Language.md#stores, specs/HostRuntime.md#internal-stores): the
 // keys in key order with one column per field in canonical field order, the revision and the logical bytes of each
 // entry. It answers state reads as the type's resolver, so reads take the same path as every other handle type.
@@ -32,6 +36,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The computed fields of the schemas an external store's state reaches, by name, which a resolved state carries and the
     // stored fields leave out; null when none has any.
     private Dictionary<string, GesResolvedComputed[]>? _computed;
+
+    // What the store knows of the places its Programs' verbs write inside a field, by the path's text; null before the first.
+    private Dictionary<string, GesStoredPlace>? _places;
 
     internal GesInternalStore(GesHandleType type, ulong hash, long entryBytes)
     {
@@ -183,6 +190,11 @@ internal sealed class GesInternalStore : IGesHandleResolver
         _columns = columns;
         HasDefaults = true;
     }
+
+    // The place of a verb inside a field, or null before the Program recorded its default records.
+    internal GesStoredPlace? Place(string path) => _places is not null && _places.TryGetValue(path, out var place) ? place : null;
+
+    internal void SetPlace(string path, GesStoredPlace place) => (_places ??= new(StringComparer.Ordinal))[path] = place;
 
     // The slot of the key, or the bitwise complement of the slot it would take.
     internal int Find(GesHandle key)

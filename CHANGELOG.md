@@ -1207,9 +1207,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   Frames carry the same text, and one that is no path closes the connection with `network.malformed`. Owner hosts and
   `GesChangeCheck` apply every verb at such a place: they create an absent record on the way, compare the base of the whole
   element below a List element, and name the operation nearest to a broken rule in their issues. A view gives the right to
-  the places it shows, also to one it takes from inside a Record. Scripts write such places of external types in a `transaction`
-  block, owned or routed and also through a projection: `set flow.steps[at].name to 'Refuel'`, `add 1 to
-  profile.card.points` (specs/Language.md#places-inside-a-field); internal stores still change whole fields. Bytecode adds the opcode
+  the places it shows, also to one it takes from inside a Record. Scripts write such places in a `transaction`
+  block, of external types owned or routed and also through a projection: `set flow.steps[at].name to 'Refuel'`, `add 1 to
+  profile.card.points` (specs/Language.md#places-inside-a-field). In an internal store, as in `set @Unit(1).weapon.power to 3`,
+  the records on the path pass their constructors when the block ends, so their clamps, bounded Lists and computed fields hold.
+  Bytecode adds the opcode
   `TransactionPath` (0xF3, specs/Bytecode.md#transactions). Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
 - Generated typed ends report the store events of their network's `owns` routes: `OnStoreUpdated` (Swift
   `storeUpdated`) on the side that holds a store the other side owns, `OnChangeRequested` and `OnCompensationRequested`

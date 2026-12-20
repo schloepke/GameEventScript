@@ -3,6 +3,14 @@
 
 @_spi(Syntax) import GameEventScriptSyntax
 
+// The entry's field a verb's path starts at, the default records on the path, from the outside in, which the constructors of the
+// Program build without arguments, and the most elements the List at its end may hold.
+struct GesStoredPlace {
+    let field: Int
+    let records: [GesValue]
+    let bound: Int64
+}
+
 // The host's storage of one internal handle type (specs/Language.md#stores, specs/HostRuntime.md#internal-stores): the
 // keys in key order with one column per field in canonical field order, the revision and the logical bytes of each
 // entry. It answers state reads as the type's resolver, so reads take the same path as every other handle type.
@@ -21,6 +29,8 @@ final class GesInternalStore: GesHandleResolver {
     private(set) var defaults: [GesValue] = []
     // The element bound of each list field of an external store's schema; 0 for none.
     private var listBounds: [Int64] = []
+    // What the store knows of the places its Programs' verbs write inside a field, by the path's text.
+    private var places: [String: GesStoredPlace] = [:]
     // The computed fields of the schemas an external store's state reaches, by name, which a resolved state carries and the
     // stored fields leave out; nil when none has any.
     private var computed: [String: [GesSchemaComputedFieldInfo]]?
@@ -52,6 +62,11 @@ final class GesInternalStore: GesHandleResolver {
     let source: (any GesHandleResolver)?
     // Whether the host's blocks may change the store: its own storage or a writable native source.
     let writable: Bool
+
+    // The place of a verb inside a field, or nil before the Program recorded its default records.
+    func place(_ path: String) -> GesStoredPlace? { places[path] }
+
+    func setPlace(_ path: String, _ place: GesStoredPlace) { places[path] = place }
 
     init(type: GesHandleType, hash: UInt64, entryBytes: Int64) {
         self.type = type

@@ -31,7 +31,8 @@ internal enum GesVerbTargetKind
 
 // A resolved verb path: the store's type, the handle or store expression, the field and its index among the record's
 // fields in canonical (sorted) order, the element index, and the projection a projected binding reads through. A place inside a
-// field has the last field of its path, no position, and the path's text with `[]` for each of the indexes.
+// field has the last field of its path, no position, and the path's text with `[]` for each of the indexes; in an internal store
+// it also has the records the path goes through.
 internal sealed record GesVerbTarget(
     GesVerbTargetKind Kind,
     GesHandleType Type,
@@ -42,7 +43,11 @@ internal sealed record GesVerbTarget(
     GesExpressionNode? Index,
     string? Projection = null,
     string? Path = null,
-    IReadOnlyList<GesExpressionNode>? Indexes = null);
+    IReadOnlyList<GesExpressionNode>? Indexes = null,
+    IReadOnlyList<GesVerbStep>? Steps = null);
+
+// A field a path goes through in an internal store and the record it or, behind an index, each element of its List holds.
+internal readonly record struct GesVerbStep(string Field, bool InList, GesTypeDefinitionNode Record);
 
 internal static class GesVerbPaths
 {
@@ -51,7 +56,7 @@ internal static class GesVerbPaths
 
     // Resolves a path to its target; null with an error message when the path does not name a part of a store this host
     // may write. A path starts at a handle, written `@X(key)` or a binding of that handle type, and goes through one
-    // top-level field and at most one list index, on an external type also further into records. An external type is writable unless `accessOf` marks it read only
+    // field and at most one list index, also further into records. An external type is writable unless `accessOf` marks it read only
     // (specs/Language.md#ownership); the host decides the rest when the block runs.
     internal static GesVerbTarget? Resolve(
         GesExpressionNode path,
@@ -169,9 +174,8 @@ internal static class GesVerbPaths
         if (steps.Count > 1)
         {
             if (!type.IsInternal) return Nested(type, current, steps, projection, out error);
-            error = ReferenceEquals(type, GesHandleType.Conflict)
-                ? "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries."
-                : $"'@{typeName}' is stored by this program, whose verbs change whole fields; set '.{steps[0].Name}' to the whole value instead.";
+            if (!ReferenceEquals(type, GesHandleType.Conflict)) return NestedInternal(type, record, current, steps, types, out error);
+            error = "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries.";
             return null;
         }
 
@@ -230,13 +234,8 @@ internal static class GesVerbPaths
 
             if (step == steps.Count - 1)
             {
-                if (steps.Count + indexes.Count > GesChangePath.MaxParts)
-                {
-                    error = $"A verb path has at most {GesChangePath.MaxParts} names and indexes of the state, and this one has {steps.Count + indexes.Count}.";
-                    return null;
-                }
-
-                error = null;
+                error = TooLong(steps.Count + indexes.Count);
+                if (error is not null) return null;
                 return new GesVerbTarget(index is null ? GesVerbTargetKind.Field : GesVerbTargetKind.Element, type, ExternalRecord(type)!, handle, node, -1, index,
                     projection.Length > 0 ? projection : null, text.ToString(), indexes);
             }
@@ -244,15 +243,74 @@ internal static class GesVerbPaths
             var alternatives = index is null ? field.Alternatives : field.Alternatives[0].Element!;
             if (alternatives is not [{ Kind: GesSchemaTypeKind.Reference, Reference: { Kind: GesSchemaKind.Schema } next }])
             {
-                error = node.IsTypedList && index is null
-                    ? $"'{name}' is a List, so a verb path names one of its elements, such as '{name}[1].{steps[step + 1].Name}'."
-                    : $"'{name}' holds no record, so a verb path cannot go on to '{steps[step + 1].Name}'.";
+                error = NoRecord(node, index, steps[step + 1].Name);
                 return null;
             }
 
             schema = next;
         }
     }
+
+    // The target of a verb at a place inside a field of an internal store's entry. The path goes through records the program
+    // defines, whose constructors make an absent one and keep its rules; a schema type of an external type has none.
+    private static GesVerbTarget? NestedInternal(GesHandleType type, GesTypeDefinitionNode state, GesExpressionNode handle, List<(string Name, GesExpressionNode? Index)> steps,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> types, out string? error)
+    {
+        var record = state;
+        var records = new List<GesVerbStep>();
+        var indexes = new List<GesExpressionNode>();
+        var text = new StringBuilder();
+        for (var step = 0; ; step++)
+        {
+            var (name, index) = steps[step];
+            GesTypeFieldDefinitionNode? field = null;
+            foreach (var candidate in record.Fields)
+                if (string.Equals(candidate.Name, name, StringComparison.Ordinal)) field = candidate;
+            if (field is null || field.ComputedExpression is not null)
+            {
+                error = field is null ? $"':{record.Name}' has no field '{name}'." : $"'{name}' is computed by its record, so no verb sets it.";
+                return null;
+            }
+
+            if (index is not null && !field.IsTypedList)
+            {
+                error = $"'{name}' is no bounded List, so it has no elements.";
+                return null;
+            }
+
+            text.Append(step == 0 ? "" : ".").Append(name);
+            if (index is not null)
+            {
+                text.Append("[]");
+                indexes.Add(index);
+            }
+
+            if (step == steps.Count - 1)
+            {
+                error = TooLong(steps.Count + indexes.Count);
+                return error is not null
+                    ? null
+                    : new GesVerbTarget(index is null ? GesVerbTargetKind.Field : GesVerbTargetKind.Element, type, state, handle, field, -1, index, null, text.ToString(), indexes, records);
+            }
+
+            if (field.IsTypedList == index is null || !types.TryGetValue(index is null ? field.TypeName : field.ElementTypeName!, out var next))
+            {
+                error = NoRecord(field, index, steps[step + 1].Name);
+                return null;
+            }
+
+            records.Add(new GesVerbStep(name, index is not null, next));
+            record = next;
+        }
+    }
+
+    private static string? TooLong(int parts)
+        => parts > GesChangePath.MaxParts ? $"A verb path has at most {GesChangePath.MaxParts} names and indexes of the state, and this one has {parts}." : null;
+
+    private static string NoRecord(GesTypeFieldDefinitionNode field, GesExpressionNode? index, string next)
+        => field.IsTypedList && index is null
+            ? $"'{field.Name}' is a List, so a verb path names one of its elements, such as '{field.Name}[1].{next}'."
+            : $"'{field.Name}' holds no record, so a verb path cannot go on to '{next}'.";
 
     // The names that lead from the state to what a field of a projection takes, through every projection between them; null
     // with an error when the projection has no such field.

@@ -226,9 +226,11 @@ extension GesBinaryBuilder {
 }
 
 extension GesBinaryBuilder {
-    // Whether the instruction's word2 names a label: a branch, or a keyed TransactionBegin, which skips to its commit.
+    // Whether the instruction's word2 names a label: a branch, a keyed TransactionBegin, which skips to its commit, or the
+    // TransactionPath that skips the default records of a path.
     static func isBranch(_ instruction: GesBytecodeInstruction) -> Bool {
         isBranch(instruction.opcode) || instruction.opcode == .transactionBegin && instruction.modifiers & GesCompiler.keyedFlag != 0
+            || instruction.opcode == .transactionPath && instruction.d == GesPathVerb.defaults
     }
 
     static func isBranch(_ opcode: GesBytecodeOpCode) -> Bool {

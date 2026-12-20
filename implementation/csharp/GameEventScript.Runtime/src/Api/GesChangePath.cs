@@ -51,6 +51,19 @@ internal readonly struct GesChangePath
     // The position of the last step.
     internal int LastStep => _rest?.Length ?? 0;
 
+    // The number of steps with an index.
+    internal int Indexes
+    {
+        get
+        {
+            var indexes = Index > 0 ? 1 : 0;
+            if (_rest is not null)
+                foreach (var step in _rest)
+                    if (step.Index > 0) indexes++;
+            return indexes;
+        }
+    }
+
     internal bool EndsInElement => (_rest is null ? Index : _rest[^1].Index) > 0;
 
     // The position of the step the base is taken of (specs/HostRuntime.md#change-bases): the first with an index, else the last.

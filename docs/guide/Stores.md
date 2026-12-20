@@ -87,9 +87,10 @@ When the block ends, each changed entry passes through its record's constructor,
   the commit.
 - **All or nothing.** A verb that cannot apply rejects the whole block, and no store changes. The second block above
   appends beyond `max 2`, so neither tag is added. A rejection is not a fault: the handler goes on.
-- **Whole fields.** A verb changes a field or one element of a List; `set` the record to change a part of it. On an
-  [external handle type](../../specs/Language.md#handles) a path may go on inside the field, as in
-  `set flow.steps[2].name to 'Refuel'` ([places inside a field](../../specs/Language.md#places-inside-a-field)).
+- **Places inside a field.** A path may go on into the record a field holds and through a List of records by index, as in
+  `set @Unit(1).weapon.power to 3` or `set flow.steps[2].name to 'Refuel'`
+  ([places inside a field](../../specs/Language.md#places-inside-a-field)). The clamps and computed fields of that record
+  apply when the block ends, like those of the entry.
 - **No sends inside.** A block cannot `emit`, `publish`, `cancel` or contain another block.
 
 `let t be transaction { … }` binds the block's entry in the host's

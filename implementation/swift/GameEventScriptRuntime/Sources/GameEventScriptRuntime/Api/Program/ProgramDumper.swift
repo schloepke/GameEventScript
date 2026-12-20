@@ -78,6 +78,7 @@ private final class GesProgramDump {
                     case .valueRegisterList: name = "Values"
                     case .captureRegisterList: name = "Captures"
                     case .indexRegisterList: name = "Indexes"
+                    case .recordRegisterList: name = "Records"
                     case .sourceRegisterList: name = "Sources"
                     case .targetRegisterList: name = "Targets"
                     default: name = "Tags"
@@ -220,7 +221,7 @@ private final class GesProgramDump {
         switch part {
         case .outboundMessage, .recordReference, .externalReference: return binding(i, part).map { bindLabels[$0] } ?? "Bind_none"
         case .localRegisterDelta, .diceCount, .spatialStart, .fromImmediate: return "#" + String(i.signedWord1)
-        case .countImmediate where i.opcode == .splitText || i.opcode == .cancelTimers || i.opcode == .subscribe || i.opcode == .unsubscribe: return "#" + String(i.a)
+        case .countImmediate where i.opcode == .splitText || i.opcode == .cancelTimers || i.opcode == .subscribe || i.opcode == .unsubscribe || i.opcode == .transactionPath: return "#" + String(i.a)
         case .countImmediate where i.opcode == .transactionVerb: return "#" + String(i.b)
         case .diceSideCount, .countImmediate, .toImmediate: return "#" + String(i.signedWord2)
         case .indexImmediate: return "#" + String(i.word1)
@@ -237,7 +238,8 @@ private final class GesProgramDump {
             return "#" + String(i.c)
         case .verbKind: return GesTransactionVerbKind(rawValue: i.d).map(enumName) ?? String(i.d)
         case .watchCondition: return watchCondition(i.d)
-        case .pathVerb: return GesChangeVerb(pathVerb: i.d).map(enumName) ?? String(i.d)
+        case .pathVerb:
+            return i.d == GesPathVerb.defaults ? "Defaults" : i.d == GesPathVerb.setDefaults ? "SetDefaults" : GesChangeVerb(pathVerb: i.d).map(enumName) ?? String(i.d)
         case .arithmeticOperator: return GesTransactionOperator(rawValue: i.d).map(enumName) ?? String(i.d)
         default: return ""
         }

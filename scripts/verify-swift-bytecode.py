@@ -70,13 +70,17 @@ def main():
     if "GesInstructionFlag.Keyed" not in line or found != [["sourceRegister", "jumpTarget"], []]:
         raise RuntimeError("Changed dynamic TransactionBegin operands")
     expected["transactionBegin"] = found[1]
-    # TransactionPath has no value register for RemoveFirst. Swift's base operands are the other form.
-    line = "".join(printer.split("GesBytecodeOpCode.TransactionPath =>", 1)[1].split("\n", 3)[:3])
+    # TransactionPath has no value register for RemoveFirst and two forms that teach a store the default records of a path.
+    # Swift's base operands are the remaining form.
+    line = printer.split("GesBytecodeOpCode.TransactionPath =>", 1)[1].split("\n            },", 1)[0]
     found = [[lower(part.strip()) for part in form.split(",")] for form in re.findall(r"\[([^\]]*)\]", line)]
     path = ["pathVerb", "storeName", "objectRegister", "changePath", "indexRegisterList"]
-    if "instruction.DU == (ushort)GesChangeVerb.RemoveFirst" not in line or found != [path, path[:3] + ["valueRegister"] + path[3:]]:
+    defaults = ["pathVerb", "storeName", "changePath", "jumpTarget"]
+    set_defaults = ["pathVerb", "storeName", "changePath", "recordRegisterList", "countImmediate"]
+    if re.findall(r"(\S+) => \[", line) != ["(ushort)GesChangeVerb.RemoveFirst", "GesPathVerb.Defaults", "GesPathVerb.SetDefaults", "_"] \
+            or found != [path, defaults, set_defaults, path[:3] + ["valueRegister"] + path[3:]]:
         raise RuntimeError("Changed dynamic TransactionPath operands")
-    expected["transactionPath"] = found[1]
+    expected["transactionPath"] = found[3]
     if expected != actual:
         changed = sorted(k for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k))
         raise RuntimeError(f"Opcode operand drift: {changed}")
@@ -93,8 +97,12 @@ def main():
         raise RuntimeError("Swift dynamic CancelTimers operands changed")
     if re.sub(r"\s+", "", "case .transactionBegin: return modifiers & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []") not in re.sub(r"\s+", "", validator):
         raise RuntimeError("Swift dynamic TransactionBegin operands changed")
-    removal = "case .transactionPath: return GesChangeVerb(pathVerb: d) == .removeFirst ? [.pathVerb, .storeName, .objectRegister, .changePath, .indexRegisterList] : opcode.operands"
-    if re.sub(r"\s+", "", removal) not in re.sub(r"\s+", "", validator):
+    forms = """case .transactionPath: switch d {
+        case GesChangeVerb.removeFirst.pathVerb: return [.pathVerb, .storeName, .objectRegister, .changePath, .indexRegisterList]
+        case GesPathVerb.defaults: return [.pathVerb, .storeName, .changePath, .jumpTarget]
+        case GesPathVerb.setDefaults: return [.pathVerb, .storeName, .changePath, .recordRegisterList, .countImmediate]
+        default: return opcode.operands }"""
+    if re.sub(r"\s+", "", forms) not in re.sub(r"\s+", "", validator):
         raise RuntimeError("Swift dynamic TransactionPath operands changed")
     for required in ("case .hasPattern, .takePattern: [.targetRegister, .iteratorRegister, .patternKind]",):
         if re.sub(r"\s+", "", required) not in re.sub(r"\s+", "", operands):

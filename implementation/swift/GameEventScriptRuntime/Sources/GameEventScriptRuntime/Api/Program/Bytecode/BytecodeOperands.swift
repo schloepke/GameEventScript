@@ -83,6 +83,7 @@ enum GesOperand: Int, Sendable {
     case valueRegisterList
     case captureRegisterList
     case indexRegisterList
+    case recordRegisterList
     case sourceRegisterList
     case targetRegisterList
     case tagRegisterList

@@ -569,8 +569,9 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     /// Writes whether `X` is a Message or Handler of the signature in the message shape `ListIndex`, which is
     /// `[messageNameStringIndex, argumentNameStringIndex...]`.
     case checkSignature = 0xF2
-    /// Stages any verb but a removal of entries at a place inside a field of an external type's entry: CU is the path's text
-    /// with `[]` for each index, BU the list of the registers that hold the indexes and DU the verb.
+    /// Stages any verb but a removal of entries at a place inside a field of an entry: CU is the path's text with `[]` for
+    /// each index, BU the list of the registers that hold the indexes and DU the verb. Two more values of DU teach an internal
+    /// store the default records of the path.
     case transactionPath = 0xF3
 }
 
@@ -620,6 +621,14 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case reject = 5
     /// Records the default record of an internal store that a missing entry reads.
     case setDefaults = 6
+}
+
+/// The DU words of a `transactionPath` instruction beside its verbs.
+@_spi(Compiler) public enum GesPathVerb {
+    /// Jumps when the internal store knows the default records of the path.
+    public static let defaults: UInt16 = 8
+    /// Records the default records of the path, which an absent record on it is made from.
+    public static let setDefaults: UInt16 = 9
 }
 
 extension GesChangeVerb {

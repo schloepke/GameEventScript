@@ -13,6 +13,10 @@ checks the final fields and reports:
 Benchmark OK: rounds=48, commits=49152, origin=25190400
 ```
 
+[`nested-transaction-benchmark.ges`](nested-transaction-benchmark.ges) does the same work with the three fields in a
+record `motion` of the entry, so every verb writes a place inside a field and every commit passes the record and then
+the entry through their constructors. Its report and checksum equal those of the first program.
+
 Because `Main` resets the entries, repeated runs on one host compute alike, so the in-process benchmark of both CLIs
 applies (see [In-process benchmark](../../implementation/csharp/GameEventScript.Tool/README.md#in-process-benchmark)):
 
@@ -20,8 +24,9 @@ applies (see [In-process benchmark](../../implementation/csharp/GameEventScript.
 dotnet ges bench examples/transaction-benchmark/transaction-benchmark.gesb
 ges bench examples/transaction-benchmark/transaction-benchmark.gesb
 python3 scripts/bench-compare.py examples/transaction-benchmark/transaction-benchmark.ges
+python3 scripts/bench-compare.py examples/transaction-benchmark/nested-transaction-benchmark.ges
 ```
 
-Both CLIs must report the same checksum. The checked-in `.gesb` is the C# compilation without debug information,
-which `scripts/compare-compiler-output.py` keeps current. The allocation-free steady state of a commit is a separate
-native test in each port.
+Both CLIs must report the same checksum. Each checked-in `.gesb` is the C# compilation without debug information,
+which `scripts/compare-compiler-output.py` keeps current. The allocation-free steady state of a commit of whole fields is
+a separate native test in each port; a write inside a field makes new records, as the records are immutable.

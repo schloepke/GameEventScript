@@ -1138,8 +1138,10 @@ encoding, so an owner changes them without new clients. The declaration changes 
 `grace` are no reserved words. An [internal store](Language.md#internal-stores) is never a lease type; there the clause is
 `parse.syntax`.
 
-GES does not enforce leases yet. It reads and checks the declaration and treats the entries as ordinary entries of a keyed
-type: nothing grants a lease, ends it after `idle` or `grace` or with its root, or refuses a change to a leased entry.
+The declaration alone enforces nothing: hosts and networks treat the entries as ordinary entries of a keyed type. An owner
+keeps the leases in a `GesLeases` object ([Host runtime](HostRuntime.md#leases)), which grants them as the application
+decides and ends them after `idle` and `grace`, but refuses a change to a leased entry only where the application asks it. No
+host and no network connection asks it yet.
 
 **Networks.** A [network](Network.md#declaration) names the side that owns the objects of a handle type with
 `server owns @Target`. At most one `owns` route names a type per network; an attached type has no route of its own,

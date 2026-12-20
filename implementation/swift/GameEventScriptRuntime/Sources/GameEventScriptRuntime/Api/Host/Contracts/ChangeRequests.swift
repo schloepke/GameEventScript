@@ -348,7 +348,7 @@ public struct GesChangeIssue: Hashable, Sendable {
     static func fit(_ issues: [GesChangeIssue], _ operations: Int) -> Bool { issues.last.map { $0.operation < operations } ?? true }
 }
 
-/// The decision of a native validator or participant on a change request.
+/// The decision of a native validator or participant on a change request, and that of `GesLeases.request(_:session:partyValues:)`.
 public struct GesChangeDecision: Sendable {
     /// The reason of a rejection; `GesTransactionReason.none` for an acceptance.
     public let reason: GesTransactionReason
@@ -368,6 +368,11 @@ public struct GesChangeDecision: Sendable {
 
     // The decision of a participant that failed.
     static let undecided = GesChangeDecision(.undecided, nil, [])
+
+    // The decision on a request for a lease (specs/HostRuntime.md#lease-requests), whose one operation it may name.
+    static func answer(_ reason: GesTransactionReason, _ detail: String?, named: Bool) -> GesChangeDecision {
+        GesChangeDecision(reason, detail, named ? [GesChangeIssue(operation: 0, reason: reason)] : [])
+    }
 
     /// Creates a decision that rejects the request.
     ///

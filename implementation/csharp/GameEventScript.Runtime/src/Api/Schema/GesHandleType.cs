@@ -145,6 +145,12 @@ public sealed class GesHandleType
     // The names of the keyed types of the schema set with `on remove cascade` or `on remove restrict` whose root this type is.
     internal List<string> RuledTypes { get; } = [];
 
+    // The names of the types of the schema set that are attached to this one.
+    internal List<string> AttachedTypes { get; } = [];
+
+    // The name of the type of the schema set that holds the leases on this one's entries; null without one.
+    internal string? LeaseTypeName { get; set; }
+
     /// <summary>
     /// Gets the form of the id; for a type with a root and without a part its root's, since its identity is the root's id; null
     /// for a type with a part, whose identity is its root's id and its part.

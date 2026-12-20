@@ -1070,7 +1070,7 @@ checked. Delivery later than the window is a matter for the embedding's validati
 the key table.
 
 The results `#unreachable`, `#pendingLimit` and `#ownerLimit` leave the key free, so a
-retry runs anew, and so does `#missingRoot`, whose cause may be gone by then. The table holds at most `GesRuntimeLimits.MaxIdempotencyKeys` keys, 1024
+retry runs anew, and so do `#missingRoot` and `#leased`, whose cause may be gone by then. The table holds at most `GesRuntimeLimits.MaxIdempotencyKeys` keys, 1024
 by default, and at most `MaxIdempotencyKeysPerParty` of one party's change requests, 256 by
 default; the host's own blocks count only against the first bound, and a nonpositive value
 disables a bound. A new key beyond a bound rejects its transaction with `#ownerLimit`,
@@ -1148,7 +1148,7 @@ key lives, a repeat takes no id and runs no check: a settled first request answe
 transaction's id, reason, detail, conflicts and issues; a first request still pending at a participant answers it with the same
 answer when it settles. A repeat with other operations is still a repeat. A repeat waiting for its first request keeps
 the place in the queue its submission took until it is answered. A first result of `#unreachable`,
-`#pendingLimit`, `#ownerLimit` or `#missingRoot` frees the key, so the next submission runs anew, and a new key beyond a bound is
+`#pendingLimit`, `#ownerLimit`, `#missingRoot` or `#leased` frees the key, so the next submission runs anew, and a new key beyond a bound is
 `#ownerLimit`. The author is the host-local party the embedding or [network](Network.md#change-requests) gives the
 sender; GES authenticates no party, and a repeat across a reconnect is recognized only when the embedding gives the
 reconnected sender the same party. A request delivered after its key's window is a new request; rejecting late
@@ -1240,7 +1240,8 @@ The host makes the issues of its own checks, each with the reason's tag as detai
 | `#fieldRule` of the record rules | the first operation on the entry whose staged state breaks its type's rules |
 | `#missingRoot` | the first operation on the entry that would have [no root](#entries-and-their-root), or, when the request does not write that entry, the first operation that removes its root |
 
-A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`.
+A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`, and a
+[check of leases](#lease-checks) those that would change an entry another session leases with the detail `leased`.
 Every other reason of the host, `#notOwned`, `#readOnly`, `#sourceFailed`, `#severalSources`, the limits, `#undecided`
 and `#unreachable`, carries none, and so does a [change request handler](Language.md#change-requests)'s `reject`. A
 validator's or participant's rejection carries the issues of its decision, `Reject(reason, detail, issues)` (Swift
@@ -1260,6 +1261,100 @@ reports the changes to its readers, such as a network connection's store listene
 embedding that wants all of that without writing scripts uses a host without a Program: it registers the type's
 writable source with `WithHandleSource`, or its resolver with `WithHandleResolver` and a participant with
 `WithChangeParticipant`, starts the host, submits each request with `SubmitChangeRequest` and pumps the host.
+
+### Leases
+
+> **Since: Unreleased**
+
+A *lease* says which session works on an entry of a type that has a [lease type](Schemas.md#leases). The leases of one
+lease type are one object, `GesLeases` ([PublicApi](PublicApi.md#leases)), which their owner creates with the type, a
+[monotonic clock](#delayed-dispatch) and a [policy](#lease-policy). It lives in memory and needs neither a script host nor a
+network. Nothing in GES uses it by itself yet: a lease is enforced only where the application asks the object, and neither a
+host nor a network connection does.
+
+Like a host the object is serial and not synchronized. An *entry* is named by a handle of the leased type, of a type
+attached to it, whose entries the lease of their root covers, or of the lease type itself, whatever its version; a handle of
+any other type, also of one keyed by the leased type, names an entry without a lease. At most one session holds the lease of
+an entry.
+
+**Sessions.** A holder is a *session*, the stay of one client at the owner, not its user: two sessions of one user hold
+leases against each other. `OpenSession` gives numbers from 1, which are never issued twice. `Suspend` marks a session whose client cannot be
+reached and may come back, `Resume` the one that came back, and `Close` ends a session with all its leases. A suspended,
+resumed or closed session may be told so again, and an unknown number is ignored. 0 is never a session.
+
+**Deadlines.** A lease ends by itself when its `idle` time has passed since the last action of its holder, and when its
+`grace` time has passed since its session was suspended, whichever comes first; without `grace` it ends with the
+suspension. The idle time runs on while a session is suspended. A deadline is reached when the clock shows it or more, and a deadline beyond
+the clock's range is its last value. Every member first ends the leases whose deadline is reached, so a late call never lets a lease stand longer. `Advance`
+does only that, the earliest deadline first and equal ones in the order the leases began, and `NextDeadline` is the moment for the
+next call, so that readers hear of an end in time. With nothing due, `Advance`, `Check` and `MayChange` allocate nothing.
+
+**Other ends.** `Release` ends the lease of an entry or those of the holders a condition names, `ReleaseSession` those of one
+session, which stays open, and `Removed` those of entries the owner removed from the leased type, so that a new entry of the
+same id starts without one. The owner calls `ReleaseSession` when the party values of a session change, since the lease belongs to the
+user who took it.
+
+#### Lease requests
+
+A client takes, keeps and returns a lease with a [change request](#change-requests) on the lease type, which the owner
+gives to `Request` with the sender's session after it checked the sender's rights. The request has exactly one operation, without
+field, index and [base](#change-bases):
+
+| Operation | Operand | By the holder | By another session |
+| --- | --- | --- | --- |
+| `Set` | Nothing, or a time greater than zero, which rounds up to whole microseconds | is an action: the idle time starts again; the operand is ignored | *acquires* the lease when the policy grants it, with the time as its `idle` when that is shorter than the type's |
+| `Set` with the request's `Overwrite` | the same | the same | *takes over*: the policy hears that the sender asks for the lease of its holder |
+| `Set`, with or without `Overwrite` | the Tag `#acted` | is an action | never begins a lease: `#indexOutOfBounds` for an entry without one, `#leased` for one that a session holds |
+| `Remove` | none | *releases* the lease | is applied and changes nothing |
+
+Any other request on the lease type is `#refused`: more than one operation, another verb, a field or base, and another operand.
+So is every `Set` of a suspended session that would begin or prolong a lease. An entry whose id the leased type cannot have is
+`#indexOutOfBounds`, and a session that holds as many leases as the object allows, 16 by default, gets `#ownerLimit` for a further one;
+neither asks the policy. `#leased` and `#indexOutOfBounds` carry an [issue](#answer-issues) for the operation with the
+reason's tag, and a refusal the detail of the policy. A request without an operation on the lease type and a session that is not
+open are errors of the caller.
+
+A lease that passes to another session ends and begins as two changes, also when both records are equal, so that every
+reader learns of it.
+
+#### Lease policy
+
+The application decides whether a lease begins. A `GesLeaseRequest` tells it the entry, the session, the party of the author, the
+party values the caller gave, the idle time the lease would have, whether the sender asked to take over and the present holder. The policy is
+asked only when a lease would begin. It answers with one of three decisions:
+
+- *Grant*, with the record of the holder, a Record of the lease type's state schema, which gets its defaults and loses its
+  computed fields like a state a resolver gives. The grant may shorten the `idle` and `grace` times, never extend them. It is also what takes a lease over: the
+  policy may grant an entry whose holder it was told, whether or not the sender asked to overwrite.
+- *Leased*: the present holder keeps the entry, and the request is `#leased`.
+- *Refuse*, with an optional detail tag: `#refused`.
+
+A policy that throws, decides nothing or grants a record that does not fit the state schema begins no lease: the request is
+`#refused`, a present holder stays, and `Failed` gives the application the error, for such a record one with the code
+`runtime.invalidHandleState`.
+
+#### Lease readers
+
+The object's `Resolver` is the owned source of the lease type: it gives the record of each leased entry, reports an entry without a
+lease as missing and [enumerates](#stores) the leased entries in the order the leases began. Whoever reads an owned type reads the
+leases through it. An attached [listener](#store-listeners) hears each lease that begins as a created entry of the lease type
+and those that end in one step as removed entries, in the order they ended; a changed entry never occurs.
+
+The policy and the listeners may call the object back with everything but `Request`, which throws an invalid operation and
+changes nothing. A listener's call takes effect at once, and its change reaches every listener after the one being reported, so all
+hear the changes in one order. Before a granted lease begins and while its beginning is reported, such a call may take its ground
+away, by ending the lease, suspending or closing its session or removing its entry: the request is then `#refused`, and no lease stays. What a listener
+throws goes to the policy's `Failed`; the change stands and the other listeners hear it.
+
+#### Lease checks
+
+`Check(request, session)` compares a change request on any types with the leases and returns an [issue](#answer-issues) with the
+detail `leased` for every operation that changes an entry another session leases: one on an entry of the leased type or of a
+type attached to it, a `RemoveAll` of an attached type below a leased root, and a `RemoveAll` of either type as a whole while another
+session holds any lease. The owner rejects a request with such an issue as a whole, with the reason `#leased` and these issues,
+before it applies anything. Operations on other types and on the lease type itself pass. A request without a session, 0, holds no lease. The check asks only who holds the lease: a
+request for an entry nobody leases passes. `MayChange(entry, session)` answers the same for one
+entry, for the commands of an application that change entries in another way.
 
 ### Change bases
 

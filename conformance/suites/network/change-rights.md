@@ -720,6 +720,55 @@ network:
 
 ---
 
+## Test: An owner answers that an entry is leased
+
+An owner that finds the lease of another session in the way answers `#leased` with the operations concerned
+([Leases](../../../specs/HostRuntime.md#lease-checks)), and the writer receives both. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: rights-leased
+requires:
+  optional: [network-store-views]
+networkApi:
+  sources: ["schema :Look as { icon: :Text max 8, tone: :Text max 8 }\nschema :Flow as { title: :Text max 16, secret: :Text max 16, nick: :Text max 16, owner: :Number integer between 0 and 99, archived: :Boolean, shared: :Boolean, look: :Look }\nprojection :Board of :Flow as { label: title, nick, owner, icon: look.icon } where not archived\nprojection :Names of :Flow as { title }\nhandle @Flow of :Flow with id :Number integer between 0 and 999 versioned by revision\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Desk as {\n  party user: :Number integer between 0 and 99\n  party isAdmin: :Boolean\n  server sends :Note reliable\n  server owns @Flow {\n    as @Flow accepting changes from client where not archived visible where party.isAdmin\n    as :Board accepting changes from client where owner = party.user visible where shared or owner = party.user\n    as :Names\n  }\n}\n"]
+  network: "Desk"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Flow", "party": 2, "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"two\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: true, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 42}, {"id": 3, "state": ":Record(\"Flow\", [title: \"three\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 43}, {"id": 4, "state": ":Record(\"Flow\", [title: \"four\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 44}]}}
+    - {"setParty": {"side": "server", "values": "user: 7"}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"uno\""}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+    - {"answer": {"side": "server", "reason": "leased", "issues": [{"operation": 0, "detail": "leased"}]}}
+    - {"advance": 3000}
+    - {"advance": 4000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server setParty"
+    - "client change sent"
+    - "server changeRequested 1 2 1 1"
+    - "server operation set Flow(:Board) 1 title 0 {\"value\":{\"type\":\"Text\",\"value\":\"uno\"},\"version\":1}"
+    - "server answer queued"
+    - "client changeAnswered 1 1 leased - issues 0:leased"
+```
+
+---
+
 ## Test: An answer carries no version and no state
 
 The party subscribes to `:Board`, whose entries carry no revision. A request whose base no longer matches is answered

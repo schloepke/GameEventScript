@@ -236,6 +236,10 @@ public enum GesTransactionReason : ushort
     /// and <see cref="IGesRuntimeObserver.CompensationFailed"/> carry it.
     /// </summary>
     NotCompensable = 20,
+    /// <summary>
+    /// Another session holds the lease of an entry the request changes or wants to lease (specs/HostRuntime.md#leases).
+    /// </summary>
+    Leased = 21,
 }
 
 /// <summary>

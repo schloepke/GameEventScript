@@ -239,7 +239,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         try Validation.require((target["id"]?.integerValue ?? -1) >= 0 && (try decision(target.required("decision"), nil)) != nil)
     }
 
-    private static func request(_ target: Input) throws -> GesChangeRequest {
+    static func request(_ target: Input) throws -> GesChangeRequest {
         try Validation.fields(target, ["author", "transaction", "operations"], optional: ["key", "overwrite"])
         let operations = try Validation.array(target.required("operations")).map(operation)
         guard let author = target["author"]?.integerValue, let transaction = target["transaction"]?.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid change request.") }

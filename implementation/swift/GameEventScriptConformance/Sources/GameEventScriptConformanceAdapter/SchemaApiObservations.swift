@@ -60,6 +60,7 @@ enum SchemaApiObservations {
                 result["handle"] = observed
                 if let state = input["contentHash"], state != .null { result["contentHash"] = try contentHash(handle, state) }
                 if let base = input["changeBase"], base.objectValue != nil { result["changeBase"] = try changeBase(handle, base) }
+                if let leases = input["leases"], leases.objectValue != nil { result["leases"] = try LeaseObservations.run(handle, leases) }
             }
             if let document = input["document"]?.stringValue { result["document"] = check(set, document, root, parameters) }
             if let read = input["readDocument"], read != .null { result["readDocument"] = try readDocument(set, read) }

@@ -127,7 +127,7 @@ public sealed partial class GameEventScriptHost
     /// <exception cref="ArgumentException"><paramref name="reason"/> is undefined.</exception>
     public bool ReceiveCompensationAnswer(long transactionId, GesTransactionReason reason)
     {
-        if (reason is < GesTransactionReason.None or > GesTransactionReason.NotCompensable) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (reason is < GesTransactionReason.None or > GesTransactionReason.Leased) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (_lateChanges is not { } late) return false;
         for (var index = 0; index < late.Count; index++)
         {
@@ -204,7 +204,7 @@ public sealed partial class GameEventScriptHost
     /// </exception>
     public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null, int conflicts = 0, IReadOnlyList<GesChangeIssue>? issues = null)
     {
-        if (reason is < GesTransactionReason.None or > GesTransactionReason.MissingRoot) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (!GesTransactionLog.AnswersChange(reason)) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (detail is not null && (reason == GesTransactionReason.None || !GesText.IsTagName(detail)))
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
         if (conflicts < 0 || (conflicts > 0 && reason != GesTransactionReason.Conflict))

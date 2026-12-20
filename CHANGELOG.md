@@ -15,8 +15,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   grace 60s` is a fourth form of a handle type, which holds one lease per entry of `@Workflow` with a record of the
   application for its holder. `idle` lies between 10 seconds and 24 hours, `grace` between 0 and 1 hour. The type is
   a keyed type in networks, documents, models and generated code, with the same canonical form and hash, and the times
-  are part of no hash. `ges schema format`, highlighting and the editor grammars know the form. GES only reads and checks
-  the declaration so far; nothing grants, ends or enforces a lease yet.
+  are part of no hash. `ges schema format`, highlighting and the editor grammars know the form.
+- Leases (specs/HostRuntime.md#leases): `GesLeases` in the C# and the Swift Runtime keeps the leases of a lease type for its
+  owner, without a script host or a network. It takes the change requests of sessions that acquire, prolong, take over and
+  release a lease, asks the application's `IGesLeasePolicy` (Swift `GesLeasePolicy`) who gets one with which record, ends
+  leases after `idle` and `grace`, with their session and with their entry, gives readers a resolver and listener calls, and
+  names the operations of a change request that would change an entry another session leases. Such a request is rejected with the new
+  reason `#leased` (`GesTransactionReason.Leased`), which hosts, network connections and the TypeScript client pass on and which leaves
+  an idempotency key free. A lease holds only where the application asks the object; hosts and network connections do not yet.
 - Checked slots for UI components (specs/Schemas.md#conditions-of-a-name): in `.gess`, `name in f` takes the
   conditions `when t (#a, …)` and `or first`, such as `slot: :Tag max 32 name in slots or first when kind (#slot)
   optional`. With `when` only a record whose closed Tag `t` holds a listed tag names an entry of the List, while every

@@ -133,6 +133,8 @@ public final class GesSchemaSet: @unchecked Sendable {
         for type in handleTypes {
             type.completeLinkHash()
             if type.isKeyed && type.livesWithRoot { type.root!.ruledTypes.append(type.name) }
+            if type.isAttached { type.root!.attachedTypes.append(type.name) }
+            if type.isLease { type.root!.leaseTypeName = type.name }
         }
         var networks: [GesNetwork] = []
         for file in files {

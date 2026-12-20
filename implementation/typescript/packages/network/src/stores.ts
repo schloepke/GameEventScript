@@ -751,7 +751,7 @@ export class StoreLinks {
         const conflicts = cursor.varint();
         const count = cursor.count(message.length);
         const reason = tag.length === 0 ? "none" : transactionReasons.find((candidate, position) => position > 0 && candidate === tag);
-        if (reason === undefined || transactionReasons.indexOf(reason) > transactionReasons.indexOf("missingRoot")) return this.fail(GesNetworkCodes.malformed);
+        if (reason === undefined || ["expired", "notFound", "notCompensable"].includes(reason)) return this.fail(GesNetworkCodes.malformed);
         // Issues name the operations of a rejection in strictly ascending order, each with a detail tag or none.
         if (count > 0 && reason === "none") return this.fail(GesNetworkCodes.malformed);
         const issues: GesChangeIssue[] = [];

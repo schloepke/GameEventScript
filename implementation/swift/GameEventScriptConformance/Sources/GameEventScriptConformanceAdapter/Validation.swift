@@ -91,7 +91,7 @@ enum Validation {
                             "dump", "dumpBaseline",
                             "deltaEncode",
                             "deltaDecode", "describe", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
-                            "store", "visible",
+                            "store", "visible", "leases",
                         ]
                     )
                     if api["contentHash"] != nil && api["contentHash"] != .null { try value(api.required("contentHash")) }
@@ -99,6 +99,7 @@ enum Validation {
                         try Self.fields(base, ["state", "field", "index"])
                         try value(base.required("state"))
                     }
+                    if let leases = api["leases"], leases != .null { try LeaseObservations.validate(leases) }
                     if let visible = api["visible"], visible != .null {
                         try Self.fields(visible, ["store", "state", "self", "party"])
                         try value(visible.required("state"))

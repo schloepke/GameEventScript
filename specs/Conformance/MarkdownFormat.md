@@ -1294,6 +1294,29 @@ store of `network`: `store` names its handle type without `@`, `state` is an ent
 without it no party value is set. The expectation `visible` is the Boolean the rule gives, true where the store's
 owner shows the entry.
 
+*Since: Unreleased —* leases. `leases` drives a [`GesLeases`](../HostRuntime.md#leases) object of the lease type `handle`
+with a virtual clock from 0 and one attached listener: `maxPerSession` optionally sets its limit, and `policy` lists the answers of its policy in
+the order it is asked, each `{ grant: literal }` with the granted record as a strict data literal and optional `idle` and `grace`
+microseconds, `{ leased: true }`, `{ refuse: true }` or `{ refuse: detail }`, or `{ fail: true }` for a policy that throws. Each
+item of `steps` has one action: `open: true`; `suspend`, `resume`, `close` and `releaseSession` with a session number;
+`request` and `check` with a `session`, an optional `author` (default: the session, at least 1), an optional
+`overwrite: true` and `operations` as in `submitChangeRequest`; `mayChange` with `entry` and `session`; `holder` and `release` with an entry's handle text;
+`removed` with a list of them; `clock`, which only moves the clock on by microseconds, and `advance`, which then also calls the object; and `entries: true` and
+`next: true`, which read the entries of the resolver and the next deadline. The expectation `leases` is the exact list of lines these trace in order:
+
+| Line | Traced by |
+| --- | --- |
+| `session N` | `open` |
+| `accepted` or `rejected reason [detail]` with `, operation detail` per issue | `request` |
+| `passes` or `fails` with `, operation detail` per issue | `check` |
+| `may change` or `may not change` | `mayChange` |
+| `holder entry session N [suspended] record` or `holder none` | `holder` |
+| `released N`, the number of leases ended | `release`, `releaseSession` |
+| `entries handle …` or `entries none`, `next microseconds` or `next none` | `entries`, `next` |
+| `asked entry session N party N idle microseconds [overwrite] [held by N]` | the policy |
+| `failed code` or `failed` for an error without a code | the policy's `Failed` |
+| `created handle …`, `changed handle …`, `removed handle …` | the listener |
+
 ### `networkApi`
 
 > **Since: 0.6.0**

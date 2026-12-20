@@ -228,7 +228,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
         }
     }
 
-    private static func hashKey(_ key: GesValue, into hasher: inout Hasher) {
+    static func hashKey(_ key: GesValue, into hasher: inout Hasher) {
         switch key.valueKind {
         case .integer: hasher.combine(key.asInteger)
         case .text: GesText.hashScalars(key.textValue!, into: &hasher)

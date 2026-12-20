@@ -1175,6 +1175,10 @@ internal sealed class GesTransactionLog : IGesHandleResolver
 
     public bool? Contains(GesHandle handle) => handle.Id.ValueKind == GesBytecodeTypeKind.Integer && Holds(handle.Id.AsInteger());
 
+    // Whether an owner answers a change request with a reason; the others answer only a compensation.
+    internal static bool AnswersChange(GesTransactionReason reason)
+        => reason is >= GesTransactionReason.None and <= GesTransactionReason.MissingRoot or GesTransactionReason.Leased;
+
     internal static string ReasonTag(GesTransactionReason reason) => reason switch
     {
         GesTransactionReason.StorageLimit => "storageLimit",
@@ -1196,6 +1200,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         GesTransactionReason.Expired => "expired",
         GesTransactionReason.NotFound => "notFound",
         GesTransactionReason.NotCompensable => "notCompensable",
+        GesTransactionReason.Leased => "leased",
         _ => "notOwned",
     };
 }

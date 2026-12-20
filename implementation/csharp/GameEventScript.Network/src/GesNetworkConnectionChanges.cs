@@ -109,7 +109,7 @@ public sealed partial class GesNetworkConnection
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         var index = StoreIndex(request.Operations[0].TypeName, true, request.Operations[0].Projection);
-        if (reason is < GesTransactionReason.None or > GesTransactionReason.MissingRoot) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (!GesTransactionLog.AnswersChange(reason)) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (detail is not null && (reason == GesTransactionReason.None || !IsDetail(detail)))
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
         if (conflicts < 0 || (conflicts > 0 && reason != GesTransactionReason.Conflict))
@@ -473,7 +473,7 @@ public sealed partial class GesNetworkConnection
         var conflicts = cursor.ReadVarint();
         var count = cursor.ReadCount(message.Length);
         var reason = GesTransactionReason.None;
-        if (tag.Length > 0 && (!TryReason(tag, out reason) || reason > GesTransactionReason.MissingRoot)) return Fail(GesNetworkCodes.Malformed);
+        if (tag.Length > 0 && (!TryReason(tag, out reason) || !GesTransactionLog.AnswersChange(reason))) return Fail(GesNetworkCodes.Malformed);
         if (count > 0 && reason == GesTransactionReason.None) return Fail(GesNetworkCodes.Malformed);
         var issues = count == 0 ? null : new GesChangeIssue[count];
         for (var item = 0; item < count; item++)
@@ -537,7 +537,7 @@ public sealed partial class GesNetworkConnection
     // The reason of a rejection or compensation tag, such as noRight or expired.
     private static bool TryReason(string tag, out GesTransactionReason reason)
     {
-        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.NotCompensable; candidate++)
+        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.Leased; candidate++)
         {
             if (!string.Equals(GesTransactionLog.ReasonTag(candidate), tag, StringComparison.Ordinal)) continue;
             reason = candidate;

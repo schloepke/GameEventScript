@@ -368,16 +368,21 @@ internal static class GesHandleStates
     // (specs/HostRuntime.md#sources); null when it does not fit the state schema.
     internal static GesValue? Normalized(GesHandleType type, GesValue record)
     {
-        var symbol = new Symbol("@" + type.Name);
         try
         {
-            CheckedRecord(type, null, record, symbol, false, out var state);
-            return state;
+            return Checked(type, record);
         }
         catch (GesVmException)
         {
             return null;
         }
+    }
+
+    // The same for a caller that reports why a state does not fit: it throws runtime.invalidHandleState.
+    internal static GesValue Checked(GesHandleType type, GesValue record)
+    {
+        CheckedRecord(type, null, record, new Symbol("@" + type.Name), false, out var state);
+        return state;
     }
 
     // A model answer: the model must name the state schema, the read projection or one between them with the schema hash the

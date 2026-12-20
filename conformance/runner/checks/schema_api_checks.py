@@ -5,7 +5,7 @@ import re
 from core.corpus import InvalidDocument, closed
 from checks.runtime_checks import value
 from checks.value_api_checks import input_value
-from checks import numeric_checks
+from checks import lease_checks, numeric_checks
 from checks.document_api_checks import print_format
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
@@ -136,7 +136,7 @@ def prepare(case):
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -161,6 +161,8 @@ def prepare(case):
         raise InvalidDocument('A content hash requires a handle type')
     if 'visible' in raw and 'network' not in raw:
         raise InvalidDocument('A visibility test requires a network')
+    if 'leases' in raw and 'handle' not in raw:
+        raise InvalidDocument('A lease script requires a handle type')
     if 'changeBase' in raw and not {'handle', 'network', 'root'} <= set(raw):
         raise InvalidDocument('A change base requires a handle type, and a network and the state as the roots of the layout a client binds')
     request = {
@@ -194,10 +196,11 @@ def prepare(case):
         'changeBase': change_base_input(raw['changeBase']) if 'changeBase' in raw else None,
         'store': store_input(raw['store']) if 'store' in raw else None,
         'visible': visible_input(raw['visible']) if 'visible' in raw else None,
+        'leases': lease_checks.prepare(raw['leases']) if 'leases' in raw else None,
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible'}, 'schema result')
+    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -215,6 +218,10 @@ def prepare(case):
         text(expected['network']['canonical'], 'network canonical')
         if not isinstance(expected['network']['hash'], str) or not HASH.fullmatch(expected['network']['hash']):
             raise InvalidDocument('Invalid hash')
+    if ('leases' in expected) != (request['leases'] is not None):
+        raise InvalidDocument('A lease script expects exactly its trace')
+    if 'leases' in expected:
+        lease_checks.trace(expected['leases'])
     if 'visible' in expected and (request['visible'] is None or type(expected['visible']) is not bool):
         raise InvalidDocument('A visibility expectation is a Boolean and requires a visibility test')
     if 'handle' in expected:
@@ -674,7 +681,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible'}, 'schema observation')
+    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase') if key in expected}
@@ -688,7 +695,7 @@ def compare(case, observed, codec=False):
     if 'error' in actual:
         differ('error', None, actual['error'])
         return 'failed', differences
-    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'network', 'handle', 'visible', 'changeBase'):
+    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'network', 'handle', 'visible', 'changeBase', 'leases'):
         if key in expected and actual.get(key) != expected[key]:
             differ(key, expected[key], actual.get(key))
     if 'contentHash' in expected:

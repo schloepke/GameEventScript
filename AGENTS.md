@@ -531,6 +531,10 @@ only native handlers or any number of additively loaded Programs.
 - Entries of attached types and of `keyed by` types with `on remove cascade`/`restrict` are tied to their root where the host's own
   storage keeps both (`GesStorage.LinkRoot`, `RootStore`/`Dependents`): checked and cascaded at the end of a commit, never by a load;
   the clause is owner policy outside every hash. See `specs/HostRuntime.md#entries-and-their-root`.
+- `GesLeases` keeps the leases of one lease type (`leases @Root`) for its owner, without host or network: sessions, requests,
+  deadlines on an injected clock, the application's `IGesLeasePolicy`, readers through a resolver and store listeners, and the check
+  behind `#leased`. Every member applies due deadlines first; the policy and listeners may call back with everything but a request.
+  See `specs/HostRuntime.md#leases`; the native tests of both ports compare it with the same random model.
 - Optional C# synchronization and automatic pumping live in
   `CSharpBridge/src/GesBridgeHostRunner.cs`.
 

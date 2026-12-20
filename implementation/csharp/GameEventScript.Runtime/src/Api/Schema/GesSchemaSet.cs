@@ -359,6 +359,8 @@ public sealed class GesSchemaSet
         {
             handleType.CompleteLinkHash();
             if (handleType.IsKeyed && handleType.LivesWithRoot) handleType.Root!.RuledTypes.Add(handleType.Name);
+            if (handleType.IsAttached) handleType.Root!.AttachedTypes.Add(handleType.Name);
+            if (handleType.IsLease) handleType.Root!.LeaseTypeName = handleType.Name;
         }
 
         Schemas = new GesReadOnlyArray<GesSchema>(schemas);

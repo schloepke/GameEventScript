@@ -263,7 +263,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         if (target.GetProperty("id").GetInt64() < 0 || Decision(target.GetProperty("decision"), null) is null) throw new ArgumentException("Invalid change answer.");
     }
 
-    private static GesChangeRequest Request(JsonElement target)
+    internal static GesChangeRequest Request(JsonElement target)
     {
         if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("author" or "transaction" or "key" or "overwrite" or "operations")))
             throw new ArgumentException("Invalid change request.");

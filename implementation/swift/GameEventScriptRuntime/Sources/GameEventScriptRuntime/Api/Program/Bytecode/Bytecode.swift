@@ -684,6 +684,11 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     /// The transaction to compensate was applied by a participant, which cannot be compensated. Only compensation answers and
     /// `GesRuntimeObserver.compensationFailed(id:part:reason:)` carry it.
     case notCompensable = 20
+    /// Another session holds the lease of an entry the request changes or wants to lease (specs/HostRuntime.md#leases).
+    case leased = 21
+
+    /// Whether an owner answers a change request with the reason; the others answer only a compensation.
+    @_spi(Network) public var answersChange: Bool { rawValue <= GesTransactionReason.missingRoot.rawValue || self == .leased }
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

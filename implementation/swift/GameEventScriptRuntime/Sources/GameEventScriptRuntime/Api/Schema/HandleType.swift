@@ -145,6 +145,12 @@ public final class GesHandleType: @unchecked Sendable {
     // names, since the types hold their root. Complete before the set is published.
     var ruledTypes: [String] = []
 
+    // The names of the types of the schema set that are attached to this one; complete before the set is published.
+    var attachedTypes: [String] = []
+
+    /// The name of the type of the schema set that holds the leases on this one's entries; nil without one.
+    @_spi(Network) public internal(set) var leaseTypeName: String?
+
     /// Creates an internal type; `key` is the id of a type without a root, else the part (ignored when `hasPart` is false).
     @_spi(Compiler) public static func createInternal(_ name: String, _ stateName: String, _ key: GesHandleKey, _ root: GesHandleType?, _ hasPart: Bool) -> GesHandleType {
         GesHandleType(internal: name, stateName: stateName, key: key, root: root, hasPart: hasPart)

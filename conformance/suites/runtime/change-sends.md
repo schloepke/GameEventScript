@@ -995,6 +995,92 @@ steps:
 
 ---
 
+## Test: an owner's lease rejects a keyed request and frees its key
+
+The owner answers that another session [leases](../../../specs/HostRuntime.md#leases) the entry: the transaction is
+`#rejected` with `#leased` and the issue of its operation, and the key is free again, so the same block sends anew once the lease may
+have ended. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: leased-answer-frees-the-key
+sources:
+  - name: leased-answer-frees-the-key.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+stepActions:
+  answer:
+    - receiveChangeAnswer: { id: 1, decision: { reject: leased, issues: [{ operation: 0, detail: leased }] } }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let t be transaction keyed by "order-1" { set target.strength to 7 }
+  emit on failure of t Failed(t: t)
+  emit Out(t: t)
+}
+on Failed(t) { emit Settled(status: t.status, reason: t.reason, issue: t.issues[1].detail, path: t.issues[1].path) }
+on Tick {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| answer | Tick | completion | |
+| again | Write | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+    changeSends:
+      - id: 1
+        route: owner
+        key: { type: ":Text", value: "order-1" }
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+  answer:
+    local:
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - name: Settled
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "leased" } }
+          - { name: issue, value: { type: ":Tag", value: "leased" } }
+          - { name: path, value: { type: ":Text", value: "strength" } }
+    changeSends: []
+  again:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:2" } }] }
+    changeSends:
+      - id: 2
+        route: owner
+        key: { type: ":Text", value: "order-1" }
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+```
+
+---
+
 ## Test: a late acceptance is compensated
 
 A request the timeout settled `#unreachable` that the owner applies within the compensation window is compensated: the

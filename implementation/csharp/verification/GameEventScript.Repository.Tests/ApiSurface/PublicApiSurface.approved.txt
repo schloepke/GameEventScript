@@ -1102,6 +1102,43 @@ sealed class GameEventScript.Api.GesIntegerRange
   property System.Int64 From { get }
   property System.Int64 Step { get }
   property System.Int64 To { get }
+sealed class GameEventScript.Api.GesLeaseDecision
+  method static GameEventScript.Api.GesLeaseDecision Grant(GameEventScript.Runtime.Values.GesValue state, System.Int64 idleMicroseconds, System.Int64 graceMicroseconds)
+  method static GameEventScript.Api.GesLeaseDecision Refuse(System.String detail)
+  property GameEventScript.Api.GesLeaseDecision Leased { get }
+sealed class GameEventScript.Api.GesLeaseHolder
+  property GameEventScript.Api.GesHandle Entry { get }
+  property GameEventScript.Runtime.Values.GesValue State { get }
+  property System.Boolean Suspended { get }
+  property System.Int64 Session { get }
+sealed class GameEventScript.Api.GesLeaseRequest
+  property GameEventScript.Api.GesHandle Entry { get }
+  property GameEventScript.Api.GesLeaseHolder Holder { get }
+  property GameEventScript.Runtime.Values.GesValue PartyValues { get }
+  property System.Boolean TakeOver { get }
+  property System.Int32 Party { get }
+  property System.Int64 IdleMicroseconds { get }
+  property System.Int64 Session { get }
+sealed class GameEventScript.Api.GesLeases
+  ctor GesLeases(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesClock clock, GameEventScript.Api.IGesLeasePolicy policy, System.Int32 maxPerSession)
+  method GameEventScript.Api.GesChangeDecision Request(GameEventScript.Api.GesChangeRequest request, System.Int64 session, GameEventScript.Runtime.Values.GesValue partyValues)
+  method GameEventScript.Api.GesLeaseHolder Holder(GameEventScript.Api.GesHandle entry)
+  method System.Boolean MayChange(GameEventScript.Api.GesHandle entry, System.Int64 session)
+  method System.Boolean Release(GameEventScript.Api.GesHandle entry)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> Check(GameEventScript.Api.GesChangeRequest request, System.Int64 session)
+  method System.Int32 Release(System.Func<GameEventScript.Api.GesLeaseHolder, System.Boolean> where)
+  method System.Int32 ReleaseSession(System.Int64 session)
+  method System.Int64 OpenSession()
+  method System.Void Advance()
+  method System.Void Attach(GameEventScript.Api.IGesStoreListener listener)
+  method System.Void Close(System.Int64 session)
+  method System.Void Detach(GameEventScript.Api.IGesStoreListener listener)
+  method System.Void Removed(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> entries)
+  method System.Void Resume(System.Int64 session)
+  method System.Void Suspend(System.Int64 session)
+  property GameEventScript.Api.GesHandleType Type { get }
+  property GameEventScript.Api.IGesHandleResolver Resolver { get }
+  property System.Int64 NextDeadline { get }
 sealed class GameEventScript.Api.GesLiteralLimitException
   ctor GesLiteralLimitException(System.String limitName, System.Int32 limit)
   property System.Int32 Limit { get }
@@ -1970,6 +2007,7 @@ enum GameEventScript.Api.GesTransactionReason
   enum-field Expired = 18
   enum-field NotFound = 19
   enum-field NotCompensable = 20
+  enum-field Leased = 21
 sealed class GameEventScript.Api.GesTypeReference
   method System.Boolean Equals(GameEventScript.Api.GesTypeReference other)
   method System.Boolean Equals(System.Object obj)
@@ -2124,6 +2162,9 @@ interface GameEventScript.Api.IGesHandleSource
   method System.Void Commit(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
 interface GameEventScript.Api.IGesHandleWaiter
   method System.Void Arrived()
+interface GameEventScript.Api.IGesLeasePolicy
+  method GameEventScript.Api.GesLeaseDecision Decide(GameEventScript.Api.GesLeaseRequest request)
+  method System.Void Failed(System.Exception exception)
 interface GameEventScript.Api.IGesMessageModel
   method GameEventScript.Api.GameEventScriptMessage ToMessage()
   property System.String MessageName { get }

@@ -1314,7 +1314,7 @@ for an entry the document does not hold).
 `IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
 `SourceFailed` (7), `SeveralSources` (8) and the [change request](#change-requests) reasons `NoRight` (9),
 `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13), `PendingLimit` (14), `Conflict` (15),
-`OverwriteForbidden` (16) and `MissingRoot` (17); scripts
+`OverwriteForbidden` (16), `MissingRoot` (17) and `Leased` (21); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
@@ -1323,7 +1323,7 @@ Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBy
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed`, `severalSources`, `noRight`, `refused`,
-`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict`, `overwriteForbidden` and `missingRoot` of `GesTransactionReason`.
+`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict`, `overwriteForbidden`, `missingRoot` and `leased` of `GesTransactionReason`.
 
 ### Host state cache
 
@@ -1840,7 +1840,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
   `Undecided`; a null decision of a participant leaves the request pending.
 - `GesTransactionReason` adds `NoRight` (9), `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13),
   `PendingLimit` (14), `Conflict` (15), `OverwriteForbidden` (16), `MissingRoot` (17), and for [compensation](HostRuntime.md#compensation)
-  answers only `Expired` (18), `NotFound` (19) and `NotCompensable` (20).
+  answers only `Expired` (18), `NotFound` (19) and `NotCompensable` (20). `Leased` (21) is a change request reason again
+  ([leases](HostRuntime.md#leases)).
 - `CompensateChangeRequest` answers `OwnerLimit` before it returns when the queue is full; otherwise the sink receives
   the answer once during `ExecuteFrame`, and a repeat answers the first result. `ReceiveCompensationAnswer` throws
   `ArgumentException` for an undefined reason, which a Swift enum cannot hold, and returns false for an id whose
@@ -1848,6 +1849,29 @@ receives the declarations, the host one resolver per type that reads state. Cont
   with `Unreachable`. A network connection's `CompensationAnswers` sink throws `ArgumentException` for a reason that answers no
   compensation; Swift's non-throwing `compensationAnswers` stops a Debug build with an assertion and drops the answer in
   Release.
+
+### Leases
+
+> **Since: Unreleased**
+
+An owner keeps the [leases](HostRuntime.md#leases) of one [lease type](Schemas.md#leases) in `GesLeases`, with or without a host.
+
+| Concept | C# | Swift |
+| --- | --- | --- |
+| leases | `sealed class GesLeases(type, clock, policy, maxPerSession = 16)` with `Type`; `ArgumentException` for a type that is no lease type, `ArgumentOutOfRangeException` for a limit below 1 | `final class GesLeases` with `init(type:clock:policy:maxPerSession:) throws` (limit defaults to 16), `type` |
+| sessions | `OpenSession()` returning `long`, `Suspend(session)`, `Resume(session)`, `Close(session)` | `openSession() -> Int64`, `suspend(_:)`, `resume(_:)`, `close(_:)` |
+| request | `Request(request, session, partyValues = default)` returning `GesChangeDecision` ([lease requests](HostRuntime.md#lease-requests)); `ArgumentException` for a request without an operation on the lease type or a session that is not open, `InvalidOperationException` from the policy or a listener | `request(_:session:partyValues:) throws -> GesChangeDecision` (party values default to Nothing) |
+| questions | `Check(request, session)` returning `IReadOnlyList<GesChangeIssue>`, `MayChange(entry, session)` returning `bool` ([lease checks](HostRuntime.md#lease-checks)), `Holder(entry)` returning `GesLeaseHolder?` | `check(_:session:) -> [GesChangeIssue]`, `mayChange(_:session:) -> Bool`, `holder(of:) -> GesLeaseHolder?` |
+| ends | `Release(entry)` returning `bool`, `Release(where)` with a `Func<GesLeaseHolder, bool>` and `ReleaseSession(session)`, both returning the number of leases ended, `Removed(entries)` | `release(_:) -> Bool`, `release(where:) rethrows -> Int`, `releaseSession(_:) -> Int`, `removed(_:)` |
+| time | `Advance()`, `NextDeadline` (`long.MaxValue` without one) | `advance()`, `nextDeadline` (`Int64.max` without one) |
+| readers | `Resolver` (`IGesHandleResolver`), `Attach(listener)` and `Detach(listener)` with an `IGesStoreListener` ([lease readers](HostRuntime.md#lease-readers)) | `resolver`, `attach(_:)`, `detach(_:)` with a `GesStoreListener` |
+| policy | `interface IGesLeasePolicy { GesLeaseDecision Decide(GesLeaseRequest request); void Failed(Exception exception) }` ([lease policy](HostRuntime.md#lease-policy)); `Failed` does nothing by default | `protocol GesLeasePolicy` with `decide(_:) throws -> GesLeaseDecision` and `failed(_:)`, which does nothing by default |
+| wanted lease | `sealed class GesLeaseRequest` with `Entry`, `Session`, `Party`, `PartyValues`, `IdleMicroseconds`, `TakeOver`, `Holder` | `struct GesLeaseRequest` with the same properties in camel case |
+| decision | `sealed class GesLeaseDecision` with `Grant(state, idleMicroseconds = long.MaxValue, graceMicroseconds = long.MaxValue)`, `Leased`, `Refuse(detail = null)`; `ArgumentException` for a detail that is no tag name | `struct GesLeaseDecision` with `grant(_:idleMicroseconds:graceMicroseconds:)`, `leased`, `refuse(detail:) throws` |
+| holder | `sealed class GesLeaseHolder` with `Entry`, `Session`, `State`, `Suspended` | `struct GesLeaseHolder` with the same properties in camel case |
+
+The entry of a `GesLeaseRequest` or `GesLeaseHolder` is a handle of the leased type. A listener stays attached, and is retained,
+until `Detach`; attaching it again or detaching another one does nothing.
 
 ## Tag sets
 

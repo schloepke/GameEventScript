@@ -131,7 +131,7 @@ public sealed partial class GesStore
 
     // Whether a handle has the type's form: its name, a part exactly when the type has one, and an id and part a store document
     // could declare (specs/Documents.md#ids).
-    private static bool Fits(GesHandleType type, GesHandle handle)
+    internal static bool Fits(GesHandleType type, GesHandle handle)
     {
         if (handle.TypeName != type.Name || handle.HasPart != (type.Part is not null)) return false;
         var id = type.Part is null ? type.Id : type.Root?.Id;

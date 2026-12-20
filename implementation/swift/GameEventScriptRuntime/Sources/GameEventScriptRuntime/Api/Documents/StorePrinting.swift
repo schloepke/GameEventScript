@@ -96,7 +96,7 @@ extension GesStore {
 
     // Whether a handle has the type's form: its name, a part exactly when the type has one, and an id and part a store
     // document could declare (specs/Documents.md#ids).
-    private static func fits(_ type: GesHandleType, _ handle: GesHandle) -> Bool {
+    static func fits(_ type: GesHandleType, _ handle: GesHandle) -> Bool {
         if !GesText.scalarEqual(handle.typeName, type.name) || handle.hasPart != (type.part != nil) { return false }
         if let form = type.part == nil ? type.id : type.root?.id, !keyFits(form, handle.id) { return false }
         guard let part = type.part else { return true }

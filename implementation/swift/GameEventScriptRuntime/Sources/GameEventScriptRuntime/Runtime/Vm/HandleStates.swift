@@ -318,12 +318,12 @@ public enum GesHandleStates {
     // The state Record a block commits to an external type, checked and normalized as a resolver's answer is
     // (specs/HostRuntime.md#sources); nil when it does not fit the state schema.
     static func normalized(_ type: GesHandleType, _ record: GesValue) -> GesValue? {
-        let symbol = Symbol(text: "@" + type.name)
-        do {
-            return try checkedRecord(type, nil, record, symbol, derive: false).1
-        } catch {
-            return nil
-        }
+        try? checked(type, record)
+    }
+
+    // The same for a caller that reports why a state does not fit: it throws runtime.invalidHandleState.
+    static func checked(_ type: GesHandleType, _ record: GesValue) throws -> GesValue {
+        try checkedRecord(type, nil, record, Symbol(text: "@" + type.name), derive: false).1
     }
 
     // A model answer: the model must name the state schema, the read projection or one between them with the schema hash the

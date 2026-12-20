@@ -461,7 +461,7 @@ public readonly struct GesChangeIssue : IEquatable<GesChangeIssue>
     internal static bool Fit(IReadOnlyList<GesChangeIssue> issues, int operations) => issues.Count == 0 || issues[issues.Count - 1].Operation < operations;
 }
 
-/// <summary>The decision of a native validator or participant on a change request.</summary>
+/// <summary>The decision of a native validator or participant on a change request, and that of <see cref="GesLeases.Request"/>.</summary>
 public sealed class GesChangeDecision
 {
     private GesChangeDecision(GesTransactionReason reason, string? detail, GesChangeIssue[] issues)
@@ -476,6 +476,10 @@ public sealed class GesChangeDecision
 
     // The decision of a participant that failed.
     internal static GesChangeDecision Undecided { get; } = new(GesTransactionReason.Undecided, null, GesChangeIssue.None);
+
+    // The decision on a request for a lease (specs/HostRuntime.md#lease-requests), whose one operation it may name.
+    internal static GesChangeDecision Answer(GesTransactionReason reason, string? detail, bool named)
+        => new(reason, detail, named ? [new GesChangeIssue(0, reason)] : GesChangeIssue.None);
 
     /// <summary>Creates a decision that rejects the request.</summary>
     /// <param name="reason"><see cref="GesTransactionReason.NoRight"/> or <see cref="GesTransactionReason.Refused"/>.</param>

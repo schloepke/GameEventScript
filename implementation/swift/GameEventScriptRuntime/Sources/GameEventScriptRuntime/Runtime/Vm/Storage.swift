@@ -1036,6 +1036,7 @@ final class GesTransactionLog: GesHandleResolver {
         case .expired: "expired"
         case .notFound: "notFound"
         case .notCompensable: "notCompensable"
+        case .leased: "leased"
         default: "notOwned"
         }
     }

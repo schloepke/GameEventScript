@@ -103,6 +103,7 @@ V1 defines these optional IDs:
 - `network-store-views`: stores of the [views of an `owns` block](../Network.md#owns-blocks)
 - `network-leases`: [leases](../Network.md#leases) enforced at the server and shown by lease views (`leases`,
   `lease` and `leaseView` steps)
+- `network-id-values`: stores of types with an [id of several values](../Schemas.md#ids-of-several-values)
 - `schema-values`: the value codec of schemas bound from a [generation layout](../Schemas.md#generation-layout)
   instead of schema sources (`schemaApi` codec cases)
 - `schema-computed`: with `schema-values`, decoding derives [computed fields](../Schemas.md#computed-fields) from the

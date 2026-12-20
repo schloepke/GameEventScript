@@ -183,7 +183,9 @@ public sealed partial class GameEventScriptHost
                 {
                     if (position >= arguments.Count || arguments.ValueAt(position).ObjectValue is not GesHandle handle) continue;
                     if (HeldBinding(handle) is not { } binding || binding.Resolver.Authority != GesHandleAuthority.Cache || !binding.Type.HasState) continue;
-                    if (!Contains(asks, handle)) asks.Add((binding, handle));
+                    if (Contains(asks, handle)) continue;
+                    if (binding.Type.TakesId(handle)) asks.Add((binding, handle));
+                    else (held.Pending.Snapshot ??= new GesHeldSnapshot()).Add(binding, handle, default);
                 }
             }
 

@@ -322,7 +322,19 @@ public sealed class GesSchemaSet
             if (declaration.Kind == GesSchemaDeclarationKind.Union) _unionNames.Add(name);
         foreach (var file in files) file.ShareConstants(shared);
         foreach (var file in files) file.ResolveHandles(_declarations);
+        unions.ResolveAll(_declarations);
+        _namedTypes = unions;
+        foreach (var file in files) file.Resolve(_declarations, _messages);
+        var composed = new HashSet<GesResolvedDeclaration>();
+        foreach (var declaration in _ordered)
+            if (declaration.Kind == GesSchemaKind.Schema) Compose(declaration, [], composed);
+        // An id that is a schema has the fields `with` copies too, so the types are complete only now.
         var handleTypes = new List<GesHandleType>();
+        foreach (var handle in _orderedHandles)
+        {
+            if (handle.Root is null) handle.Scope.ResolveIdForm(handle);
+        }
+
         foreach (var handle in _orderedHandles)
         {
             handle.Public = new GesHandleType(handle, _declarations);
@@ -330,12 +342,6 @@ public sealed class GesSchemaSet
         }
 
         HandleTypes = new GesReadOnlyArray<GesHandleType>(handleTypes);
-        unions.ResolveAll(_declarations);
-        _namedTypes = unions;
-        foreach (var file in files) file.Resolve(_declarations, _messages);
-        var composed = new HashSet<GesResolvedDeclaration>();
-        foreach (var declaration in _ordered)
-            if (declaration.Kind == GesSchemaKind.Schema) Compose(declaration, [], composed);
         foreach (var declaration in _ordered)
             foreach (var field in declaration.Fields)
                 field.Scope.CheckBlockUnion(field.Alternatives);
@@ -545,6 +551,9 @@ internal sealed class GesResolvedType
 
     // Whether a List was written `exactly n`: it always holds Max elements (specs/Schemas.md#fixed-lists).
     internal bool Exact { get; init; }
+
+    // The form of an id of several values, which this Text holds the canonical text of; null for any other type.
+    internal GesIdForm? IdForm { get; init; }
 
     internal GesResolvedType[]? Element { get; init; }
 
@@ -1182,13 +1191,31 @@ internal sealed partial class GesFileScope
     }
 
     // An id or part as written, or a named type whose single alternative is one, through other named types too; it resolves to
-    // that alternative, so the canonical form, hash and wire are those of the type written in place.
+    // that alternative, so the canonical form, hash and wire are those of the type written in place. An id may be a List or a
+    // schema as well, whose form waits for the fields of every schema.
     private GesResolvedType ResolveHandleKey(GesSchemaTypeSyntax syntax, Dictionary<string, GesResolvedDeclaration> all, string role)
     {
         if (syntax.Kind != GesSchemaTypeKind.Reference) return ResolveType(syntax, all);
-        if (!IsNamedType(syntax.Name) || _unions.Resolve(syntax.Name, all, this, syntax.Offset) is not [var only] || !IsHandleKey(only))
+        var named = IsNamedType(syntax.Name);
+        if (named ? _unions.Resolve(syntax.Name, all, this, syntax.Offset) is not [var only] || !(IsHandleKey(only) || (role == "id" && HoldsValues(only)))
+            : role != "id" || !all.TryGetValue(syntax.Name, out var schema) || schema.Kind != GesSchemaKind.Schema)
             throw Error(Code.InvalidHandle, syntax.Offset, GesSchemaSourceReader.HandleKeyRule(role));
-        return ResolveType(syntax, all);
+        return named ? ResolveType(syntax, all)
+            : new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = all[syntax.Name], ReferenceName = syntax.Name, Offset = syntax.Offset };
+    }
+
+    private static bool HoldsValues(GesResolvedType type) => type.Kind is GesSchemaTypeKind.List or GesSchemaTypeKind.Reference;
+
+    // Replaces an id of several values by the Text it is, of the longest canonical text, with its form.
+    internal void ResolveIdForm(GesResolvedHandle handle)
+    {
+        var type = handle.Id;
+        if (!HoldsValues(type)) return;
+        if (GesIdForm.Refusal(type) is { } reason) throw Error(Code.InvalidHandle, type.Offset, $"The id of '@{handle.Name}' cannot be this type: {reason}.");
+        var form = new GesIdForm(type.Reference?.Name ?? "", GesSchemaBinder.BindId(this, type), GesSchemaCanonical.IdForm(type));
+        if (form.MaxLength > GesIdForm.LargestLength)
+            throw Error(Code.InvalidHandle, type.Offset, $"The longest text of an id of '@{handle.Name}' has {form.MaxLength} bytes, more than {GesIdForm.LargestLength}.");
+        handle.Id = new GesResolvedType { Kind = GesSchemaTypeKind.Text, Max = form.MaxLength, IdForm = form, Named = type.Named, Offset = type.Offset };
     }
 
     private static bool IsHandleKey(GesResolvedType type) => type.Kind switch
@@ -1895,6 +1922,7 @@ internal sealed partial class GesFileScope
         Max = type.Max,
         Untrimmed = type.Untrimmed,
         Exact = type.Exact,
+        IdForm = type.IdForm,
         Element = type.Element is { } element ? Array.ConvertAll(element, item => Relocate(item, offset)) : null,
         Depth = type.Depth,
         Constraints = Relocate(type.Constraints, offset),
@@ -2276,8 +2304,29 @@ internal static class GesSchemaCanonical
         return builder.ToString();
     }
 
-    // An id, part or revision type: `Number` with its constraints or `Text max n`.
-    internal static void WriteHandleType(GesResolvedType type, StringBuilder builder) => WriteType(type, builder);
+    // An id, part or revision type: `Number` with its constraints, `Text max n` or the form of an id of several values.
+    internal static void WriteHandleType(GesResolvedType type, StringBuilder builder)
+    {
+        if (type.IdForm is { } form) builder.Append(form.Canonical);
+        else WriteType(type, builder);
+    }
+
+    // `set n type` for a List and `record { field ; field }` for a schema, without its name and without `untrimmed`, since an
+    // id is never trimmed.
+    internal static string IdForm(GesResolvedType type)
+    {
+        var builder = new StringBuilder();
+        if (type.Reference is not { } record)
+        {
+            builder.Append("set ").Append(type.Max).Append(' ');
+            WriteType(type.Element![0], builder, untrimmed: false);
+            return builder.ToString();
+        }
+
+        builder.Append("record {");
+        for (var index = 0; index < record.Fields.Length; index++) WriteField(index > 0 ? " ; " : " ", record.Fields[index], builder, untrimmed: false);
+        return builder.Append(" }").ToString();
+    }
 
     // The type of a network's party value, as a field writes it.
     internal static void WritePartyType(GesResolvedType type, StringBuilder builder) => WriteType(type, builder);
@@ -2361,7 +2410,7 @@ internal static class GesSchemaCanonical
                 if (declaration.Packed) builder.Append(" packed ").Append(declaration.PackedWidth);
                 builder.Append('\n');
                 foreach (var let in declaration.Lets) builder.Append("let ").Append(let.Name).Append(' ').Append(LetKind(let)).Append(' ').Append(let.Value.Canonical).Append('\n');
-                foreach (var field in declaration.Fields) WriteField("field ", field, builder);
+                foreach (var field in declaration.Fields) WriteLine("field ", field, builder);
                 foreach (var computed in declaration.Computed) WriteComputed(computed, builder);
                 WriteFilters(declaration, builder);
                 break;
@@ -2374,11 +2423,11 @@ internal static class GesSchemaCanonical
                 }
 
                 builder.Append('\n');
-                foreach (var field in declaration.Fields) WriteField("argument ", field, builder);
+                foreach (var field in declaration.Fields) WriteLine("argument ", field, builder);
                 break;
             default:
                 builder.Append("messages ").Append(declaration.Name).Append('\n');
-                foreach (var field in declaration.Fields) WriteField("argument ", field, builder);
+                foreach (var field in declaration.Fields) WriteLine("argument ", field, builder);
                 foreach (var member in declaration.Members) builder.Append("member ").Append(member.Name).Append('\n');
                 break;
         }
@@ -2398,7 +2447,7 @@ internal static class GesSchemaCanonical
         CollectReads(filter.Expression, source, read);
         foreach (var field in source.Fields)
         {
-            if (read.Contains(field.Name)) WriteField("reads field ", field, builder);
+            if (read.Contains(field.Name)) WriteLine("reads field ", field, builder);
         }
 
         foreach (var computed in source.Computed)
@@ -2438,12 +2487,18 @@ internal static class GesSchemaCanonical
         builder.Append('\n');
     }
 
-    private static void WriteField(string prefix, GesResolvedField field, StringBuilder builder)
+    private static void WriteLine(string prefix, GesResolvedField field, StringBuilder builder)
+    {
+        WriteField(prefix, field, builder);
+        builder.Append('\n');
+    }
+
+    private static void WriteField(string prefix, GesResolvedField field, StringBuilder builder, bool untrimmed = true)
     {
         builder.Append(prefix);
         if (field.Unlabeled) builder.Append("_ ");
         builder.Append(field.Name).Append(' ');
-        WriteUnion(field.Alternatives, builder);
+        WriteUnion(field.Alternatives, builder, untrimmed);
         if (field.Marker == GesSchemaFieldMarker.Optional) builder.Append(" optional");
         else if (field.Marker == GesSchemaFieldMarker.Key) builder.Append(" key");
         if (field.Default is { } fallback)
@@ -2460,8 +2515,6 @@ internal static class GesSchemaCanonical
                 _ => "field " + fallback.Name
             });
         }
-
-        builder.Append('\n');
     }
 
     // `[:]`, or `[name: value, ...]` in the field order of the record's schema.

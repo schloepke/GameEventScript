@@ -96,7 +96,7 @@ internal static class GesJson
             throw Error("message.resourceLimit");
     }
 
-    private static void Quote(StringBuilder b, string text)
+    internal static void Quote(StringBuilder b, string text)
     {
         GesText.RequireValidUnicode(text, nameof(text));
         if (text.Length > 4194304)
@@ -112,13 +112,14 @@ internal static class GesJson
         b.Append('"');
     }
 
-    internal static GesValue Read(string text)
+    // With `decimals` a number may have a fraction and an exponent, as in an id of several values.
+    internal static GesValue Read(string text, bool decimals = false)
     {
         if (text is null)
             throw new ArgumentNullException(nameof(text));
         if (text.Length > 4194304)
             throw Error("message.resourceLimit");
-        var parser = new Parser(text);
+        var parser = new Parser(text, decimals);
         var value = parser.Value(0);
         parser.Space();
         if (parser.Position != text.Length)
@@ -126,7 +127,7 @@ internal static class GesJson
         return value;
     }
 
-    private sealed class Parser(string text)
+    private sealed class Parser(string text, bool decimals)
     {
         internal int Position;
         private int _items;
@@ -219,10 +220,39 @@ internal static class GesJson
                     Position++;
             }
 
+            if (decimals && Fraction())
+            {
+                var written = double.Parse(text.AsSpan(start, Position - start), NumberStyles.Float, CultureInfo.InvariantCulture);
+                return double.IsInfinity(written) ? throw Error("message.invalidJson") : GesValue.GesFloat(written);
+            }
+
             // Envelope versions are integer JSON numbers; all GES numeric data uses strings.
             if (!long.TryParse(text.AsSpan(start, Position - start), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number))
                 throw Error("message.invalidJson");
             return GesValue.GesInteger(number);
+        }
+
+        // Passes the fraction and the exponent of a number; false when it has neither.
+        private bool Fraction()
+        {
+            var start = Position;
+            if (Take('.')) Digits();
+            if (Take('e') || Take('E'))
+            {
+                if (!Take('+')) Take('-');
+                Digits();
+            }
+
+            return Position > start;
+        }
+
+        private void Digits()
+        {
+            var start = Position;
+            while (Position < text.Length && text[Position] is >= '0' and <= '9')
+                Position++;
+            if (Position == start)
+                throw Error("message.invalidJson");
         }
 
         private string String()

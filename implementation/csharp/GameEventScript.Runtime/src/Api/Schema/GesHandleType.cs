@@ -8,11 +8,15 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
 
-/// <summary>The form of a handle type's id or part: an integer with a closed range or a Text with a maximum.</summary>
-public readonly struct GesHandleKey
+/// <summary>
+/// The form of a handle type's id or part: an integer with a closed range or a Text with a maximum. An id of several values
+/// is a Text too, of at most its longest canonical text (specs/Schemas.md#ids-of-several-values).
+/// </summary>
+public readonly partial struct GesHandleKey
 {
-    internal GesHandleKey(bool isText, long minimum, long maximum, long maxLength)
+    internal GesHandleKey(bool isText, long minimum, long maximum, long maxLength, GesIdForm? form = null)
     {
+        Form = form;
         IsText = isText;
         Minimum = minimum;
         Maximum = maximum;
@@ -30,17 +34,23 @@ public readonly struct GesHandleKey
 
     /// <summary>Gets the maximum of a Text key in UTF-8 bytes; 0 for an integer.</summary>
     public long MaxLength { get; }
+
+    // The form of an id of several values, whose Text is their canonical text; null for any other key.
+    internal GesIdForm? Form { get; }
 }
 
 /// <summary>
 /// The declarative description of one <c>handle</c> declaration of a schema set: a reference type to objects that live outside
 /// the host, the schema of their state and the form of their identity and version.
 /// </summary>
-public sealed class GesHandleType
+public sealed partial class GesHandleType
 {
     private readonly GesResolvedHandle _handle;
     private readonly IReadOnlyDictionary<string, GesResolvedDeclaration> _declarations;
     private readonly GesHandleType? _internalRoot;
+
+    // The form of the id of several values the type or its root has; null for a Number or Text id.
+    private readonly GesIdForm? _idForm;
 
     internal GesHandleType(GesResolvedHandle handle, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
     {
@@ -50,6 +60,7 @@ public sealed class GesHandleType
         StateName = handle.State?.Name ?? "";
         IsKeyed = handle.IsKeyed;
         var key = Key(handle.Id);
+        _idForm = (handle.Root ?? handle).Id.IdForm;
         if (handle.HasPart) Part = key;
         else Id = key;
         Version = handle.VersionKind;
@@ -219,6 +230,12 @@ public sealed class GesHandleType
 
     internal GesResolvedHandle Resolved => _handle;
 
+    // Whether a handle of the type names an entry there can be: the id of several values is spelled canonically. Nothing else
+    // is checked, so a type with a Number or Text id takes every handle (specs/Schemas.md#ids-of-several-values).
+    internal bool TakesId(GesHandle handle) => _idForm is null || (handle.Id.ValueKind == GesBytecodeTypeKind.Text && _idForm.Accepts(handle.Id.AsText()));
+
+    internal GesIdForm? IdForm => _idForm;
+
     // The named type the id or part is written as, without `:`, as a field's `Named`; a part-less type's is its root's id.
     // Empty for one written in place and for an internal type.
     internal string KeyNamed => IsInternal ? "" : _handle.Id.Named;
@@ -282,7 +299,7 @@ public sealed class GesHandleType
 
 
     private static GesHandleKey Key(GesResolvedType type)
-        => type.Kind == GesSchemaTypeKind.Text ? new GesHandleKey(true, 0, 0, type.Max ?? 0)
+        => type.Kind == GesSchemaTypeKind.Text ? new GesHandleKey(true, 0, 0, type.Max ?? 0, type.IdForm)
             : new GesHandleKey(false, Integer(type.Constraints.Lower!), Integer(type.Constraints.Upper!), 0);
 
     private static long Integer(GesResolvedValue value)

@@ -579,7 +579,7 @@ enum GesSchemaLayoutBuilder {
         handle.state = type.stateName
         handle.version = type.version
         handle.keyed = type.isKeyed
-        handle.model = GesModelHandle.of(type)
+        handle.model = try GesModelHandle.of(type)
         if let root = type.root {
             if type.part == nil { handle.partlessRoot = root.name } else { handle.root = root.name }
         }

@@ -744,15 +744,18 @@ internal static class NetworkApiObservations
 
     private static GesHandle Handle(GesSchemaSet set, JsonElement raw) => Handle(HandleType(set, raw.GetProperty("type").GetString()!), raw);
 
-    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type.
+    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type. One given as a value is made by
+    // the type.
     private static GesHandle Handle(GesHandleType type, JsonElement raw)
     {
-        var id = KeyValue(raw.GetProperty("id"));
+        var id = Id(type.Root ?? type, raw.GetProperty("id"));
         var part = raw.TryGetProperty("part", out var rawPart) ? KeyValue(rawPart) : default;
         if (type.Root is not { } root) return GesHandle.Create(type.Name, id);
         var rootHandle = GesHandle.Create(root.Name, id);
         return type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle, part) : GesHandle.CreateAttached(type.Name, rootHandle, part);
     }
+
+    private static GesValue Id(GesHandleType type, JsonElement raw) => raw.ValueKind == JsonValueKind.Object ? type.CreateHandle(ValueApiObservations.Construct(raw)).Id : KeyValue(raw);
 
     private static GesValue KeyValue(JsonElement raw) => raw.ValueKind == JsonValueKind.Number ? GesValue.GesInteger(raw.GetInt64()) : GesValue.GesText(raw.GetString()!);
 
@@ -780,7 +783,7 @@ internal static class NetworkApiObservations
         if (step.TryGetProperty("handle", out var handle)) return GesSubscriptionTarget.ForHandle(Handle(type, handle), false, View(step));
         if (step.TryGetProperty("root", out var root) && type.Root is { } rootType)
         {
-            var rootHandle = GesHandle.Create(rootType.Name, KeyValue(root));
+            var rootHandle = GesHandle.Create(rootType.Name, Id(rootType, root));
             return GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle) : GesHandle.CreateAttached(type.Name, rootHandle), true, View(step));
         }
 

@@ -21,6 +21,7 @@ extension GameEventScriptHost {
         if root {
             guard type.part != nil, let rootType = type.root, handle!.typeName == rootType.name else { return false }
         }
+        if let handle, !type.takesId(handle) { return false }
         if !projection.isEmpty && type.findProjection(projection) == nil { return false }
         if let routed {
             if let entry, !entry.projection.isEmpty, try Self.hasViews(routed) { projection = entry.projection }

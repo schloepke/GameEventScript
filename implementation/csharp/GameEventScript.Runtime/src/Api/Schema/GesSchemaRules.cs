@@ -120,10 +120,16 @@ internal static class GesSchemaRules
         return versioned ? FieldType : null;
     }
 
+    // How the id of several values of a handle that its type refused is written, for the message; empty when that was not why.
+    internal static string IdSpelling(GesResolvedHandle type, GesHandle handle)
+        => (type.Root ?? type).Id.IdForm is not { } form || handle.TypeName != type.Name || handle.Id.ValueKind != GesBytecodeTypeKind.Text || form.Accepts(handle.Id.AsText()) ? ""
+            : form.Spelling(handle.Id.AsText()) is { } spelling ? $"the id is written '{spelling.Replace("'", "''")}'" : "the text is no value of the id";
+
     // The id of a handle, or its part, against the declared key type.
     private static string? HandleKey(GesResolvedType type, GesSchemaParameters? parameters, GesHandle handle, bool part)
     {
         var key = part ? handle.Part : handle.Id;
+        if (type.IdForm is { } form) return key.ValueKind == GesBytecodeTypeKind.Text && form.Accepts(key.AsText()) ? null : FieldType;
         if (type.Kind == GesSchemaTypeKind.Text)
             return key.ValueKind != GesBytecodeTypeKind.Text ? FieldType : Utf8(type, key.AsText());
         if (key.ValueKind != GesBytecodeTypeKind.Integer) return FieldType;

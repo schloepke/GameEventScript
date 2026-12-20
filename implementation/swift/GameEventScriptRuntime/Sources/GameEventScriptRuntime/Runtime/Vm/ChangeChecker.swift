@@ -169,6 +169,10 @@ final class GesChangeChecker {
     // Stages one operation as the transaction block verb of the same name does.
     private func replay(_ operationIndex: Int, _ operation: GesChangeOperation) throws {
         let store = storage.store(operation.typeName)!
+        if let entry = operation.entry, !store.type.takesId(entry) {
+            storage.reject(.typeMismatch)
+            return
+        }
         switch operation.verb {
         case .removeAll:
             if let root = operation.entry, root.hasPart || store.type.root == nil || root.typeName != store.type.root!.name {

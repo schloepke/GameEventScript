@@ -39,6 +39,7 @@ public sealed partial class GameEventScriptHost
         if (type is null) return false;
         if (root && (type.Part is null || type.Root is not { } rootType || !string.Equals(handle!.TypeName, rootType.Name, StringComparison.Ordinal)))
             return false;
+        if (handle is not null && !type.TakesId(handle)) return false;
         if (projection.Length > 0 && type.FindProjection(projection) is null) return false;
         if (routed is null) projection = "";
         else if (entry && handle!.Projection.Length > 0 && HasViews(routed)) projection = handle.Projection;

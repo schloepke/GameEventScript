@@ -98,15 +98,9 @@ extension GesStore {
     // document could declare (specs/Documents.md#ids).
     @_spi(Network) public static func fits(_ type: GesHandleType, _ handle: GesHandle) -> Bool {
         if !GesText.scalarEqual(handle.typeName, type.name) || handle.hasPart != (type.part != nil) { return false }
-        if let form = type.part == nil ? type.id : type.root?.id, !keyFits(form, handle.id) { return false }
+        if let form = type.part == nil ? type.id : type.root?.id, !form.takes(handle.id) { return false }
         guard let part = type.part else { return true }
-        return keyFits(part, handle.part)
-    }
-
-    // Whether a key value lies in its form: a Text of at most its UTF-8 bytes, or an integer Number in its range.
-    private static func keyFits(_ form: GesHandleKey, _ value: GesValue) -> Bool {
-        if form.isText { return value.valueKind == .text && Int64(value.asText.utf8.count) <= form.maxLength }
-        return value.valueKind == .integer && value.asInteger >= form.minimum && value.asInteger <= form.maximum
+        return part.takes(handle.part)
     }
 
     // The Map of the written fields that hold a value other than their default; shared with the host's printing.

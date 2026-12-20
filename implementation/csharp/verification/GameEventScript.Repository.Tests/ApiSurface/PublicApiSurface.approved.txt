@@ -1020,6 +1020,8 @@ sealed class GameEventScript.Api.GesHandleResolveCall
   property System.Boolean Unchanged { get }
   property System.Int32 Party { get }
 sealed class GameEventScript.Api.GesHandleType
+  method GameEventScript.Api.GesHandle CreateHandle(GameEventScript.Runtime.Values.GesValue value)
+  method GameEventScript.Runtime.Values.GesValue IdValue(GameEventScript.Api.GesHandle handle)
   property GameEventScript.Api.GesConflictPolicy Conflicts { get }
   property GameEventScript.Api.GesHandleKey? Id { get }
   property GameEventScript.Api.GesHandleKey? Part { get }

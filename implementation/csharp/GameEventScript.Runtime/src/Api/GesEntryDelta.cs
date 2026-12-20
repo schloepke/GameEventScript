@@ -395,7 +395,9 @@ internal static class GesEntryDelta
         switch (tag)
         {
             case TextKey when form.IsText:
-                return GesValue.GesText(cursor.ReadText(form.MaxLength));
+                var text = cursor.ReadText(form.MaxLength);
+                if (form.Form is not null && !form.Form.Accepts(text)) throw new GesWireException(GesWireException.InvalidText, "");
+                return GesValue.GesText(text);
             case IntegerKey when !form.IsText:
                 var value = cursor.ReadZigzag();
                 if (value < form.Minimum || value > form.Maximum) throw new GesWireException(GesWireException.OutOfRange, "");

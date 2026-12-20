@@ -476,6 +476,12 @@ no version.`, so a resolver that lets it escape fails the read with `runtime.han
 picks up the resolved version for `as :State` and later reads in the same handler, but `h.@version` keeps
 reporting the version the value itself carries.
 
+**Ids of several values.** *Since: Unreleased.* A handle of a type with an [id of several
+values](Schemas.md#ids-of-several-values), or of one that takes such an id from its root, names an object only with the canonical
+text. With any other Text it reads as *missing* without a call of the resolver, its [ref](#handles) finds no version, it has no parts, a
+subscription to it is refused, and a verb on it rejects the transaction with `#typeMismatch`, also in a change request. A
+resolver or source that lists one fails with `runtime.handleResolveFailed`; a change it reports for one is ignored.
+
 **Projections.** *Since: Unreleased.* A handle that a parameter or field of type `@Name(:P)` bound carries the
 [projection](Schemas.md#projections) `P`; reading its state passes `P` to the resolver (C# `call.Projection`, Swift
 `call.projection`, absent for the full view). The resolver answers with the state of the whole object, which the host

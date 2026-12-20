@@ -164,6 +164,12 @@ public static class GesSchemaDelta
         if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);
         source.Require((long)count * 8, node.Path);
         if (write) target.PutBits(count, node.Width);
+        if (node.IdForm is not null)
+        {
+            IdText(ref source, in node, ref target, write, (int)count);
+            return;
+        }
+
         var text = new Utf8Scanner();
         var valid = node.IsBytes || !node.IsTagText || count > 0;
         for (var index = 0UL; index < count; index++)
@@ -177,6 +183,19 @@ public static class GesSchemaDelta
 
         if (!valid) throw new GesWireException(node.IsTagText ? GesWireException.InvalidTag : GesWireException.InvalidText, node.Path);
         if (!node.IsTagText && !node.IsBytes && !text.IsComplete) throw new GesWireException(GesWireException.InvalidText, node.Path);
+    }
+
+    // The canonical text of an id of several values is checked as a whole; its form limits its length.
+    private static void IdText(ref GesSchemaReader source, in GesSchemaNode node, ref GesSchemaWriter target, bool write, int count)
+    {
+        Span<byte> text = stackalloc byte[count];
+        for (var index = 0; index < count; index++)
+        {
+            text[index] = (byte)source.GetBits(8, node.Path);
+            if (write) target.PutBits(text[index], 8);
+        }
+
+        if (!GesWireRules.IsValidUtf8(text) || !node.IdForm!.Accepts(text)) throw new GesWireException(GesWireException.InvalidText, node.Path);
     }
 
     // The sort value of a key: an integer without a range compares with its sign, every other key by its index.

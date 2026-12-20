@@ -628,13 +628,18 @@ enum NetworkApiObservations {
         }
     }
 
-    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type.
+    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type. One given as a value is made by
+    // the type.
     fileprivate static func handle(_ type: GesHandleType, _ raw: Input) throws -> GesHandle {
-        let id = try keyValue(raw.required("id"))
+        let id = try self.id(type.root ?? type, raw.required("id"))
         let part = try raw["part"].map(keyValue) ?? .nothing
         guard let root = type.root else { return try GesHandle(typeName: type.name, id: id) }
         let rootHandle = try GesHandle(typeName: root.name, id: id)
         return type.isKeyed ? try GesHandle(typeName: type.name, keyedBy: rootHandle, part: part) : try GesHandle(typeName: type.name, attachedTo: rootHandle, part: part)
+    }
+
+    private static func id(_ type: GesHandleType, _ raw: Input) throws -> GesValue {
+        raw.objectValue == nil ? try keyValue(raw) : try type.handle(RuntimeValues.decode(raw)).id
     }
 
     private static func keyValue(_ raw: Input) throws -> GesValue {
@@ -667,7 +672,7 @@ enum NetworkApiObservations {
         let type = try handleType(set, step.text("type"))
         if let raw = step["handle"] { return try GesSubscriptionTarget.forHandle(handle(type, raw), root: false, projection: view(step)) }
         if let raw = step["root"], let rootType = type.root {
-            let rootHandle = try GesHandle(typeName: rootType.name, id: keyValue(raw))
+            let rootHandle = try GesHandle(typeName: rootType.name, id: id(rootType, raw))
             let handle = type.isKeyed ? try GesHandle(typeName: type.name, keyedBy: rootHandle) : try GesHandle(typeName: type.name, attachedTo: rootHandle)
             return try GesSubscriptionTarget.forHandle(handle, root: true, projection: view(step))
         }

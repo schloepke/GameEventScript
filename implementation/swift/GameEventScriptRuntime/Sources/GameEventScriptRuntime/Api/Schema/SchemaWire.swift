@@ -84,10 +84,12 @@ enum GesSchemaNumbers {
     }
 
     // The error of Text bytes on the wire, if any.
-    static func textError(_ node: GesSchemaNode, _ bytes: UnsafeRawBufferPointer) -> String? {
+    static func textError(_ schema: GesBoundSchema, _ index: Int, _ bytes: UnsafeRawBufferPointer) -> String? {
+        let node = schema.nodes[index]
         if node.isBytes { return nil }
         if node.isTagText { return GesWireRules.isTagName(bytes) ? nil : GesWireError.invalidTag }
-        return GesWireRules.isValidUTF8(bytes) ? nil : GesWireError.invalidText
+        if !GesWireRules.isValidUTF8(bytes) { return GesWireError.invalidText }
+        return node.holdsIdValues && !schema.infos[index].idForm!.accepts(bytes) ? GesWireError.invalidText : nil
     }
 }
 
@@ -234,7 +236,7 @@ public struct GesSchemaWriter {
         let node = schema.nodes[field.index]
         if node.kind != .text || node.isBytes { throw GesWireError(GesWireError.typeMismatch, field.path) }
         if Int64(utf8.count) > node.maxCount { throw GesWireError(GesWireError.tooLong, field.path) }
-        if let code = GesSchemaNumbers.textError(node, utf8) { throw GesWireError(code, field.path) }
+        if let code = GesSchemaNumbers.textError(schema, field.index, utf8) { throw GesWireError(code, field.path) }
         try presence(node)
         try put(UInt64(utf8.count), node.width)
         try bits.writeBytes(utf8)
@@ -516,7 +518,7 @@ public struct GesSchemaReader {
         if count > UInt64(destination.count) { throw GesWireError(GesWireError.bufferTooSmall, field.path) }
         let bytes = UnsafeMutableRawBufferPointer(rebasing: destination[0..<Int(count)])
         try bits.readBytes(into: bytes, path: field.path)
-        if let code = GesSchemaNumbers.textError(node, UnsafeRawBufferPointer(rebasing: destination[0..<Int(count)])) { throw GesWireError(code, field.path) }
+        if let code = GesSchemaNumbers.textError(schema, field.index, UnsafeRawBufferPointer(rebasing: destination[0..<Int(count)])) { throw GesWireError(code, field.path) }
         leave(node.after)
         return Int(count)
     }
@@ -566,7 +568,7 @@ public struct GesSchemaReader {
             bytes[index] = UInt8(truncatingIfNeeded: try get(8, field.index))
             index += 1
         }
-        if let code = bytes.withUnsafeBytes({ GesSchemaNumbers.textError(node, $0) }) { throw GesWireError(code, field.path) }
+        if let code = bytes.withUnsafeBytes({ GesSchemaNumbers.textError(schema, field.index, $0) }) { throw GesWireError(code, field.path) }
         leave(node.after)
         return String(decoding: bytes, as: UTF8.self)
     }

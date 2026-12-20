@@ -151,7 +151,7 @@ public sealed partial class GesNetworkConnection
                         round = connection.OwnerShare!.Round;
                         // A resolver that commits a change while a round runs starts a round of its own.
                         if (round.Running) round = new GesNetworkPushRound();
-                        round.Begin(typeName, created, changed, removed);
+                        round.Begin(views[view].Type, created, changed, removed);
                     }
 
                     if (round.Identities.Count == 0) return;
@@ -433,12 +433,12 @@ internal sealed class GesNetworkPushRound
     internal GesNetworkPushSlots Slots(int view) => _slots[view];
 
     // Collects the changed identities of the type once for all connections.
-    internal void Begin(string typeName, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed)
+    internal void Begin(GesHandleType type, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed)
     {
         Running = true;
-        Collect(typeName, created);
-        Collect(typeName, changed);
-        Collect(typeName, removed);
+        Collect(type, created);
+        Collect(type, changed);
+        Collect(type, removed);
         Identities.Sort(static (left, right) => left.CompareTo(right));
         var kept = 0;
         for (var position = 0; position < Identities.Count; position++)
@@ -447,11 +447,12 @@ internal sealed class GesNetworkPushRound
         foreach (var identity in Identities) Ids.Add(GesStore.EntryId(identity));
     }
 
-    private void Collect(string typeName, IReadOnlyList<GesHandle>? handles)
+    // A handle of another type, or whose id of several values is not spelled canonically, names no entry.
+    private void Collect(GesHandleType type, IReadOnlyList<GesHandle>? handles)
     {
         if (handles is null) return;
         foreach (var handle in handles)
-            if (handle is not null && handle.TypeName == typeName) Identities.Add(handle.WithView(default, ""));
+            if (handle is not null && handle.TypeName == type.Name && type.TakesId(handle)) Identities.Add(handle.WithView(default, ""));
     }
 
     // Adds a connection to the group of its resolve inputs with the changed entries its subscriptions to one view cover: all of

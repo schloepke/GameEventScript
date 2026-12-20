@@ -330,6 +330,16 @@ class NetworkInputTests(unittest.TestCase):
             with self.subTest(case=case.metadata['networkApi']), self.assertRaises(InvalidDocument):
                 prepare(case)
 
+    def test_ids_of_several_values_need_their_capability(self):
+        self.assertEqual(['network-id-values'], self.cases['set-orders'].metadata['requires']['optional'])
+        schemas = 'type :Tags as :List(:Text max 4) max 2\ntype :Id as {}\nschema :S as {{ n: :Number }}\nhandle @P of :S with id :Id\nnetwork :N as {{\n  server owns @P\n}}\n'
+        named, plain = [schemas.format(':Tags')], [schemas.format(':Text max 4')]
+        prepare(self.case('handshake-loopback', optional=['network-id-values'], sources=named))
+        prepare(self.case('handshake-loopback', sources=plain))
+        for case in (self.case('handshake-loopback', sources=named), self.case('handshake-loopback', optional=['network-id-values'], sources=plain)):
+            with self.subTest(case=case.metadata['networkApi']), self.assertRaises(InvalidDocument):
+                prepare(case)
+
     def test_client_end_cases_reach_the_adapter(self):
         request = prepare(self.cases['backoff'])
         self.assertEqual({'reconnect': {'firstDelayMicroseconds': 1000, 'factorPercent': 300, 'maxDelayMicroseconds': 5000, 'jitterPercent': 0}},

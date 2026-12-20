@@ -91,13 +91,18 @@ enum Validation {
                             "dump", "dumpBaseline",
                             "deltaEncode",
                             "deltaDecode", "describe", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
-                            "store", "visible", "leases",
+                            "store", "visible", "leases", "ids",
                         ]
                     )
                     if api["contentHash"] != nil && api["contentHash"] != .null { try value(api.required("contentHash")) }
                     if let base = api["changeBase"], base != .null {
                         try Self.fields(base, ["state", "path"])
                         try value(base.required("state"))
+                    }
+                    if let ids = api["ids"], ids != .null {
+                        try Self.fields(ids, ["values", "texts"])
+                        for raw in try array(ids.required("values")) { try value(raw) }
+                        _ = try strings(ids.required("texts"))
                     }
                     if let leases = api["leases"], leases != .null { try LeaseObservations.validate(leases) }
                     if let visible = api["visible"], visible != .null {

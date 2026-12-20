@@ -3072,6 +3072,7 @@ keyed handle its own version after it:
 | --- | --- |
 | `@Target:3` | `@Target` with the integer id 3 |
 | `@Unit:'One Two'`, `@Unit:drone.gnabblo` | `@Unit` with a quoted or bare Text id |
+| `@WorkflowPage:'{"tags":["Partner"],"page":1}'` | `@WorkflowPage` with an [id of several values](Schemas.md#ids-of-several-values), whose Text is always quoted *Since: Unreleased.* |
 | `@Drone:7~120` | `@Drone` 7 at revision 120 |
 | `@UnitFile:content~3f2a…/Units/Tier1/radar.basic.gesd` | the file of a repository at a commit |
 | `@UnitSlot:drone.gnabblo/1`, `@UnitSlot:drone.gnabblo~3f2a…/1` | slot 1 attached to a unit, with the root's version |

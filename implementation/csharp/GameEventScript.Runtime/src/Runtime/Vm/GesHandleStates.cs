@@ -133,6 +133,8 @@ internal static class GesHandleStates
     internal static GesHandleState Resolve(
         GesHandleBinding binding, GesHandleResolveCall call, GesHandle handle, GesSchema? projection, int party, bool modelChecks, GesHandleCache.Entry? held = null)
     {
+        // An id of several values that is not spelled canonically names no entry, so no source sees it.
+        if (!binding.Type.TakesId(handle)) return default;
         call.Begin(handle, binding.Type, projection, party, held is null ? default : held.AnswerVersion);
         try
         {
@@ -305,6 +307,7 @@ internal static class GesHandleStates
     internal static GesHandle? ResolveRef(GesHandleBinding? binding, GesHandle handle)
     {
         if (handle.Ref.IsNothing) return handle;
+        if (binding?.Type.TakesId(handle) == false) return null;
         var symbol = handle.ToString();
         if (binding is null) throw new GesHandleException(GesDiagnosticCodes.RuntimeHandleResolveFailed, symbol, $"No resolver turns refs of @{handle.TypeName} into versions.");
         GesValue version;
@@ -448,9 +451,11 @@ internal static class GesHandleStates
     // Of a resolver with several views, those of the view the projection reads.
     internal static IReadOnlyList<GesHandle>? Handles(GesHandleBinding binding, GesHandle? root, string projection = "")
     {
+        if (root is not null && !binding.Type.TakesId(root)) return [];
+        IReadOnlyList<GesHandle>? handles;
         try
         {
-            return binding.HasViews ? binding.Resolver.Handles(root, projection) : binding.Resolver.Handles(root);
+            handles = binding.HasViews ? binding.Resolver.Handles(root, projection) : binding.Resolver.Handles(root);
         }
         catch (GesFatalRuntimeException)
         {
@@ -460,11 +465,22 @@ internal static class GesHandleStates
         {
             throw Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{binding.Type.Name} failed to list its handles.", "@" + binding.Type.Name, exception);
         }
+
+        if (handles is not null && binding.Type.IdForm is not null)
+            foreach (var handle in handles) CheckListed(binding.Type, handle);
+        return handles;
+    }
+
+    // A handle a source lists has the canonical text of its id of several values; a missing handle is the caller's to refuse.
+    internal static void CheckListed(GesHandleType type, GesHandle? handle)
+    {
+        if (handle is not null && !type.TakesId(handle)) throw InvalidHandles(type, $"the handle {handle}, whose id is not the canonical text");
     }
 
     // Starts the source's native enumeration of the store or of one root's parts; null when it does not enumerate.
     internal static IEnumerator<(GesHandle Handle, GesValue State)>? Enumerate(GesHandleBinding binding, GesHandle? root)
     {
+        if (root is not null && !binding.Type.TakesId(root)) return null;
         try
         {
             return binding.Resolver.Enumerate(root)?.GetEnumerator();

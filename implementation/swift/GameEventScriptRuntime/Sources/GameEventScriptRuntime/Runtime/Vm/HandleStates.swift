@@ -96,6 +96,8 @@ public enum GesHandleStates {
         modelChecks: Bool,
         held: GesHandleCache.Entry? = nil
     ) throws -> GesHandleState {
+        // An id of several values that is not spelled canonically names no entry, so no source sees it.
+        if !binding.type.takesId(handle) { return missingState }
         call.begin(handle, binding.type, projection, party, heldVersion: held?.answerVersion ?? .nothing)
         defer { call.end() }
         do {
@@ -256,6 +258,7 @@ public enum GesHandleStates {
     // The ref of a handle turned into its version by the type's resolver, or nil when the resolver knows no such ref.
     static func resolveRef(_ binding: GesHandleBinding?, _ handle: GesHandle) throws -> GesHandle? {
         if handle.ref.isNothing { return handle }
+        if let binding, !binding.type.takesId(handle) { return nil }
         let symbol = handle.description
         guard let binding else {
             throw GesHandleError(code: GesDiagnosticCodes.runtimeHandleResolveFailed, symbol: symbol, message: "No resolver turns refs of @\(handle.typeName) into versions.")
@@ -390,17 +393,29 @@ public enum GesHandleStates {
     /// - Returns: The handles; nil for a type that does not enumerate.
     /// - Throws: A runtime error when the resolver fails.
     public static func handles(_ binding: GesHandleBinding, _ root: GesHandle?, projection: String = "") throws -> [GesHandle]? {
+        if let root, !binding.type.takesId(root) { return [] }
+        let handles: [GesHandle]?
         do {
-            return try binding.hasViews ? binding.resolver.handles(root: root, projection: projection) : binding.resolver.handles(root: root)
+            handles = try binding.hasViews ? binding.resolver.handles(root: root, projection: projection) : binding.resolver.handles(root: root)
         } catch let fault as any GesFatalRuntimeError {
             throw fault
         } catch {
             throw fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(binding.type.name) failed to list its handles.", "@" + binding.type.name, error)
         }
+        if let handles, binding.type.idForm != nil {
+            for handle in handles { try checkListed(binding.type, handle) }
+        }
+        return handles
+    }
+
+    // A handle a source lists has the canonical text of its id of several values.
+    static func checkListed(_ type: GesHandleType, _ handle: GesHandle) throws {
+        if !type.takesId(handle) { throw invalidHandles(type, "the handle \(handle), whose id is not the canonical text") }
     }
 
     // Starts the source's native enumeration of the store or of one root's parts; nil when it does not enumerate.
     static func enumerate(_ binding: GesHandleBinding, _ root: GesHandle?) throws -> GesHandleEnumeration? {
+        if let root, !binding.type.takesId(root) { return nil }
         do {
             return try binding.resolver.enumerate(root: root)
         } catch let fault as any GesFatalRuntimeError {

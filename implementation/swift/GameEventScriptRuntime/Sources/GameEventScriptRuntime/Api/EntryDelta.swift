@@ -520,7 +520,11 @@ public enum GesEntryDelta {
     }
 
     private static func readKey(_ cursor: inout GesWireCursor, _ tag: UInt8, _ form: GesHandleKey) throws(GesWireError) -> GesValue {
-        if tag == textKey && form.isText { return .text(try cursor.readText(form.maxLength)) }
+        if tag == textKey && form.isText {
+            let text = try cursor.readText(form.maxLength)
+            if let values = form.form, !values.accepts(text) { throw GesWireError(code: GesWireError.invalidText) }
+            return .text(text)
+        }
         if tag == integerKey && !form.isText {
             let value = try cursor.readZigzag()
             if value < form.minimum || value > form.maximum { throw GesWireError(code: GesWireError.outOfRange) }

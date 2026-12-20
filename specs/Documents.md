@@ -622,13 +622,16 @@ and a [state document read against stores](#state-documents) resolve them.
 The key of an entry is read against the id form of its type, and a key that does not fit
 is `store.invalidId` at the key:
 
-- A type whose id is Text and which has no root: the id is the module name, a `.` and
+- A type whose id is `:Text max n` and which has no root: the id is the module name, a `.` and
   the key, or only the key for an entry at the root. `module drone { gnabblo: ... }`
   declares the id `drone.gnabblo`. An id whose UTF-8 length exceeds the id's `max` does
   not fit.
 - A type whose id is a Number takes an integer key, an optional `-` and decimal digits
   without a leading zero, within the id's range: `7`, `-3`. A quoted key, a fraction,
   an exponent, a leading zero or `+` does not fit.
+- A type with an [id of several values](Schemas.md#ids-of-several-values) takes a quoted key, its canonical text:
+  `'["Partner","urgent"]': { ... }`. Another spelling does not fit, and the message names the right one. Like a Number id it
+  is the whole id, so a `module` block is `store.unexpectedModule`. *Since: Unreleased.*
 - A type with a root takes its root's id form, and a part in that type's part form
   exactly when the type declares one: `alpha/3` for `attached to @Tag with part
   :Number`, `alpha` for `attached to @Tag`. The root must be an entry of the root type's

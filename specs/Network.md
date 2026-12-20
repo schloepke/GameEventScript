@@ -820,6 +820,10 @@ stay pending, also when asked again, and the cache does not answer them as curre
 an identity a held message waits for arrives, the resolver reports it to the waiter of each host that asked; the host
 asks again in its next frame. Closing the connection reports an arrival to every waiter, and the cache then answers.
 
+*Since: Unreleased —* a handle whose [id of several values](Schemas.md#ids-of-several-values) is not its canonical text names no
+entry: a connection neither requests nor subscribes to it, and an owner's reported change of one is not sent. A frame that
+carries one is `wire.invalidText`.
+
 Requests and answers:
 
 1. **Fetch.** The receiver asks for the index of one module, or of every entry with the empty module name: an index

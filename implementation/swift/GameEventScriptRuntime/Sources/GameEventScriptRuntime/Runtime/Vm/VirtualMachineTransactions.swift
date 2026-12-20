@@ -257,7 +257,7 @@ extension GesVirtualMachine {
             }
             return
         case .removeParts:
-            guard let root = value(y).handleValue, !root.hasPart, let rootType = store.type.root, root.typeName == rootType.name else {
+            guard let root = value(y).handleValue, !root.hasPart, let rootType = store.type.root, root.typeName == rootType.name, store.type.takesId(root) else {
                 storage.reject(.typeMismatch)
                 return
             }
@@ -426,7 +426,7 @@ extension GesVirtualMachine {
 
     // The key of an entry of the store from a handle of its type, without version, ref or projection; nil rejects.
     private static func entryKey(_ storage: GesStorage, _ store: GesInternalStore, _ value: GesValue) -> GesHandle? {
-        guard let handle = value.handleValue, handle.typeName == store.type.name else {
+        guard let handle = value.handleValue, handle.typeName == store.type.name, store.type.takesId(handle) else {
             storage.reject(.typeMismatch)
             return nil
         }
@@ -549,7 +549,7 @@ extension GesVirtualMachine {
             }
             return
         case .removeParts:
-            guard let root = value(y).handleValue, !root.hasPart, let rootType = routed.type.root, root.typeName == rootType.name else {
+            guard let root = value(y).handleValue, !root.hasPart, let rootType = routed.type.root, root.typeName == rootType.name, routed.type.takesId(root) else {
                 storage.reject(.typeMismatch)
                 return
             }
@@ -623,7 +623,7 @@ extension GesVirtualMachine {
 
     // The entry of a routed type from a handle of it, without version, ref or projection; nil rejects.
     private static func routedEntry(_ storage: GesStorage, _ routed: GesRoutedType, _ value: GesValue) -> GesHandle? {
-        guard let handle = value.handleValue, handle.typeName == routed.type.name else {
+        guard let handle = value.handleValue, handle.typeName == routed.type.name, routed.type.takesId(handle) else {
             storage.reject(.typeMismatch)
             return nil
         }

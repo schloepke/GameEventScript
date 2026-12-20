@@ -625,11 +625,13 @@
 
     /// The rule an id or part breaks, which the set repeats for a named type.
     public static func handleKeyRule(_ role: String) -> String {
-        "An \(role) is :Number integer between two literals or constants, :Text max with a number, or a named type of one such alternative."
+        role == "id"
+            ? "An id is :Number integer between two literals or constants, :Text max with a number, a :List of scalars with max, a schema of scalars, or a named type of one such alternative."
+            : "A part is :Number integer between two literals or constants, :Text max with a number, or a named type of one such alternative."
     }
 
     /// An id or part: `:Number integer between a and b`, `:Text max n` or a named type, whose single alternative the set checks
-    /// like these; the bounds' values are checked on loading.
+    /// like these, for an id also a List or a schema; the bounds' values and the List's element are checked on loading.
     private mutating func handleKey(_ role: String) throws -> GesSchemaTypeSyntax {
         let start = position
         if position >= bytes.count || bytes[position] != 58 { throw failure("Expected ':'.") }
@@ -643,6 +645,7 @@
                 && constraints.lower!.name.isEmpty && constraints.upper!.name.isEmpty
         case .text: valid = type.max != nil && !type.untrimmed
         case .reference: valid = true
+        case .list: valid = role == "id"
         default: valid = false
         }
         if !valid { throw Failure(offset: start, message: Self.handleKeyRule(role), code: Code.invalidHandle) }

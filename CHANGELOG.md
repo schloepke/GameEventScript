@@ -11,6 +11,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Ids of several values (specs/Schemas.md#ids-of-several-values, guide "Name an object by several values"): in `.gess`, a handle
+  type may have a List or a schema as its id, `handle @Page of :Page with id :PageQuery`, for a search result named by its
+  tags, filters and page number. The fields are Texts, Tags, Booleans, whole numbers with a range, numbers, percentages and
+  quantities with a range and a `step`, and Lists of them, which count as sets. `GesHandleType.CreateHandle(value)` (Swift
+  `handle(_:)`) makes the handle and `IdValue` (Swift `idValue(_:)`) gives the value back. The id stays a Text, the JSON of
+  the value in its one canonical spelling, and the wire, documents, store files, hosts and network stores refuse every
+  other spelling, so one question never has two entries. Types with a root take such an id too. `ges schema generate` and the layouts
+  refuse a type with such an id with `generate.unsupported` for now, and scripts read the id as its Text. Types with a Number
+  or Text id keep their canonical form, hash, bytes and generated code.
 - Computed fields of schemas that are whole numbers (specs/Schemas.md#computed-integers): `passed: :Number integer computed by
   checks[:count check where check.done]`, also for a `:Quantity(u)` and with `optional`. Loading proves from the declared
   ranges that the expression is whole and stays within Int64, and refuses any other with `schema.invalidExpression` at the

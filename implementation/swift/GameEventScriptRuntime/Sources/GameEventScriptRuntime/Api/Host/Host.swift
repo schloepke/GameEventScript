@@ -1509,7 +1509,14 @@ extension GameEventScriptHost {
                 for position in entry.resolvedArguments! {
                     guard Int(position) < arguments.count, let handle = arguments.valueAt(Int(position)).handleValue else { continue }
                     guard let binding = heldBinding(handle), binding.resolver.authority == .cache, binding.type.hasState else { continue }
-                    if !heldAsks.contains(where: { GesHandleStateComparer($0.handle) == GesHandleStateComparer(handle) }) { heldAsks.append((binding, handle)) }
+                    if heldAsks.contains(where: { GesHandleStateComparer($0.handle) == GesHandleStateComparer(handle) }) { continue }
+                    if binding.type.takesId(handle) {
+                        heldAsks.append((binding, handle))
+                    } else {
+                        let snapshot = held.pending.snapshot ?? GesHeldSnapshot()
+                        held.pending.snapshot = snapshot
+                        snapshot.add(binding, handle, GesHandleStates.missingState)
+                    }
                 }
             }
         } else {

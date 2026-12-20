@@ -61,6 +61,7 @@ enum SchemaApiObservations {
                 if let state = input["contentHash"], state != .null { result["contentHash"] = try contentHash(handle, state) }
                 if let base = input["changeBase"], base.objectValue != nil { result["changeBase"] = try changeBase(handle, base) }
                 if let leases = input["leases"], leases.objectValue != nil { result["leases"] = try LeaseObservations.run(handle, leases) }
+                if let ids = input["ids"], ids.objectValue != nil { result["ids"] = try self.ids(handle, ids) }
             }
             if let document = input["document"]?.stringValue { result["document"] = check(set, document, root, parameters) }
             if let read = input["readDocument"], read != .null { result["readDocument"] = try readDocument(set, read) }
@@ -406,6 +407,29 @@ enum SchemaApiObservations {
         } catch is GesApiError {
             return "invalidArgument"
         }
+    }
+
+    // The id each value gives a handle, and the value each text stands for as an id; null for one the type refuses.
+    private static func ids(_ type: GesHandleType, _ input: Input) throws -> [String: Any] {
+        func refused(_ read: () throws -> Any) throws -> Any {
+            do { return try read() } catch GesApiError.invalidArgument { return NSNull() }
+        }
+
+        let root = type.root ?? type
+        let values = try input.values("values").map { raw -> Any in
+            let value = try RuntimeValues.decode(raw)
+            return try refused {
+                let id = try type.handle(value).id
+                return id.integerValue as Any? ?? id.asText
+            }
+        }
+        let texts = try input.values("texts").map { raw -> Any in
+            return try refused {
+                let handle = try GesHandle(typeName: root.name, id: .text(raw.stringValue ?? ""))
+                return try RuntimeValues.encode(type.idValue(type.isKeyed ? GesHandle(typeName: type.name, keyedBy: handle) : GesHandle(typeName: type.name, id: handle.id)))
+            }
+        }
+        return ["values": values, "texts": texts]
     }
 
     private static func contentHash(_ handle: GesHandleType, _ state: Input) throws -> Any {

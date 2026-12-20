@@ -204,6 +204,12 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     private void Replay(int operationIndex, GesChangeOperation operation)
     {
         var store = storage.Store(operation.TypeName)!;
+        if (operation.Entry is { } named && !store.Type.TakesId(named))
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
         switch (operation.Verb)
         {
             case GesChangeVerb.RemoveAll:

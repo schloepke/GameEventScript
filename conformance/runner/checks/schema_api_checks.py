@@ -5,7 +5,7 @@ import re
 from core.corpus import InvalidDocument, closed
 from checks.runtime_checks import value
 from checks.value_api_checks import input_value
-from checks import lease_checks, numeric_checks
+from checks import handle_ids, lease_checks, numeric_checks
 from checks.document_api_checks import print_format
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
@@ -120,6 +120,26 @@ def visible_input(raw):
     }
 
 
+def ids_input(raw):
+    """Values and texts of an id: each value becomes a handle's id, each text is read back as the id's value."""
+    closed(raw, {'values', 'texts'}, 'id input')
+    values, texts = raw.get('values', []), raw.get('texts', [])
+    if not isinstance(values, list) or not isinstance(texts, list) or not values and not texts:
+        raise InvalidDocument('Ids list values or texts')
+    return {'values': [input_value(item) for item in values], 'texts': [text(item, 'id text') for item in texts]}
+
+
+def ids_result(raw, request):
+    closed(raw, {'values', 'texts'}, 'id result')
+    values, texts = raw.get('values', []), raw.get('texts', [])
+    if not isinstance(values, list) or not isinstance(texts, list) or (len(values), len(texts)) != (len(request['values']), len(request['texts'])):
+        raise InvalidDocument('An id result has one entry per value and text')
+    for item in values:
+        if item is not None and not isinstance(item, str) and type(item) is not int:
+            raise InvalidDocument('An id is a Text, a Number or null for a refused value')
+    return values, [None if item is None else value(item) for item in texts]
+
+
 def change_base_input(raw):
     closed(raw, {'state', 'path'}, 'change base input')
     if 'state' not in raw:
@@ -134,7 +154,7 @@ def prepare(case):
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -161,6 +181,8 @@ def prepare(case):
         raise InvalidDocument('A visibility test requires a network')
     if 'leases' in raw and 'handle' not in raw:
         raise InvalidDocument('A lease script requires a handle type')
+    if 'ids' in raw and 'handle' not in raw:
+        raise InvalidDocument('Ids require a handle type')
     if 'changeBase' in raw and not {'handle', 'network', 'root'} <= set(raw):
         raise InvalidDocument('A change base requires a handle type, and a network and the state as the roots of the layout a client binds')
     request = {
@@ -195,10 +217,11 @@ def prepare(case):
         'store': store_input(raw['store']) if 'store' in raw else None,
         'visible': visible_input(raw['visible']) if 'visible' in raw else None,
         'leases': lease_checks.prepare(raw['leases']) if 'leases' in raw else None,
+        'ids': ids_input(raw['ids']) if 'ids' in raw else None,
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases'}, 'schema result')
+    closed(expected, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -218,6 +241,10 @@ def prepare(case):
             raise InvalidDocument('Invalid hash')
     if ('leases' in expected) != (request['leases'] is not None):
         raise InvalidDocument('A lease script expects exactly its trace')
+    if ('ids' in expected) != (request['ids'] is not None):
+        raise InvalidDocument('Ids expect exactly their results')
+    if 'ids' in expected:
+        ids_result(expected['ids'], request['ids'])
     if 'leases' in expected:
         lease_checks.trace(expected['leases'])
     if 'visible' in expected and (request['visible'] is None or type(expected['visible']) is not bool):
@@ -637,7 +664,7 @@ def codec_case(case, computed=False):
     if not raw.get('bind', 'document' not in raw and 'readDocument' not in raw):
         return False
     sources = [source for source in raw.get('sources', []) if isinstance(source, str)]
-    if any(GEOMETRY.search(source) for source in sources):
+    if any(GEOMETRY.search(source) for source in sources) or handle_ids.holds_values(sources):
         return False
     return computed or not computed_case(case)
 
@@ -679,7 +706,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases'}, 'schema observation')
+    closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase') if key in expected}
@@ -735,6 +762,19 @@ def compare(case, observed, codec=False):
         elif not isinstance(seen, dict) or 'value' not in seen or seen.get('bytes') != wanted['bytes'] \
                 or not numeric_checks.equal(value(wanted['value']), input_value(seen['value']), numeric_checks.options(case)):
             differ('completed', wanted, seen)
+    if 'ids' in expected:
+        wanted = expected['ids']
+        seen = actual.get('ids')
+        closed(seen, {'values', 'texts'}, 'id observation')
+        for name in ('values', 'texts'):
+            if len(wanted.get(name, [])) != len(seen[name]):
+                differ(f'ids/{name}/length', len(wanted.get(name, [])), len(seen[name]))
+        for index, (want, got) in enumerate(zip(wanted.get('values', []), seen['values'])):
+            if type(want) is not type(got) or want != got:
+                differ(f'ids/values/{index}', want, got)
+        for index, (want, got) in enumerate(zip(wanted.get('texts', []), seen['texts'])):
+            if (want is None) != (got is None) or want is not None and not numeric_checks.equal(value(want), input_value(got), numeric_checks.options(case)):
+                differ(f'ids/texts/{index}', want, got)
     if 'document' in expected:
         seen = actual.get('document')
         wanted = expected['document']

@@ -1069,6 +1069,8 @@ public sealed partial class GesNetworkConnection
     // Receiver: notes an identity to request unless it is requested already.
     private static void AddMiss(Link link, GesHandle handle)
     {
+        // The owner would refuse an id of several values that is not spelled canonically; it names no entry.
+        if (!link.Type.TakesId(handle)) return;
         var identity = handle.WithView(default, "");
         var id = GesStore.EntryId(identity);
         if (link.Requested.Contains(id) || !link.MissIds.Add(id)) return;

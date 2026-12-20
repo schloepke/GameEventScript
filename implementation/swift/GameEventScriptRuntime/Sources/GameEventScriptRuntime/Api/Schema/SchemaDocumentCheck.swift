@@ -694,10 +694,11 @@ struct GesSchemaDocumentCheck {
         }
     }
 
-    // A handle of the field's type, read from its text.
+    // A handle of the declared type, read from its text; the message of an id of several values in another spelling names the
+    // right one.
     private func handle(_ type: GesResolvedHandle, versioned: Bool, _ text: String, _ start: Int) throws {
         guard let handle = try? GesHandle(parsing: text) else { throw fail(Self.fieldType, start) }
-        if let failure = GesSchemaRules.handle(type, parameters, versioned: versioned, handle) { throw fail(failure, start) }
+        if let failure = GesSchemaRules.handle(type, parameters, versioned: versioned, handle) { throw fail(failure, start, detail: GesSchemaRules.idSpelling(type, handle)) }
     }
 
     // A handle Map: handle keys of the key type, within the maximum count, and values of the element union.

@@ -159,8 +159,11 @@ internal sealed class GesModelHandle
     // The key that equality compares after the root's id of a type with a part: its part; the id for any other.
     internal GesHandleKey Key => HasPart ? Part : Id;
 
+    // Every layout takes a handle type from here; one with an id of several values has no generated form.
     internal static GesModelHandle Of(GesHandleType handle)
-        => new()
+    {
+        if (handle.IdForm is not null) throw new GesGeneratorException(GesGeneratorException.Unsupported, $"The id of '@{handle.Name}' holds several values, which generated code does not support yet.");
+        return new GesModelHandle
         {
             Name = handle.Name,
             Hash = handle.Hash,
@@ -173,6 +176,7 @@ internal sealed class GesModelHandle
             Keyed = handle.IsKeyed,
             Named = handle.KeyNamed
         };
+    }
 }
 
 internal sealed class GesModelProtocol

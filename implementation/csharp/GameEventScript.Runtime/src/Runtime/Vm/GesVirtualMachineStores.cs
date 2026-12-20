@@ -455,6 +455,7 @@ internal partial class GesVirtualMachine
                     throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another type");
                 if (_root is not null && !GesHandle.FromWire(_root.TypeName, listed.Id, default, default, false).Equals(_root))
                     throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another root");
+                GesHandleStates.CheckListed(type, listed);
                 var handle = listed.WithView(default, "");
                 if (_handles.Count > 0 && _handles[_handles.Count - 1].CompareTo(handle) >= 0)
                     throw GesHandleStates.InvalidHandles(type, $"the handle {handle} out of key order");

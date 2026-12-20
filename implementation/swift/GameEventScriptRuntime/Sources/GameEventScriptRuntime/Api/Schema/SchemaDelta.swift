@@ -156,6 +156,7 @@ struct GesSchemaFullCopy {
         if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, path(index)) }
         try source.require(Int(count) * 8, index)
         if write { try target.putBits(count, node.width) }
+        if node.holdsIdValues { return try idText(&source, index, &target, write: write, Int(count)) }
         var text = GesSchemaUtf8Scanner()
         var valid = node.isBytes || !node.isTagText || count > 0
         var position: UInt64 = 0
@@ -173,6 +174,25 @@ struct GesSchemaFullCopy {
         }
         if !valid { throw GesWireError(node.isTagText ? GesWireError.invalidTag : GesWireError.invalidText, path(index)) }
         if !node.isTagText && !node.isBytes && !text.isComplete { throw GesWireError(GesWireError.invalidText, path(index)) }
+    }
+
+    // The canonical text of an id of several values is checked as a whole; its form limits its length.
+    private func idText(_ source: inout GesSchemaReader, _ index: Int, _ target: inout GesSchemaWriter, write: Bool, _ count: Int) throws(GesWireError) {
+        let failure: GesWireError? = withUnsafeTemporaryAllocation(byteCount: count, alignment: 1) { text in
+            do throws(GesWireError) {
+                for position in 0..<count {
+                    let value = try source.getBits(8, index)
+                    text[position] = UInt8(truncatingIfNeeded: value)
+                    if write { try target.putBits(value, 8) }
+                }
+            } catch {
+                return error
+            }
+            let bytes = UnsafeRawBufferPointer(rebasing: text[0..<count])
+            let accepted = GesWireRules.isValidUTF8(bytes) && infos[index].idForm!.accepts(bytes)
+            return accepted ? nil : GesWireError(GesWireError.invalidText, path(index))
+        }
+        if let failure { throw failure }
     }
 
     // The sort value of a key: an integer without a range compares with its sign, every other key by its index.

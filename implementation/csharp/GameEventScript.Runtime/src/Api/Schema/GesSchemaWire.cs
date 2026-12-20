@@ -247,7 +247,7 @@ public ref struct GesSchemaWriter
         {
             if (!GesWireRules.IsTagName(utf8)) throw new GesWireException(GesWireException.InvalidTag, node.Path);
         }
-        else if (!GesWireRules.IsValidUtf8(utf8)) throw new GesWireException(GesWireException.InvalidText, node.Path);
+        else if (!GesWireRules.IsValidUtf8(utf8) || (node.IdForm is not null && !node.IdForm.Accepts(utf8))) throw new GesWireException(GesWireException.InvalidText, node.Path);
         Presence(in node);
         Put((ulong)utf8.Length, node.Width);
         _bits.WriteBytes(utf8);
@@ -599,7 +599,7 @@ public ref struct GesSchemaReader
         {
             if (!GesWireRules.IsTagName(destination)) throw new GesWireException(GesWireException.InvalidTag, node.Path);
         }
-        else if (!GesWireRules.IsValidUtf8(destination)) throw new GesWireException(GesWireException.InvalidText, node.Path);
+        else if (!GesWireRules.IsValidUtf8(destination) || (node.IdForm is not null && !node.IdForm.Accepts(destination))) throw new GesWireException(GesWireException.InvalidText, node.Path);
         Leave(node.After);
     }
 

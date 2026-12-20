@@ -411,6 +411,7 @@ internal partial class GesVirtualMachine
 
     private static bool? ResolverContains(GesHandleBinding binding, GesHandle handle)
     {
+        if (!binding.Type.TakesId(handle)) return false;
         try
         {
             return binding.Resolver.Contains(handle);
@@ -541,6 +542,8 @@ internal partial class GesVirtualMachine
         if (HandleBinding(handle) is not { } binding) return default;
         // A type without state has nothing to read; its resolver only lists objects and answers refs.
         if (!binding.Type.HasState) return default;
+        // An id of several values that is not spelled canonically names no entry, so it reads as missing.
+        if (!binding.Type.TakesId(handle)) return default;
         GesSchema? projection = null;
         if (handle.Projection.Length > 0)
         {
@@ -647,7 +650,7 @@ internal partial class GesVirtualMachine
                     }
 
                     var other = element.WithView(handle.HasVersion ? element.Version : default, handle.Projection);
-                    if (states.ContainsKey(other) || !seen.Add(other)) continue;
+                    if (states.ContainsKey(other) || !seen.Add(other) || !binding.Type.TakesId(other)) continue;
                     AddCall(batch, binding, other, projection);
                 }
 

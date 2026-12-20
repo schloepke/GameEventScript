@@ -246,6 +246,35 @@ public sealed class GesSchemaLayoutTests
     }
 
     [TestMethod]
+    public void AnIdOfSeveralValuesIsRefusedWhereItIsReached()
+    {
+        var set = GesSchemaSet.Parse("""
+            schema :Page as { n: :Number integer between 0 and 9 }
+            schema :Query as { tags: :List(:Text max 4) max 2 }
+            handle @Page of :Page with id :Query
+            handle @Note of :Page attached to @Page with part :Number integer between 0 and 9
+            wire schema :World as { page: @Page }
+            wire schema :Notes as { note: @Note }
+            wire schema :Other as { query: :Query }
+            network :Game as { server publishes :Other latest, server owns @Page sending state }
+            """);
+        var parameters = new GesSchemaParameters();
+        foreach (var root in new[] { "World", "Notes", "Game" })
+        {
+            Assert.AreEqual("generate.unsupported", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Layout(set, [root], parameters)).Code);
+            foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+            {
+                var options = new GesSchemaGenerateOptions { Language = language };
+                Assert.AreEqual("generate.unsupported", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Generate(set, [root], parameters, options)).Code);
+            }
+        }
+
+        foreach (var root in new[] { "World", "Notes" })
+            Assert.AreEqual("generate.unsupported", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.ModelLayout(set, [root])).Code);
+        StringAssert.Contains(GesSchemaGenerator.Layout(set, ["Other"], parameters), "\"Query\"");
+    }
+
+    [TestMethod]
     public void ALeaseTypeGeneratesWhatItsKeyedTypeDoes()
     {
         const string declarations = """

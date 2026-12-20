@@ -41,6 +41,30 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': moved}})[0])
         self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': {k: v for k, v in error.items() if k != 'other'}}})[0])
 
+    def test_ids_are_compared_one_by_one(self):
+        source = 'schema :S as { n: :Number }\nhandle @P of :S with id :List(:Text max 3) max 2\n'
+        case = self.case('handle-id-message')
+        texts = {'type': ':List', 'items': [{'type': ':Text', 'value': 'a'}]}
+        case.metadata['schemaApi'] = {'sources': [source], 'handle': 'P', 'ids': {'values': [texts, {'type': ':Number.int64', 'value': '1'}], 'texts': ['["a"]', '[ ]']}}
+        case.expected['schema'] = {'ids': {'values': ['["a"]', None], 'texts': [texts, None]}}
+        self.assertEqual(2, len(prepare(case)['ids']['values']))
+        self.assertFalse(codec_case(case))
+
+        def verdict(values, read):
+            return compare(case, {'status': 'ok', 'schema': {'ids': {'values': values, 'texts': read}}})[0]
+
+        self.assertEqual('passed', verdict(['["a"]', None], [texts, None]))
+        for wrong in ((['["b"]', None], [texts, None]), (['["a"]', '[]'], [texts, None]), (['["a"]', None], [None, None]), (['["a"]', None], [texts, texts]), (['["a"]'], [texts, None])):
+            with self.subTest(wrong=wrong):
+                self.assertEqual('failed', verdict(*wrong))
+        for change in ({'handle': None}, {'ids': {}}, {'ids': {'values': [1], 'other': []}}, {'ids': {'texts': [1]}}, {'ids': {'values': [1]}}):
+            changed = copy.deepcopy(case)
+            changed.metadata['schemaApi'].update(change)
+            if change == {'handle': None}:
+                del changed.metadata['schemaApi']['handle']
+            with self.subTest(change=change), self.assertRaises(InvalidDocument):
+                prepare(changed)
+
     def test_only_records_can_be_external(self):
         number = {'type': ':Number.int64', 'value': '7'}
         bare_map = {'type': ':Map', 'entries': []}

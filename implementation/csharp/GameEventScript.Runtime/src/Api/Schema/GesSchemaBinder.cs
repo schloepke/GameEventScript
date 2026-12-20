@@ -122,6 +122,8 @@ internal struct GesSchemaNode
     // A Text whose white space at both ends a network with `trim text from client` removes: neither untrimmed nor the id or
     // part of a handle (specs/Network.md#trimmed-text).
     internal bool Trimmed;
+    // The form of a Text that is the id of several values, of which only the canonical text is valid; null for any other.
+    internal GesIdForm? IdForm;
     // Bytes of exactly MaxCount bytes without a count, such as the hash version of a handle, or a fixed List of exactly
     // MaxCount elements; Width is 0.
     internal bool Fixed;
@@ -603,6 +605,18 @@ internal static class GesSchemaBinder
         return nodes;
     }
 
+    // The nodes of the value of an id of several values: the List and its element, or the fields of the record.
+    internal static GesSchemaNode[] BindId(GesFileScope scope, GesResolvedType type)
+    {
+        var build = new Build(new GesSchemaParameters());
+        if (type.Reference is { } record)
+            foreach (var field in record.Fields) AddField(build, field.Scope, field, "", 0, top: false);
+        else AddType(build, scope, type, "", "", false, false, 0);
+        var nodes = build.Nodes.ToArray();
+        Seal(nodes);
+        return nodes;
+    }
+
     private static GesBoundSchema BindNodes(GesResolvedDeclaration declaration, GesSchemaParameters parameters, ulong hash, ulong bindingHash)
     {
         var inner = new Build(parameters);
@@ -985,6 +999,7 @@ internal static class GesSchemaBinder
         AddType(build, handle.Scope, handle.Id, name, path, false, false, lists);
         var added = build.Nodes[^1];
         added.Trimmed = false;
+        added.IdForm = handle.Id.IdForm;
         build.Nodes[^1] = added;
     }
 

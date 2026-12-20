@@ -105,6 +105,7 @@ public sealed partial class GesNetworkConnection
         var kind = target.Kind switch { GesSubscriptionKind.Store => Link.StoreTarget, GesSubscriptionKind.Root => Link.RootTarget, _ => Link.EntryTarget };
         // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
         if (kind == Link.RootTarget && link.Type.Part is null || kind == Link.EntryTarget && target.Handle!.HasPart != link.Type.Part is not null) return false;
+        if (target.Handle is { } named && !link.Type.TakesId(named)) return false;
         var number = _subscriptionNumber + 1;
         if (!WriteSubscribe(store.Index, number, target, true)) return false;
         _subscriptionNumber = number;

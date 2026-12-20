@@ -143,7 +143,7 @@ clauses     = [ "sending" "state" ]
 party       = "party" LowerName ":" type
 trim        = "trim" "text" "from" "client"
 handle      = "handle" "@" TypeName [ "of" ":" TypeName ]
-              ( "with" "id" handleid [ versioned ]
+              ( "with" "id" ( handleid | ":List" "(" union ")" "max" integer | ":" TypeName ) [ versioned ]
               | "attached" "to" "@" TypeName [ "with" "part" handleid ]
               | "keyed" "by" "@" TypeName [ "with" "part" handleid ] [ versioned ]
               | "leases" "@" TypeName "idle" bound [ "grace" bound ] )
@@ -1090,8 +1090,9 @@ An id or part is an `integer` Number with a closed range or a Text with `max`; i
 constants, never lets or parameters, since a handle type is no schema. It may also be a [named type](#declarations) whose
 single alternative is such an id, also through other named types: `type :Username as :Text max 24` allows `with id
 :Username`. The id is then that alternative written in place, with the same canonical form, hash and encoding; a named
-type of several alternatives or of another type, a schema, a tag set or any other name is `schema.invalidHandle`.
-*Since: Unreleased — named types.* Ids are unique per handle type, not across
+type of several alternatives or of another type, a tag set or any other name is `schema.invalidHandle`.
+*Since: Unreleased — named types.* An id, though not a part, may also be a List or a schema, for an
+[id of several values](#ids-of-several-values). Ids are unique per handle type, not across
 types: `@Drone` 3 and `@Target` 3 are different handles. A type with a root has no id of its own, and a type with
 `with id` has no root.
 
@@ -1254,6 +1255,90 @@ block checks each external entry it writes against the state schema exactly as s
 before the storage limit or a `Commit`: a written field that the schema cannot hold rejects the whole block with
 `#fieldRule`, so no store ever holds a state its schema forbids ([Transactions](Language.md#transactions)).
 [Computed fields](#computed-fields) are recomputed from the written fields and are never written themselves.
+
+#### Ids of several values
+
+> **Since: Unreleased**
+
+An object that several values name together, such as the page of a search result, has an id of a List or a schema:
+
+```gess
+schema :WorkflowQuery as {
+  tags: :List(:Text max 24) max 8
+  state: :Tag(#open, #done) optional
+  minimum: :Quantity(m) between 0m and 5km step 0.5m optional
+  page: :Number integer between 1 and 10000 default 1
+}
+handle @WorkflowPage of :Page with id :WorkflowQuery versioned by revision
+handle @WorkflowList of :Page with id :List(:Text max 24) max 8 versioned by revision
+```
+
+The id remains a Text: the *canonical text* of the value, its JSON in one spelling. Equality, order, Maps, stores, frames
+and the wire treat it like the id `:Text max n`; only the type knows the form, converts a value and refuses every other
+spelling.
+
+**Forms.** The id is a `:List(T) max n` or a declared schema, in place or through a [named type](#declarations) of that
+single alternative. The scalars `T` are:
+
+- `:Text max n`, where `untrimmed` changes nothing;
+- `:Tag(...)`, with its tags or as a tag set;
+- `:Number integer` or `:Quantity(u) integer` with a closed range;
+- `:Number`, `:Percentage` or `:Quantity(u)` with a closed range and a `step`.
+
+A field of the schema is such a scalar, a `:Boolean` or such a List, and may be `optional` or have a default, also a sibling's
+name. Its bounds are literals, constants or lets. Everything else is `schema.invalidHandle` at the type, with a message that names the
+field: a union, a nested schema, a handle, `exactly n`, `depth`, `wrapping`, `delta within`, a bound that is a parameter, an
+open Tag, `:Flags`, a `key`, a [dependent field](#dependent-fields), a computed field, an abstract schema, a projection or one
+without fields. The schema is used for the id alone: it stays an ordinary schema elsewhere.
+
+**A List is a set.** Its order and its repeats do not count: Texts and tags are sorted by Unicode scalars, numbers ascending,
+and each stands once. `max` counts what remains.
+
+**Canonical text.** JSON without white space. A List is an array, a record an object with its fields in declared order.
+
+| Value | Written |
+| --- | --- |
+| Text, Tag | a string, a Tag without `#`; `"` and `\` after a `\`, U+0000 to U+001F as `\u00` and two lowercase hexadecimal digits, everything else as it is |
+| integer Number or Quantity | decimal digits with a `-` when negative |
+| Number or Quantity with a `step` | the bare number in the base unit in the spelling of [value JSON](MessageFormat.md): `1km` and `1000m` are `1000` |
+| Percentage | its ratio, `25%` as `0.25` |
+| Boolean | `true`, `false` |
+| optional field that is absent | nothing: the field is left out |
+| field with a default | always its value, also the default |
+
+A number with a `step` becomes the nearest step, as [quantization](#quantization) of a field does: the value must lie in the
+range first, a tie goes to the even index, and the text holds the decoded value of that step. An integer takes whole values
+only. This happens once, when a value becomes an id. A received text is never rounded.
+
+**Length.** The longest canonical text follows from the type and takes the place of `max` in every limit and of the count's
+width on the wire. It is the sum of the characters above for a record and a List, with every optional field, where
+
+| Part | Longest |
+| --- | --- |
+| Text | 2 + 6 × `max` |
+| Tag | 2 + its longest name |
+| integer | the longer spelling of its two bounds |
+| number with a `step` of `k` decimal digits in base units | the longer of its bounds' signs and whole digits, and 1 + `k` when `k` > 0 |
+| Boolean | 5 |
+| List | 1 + `max` × (1 + its longest element) |
+| record | 1 for each brace and for the comma between two fields, and each `"name":` with its longest value |
+
+More than 4096 bytes are `schema.invalidHandle` at the type, with the number. Usual ids are far shorter, and only their
+real length is sent.
+
+**Only the canonical text is an id.** Wherever the type is known, a Text that is no value of the type or spells one in another
+way, such as `["b","a"]`, a space, a repeat, `1.0`, a missing default or a number between two steps, is refused:
+
+- on the wire, also in [entry deltas](#entry-deltas) and [network frames](Network.md#stores), with `wire.invalidText`;
+- in a [document](#document-checking) with `document.fieldType`, whose message names the right spelling;
+- in a [store file](Documents.md#ids) with `store.invalidId`, whose message names it too;
+- in a host and a network as described under [handles in a host](HostRuntime.md#handles).
+
+**Elsewhere.** The text form of a handle quotes the text: `@WorkflowPage:'{"tags":["Partner"],"page":1}'`, a `'` inside
+doubled. Types attached to, keyed by or leasing the root take its id with everything that follows from it. `GesHandleType`
+[creates a handle from a value and reads the value back](PublicApi.md#handle-api). [Generated code](#tools) and layouts do not know
+the form yet: reaching such a type there is `generate.unsupported`. A script reads the id as its Text. The id of an [internal store](Language.md#internal-stores)
+stays a Number or a Text.
 
 ### Content hash
 
@@ -2031,7 +2116,7 @@ the other declaration.*
 | `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints other than `integer`, an [`integer`](#computed-integers) expression that is not whole or may leave Int64 (*Since: Unreleased*), a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate or selector, a second variable in one), has a condition in a [selector](#computed-selectors) that is no Boolean, gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a network says [`trim text from client`](Network.md#trimmed-text) twice, a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
-| `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
+| `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, an [id of several values](#ids-of-several-values) with a type it cannot hold or a longest text of more than 4096 bytes, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
 | `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; `@Name in :P` names no [filtered projection](#restricted-handles) of the handle type or is a Map's key; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in a view the network does not [list](Network.md#reading-handles) *Since: Unreleased.* |
 | `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set, is a tag or text longer than `max`, has another kind than its field, stands on a key, a union, a dependent field or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
 
@@ -2150,7 +2235,10 @@ version <version>
 
 A [handle type](#handles) is a declaration reached like a schema. Its `handle` line names its form: ` attached <Root>`
 or ` keyed <Root>` for a type with a root, nothing for a type `with id`; a [lease type](#leases) writes ` keyed <Root>` and neither of its times. A stateless type then writes `stateless`. A
-type `with id` writes `id`, a type with a root and a part `part`; a part-less type writes neither. Every type that is
+type `with id` writes `id`, a type with a root and a part `part`; a part-less type writes neither. An
+[id of several values](#ids-of-several-values) writes `id set <n> <type>` for a List and `id record { <field> ; <field> }` for a
+schema, each field as in a `field` line without that word, without `untrimmed` and without the schema's name: the names of the
+fields are part of the text, the name of the schema is not (*Since: Unreleased*). Every type that is
 not attached writes `version`, where `<version>` is `none`, `hash(#ges)`, `hash(#sha256)`, `hash(#sha1)` or
 `revision Number integer`, the last with ` between 0e0 and <n>` for `revision max n`. A type with a root is followed by
 its root's declaration when first reached. Its state schema is not written, so the three forms of one name, id or
@@ -2663,8 +2751,8 @@ is a varint UTF-8 byte count and the bytes, invalid UTF-8 being `wire.invalidTex
 **Identity.** The id and then the part of a handle, never its version or projection. Each is written as a key: `0`
 and a Text, `1` and a zigzag integer, or for a missing part `2`. A type with a part has the id form of its root. A
 reader rejects a key of the other form with `wire.typeMismatch`, a part for a type without one and a missing part for a type with one with `wire.typeMismatch`,
-an integer outside the key's range with `wire.outOfRange`, a Text beyond its length with `wire.invalidCount` and another
-tag with `wire.invalidTag`.
+an integer outside the key's range with `wire.outOfRange`, a Text beyond its length with `wire.invalidCount`, a Text that is
+not the canonical text of an [id of several values](#ids-of-several-values) with `wire.invalidText` and another tag with `wire.invalidTag`.
 
 **Entry hash.** SHA-256 over the full record of the view state, in 32 bytes: exactly the bytes the receiver rebuilds
 from a full entry or a delta and decodes. The encoding rounds every value to its step and bounds, so the hash covers the
@@ -2735,7 +2823,7 @@ one record. Decoding fails without partial results for:
 | `wire.truncated` | the data ends before the record does |
 | `wire.invalidIndex` | an index is at least `n`, for a range, tag, union or message set |
 | `wire.invalidCount` | a Text, Bytes, Tag, List or Dice count exceeds its `max` |
-| `wire.invalidText` | Text is not valid UTF-8 |
+| `wire.invalidText` | Text is not valid UTF-8, or not the canonical text of an [id of several values](#ids-of-several-values) |
 | `wire.invalidTag` | a `:Tag max n` holds no valid [tag name](Semantics/Text.md#portable-name-grammars) |
 | `wire.invalidNumber` | NaN or negative zero, or an infinity with a range |
 | `wire.outOfRange` | a fractional field without a step holds a finite binary64 outside its range, in a record or a raw delta value; the same code as when encoding it, since the pattern is a valid Number |

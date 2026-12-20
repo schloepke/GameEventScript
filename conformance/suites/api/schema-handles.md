@@ -441,17 +441,17 @@ schema: {"error": {"code": "schema.invalidHandle"}}
 
 ---
 
-## Test: an id of a schema
+## Test: an id of a message
 
-A schema is no id.
+A message is no id; a schema of scalars is one ([ids of several values](schema-id-values.md)).
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: handle-id-schema
+id: handle-id-message
 schemaApi:
-  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @X of :Contact with id :Contact\n"]
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nmessage Ping(value: :Number integer between 0 and 9)\nhandle @X of :Contact with id :Ping\n"]
   handle: "X"
 ```
 

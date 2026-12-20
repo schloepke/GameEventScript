@@ -3,7 +3,8 @@
 
 @_spi(Syntax) import GameEventScriptSyntax
 
-/// The form of a handle type's id or part: an integer with a closed range or a Text with a maximum.
+/// The form of a handle type's id or part: an integer with a closed range or a Text with a maximum. An id of several values is
+/// a Text too, of at most its longest canonical text (specs/Schemas.md#ids-of-several-values).
 public struct GesHandleKey: Sendable, Equatable {
     /// Whether the key is a Text; otherwise it is an integer Number.
     public let isText: Bool
@@ -13,6 +14,22 @@ public struct GesHandleKey: Sendable, Equatable {
     public let maximum: Int64
     /// The maximum of a Text key in UTF-8 bytes; 0 for an integer.
     public let maxLength: Int64
+    // The form of an id of several values, whose Text is their canonical text; nil for any other key.
+    let form: GesIdForm?
+
+    init(isText: Bool, minimum: Int64, maximum: Int64, maxLength: Int64, form: GesIdForm? = nil) {
+        self.isText = isText
+        self.minimum = minimum
+        self.maximum = maximum
+        self.maxLength = maxLength
+        self.form = form
+    }
+
+    /// Whether two keys take the same values.
+    public static func == (left: GesHandleKey, right: GesHandleKey) -> Bool {
+        left.isText == right.isText && left.minimum == right.minimum && left.maximum == right.maximum && left.maxLength == right.maxLength
+            && left.form?.canonical == right.form?.canonical
+    }
 }
 
 /// The declarative description of one `handle` declaration of a schema set: a reference type to objects that live outside
@@ -74,6 +91,8 @@ public final class GesHandleType: @unchecked Sendable {
     /// The link hash a Program records for the type: FNV-1a 64 over the canonical form followed by the line `state` and
     /// the state schema's hash, so a changed state schema fails to link as well (specs/Schemas.md#canonical-form).
     public internal(set) var linkHash: UInt64 = 0
+    // The form of the id of several values the type or its root has; nil for a Number or Text id.
+    let idForm: GesIdForm?
 
     init(_ handle: GesResolvedHandle, _ declarations: [String: GesResolvedDeclaration], _ names: GesSchemaSet.Names) {
         resolved = handle
@@ -83,6 +102,7 @@ public final class GesHandleType: @unchecked Sendable {
         stateName = handle.state?.name ?? ""
         isKeyed = handle.isKeyed
         let key = Self.key(handle.id)
+        idForm = (handle.root ?? handle).id.idForm
         id = handle.hasPart ? nil : key
         part = handle.hasPart ? key : nil
         version = handle.versionKind
@@ -104,6 +124,7 @@ public final class GesHandleType: @unchecked Sendable {
         declarations = [:]
         names = GesSchemaSet.Names()
         isInternal = true
+        idForm = nil
         self.name = name
         self.stateName = stateName
         self.root = root
@@ -129,6 +150,16 @@ public final class GesHandleType: @unchecked Sendable {
         hash = GesSchemaCanonical.hash(form)
         linkHash = hash
     }
+
+    /// Whether a handle of the type names an entry there can be: the id of several values is spelled canonically. Nothing else
+    /// is checked, so a type with a Number or Text id takes every handle (specs/Schemas.md#ids-of-several-values).
+    @_spi(Network) public func takesId(_ handle: GesHandle) -> Bool {
+        guard let idForm else { return true }
+        return handle.id.valueKind == .text && idForm.accepts(handle.id.asText)
+    }
+
+    /// Whether the id, or that of the type's root, is the canonical text of several values.
+    @_spi(Generator) public var holdsIdValues: Bool { idForm != nil }
 
     // Whether an entry needs its root in the host's own storage: an attached type, or a keyed one declared `on remove cascade`
     // or `on remove restrict` (specs/HostRuntime.md#entries-and-their-root).
@@ -378,7 +409,7 @@ public final class GesHandleType: @unchecked Sendable {
     @_spi(Generator) public func bindNodes() throws -> (nodes: [GesSchemaNode], infos: [GesSchemaNodeInfo]) { try GesSchemaBinder.bindHandle(resolved) }
 
     private static func key(_ type: GesResolvedType) -> GesHandleKey {
-        if type.kind == .text { return GesHandleKey(isText: true, minimum: 0, maximum: 0, maxLength: type.max ?? 0) }
+        if type.kind == .text { return GesHandleKey(isText: true, minimum: 0, maximum: 0, maxLength: type.max ?? 0, form: type.idForm) }
         return GesHandleKey(isText: false, minimum: integer(type.constraints.lower!), maximum: integer(type.constraints.upper!), maxLength: 0)
     }
 

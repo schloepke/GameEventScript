@@ -443,6 +443,7 @@ extension GesVirtualMachine {
                 if let root, GesHandle.fromWire(typeName: root.typeName, id: given.id, version: .nothing, part: .nothing, isKeyed: false) != root {
                     throw GesHandleStates.invalidHandles(type, "the handle \(given) of another root")
                 }
+                try GesHandleStates.checkListed(type, given)
                 let handle = given.withView(.nothing, "")
                 if let last = handles.last, GesHandle.compare(last, handle) >= 0 { throw GesHandleStates.invalidHandles(type, "the handle \(handle) out of key order") }
                 let state = try vm.storeStateDelivered(binding, given, handle, delivered)

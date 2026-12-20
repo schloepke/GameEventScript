@@ -318,7 +318,7 @@ internal partial class GesVirtualMachine
                 return;
             case GesTransactionVerbKind.RemoveParts:
                 if (Register(instruction.YRegister).ObjectValue is not GesHandle root || root.HasPart || store.Type.Root is not { } rootType ||
-                    !string.Equals(root.TypeName, rootType.Name, StringComparison.Ordinal))
+                    !string.Equals(root.TypeName, rootType.Name, StringComparison.Ordinal) || !store.Type.TakesId(root))
                 {
                     storage.Reject(GesTransactionReason.TypeMismatch);
                     return;
@@ -515,7 +515,7 @@ internal partial class GesVirtualMachine
     // The key of an entry of the store from a handle of its type, without version, ref or projection; null rejects.
     private static GesHandle? EntryKey(GesStorage storage, GesInternalStore store, in GesValue value)
     {
-        if (value.ObjectValue is not GesHandle handle || !string.Equals(handle.TypeName, store.Type.Name, StringComparison.Ordinal))
+        if (value.ObjectValue is not GesHandle handle || !string.Equals(handle.TypeName, store.Type.Name, StringComparison.Ordinal) || !store.Type.TakesId(handle))
         {
             storage.Reject(GesTransactionReason.TypeMismatch);
             return null;
@@ -659,7 +659,7 @@ internal partial class GesVirtualMachine
                 return;
             case GesTransactionVerbKind.RemoveParts:
                 if (Register(instruction.YRegister).ObjectValue is not GesHandle root || root.HasPart || routed.Type.Root is not { } rootType ||
-                    !string.Equals(root.TypeName, rootType.Name, StringComparison.Ordinal))
+                    !string.Equals(root.TypeName, rootType.Name, StringComparison.Ordinal) || !routed.Type.TakesId(root))
                 {
                     storage.Reject(GesTransactionReason.TypeMismatch);
                     return;
@@ -733,7 +733,7 @@ internal partial class GesVirtualMachine
     // The entry of a routed type from a handle of it, without version, ref or projection; null rejects.
     private static GesHandle? RoutedEntry(GesStorage storage, GesRoutedType routed, in GesValue value)
     {
-        if (value.ObjectValue is not GesHandle handle || !string.Equals(handle.TypeName, routed.Type.Name, StringComparison.Ordinal))
+        if (value.ObjectValue is not GesHandle handle || !string.Equals(handle.TypeName, routed.Type.Name, StringComparison.Ordinal) || !routed.Type.TakesId(handle))
         {
             storage.Reject(GesTransactionReason.TypeMismatch);
             return null;

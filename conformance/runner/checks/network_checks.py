@@ -3,7 +3,8 @@
 """GES network sessions: scripted steps over two connections and exact traces of events and packets."""
 import re
 from core.corpus import InvalidDocument, closed
-from checks import change_checks, lease_checks
+from checks import change_checks, handle_ids, lease_checks
+from checks.value_api_checks import input_value
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
 # An owns line with a block of views (specs/Network.md#owns-blocks).
@@ -28,7 +29,7 @@ SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 
 TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
 NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'network-resume',
-                        'network-store-views', 'network-leases')
+                        'network-store-views', 'network-leases', 'network-id-values')
 # The store steps of an owner: on the client side they need a client that owns stores with objects.
 OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer', 'setParty'}
 # The steps of a case whose server connection belongs to a server end: the end accepts and serves the topic steps.
@@ -57,10 +58,8 @@ def hexadecimal(raw, label):
 
 
 def key(raw, label):
-    """A handle id or part: Text or an integer."""
-    if isinstance(raw, str):
-        return raw
-    return integer(raw, label, -2**63, 2**63 - 1)
+    """A handle id or part: Text or an integer, or the value of an id of several values."""
+    return handle_ids.key(raw, label, input_value)
 
 
 def side(raw):
@@ -437,7 +436,7 @@ def prepare(case):
         'options': options(raw.get('options', {})),
         'token': hexadecimal(raw.get('token', ''), 'token'),
         'link': link,
-        'steps': [step(item) for item in steps],
+        'steps': [handle_ids.normalized(step(item), input_value) for item in steps],
     }
     request['clientOptions'] = options(raw['clientOptions']) if 'clientOptions' in raw else request['options']
     if 'serverEnd' in raw:
@@ -521,6 +520,8 @@ def needed_capabilities(request):
         needed.add('network-leases')
     if any(OWNS_BLOCK.search(source) for source in request['sources'] + request['clientSources']):
         needed.add('network-store-views')
+    if handle_ids.holds_values(request['sources'] + request['clientSources']):
+        needed.add('network-id-values')
     return needed
 
 

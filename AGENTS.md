@@ -413,6 +413,8 @@ computes the canonical form and FNV-1a 64 hash, and holds the allocation-free
 immutable description of one declaration with its fields; binding turns it into the flat layout of `GesBoundSchema`. Apart from `GesSchemaValues`, which converts
 Records and Messages and builds the value of each record default once while a set loads (`GesResolvedRecord`), that
 folder uses neither `GesValue` nor the VM, which a repository test enforces;
+the form of an id of several values (`GesIdForm`, specs/Schemas.md#ids-of-several-values) checks texts there without a value, while its conversion of
+values stands outside (C# `GesIdFormValues.cs`, Swift `IdFormValues.swift`);
 the document check leaves the construction of explicit forms to Runtime's document reading.
 Unity receives it as a precompiled assembly, so it stays within the `netstandard2.1` API: no
 `BitOperations`, `Unsafe`, `UInt128` or runtime code generation, and the hot path has no

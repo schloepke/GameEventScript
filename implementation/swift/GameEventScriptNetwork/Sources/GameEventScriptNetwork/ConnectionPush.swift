@@ -102,7 +102,7 @@ extension GesNetworkConnection {
                     // A resolver that commits a change while a round runs starts a round of its own.
                     let shared = connection.ownerShare!.round
                     round = shared.running ? GesNetworkPushRound() : shared
-                    round!.begin(typeName, created, changed, removed)
+                    round!.begin(views[view].type, created, changed, removed)
                 }
                 if round!.identities.isEmpty { return }
                 round!.add(connection, link, index, view, entries)
@@ -350,10 +350,11 @@ final class GesNetworkPushRound {
     func slots(_ view: Int) -> GesNetworkPushSlots { slots[view] }
 
     // Collects the changed identities of the type once for all connections.
-    func begin(_ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
+    func begin(_ type: GesHandleType, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
         running = true
         for handles in [created, changed, removed] {
-            for handle in handles where handle.typeName == typeName { identities.append(handle.withView(.nothing, "")) }
+            // A handle of another type, or whose id of several values is not spelled canonically, names no entry.
+            for handle in handles where handle.typeName == type.name && type.takesId(handle) { identities.append(handle.withView(.nothing, "")) }
         }
         identities.sort { GesEntryDelta.compare($0, $1) < 0 }
         var kept = 0

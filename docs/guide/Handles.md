@@ -18,7 +18,7 @@ This guide builds one small example from the schema to the host. Exact rules are
 ## Declare a handle type
 
 A handle type lives in a schema source (`.gess`). It names the schema of the object's state and the form of its
-identity: an `id`, which is an integer Number or a Text, and a `version`.
+identity: an `id`, which is an integer Number, a Text or [several values](#name-an-object-by-several-values), and a `version`.
 
 ```gess
 schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
@@ -232,6 +232,79 @@ output.unsubscribe()
 ```
 
 It prints the same `Alpha @Target:3`.
+
+## Name an object by several values
+
+> **Since: Unreleased**
+
+Sometimes several values together name an object: the page of a search result is named by the tags, the state and the page
+number someone asked for. Declare a schema of those values, or a List, as the id:
+
+```gess
+schema :Page as { titles: :List(:Text max 80) max 20 }
+schema :PageQuery as {
+  tags: :List(:Text max 24) max 8
+  state: :Tag(#open, #done) optional
+  page: :Number integer between 1 and 10000 default 1
+}
+handle @ResultPage of :Page with id :PageQuery versioned by revision
+```
+
+You hand the handle type a value, and it writes the id. `IdValue` (Swift `idValue(_:)`) gives the value back:
+
+```csharp
+using System;
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+using static GameEventScript.Runtime.Values.GesValue;
+
+var schemas = GesSchemaSet.Parse("""
+    schema :Page as { titles: :List(:Text max 80) max 20 }
+    schema :PageQuery as {
+      tags: :List(:Text max 24) max 8
+      state: :Tag(#open, #done) optional
+      page: :Number integer between 1 and 10000 default 1
+    }
+    handle @ResultPage of :Page with id :PageQuery versioned by revision
+    """);
+var pages = schemas.HandleType("ResultPage");
+var page = pages.CreateHandle(GesRecord("PageQuery", ("tags", GesList([GesText("urgent"), GesText("Partner")]))));
+Console.WriteLine(page);
+Console.WriteLine(pages.IdValue(page));
+```
+
+```swift
+import GameEventScriptRuntime
+
+let schemas = try GesSchemaSet(
+    parsing: """
+        schema :Page as { titles: :List(:Text max 80) max 20 }
+        schema :PageQuery as {
+          tags: :List(:Text max 24) max 8
+          state: :Tag(#open, #done) optional
+          page: :Number integer between 1 and 10000 default 1
+        }
+        handle @ResultPage of :Page with id :PageQuery versioned by revision
+        """
+)
+let pages = try schemas.handleType("ResultPage")
+let page = try pages.handle(.record(typeName: "PageQuery", [(key: "tags", value: .list([.text("urgent"), .text("Partner")]))]))
+print(page)
+print(try pages.idValue(page))
+```
+
+Both print the handle with its default written out, and the value with the tags in their own order:
+
+```text
+@ResultPage:'{"tags":["Partner","urgent"],"page":1}'
+:Record("PageQuery", [page: 1, state: nothing, tags: ["Partner", "urgent"]])
+```
+
+The id is a Text with exactly one spelling per value: Lists count as sets, so order and repeats do not matter, defaults are
+written out, and a number is rounded to its `step`. Two clients that ask for the same tags in another order therefore share
+one entry in every cache, store and subscription. Any other spelling is refused, also when it comes from the network or a
+file. Scripts read the id as this Text, and `ges schema generate` does not support such a type yet.
+[Schemas](../../specs/Schemas.md#ids-of-several-values) lists the types an id can hold.
 
 ## List a store
 

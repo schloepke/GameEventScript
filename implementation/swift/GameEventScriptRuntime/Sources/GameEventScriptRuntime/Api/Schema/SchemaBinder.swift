@@ -84,6 +84,8 @@ public final class GesSchemaParameters {
     // A Text whose white space at both ends a network with `trim text from client` removes: neither untrimmed nor the id or part
     // of a handle (specs/Network.md#trimmed-text).
     var trimmed = false
+    // A Text that is the id of several values, of which only the canonical text of its info's `idForm` is valid.
+    var holdsIdValues = false
     /// Bytes of exactly `maxCount` bytes without a count, such as the hash version of a handle, or a fixed List of exactly
     /// `maxCount` elements; `width` is 0.
     @_spi(Generator) public var fixed = false
@@ -127,6 +129,8 @@ public final class GesSchemaParameters {
     var handleView: String?
     /// The value a value or document that leaves the field out takes, for the field's first node.
     var defaultValue: GesResolvedDefault?
+    // The form of a Text that is the id of several values; nil for any other.
+    var idForm: GesIdForm?
 }
 
 /// A schema, message or message set bound to parameter values. Immutable; it can be shared between threads.
@@ -548,6 +552,18 @@ enum GesSchemaBinder {
         return (build.nodes, build.infos)
     }
 
+    // The nodes of the value of an id of several values: the List and its element, or the fields of the record.
+    static func bindId(_ scope: GesFileScope, _ type: GesResolvedType) throws -> (nodes: [GesSchemaNode], infos: [GesSchemaNodeInfo]) {
+        var build = Build(parameters: GesSchemaParameters())
+        if let record = type.reference {
+            for field in record.fields { try addField(&build, field.scope, field, "", 0, top: false) }
+        } else {
+            try addType(&build, scope, type, "", "", optional: false, key: false, 0)
+        }
+        seal(&build.nodes)
+        return (build.nodes, build.infos)
+    }
+
     private static func bindNodes(_ declaration: GesResolvedDeclaration, _ parameters: GesSchemaParameters, _ hash: UInt64, _ bindingHash: UInt64) throws -> GesBoundSchema {
         var build = Build(parameters: parameters)
         build.levels[ObjectIdentifier(declaration)] = 1
@@ -939,6 +955,8 @@ enum GesSchemaBinder {
     private static func addIdentity(_ build: inout Build, _ handle: GesResolvedHandle, _ name: String, _ path: String, _ lists: Int) throws {
         try addType(&build, handle.scope, handle.id, name, path, optional: false, key: false, lists)
         build.nodes[build.nodes.count - 1].trimmed = false
+        build.nodes[build.nodes.count - 1].holdsIdValues = handle.id.idForm != nil
+        build.infos[build.infos.count - 1].idForm = handle.id.idForm
     }
 
     // A handle's version: a revision as its integer, a hash as its bytes without a count.

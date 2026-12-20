@@ -135,15 +135,8 @@ public sealed partial class GesStore
     {
         if (handle.TypeName != type.Name || handle.HasPart != (type.Part is not null)) return false;
         var id = type.Part is null ? type.Id : type.Root?.Id;
-        if (id is { } form && !KeyFits(form, handle.Id)) return false;
-        return type.Part is not { } part || KeyFits(part, handle.Part);
-    }
-
-    // Whether a key value lies in its form: a Text of at most its UTF-8 bytes, or an integer Number in its range.
-    private static bool KeyFits(GesHandleKey form, GesValue value)
-    {
-        if (form.IsText) return value.ValueKind == GesBytecodeTypeKind.Text && Encoding.UTF8.GetByteCount(value.AsText()) <= form.MaxLength;
-        return value.ValueKind == GesBytecodeTypeKind.Integer && value.AsInteger() >= form.Minimum && value.AsInteger() <= form.Maximum;
+        if (id is { } form && !form.Takes(handle.Id)) return false;
+        return type.Part is not { } part || part.Takes(handle.Part);
     }
 
     // The Map of the written fields that hold a value other than their default; shared with the host's printing.

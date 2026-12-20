@@ -43,7 +43,8 @@ internal static class SchemaApiObservations
             "changeBase",
             "store",
             "visible",
-            "leases");
+            "leases",
+            "ids");
         if (input.GetProperty("leases") is { ValueKind: JsonValueKind.Object } leases)
         {
             RuntimeValues.Fields(leases, "maxPerSession", "policy", "steps");
@@ -58,6 +59,12 @@ internal static class SchemaApiObservations
         {
             RuntimeValues.Fields(changeBase, "state", "path");
             _ = ValueApiObservations.Construct(changeBase.GetProperty("state"));
+        }
+
+        if (input.GetProperty("ids") is { ValueKind: JsonValueKind.Object } ids)
+        {
+            RuntimeValues.Fields(ids, "values", "texts");
+            foreach (var value in ids.GetProperty("values").EnumerateArray()) _ = ValueApiObservations.Construct(value);
         }
 
         if (input.GetProperty("visible") is { ValueKind: JsonValueKind.Object } visible)
@@ -126,6 +133,7 @@ internal static class SchemaApiObservations
                 if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) result["contentHash"] = ContentHash(handle, input.GetProperty("contentHash"));
                 if (input.GetProperty("changeBase") is { ValueKind: JsonValueKind.Object } changeBase) result["changeBase"] = ChangeBase(handle, changeBase);
                 if (input.GetProperty("leases") is { ValueKind: JsonValueKind.Object } leases) result["leases"] = GameEventScriptConformanceLeases.Run(handle, leases);
+                if (input.GetProperty("ids") is { ValueKind: JsonValueKind.Object } ids) result["ids"] = Ids(handle, ids);
             }
 
             if (input.GetProperty("document").GetString() is { } document) result["document"] = Check(set, document, root, parameters);
@@ -159,6 +167,29 @@ internal static class SchemaApiObservations
         }
 
         return new { status = "ok", schema = result };
+    }
+
+    // The id each value gives a handle, and the value each text stands for as an id; null for one the type refuses.
+    private static object Ids(GesHandleType handle, JsonElement input)
+    {
+        var root = handle.Root ?? handle;
+        return new
+        {
+            values = input.GetProperty("values").EnumerateArray().Select(value => Refused(() => Id(handle.CreateHandle(ValueApiObservations.Construct(value)).Id))).ToArray(),
+            texts = input.GetProperty("texts").EnumerateArray().Select(text => Refused(() =>
+            {
+                var id = GesHandle.Create(root.Name, GesValue.GesText(text.GetString()!));
+                return RuntimeValues.Encode(handle.IdValue(handle.IsKeyed ? GesHandle.CreateKeyed(handle.Name, id) : GesHandle.Create(handle.Name, id.Id)));
+            })).ToArray()
+        };
+
+        static object Id(GesValue id) => id.ValueKind == GesBytecodeTypeKind.Integer ? id.AsInteger() : id.AsText();
+
+        static object? Refused(Func<object?> read)
+        {
+            try { return read(); }
+            catch (ArgumentException) { return null; }
+        }
     }
 
     // Only what differs from the default, so that expectations stay readable.

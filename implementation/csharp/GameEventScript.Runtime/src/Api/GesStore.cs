@@ -546,8 +546,9 @@ public sealed partial class GesStore : IGesHandleResolver
     // type has its root's version.
     private static bool Hashed(GesHandleType type) => type.Version == GesHandleVersionKind.GesHash && (type.Root is null || type.IsKeyed);
 
-    // Whether the type's entries have plain Text ids, which module blocks group and which `Module` lists.
-    private static bool PlainText(GesHandleType type) => type.Root is null && type.Id is { IsText: true };
+    // Whether the type's entries have plain Text ids, which module blocks group and which `Module` lists; the id of several
+    // values has no name a module could prefix.
+    private static bool PlainText(GesHandleType type) => type.Root is null && type.Id is { IsText: true, Form: null };
 
     // The entry id of a handle of a type: its Text id for a type with a Text id and no root, its text without type and
     // version otherwise; null for a handle whose form does not fit the type.
@@ -1180,6 +1181,12 @@ public sealed partial class GesStore : IGesHandleResolver
         // One segment of a key in an id form: a Text no longer than its max, or an unquoted integer in its range.
         private static (GesValue Value, string? Problem) Key(string text, bool quoted, GesHandleKey form, string what)
         {
+            if (form.Form is { } values)
+            {
+                if (values.Accepts(text)) return (GesValue.GesText(text), null);
+                return (default, values.Spelling(text) is { } spelling ? $"The {what} '{text}' is written '{spelling}'." : $"The {what} '{text}' is no value of the id.");
+            }
+
             if (form.IsText)
             {
                 return Encoding.UTF8.GetByteCount(text) > form.MaxLength

@@ -1660,6 +1660,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | value | `GesValue.GesHandle(handle)`, `ValueKind == GesBytecodeTypeKind.Handle`, `Handle` (null for another kind) | `GesValue.handle(_:)`, `kind == .handle`, `handleValue` |
 | fixed hashes | `readonly struct GesHash20`, `GesHash32` with `static Parse(hex)`, `FromBytes(span)`, `CopyTo(span)`, `ToString()` (lowercase hex), equality and order by bytes | `struct GesHash20`, `GesHash32` with `init?(hex:)`, `init?(bytes:)`, `bytes`, `description`, `Hashable`, `Comparable`, `Sendable`, `Codable` |
 | handle type | `sealed class GesHandleType` with `Name`, `StateName`, `Id` and `Part` (`GesHandleKey` or null), `Version` (`GesHandleVersionKind`), `Root` (`GesHandleType` or null), `IsKeyed`, `HasState`, `Projections` (the [projections](Schemas.md#projections) of the state schema, `IReadOnlyList<GesSchema>` in name order), `Hash`, `LinkHash`, `CanonicalForm`, and *(Since: Unreleased)* the [change policy](Schemas.md#handles) `Conflicts` (`GesConflictPolicy`: `Reject`, `Keep`), `MaxConflicts` (the `max` of `conflicts keep`, 64 by default, 0 for `Reject`) and `ForbidsOverwrite`, and the [removal policy](Schemas.md#handles) `OnRemove` (`GesRemovePolicy`: `Keep`, `Cascade`, `Restrict`; `Cascade` for an attached type) | `final class GesHandleType` with `name`, `stateName`, `id`, `part`, `version`, `root`, `isKeyed`, `hasState`, `projections`, `hash`, `linkHash`, `canonicalForm`, `conflicts` (`GesConflictPolicy`: `.reject`, `.keep`), `maxConflicts`, `forbidsOverwrite`, `onRemove` (`GesRemovePolicy`: `.keep`, `.cascade`, `.restrict`) |
+| id of a value *(Since: Unreleased)* | `GesHandle GesHandleType.CreateHandle(GesValue value)`, `GesValue GesHandleType.IdValue(GesHandle handle)`, both throwing `ArgumentException` | `GesHandleType.handle(_:) throws -> GesHandle`, `idValue(_:) throws -> GesValue`, both throwing `GesApiError.invalidArgument` |
 | key description | `readonly struct GesHandleKey` with `IsText`, `Minimum`, `Maximum` (integer) or `MaxLength` (Text) | `struct GesHandleKey` with `isText`, `minimum`, `maximum`, `maxLength` |
 | version kinds | `enum GesHandleVersionKind { None, Revision, Sha1, Sha256, GesHash }` | `enum GesHandleVersionKind` with the same cases |
 | from schemas | `GesSchemaSet.HandleTypes`, `HandleType(name)` | `GesSchemaSet.handleTypes`, `handleType(_:)` |
@@ -1695,6 +1696,14 @@ receives the declarations, the host one resolver per type that reads state. Cont
   A [stateless](Schemas.md#handles) type has `HasState` false, an empty `StateName` and its `Hash` as `LinkHash`.
   `WithHandleTypes` makes their names and state schemas known to the compiler; a name the compilation uses that none
   declares is `validate.unknownHandleType`. The Program keeps only the name and link hash.
+- `CreateHandle` makes the handle of an [id of several values](Schemas.md#ids-of-several-values) from a List, or from a Map or a
+  Record of the id's schema: it fills in the default of a field that is missing or `nothing`, rounds each number to its step, sorts every List, drops its repeats and
+  writes the canonical text. `IdValue` reads that text back as the List or the Record, whose absent optional fields are
+  `nothing`. For a Number or Text id both take and give that value. A type with a root and without a part uses the root's
+  id; of a type with a part `CreateHandle` is an invalid argument, and the part's handle comes from `CreateKeyed` or
+  `CreateAttached` of the root's. A value the id does not take, a field the schema does not have and a handle of another type or
+  with a text that is no id are invalid arguments. The `Id` of such a type is a `GesHandleKey` with `IsText` and the longest canonical
+  text as `MaxLength`.
 - `WithHandleResolver` registers one resolver per type; a type that already has a source is an invalid argument
   ([handle sources](#handle-sources)). Load links
   against these registrations as [Host runtime](HostRuntime.md#handles) describes. A resolver call is synchronous, and

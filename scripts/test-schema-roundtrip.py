@@ -10,6 +10,9 @@ decode alike. Code that both CLIs generate for these schemas joins as a third an
 oracle's bytes and the results of the interpreted path, values included. TypeScript wire code that the C# CLI generates
 joins as a fifth party where the TypeScript workspace is installed and must give the lines of C#. Negative controls qualify
 the comparison.
+
+Ids of several values (specs/Schemas.md#ids-of-several-values): random values give the texts of an oracle of their own in both
+ports, and a seeded changed text is an id exactly when the oracle writes its value back to the same text.
 """
 import argparse
 import json
@@ -57,6 +60,47 @@ schema :Sample as {
 """
 
 
+ID_SCHEMA = """schema :State as { n: :Number integer between 0 and 9 }
+schema :Query as {
+  tags: :List(:Text max 6) max 4
+  kinds: :List(:Tag(#west, #east, #north)) max 3 optional
+  sizes: :List(:Number integer between -12 and 120) max 4 optional
+  shares: :List(:Percentage between 0% and 100% step 0.5%) max 3 optional
+  text: :Text max 8 optional
+  kind: :Tag(#a, #b) optional
+  price: :Number between -100 and 100 step 0.25 optional
+  far: :Quantity(m) between 0m and 5km step 0.1m optional
+  tiny: :Number between 0 and 1 step 0.00001 optional
+  huge: :Number between 0 and 1000000000000000 step 1000000 optional
+  on: :Boolean default false
+  page: :Number integer between 1 and 10000 default 1
+}
+handle @Page of :State with id :Query versioned by revision
+handle @Texts of :State with id :List(:Text max 6) max 4
+handle @Steps of :State with id :List(:Number between -1 and 1 step 0.05) max 4
+"""
+# The forms of the ids: a scalar with its limits, ('set', max, scalar), or the fields of a record with their defaults.
+STEPS = ('step', -1.0, 1.0, 100.0, 5.0)
+ID_FORMS = {
+    'Texts': ('set', 4, ('text', 6)),
+    'Steps': ('set', 4, STEPS),
+    'Page': ('record', (
+        ('tags', ('set', 4, ('text', 6)), None, False),
+        ('kinds', ('set', 3, ('tag', ('west', 'east', 'north'))), None, True),
+        ('sizes', ('set', 4, ('integer', -12, 120)), None, True),
+        ('shares', ('set', 3, ('step', 0.0, 1.0, 1000.0, 5.0, 'ratio')), None, True),
+        ('text', ('text', 8), None, True),
+        ('kind', ('tag', ('a', 'b')), None, True),
+        ('price', ('step', -100.0, 100.0, 100.0, 25.0), None, True),
+        ('far', ('step', 0.0, 5000.0, 10.0, 1.0, 'm'), None, True),
+        ('tiny', ('step', 0.0, 1.0, 100000.0, 1.0), None, True),
+        ('huge', ('step', 0.0, 1e15, 1.0, 1e6), None, True),
+        ('on', ('boolean',), False, False),
+        ('page', ('integer', 1, 10000), 1, False),
+    )),
+}
+
+
 def even(quotient):
     floor = math.floor(quotient)
     rest = quotient - floor
@@ -85,9 +129,9 @@ def text(value):
 
 
 def number(value):
-    if isinstance(value, int) or value.is_integer():
+    if abs(value) < 2 ** 63 and (isinstance(value, int) or value.is_integer()):
         return {'type': ':Number.int64', 'value': str(int(value))}
-    return {'type': ':Number.binary64', 'value': text(value)}
+    return {'type': ':Number.binary64', 'value': text(float(value))}
 
 
 def quantity(value, unit):
@@ -697,7 +741,10 @@ def suite(cases):
     head = '---\nformatVersion: 1\nsuiteId: temp.schema\ntitle: Temporary schema exchange\nkind: schemaApi\nlevel: atomic\ncategories: [conformance]\n---\n\n# Temporary schema exchange\n'
     body = ''
     for identifier, api in cases:
-        body += f'\n---\n\n## Test: {identifier}\n\nExchange.\n\n### Case description\n\n```yaml\ngesBlock: case\nid: {identifier}\nschemaApi:{block(api, 2)}```\n\n### Expectation\n\n```yaml\ngesBlock: expect\nschema:\n  canonical: ""\n```\n'
+        # The runner requires a result for every id; the oracle compares the answers instead.
+        ids = api.get('ids', {})
+        wanted = block({'ids': {name: [None] * len(items) for name, items in ids.items()}}, 2) if ids else '\n  canonical: ""\n'
+        body += f'\n---\n\n## Test: {identifier}\n\nExchange.\n\n### Case description\n\n```yaml\ngesBlock: case\nid: {identifier}\nschemaApi:{block(api, 2)}```\n\n### Expectation\n\n```yaml\ngesBlock: expect\nschema:{wanted}```\n'
     return head + body
 
 
@@ -739,6 +786,167 @@ def difference(left, right, path=''):
             if first != second:
                 return difference(first, second, path + '/' + str(index))
     return f'{path}: {left!r} / {right!r}'
+
+
+def id_string(value):
+    escaped = ''.join('\\' + one if one in '"\\' else f'\\u{ord(one):04x}' if ord(one) < 32 else one for one in value)
+    return f'"{escaped}"'
+
+
+def id_scalar(form, value):
+    """The canonical text of a scalar and what orders it in a set; None when the form refuses it."""
+    if form[0] == 'boolean':
+        return (('true' if value else 'false'), value) if isinstance(value, bool) else None
+    if form[0] in ('text', 'tag'):
+        fits = isinstance(value, str) and (len(value.encode()) <= form[1] if form[0] == 'text' else value in form[1])
+        return (id_string(value), value) if fits else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not form[1] <= value <= form[2]:
+        return None
+    if form[0] == 'integer':
+        return (str(int(value)), int(value)) if value == int(value) else None
+    steps = even(float(value) * form[3] / form[4])
+    decoded = float(steps * int(form[4])) / form[3]
+    # The value JSON writes plain digits for decimal exponents below 17.
+    return (str(int(decoded)) if 1e15 < decoded < 1e17 else text(decoded)), steps
+
+
+def id_text(form, value):
+    """The canonical text of an id's value; None when the form refuses it."""
+    if form[0] == 'set':
+        items = [id_scalar(form[2], item) for item in value] if isinstance(value, list) else [None]
+        if None in items or len(set(items)) > form[1]:
+            return None
+        return '[' + ','.join(item for item, _ in sorted(set(items), key=lambda item: item[1])) + ']'
+    if form[0] != 'record':
+        written = id_scalar(form, value)
+        return None if written is None else written[0]
+    if not isinstance(value, dict) or set(value) - {name for name, *_ in form[1]}:
+        return None
+    fields = []
+    for name, field, fallback, optional in form[1]:
+        given = value.get(name)
+        given = fallback if given is None else given
+        if given is None and optional:
+            continue
+        written = None if given is None else id_text(field, given)
+        if written is None:
+            return None
+        fields.append(f'"{name}":{written}')
+    return '{' + ','.join(fields) + '}'
+
+
+def id_sample(rng, form):
+    """A random value of a form, now and then one it refuses."""
+    if form[0] == 'record':
+        return {name: None if (optional or fallback is not None) and rng.random() < 0.1 else id_sample(rng, field) for name, field, fallback, optional in form[1] if not (optional or fallback is not None) or rng.random() < 0.4}
+    if form[0] == 'set':
+        items = [id_sample(rng, form[2]) for _ in range(rng.randrange(form[1] + 1))]
+        return items + [rng.choice(items) for _ in range(rng.randrange(3)) if items]
+    if form[0] == 'boolean':
+        return rng.random() < 0.5
+    if form[0] == 'tag':
+        return rng.choice(form[1])
+    if form[0] == 'text':
+        value = ''.join(rng.choice(('a', 'b', '"', '\\', '\n', '\x1f', '\x7f', 'é', '\uffee', '\U0001f600', ' ', '/')) for _ in range(rng.randrange(form[1])))
+        while len(value.encode()) > form[1]:
+            value = value[1:]
+        return value
+    if rng.random() < 0.01:
+        return form[2] + 1
+    if form[0] == 'integer':
+        return rng.randint(form[1], form[2])
+    kind = rng.randrange(4)
+    steps = rng.randrange(int(form[1] * form[3] / form[4]), int(form[2] * form[3] / form[4]))
+    return (form[1], form[2], steps * form[4] / form[3])[kind] if kind < 3 and rng.random() < 0.7 else (steps + 0.5) * form[4] / form[3] if kind == 3 else rng.uniform(form[1], form[2])
+
+
+def id_value(form, value):
+    """The transport of a value for the adapters."""
+    if value is None:
+        return {'type': ':Nothing'}
+    if form[0] == 'record':
+        fields = {name: field for name, field, *_ in form[1]}
+        return {'type': ':Map', 'entries': [{'key': name, 'value': id_value(fields[name], value[name])} for name in sorted(value)]}
+    if form[0] == 'set':
+        return {'type': ':List', 'items': [id_value(form[2], item) for item in value]}
+    if form[0] == 'boolean':
+        return {'type': ':Boolean', 'value': value}
+    if form[0] in ('text', 'tag'):
+        return {'type': ':Text' if form[0] == 'text' else ':Tag', 'value': value}
+    if form[-1] == 'ratio':
+        return {'type': ':Percentage', 'value': text(float(value))}
+    return quantity(value, 'meter') if form[-1] == 'm' else number(value)
+
+
+def id_changed(rng, written):
+    """A changed text: a character removed, added or replaced, or a value in another spelling."""
+    position = rng.randrange(len(written))
+    inserted = rng.choice('",[]{}:0159-+.eE \\uatrf')
+    kind = rng.randrange(8)
+    if kind == 0:
+        return written[:position] + written[position + 1:]
+    if kind == 1:
+        return written[:position] + inserted + written[position:]
+    if kind == 2:
+        return written[:position] + inserted + written[position + 1:]
+    if kind == 3:
+        return written[:position] + written[position:].replace(',', ', ', 1)
+    if kind == 4:
+        return written[:position] + written[position:].replace('1', rng.choice(('01', '1.0', '1e0', '10e-1')), 1)
+    if kind == 5:
+        return written.replace('/', '\\/').replace('\\u00', '\\U00' if rng.random() < 0.2 else '\\u00').replace('a', '\\u0061')
+    value = json.loads(written)
+    for item in [value] if isinstance(value, list) else [item for item in value.values() if isinstance(item, list)]:
+        rng.shuffle(item)
+        if item and kind == 6:
+            item.append(item[0])
+    if isinstance(value, dict) and rng.random() < 0.3:
+        value = dict(reversed(value.items()))
+    elif isinstance(value, dict) and rng.random() < 0.3:
+        value.pop(rng.choice(list(value)))
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+
+
+def id_accepted(form, written):
+    """Whether a text is an id: its JSON is a value that the oracle writes as the same text."""
+    def refuse(name):
+        raise ValueError(name)
+
+    def members(pairs):
+        if len({name for name, _ in pairs}) < len(pairs):
+            refuse('repeated')
+        return dict(pairs)
+
+    try:
+        return id_text(form, json.loads(written, parse_constant=refuse, object_pairs_hook=members)) == written
+    except (ValueError, OverflowError):
+        return False
+
+
+def id_cases(rng, count):
+    """Cases of 20 values and 40 texts each, with the expected ids and whether each text is one."""
+    cases, expected = [], {}
+    for name, form in ID_FORMS.items():
+        for batch in range(count // 20):
+            samples = [id_sample(rng, form) for _ in range(20)]
+            ids = [id_text(form, sample) for sample in samples]
+            written = [item for item in ids if item is not None]
+            texts = [rng.choice(written) for _ in range(8)]
+            texts += [changed for changed in (id_changed(rng, rng.choice(written)) for _ in range(32)) if not any(0xD800 <= ord(one) < 0xE000 for one in changed)]
+            identifier = f'ids-{name.lower()}-{batch}'
+            cases.append((identifier, {'sources': [ID_SCHEMA], 'handle': name, 'ids': {'values': [id_value(form, sample) for sample in samples], 'texts': texts}}))
+            expected[identifier] = (ids, texts, [id_accepted(form, item) for item in texts])
+    return cases, expected
+
+
+def id_failures(observed, expected):
+    """What an adapter answered otherwise than the oracle."""
+    ids, texts, accepted = expected
+    if 'ids' not in observed:
+        return [f'no ids, got {observed}']
+    given = observed['ids']
+    failures = [f'expected the id {wanted}, got {got}' for wanted, got in zip(ids, given.get('values', [None] * len(ids))) if wanted != got]
+    return failures + [f'the text {written} is {"" if wanted else "no "}id, got {got}' for written, wanted, got in zip(texts, accepted, given.get('texts', [None] * len(texts))) if wanted != (got is not None)]
 
 
 def main():
@@ -834,6 +1042,7 @@ def main():
             mutated[rng.randrange(len(mutated))] ^= 1 << rng.randrange(8)
         keyed_cases.append((f'keyed-fuzz-{index}', {'sources': [KEYED_SCHEMA], 'root': 'Fleet', 'baseline': fleet_value(base), 'decode': bytes(mutated).hex()}))
         generated.append((('Fleet', 'delta', bytes(mutated).hex(), fleet_full(base), None), None))
+    identity_cases, identities = id_cases(rng, options.count)
     respelled = ('schema :Force as { force: :Quantity(N) between 0kN and 50kN step 0.01kN }\n', '// other\n\nschema :Force as {\n  force: :Quantity(N) between 0N and 50000N step 10N // comment\n}\n')
     for index, source in enumerate(respelled):
         cases.append((f'respelled-{index}', {'sources': [source], 'root': 'Force', 'bind': False}))
@@ -846,8 +1055,10 @@ def main():
         keyed_corpus.write_text(suite([case for case in keyed_cases if not case[0].startswith('keyed-fuzz-')]))
         keyed_fuzz_corpus = temporary / 'keyed-fuzz.md'
         keyed_fuzz_corpus.write_text(suite([case for case in keyed_cases if case[0].startswith('keyed-fuzz-')]))
+        id_corpus = temporary / 'ids.md'
+        id_corpus.write_text(suite(identity_cases))
         observations = {}
-        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
+        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (id_corpus, 'ids'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
             requests = temporary / f'{name}-requests.json'
             subprocess.run([sys.executable, 'conformance/runner/main.py', 'requests', '--corpus', str(source), '--output', str(requests)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
             for port, adapter in adapters.items():
@@ -865,12 +1076,12 @@ def main():
         if 'TypeScript' in lines and lines['TypeScript'][position] != lines['C#'][position]:
             failures.append(f'generated {request[0]} {request[1]} {request[2]}: C# {lines["C#"][position]}, TypeScript {lines["TypeScript"][position]}')
     generated_accepted = sum(line.startswith('ok') for (_, wanted), line in zip(generated, lines['C#']) if wanted is None)
-    for name in ('exchange', 'keyed', 'keyed-fuzz', 'corpus'):
+    for name in ('exchange', 'keyed', 'keyed-fuzz', 'ids', 'corpus'):
         different = compare(observations[('csharp', name)], observations[('swift', name)])
         if different:
             failures.append(f'{name}: {len(different)} observations differ, first {different[0]}: ' + difference(normalized(observations[("csharp", name)][different[0]]), normalized(observations[("swift", name)][different[0]])))
     def schema_of(port, identifier):
-        group = 'keyed-fuzz' if identifier.startswith('keyed-fuzz-') else 'keyed' if identifier.startswith('keyed-') else 'exchange'
+        group = 'ids' if identifier.startswith('ids-') else 'keyed-fuzz' if identifier.startswith('keyed-fuzz-') else 'keyed' if identifier.startswith('keyed-') else 'exchange'
         for key, value in observations[(port, group)].items():
             if key.endswith('/' + identifier):
                 return value['schema']
@@ -909,6 +1120,8 @@ def main():
             if observed.get('deltaDecoded') != {'record': full, 'deltaByteCount': len(data) // 2} or 'error' in observed.get('decoded', {}):
                 failures.append(f'{port} {identifier}: expected the record {full}, got {observed.get("deltaDecoded")}')
                 break
+        for identifier, wanted in identities.items():
+            failures += [f'{port} {identifier}: {failure}' for failure in id_failures(schema_of(port, identifier), wanted)[:2]]
         first, second = schema_of(port, 'respelled-0'), schema_of(port, 'respelled-1')
         if first != second:
             failures.append(f'{port}: respelling changed the canonical form or hash')
@@ -918,11 +1131,19 @@ def main():
     # Negative controls: the comparison notices a changed byte, and a mutated value would not pass as equal.
     if not compare({'a': {'bytes': '00'}}, {'a': {'bytes': '01'}}) or not compare({'a': 1}, {}):
         failures.append('The comparison misses differences.')
+    control = next(wanted for wanted in identities.values() if True in wanted[2] and False in wanted[2])
+    answered = {'ids': {'values': control[0], 'texts': [0 if accepted else None for accepted in control[2]]}}
+    turned = {'ids': {'values': control[0], 'texts': [None if accepted else 0 for accepted in control[2]]}}
+    if id_failures(answered, control) or len(id_failures(turned, control)) != len(control[1]) or not id_failures({}, control):
+        failures.append('The check of ids misses differences.')
     if failures:
         print('\n'.join(failures[:20]), file=sys.stderr)
         return 1
     print(f'Schema bytes verified: {options.count} encodings in both ports, {options.count} fuzzed inputs with equal results ({accepted} accepted), {options.count} deltas, {options.count} fuzzed deltas ({accepted_deltas} accepted), {len(observations[("csharp", "corpus")])} corpus cases.')
     print(f'Keyed lists verified: {options.count} deltas in both ports, {options.count} fuzzed deltas with equal results ({accepted_keyed} accepted).')
+    id_texts = [accepted for _, _, texts in identities.values() for accepted in texts]
+    refused = sum(item is None for ids, _, _ in identities.values() for item in ids)
+    print(f'Ids of several values verified: {sum(len(ids) for ids, _, _ in identities.values())} values in both ports ({refused} refused), {len(id_texts)} texts ({sum(id_texts)} accepted).')
     print(f'Generated code verified: {len(generated)} requests in {", ".join(lines)}, {sum(wanted is None for _, wanted in generated)} of them untrusted ({generated_accepted} accepted).')
     return 0
 

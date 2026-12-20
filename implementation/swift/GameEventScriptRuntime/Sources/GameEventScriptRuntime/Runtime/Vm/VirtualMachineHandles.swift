@@ -389,6 +389,7 @@ extension GesVirtualMachine {
     }
 
     private func resolverContains(_ binding: GesHandleBinding, _ handle: GesHandle) throws -> Bool? {
+        if !binding.type.takesId(handle) { return false }
         do {
             return try binding.resolver.contains(handle)
         } catch let fault as any GesFatalRuntimeError {
@@ -488,6 +489,8 @@ extension GesVirtualMachine {
         guard let binding = handleBinding(handle) else { return GesHandleState(state: .nothing, version: .nothing) }
         // A type without state has nothing to read; its resolver only lists objects and answers refs.
         if !binding.type.hasState { return GesHandleState(state: .nothing, version: .nothing) }
+        // An id of several values that is not spelled canonically names no entry, so it reads as missing.
+        if !binding.type.takesId(handle) { return GesHandleStates.missingState }
         var projection: GesSchema?
         if !handle.projection.isEmpty {
             guard let found = binding.type.findProjection(handle.projection) else {
@@ -586,7 +589,7 @@ extension GesVirtualMachine {
                 guard let element = item.handleValue, element.typeName == handle.typeName, GesText.scalarEqual(element.projection, handle.projection), element.hasPart == handle.hasPart else { continue }
                 let other = element.withView(handle.hasVersion ? element.version : .nothing, handle.projection)
                 let key = GesHandleStateComparer(other)
-                if handleStates[key] != nil || !handleBatchSeen.insert(key).inserted { continue }
+                if handleStates[key] != nil || !handleBatchSeen.insert(key).inserted || !binding.type.takesId(other) { continue }
                 addHandleCall(batch, binding, other, projection)
             }
 

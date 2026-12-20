@@ -503,8 +503,9 @@ public final class GesStore: GesHandleResolver {
     // has its root's version.
     static func hashed(_ type: GesHandleType) -> Bool { type.version == .gesHash && (type.root == nil || type.isKeyed) }
 
-    // Whether the type's entries have plain Text ids, which module blocks group and which `module` lists.
-    static func plainText(_ type: GesHandleType) -> Bool { type.root == nil && type.id?.isText == true }
+    // Whether the type's entries have plain Text ids, which module blocks group and which `module` lists; the id of several values
+    // has no name a module could prefix.
+    static func plainText(_ type: GesHandleType) -> Bool { type.root == nil && type.id?.isText == true && type.idForm == nil }
 
     // The entry id of a handle of a type: its Text id for a type with a Text id and no root, its text without type and
     // version otherwise; nil for a handle whose form does not fit the type.
@@ -1108,6 +1109,11 @@ public final class GesStore: GesHandleResolver {
 
         // One segment of a key in an id form: a Text no longer than its max, or an unquoted integer in its range.
         private static func key(_ text: String, _ quoted: Bool, _ form: GesHandleKey, _ what: String) -> (GesValue, String?) {
+            if let values = form.form {
+                if values.accepts(text) { return (.text(text), nil) }
+                if let spelling = values.spelling(text) { return (.nothing, "The \(what) '\(text)' is written '\(spelling)'.") }
+                return (.nothing, "The \(what) '\(text)' is no value of the id.")
+            }
             if form.isText {
                 return Int64(text.utf8.count) > form.maxLength ? (.nothing, "The \(what) '\(text)' is longer than \(form.maxLength) bytes.") : (.text(text), nil)
             }

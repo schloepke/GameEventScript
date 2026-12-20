@@ -530,7 +530,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 break;
             case GesSchemaTypeKind.Handle:
                 Require(value, value.Kind == GesDocumentNodeKind.Handle);
-                Rule(GesSchemaRules.Handle(type.Handle!, _parameters, type.Versioned, GesHandle.Parse(value.Name)), value.Start);
+                HandleRule(type.Handle!, type.Versioned, GesHandle.Parse(value.Name), value.Start);
                 if (type.Within is not null && (type.When.Length == 0 || !_frame!.Foreign)) Collect(type, value);
                 break;
             case GesSchemaTypeKind.Map when type.Handle is { } key:
@@ -750,7 +750,7 @@ internal sealed partial class GesSchemaDocumentCheck
             var child = value.Children[index];
             Under("[]", () =>
             {
-                Under("key", () => Rule(GesSchemaRules.Handle(key, _parameters, false, GesHandle.Parse(label)), offset));
+                Under("key", () => HandleRule(key, false, GesHandle.Parse(label), offset));
                 Under("value", () => Union(type.Element!, child));
             }, index, GesHandle.Parse(label).ToString());
         }
@@ -837,6 +837,12 @@ internal sealed partial class GesSchemaDocumentCheck
     private void Rule(string? failure, int start)
     {
         if (failure is not null) throw Fail(failure, start);
+    }
+
+    // A handle of the declared type; the message of an id of several values in another spelling names the right one.
+    private void HandleRule(GesResolvedHandle type, bool versioned, GesHandle handle, int start)
+    {
+        if (GesSchemaRules.Handle(type, _parameters, versioned, handle) is { } failure) throw Fail(failure, start, detail: GesSchemaRules.IdSpelling(type, handle));
     }
 
     // A form counts as the value it constructs; these five the check accepts by their type.

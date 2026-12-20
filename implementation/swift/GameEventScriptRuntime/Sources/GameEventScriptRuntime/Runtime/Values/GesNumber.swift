@@ -57,6 +57,17 @@ enum GesNumber {
         return significand + "e" + String(exponent)
     }
 
+    /// The bytes a finite value is written in at most: 17 digits, two signs, a point, `e` and three exponent digits take 24.
+    static let longestFloat = 32
+
+    /// Whether bytes are what `format` writes for a finite value, without allocating for a value of up to 15 characters.
+    static func writesAs(_ value: Double, _ bytes: UnsafeRawBufferPointer) -> Bool {
+        if value == 0 { return bytes.count == 1 && bytes[0] == 48 }
+        let text = String(value)
+        if text.utf8.contains(101) { return bytes.elementsEqual(format(value).utf8) }
+        return bytes.elementsEqual(text.hasSuffix(".0") ? text.utf8.dropLast(2) : text.utf8[...])
+    }
+
     // Moves the decimal point of a one-digit-integer significand `exponent` places to the right.
     private static func plain(_ significand: String, _ exponent: Int) -> String {
         let negative = significand.hasPrefix("-")

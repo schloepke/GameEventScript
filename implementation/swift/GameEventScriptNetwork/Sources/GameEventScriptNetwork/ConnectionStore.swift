@@ -925,6 +925,8 @@ extension GesNetworkConnection {
 
     // Receiver: notes an identity to request unless it is requested already.
     fileprivate static func addMiss(_ link: GesNetworkStoreLink, _ handle: GesHandle) {
+        // The owner would refuse an id of several values that is not spelled canonically; it names no entry.
+        if !link.type.takesId(handle) { return }
         let identity = handle.withView(.nothing, "")
         let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
         if link.requested.contains(id) || !link.missIds.insert(id).inserted { return }

@@ -96,6 +96,15 @@ public final class GesSchemaSet: @unchecked Sendable {
             tagSets: tagSets.compactMapValues { $0.kind == .union ? nil : $0.tags }
         )
         self.names = names
+        try unions.resolveAll(declarations)
+        for file in files { try file.resolve(declarations, messages) }
+        var composed: Set<ObjectIdentifier> = []
+        for declaration in ordered where declaration.kind == .schema {
+            var path: [GesResolvedDeclaration] = []
+            try compose(declaration, &path, &composed)
+        }
+        // An id that is a schema has the fields `with` copies too, so the types are complete only now.
+        for handle in orderedHandles where handle.root == nil { try handle.scope.resolveIdForm(handle) }
         let handleTypes = orderedHandles.map { handle in
             let type = GesHandleType(handle, declarations, names)
             handle.publicType = type
@@ -105,13 +114,6 @@ public final class GesSchemaSet: @unchecked Sendable {
             type.root = type.resolved.root?.publicType
         }
         self.handleTypes = handleTypes
-        try unions.resolveAll(declarations)
-        for file in files { try file.resolve(declarations, messages) }
-        var composed: Set<ObjectIdentifier> = []
-        for declaration in ordered where declaration.kind == .schema {
-            var path: [GesResolvedDeclaration] = []
-            try compose(declaration, &path, &composed)
-        }
         for declaration in ordered {
             for field in declaration.fields { try field.scope.checkBlockUnion(field.alternatives) }
         }
@@ -549,6 +551,8 @@ final class GesResolvedType {
     var depth = 0
     // Whether a List was written `exactly n`: it always holds max elements (specs/Schemas.md#fixed-lists).
     var exact = false
+    // The form of an id of several values, which this Text holds the canonical text of; nil for any other type.
+    var idForm: GesIdForm?
 
     // Whether a Text was written `untrimmed` (specs/Schemas.md#untrimmed-text).
     var untrimmed = false
@@ -1019,15 +1023,59 @@ final class GesFileScope {
     }
 
     // An id or part as written, or a named type whose single alternative is one, through other named types too; it resolves to
-    // that alternative, so the canonical form, hash and wire are those of the type written in place.
+    // that alternative, so the canonical form, hash and wire are those of the type written in place. An id may be a List or a
+    // schema as well, whose form waits for the fields of every schema.
     private func resolveHandleKey(_ syntax: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration], _ role: String) throws -> GesResolvedType {
         if syntax.kind != .reference { return try resolveType(syntax, all) }
+        if !isNamedType(syntax.name), role == "id", let schema = all[syntax.name], schema.kind == .schema {
+            return GesResolvedType(
+                kind: .reference,
+                unit: .none,
+                tags: nil,
+                max: nil,
+                element: nil,
+                constraints: GesResolvedConstraints(),
+                axes: nil,
+                reference: schema,
+                referenceName: syntax.name,
+                offset: syntax.offset
+            )
+        }
         guard isNamedType(syntax.name) else { throw error(Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role)) }
         let alternatives = try unions.resolve(syntax.name, all, self, syntax.offset)
-        guard alternatives.count == 1, Self.isHandleKey(alternatives[0]) else {
+        guard alternatives.count == 1, Self.isHandleKey(alternatives[0]) || role == "id" && Self.holdsValues(alternatives[0]) else {
             throw error(Code.invalidHandle, syntax.offset, GesSchemaSourceReader.handleKeyRule(role))
         }
         return try resolveType(syntax, all)
+    }
+
+    private static func holdsValues(_ type: GesResolvedType) -> Bool { type.kind == .list || type.kind == .reference }
+
+    // Replaces an id of several values by the Text it is, of the longest canonical text, with its form.
+    func resolveIdForm(_ handle: GesResolvedHandle) throws {
+        let type = handle.id!
+        if !Self.holdsValues(type) { return }
+        if let reason = GesIdForm.refusal(type) { throw error(Code.invalidHandle, type.offset, "The id of '@\(handle.name)' cannot be this type: \(reason).") }
+        let (nodes, infos) = try GesSchemaBinder.bindId(self, type)
+        let form = GesIdForm(type.reference?.name ?? "", nodes, infos, GesSchemaCanonical.idForm(type))
+        if form.maxLength > GesIdForm.largestLength {
+            throw error(Code.invalidHandle, type.offset, "The longest text of an id of '@\(handle.name)' has \(form.maxLength) bytes, more than \(GesIdForm.largestLength).")
+        }
+        let text = GesResolvedType(
+            kind: .text,
+            unit: .none,
+            tags: nil,
+            max: form.maxLength,
+            element: nil,
+            constraints: GesResolvedConstraints(),
+            axes: nil,
+            reference: nil,
+            referenceName: "",
+            offset: type.offset
+        )
+        text.idForm = form
+        text.named = type.named
+        handle.id = text
     }
 
     private static func isHandleKey(_ type: GesResolvedType) -> Bool {
@@ -1696,6 +1744,7 @@ final class GesFileScope {
             offset: offset
         )
         copy.exact = type.exact
+        copy.idForm = type.idForm
         copy.untrimmed = type.untrimmed
         copy.depth = type.depth
         copy.handle = type.handle
@@ -2109,8 +2158,23 @@ enum GesSchemaCanonical {
         return output
     }
 
-    // An id, part or revision type: `Number` with its constraints or `Text max n`.
-    static func writeHandleType(_ type: GesResolvedType, _ output: inout String) { writeType(type, &output) }
+    // An id, part or revision type: `Number` with its constraints, `Text max n` or the form of an id of several values.
+    static func writeHandleType(_ type: GesResolvedType, _ output: inout String) {
+        if let form = type.idForm { output += form.canonical } else { writeType(type, &output) }
+    }
+
+    // `set n type` for a List and `record { field ; field }` for a schema, without its name and without `untrimmed`, since an
+    // id is never trimmed.
+    static func idForm(_ type: GesResolvedType) -> String {
+        guard let record = type.reference else {
+            var output = "set \(type.max!) "
+            writeType(type.element![0], &output, untrimmed: false)
+            return output
+        }
+        var output = "record {"
+        for (index, field) in record.fields.enumerated() { writeField(index > 0 ? " ; " : " ", field, &output, untrimmed: false) }
+        return output + " }"
+    }
 
     // The type of a network's party value, as a field writes it.
     static func writePartyType(_ type: GesResolvedType, _ output: inout String) { writeType(type, &output) }
@@ -2194,17 +2258,17 @@ enum GesSchemaCanonical {
             if declaration.isPacked { output += " packed \(declaration.packedWidth)" }
             output += "\n"
             for declared in declaration.lets { output += "let \(declared.name) \(letKind(declared)) \(declared.value.canonical)\n" }
-            for field in declaration.fields { writeField("field ", field, &output) }
+            for field in declaration.fields { writeLine("field ", field, &output) }
             for computed in declaration.computed { writeComputed(computed, &output) }
             writeFilters(declaration, &output)
         case .message:
             output += "message \(declaration.name)"
             if !declaration.tags.isEmpty { output += " tags " + declaration.tags.map { "#" + $0 }.joined(separator: " ") }
             output += "\n"
-            for field in declaration.fields { writeField("argument ", field, &output) }
+            for field in declaration.fields { writeLine("argument ", field, &output) }
         case .messages:
             output += "messages \(declaration.name)\n"
-            for field in declaration.fields { writeField("argument ", field, &output) }
+            for field in declaration.fields { writeLine("argument ", field, &output) }
             for member in declaration.members { output += "member \(member.name)\n" }
         }
     }
@@ -2220,7 +2284,7 @@ enum GesSchemaCanonical {
         output += "\n"
         var read: Set<String> = []
         collectReads(filter.expression, source, &read)
-        for field in source.fields where read.contains(field.name) { writeField("reads field ", field, &output) }
+        for field in source.fields where read.contains(field.name) { writeLine("reads field ", field, &output) }
         for computed in source.computed where read.contains(computed.name) {
             output += "reads "
             writeComputed(computed, &output)
@@ -2247,11 +2311,16 @@ enum GesSchemaCanonical {
         output += "\n"
     }
 
-    private static func writeField(_ prefix: String, _ field: GesResolvedField, _ output: inout String) {
+    private static func writeLine(_ prefix: String, _ field: GesResolvedField, _ output: inout String) {
+        writeField(prefix, field, &output)
+        output += "\n"
+    }
+
+    private static func writeField(_ prefix: String, _ field: GesResolvedField, _ output: inout String, untrimmed: Bool = true) {
         output += prefix
         if field.unlabeled { output += "_ " }
         output += field.name + " "
-        writeUnion(field.alternatives, &output)
+        writeUnion(field.alternatives, &output, untrimmed: untrimmed)
         if field.marker == .optional { output += " optional" } else if field.marker == .key { output += " key" }
         if let fallback = field.defaultValue {
             output += " default "
@@ -2265,7 +2334,6 @@ enum GesSchemaCanonical {
             case .empty: output += field.alternatives[0].kind == .map ? "[:]" : "[]"
             }
         }
-        output += "\n"
     }
 
     /// `[:]`, or `[name: value, ...]` in the field order of the record's schema.

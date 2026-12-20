@@ -34,6 +34,11 @@ def store_output():
     return blocks("Stores.md", "text")[-1].strip()
 
 
+def id_output():
+    """The output of the example of an id of several values: the first `text` block of the handle guide."""
+    return blocks("Handles.md", "text")[0].strip()
+
+
 def blocks(name, language):
     source = (ROOT / "docs/guide" / name).read_text()
     return re.findall(r"^```" + language + r"\n(.*?)^```", source, re.MULTILINE | re.DOTALL)
@@ -110,6 +115,13 @@ def csharp():
     run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
     if run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")]) != HANDLE_OUTPUT:
         raise RuntimeError("C# handle guide did not produce the documented output.")
+    (directory / "Program.cs").write_text(blocks("Handles.md", "csharp")[1])
+    run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
+    if (actual := run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")])) != id_output():
+        raise RuntimeError(f"C# id guide did not produce the documented output but {actual}")
+    ids = OUTPUT / "handle-ids.gess"
+    ids.write_text(blocks("Handles.md", "gess")[2])
+    run(ges + ["schema", "check", str(ids)])
     store = OUTPUT / "handles.gess"
     store.write_text(blocks("Handles.md", "gess")[0])
     run(ges + ["schema", "check", str(store)])
@@ -173,6 +185,11 @@ def swift():
          "--disable-build-manifest-caching", "--configuration", "release"])
     if run([str(scratch / "release/GesExample")]) != HANDLE_OUTPUT:
         raise RuntimeError("Swift handle guide did not produce the documented output.")
+    (source / "main.swift").write_text(blocks("Handles.md", "swift")[1])
+    run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
+         "--disable-build-manifest-caching", "--configuration", "release"])
+    if (actual := run([str(scratch / "release/GesExample")])) != id_output():
+        raise RuntimeError(f"Swift id guide did not produce the documented output but {actual}")
     (source / "main.swift").write_text(blocks("Stores.md", "swift")[0])
     run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
          "--disable-build-manifest-caching", "--configuration", "release"])

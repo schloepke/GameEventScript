@@ -1227,6 +1227,7 @@ symbol {"access":"public","declaration":"func getAsNumber(_ name: String) throws
 symbol {"access":"public","declaration":"func getAsText(_ index: Int) -> String","kind":"swift.method","path":"GameEventScriptRuntime.GesMessageArguments.getAsText(_:)"}
 symbol {"access":"public","declaration":"func getAsText(_ name: String) throws -> String","kind":"swift.method","path":"GameEventScriptRuntime.GesMessageArguments.getAsText(_:)"}
 symbol {"access":"public","declaration":"func handle(_ message: GameEventScriptMessage, context: GesContext) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesNativeMessageHandler.handle(_:context:)"}
+symbol {"access":"public","declaration":"func handle(_ value: GesValue) throws -> GesHandle","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleType.handle(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func handle(at index: Int) -> GesHandle","kind":"swift.method","path":"GameEventScriptRuntime.GesStoreSnapshot.handle(at:)"}
 symbol {"access":"public","declaration":"func handleKey(at index: Int) -> GesHandle?","kind":"swift.method","path":"GameEventScriptRuntime.GesValueMap.handleKey(at:)"}
 symbol {"access":"public","declaration":"func handleType(_ name: String) throws -> GesHandleType","kind":"swift.method","path":"GameEventScriptRuntime.GesSchemaSet.handleType(_:)"}
@@ -1254,6 +1255,7 @@ symbol {"access":"public","declaration":"func hash(into hasher: inout Hasher)","
 symbol {"access":"public","declaration":"func holder(of entry: GesHandle) -> GesLeaseHolder?","kind":"swift.method","path":"GameEventScriptRuntime.GesLeases.holder(of:)"}
 symbol {"access":"public","declaration":"func hostReset()","kind":"swift.method","path":"GameEventScriptRuntime.GesRuntimeObserver.hostReset()","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.protocol"}}
 symbol {"access":"public","declaration":"func hostReset()","kind":"swift.method","path":"GameEventScriptRuntime.GesRuntimeObserver.hostReset()"}
+symbol {"access":"public","declaration":"func idValue(_ handle: GesHandle) throws -> GesValue","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleType.idValue(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func index(_ projection: GesSchema) throws -> [GesHandle]","kind":"swift.method","path":"GameEventScriptRuntime.GesStore.index(_:)"}
 symbol {"access":"public","declaration":"func index(of fieldName: String) -> Int?","kind":"swift.method","path":"GameEventScriptRuntime.GesRecordShape.index(of:)"}
 symbol {"access":"public","declaration":"func indexOf(_ name: String?) throws -> Int?","kind":"swift.method","path":"GameEventScriptRuntime.GesMessageArguments.indexOf(_:)"}
@@ -2084,6 +2086,7 @@ symbol {"access":"public","declaration":"static func < (left: GesHash32, right: 
 symbol {"access":"public","declaration":"static func == (a: GesValue, b: GesValue) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesValue.==(_:_:)"}
 symbol {"access":"public","declaration":"static func == (left: GesDocumentSchema, right: GesDocumentSchema) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesDocumentSchema.==(_:_:)"}
 symbol {"access":"public","declaration":"static func == (left: GesHandle, right: GesHandle) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesHandle.==(_:_:)"}
+symbol {"access":"public","declaration":"static func == (left: GesHandleKey, right: GesHandleKey) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesHandleKey.==(_:_:)"}
 symbol {"access":"public","declaration":"static func == (left: GesHandlerSet, right: GesHandlerSet) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesHandlerSet.==(_:_:)"}
 symbol {"access":"public","declaration":"static func == (left: GesLiteralLimitError, right: GesLiteralLimitError) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesLiteralLimitError.==(_:_:)"}
 symbol {"access":"public","declaration":"static func == (left: GesPoly, right: GesPoly) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesPoly.==(_:_:)"}

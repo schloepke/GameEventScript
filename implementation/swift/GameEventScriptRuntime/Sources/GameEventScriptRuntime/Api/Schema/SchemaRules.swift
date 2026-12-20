@@ -109,9 +109,19 @@ enum GesSchemaRules {
         return versioned ? fieldType : nil
     }
 
+    // How the id of several values of a handle that its type refused is written, for the message; empty when that was not why.
+    static func idSpelling(_ type: GesResolvedHandle, _ handle: GesHandle) -> String {
+        guard let form = (type.root ?? type).id.idForm, GesText.scalarEqual(handle.typeName, type.name), handle.id.valueKind == .text else { return "" }
+        let text = handle.id.asText
+        if form.accepts(text) { return "" }
+        guard let spelling = form.spelling(text) else { return "the text is no value of the id" }
+        return "the id is written '" + spelling.split(separator: "'", omittingEmptySubsequences: false).joined(separator: "''") + "'"
+    }
+
     // The id of a handle, or its part, against the declared key type.
     private static func handleKey(_ type: GesResolvedType, _ parameters: GesSchemaParameters?, _ handle: GesHandle, part: Bool) -> String? {
         let key = part ? handle.part : handle.id
+        if let form = type.idForm { return key.valueKind == .text && form.accepts(key.asText) ? nil : fieldType }
         if type.kind == .text {
             guard let text = key.textValue else { return fieldType }
             return utf8(type, text)

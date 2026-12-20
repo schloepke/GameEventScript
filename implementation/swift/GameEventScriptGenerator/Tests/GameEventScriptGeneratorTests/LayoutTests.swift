@@ -53,6 +53,37 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(try GesSchemaGenerator.modelLayout(set, roots: ["World"]).components(separatedBy: "\"untrimmed\": true").count, 3)
     }
 
+    func testAnIdOfSeveralValuesIsRefusedWhereItIsReached() throws {
+        let set = try GesSchemaSet(
+            parsing: """
+                schema :Page as { n: :Number integer between 0 and 9 }
+                schema :Query as { tags: :List(:Text max 4) max 2 }
+                handle @Page of :Page with id :Query
+                handle @Note of :Page attached to @Page with part :Number integer between 0 and 9
+                wire schema :World as { page: @Page }
+                wire schema :Notes as { note: @Note }
+                wire schema :Other as { query: :Query }
+                network :Game as { server publishes :Other latest, server owns @Page sending state }
+                """
+        )
+        let parameters = GesSchemaParameters()
+
+        func refuses(_ action: () throws -> String, line: UInt = #line) {
+            XCTAssertThrowsError(try action(), line: line) { XCTAssertEqual(($0 as? GesGeneratorError)?.code, "generate.unsupported", line: line) }
+        }
+
+        for root in ["World", "Notes", "Game"] {
+            refuses { try GesSchemaGenerator.layout(set, roots: [root], parameters: parameters) }
+            for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
+                var options = GesSchemaGenerateOptions()
+                options.language = language
+                refuses { try GesSchemaGenerator.generate(set, roots: [root], parameters: parameters, options: options) }
+            }
+        }
+        for root in ["World", "Notes"] { refuses { try GesSchemaGenerator.modelLayout(set, roots: [root]) } }
+        XCTAssertTrue(try GesSchemaGenerator.layout(set, roots: ["Other"], parameters: parameters).contains("\"Query\""))
+    }
+
     func testOwnersCarryTheirProjectionAndSendingState() throws {
         let set = try GesSchemaSet(
             parsing: """

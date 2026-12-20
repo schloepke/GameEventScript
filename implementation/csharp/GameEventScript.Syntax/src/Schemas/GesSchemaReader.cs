@@ -682,10 +682,12 @@ internal sealed partial class GesSchemaSourceReader
 
     // The rule an id or part breaks, which the set repeats for a named type.
     internal static string HandleKeyRule(string role)
-        => $"An {role} is :Number integer between two literals or constants, :Text max with a number, or a named type of one such alternative.";
+        => role == "id"
+            ? "An id is :Number integer between two literals or constants, :Text max with a number, a :List of scalars with max, a schema of scalars, or a named type of one such alternative."
+            : "A part is :Number integer between two literals or constants, :Text max with a number, or a named type of one such alternative.";
 
     // An id or part: `:Number integer between a and b`, `:Text max n` or a named type, whose single alternative the set checks
-    // like these; the bounds' values are checked on loading.
+    // like these, for an id also a List or a schema; the bounds' values and the List's element are checked on loading.
     private GesSchemaTypeSyntax ReadHandleKey(string role)
     {
         var start = _position;
@@ -697,6 +699,7 @@ internal sealed partial class GesSchemaSourceReader
                 && type.Constraints.Lower.Name.Length == 0 && type.Constraints.Upper!.Name.Length == 0,
             GesSchemaTypeKind.Text => type.Max is not null && !type.Untrimmed,
             GesSchemaTypeKind.Reference => true,
+            GesSchemaTypeKind.List => role == "id",
             _ => false
         };
         if (!valid) throw new SyntaxFailure(start, HandleKeyRule(role), Code.InvalidHandle);

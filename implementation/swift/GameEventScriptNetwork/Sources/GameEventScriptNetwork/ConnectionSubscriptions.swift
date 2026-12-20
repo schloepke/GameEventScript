@@ -83,6 +83,7 @@ extension GesNetworkConnection {
         let kind = target.kind == .store ? Link.storeTarget : target.kind == .root ? Link.rootTarget : Link.entryTarget
         // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
         if kind == Link.rootTarget && link.type.part == nil || kind == Link.entryTarget && target.handle!.hasPart != (link.type.part != nil) { return false }
+        if let handle = target.handle, !link.type.takesId(handle) { return false }
         let number = subscriptionNumber + 1
         if !writeSubscribe(store.index, number, target, strict: true) { return false }
         subscriptionNumber = number

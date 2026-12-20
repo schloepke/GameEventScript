@@ -147,12 +147,26 @@ internal static class GesNumber
         if (double.IsNaN(value)) return "NaN";
         if (value == 0d) return "0";
 
-        var text = value.ToString("R", CultureInfo.InvariantCulture);
-        var exponentIndex = text.IndexOf('E');
-        if (exponentIndex < 0) return text;
+        Span<char> text = stackalloc char[LongestFloat];
+        return new string(text.Slice(0, FormatCanonicalFloat(value, text)));
+    }
 
-        var exponent = int.Parse(text.AsSpan(exponentIndex + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-        return text.Substring(0, exponentIndex) + "e" + exponent.ToString(CultureInfo.InvariantCulture);
+    // The characters a destination for a finite value holds: 17 digits, two signs, a point, `e` and three exponent digits
+    // take 24.
+    internal const int LongestFloat = 32;
+
+    // Writes a finite value without allocating and returns the number of characters.
+    internal static int FormatCanonicalFloat(double value, Span<char> destination)
+    {
+        // Both zeroes write without a sign.
+        (value == 0d ? 0d : value).TryFormat(destination, out var count, "R", CultureInfo.InvariantCulture);
+        var exponentIndex = destination.Slice(0, count).IndexOf('E');
+        if (exponentIndex < 0) return count;
+
+        var exponent = int.Parse(destination.Slice(exponentIndex + 1, count - exponentIndex - 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        destination[exponentIndex] = 'e';
+        exponent.TryFormat(destination.Slice(exponentIndex + 1), out var digits, default, CultureInfo.InvariantCulture);
+        return exponentIndex + 1 + digits;
     }
 
     private static ulong OrderedBits(double value)

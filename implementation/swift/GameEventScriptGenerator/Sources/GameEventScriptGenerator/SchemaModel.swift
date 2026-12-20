@@ -131,8 +131,12 @@ struct GesModelHandle {
     // The key that equality compares after the root's id of a type with a part: its part; the id for any other.
     var key: GesHandleKey { (hasPart ? part : id)! }
 
-    static func of(_ handle: GesHandleType) -> GesModelHandle {
-        GesModelHandle(
+    // Every layout takes a handle type from here; one with an id of several values has no generated form.
+    static func of(_ handle: GesHandleType) throws -> GesModelHandle {
+        if handle.holdsIdValues {
+            throw GesGeneratorError(GesGeneratorError.unsupported, "The id of '@\(handle.name)' holds several values, which generated code does not support yet.")
+        }
+        return GesModelHandle(
             name: handle.name,
             hash: handle.hash,
             state: handle.stateName,
@@ -304,7 +308,7 @@ enum GesModelLayoutBuilder {
         layout.unions = unions
         for name in handles.keys.sorted(by: GesText.scalarLess) {
             let handle = handles[name]!
-            var model = GesModelHandle.of(handle)
+            var model = try GesModelHandle.of(handle)
             model.projections = handle.projections.filter { reached[$0.name] === $0 }.map(\.name)
             layout.handles.append(model)
         }

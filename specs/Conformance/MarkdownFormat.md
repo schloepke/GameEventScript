@@ -1305,6 +1305,10 @@ networks are owned by [GES network](../Network.md), *since 0.6.0*.
 its declaration has them, the owner's `changes` (`conflicts`, `maxConflicts`, `forbidsOverwrite`), `onRemove` (`cascade` or
 `restrict`) and the `lease` times (`idle` and `grace`) in microseconds.
 
+*Since: Unreleased —* ids. `ids` lists `values` in the `valueApi.value` transport and `texts` for the id of the type `handle` or of its
+root. Its expectation `ids` holds, in their order, the id each value gives a handle, a Text or an integer, and the value each text
+stands for; `null` is one the type refuses ([ids of several values](../Schemas.md#ids-of-several-values)).
+
 *Since: Unreleased —* printing. `readDocument` (`text`, `expected` schema names) reads a document as a generated model
 does; its optional `print`, `true` or a print-format mapping as for `documentApi`, also prints the read value with
 `GesSchemaDocument.Print` and those layout options. Its expectation then holds `printed`, the exact text, and the printed
@@ -1463,7 +1467,9 @@ sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySe
 client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setParty`, which need a client that owns stores with objects,
 `network-server-end` when the case has `serverEnd`, `network-resume` when the server's options set
 `resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`, `network-store-views` when a source
-has an `owns` route with a [block](../Network.md#owns-blocks), and `network-leases` when a step is `leases`, `lease` or `leaseView`.
+has an `owns` route with a [block](../Network.md#owns-blocks), `network-leases` when a step is `leases`, `lease` or `leaseView`, and
+`network-id-values` when a source declares a handle type with an [id of several values](../Schemas.md#ids-of-several-values), whose
+`id` in a step may be such a value in the `valueApi.value` transport instead of its text.
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
 features, such as the TypeScript client, skips exactly those cases; one that replays a recorded server, as the
 TypeScript client does, may run the server-side `network-server-end`, `network-resume` and `network-leases` cases against it.

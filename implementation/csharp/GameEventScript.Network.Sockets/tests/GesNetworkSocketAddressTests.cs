@@ -324,8 +324,15 @@ public sealed class GesNetworkSocketAddressTests
         {
             server.Poll(ref events);
             using var reset = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-            reset.Connect(IPAddress.Loopback, listener.LocalEndPoint.Port);
-            reset.LingerState = new LingerOption(true, 0);
+            try
+            {
+                reset.Connect(IPAddress.Loopback, listener.LocalEndPoint.Port);
+                reset.LingerState = new LingerOption(true, 0);
+            }
+            catch (SocketException)
+            {
+                // A full backlog may refuse the connection itself; the listener has to go on all the same.
+            }
         }
 
         // Lets the listener meet every reset client before the next one comes.

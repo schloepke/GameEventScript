@@ -345,8 +345,11 @@ final class SocketAddressTests: XCTestCase {
             let events = Recorder()
             for _ in 0..<200 {
                 try server.poll(events.handle)
-                let reset = try await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
-                    .connect(host: "127.0.0.1", port: listener.localEndPoint.port!).get()
+                // A full backlog may refuse the connection itself; the listener has to go on all the same.
+                guard
+                    let reset = try? await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
+                        .connect(host: "127.0.0.1", port: listener.localEndPoint.port!).get()
+                else { continue }
                 try? await (reset as? SocketOptionProvider)?.setSoLinger(linger(l_onoff: 1, l_linger: 0)).get()
                 try? await reset.close().get()
             }

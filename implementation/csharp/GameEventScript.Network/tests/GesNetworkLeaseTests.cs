@@ -422,6 +422,8 @@ public sealed class GesNetworkLeaseTests
     }
 
     [TestMethod]
+    [TestCategory("Allocation")]
+    [DoNotParallelize]
     public void APollWithViewsAndNoEventAllocatesNothing()
     {
         var desk = new Desk();
@@ -432,6 +434,10 @@ public sealed class GesNetworkLeaseTests
         desk.Poll();
         var client = desk.Client;
         for (var round = 0; round < 100; round++) desk.Pair.Client.Poll(ref client);
+        // Settles the thread's allocation context: a collection of another thread meanwhile would count its unused rest.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var round = 0; round < 1000; round++)
         {

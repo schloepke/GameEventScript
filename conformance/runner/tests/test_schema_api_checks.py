@@ -4,7 +4,7 @@ import copy
 import unittest
 from pathlib import Path
 from core.corpus import InvalidDocument, read_corpus
-from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, change_base_case, codec_case, compare, computed_case, positioned, prepare
+from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, change_base_case, client_missing, codec_case, compare, computed_case, ids_case, positioned, prepare
 from core.runner import requests, verify
 
 
@@ -330,6 +330,17 @@ class SchemaValuesCodecTests(unittest.TestCase):
             raw = case.metadata['schemaApi']
             self.assertNotIn('error', case.expected['schema'], case.id)
             self.assertFalse(any(':Box' in source or ':Disc' in source or ':Poly' in source for source in raw.get('sources', [])), case.id)
+
+    def test_ids_of_several_values_reach_a_layout_bound_client(self):
+        # The conversions of ids and the codec cases whose sources hold such ids, apart from the owner's refusals, need only
+        # schema-values.
+        self.assertTrue(ids_case(self.named['id-set-text']))
+        self.assertFalse(ids_case(self.named['wire-encode']))
+        self.assertEqual('schema-values', client_missing(self.named['id-set-text'], []))
+        self.assertIsNone(client_missing(self.named['id-record'], ['schema-values']))
+        self.assertTrue(codec_case(self.named['wire-encode']))
+        self.assertTrue(codec_case(self.named['wire-decode']))
+        self.assertFalse(codec_case(self.named['wire-decode-order']))
 
     def test_decodings_with_computed_fields_need_schema_computed(self):
         # Without schema-computed a decoding with computed fields is no codec case; with it, it is, unless geometry excludes it.

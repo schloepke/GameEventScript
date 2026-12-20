@@ -9,9 +9,12 @@
 extension GesCodeFiles {
     // The exports of @gameeventscript/runtime that generated code may name.
     private static let runtimeNames = [
-        "GameEventScriptMessage", "GesApiError", "GesBitReader", "GesBitWriter", "GesBox", "GesBytecodeTypeKind", "GesClock", "GesDisc", "GesHandle", "GesHandlerSet", "GesMessageArgument",
-        "GesMessageSignature", "GesPoint", "GesPoly", "GesQuantityUnit", "GesTypeReference", "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules",
+        "GameEventScriptMessage", "GesApiError", "GesBitReader", "GesBitWriter", "GesBox", "GesBytecodeTypeKind", "GesClock", "GesDisc", "GesHandle", "GesHandlerSet", "GesLayoutHandleType", "GesMessageArgument",
+        "GesMessageSignature", "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchemaLayout", "GesTypeReference", "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules",
     ]
+
+    // The exports of @gameeventscript/runtime/handle-id that generated code names, each under a private name.
+    private static let handleIdNames = ["createHandle as __gesCreateHandle", "idValue as __gesIdValue"]
 
     // The exports of @gameeventscript/network that generated code may name.
     private static let networkNames = [
@@ -20,7 +23,7 @@ extension GesCodeFiles {
     ]
 
     // The imported names that are types only, which an import marks with `type` for compilers with verbatimModuleSyntax.
-    private static let typeOnlyNames: Set<String> = ["GesClock", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkSecurity", "GesNetworkSendStatus"]
+    private static let typeOnlyNames: Set<String> = ["GesClock", "GesLayoutHandleType", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkSecurity", "GesNetworkSendStatus"]
 
     // The names that generated TypeScript must not declare, since it imports them.
     static func typeScriptImported() -> [String] { runtimeNames + networkNames }
@@ -70,6 +73,8 @@ extension GesCodeFiles {
         for (name, _) in typeScriptDeclared(body) { own.insert(name) }
         var text = ""
         importLine(&text, runtimeNames.filter { used.contains($0) }.map(typed), "@gameeventscript/runtime")
+        // Handles of ids of several values convert through the entry point handle-id, under names no schema declares.
+        importLine(&text, handleIdNames.filter { used.contains(String($0.split(separator: " ").last!)) }, "@gameeventscript/runtime/handle-id")
         importLine(&text, networkNames.filter { used.contains($0) }.map(typed), "@gameeventscript/network")
         var others: [String: [String]] = [:]
         for name in order {

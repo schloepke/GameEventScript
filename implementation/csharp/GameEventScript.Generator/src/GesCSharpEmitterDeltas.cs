@@ -204,8 +204,7 @@ internal static partial class GesCSharpEmitter
     private static List<(GesPlanValue Part, string A, string B)> HandleMembers(GesPlanValue value, string a, string b)
     {
         var (id, version, part) = HandleParts(value);
-        var root = value.HandleRoot is not null ? ".Root" : "";
-        var members = new List<(GesPlanValue, string, string)> { (id, $"{a}{root}.Id", $"{b}{root}.Id") };
+        var members = new List<(GesPlanValue, string, string)> { (id, a + IdMember(value, false), b + IdMember(value, false)) };
         if (version is not null) members.Add((version, $"{a}.Version", $"{b}.Version"));
         if (part is not null) members.Add((part, $"{a}.Part", $"{b}.Part"));
         return members;
@@ -282,7 +281,10 @@ internal static partial class GesCSharpEmitter
                 code.Line($"{local} = {type}.FromBytes(hash{N(part.Node)});");
             }
             else if (part.Encoding.Kind == GesLayoutKind.Text)
+            {
                 code.Line($"{local} = GesWireRules.ReadText(ref reader, {part.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, {part.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, null, {Path(part)});");
+                if (part.Base == "Id" && HoldsIdValues(value)) code.Line($"if (!{IdType(value)}.IsIdText({local})) {Throw("InvalidText", part)}");
+            }
             else Read(code, part, local);
             code.Line(part.Encoding.Kind == GesLayoutKind.Text ? $"if (string.Equals({local}, {second}, global::System.StringComparison.Ordinal)) {Throw("InvalidDelta", part)}" : $"if ({local} == {second}) {Throw("InvalidDelta", part)}");
             code.Close();

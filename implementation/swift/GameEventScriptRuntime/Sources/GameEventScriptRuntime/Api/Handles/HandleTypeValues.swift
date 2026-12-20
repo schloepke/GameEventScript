@@ -4,9 +4,11 @@
 @_spi(Syntax) import GameEventScriptSyntax
 
 extension GesHandleKey {
-    // Whether a key value lies in the form: a Text of at most its UTF-8 bytes, the canonical text for an id of several values,
-    // or an integer Number in its range.
-    func takes(_ value: GesValue) -> Bool {
+    /// Whether a value is a key of this form: an integer Number in the range, a Text of at most `maxLength` UTF-8 bytes, or for
+    /// an id of several values only the canonical text of such a value (specs/Schemas.md#ids-of-several-values).
+    /// - Parameter value: The value.
+    /// - Returns: Whether a handle may have the value as its id or part.
+    public func takes(_ value: GesValue) -> Bool {
         if let form { return value.valueKind == .text && form.accepts(value.asText) }
         if isText { return value.valueKind == .text && Int64(value.asText.utf8.count) <= maxLength }
         return value.valueKind == .integer && value.asInteger >= minimum && value.asInteger <= maximum

@@ -21,6 +21,7 @@
     "paths": {
       "@gameeventscript/runtime": ["./packages/runtime/src/index.ts"],
       "@gameeventscript/runtime/encode": ["./packages/runtime/src/encode.ts"],
+      "@gameeventscript/runtime/handle-id": ["./packages/runtime/src/handle-id.ts"],
       "@gameeventscript/network": ["./packages/network/src/index.ts"],
       "@gameeventscript/network/lease": ["./packages/network/src/lease.ts"]
     }

@@ -161,6 +161,18 @@ public final class GesHandleType: @unchecked Sendable {
     /// Whether the id, or that of the type's root, is the canonical text of several values.
     @_spi(Generator) public var holdsIdValues: Bool { idForm != nil }
 
+    /// The schema whose record the id of several values is, or nil for a set and every other id.
+    @_spi(Generator) public var idRecord: GesSchema? {
+        guard let idForm, !idForm.isSet else { return nil }
+        return declarations[idForm.recordName]?.schema
+    }
+
+    /// The nodes of an id that is a set, the List and its element, with their infos; nil for a record and every other id.
+    @_spi(Generator) public var idSetNodes: (nodes: [GesSchemaNode], infos: [GesSchemaNodeInfo])? {
+        guard let idForm, idForm.isSet else { return nil }
+        return (idForm.nodes, idForm.infos)
+    }
+
     // Whether an entry needs its root in the host's own storage: an attached type, or a keyed one declared `on remove cascade`
     // or `on remove restrict` (specs/HostRuntime.md#entries-and-their-root).
     var livesWithRoot: Bool { onRemove != .keep }

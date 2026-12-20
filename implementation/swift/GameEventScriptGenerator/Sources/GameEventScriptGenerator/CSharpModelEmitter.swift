@@ -102,8 +102,15 @@ enum GesCSharpModelEmitter {
         for protocolType in layout.protocols where !protocolType.shared {
             document.units.append(GesCodeUnit(owner: protocolType.name) { code in interfaceDeclaration(&code, layout, protocolType, access) })
         }
-        for handleType in layout.handles where !handleType.shared {
-            document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handleType.name), write: { code in handle(&code, layout.handles, handleType, access) }, handle: handleType.name))
+        // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+        let idTypeSet = schemaSet.map { $0.qualified + ".Set" } ?? idTypesHolder(suffix) + ".Set"
+        let declaredHandles = layout.handles.filter { !$0.shared }
+        for handleType in declaredHandles {
+            document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handleType.name), write: { code in handle(&code, layout.handles, handleType, access, idTypeSet) }, handle: handleType.name))
+        }
+        if schemaSet == nil && holdsIdValues(declaredHandles) {
+            let shared = options.split != .none
+            document.units.append(GesCodeUnit(owner: "") { code in GesCSharpModelEmitter.idTypes(&code, idTypesHolder(suffix), layout.sources, layout.isBuiltin, shared) })
         }
         for set in GesModelPlanner.tagSets(layout) where !layout.sharedTagSets.contains(set.name) {
             document.units.append(

@@ -303,7 +303,11 @@ Both print the handle with its default written out, and the value with the tags 
 The id is a Text with exactly one spelling per value: Lists count as sets, so order and repeats do not matter, defaults are
 written out, and a number is rounded to its `step`. Two clients that ask for the same tags in another order therefore share
 one entry in every cache, store and subscription. Any other spelling is refused, also when it comes from the network or a
-file. Scripts read the id as this Text, and `ges schema generate` does not support such a type yet.
+file. Scripts read the id as this Text. Code from `ges schema generate` holds the canonical text as `IdText` (Swift and
+TypeScript `idText`), makes a handle from the id's value with `FromIdValue` (Swift `init(idValue:)`, TypeScript
+`fromIdValue`) and gives it back with `IdValue()`; for a List id you can also pass the elements directly, such as
+`new WorkflowListHandle(new[] { "urgent", "Partner" })`, and read them back sorted from `Id`. In TypeScript without generated
+code, `createHandle` and `idValue` from `@gameeventscript/runtime/handle-id` do the same over a layout's handle type.
 [Schemas](../../specs/Schemas.md#ids-of-several-values) lists the types an id can hold.
 
 ## List a store

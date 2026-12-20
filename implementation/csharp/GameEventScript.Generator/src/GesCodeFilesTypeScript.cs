@@ -16,9 +16,12 @@ internal static partial class GesCodeFiles
     // The exports of @gameeventscript/runtime that generated code may name.
     private static readonly string[] RuntimeNames =
     [
-        "GameEventScriptMessage", "GesApiError", "GesBitReader", "GesBitWriter", "GesBox", "GesBytecodeTypeKind", "GesClock", "GesDisc", "GesHandle", "GesHandlerSet", "GesMessageArgument",
-        "GesMessageSignature", "GesPoint", "GesPoly", "GesQuantityUnit", "GesTypeReference", "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules"
+        "GameEventScriptMessage", "GesApiError", "GesBitReader", "GesBitWriter", "GesBox", "GesBytecodeTypeKind", "GesClock", "GesDisc", "GesHandle", "GesHandlerSet", "GesLayoutHandleType", "GesMessageArgument",
+        "GesMessageSignature", "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchemaLayout", "GesTypeReference", "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules"
     ];
+
+    // The exports of @gameeventscript/runtime/handle-id that generated code names, each under a private name.
+    private static readonly string[] HandleIdNames = ["createHandle as __gesCreateHandle", "idValue as __gesIdValue"];
 
     // The exports of @gameeventscript/network that generated code may name.
     private static readonly string[] NetworkNames =
@@ -30,7 +33,7 @@ internal static partial class GesCodeFiles
     // The imported names that are types only, which an import marks with `type` for compilers with verbatimModuleSyntax.
     private static readonly HashSet<string> TypeOnlyNames = new(StringComparer.Ordinal)
     {
-        "GesClock", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkSecurity", "GesNetworkSendStatus"
+        "GesClock", "GesLayoutHandleType", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkSecurity", "GesNetworkSendStatus"
     };
 
     // The names that generated TypeScript must not declare, since it imports them.
@@ -85,6 +88,8 @@ internal static partial class GesCodeFiles
         foreach (var (name, _) in TypeScriptDeclared(body)) own.Add(name);
         var text = new StringBuilder();
         Import(text, Array.ConvertAll(Array.FindAll(RuntimeNames, used.Contains), Typed), "@gameeventscript/runtime");
+        // Handles of ids of several values convert through the entry point handle-id, under names no schema declares.
+        Import(text, Array.FindAll(HandleIdNames, name => used.Contains(name.Substring(name.LastIndexOf(' ') + 1))), "@gameeventscript/runtime/handle-id");
         Import(text, Array.ConvertAll(Array.FindAll(NetworkNames, used.Contains), Typed), "@gameeventscript/network");
         var others = new SortedDictionary<string, List<string>>(GesText.ScalarComparer);
         foreach (var (name, owner) in declaredBy)

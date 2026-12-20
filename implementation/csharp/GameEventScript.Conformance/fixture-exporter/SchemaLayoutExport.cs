@@ -8,9 +8,9 @@ using GameEventScript.Api;
 using GameEventScript.Generator;
 
 // Writes the generation layout of the schemaApi cases whose values a layout-bound client encodes and decodes (the
-// TypeScript client, which has no schema compiler), and of the cases that compute a change base. Each fixture holds the
-// unchanged case input and the layout of the case's root, after its network for a change base, bound with the case's
-// parameters; the client binds the layout and runs its own value codec or change base function. Nothing the client is
+// TypeScript client, which has no schema compiler), of the cases that compute a change base and of the cases of handle
+// ids. Each fixture holds the unchanged case input and the layout of the case's root, after its network for a change base
+// and of a root with a field of the handle type for ids, bound with the case's parameters; the client binds the layout and runs its own value codec or change base function. Nothing the client is
 // expected to observe is exported: expectations stay in the corpus.
 internal static class SchemaLayoutExport
 {
@@ -51,15 +51,19 @@ internal static class SchemaLayoutExport
     {
         try
         {
-            var sources = input.GetProperty("sources").EnumerateArray().Select((text, index) => new GesSchemaSource($"schema{index}.gess", text.GetString()!)).ToArray();
+            var sources = input.GetProperty("sources").EnumerateArray().Select((text, index) => new GesSchemaSource($"schema{index}.gess", text.GetString()!)).ToList();
+            // Ids need the handle type, which a root of one field of it reaches.
+            var ids = input.TryGetProperty("ids", out var idInput) && idInput.ValueKind != JsonValueKind.Null;
+            if (ids) sources.Add(new GesSchemaSource("ids.gess", $"schema :IdsCaseRoot as {{ h: @{input.GetProperty("handle").GetString()} }}\n"));
             var parameters = new GesSchemaParameters();
             foreach (var parameter in literals.EnumerateArray())
                 parameters.With(parameter.GetProperty("name").GetString()!, parameter.GetProperty("literal").GetString()!);
             // A change base needs the handle type, which a network reaches, beside the state schema.
-            string[] roots = input.TryGetProperty("changeBase", out var changeBase) && changeBase.ValueKind != JsonValueKind.Null
+            string[] roots = ids ? ["IdsCaseRoot"]
+                : input.TryGetProperty("changeBase", out var changeBase) && changeBase.ValueKind != JsonValueKind.Null
                 ? [input.GetProperty("network").GetString()!, input.GetProperty("root").GetString()!]
                 : [input.GetProperty("root").GetString()!];
-            return GesSchemaGenerator.Layout(GesSchemaSet.Parse(sources), roots, parameters);
+            return GesSchemaGenerator.Layout(GesSchemaSet.Parse(sources.ToArray()), roots, parameters);
         }
         catch (GesSchemaException)
         {

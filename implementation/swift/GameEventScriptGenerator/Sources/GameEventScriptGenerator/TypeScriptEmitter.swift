@@ -352,14 +352,20 @@ extension GesTypeScriptEmitter {
         case .box: return "new GesBox()"
         case .disc: return "new GesDisc()"
         case .handle where value.handleRoot != nil:
-            return "new \(value.handleType)(new \(GesCSharpEmitter.handleRootType(value))(\(Self.keyZero(value.handleRoot!.model.id!))), \(Self.keyZero(value.handle!.model.part!)))"
-        case .handle: return "new \(value.handleType)(\(Self.keyZero(value.handle!.model.id!)))"
+            return "new \(value.handleType)(\(Self.keyZero(value.handleRoot!.model, GesCSharpEmitter.handleRootType(value))), \(Self.keyZero(value.handle!.model.part!)))"
+        case .handle: return Self.keyZero(value.handle!.model, value.handleType)
         default: return "new \(typeName(value))()"
         }
     }
 
     // The smallest key of a handle: an empty Text or the minimum, so the placeholder of a new record is a valid handle.
     static func keyZero(_ key: GesHandleKey) -> String { key.isText ? "\"\"" : bigLiteral(key.minimum) }
+
+    // The handle of the smallest id; for an id of several values the empty set, whose canonical text it is, or an empty text.
+    static func keyZero(_ handle: GesModelHandle, _ type: String) -> String {
+        if let ids = handle.idValues { return "\(type).__unchecked(\(ids.isSet ? "\"[]\"" : "\"\""))" }
+        return "new \(type)(\(keyZero(handle.id!)))"
+    }
 
     func methods(_ code: inout Code, _ type: GesPlanType) throws(GesGeneratorError) {
         if !type.isItem {
@@ -927,7 +933,7 @@ extension GesTypeScriptEmitter {
     func writeHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
         let (id, version, part) = handleParts(value)
         let node = Self.n(value.node)
-        writeHandleKey(&code, id, target + (value.handleRoot != nil ? ".root.id" : ".id"))
+        writeHandleKey(&code, id, target + GesCSharpEmitter.idMember(value, camel: true))
         if let version {
             code.line("const version\(node) = \(target).version;")
             code.line("if (version\(node) === undefined) \(Self.throwing("missingVersion", version))")
@@ -955,7 +961,8 @@ extension GesTypeScriptEmitter {
     func readHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
         let (id, version, part) = handleParts(value)
         let node = Self.n(value.node)
-        readHandleKey(&code, id, "id" + node, Self.held(target, value.handleRoot != nil ? ".root.id" : ".id"))
+        readHandleKey(&code, id, "id" + node, Self.held(target, GesCSharpEmitter.idMember(value, camel: true)))
+        if GesCSharpEmitter.holdsIdValues(value) { code.line("if (!\(GesCSharpEmitter.idType(value)).isIdText(id\(node))) \(Self.throwing("invalidText", id))") }
         if let version {
             if version.encoding.kind == .bytes {
                 code.line("const version\(node) = new Uint8Array(\(version.encoding.maxCount));")
@@ -983,6 +990,12 @@ extension GesTypeScriptEmitter {
         let keyed = value.handle!.keyed && versioned
         let version = versioned ? ", version\(node)" : ""
         let rootVersion = keyed ? "" : version
+        // A checked id of several values builds without being checked again.
+        if GesCSharpEmitter.holdsIdValues(value) {
+            return value.handleRoot != nil
+                ? "new \(value.handleType)(\(GesCSharpEmitter.handleRootType(value)).__unchecked(id\(node)\(rootVersion)), part\(node)\(keyed ? version : ""))"
+                : "\(value.handleType).__unchecked(id\(node)\(version))"
+        }
         return value.handleRoot != nil
             ? "new \(value.handleType)(new \(GesCSharpEmitter.handleRootType(value))(id\(node)\(rootVersion)), part\(node)\(keyed ? version : ""))"
             : "new \(value.handleType)(id\(node)\(version))"

@@ -358,6 +358,11 @@ final class GesLayoutEncoding {
     var tagName = false
     // A Text written `untrimmed` (specs/Schemas.md#untrimmed-text).
     var untrimmed = false
+    // The id of several values a handle's Text holds (specs/Schemas.md#ids-of-several-values): the List of a set, or the
+    // name and fields of a record.
+    var idSet: GesLayoutEncoding?
+    var idRecord = ""
+    var idFields: [GesLayoutField] = []
     var maxCount: Int64 = 0
     // A List of exactly maxCount elements, whose count the wire leaves out.
     var fixed = false
@@ -595,7 +600,49 @@ enum GesSchemaLayoutBuilder {
         if handle.hasPart { handle.part = key(nodes[index]) }
         // An id or part written as a named type keeps its name, as a field's encoding does; a part-less type's is its root's.
         (handle.part ?? handle.id)!.named = type.keyNamed
+        if !handle.hasPart && type.holdsIdValues { try idValues(type, handle.id!) }
         return handle
+    }
+
+    // The generation layout of the handle type that declares an id of several values, a part-less type's root, with that id
+    // alone; generated TypeScript binds the type from it.
+    static func idLayout(_ type: GesHandleType) throws -> String {
+        var declarer = type
+        while let root = declarer.root { declarer = root }
+        let nodes = try declarer.bindNodes().nodes
+        let id = key(nodes[1])
+        id.named = declarer.keyNamed
+        try idValues(declarer, id)
+        return GesSchemaLayoutJson.idLayout(declarer.name, id)
+    }
+
+    // The form of an id of several values on its Text: the List of a set from the form's nodes, or the record's name and its
+    // fields as a type writes them.
+    private static func idValues(_ type: GesHandleType, _ id: GesLayoutEncoding) throws {
+        if let schema = type.idRecord {
+            id.idRecord = schema.name
+            id.idFields = fields(schema, try schema.bind(parameters: GesSchemaParameters()))
+            return
+        }
+        guard let (nodes, infos) = type.idSetNodes else { return }
+        let set = GesLayoutEncoding()
+        list(nodes[0], set)
+        let element = nodes[1]
+        let item = GesLayoutEncoding()
+        if element.kind == .text {
+            item.kind = .text
+            item.maxCount = element.maxCount
+            item.width = element.width
+        } else if element.kind == .tag {
+            item.kind = .tag
+            item.tags = infos[1].tags
+            item.tagSet = infos[1].tagSet
+            item.width = element.width
+        } else {
+            number(element, infos[1].valueKind, infos[1].unit, nil, nil, item)
+        }
+        set.element = GesLayoutField(name: "[]", path: infos[1].path, encoding: item)
+        id.idSet = set
     }
 
     private static func key(_ node: GesSchemaNode) -> GesLayoutEncoding {

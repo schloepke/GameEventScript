@@ -8,12 +8,15 @@
 // range or length. A type with projections also holds the projection a handle reads its state through, which equality ignores
 // like GesHandle does. It converts to and from GesHandle, whose text form it writes.
 extension GesCSharpModelEmitter {
-    private static let valueType = "global::GameEventScript.Runtime.Values.GesValue"
+    static let valueType = "global::GameEventScript.Runtime.Values.GesValue"
 
-    // Also the wire code's handle type, which needs only the Runtime; `handles` holds the root of a type with a part.
-    static func handle(_ code: inout Code, _ handles: [GesModelHandle], _ handle: GesModelHandle, _ access: String) {
+    // Also the wire code's handle type, which needs only the Runtime; `handles` holds the root of a type with a part. `idTypes`
+    // names the schema set whose handle types convert an id of several values (specs/Schemas.md#ids-of-several-values).
+    static func handle(_ code: inout Code, _ handles: [GesModelHandle], _ handle: GesModelHandle, _ access: String, _ idTypes: String) {
         let name = GesModelPlanner.handleName(handle.name)
         let withPart = handle.hasPart
+        // The canonical text of an id of several values, which the handle holds in IdText.
+        let ids = withPart ? nil : handle.idValues
         let keyed = handle.isKeyed
         // A version of its own: every type except one attached to a root with a part, which carries its root's.
         let own = !withPart || keyed
@@ -36,35 +39,39 @@ extension GesCSharpModelEmitter {
         code.open("{")
         let key = handle.key
         let keyType = key.isText ? "string" : "long"
-        let keyName = withPart ? "part" : "id"
-        let keyMember = withPart ? "Part" : "Id"
-        code.line("/// <summary>Creates a handle.</summary>")
-        if withPart { code.line(keyed ? "/// <param name=\"root\">The root, whose version the handle drops.</param>" : "/// <param name=\"root\">The root, whose version is the handle's.</param>") }
-        code.line("/// <param name=\"\(keyName)\">The \(keyName), \(keyDescription(key)).</param>")
-        if version != nil && own { code.line("/// <param name=\"version\">The version, or null for none.</param>") }
-        if key.isText { code.line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"\(keyName)\"/> is null.</exception>") }
-        code.line("/// <exception cref=\"ArgumentOutOfRangeException\">Thrown when the \(keyName) is out of its declared \(key.isText ? "length" : "range").</exception>")
-        let parameters =
-            if withPart {
-                "\(root!.space ?? "")\(GesModelPlanner.handleName(root!.name)) root, \(keyType) part" + (keyed && version != nil ? ", \(version!)? version = null" : "")
-            } else if let version {
-                "\(keyType) id, \(version)? version = null"
-            } else {
-                "\(keyType) id"
-            }
-        code.line("public \(name)(\(parameters))")
-        code.open("{")
-        if key.isText {
-            code.line("if (\(keyName) is null) throw new global::System.ArgumentNullException(nameof(\(keyName)));")
-            code.line("if (global::System.Text.Encoding.UTF8.GetByteCount(\(keyName)) > \(number(key.maxLength))) throw new global::System.ArgumentOutOfRangeException(nameof(\(keyName)));")
+        let keyName = withPart ? "part" : ids != nil ? "idText" : "id"
+        let keyMember = withPart ? "Part" : ids != nil ? "IdText" : "Id"
+        if let ids {
+            idConstructors(&code, name, ids, version, projected)
         } else {
-            code.line("if (\(keyName) < \(number(key.minimum)) || \(keyName) > \(number(key.maximum))) throw new global::System.ArgumentOutOfRangeException(nameof(\(keyName)));")
+            code.line("/// <summary>Creates a handle.</summary>")
+            if withPart { code.line(keyed ? "/// <param name=\"root\">The root, whose version the handle drops.</param>" : "/// <param name=\"root\">The root, whose version is the handle's.</param>") }
+            code.line("/// <param name=\"\(keyName)\">The \(keyName), \(keyDescription(key)).</param>")
+            if version != nil && own { code.line("/// <param name=\"version\">The version, or null for none.</param>") }
+            if key.isText { code.line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"\(keyName)\"/> is null.</exception>") }
+            code.line("/// <exception cref=\"ArgumentOutOfRangeException\">Thrown when the \(keyName) is out of its declared \(key.isText ? "length" : "range").</exception>")
+            let parameters =
+                if withPart {
+                    "\(root!.space ?? "")\(GesModelPlanner.handleName(root!.name)) root, \(keyType) part" + (keyed && version != nil ? ", \(version!)? version = null" : "")
+                } else if let version {
+                    "\(keyType) id, \(version)? version = null"
+                } else {
+                    "\(keyType) id"
+                }
+            code.line("public \(name)(\(parameters))")
+            code.open("{")
+            if key.isText {
+                code.line("if (\(keyName) is null) throw new global::System.ArgumentNullException(nameof(\(keyName)));")
+                code.line("if (global::System.Text.Encoding.UTF8.GetByteCount(\(keyName)) > \(number(key.maxLength))) throw new global::System.ArgumentOutOfRangeException(nameof(\(keyName)));")
+            } else {
+                code.line("if (\(keyName) < \(number(key.minimum)) || \(keyName) > \(number(key.maximum))) throw new global::System.ArgumentOutOfRangeException(nameof(\(keyName)));")
+            }
+            if withPart { code.line(keyed && root!.version != .none ? "Root = root.WithoutVersion();" : "Root = root;") }
+            code.line("\(keyMember) = \(keyName);")
+            if version != nil && own { code.line("Version = version;") }
+            if projected { code.line("_projection = null;") }
+            code.close()
         }
-        if withPart { code.line(keyed && root!.version != .none ? "Root = root.WithoutVersion();" : "Root = root;") }
-        code.line("\(keyMember) = \(keyName);")
-        if version != nil && own { code.line("Version = version;") }
-        if projected { code.line("_projection = null;") }
-        code.close()
         code.blank()
         if projected {
             code.line("private \(name)(\(name) source, string? projection)")
@@ -92,8 +99,12 @@ extension GesCSharpModelEmitter {
                 }
             }
         } else {
-            code.line("/// <summary>Gets the id.</summary>")
-            code.line("public \(keyType) Id { get; }")
+            if let ids {
+                idMembers(&code, name, handle, ids, version, idTypes)
+            } else {
+                code.line("/// <summary>Gets the id.</summary>")
+                code.line("public \(keyType) Id { get; }")
+            }
             if let version {
                 code.blank()
                 code.line("/// <summary>Gets the version, or null for none.</summary>")
@@ -129,7 +140,7 @@ extension GesCSharpModelEmitter {
             code.blank()
             code.line(projected ? "/// <summary>Returns the handle without its version; it keeps its projection.</summary>" : "/// <summary>Returns the handle without its version.</summary>")
             code.line("/// <returns>The handle with the same identity and no version.</returns>")
-            let plain = "new \(name)(\(!withPart ? "Id" : keyed ? "Root, Part" : "Root.WithoutVersion(), Part"))"
+            let plain = "new \(name)(\(!withPart ? keyMember : keyed ? "Root, Part" : "Root.WithoutVersion(), Part"))"
             code.line("public \(name) WithoutVersion() => \(projected ? "new \(name)(\(plain), _projection)" : plain);")
         }
 
@@ -186,9 +197,9 @@ extension GesCSharpModelEmitter {
             } else if withPart {
                 "GesHandle.CreateAttached(\(literalName), Root.ToHandle(), \(keyValue(key, "Part")))"
             } else if version == nil {
-                "GesHandle.Create(\(literalName), \(keyValue(key, "Id")))"
+                "GesHandle.Create(\(literalName), \(keyValue(key, keyMember)))"
             } else {
-                "GesHandle.Create(\(literalName), \(keyValue(key, "Id")), \(versionValue(handle.version)))"
+                "GesHandle.Create(\(literalName), \(keyValue(key, keyMember)), \(versionValue(handle.version)))"
             }
         if projected {
             code.line("public GesHandle ToHandle()")
@@ -242,6 +253,7 @@ extension GesCSharpModelEmitter {
             }
         } else {
             keyRead(&code, key, "handle.Id", "id")
+            if ids != nil { code.line("if (!IsIdText(id)) return false;") }
             if version == nil {
                 code.line("result = new \(name)(id);")
             } else {

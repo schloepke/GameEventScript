@@ -10,7 +10,8 @@
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { GesApiError, GesSchemaLayout, GesSchemaValues, GesWireError } from "../../packages/runtime/src/index.js";
+import { GesApiError, GesHandle, GesSchemaLayout, GesSchemaValues, GesValue, GesWireError } from "../../packages/runtime/src/index.js";
+import { createHandle, idValue } from "../../packages/runtime/src/handle-id.js";
 import { GesChangeBase, GesSchemaEncoder } from "../../packages/runtime/src/encode.js";
 import { construct, encode, type Json, type JsonObject } from "./transport.js";
 
@@ -108,6 +109,11 @@ export function schemaApi(id: string, input: JsonObject): Json | undefined {
         result["changeBase"] = base(layout, input["handle"] as string, changeBase);
         return { status: "ok", schema: result };
     }
+    const ids = input["ids"];
+    if (ids !== null && typeof ids === "object" && !Array.isArray(ids)) {
+        result["ids"] = handleIds(layout, input["handle"] as string, ids);
+        return { status: "ok", schema: result };
+    }
     const schema = layout.schema(input["root"] as string);
     if (input["encode"] !== null) {
         try {
@@ -125,4 +131,33 @@ export function schemaApi(id: string, input: JsonObject): Json | undefined {
         }
     }
     return { status: "ok", schema: result };
+}
+
+// The id each value gives a handle of the type and the value each text spells as the type's id, null where the type refuses
+// it; a type with a root reads the text as its root's id.
+function handleIds(layout: GesSchemaLayout, name: string, input: JsonObject): Json {
+    const type = layout.handleType(name);
+    const refused = (read: () => Json): Json => {
+        try {
+            return read();
+        } catch (error) {
+            if (error instanceof GesApiError) return null;
+            throw error;
+        }
+    };
+    return {
+        values: (input["values"] as Json[]).map((value) =>
+            refused(() => {
+                const id = createHandle(type, construct(value)).id;
+                return id.integerValue !== undefined ? Number(id.integerValue) : id.asText;
+            }),
+        ),
+        texts: (input["texts"] as Json[]).map((text) =>
+            refused(() => {
+                const id = GesValue.text(text as string);
+                const handle = type.form === "keyed" ? GesHandle.createKeyed(name, GesHandle.create(type.root, id)) : GesHandle.create(name, id);
+                return encode(idValue(type, handle));
+            }),
+        ),
+    };
 }

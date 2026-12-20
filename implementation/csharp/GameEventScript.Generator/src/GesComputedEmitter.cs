@@ -436,7 +436,7 @@ internal sealed partial class GesComputedEmitter
     }
 
     // The id of an operand where one of the two is the root of a handle: the root's id, or a root handle's own.
-    private string RootKey(GesComputedNode operand) => operand.Op == GesComputedOp.Meta ? MetaKey(operand) : CamelCase ? "id" : "Id";
+    private string RootKey(GesComputedNode operand) => operand.Op == GesComputedOp.Meta ? MetaKey(operand) : IdMember(operand.Identified.Handle!);
 
     // The value of an operand of a tag or handle comparison, for a root the handle it belongs to; the conditions of its presence
     // are added to `present`.

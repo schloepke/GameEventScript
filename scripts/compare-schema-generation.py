@@ -367,7 +367,10 @@ BUILTIN_GOLDENS = (
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])
 # Handle ids and parts of named types, which both layouts name and the model layout lists: (files, selection).
 NAMED_IDS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/namedids.gess"
-FIXTURE_LAYOUTS = (([NAMED_IDS_FIXTURE.name], ["--model", "view"]), ([NAMED_IDS_FIXTURE.name], ["--root", "View"]), ([NETWORK_VIEWS_FIXTURE.name], ["--root", "Office"]))
+# Ids of several values, whose layouts carry the form of the id.
+IDS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/ids.gess"
+FIXTURE_LAYOUTS = (([NAMED_IDS_FIXTURE.name], ["--model", "view"]), ([NAMED_IDS_FIXTURE.name], ["--root", "View"]), ([NETWORK_VIEWS_FIXTURE.name], ["--root", "Office"]),
+                   ([IDS_FIXTURE.name], ["--wire", "ids"]), ([IDS_FIXTURE.name], ["--model", "ids"]))
 
 
 def stale_goldens(csharp, swift):
@@ -479,7 +482,11 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
             for selection, more, space in ((["--model", "names"], ["--values"], "NamesModel"), (["--model", "names"], ["--values", "--bindings"], "NamesBound"),
                                            (["--wire", "names"], ["--values", "--models", "NamesModel"], "NamesWire"))
             for language in ("csharp", "swift")) \
-    + tuple((NAMES_FIXTURE.parent, [NAMES_FIXTURE.name], [role, "names"], "typescript", "") for role in ("--model", "--wire"))
+    + tuple((NAMES_FIXTURE.parent, [NAMES_FIXTURE.name], [role, "names"], "typescript", "") for role in ("--model", "--wire")) \
+    + tuple((IDS_FIXTURE.parent, [IDS_FIXTURE.name], selection, language, space)
+            for selection, space in ((["--wire", "ids", "--values"], "IdsWire"), (["--wire", "ids", "--values", "--schemas", "IdsSchemas"], "IdsSet"), (["--model", "ids", "--values"], "IdsModel"))
+            for language in ("csharp", "swift")) \
+    + tuple((IDS_FIXTURE.parent, [IDS_FIXTURE.name], [role, "ids"], "typescript", "") for role in ("--model", "--wire"))
 
 
 def set_outputs(csharp, swift, work):

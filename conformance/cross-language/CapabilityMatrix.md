@@ -36,7 +36,8 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `network-resume` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `network-store-views` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `network-leases` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `network-id-values` | ✅ | ○ | ✅ | ✅ | ○ | ○ | ○ | ○ |
+| Optional | `network-id-values` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
+| Optional | `network-id-spelling` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `schema-values` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `schema-computed` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `change-bases` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |

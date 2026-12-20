@@ -150,7 +150,14 @@ internal sealed partial class GesComputedEmitter
     {
         if (node.Path[0] == "part") return CamelCase ? "part" : "Part";
         var rooted = node.Identified.Handle!.HasPart;
-        return CamelCase ? rooted ? "root.id" : "id" : rooted ? "Root.Id" : "Id";
+        return (rooted ? CamelCase ? "root." : "Root." : "") + IdMember(node.Identified.Handle!);
+    }
+
+    // The member of a generated handle type that holds its id: the canonical text of an id of several values, else the id.
+    private string IdMember(GesResolvedHandle handle)
+    {
+        while (handle.Root is { } root) handle = root;
+        return handle.Id.IdForm is not null ? CamelCase ? "idText" : "IdText" : CamelCase ? "id" : "Id";
     }
 
     // The record that the sums and polygons of a property read, and in a rule the state parameter.

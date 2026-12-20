@@ -240,6 +240,11 @@ export interface GesLayoutHandleKey {
     readonly maximum: bigint;
     /** The named type the key is written as, without `:`, such as `WorkflowQuery`; empty for one written in place. */
     readonly named: string;
+    /**
+     * For an id of several values (specs/Schemas.md#ids-of-several-values) the layout of the Text with its `set` or `record`
+     * and `fields`, which `@gameeventscript/runtime/handle-id` reads; undefined for every other key.
+     */
+    readonly idValues?: object | undefined;
 }
 
 /** A handle type of a generation layout (specs/Schemas.md#generation-layout). */
@@ -793,7 +798,8 @@ function unit(value: LayoutValue | undefined): GesQuantityUnit {
 
 function handleKey(encoding: LayoutObject): GesLayoutHandleKey {
     const named = encoding["named"] === undefined ? "" : text(encoding["named"], "named");
-    if (encoding["kind"] === "text") return { isText: true, maxLength: integer(encoding["maxCount"], "maxCount"), minimum: 0n, maximum: 0n, named };
+    if (encoding["kind"] === "text")
+        return { isText: true, maxLength: integer(encoding["maxCount"], "maxCount"), minimum: 0n, maximum: 0n, named, idValues: encoding["set"] ?? encoding["record"] ? encoding : undefined };
     if (encoding["kind"] !== "integer") fail("A handle key is an integer or a Text.");
     if (encoding["range"] !== true) return { isText: false, maxLength: 0, minimum: -(1n << 63n), maximum: (1n << 63n) - 1n, named };
     const lower = big(encoding["lower"], "lower");

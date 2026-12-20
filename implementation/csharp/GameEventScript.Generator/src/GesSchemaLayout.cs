@@ -453,6 +453,12 @@ internal sealed class GesLayoutEncoding
 
     // A Text written `untrimmed` (specs/Schemas.md#untrimmed-text).
     internal bool Untrimmed;
+
+    // The id of several values a handle's Text holds (specs/Schemas.md#ids-of-several-values): the List of a set, or the
+    // name and fields of a record.
+    internal GesLayoutEncoding? IdSet;
+    internal string IdRecord = "";
+    internal List<GesLayoutField> IdFields = [];
     internal long MaxCount;
 
     // A List of exactly MaxCount elements, whose count the wire leaves out.
@@ -676,7 +682,56 @@ internal static class GesSchemaLayoutBuilder
         if (handle.HasPart) handle.Part = Key(in nodes[index]);
         // An id or part written as a named type keeps its name, as a field's encoding does; a part-less type's is its root's.
         (handle.Part ?? handle.Id)!.Named = type.KeyNamed;
+        if (!handle.HasPart && type.IdForm is { } form) IdValues(type, form, handle.Id!);
         return handle;
+    }
+
+    // The generation layout of the handle type that declares an id of several values, a part-less type's root, with that id
+    // alone; generated TypeScript binds the type from it.
+    internal static string IdLayout(GesHandleType type, GesIdForm form)
+    {
+        while (type.Root is { } root) type = root;
+        var nodes = GesSchemaBinder.BindHandle(type.Resolved);
+        var id = Key(in nodes[1]);
+        id.Named = type.KeyNamed;
+        IdValues(type, form, id);
+        return GesSchemaLayoutJson.IdLayout(type.Name, id);
+    }
+
+    // The form of an id of several values on its Text: the List of a set from the form's nodes, or the record's name and its
+    // fields as a type writes them.
+    private static void IdValues(GesHandleType type, GesIdForm form, GesLayoutEncoding id)
+    {
+        if (!form.IsSet)
+        {
+            var schema = type.Declarations[form.RecordName].Public;
+            id.IdRecord = form.RecordName;
+            id.IdFields = Fields(schema, schema.Bind(new GesSchemaParameters()));
+            return;
+        }
+
+        var nodes = form.Nodes;
+        var set = new GesLayoutEncoding();
+        List(in nodes[0], set);
+        ref readonly var element = ref nodes[1];
+        var item = new GesLayoutEncoding();
+        if (element.Kind == GesSchemaNodeKind.Text)
+        {
+            item.Kind = GesLayoutKind.Text;
+            item.MaxCount = element.MaxCount;
+            item.Width = element.Width;
+        }
+        else if (element.Kind == GesSchemaNodeKind.Tag)
+        {
+            item.Kind = GesLayoutKind.Tag;
+            item.Tags.AddRange(element.Tags!);
+            item.TagSet = element.TagSet ?? "";
+            item.Width = element.Width;
+        }
+        else Number(in element, element.ValueKind, element.Unit, null, null, item);
+
+        set.Element = new GesLayoutField { Name = "[]", Path = element.Path, Encoding = item };
+        id.IdSet = set;
     }
 
     private static GesLayoutEncoding Key(in GesSchemaNode node)

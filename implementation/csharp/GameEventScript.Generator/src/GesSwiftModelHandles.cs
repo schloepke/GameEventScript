@@ -19,12 +19,15 @@ namespace GameEventScript.Generator;
 // MapHash helpers.
 internal static partial class GesSwiftModelEmitter
 {
-    // Also the wire code's handle type, which needs only the Runtime; `handles` holds the root of a type with a part.
-    internal static void Handle(GesSchemaPlanner.Code code, List<GesModelHandle> handles, GesModelHandle handle, string access)
+    // Also the wire code's handle type, which needs only the Runtime; `handles` holds the root of a type with a part. `idTypes`
+    // names the schema set whose handle types convert an id of several values (specs/Schemas.md#ids-of-several-values).
+    internal static void Handle(GesSchemaPlanner.Code code, List<GesModelHandle> handles, GesModelHandle handle, string access, string idTypes)
     {
         var name = GesModelPlanner.HandleName(handle.Name);
         var typeName = GesSchemaPlanner.Literal(handle.Name, true);
         var withPart = handle.HasPart;
+        // The canonical text of an id of several values, which the handle holds in idText.
+        var ids = withPart ? null : handle.IdValues;
         var keyed = handle.IsKeyed;
         // A version of its own: every type except one attached to a root with a part, which carries its root's.
         var own = !withPart || keyed;
@@ -41,7 +44,7 @@ internal static partial class GesSwiftModelEmitter
         };
         var key = handle.Key;
         var keyType = key.IsText ? "String" : "Int64";
-        var keyName = withPart ? "part" : "id";
+        var keyName = withPart ? "part" : ids is not null ? "idText" : "id";
         var of = handle.State.Length > 0 ? $"an object of `:{handle.State}` outside the host" : "an object without state outside the host";
         var rooted = !withPart ? "" : keyed ? ", keyed by a `@" + handle.Root + "`" : ", a part of a `@" + handle.Root + "`";
         code.Line($"/// A handle `@{handle.Name}`: the identity of {of}{rooted}{describe}.");
@@ -72,8 +75,9 @@ internal static partial class GesSwiftModelEmitter
         }
         else
         {
-            code.Line("/// The id.");
-            code.Line($"{access}let id: {keyType}");
+            if (ids is not null) code.Line("/// The canonical text of the id, which equality, order and the wire use.");
+            else code.Line("/// The id.");
+            code.Line($"{access}let {keyName}: {keyType}");
             if (version is not null)
             {
                 code.Blank();
@@ -90,29 +94,34 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"{access}private(set) var projection = \"\"");
         }
 
-        code.Blank();
-        code.Line("/// Creates a handle.");
-        code.Line("///");
-        code.Line("/// - Parameters:");
-        if (withPart) code.Line(keyed ? "///   - root: The root, whose version the handle drops." : "///   - root: The root, whose version is the handle's.");
-        code.Line($"///   - {keyName}: The {keyName}, {KeyDescription(key)}.");
-        if (version is not null && own) code.Line("///   - version: The version, or nil for none.");
-        code.Line($"/// - Throws: `GesApiError.invalidArgument` when the {keyName} is out of its declared {(key.IsText ? "length" : "range")}.");
         var keyedVersion = keyed && version is not null;
-        var parameters = withPart ? $"root: {rootName}, part: {keyType}" + (keyedVersion ? $", version: {version}? = nil" : "") : version is null ? $"id: {keyType}" : $"id: {keyType}, version: {version}? = nil";
-        code.Open($"{access}init({parameters}) throws(GesApiError) {{");
-        var bound = GesSchemaPlanner.Literal($"The {keyName} of a @{handle.Name} is out of its declared {(key.IsText ? "length" : "range")}.", true);
-        code.Line(key.IsText
-            ? $"guard {keyName}.utf8.count <= {Number(key.MaxLength)} else {{ throw .invalidArgument({bound}) }}"
-            : $"guard {keyName} >= {Number(key.Minimum)} && {keyName} <= {Number(key.Maximum)} else {{ throw .invalidArgument({bound}) }}");
-        var keyedRoot = keyed && root!.Version != GesHandleVersionKind.None ? "root.withoutVersion()" : "root";
-        code.Line(withPart ? $"self.init(uncheckedRoot: {keyedRoot}, part: part{(keyedVersion ? ", version: version" : "")})" : version is null ? "self.init(uncheckedId: id)" : "self.init(uncheckedId: id, version: version)");
-        code.Close();
+        code.Blank();
+        if (ids is not null) IdInitializers(code, name, handle, ids, version, access);
+        else
+        {
+            code.Line("/// Creates a handle.");
+            code.Line("///");
+            code.Line("/// - Parameters:");
+            if (withPart) code.Line(keyed ? "///   - root: The root, whose version the handle drops." : "///   - root: The root, whose version is the handle's.");
+            code.Line($"///   - {keyName}: The {keyName}, {KeyDescription(key)}.");
+            if (version is not null && own) code.Line("///   - version: The version, or nil for none.");
+            code.Line($"/// - Throws: `GesApiError.invalidArgument` when the {keyName} is out of its declared {(key.IsText ? "length" : "range")}.");
+            var parameters = withPart ? $"root: {rootName}, part: {keyType}" + (keyedVersion ? $", version: {version}? = nil" : "") : version is null ? $"id: {keyType}" : $"id: {keyType}, version: {version}? = nil";
+            code.Open($"{access}init({parameters}) throws(GesApiError) {{");
+            var bound = GesSchemaPlanner.Literal($"The {keyName} of a @{handle.Name} is out of its declared {(key.IsText ? "length" : "range")}.", true);
+            code.Line(key.IsText
+                ? $"guard {keyName}.utf8.count <= {Number(key.MaxLength)} else {{ throw .invalidArgument({bound}) }}"
+                : $"guard {keyName} >= {Number(key.Minimum)} && {keyName} <= {Number(key.Maximum)} else {{ throw .invalidArgument({bound}) }}");
+            var keyedRoot = keyed && root!.Version != GesHandleVersionKind.None ? "root.withoutVersion()" : "root";
+            code.Line(withPart ? $"self.init(uncheckedRoot: {keyedRoot}, part: part{(keyedVersion ? ", version: version" : "")})" : version is null ? "self.init(uncheckedId: id)" : "self.init(uncheckedId: id, version: version)");
+            code.Close();
+        }
+
         code.Blank();
         code.Line($"// A handle whose {keyName} the generated code already checked.");
         var uncheckedParameters = withPart
             ? $"uncheckedRoot root: {rootName}, part: {keyType}" + (keyedVersion ? $", version: {version}? = nil" : "")
-            : version is null ? $"uncheckedId id: {keyType}" : $"uncheckedId id: {keyType}, version: {version}? = nil";
+            : $"uncheckedId {keyName}: {keyType}" + (version is null ? "" : $", version: {version}? = nil");
         code.Open($"init({uncheckedParameters}) {{");
         if (withPart) code.Line("self.root = root");
         code.Line($"self.{keyName} = {keyName}");
@@ -121,7 +130,7 @@ internal static partial class GesSwiftModelEmitter
         if (version is not null)
         {
             code.Blank();
-            var plain = $"{name}({(!withPart ? "uncheckedId: id" : keyed ? "uncheckedRoot: root, part: part" : "uncheckedRoot: root.withoutVersion(), part: part")})";
+            var plain = $"{name}({(!withPart ? "uncheckedId: " + keyName : keyed ? "uncheckedRoot: root, part: part" : "uncheckedRoot: root.withoutVersion(), part: part")})";
             code.Line(projected ? "/// Returns the handle with the same identity and no version; it keeps its projection." : "/// Returns the handle with the same identity and no version.");
             if (projected)
             {
@@ -183,8 +192,8 @@ internal static partial class GesSwiftModelEmitter
         string create;
         if (withPart && keyed) create = $"GesHandle(typeName: {typeName}, keyedBy: root.toHandle(), part: {KeyValue(key, "part")}{(version is null ? "" : ", version: " + VersionValue(handle.Version))})";
         else if (withPart) create = $"GesHandle(typeName: {typeName}, attachedTo: root.toHandle(), part: {KeyValue(key, "part")})";
-        else if (version is null) create = $"GesHandle(typeName: {typeName}, id: {KeyValue(key, "id")})";
-        else create = $"GesHandle(typeName: {typeName}, id: {KeyValue(key, "id")}, version: {VersionValue(handle.Version)})";
+        else if (version is null) create = $"GesHandle(typeName: {typeName}, id: {KeyValue(key, keyName)})";
+        else create = $"GesHandle(typeName: {typeName}, id: {KeyValue(key, keyName)}, version: {VersionValue(handle.Version)})";
         if (projected)
         {
             code.Open($"{access}func toHandle() -> GesHandle {{");
@@ -223,6 +232,7 @@ internal static partial class GesSwiftModelEmitter
         else
         {
             KeyRead(code, key, "handle.id", "id");
+            if (ids is not null) code.Line("guard Self.isIdText(id) else { return nil }");
             if (version is null) code.Line("self.init(uncheckedId: id)");
             else
             {
@@ -273,6 +283,7 @@ internal static partial class GesSwiftModelEmitter
         code.Blank();
         code.Line("// The GES value of the handle; a field without a version drops it.");
         code.Line($"func toValue(versioned: Bool) -> GesValue {{ .handle({(version is null ? "toHandle()" : "(versioned ? self : withoutVersion()).toHandle()")}) }}");
+        if (ids is not null) IdType(code, ids, idTypes);
         code.Close();
     }
 
@@ -318,7 +329,7 @@ internal static partial class GesSwiftModelEmitter
     private static string Example(GesModelHandle handle, GesModelHandle? root)
     {
         var owner = root ?? handle;
-        var text = "@" + handle.Name + ":" + (owner.Id.IsText ? "north" : "7");
+        var text = "@" + handle.Name + ":" + (owner.IdValues is { } ids ? ids.Example : owner.Id.IsText ? "north" : "7");
         var revision = handle.Version == GesHandleVersionKind.Revision ? "~120" : "";
         if (!handle.HasPart) return text + revision;
         var part = "/" + (handle.Part.IsText ? "hangar" : "2");

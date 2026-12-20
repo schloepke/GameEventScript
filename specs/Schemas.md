@@ -1336,8 +1336,17 @@ way, such as `["b","a"]`, a space, a repeat, `1.0`, a missing default or a numbe
 
 **Elsewhere.** The text form of a handle quotes the text: `@WorkflowPage:'{"tags":["Partner"],"page":1}'`, a `'` inside
 doubled. Types attached to, keyed by or leasing the root take its id with everything that follows from it. `GesHandleType`
-[creates a handle from a value and reads the value back](PublicApi.md#handle-api). [Generated code](#tools) and layouts do not know
-the form yet: reaching such a type there is `generate.unsupported`. A script reads the id as its Text. The id of an [internal store](Language.md#internal-stores)
+[creates a handle from a value and reads the value back](PublicApi.md#handle-api). The [generation layout](#generation-layout)
+writes the form on the id's `text` encoding. [Generated](#tools) handles of such a type hold the canonical text as `IdText`
+(Swift and TypeScript `idText`), which equality, order and the wire use; they build from the value of the id (`FromIdValue`,
+Swift `init(idValue:)`, TypeScript `fromIdValue`) and for a List also from its typed elements (a constructor taking a
+sequence of Text, tag names, integers or binary64 values, Percentages as their ratio), and give back the value (`IdValue()`,
+Swift `idValue`, TypeScript `idValue()`) and for a List the sorted elements (`Id`, Swift and TypeScript `id`). A text becomes a
+handle only when it is canonical (`FromIdText`, Swift `init(idText:)`, TypeScript `fromIdText`; `IsIdText` checks one), and
+generated readers refuse another spelling with `wire.invalidText`, as the runtime does. Generated TypeScript converts
+through the entry point `@gameeventscript/runtime/handle-id` over a layout of the declaring type that the class embeds;
+C# and Swift through the runtime handle type of the embedded sources or of the generation's [schema set](#schema-sets). The
+id of a record has no typed form in generated code, since models need not reach its schema. A script reads the id as its Text. The id of an [internal store](Language.md#internal-stores)
 stays a Number or a Text.
 
 ### Content hash
@@ -3951,6 +3960,7 @@ must reach the same handle types:
 | `@UnitFile`, attached | `struct UnitFileHandle { let root: RepositoryHandle; let part: String; var version: GesHash20? }` | `readonly struct UnitFileHandle { RepositoryHandle Root; string Part; GesHash20? Version }` |
 | `@Enemy`, attached to `@Drone` without a part | `struct EnemyHandle { let id: Int; let version: Int? }` | `readonly struct EnemyHandle { long Id; long? Version }` |
 | `@DroneLog`, keyed by `@Drone`, revision | `struct DroneLogHandle { let root: DroneHandle; let part: Int; let version: Int? }` | `readonly struct DroneLogHandle { DroneHandle Root; long Part; long? Version }` |
+| `@WorkflowList` of an [id of several values](#ids-of-several-values), revision | `struct WorkflowListHandle { let idText: String; var id: [String]; let version: Int? }` | `readonly struct WorkflowListHandle { string IdText; IReadOnlyList<string> Id; long? Version }` |
 
 A type without a version has no `version` property, and an attached type's `version` reads its root's. A keyed
 type's `root` carries the root's id without a version and `version` is its own; its constructor takes the root, the
@@ -4607,7 +4617,9 @@ any, then `members` and `memberWidth`; a schema
     from, only then, and `width`.
   - `flags`: `tags`, the members without `#`, and `width`, their count.
   - `text`: `tagName` for a `:Tag max n`, `maxCount` and `width`, and for an [untrimmed](#untrimmed-text) Text
-    `untrimmed` (`true`) (*Since: Unreleased*).
+    `untrimmed` (`true`) (*Since: Unreleased*). The `id` of a handle type with an [id of several
+    values](#ids-of-several-values) adds `set`, the `list` encoding of a List with its element `[]`, or `record`, the
+    schema's name, and `fields`, its fields written like a type's. *Since: Unreleased.*
   - `bytes`: `maxCount` and `width`.
   - `list`: `dice`, `maxCount`, `width`, `fixed` (`true`) only for a [fixed List](#fixed-lists), whose `width` is 0,
     `keyed`, `positionWidth`, `depth` only for a [recursive List](#recursion), and `element`.

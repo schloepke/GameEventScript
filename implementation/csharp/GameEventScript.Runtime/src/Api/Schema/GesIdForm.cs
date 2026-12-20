@@ -46,6 +46,9 @@ internal sealed partial class GesIdForm
 
     internal bool IsSet => RecordName.Length == 0;
 
+    // The bound layout of the value, which generation layouts describe.
+    internal GesSchemaNode[] Nodes => _nodes;
+
     // `set n type` or `record { field ; field }`, as the handle's canonical form writes it.
     internal string Canonical { get; }
 

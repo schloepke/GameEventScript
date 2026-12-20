@@ -66,7 +66,11 @@ internal static partial class GesCSharpEmitter
         if (options.Models is null)
         {
             var declared = layout.Handles.ConvertAll(handle => handle.Model);
-            foreach (var handle in layout.Handles) document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => GesCSharpModelEmitter.Handle(code, declared, handle.Model, access), handle: handle.Name));
+            // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+            var idTypes = schemaSet is not null ? schemaSet.Qualified + ".Set" : GesCSharpModelEmitter.IdTypesHolder(GesSchemaPlanner.Suffix(header, options));
+            foreach (var handle in layout.Handles) document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => GesCSharpModelEmitter.Handle(code, declared, handle.Model, access, idTypes + (schemaSet is null ? ".Set" : "")), handle: handle.Name));
+            if (schemaSet is null && GesCSharpModelEmitter.HoldsIdValues(declared))
+                document.Units.Add(new GesCodeUnit("", code => GesCSharpModelEmitter.IdTypes(code, idTypes, layout.Sources, layout.Builtin, options.Split != GesSchemaSplit.None)));
         }
 
         if (modelLayout is not null) context.Models = new ModelConversion(modelLayout, models);
@@ -1063,6 +1067,17 @@ internal static partial class GesCSharpEmitter
     internal static string HandleRootType(GesPlanValue value)
         => value.HandleType.Substring(0, value.HandleType.Length - (value.Handle!.Name + "Handle").Length) + value.HandleRoot!.Name + "Handle";
 
+    // Whether the id of a handle, its root's for a type with a part, holds several values, so that its type holds the canonical
+    // text (specs/Schemas.md#ids-of-several-values).
+    internal static bool HoldsIdValues(GesPlanValue value) => (value.HandleRoot ?? value.Handle!).Model.IdValues is not null;
+
+    // The member of a handle that holds its id, in the root for a type with a part: IdText for an id of several values.
+    internal static string IdMember(GesPlanValue value, bool camel)
+        => (value.HandleRoot is not null ? camel ? ".root." : ".Root." : ".") + (HoldsIdValues(value) ? camel ? "idText" : "IdText" : camel ? "id" : "Id");
+
+    // The type that checks the text of an id of several values: the handle's, or its root's for a type with a part.
+    internal static string IdType(GesPlanValue value) => value.HandleRoot is not null ? HandleRootType(value) : value.HandleType;
+
     // Builds a handle from the locals `id`, `version` (where versioned) and `part`: a type with a part builds its root from the id,
     // with the version for an attached type, whose version is its root's, while a keyed type takes it as its own.
     internal static string HandleConstruction(GesPlanValue value, bool versioned, bool swift)
@@ -1074,6 +1089,11 @@ internal static partial class GesCSharpEmitter
             return value.HandleRoot is not null
                 ? $"{value.HandleType}(uncheckedRoot: {HandleRootType(value)}(uncheckedId: id{rootVersion}), part: part{(keyed ? version : "")})"
                 : $"{value.HandleType}(uncheckedId: id{version})";
+        // A checked id of several values builds without being checked again.
+        if (HoldsIdValues(value))
+            return value.HandleRoot is not null
+                ? $"new {value.HandleType}({HandleRootType(value)}.Unchecked(id{rootVersion}), part{(keyed ? version : "")})"
+                : $"{value.HandleType}.Unchecked(id{version})";
         return value.HandleRoot is not null
             ? $"new {value.HandleType}(new {HandleRootType(value)}(id{rootVersion}), part{(keyed ? version : "")})"
             : $"new {value.HandleType}(id{version})";
@@ -1087,7 +1107,7 @@ internal static partial class GesCSharpEmitter
     {
         var (id, version, part) = HandleParts(value);
         code.Open("{");
-        WriteHandleKey(code, id, target + (value.HandleRoot is not null ? ".Root.Id" : ".Id"));
+        WriteHandleKey(code, id, target + IdMember(value, false));
         if (version is not null)
         {
             code.Line($"if ({target}.Version is not {{ }} version) {Throw("MissingVersion", version)}");
@@ -1121,7 +1141,8 @@ internal static partial class GesCSharpEmitter
     {
         var (id, version, part) = HandleParts(value);
         code.Open("{");
-        ReadHandleKey(code, id, "id", target + (value.HandleRoot is not null ? ".Root.Id" : ".Id"));
+        ReadHandleKey(code, id, "id", target + IdMember(value, false));
+        if (HoldsIdValues(value)) code.Line($"if (!{IdType(value)}.IsIdText(id)) {Throw("InvalidText", id)}");
         if (version is not null)
         {
             if (version.Encoding.Kind == GesLayoutKind.Bytes)

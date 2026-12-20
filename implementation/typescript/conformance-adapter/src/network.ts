@@ -34,7 +34,8 @@ import {
     type GesStoreEvent,
 } from "../../packages/network/src/index.js";
 import { GesLeaseView } from "../../packages/network/src/lease.js";
-import { array, fields, text, type Json, type JsonObject } from "./transport.js";
+import { createHandle } from "../../packages/runtime/src/handle-id.js";
+import { array, construct, fields, text, type Json, type JsonObject } from "./transport.js";
 
 const never = Number.MAX_SAFE_INTEGER;
 
@@ -942,10 +943,16 @@ class ClientStores {
         return this.layout.handleType(text(raw));
     }
 
+    // The id of a type as a step gives it: a number, a Text, or a value in the valueApi transport, which the type turns
+    // into the canonical text of an id of several values.
+    private idValue(typeName: string, raw: Json | undefined): GesValue {
+        return raw !== null && typeof raw === "object" ? createHandle(this.layout.handleType(typeName), construct(raw)).id : keyValue(raw);
+    }
+
     // A handle of {"type", "id", "part"}: the id belongs to the root of an attached or keyed type.
     private handle(raw: JsonObject, typeName?: string): GesHandle {
         const type = this.type(typeName ?? raw["type"]);
-        const id = keyValue(raw["id"]);
+        const id = this.idValue(type.form === "plain" ? type.name : type.root, raw["id"]);
         const part = "part" in raw ? keyValue(raw["part"]) : GesValue.nothing;
         if (type.form === "plain") return GesHandle.create(type.name, id);
         const root = GesHandle.create(type.root, id);
@@ -957,7 +964,7 @@ class ClientStores {
         const type = this.type(step["type"]);
         if ("handle" in step) return GesSubscriptionTarget.entry(this.handle(step["handle"] as JsonObject, type.name), view(step));
         if ("root" in step && type.form !== "plain") {
-            const root = GesHandle.create(type.root, keyValue(step["root"]));
+            const root = GesHandle.create(type.root, this.idValue(type.root, step["root"]));
             return GesSubscriptionTarget.root(type.form === "keyed" ? GesHandle.createKeyed(type.name, root) : GesHandle.createAttached(type.name, root), view(step));
         }
         return GesSubscriptionTarget.store(type.name, view(step));

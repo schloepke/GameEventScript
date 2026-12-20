@@ -109,7 +109,12 @@ extension GesComputedEmitter {
     func metaKey(_ node: GesComputedNode) -> String {
         if node.path[0] == "part" { return swift || ts ? "part" : "Part" }
         let rooted = node.identified.handleKey.hasPart
-        return swift || ts ? rooted ? "root.id" : "id" : rooted ? "Root.Id" : "Id"
+        return (rooted ? swift || ts ? "root." : "Root." : "") + idMember(node.identified)
+    }
+
+    /// The member of a generated handle type that holds its id: the canonical text of an id of several values, else the id.
+    func idMember(_ node: GesComputedNode) -> String {
+        node.handleHoldsIdValues ? swift || ts ? "idText" : "IdText" : swift || ts ? "id" : "Id"
     }
 
     /// The record that the sums and polygons of a property read, and in a rule the state parameter.

@@ -153,8 +153,7 @@ internal sealed partial class GesTypeScriptEmitter
     private List<(GesPlanValue Part, string A, string B)> HandleMembers(GesPlanValue value, string a, string b)
     {
         var (id, version, part) = HandleParts(value);
-        var root = value.HandleRoot is not null ? ".root" : "";
-        var members = new List<(GesPlanValue, string, string)> { (id, $"{a}{root}.id", $"{b}{root}.id") };
+        var members = new List<(GesPlanValue, string, string)> { (id, a + GesCSharpEmitter.IdMember(value, true), b + GesCSharpEmitter.IdMember(value, true)) };
         if (version is not null) members.Add((version, $"{a}.version", $"{b}.version"));
         if (part is not null) members.Add((part, $"{a}.part", $"{b}.part"));
         return members;
@@ -233,6 +232,7 @@ internal sealed partial class GesTypeScriptEmitter
             else if (part.Encoding.Kind == GesLayoutKind.Text)
             {
                 code.Line($"const text{partNode} = GesWireRules.readText(reader, {N(part.Encoding.Width)}, {part.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, undefined, {Path(part)});");
+                if (part.Base == "Id" && GesCSharpEmitter.HoldsIdValues(value)) code.Line($"if (!{GesCSharpEmitter.IdType(value)}.isIdText(text{partNode})) {Throw("invalidText", part)}");
                 code.Line($"if (GesWireRules.sameText(text{partNode}, {local})) {Throw("invalidDelta", part)}");
                 code.Line($"{local} = text{partNode};");
             }

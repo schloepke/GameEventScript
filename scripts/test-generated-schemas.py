@@ -127,7 +127,11 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         # Names that generated code also needs for itself, in models with script bindings and in wire code that converts to them.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names", "--values"], "NamesModel", "NamesModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names", "--values", "--models", "NamesModel"], "NamesWire", "NamesWire", None),
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names", "--values", "--bindings"], "NamesBound", "NamesBound", "schema"))
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names", "--values", "--bindings"], "NamesBound", "NamesBound", "schema"),
+        # Ids of several values convert through the embedded sources, the schema set of a wire generation or split output's shared file.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--model", "ids", "--values"], "IdsModel", "IdsModel", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids", "--values", "--schemas", "IdsSchemas"], "IdsWire", "IdsWire", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids"], "IdsSplitWire", "IdsSplitWire", "file"))
 # The message set fixtures as TypeScript models and wire code: (directory, files, selection, file name).
 TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["networkviews.gess"], ["--root", "Office", "--root", "Workflow", "--root", "Account", "--root", "Personal"], "NetworkViews"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets"], "SetsModel"),
@@ -135,7 +139,9 @@ TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["networkvie
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers"], "IntegersModel"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers"], "IntegersWire"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names"], "NamesModel"),
-                   (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names"], "NamesWire"))
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names"], "NamesWire"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--model", "ids"], "IdsModel"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--wire", "ids"], "IdsWire"))
 GENERATED_SWIFT = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 # A schema and a message of one name, told apart in generated code by a message suffix: two generations with different
 # suffixes are the same code apart from the message type names, and each reads the other's bytes.
@@ -606,6 +612,7 @@ def typescript_project(directory):
     "noEmit": true,
     "paths": {{
       "@gameeventscript/runtime": ["{packages / 'runtime/src/index.ts'}"],
+      "@gameeventscript/runtime/handle-id": ["{packages / 'runtime/src/handle-id.ts'}"],
       "@gameeventscript/network": ["{packages / 'network/src/index.ts'}"]
     }}
   }},

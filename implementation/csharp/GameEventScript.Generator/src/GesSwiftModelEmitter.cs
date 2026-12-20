@@ -54,6 +54,8 @@ internal static partial class GesSwiftModelEmitter
         var valued = options.Values || messages || layout.Types.Exists(type => type.Conversions.Count > 0);
         if (options.Bindings || valued) GesModelPlanner.CheckDecoders(layout);
         var schemas = "__GesModelSchemas" + suffix;
+        // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+        var idTypes = schemaSet is not null ? schemaSet.Qualified + ".set" : IdTypesHolder(suffix) + ".set";
         // Bindings and documents concern the schemas only.
         var plain = GesCSharpModelEmitter.Schemas(layout);
         // What another generation declares for this one, it references in that generation's namespace instead.
@@ -66,7 +68,9 @@ internal static partial class GesSwiftModelEmitter
             }));
         foreach (var protocol in layout.Protocols.FindAll(protocol => !protocol.Shared)) document.Units.Add(new GesCodeUnit(protocol.Name, code => Protocol(code, layout, protocol, access)));
         foreach (var handle in layout.Handles.FindAll(handle => !handle.Shared))
-            document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access), handle: handle.Name));
+            document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access, idTypes), handle: handle.Name));
+        if (schemaSet is null && HoldsIdValues(layout.Handles.FindAll(handle => !handle.Shared)))
+            document.Units.Add(new GesCodeUnit("", code => IdTypes(code, IdTypesHolder(suffix), layout.Sources, layout.Builtin, options.Split != GesSchemaSplit.None), outside: true));
         foreach (var (name, tags) in GesModelPlanner.TagSets(layout).FindAll(set => !layout.SharedTagSets.Contains(set.Name)))
             document.Units.Add(new GesCodeUnit(name, code => TagEnum(code, name, tags, access, $"/// The tag set `:{name}`, in declared order; the raw value is the tag's name.")));
         foreach (var union in GesModelPlanner.Unions(layout).FindAll(union => !layout.SharedUnions.Contains(union.Union)))

@@ -1469,10 +1469,13 @@ client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setPart
 `resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`, `network-store-views` when a source
 has an `owns` route with a [block](../Network.md#owns-blocks), `network-leases` when a step is `leases`, `lease` or `leaseView`, and
 `network-id-values` when a source declares a handle type with an [id of several values](../Schemas.md#ids-of-several-values), whose
-`id` in a step may be such a value in the `valueApi.value` transport instead of its text.
+`id` in a step may be such a value in the `valueApi.value` transport instead of its text, and beside it
+`network-id-spelling` when a client step names a handle of such sources by the Text of its id (`id` of a handle, entry or
+operation entry, or `root`), which a client that does not check the spelling would send to the owner.
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
 features, such as the TypeScript client, skips exactly those cases; one that replays a recorded server, as the
-TypeScript client does, may run the server-side `network-server-end`, `network-resume` and `network-leases` cases against it.
+TypeScript client does, may run the server-side `network-server-end`, `network-resume` and `network-leases` cases against it, and
+the `network-id-values` cases, whose ids it takes as their Text.
 
 ```yaml
 networkApi:

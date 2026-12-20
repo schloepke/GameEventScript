@@ -29,7 +29,7 @@ SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 
 TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
 NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'network-resume',
-                        'network-store-views', 'network-leases', 'network-id-values')
+                        'network-store-views', 'network-leases', 'network-id-values', 'network-id-spelling')
 # The store steps of an owner: on the client side they need a client that owns stores with objects.
 OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer', 'setParty'}
 # The steps of a case whose server connection belongs to a server end: the end accepts and serves the topic steps.
@@ -522,7 +522,17 @@ def needed_capabilities(request):
         needed.add('network-store-views')
     if handle_ids.holds_values(request['sources'] + request['clientSources']):
         needed.add('network-id-values')
+        if any(item.get('side') == 'client' and text_ids(item) for item in request['steps']):
+            needed.add('network-id-spelling')
     return needed
+
+
+def text_ids(item):
+    """Whether a step names a handle by the Text of its id, which a client that checks the spelling of an id of several values
+    refuses unless it is canonical; a value in the valueApi transport is always turned into the canonical text."""
+    handles = list(item.get('handles') or []) + [item[key] for key in ('handle', 'entry', 'root') if isinstance(item.get(key), dict)]
+    handles += [operation['entry'] for operation in item.get('operations') or [] if isinstance(operation, dict) and isinstance(operation.get('entry'), dict)]
+    return isinstance(item.get('root'), str) or any(isinstance(handle.get('id'), str) for handle in handles if isinstance(handle, dict))
 
 
 def require_capabilities(case, request):

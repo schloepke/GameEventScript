@@ -15,11 +15,14 @@ internal static partial class GesCSharpModelEmitter
 {
     private const string ValueType = "global::GameEventScript.Runtime.Values.GesValue";
 
-    // Also the wire code's handle type, which needs only the Runtime; `handles` holds the root of a type with a part.
-    internal static void Handle(GesSchemaPlanner.Code code, List<GesModelHandle> handles, GesModelHandle handle, string access)
+    // Also the wire code's handle type, which needs only the Runtime; `handles` holds the root of a type with a part. `idTypes`
+    // names the schema set whose handle types convert an id of several values (specs/Schemas.md#ids-of-several-values).
+    internal static void Handle(GesSchemaPlanner.Code code, List<GesModelHandle> handles, GesModelHandle handle, string access, string idTypes)
     {
         var name = GesModelPlanner.HandleName(handle.Name);
         var withPart = handle.HasPart;
+        // The canonical text of an id of several values, which the handle holds in IdText.
+        var ids = withPart ? null : handle.IdValues;
         var keyed = handle.IsKeyed;
         // A version of its own: every type except one attached to a root with a part, which carries its root's.
         var own = !withPart || keyed;
@@ -42,30 +45,35 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         var key = handle.Key;
         var keyType = key.IsText ? "string" : "long";
-        var keyName = withPart ? "part" : "id";
-        var keyMember = withPart ? "Part" : "Id";
-        code.Line("/// <summary>Creates a handle.</summary>");
-        if (withPart) code.Line(keyed ? "/// <param name=\"root\">The root, whose version the handle drops.</param>" : "/// <param name=\"root\">The root, whose version is the handle's.</param>");
-        code.Line($"/// <param name=\"{keyName}\">The {keyName}, {KeyDescription(key)}.</param>");
-        if (version is not null && own) code.Line("/// <param name=\"version\">The version, or null for none.</param>");
-        if (key.IsText) code.Line($"/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"{keyName}\"/> is null.</exception>");
-        code.Line($"/// <exception cref=\"ArgumentOutOfRangeException\">Thrown when the {keyName} is out of its declared {(key.IsText ? "length" : "range")}.</exception>");
-        var parameters = withPart
-            ? $"{root!.Space}{GesModelPlanner.HandleName(root.Name)} root, {keyType} part" + (keyed && version is not null ? $", {version}? version = null" : "")
-            : version is null ? $"{keyType} id" : $"{keyType} id, {version}? version = null";
-        code.Line($"public {name}({parameters})");
-        code.Open("{");
-        if (key.IsText)
+        var keyName = withPart ? "part" : ids is not null ? "idText" : "id";
+        var keyMember = withPart ? "Part" : ids is not null ? "IdText" : "Id";
+        if (ids is not null) IdConstructors(code, name, ids, version, projected);
+        else
         {
-            code.Line($"if ({keyName} is null) throw new global::System.ArgumentNullException(nameof({keyName}));");
-            code.Line($"if (global::System.Text.Encoding.UTF8.GetByteCount({keyName}) > {Number(key.MaxLength)}) throw new global::System.ArgumentOutOfRangeException(nameof({keyName}));");
+            code.Line("/// <summary>Creates a handle.</summary>");
+            if (withPart) code.Line(keyed ? "/// <param name=\"root\">The root, whose version the handle drops.</param>" : "/// <param name=\"root\">The root, whose version is the handle's.</param>");
+            code.Line($"/// <param name=\"{keyName}\">The {keyName}, {KeyDescription(key)}.</param>");
+            if (version is not null && own) code.Line("/// <param name=\"version\">The version, or null for none.</param>");
+            if (key.IsText) code.Line($"/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"{keyName}\"/> is null.</exception>");
+            code.Line($"/// <exception cref=\"ArgumentOutOfRangeException\">Thrown when the {keyName} is out of its declared {(key.IsText ? "length" : "range")}.</exception>");
+            var parameters = withPart
+                ? $"{root!.Space}{GesModelPlanner.HandleName(root.Name)} root, {keyType} part" + (keyed && version is not null ? $", {version}? version = null" : "")
+                : version is null ? $"{keyType} id" : $"{keyType} id, {version}? version = null";
+            code.Line($"public {name}({parameters})");
+            code.Open("{");
+            if (key.IsText)
+            {
+                code.Line($"if ({keyName} is null) throw new global::System.ArgumentNullException(nameof({keyName}));");
+                code.Line($"if (global::System.Text.Encoding.UTF8.GetByteCount({keyName}) > {Number(key.MaxLength)}) throw new global::System.ArgumentOutOfRangeException(nameof({keyName}));");
+            }
+            else code.Line($"if ({keyName} < {Number(key.Minimum)} || {keyName} > {Number(key.Maximum)}) throw new global::System.ArgumentOutOfRangeException(nameof({keyName}));");
+            if (withPart) code.Line(keyed && root!.Version != GesHandleVersionKind.None ? "Root = root.WithoutVersion();" : "Root = root;");
+            code.Line($"{keyMember} = {keyName};");
+            if (version is not null && own) code.Line("Version = version;");
+            if (projected) code.Line("_projection = null;");
+            code.Close();
         }
-        else code.Line($"if ({keyName} < {Number(key.Minimum)} || {keyName} > {Number(key.Maximum)}) throw new global::System.ArgumentOutOfRangeException(nameof({keyName}));");
-        if (withPart) code.Line(keyed && root!.Version != GesHandleVersionKind.None ? "Root = root.WithoutVersion();" : "Root = root;");
-        code.Line($"{keyMember} = {keyName};");
-        if (version is not null && own) code.Line("Version = version;");
-        if (projected) code.Line("_projection = null;");
-        code.Close();
+
         code.Blank();
         if (projected)
         {
@@ -101,8 +109,13 @@ internal static partial class GesCSharpModelEmitter
         }
         else
         {
-            code.Line("/// <summary>Gets the id.</summary>");
-            code.Line($"public {keyType} Id {{ get; }}");
+            if (ids is not null) IdMembers(code, name, handle, ids, version, idTypes);
+            else
+            {
+                code.Line("/// <summary>Gets the id.</summary>");
+                code.Line($"public {keyType} Id {{ get; }}");
+            }
+
             if (version is not null)
             {
                 code.Blank();
@@ -141,7 +154,7 @@ internal static partial class GesCSharpModelEmitter
             code.Blank();
             code.Line(projected ? "/// <summary>Returns the handle without its version; it keeps its projection.</summary>" : "/// <summary>Returns the handle without its version.</summary>");
             code.Line("/// <returns>The handle with the same identity and no version.</returns>");
-            var plain = $"new {name}({(!withPart ? "Id" : keyed ? "Root, Part" : "Root.WithoutVersion(), Part")})";
+            var plain = $"new {name}({(!withPart ? keyMember : keyed ? "Root, Part" : "Root.WithoutVersion(), Part")})";
             code.Line($"public {name} WithoutVersion() => {(projected ? $"new {name}({plain}, _projection)" : plain)};");
         }
 
@@ -194,8 +207,8 @@ internal static partial class GesCSharpModelEmitter
         string create;
         if (withPart && keyed) create = $"GesHandle.CreateKeyed({GesSchemaPlanner.Literal(handle.Name, false)}, Root.ToHandle(), {KeyValue(key, "Part")}{(version is null ? "" : ", " + VersionValue(handle.Version))})";
         else if (withPart) create = $"GesHandle.CreateAttached({GesSchemaPlanner.Literal(handle.Name, false)}, Root.ToHandle(), {KeyValue(key, "Part")})";
-        else if (version is null) create = $"GesHandle.Create({GesSchemaPlanner.Literal(handle.Name, false)}, {KeyValue(key, "Id")})";
-        else create = $"GesHandle.Create({GesSchemaPlanner.Literal(handle.Name, false)}, {KeyValue(key, "Id")}, {VersionValue(handle.Version)})";
+        else if (version is null) create = $"GesHandle.Create({GesSchemaPlanner.Literal(handle.Name, false)}, {KeyValue(key, keyMember)})";
+        else create = $"GesHandle.Create({GesSchemaPlanner.Literal(handle.Name, false)}, {KeyValue(key, keyMember)}, {VersionValue(handle.Version)})";
         if (projected)
         {
             code.Line("public GesHandle ToHandle()");
@@ -254,6 +267,7 @@ internal static partial class GesCSharpModelEmitter
         else
         {
             KeyRead(code, key, "handle.Id", "id");
+            if (ids is not null) code.Line("if (!IsIdText(id)) return false;");
             if (version is null) code.Line($"result = new {name}(id);");
             else
             {

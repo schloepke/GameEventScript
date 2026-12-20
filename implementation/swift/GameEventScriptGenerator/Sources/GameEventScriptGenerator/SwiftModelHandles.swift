@@ -14,11 +14,14 @@
 // Dictionary already compare and hash entries independent of order, so models need no counterpart of the C# MapEquals and
 // MapHash helpers.
 extension GesSwiftModelEmitter {
-    // Also the wire code's handle type, which needs only the Runtime; `handles` holds the root of a type with a part.
-    static func handle(_ code: inout Code, _ handles: [GesModelHandle], _ handle: GesModelHandle, _ access: String) {
+    // Also the wire code's handle type, which needs only the Runtime; `handles` holds the root of a type with a part. `idTypes`
+    // names the schema set whose handle types convert an id of several values (specs/Schemas.md#ids-of-several-values).
+    static func handle(_ code: inout Code, _ handles: [GesModelHandle], _ handle: GesModelHandle, _ access: String, _ idTypes: String) {
         let name = GesModelPlanner.handleName(handle.name)
         let typeName = GesSchemaPlanner.literal(handle.name, swift: true)
         let withPart = handle.hasPart
+        // The canonical text of an id of several values, which the handle holds in idText.
+        let ids = withPart ? nil : handle.idValues
         let keyed = handle.isKeyed
         // A version of its own: every type except one attached to a root with a part, which carries its root's.
         let own = !withPart || keyed
@@ -35,7 +38,7 @@ extension GesSwiftModelEmitter {
             }
         let key = handle.key
         let keyType = key.isText ? "String" : "Int64"
-        let keyName = withPart ? "part" : "id"
+        let keyName = withPart ? "part" : ids != nil ? "idText" : "id"
         let of = handle.state.isEmpty ? "an object without state outside the host" : "an object of `:\(handle.state)` outside the host"
         let rooted = !withPart ? "" : keyed ? ", keyed by a `@" + handle.root! + "`" : ", a part of a `@" + handle.root! + "`"
         code.line("/// A handle `@\(handle.name)`: the identity of \(of)\(rooted)\(describe).")
@@ -59,8 +62,8 @@ extension GesSwiftModelEmitter {
                 }
             }
         } else {
-            code.line("/// The id.")
-            code.line("\(access)let id: \(keyType)")
+            code.line(ids != nil ? "/// The canonical text of the id, which equality, order and the wire use." : "/// The id.")
+            code.line("\(access)let \(keyName): \(keyType)")
             if let version {
                 code.blank()
                 code.line("/// The version, or nil for none.")
@@ -75,33 +78,37 @@ extension GesSwiftModelEmitter {
             code.line("\(access)private(set) var projection = \"\"")
         }
 
-        code.blank()
-        code.line("/// Creates a handle.")
-        code.line("///")
-        code.line("/// - Parameters:")
-        if withPart { code.line(keyed ? "///   - root: The root, whose version the handle drops." : "///   - root: The root, whose version is the handle's.") }
-        code.line("///   - \(keyName): The \(keyName), \(keyDescription(key)).")
-        if version != nil && own { code.line("///   - version: The version, or nil for none.") }
-        code.line("/// - Throws: `GesApiError.invalidArgument` when the \(keyName) is out of its declared \(key.isText ? "length" : "range").")
         let keyedVersion = keyed && version != nil
-        let parameters =
-            if withPart { "root: \(rootName), part: \(keyType)" + (keyedVersion ? ", version: \(version!)? = nil" : "") } else if let version { "id: \(keyType), version: \(version)? = nil" } else { "id: \(keyType)" }
-        code.open("\(access)init(\(parameters)) throws(GesApiError) {")
-        let bound = GesSchemaPlanner.literal("The \(keyName) of a @\(handle.name) is out of its declared \(key.isText ? "length" : "range").", swift: true)
-        code.line(
-            key.isText
-                ? "guard \(keyName).utf8.count <= \(number(key.maxLength)) else { throw .invalidArgument(\(bound)) }"
-                : "guard \(keyName) >= \(number(key.minimum)) && \(keyName) <= \(number(key.maximum)) else { throw .invalidArgument(\(bound)) }"
-        )
-        let keyedRoot = keyed && root!.version != .none ? "root.withoutVersion()" : "root"
-        code.line(withPart ? "self.init(uncheckedRoot: \(keyedRoot), part: part\(keyedVersion ? ", version: version" : ""))" : version == nil ? "self.init(uncheckedId: id)" : "self.init(uncheckedId: id, version: version)")
-        code.close()
+        code.blank()
+        if let ids {
+            idInitializers(&code, name, handle, ids, version, access)
+        } else {
+            code.line("/// Creates a handle.")
+            code.line("///")
+            code.line("/// - Parameters:")
+            if withPart { code.line(keyed ? "///   - root: The root, whose version the handle drops." : "///   - root: The root, whose version is the handle's.") }
+            code.line("///   - \(keyName): The \(keyName), \(keyDescription(key)).")
+            if version != nil && own { code.line("///   - version: The version, or nil for none.") }
+            code.line("/// - Throws: `GesApiError.invalidArgument` when the \(keyName) is out of its declared \(key.isText ? "length" : "range").")
+            let parameters =
+                if withPart { "root: \(rootName), part: \(keyType)" + (keyedVersion ? ", version: \(version!)? = nil" : "") } else if let version { "id: \(keyType), version: \(version)? = nil" } else { "id: \(keyType)" }
+            code.open("\(access)init(\(parameters)) throws(GesApiError) {")
+            let bound = GesSchemaPlanner.literal("The \(keyName) of a @\(handle.name) is out of its declared \(key.isText ? "length" : "range").", swift: true)
+            code.line(
+                key.isText
+                    ? "guard \(keyName).utf8.count <= \(number(key.maxLength)) else { throw .invalidArgument(\(bound)) }"
+                    : "guard \(keyName) >= \(number(key.minimum)) && \(keyName) <= \(number(key.maximum)) else { throw .invalidArgument(\(bound)) }"
+            )
+            let keyedRoot = keyed && root!.version != .none ? "root.withoutVersion()" : "root"
+            code.line(withPart ? "self.init(uncheckedRoot: \(keyedRoot), part: part\(keyedVersion ? ", version: version" : ""))" : version == nil ? "self.init(uncheckedId: id)" : "self.init(uncheckedId: id, version: version)")
+            code.close()
+        }
         code.blank()
         code.line("// A handle whose \(keyName) the generated code already checked.")
         let uncheckedParameters =
             if withPart {
                 "uncheckedRoot root: \(rootName), part: \(keyType)" + (keyedVersion ? ", version: \(version!)? = nil" : "")
-            } else if let version { "uncheckedId id: \(keyType), version: \(version)? = nil" } else { "uncheckedId id: \(keyType)" }
+            } else { "uncheckedId \(keyName): \(keyType)" + (version.map { ", version: \($0)? = nil" } ?? "") }
         code.open("init(\(uncheckedParameters)) {")
         if withPart { code.line("self.root = root") }
         code.line("self.\(keyName) = \(keyName)")
@@ -109,7 +116,7 @@ extension GesSwiftModelEmitter {
         code.close()
         if version != nil {
             code.blank()
-            let plain = "\(name)(\(!withPart ? "uncheckedId: id" : keyed ? "uncheckedRoot: root, part: part" : "uncheckedRoot: root.withoutVersion(), part: part"))"
+            let plain = "\(name)(\(!withPart ? "uncheckedId: " + keyName : keyed ? "uncheckedRoot: root, part: part" : "uncheckedRoot: root.withoutVersion(), part: part"))"
             code.line(projected ? "/// Returns the handle with the same identity and no version; it keeps its projection." : "/// Returns the handle with the same identity and no version.")
             if projected {
                 code.open("\(access)func withoutVersion() -> \(name) {")
@@ -175,9 +182,9 @@ extension GesSwiftModelEmitter {
             } else if withPart {
                 "GesHandle(typeName: \(typeName), attachedTo: root.toHandle(), part: \(keyValue(key, "part")))"
             } else if version == nil {
-                "GesHandle(typeName: \(typeName), id: \(keyValue(key, "id")))"
+                "GesHandle(typeName: \(typeName), id: \(keyValue(key, keyName)))"
             } else {
-                "GesHandle(typeName: \(typeName), id: \(keyValue(key, "id")), version: \(versionValue(handle.version)))"
+                "GesHandle(typeName: \(typeName), id: \(keyValue(key, keyName)), version: \(versionValue(handle.version)))"
             }
         if projected {
             code.open("\(access)func toHandle() -> GesHandle {")
@@ -215,6 +222,7 @@ extension GesSwiftModelEmitter {
             }
         } else {
             keyRead(&code, key, "handle.id", "id")
+            if ids != nil { code.line("guard Self.isIdText(id) else { return nil }") }
             if version == nil {
                 code.line("self.init(uncheckedId: id)")
             } else {
@@ -264,6 +272,7 @@ extension GesSwiftModelEmitter {
         code.blank()
         code.line("// The GES value of the handle; a field without a version drops it.")
         code.line("func toValue(versioned: Bool) -> GesValue { .handle(\(version == nil ? "toHandle()" : "(versioned ? self : withoutVersion()).toHandle()")) }")
+        if let ids { idType(&code, ids, idTypes) }
         code.close()
     }
 
@@ -311,7 +320,7 @@ extension GesSwiftModelEmitter {
     // A text form for the documentation, such as `@Drone:7~120`.
     private static func example(_ handle: GesModelHandle, _ root: GesModelHandle?) -> String {
         let owner = root ?? handle
-        let text = "@" + handle.name + ":" + (owner.id!.isText ? "north" : "7")
+        let text = "@" + handle.name + ":" + (owner.idValues?.example ?? (owner.id!.isText ? "north" : "7"))
         let revision = handle.version == .revision ? "~120" : ""
         if !handle.hasPart { return text + revision }
         let part = "/" + (handle.part!.isText ? "hangar" : "2")

@@ -123,6 +123,9 @@ struct GesModelHandle {
     var group = 0
     var space: String?
 
+    // The form of an id of several values that a type without a part holds as its canonical text; nil for any other type.
+    var idValues: GesModelIdValues?
+
     var hasPart: Bool { root != nil }
 
     // Whether the type is keyed by its root and has a part, so that it holds its own version beside its root.
@@ -131,12 +134,8 @@ struct GesModelHandle {
     // The key that equality compares after the root's id of a type with a part: its part; the id for any other.
     var key: GesHandleKey { (hasPart ? part : id)! }
 
-    // Every layout takes a handle type from here; one with an id of several values has no generated form.
     static func of(_ handle: GesHandleType) throws -> GesModelHandle {
-        if handle.holdsIdValues {
-            throw GesGeneratorError(GesGeneratorError.unsupported, "The id of '@\(handle.name)' holds several values, which generated code does not support yet.")
-        }
-        return GesModelHandle(
+        GesModelHandle(
             name: handle.name,
             hash: handle.hash,
             state: handle.stateName,
@@ -146,8 +145,45 @@ struct GesModelHandle {
             part: handle.part,
             partlessRoot: handle.part == nil ? handle.root?.name : nil,
             keyed: handle.isKeyed,
-            named: handle.keyNamed
+            named: handle.keyNamed,
+            idValues: handle.part == nil && handle.holdsIdValues ? try GesModelIdValues.of(handle) : nil
         )
+    }
+}
+
+/// An id of several values (specs/Schemas.md#ids-of-several-values): the type that declares it, a part-less type's root, whose
+/// runtime type generated code converts with, and the element of a set or the name of a record.
+struct GesModelIdValues {
+    var declarer = ""
+    var record = ""
+    // The smallest generation layout of the declaring type, from which generated TypeScript binds it.
+    var layout = ""
+    var element = GesSchemaNodeKind.text
+    var elementType = GesSchemaTypeKind.nothing
+    var unit = GesQuantityUnit.none
+
+    var isSet: Bool { record.isEmpty }
+
+    // A quoted canonical text for the documentation, such as `'["north"]'`.
+    var example: String {
+        if !isSet { return "'{...}'" }
+        switch element {
+        case .text, .tag: return "'[\"north\"]'"
+        case .integer: return "'[7]'"
+        default: return "'[1.5]'"
+        }
+    }
+
+    static func of(_ handle: GesHandleType) throws -> GesModelIdValues {
+        var declarer = handle
+        while let root = declarer.root { declarer = root }
+        var values = GesModelIdValues(declarer: declarer.name, record: handle.idRecord?.name ?? "", layout: try GesSchemaLayoutBuilder.idLayout(handle))
+        if let (nodes, infos) = handle.idSetNodes {
+            values.element = nodes[1].kind
+            values.elementType = infos[1].valueKind
+            values.unit = infos[1].unit
+        }
+        return values
     }
 }
 

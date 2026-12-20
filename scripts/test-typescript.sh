@@ -109,7 +109,7 @@ for kind in valueApi messageApi networkApi schemaApi; do
 import json
 import sys
 
-ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'message-derivation', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-id-values', 'schema-api'}
+ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'message-derivation', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-id-spelling', 'schema-api'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]
@@ -181,6 +181,13 @@ bundle="$output/bundle/runtime-encode.min.js"
 ges_step "esbuild runtime and encoder bundle" "$workspace/node_modules/.bin/esbuild" "$encoder" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime and encoder bundle" "$bundle"
+# So are the handle ids (@gameeventscript/runtime/handle-id), which only clients with ids of several values bundle.
+identifying="$output/bundle/runtime-handle-id.ts"
+printf 'export * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$workspace/packages/runtime/src/handle-id.js" > "$identifying"
+bundle="$output/bundle/runtime-handle-id.min.js"
+ges_step "esbuild runtime and handle id bundle" "$workspace/node_modules/.bin/esbuild" "$identifying" --bundle --minify --format=esm \
+    --target=es2022 --log-level=warning --outfile="$bundle"
+measure "Runtime and handle id bundle" "$bundle"
 # So is the lease view (@gameeventscript/network/lease), measured with the runtime and the network client it builds on.
 leasing="$output/bundle/runtime-network-lease.ts"
 printf 'export * from "%s";\nexport * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$client" "$workspace/packages/network/src/lease.js" > "$leasing"

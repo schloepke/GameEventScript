@@ -16,6 +16,8 @@ enum GesTypeScriptHandles {
         try declare(name, "the handle type @\(handle.name)")
         let typeName = GesTypeScriptEmitter.quote(handle.name)
         let withPart = handle.hasPart
+        // The canonical text of an id of several values, which the handle holds in idText.
+        let ids = withPart ? nil : handle.idValues
         let keyed = handle.isKeyed
         let own = !withPart || keyed
         let root = withPart ? handles.first { $0.name == handle.root }! : nil
@@ -31,7 +33,7 @@ enum GesTypeScriptHandles {
             }
         let key = handle.key
         let keyType = key.isText ? "string" : "bigint"
-        let keyName = withPart ? "part" : "id"
+        let keyName = withPart ? "part" : ids != nil ? "idText" : "id"
         let of = !handle.state.isEmpty ? "an object of `:\(handle.state)` outside the host" : "an object without state outside the host"
         let rooted = !withPart ? "" : keyed ? ", keyed by a `@" + handle.root! + "`" : ", a part of a `@" + handle.root! + "`"
         let projected = !handle.projections.isEmpty
@@ -53,8 +55,8 @@ enum GesTypeScriptHandles {
                 code.line("readonly version: \(version!) | undefined;")
             }
         } else {
-            code.line("/** The id. */")
-            code.line("readonly id: \(keyType);")
+            code.line(ids != nil ? "/** The canonical text of the id, which equality, order and the wire use. */" : "/** The id. */")
+            code.line("readonly \(keyName): \(keyType);")
             if let version {
                 code.line("/** The version, or undefined for none. */")
                 code.line("readonly version: \(version) | undefined;")
@@ -68,32 +70,38 @@ enum GesTypeScriptHandles {
         }
 
         code.blank()
-        code.line("/**")
-        code.line(" * Creates a handle.")
-        if withPart { code.line(keyed ? " * @param root - The root, whose version the handle drops." : " * @param root - The root, whose version is the handle's.") }
-        code.line(" * @param \(keyName) - The \(keyName), \(keyDescription(key)).")
-        if version != nil && own { code.line(" * @param version - The version, or undefined for none.") }
-        if projected { code.line(" * @param projection - The projection's name without `:`, or empty for the full view.") }
-        code.line(" * @throws {@link GesApiError} when the \(keyName) is out of its declared \(key.isText ? "length" : "range")\(projected ? " or the type declares no such projection" : "").")
-        code.line(" */")
-        var parameters: [String] = []
-        if withPart { parameters.append("root: \(rootName)") }
-        parameters.append("\(keyName): \(keyType)")
-        if let version, own { parameters.append("version: \(version) | undefined = undefined") }
-        if projected { parameters.append("projection: string = \"\"") }
-        code.open("constructor(\(parameters.joined(separator: ", "))) {")
-        let bound = GesTypeScriptEmitter.quote("The \(keyName) of a @\(handle.name) is out of its declared \(key.isText ? "length" : "range").")
-        code.line(
-            key.isText
-                ? "if (GesWireRules.utf8Length(\(keyName)) > \(number(key.maxLength))) throw new GesApiError(\(bound));"
-                : "if (\(keyName) < \(number(key.minimum))n || \(keyName) > \(number(key.maximum))n) throw new GesApiError(\(bound));"
-        )
-        if projected { code.line("if (projection !== \"\" && !\(name).__isProjection(projection)) throw new GesApiError(\"'\" + projection + \"' is no projection of @\(handle.name).\");") }
-        if withPart { code.line(keyed && root!.version != .none ? "this.root = root.withoutVersion();" : "this.root = root;") }
-        code.line("this.\(keyName) = \(keyName);")
-        if version != nil && own { code.line("this.version = version;") }
-        if projected { code.line("this.projection = projection;") }
-        code.close()
+        if let ids {
+            idConstructor(&code, name, ids, version, projected)
+        } else {
+            code.line("/**")
+            code.line(" * Creates a handle.")
+            if withPart { code.line(keyed ? " * @param root - The root, whose version the handle drops." : " * @param root - The root, whose version is the handle's.") }
+            code.line(" * @param \(keyName) - The \(keyName), \(keyDescription(key)).")
+            if version != nil && own { code.line(" * @param version - The version, or undefined for none.") }
+            if projected { code.line(" * @param projection - The projection's name without `:`, or empty for the full view.") }
+            code.line(" * @throws {@link GesApiError} when the \(keyName) is out of its declared \(key.isText ? "length" : "range")\(projected ? " or the type declares no such projection" : "").")
+            code.line(" */")
+            var parameters: [String] = []
+            if withPart { parameters.append("root: \(rootName)") }
+            parameters.append("\(keyName): \(keyType)")
+            if let version, own { parameters.append("version: \(version) | undefined = undefined") }
+            if projected { parameters.append("projection: string = \"\"") }
+            code.open("constructor(\(parameters.joined(separator: ", "))) {")
+            let bound = GesTypeScriptEmitter.quote("The \(keyName) of a @\(handle.name) is out of its declared \(key.isText ? "length" : "range").")
+            code.line(
+                key.isText
+                    ? "if (GesWireRules.utf8Length(\(keyName)) > \(number(key.maxLength))) throw new GesApiError(\(bound));"
+                    : "if (\(keyName) < \(number(key.minimum))n || \(keyName) > \(number(key.maximum))n) throw new GesApiError(\(bound));"
+            )
+            if projected { code.line("if (projection !== \"\" && !\(name).__isProjection(projection)) throw new GesApiError(\"'\" + projection + \"' is no projection of @\(handle.name).\");") }
+            if withPart { code.line(keyed && root!.version != .none ? "this.root = root.withoutVersion();" : "this.root = root;") }
+            code.line("this.\(keyName) = \(keyName);")
+            if version != nil && own { code.line("this.version = version;") }
+            if projected { code.line("this.projection = projection;") }
+            code.close()
+        }
+
+        if let ids { idMembers(&code, name, handle, ids, version, projected) }
         if withPart && !keyed, let version {
             code.blank()
             code.line("/** The version: the root's, or undefined for none. */")
@@ -107,7 +115,9 @@ enum GesTypeScriptHandles {
             code.blank()
             code.line(projected ? "/** Returns the handle with the same identity and no version; it keeps its projection. */" : "/** Returns the handle with the same identity and no version. */")
             code.open("withoutVersion(): \(name) {")
-            if !withPart {
+            if ids != nil {
+                code.line("return this.version === undefined ? this : \(name).__unchecked(this.idText, undefined\(projection));")
+            } else if !withPart {
                 code.line("return this.version === undefined ? this : new \(name)(this.id, undefined\(projection));")
             } else if keyed {
                 code.line("return this.version === undefined ? this : new \(name)(this.root, this.part, undefined\(projection));")
@@ -124,9 +134,14 @@ enum GesTypeScriptHandles {
             code.line(" * @throws {@link GesApiError} when the type declares no projection of that name.")
             code.line(" */")
             code.open("withProjection(projection: string): \(name) {")
-            var arguments = withPart ? "this.root, this.part" : "this.id"
+            var arguments = withPart ? "this.root, this.part" : "this." + keyName
             if version != nil && own { arguments += ", this.version" }
-            code.line("return new \(name)(\(arguments), projection);")
+            if ids != nil {
+                code.line("if (projection !== \"\" && !\(name).__isProjection(projection)) throw new GesApiError(\"'\" + projection + \"' is no projection of @\(handle.name).\");")
+                code.line("return \(name).__unchecked(\(arguments)\(version == nil ? ", undefined" : ""), projection);")
+            } else {
+                code.line("return new \(name)(\(arguments), projection);")
+            }
             code.close()
             code.blank()
             code.line("/** @internal */")
@@ -169,9 +184,9 @@ enum GesTypeScriptHandles {
         } else if withPart {
             create = "GesHandle.createAttached(\(typeName), this.root.toGesHandle(), \(keyValue(key, "this.part")))"
         } else if version == nil {
-            create = "GesHandle.create(\(typeName), \(keyValue(key, "this.id")))"
+            create = "GesHandle.create(\(typeName), \(keyValue(key, "this." + keyName)))"
         } else {
-            create = "GesHandle.create(\(typeName), \(keyValue(key, "this.id")), \(versionValue))"
+            create = "GesHandle.create(\(typeName), \(keyValue(key, "this." + keyName)), \(versionValue))"
         }
         if projected {
             code.line("const handle = \(create);")
@@ -217,6 +232,11 @@ enum GesTypeScriptHandles {
             } else {
                 code.line("return new \(name)(root, part\(self.tail(tail)));")
             }
+        } else if ids != nil {
+            keyRead(&code, key, "handle.id", "id")
+            code.line("if (!\(name).isIdText(id)) return undefined;")
+            if version != nil { versionRead(&code, handle.version) }
+            code.line("return \(name).__unchecked(id\(version == nil ? projected ? ", undefined" : "" : ", version")\(self.tail(tail)));")
         } else {
             keyRead(&code, key, "handle.id", "id")
             if version == nil {
@@ -274,7 +294,7 @@ enum GesTypeScriptHandles {
     // A text form for the documentation, such as `@Drone:7~120`.
     static func example(_ handle: GesModelHandle, _ root: GesModelHandle?) -> String {
         let owner = root ?? handle
-        let text = "@" + handle.name + ":" + (owner.id!.isText ? "north" : "7")
+        let text = "@" + handle.name + ":" + (owner.idValues?.example ?? (owner.id!.isText ? "north" : "7"))
         let revision = handle.version == .revision ? "~120" : ""
         if !handle.hasPart { return text + revision }
         let part = "/" + (handle.part!.isText ? "hangar" : "2")

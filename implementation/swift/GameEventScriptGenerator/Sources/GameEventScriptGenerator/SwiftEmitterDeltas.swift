@@ -172,8 +172,7 @@ extension GesSwiftEmitter {
     // without a version transmits none. A text id compares by its UTF-8 bytes, which String's equality would not.
     private static func handleMembers(_ value: GesPlanValue, _ a: String, _ b: String) -> [(part: GesPlanValue, a: String, b: String)] {
         let (id, version, part) = GesCSharpEmitter.handleParts(value)
-        let root = value.handleRoot != nil ? ".root" : ""
-        var members: [(part: GesPlanValue, a: String, b: String)] = [(id, "\(a)\(root).id", "\(b)\(root).id")]
+        var members: [(part: GesPlanValue, a: String, b: String)] = [(id, a + GesCSharpEmitter.idMember(value, camel: true), b + GesCSharpEmitter.idMember(value, camel: true))]
         if let version { members.append((version, "\(a).version", "\(b).version")) }
         if let part { members.append((part, "\(a).part", "\(b).part")) }
         return members
@@ -227,6 +226,7 @@ extension GesSwiftEmitter {
                 code.line("\(local) = \(type)(bytes: hash\(partNode))!")
             } else if part.encoding.kind == .text {
                 code.line("\(local) = try GesWireRules.readText(&reader, width: \(part.encoding.width), maxCount: \(part.encoding.maxCount), current: nil, path: \(path(part)))")
+                if part.base == "Id" && GesCSharpEmitter.holdsIdValues(value) { code.line("guard \(GesCSharpEmitter.idType(value)).isIdText(\(local)) else { \(fail("invalidText", part)) }") }
             } else if part.base == "Version" {
                 code.line("let read\(partNode): Int64")
                 read(&code, part, "read" + String(partNode))

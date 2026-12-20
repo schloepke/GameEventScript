@@ -129,8 +129,15 @@ enum GesSwiftEmitter {
         document.extended = GesSchemaPlanner.extended(spaceParts, extended, modelParts)
         if options.models == nil {
             let handles = layout.handles.map(\.model)
+            // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+            let idHolder = GesSwiftModelEmitter.idTypesHolder(GesSchemaPlanner.suffix(header, options))
+            let idTypes = schemaSet.map { $0.qualified + ".set" } ?? idHolder + ".set"
             for handle in layout.handles {
-                document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in GesSwiftModelEmitter.handle(&code, handles, handle.model, access) }, handle: handle.name))
+                document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in GesSwiftModelEmitter.handle(&code, handles, handle.model, access, idTypes) }, handle: handle.name))
+            }
+            if schemaSet == nil && GesSwiftModelEmitter.holdsIdValues(handles) {
+                let shared = options.split != .none
+                document.units.append(GesCodeUnit(owner: "", write: { code in GesSwiftModelEmitter.idTypes(&code, idHolder, layout.sources, layout.isBuiltin, shared) }, outside: true))
             }
         }
         if let conversion {
@@ -444,14 +451,17 @@ enum GesSwiftEmitter {
         case .disc: "GesDisc(radius: 0)"
         case .schema where value.packed != nil: typeName(value) + "(uncheckedRawValue: 0)"
         case .handle where value.handleRoot != nil:
-            "\(value.handleType)(uncheckedRoot: \(GesCSharpEmitter.handleRootType(value))(uncheckedId: \(keyZero(value.handleRoot!.model.id!))), part: \(keyZero(value.handle!.model.part!)))"
-        case .handle: "\(value.handleType)(uncheckedId: \(keyZero(value.handle!.model.id!)))"
+            "\(value.handleType)(uncheckedRoot: \(GesCSharpEmitter.handleRootType(value))(uncheckedId: \(keyZero(value.handleRoot!.model))), part: \(keyZero(value.handle!.model.part!)))"
+        case .handle: "\(value.handleType)(uncheckedId: \(keyZero(value.handle!.model)))"
         default: typeName(value) + "()"
         }
     }
 
     // The smallest key of a handle: an empty Text or the minimum, so the placeholder of a new record is a valid handle.
     private static func keyZero(_ key: GesHandleKey) -> String { key.isText ? "\"\"" : long(key.minimum) }
+
+    // The smallest id of a handle; an empty set for a set of several values, whose canonical text it is.
+    private static func keyZero(_ handle: GesModelHandle) -> String { handle.idValues?.isSet == true ? "\"[]\"" : keyZero(handle.id!) }
 
     // `var` for a local that later code assigns, `let` for one it only reads, so that Swift warns about neither.
     static func binding(_ assigned: Bool) -> String { assigned ? "var" : "let" }
@@ -1010,7 +1020,7 @@ enum GesSwiftEmitter {
     private static func writeHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
         let (id, version, part) = GesCSharpEmitter.handleParts(value)
         code.open("do {")
-        writeHandleKey(&code, id, target + (value.handleRoot != nil ? ".root.id" : ".id"))
+        writeHandleKey(&code, id, target + GesCSharpEmitter.idMember(value, camel: true))
         if let version {
             code.line("guard let version = \(target).version else { \(fail("missingVersion", version)) }")
             if version.encoding.kind == .bytes { code.line("try writer.writeBytes(version.bytes)") } else { write(&code, version, "version") }
@@ -1031,7 +1041,8 @@ enum GesSwiftEmitter {
     private static func readHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
         let (id, version, part) = GesCSharpEmitter.handleParts(value)
         code.open("do {")
-        readHandleKey(&code, id, "id", target + (value.handleRoot != nil ? ".root.id" : ".id"))
+        readHandleKey(&code, id, "id", target + GesCSharpEmitter.idMember(value, camel: true))
+        if GesCSharpEmitter.holdsIdValues(value) { code.line("guard \(GesCSharpEmitter.idType(value)).isIdText(id) else { \(fail("invalidText", id)) }") }
         if let version {
             if version.encoding.kind == .bytes {
                 code.line("var hash: [UInt8] = []")

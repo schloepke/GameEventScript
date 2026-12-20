@@ -309,10 +309,11 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
 
     private static GesHandle Handle(GesSchemaSet set, JsonElement raw) => Handle(HandleType(set, raw.GetProperty("type").GetString()!), raw);
 
-    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type.
+    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type. One given as a value is made by
+    // the type.
     private static GesHandle Handle(GesHandleType type, JsonElement raw)
     {
-        var id = KeyValue(raw.GetProperty("id"));
+        var id = Id(type.Root ?? type, raw.GetProperty("id"));
         var part = raw.TryGetProperty("part", out var rawPart) ? KeyValue(rawPart) : default;
         if (type.Root is not { } root) return GesHandle.Create(type.Name, id);
         var rootHandle = GesHandle.Create(root.Name, id);
@@ -320,6 +321,26 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
     }
 
     private static GesValue KeyValue(JsonElement raw) => raw.ValueKind == JsonValueKind.Number ? GesValue.GesInteger(raw.GetInt64()) : GesValue.GesText(raw.GetString()!);
+
+    private static GesValue Id(GesHandleType type, JsonElement raw) => raw.ValueKind == JsonValueKind.Object ? type.CreateHandle(IdPart(raw)).Id : KeyValue(raw);
+
+    // The value of an id of several values in the corpus transport: Lists, Records by their entries, Texts and Tags, the
+    // forms the recorded networkApi cases use; the adapters read every other form.
+    private static GesValue IdPart(JsonElement raw)
+    {
+        var type = raw.GetProperty("type").GetString();
+        if (type == ":List") return GesValue.GesList(raw.GetProperty("items").EnumerateArray().Select(IdPart).ToArray());
+        if (type == ":Text") return GesValue.GesText(raw.GetProperty("value").GetString()!);
+        if (type == ":Tag") return GesValue.GesTag(raw.GetProperty("value").GetString()!);
+        if (raw.TryGetProperty("entries", out var entries) && type is not null && type.StartsWith(':'))
+        {
+            var keys = entries.EnumerateArray().Select(entry => entry.GetProperty("key").GetString()!).ToArray();
+            var values = entries.EnumerateArray().Select(entry => IdPart(entry.GetProperty("value"))).ToArray();
+            return type == ":Map" ? GesValue.GesMap(keys, values) : GesValue.GesRecord(type[1..], keys, values);
+        }
+
+        throw new ArgumentException("The exporter reads no id value of this form.");
+    }
 
     private static string Key(GesValue key) => key.ValueKind == GesBytecodeTypeKind.Integer ? key.AsInteger().ToString(CultureInfo.InvariantCulture) : key.AsText();
 
@@ -344,7 +365,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         if (step.TryGetProperty("handle", out var handle)) return GesSubscriptionTarget.ForHandle(Handle(type, handle), false, View(step));
         if (step.TryGetProperty("root", out var root) && type.Root is { } rootType)
         {
-            var rootHandle = GesHandle.Create(rootType.Name, KeyValue(root));
+            var rootHandle = GesHandle.Create(rootType.Name, Id(rootType, root));
             return GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle) : GesHandle.CreateAttached(type.Name, rootHandle), true, View(step));
         }
 

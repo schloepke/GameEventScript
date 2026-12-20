@@ -104,6 +104,8 @@ V1 defines these optional IDs:
 - `network-leases`: [leases](../Network.md#leases) enforced at the server and shown by lease views (`leases`,
   `lease` and `leaseView` steps)
 - `network-id-values`: stores of types with an [id of several values](../Schemas.md#ids-of-several-values)
+- `network-id-spelling`: with `network-id-values`, a client that refuses a handle whose Text spells such an id otherwise
+  than canonically, so that resolving or subscribing to it asks the owner for nothing
 - `schema-values`: the value codec of schemas bound from a [generation layout](../Schemas.md#generation-layout)
   instead of schema sources (`schemaApi` codec cases)
 - `schema-computed`: with `schema-values`, decoding derives [computed fields](../Schemas.md#computed-fields) from the

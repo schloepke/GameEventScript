@@ -201,8 +201,7 @@ internal static partial class GesSwiftEmitter
     private static List<(GesPlanValue Part, string A, string B)> HandleMembers(GesPlanValue value, string a, string b)
     {
         var (id, version, part) = GesCSharpEmitter.HandleParts(value);
-        var root = value.HandleRoot is not null ? ".root" : "";
-        var members = new List<(GesPlanValue, string, string)> { (id, $"{a}{root}.id", $"{b}{root}.id") };
+        var members = new List<(GesPlanValue, string, string)> { (id, a + GesCSharpEmitter.IdMember(value, true), b + GesCSharpEmitter.IdMember(value, true)) };
         if (version is not null) members.Add((version, $"{a}.version", $"{b}.version"));
         if (part is not null) members.Add((part, $"{a}.part", $"{b}.part"));
         return members;
@@ -266,9 +265,12 @@ internal static partial class GesSwiftEmitter
                 code.Line($"{local} = {type}(bytes: hash{partNode})!");
             }
             else if (part.Encoding.Kind == GesLayoutKind.Text)
+            {
                 code.Line(
                     $"{local} = try GesWireRules.readText(&reader, width: {part.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, "
                     + $"maxCount: {part.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, current: nil, path: {Path(part)})");
+                if (part.Base == "Id" && GesCSharpEmitter.HoldsIdValues(value)) code.Line($"guard {GesCSharpEmitter.IdType(value)}.isIdText({local}) else {{ {Throw("invalidText", part)} }}");
+            }
             else if (part.Base == "Version")
             {
                 code.Line($"let read{partNode}: Int64");

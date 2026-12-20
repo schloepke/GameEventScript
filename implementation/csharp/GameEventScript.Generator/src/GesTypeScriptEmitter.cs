@@ -371,13 +371,18 @@ internal sealed partial class GesTypeScriptEmitter
         GesLayoutKind.Box => "new GesBox()",
         GesLayoutKind.Disc => "new GesDisc()",
         GesLayoutKind.Handle when value.HandleRoot is not null
-            => $"new {value.HandleType}(new {GesCSharpEmitter.HandleRootType(value)}({KeyZero(value.HandleRoot.Model.Id)}), {KeyZero(value.Handle!.Model.Part)})",
-        GesLayoutKind.Handle => $"new {value.HandleType}({KeyZero(value.Handle!.Model.Id)})",
+            => $"new {value.HandleType}({KeyZero(value.HandleRoot.Model, GesCSharpEmitter.HandleRootType(value))}, {KeyZero(value.Handle!.Model.Part)})",
+        GesLayoutKind.Handle => KeyZero(value.Handle!.Model, value.HandleType),
         _ => $"new {TypeName(value)}()"
     };
 
     // The smallest key of a handle: an empty Text or the minimum, so the placeholder of a new record is a valid handle.
     private static string KeyZero(GesHandleKey key) => key.IsText ? "\"\"" : BigLiteral(key.Minimum);
+
+    // The handle of the smallest id; for an id of several values the empty set, whose canonical text it is, or an empty text.
+    private static string KeyZero(GesModelHandle handle, string type) => handle.IdValues is { } ids
+        ? $"{type}.__unchecked({(ids.IsSet ? "\"[]\"" : "\"\"")})"
+        : $"new {type}({KeyZero(handle.Id)})";
 
     private void Methods(GesSchemaPlanner.Code code, GesPlanType type)
     {
@@ -1025,7 +1030,7 @@ internal sealed partial class GesTypeScriptEmitter
     {
         var (id, version, part) = HandleParts(value);
         var node = N(value.Node);
-        WriteHandleKey(code, id, target + (value.HandleRoot is not null ? ".root.id" : ".id"));
+        WriteHandleKey(code, id, target + GesCSharpEmitter.IdMember(value, true));
         if (version is not null)
         {
             code.Line($"const version{node} = {target}.version;");
@@ -1051,7 +1056,8 @@ internal sealed partial class GesTypeScriptEmitter
     {
         var (id, version, part) = HandleParts(value);
         var node = N(value.Node);
-        ReadHandleKey(code, id, "id" + node, Held(target, value.HandleRoot is not null ? ".root.id" : ".id"));
+        ReadHandleKey(code, id, "id" + node, Held(target, GesCSharpEmitter.IdMember(value, true)));
+        if (GesCSharpEmitter.HoldsIdValues(value)) code.Line($"if (!{GesCSharpEmitter.IdType(value)}.isIdText(id{node})) {Throw("invalidText", id)}");
         if (version is not null)
         {
             if (version.Encoding.Kind == GesLayoutKind.Bytes)
@@ -1088,6 +1094,11 @@ internal sealed partial class GesTypeScriptEmitter
         var keyed = value.Handle!.Keyed && versioned;
         var version = versioned ? $", version{node}" : "";
         var rootVersion = keyed ? "" : version;
+        // A checked id of several values builds without being checked again.
+        if (GesCSharpEmitter.HoldsIdValues(value))
+            return value.HandleRoot is not null
+                ? $"new {value.HandleType}({GesCSharpEmitter.HandleRootType(value)}.__unchecked(id{node}{rootVersion}), part{node}{(keyed ? version : "")})"
+                : $"{value.HandleType}.__unchecked(id{node}{version})";
         return value.HandleRoot is not null
             ? $"new {value.HandleType}(new {GesCSharpEmitter.HandleRootType(value)}(id{node}{rootVersion}), part{node}{(keyed ? version : "")})"
             : $"new {value.HandleType}(id{node}{version})";

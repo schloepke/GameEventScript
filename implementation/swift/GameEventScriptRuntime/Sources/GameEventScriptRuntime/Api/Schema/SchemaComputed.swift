@@ -464,6 +464,14 @@
         )
     }
 
+    /// Whether the id of a handle of the node's type, its root's for a type with a part, holds several values, so that generated
+    /// handles hold its canonical text (specs/Schemas.md#ids-of-several-values).
+    @_spi(Generator) public var handleHoldsIdValues: Bool {
+        var declarer = handle!
+        while let root = declarer.root { declarer = root }
+        return declarer.id.idForm != nil
+    }
+
     init(
         _ op: GesComputedOp,
         _ type: GesComputedType,

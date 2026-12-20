@@ -159,10 +159,11 @@ internal sealed class GesModelHandle
     // The key that equality compares after the root's id of a type with a part: its part; the id for any other.
     internal GesHandleKey Key => HasPart ? Part : Id;
 
-    // Every layout takes a handle type from here; one with an id of several values has no generated form.
+    // The form of an id of several values that a type without a part holds as its canonical text; null for any other type.
+    internal GesModelIdValues? IdValues;
+
     internal static GesModelHandle Of(GesHandleType handle)
     {
-        if (handle.IdForm is not null) throw new GesGeneratorException(GesGeneratorException.Unsupported, $"The id of '@{handle.Name}' holds several values, which generated code does not support yet.");
         return new GesModelHandle
         {
             Name = handle.Name,
@@ -174,8 +175,48 @@ internal sealed class GesModelHandle
             Part = handle.Part ?? default,
             PartlessRoot = handle.Part is null ? handle.Root?.Name : null,
             Keyed = handle.IsKeyed,
-            Named = handle.KeyNamed
+            Named = handle.KeyNamed,
+            IdValues = handle.Part is null && handle.IdForm is { } form ? GesModelIdValues.Of(handle, form) : null
         };
+    }
+}
+
+// An id of several values (specs/Schemas.md#ids-of-several-values): the type that declares it, a part-less type's root, whose
+// runtime type generated code converts with, and the element of a set or the name of a record.
+internal sealed class GesModelIdValues
+{
+    internal string Declarer = "";
+    internal string Record = "";
+    // The smallest generation layout of the declaring type, from which generated TypeScript binds it.
+    internal string Layout = "";
+    internal GesSchemaNodeKind Element;
+    internal GesSchemaTypeKind ElementType;
+    internal GesQuantityUnit Unit;
+
+    internal bool IsSet => Record.Length == 0;
+
+    // A quoted canonical text for the documentation, such as `'["north"]'`.
+    internal string Example => !IsSet ? "'{...}'" : Element switch
+    {
+        GesSchemaNodeKind.Text or GesSchemaNodeKind.Tag => "'[\"north\"]'",
+        GesSchemaNodeKind.Integer => "'[7]'",
+        _ => "'[1.5]'"
+    };
+
+    internal static GesModelIdValues Of(GesHandleType handle, GesIdForm form)
+    {
+        var declarer = handle;
+        while (declarer.Root is { } root) declarer = root;
+        var values = new GesModelIdValues { Declarer = declarer.Name, Record = form.RecordName, Layout = GesSchemaLayoutBuilder.IdLayout(handle, form) };
+        if (form.IsSet)
+        {
+            ref readonly var element = ref form.Nodes[1];
+            values.Element = element.Kind;
+            values.ElementType = element.ValueKind;
+            values.Unit = element.Unit;
+        }
+
+        return values;
     }
 }
 

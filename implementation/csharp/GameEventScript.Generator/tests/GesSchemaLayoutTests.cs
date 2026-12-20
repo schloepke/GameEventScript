@@ -246,32 +246,34 @@ public sealed class GesSchemaLayoutTests
     }
 
     [TestMethod]
-    public void AnIdOfSeveralValuesIsRefusedWhereItIsReached()
+    public void AnIdOfSeveralValuesWritesItsFormOnTheText()
     {
         var set = GesSchemaSet.Parse("""
             schema :Page as { n: :Number integer between 0 and 9 }
-            schema :Query as { tags: :List(:Text max 4) max 2 }
+            schema :Query as { tags: :List(:Text max 4) max 2, page: :Number integer between 1 and 9 default 1 }
             handle @Page of :Page with id :Query
+            handle @Tags with id :List(:Tag(#a, #b)) max 2
             handle @Note of :Page attached to @Page with part :Number integer between 0 and 9
-            wire schema :World as { page: @Page }
-            wire schema :Notes as { note: @Note }
-            wire schema :Other as { query: :Query }
-            network :Game as { server publishes :Other latest, server owns @Page sending state }
+            wire schema :World as { page: @Page, tags: @Tags, note: @Note }
+            network :Game as { server publishes :World latest, server owns @Page sending state }
             """);
         var parameters = new GesSchemaParameters();
-        foreach (var root in new[] { "World", "Notes", "Game" })
+        foreach (var root in new[] { "World", "Game" })
         {
-            Assert.AreEqual("generate.unsupported", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Layout(set, [root], parameters)).Code);
+            var layout = GesSchemaGenerator.Layout(set, [root], parameters);
+            StringAssert.Contains(layout, "\"record\": \"Query\"");
+            StringAssert.Contains(layout, "\"set\": {");
             foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
             {
-                var options = new GesSchemaGenerateOptions { Language = language };
-                Assert.AreEqual("generate.unsupported", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Generate(set, [root], parameters, options)).Code);
+                var code = GesSchemaGenerator.Generate(set, [root], parameters, new GesSchemaGenerateOptions { Language = language });
+                StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "IdText" : "idText");
             }
         }
 
-        foreach (var root in new[] { "World", "Notes" })
-            Assert.AreEqual("generate.unsupported", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.ModelLayout(set, [root])).Code);
-        StringAssert.Contains(GesSchemaGenerator.Layout(set, ["Other"], parameters), "\"Query\"");
+        // The model layout keeps the id as a Text of its longest length.
+        var model = GesSchemaGenerator.ModelLayout(set, ["World"]);
+        StringAssert.Contains(model, "\"max\": 73");
+        Assert.IsFalse(model.Contains("\"record\"", StringComparison.Ordinal));
     }
 
     [TestMethod]

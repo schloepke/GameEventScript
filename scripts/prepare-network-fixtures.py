@@ -8,6 +8,7 @@ capabilities a client port lacks (network-datagram, network-encryption, network-
 port skips the others. Cases whose network lists several views (network-store-views) are recorded with their layout.
 Cases with a server end (network-server-end), resuming servers (network-resume) and leases (network-leases) are recorded
 with the server end and its leases, which the replay stands in for.
+Cases with ids of several values (network-id-values) are recorded like any other; the client takes such ids as Text.
 With --check, it instead verifies that an exported fixture directory records exactly these cases and their current
 Markdown documents (manifest SHA-256), so that a stale export fails before the replay.
 """
@@ -22,9 +23,9 @@ from checks import network_checks
 from core.corpus import read_corpus
 
 
-# The capabilities whose cases a client port runs: those of the server side, which the recording replays, and the views
-# of a handle type, which the client reads from the layout.
-REPLAYED = {'network-server-end', 'network-resume', 'network-store-views', 'network-leases'}
+# The capabilities whose cases a client port runs: those of the server side, which the recording replays, the views
+# of a handle type, which the client reads from the layout, and ids of several values, which it takes as their Text.
+REPLAYED = {'network-server-end', 'network-resume', 'network-store-views', 'network-leases', 'network-id-values'}
 
 
 def prepare(corpus):

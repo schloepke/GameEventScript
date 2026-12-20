@@ -151,8 +151,7 @@ extension GesTypeScriptEmitter {
     // The members of a handle's wire parts in node order: the id of a type with a part is its root's.
     func handleMembers(_ value: GesPlanValue, _ a: String, _ b: String) -> [(part: GesPlanValue, a: String, b: String)] {
         let (id, version, part) = handleParts(value)
-        let root = value.handleRoot != nil ? ".root" : ""
-        var members: [(part: GesPlanValue, a: String, b: String)] = [(id, "\(a)\(root).id", "\(b)\(root).id")]
+        var members: [(part: GesPlanValue, a: String, b: String)] = [(id, a + GesCSharpEmitter.idMember(value, camel: true), b + GesCSharpEmitter.idMember(value, camel: true))]
         if let version { members.append((version, "\(a).version", "\(b).version")) }
         if let part { members.append((part, "\(a).part", "\(b).part")) }
         return members
@@ -225,6 +224,9 @@ extension GesTypeScriptEmitter {
                 code.line(
                     "const text\(partNode) = GesWireRules.readText(reader, \(Self.n(part.encoding.width)), \(part.encoding.maxCount), undefined, \(Self.path(part)));"
                 )
+                if part.base == "Id" && GesCSharpEmitter.holdsIdValues(value) {
+                    code.line("if (!\(GesCSharpEmitter.idType(value)).isIdText(text\(partNode))) \(Self.throwing("invalidText", part))")
+                }
                 code.line("if (GesWireRules.sameText(text\(partNode), \(local))) \(Self.throwing("invalidDelta", part))")
                 code.line("\(local) = text\(partNode);")
             } else {

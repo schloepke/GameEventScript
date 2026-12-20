@@ -53,35 +53,33 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(try GesSchemaGenerator.modelLayout(set, roots: ["World"]).components(separatedBy: "\"untrimmed\": true").count, 3)
     }
 
-    func testAnIdOfSeveralValuesIsRefusedWhereItIsReached() throws {
+    func testAnIdOfSeveralValuesWritesItsFormOnTheText() throws {
         let set = try GesSchemaSet(
             parsing: """
                 schema :Page as { n: :Number integer between 0 and 9 }
-                schema :Query as { tags: :List(:Text max 4) max 2 }
+                schema :Query as { tags: :List(:Text max 4) max 2, page: :Number integer between 1 and 9 default 1 }
                 handle @Page of :Page with id :Query
+                handle @Tags with id :List(:Tag(#a, #b)) max 2
                 handle @Note of :Page attached to @Page with part :Number integer between 0 and 9
-                wire schema :World as { page: @Page }
-                wire schema :Notes as { note: @Note }
-                wire schema :Other as { query: :Query }
-                network :Game as { server publishes :Other latest, server owns @Page sending state }
+                wire schema :World as { page: @Page, tags: @Tags, note: @Note }
+                network :Game as { server publishes :World latest, server owns @Page sending state }
                 """
         )
         let parameters = GesSchemaParameters()
-
-        func refuses(_ action: () throws -> String, line: UInt = #line) {
-            XCTAssertThrowsError(try action(), line: line) { XCTAssertEqual(($0 as? GesGeneratorError)?.code, "generate.unsupported", line: line) }
-        }
-
-        for root in ["World", "Notes", "Game"] {
-            refuses { try GesSchemaGenerator.layout(set, roots: [root], parameters: parameters) }
+        for root in ["World", "Game"] {
+            let layout = try GesSchemaGenerator.layout(set, roots: [root], parameters: parameters)
+            XCTAssertTrue(layout.contains("\"record\": \"Query\""))
+            XCTAssertTrue(layout.contains("\"set\": {"))
             for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
                 var options = GesSchemaGenerateOptions()
                 options.language = language
-                refuses { try GesSchemaGenerator.generate(set, roots: [root], parameters: parameters, options: options) }
+                XCTAssertTrue(try GesSchemaGenerator.generate(set, roots: [root], parameters: parameters, options: options).contains(language == .csharp ? "IdText" : "idText"))
             }
         }
-        for root in ["World", "Notes"] { refuses { try GesSchemaGenerator.modelLayout(set, roots: [root]) } }
-        XCTAssertTrue(try GesSchemaGenerator.layout(set, roots: ["Other"], parameters: parameters).contains("\"Query\""))
+        // The model layout keeps the id as a Text of its longest length.
+        let model = try GesSchemaGenerator.modelLayout(set, roots: ["World"])
+        XCTAssertTrue(model.contains("\"max\": 73"))
+        XCTAssertFalse(model.contains("\"record\""))
     }
 
     func testOwnersCarryTheirProjectionAndSendingState() throws {

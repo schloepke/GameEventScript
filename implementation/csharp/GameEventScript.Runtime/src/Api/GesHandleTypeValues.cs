@@ -10,9 +10,14 @@ namespace GameEventScript.Api;
 
 public readonly partial struct GesHandleKey
 {
-    // Whether a key value lies in the form: a Text of at most its UTF-8 bytes, the canonical text for an id of several values,
-    // or an integer Number in its range.
-    internal bool Takes(GesValue value)
+    /// <summary>
+    /// Gets whether a value is a key of this form: an integer Number in the range, a Text of at most <see cref="MaxLength"/>
+    /// UTF-8 bytes, or for an id of several values only the canonical text of such a value
+    /// (specs/Schemas.md#ids-of-several-values). The check allocates nothing.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>Whether a handle may have the value as its id or part.</returns>
+    public bool Takes(GesValue value)
     {
         if (Form is not null) return value.ValueKind == GesBytecodeTypeKind.Text && Form.Accepts(value.AsText());
         if (IsText) return value.ValueKind == GesBytecodeTypeKind.Text && Encoding.UTF8.GetByteCount(value.AsText()) <= MaxLength;

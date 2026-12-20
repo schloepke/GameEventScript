@@ -77,8 +77,13 @@ internal static partial class GesCSharpModelEmitter
                 else Record(code, layout, type, access, support, qualifier, options.Bindings, valued ? values : null, computed, plain.Roots.Contains(type.Name) ? documents : null);
             }));
         foreach (var protocol in layout.Protocols.FindAll(protocol => !protocol.Shared)) document.Units.Add(new GesCodeUnit(protocol.Name, code => Interface(code, layout, protocol, access)));
-        foreach (var handle in layout.Handles.FindAll(handle => !handle.Shared))
-            document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access), handle: handle.Name));
+        // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+        var idTypes = schemaSet is not null ? schemaSet.Qualified + ".Set" : IdTypesHolder(suffix) + ".Set";
+        var declaredHandles = layout.Handles.FindAll(handle => !handle.Shared);
+        foreach (var handle in declaredHandles)
+            document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access, idTypes), handle: handle.Name));
+        if (schemaSet is null && HoldsIdValues(declaredHandles))
+            document.Units.Add(new GesCodeUnit("", code => IdTypes(code, IdTypesHolder(suffix), layout.Sources, layout.Builtin, options.Split != GesSchemaSplit.None)));
         foreach (var (name, tags) in GesModelPlanner.TagSets(layout).FindAll(set => !layout.SharedTagSets.Contains(set.Name)))
             document.Units.Add(new GesCodeUnit(name, code => TagEnum(code, name, tags, access, $"/// <summary>The tag set <c>:{name}</c>, in declared order.</summary>")));
         foreach (var union in GesModelPlanner.Unions(layout).FindAll(union => !layout.SharedUnions.Contains(union.Union)))

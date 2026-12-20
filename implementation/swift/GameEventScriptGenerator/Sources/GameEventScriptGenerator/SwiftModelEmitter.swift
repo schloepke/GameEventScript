@@ -75,8 +75,14 @@ enum GesSwiftModelEmitter {
         for protocolType in layout.protocols where !protocolType.shared {
             document.units.append(GesCodeUnit(owner: protocolType.name) { code in protocolDeclaration(&code, layout, protocolType, access) })
         }
+        // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+        let idTypeSet = schemaSet.map { $0.qualified + ".set" } ?? idTypesHolder(suffix) + ".set"
         for handle in layout.handles where !handle.shared {
-            document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in self.handle(&code, layout.handles, handle, access) }, handle: handle.name))
+            document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in self.handle(&code, layout.handles, handle, access, idTypeSet) }, handle: handle.name))
+        }
+        if schemaSet == nil && holdsIdValues(layout.handles.filter { !$0.shared }) {
+            let shared = options.split != .none
+            document.units.append(GesCodeUnit(owner: "", write: { code in idTypes(&code, idTypesHolder(suffix), layout.sources, layout.isBuiltin, shared) }, outside: true))
         }
         for set in GesModelPlanner.tagSets(layout) where !layout.sharedTagSets.contains(set.name) {
             document.units.append(

@@ -4,7 +4,7 @@ import copy
 import unittest
 from pathlib import Path
 from core.corpus import InvalidDocument, read_corpus
-from checks.network_checks import compare, prepare
+from checks.network_checks import compare, prepare, text_ids
 
 
 class NetworkInputTests(unittest.TestCase):
@@ -339,6 +339,14 @@ class NetworkInputTests(unittest.TestCase):
         for case in (self.case('handshake-loopback', sources=named), self.case('handshake-loopback', optional=['network-id-values'], sources=plain)):
             with self.subTest(case=case.metadata['networkApi']), self.assertRaises(InvalidDocument):
                 prepare(case)
+
+    def test_a_client_that_names_an_id_by_its_text_needs_the_spelling_check(self):
+        self.assertEqual(['network-id-values', 'network-id-spelling'], self.cases['other-spelling'].metadata['requires']['optional'])
+        self.assertTrue(text_ids({'side': 'client', 'handles': [{'type': 'P', 'id': '["a"]'}]}))
+        self.assertTrue(text_ids({'side': 'client', 'type': 'P', 'root': '["a"]'}))
+        self.assertTrue(text_ids({'side': 'client', 'operations': [{'entry': {'id': '["a"]'}}]}))
+        self.assertFalse(text_ids({'side': 'client', 'handles': [{'type': 'P', 'id': {'type': ':List', 'items': []}}]}))
+        self.assertFalse(text_ids({'side': 'client', 'handle': {'id': 7}}))
 
     def test_client_end_cases_reach_the_adapter(self):
         request = prepare(self.cases['backoff'])

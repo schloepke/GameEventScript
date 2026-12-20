@@ -7,6 +7,45 @@
 // The canonical JSON form of a layout: members in a fixed order, two spaces of indentation, one value per line, integers
 // as exact decimals and binary64 values as their bit patterns. Both ports write identical bytes.
 enum GesSchemaLayoutJson {
+    // The smallest generation layout that holds a handle type with the id, written without white space outside strings: the
+    // form a TypeScript handle of an id of several values binds its handle type from.
+    static func idLayout(_ name: String, _ id: GesLayoutEncoding) -> String {
+        var json = Writer()
+        json.beginObject()
+        json.number("layout", Int64(GesSchemaLayout.version))
+        json.beginArray("types")
+        json.endArray()
+        json.beginArray("handles")
+        json.beginObject()
+        json.string("name", name)
+        json.key("id")
+        encoding(&json, id)
+        json.endObject()
+        json.endArray()
+        json.endObject()
+        var compact = ""
+        var quoted = false
+        var escaped = false
+        for character in json.text.unicodeScalars {
+            if quoted {
+                compact.unicodeScalars.append(character)
+                if escaped {
+                    escaped = false
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == "\"" {
+                    quoted = false
+                }
+            } else if character == "\"" {
+                compact.unicodeScalars.append(character)
+                quoted = true
+            } else if character != " " && character != "\n" {
+                compact.unicodeScalars.append(character)
+            }
+        }
+        return compact
+    }
+
     static func write(_ layout: GesSchemaLayout) -> String {
         var json = Writer()
         json.handleProjections = layout.networks.contains { !$0.stores.isEmpty }
@@ -311,6 +350,15 @@ enum GesSchemaLayoutJson {
             json.number("maxCount", encoding.maxCount)
             json.number("width", Int64(encoding.width))
             if encoding.untrimmed { json.boolean("untrimmed", true) }
+            if let set = encoding.idSet {
+                json.key("set")
+                self.encoding(&json, set)
+            } else if !encoding.idRecord.isEmpty {
+                json.string("record", encoding.idRecord)
+                json.beginArray("fields")
+                for field in encoding.idFields { self.field(&json, field, member: true) }
+                json.endArray()
+            }
         case .bytes:
             json.number("maxCount", encoding.maxCount)
             json.number("width", Int64(encoding.width))

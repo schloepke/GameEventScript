@@ -113,7 +113,7 @@ A handle whose Text spells the List in the other order is no id of the type: res
 gesBlock: case
 id: other-spelling
 requires:
-  optional: [network-id-values]
+  optional: [network-id-values, network-id-spelling]
 networkApi:
   sources: ["schema :State as { n: :Number integer between 0 and 9 }\ntype :TagName as :Text max 24\nhandle @WorkflowList of :State with id :List(:TagName) max 8 versioned by hash(#ges)\nhandle @Note of :State keyed by @WorkflowList with part :Number integer between 0 and 9\nwire schema :Open as { list: @WorkflowList }\nnetwork :Game as {\n  client sends :Open reliable\n  server owns @WorkflowList\n  server owns @Note\n}\n"]
   network: "Game"

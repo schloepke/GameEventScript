@@ -13,6 +13,46 @@ namespace GameEventScript.Generator;
 // as exact decimals and binary64 values as their bit patterns. Both ports write identical bytes.
 internal static class GesSchemaLayoutJson
 {
+    // The smallest generation layout that holds a handle type with the id, written without white space outside strings: the
+    // form a TypeScript handle of an id of several values binds its handle type from.
+    internal static string IdLayout(string name, GesLayoutEncoding id)
+    {
+        var json = new Writer();
+        json.BeginObject();
+        json.Number("layout", GesSchemaLayout.Version);
+        json.BeginArray("types");
+        json.EndArray();
+        json.BeginArray("handles");
+        json.BeginObject();
+        json.String("name", name);
+        json.Key("id");
+        Encoding(json, id);
+        json.EndObject();
+        json.EndArray();
+        json.EndObject();
+        var text = json.ToString();
+        var compact = new StringBuilder(text.Length);
+        var quoted = false;
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            if (quoted)
+            {
+                compact.Append(character);
+                if (character == '\\') compact.Append(text[++index]);
+                else if (character == '"') quoted = false;
+            }
+            else if (character == '"')
+            {
+                compact.Append(character);
+                quoted = true;
+            }
+            else if (character is not (' ' or '\n')) compact.Append(character);
+        }
+
+        return compact.ToString();
+    }
+
     internal static string Write(GesSchemaLayout layout)
     {
         var json = new Writer { HandleProjections = layout.Networks.Exists(network => network.Stores.Count > 0) };
@@ -430,6 +470,19 @@ internal static class GesSchemaLayoutJson
                 json.Number("maxCount", encoding.MaxCount);
                 json.Number("width", encoding.Width);
                 if (encoding.Untrimmed) json.Boolean("untrimmed", true);
+                if (encoding.IdSet is { } set)
+                {
+                    json.Key("set");
+                    Encoding(json, set);
+                }
+                else if (encoding.IdRecord.Length > 0)
+                {
+                    json.String("record", encoding.IdRecord);
+                    json.BeginArray("fields");
+                    foreach (var field in encoding.IdFields) Field(json, field, member: true);
+                    json.EndArray();
+                }
+
                 break;
             case GesLayoutKind.Bytes:
                 json.Number("maxCount", encoding.MaxCount);

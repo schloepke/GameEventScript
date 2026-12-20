@@ -481,7 +481,7 @@ final class GesComputedEmitter {
     }
 
     /// The id of an operand where one of the two is the root of a handle: the root's id, or a root handle's own.
-    private func rootKey(_ operand: GesComputedNode) -> String { operand.op == .meta ? metaKey(operand) : swift || ts ? "id" : "Id" }
+    private func rootKey(_ operand: GesComputedNode) -> String { operand.op == .meta ? metaKey(operand) : idMember(operand.identified) }
 
     /// The value of an operand of a tag or handle comparison, for a root the handle it belongs to; the conditions of its
     /// presence are added to `present`.

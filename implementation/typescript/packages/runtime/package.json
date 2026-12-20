@@ -33,6 +33,10 @@
       "types": "./dist/encode.d.ts",
       "default": "./dist/encode.js"
     },
+    "./handle-id": {
+      "types": "./dist/handle-id.d.ts",
+      "default": "./dist/handle-id.js"
+    },
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",

@@ -664,9 +664,20 @@ def codec_case(case, computed=False):
     if not raw.get('bind', 'document' not in raw and 'readDocument' not in raw):
         return False
     sources = [source for source in raw.get('sources', []) if isinstance(source, str)]
-    if any(GEOMETRY.search(source) for source in sources) or handle_ids.holds_values(sources):
+    if any(GEOMETRY.search(source) for source in sources):
+        return False
+    # A client takes a received id of several values as the Text it is; only the owner refuses another spelling.
+    if handle_ids.holds_values(sources) and any(isinstance(expected.get(key), dict) and 'error' in expected[key] for key in ('encoded', 'decoded')):
         return False
     return computed or not computed_case(case)
+
+
+def ids_case(case):
+    """Whether a layout-bound client answers a schemaApi case with its handle id functions (capability schema-values): the
+    case turns values into ids and texts into values for a handle type, which a layout reaching that type describes."""
+    raw = case.metadata.get('schemaApi')
+    expected = case.expected.get('schema')
+    return isinstance(raw, dict) and isinstance(expected, dict) and 'ids' in raw and 'ids' in expected
 
 
 def change_base_case(case):
@@ -679,10 +690,12 @@ def change_base_case(case):
 
 def client_missing(case, capabilities):
     """The capability a client without schema sources lacks for a schemaApi case, or None when it answers it: change-bases
-    for a change base, schema-values for a codec case and schema-computed for one that decodes computed fields; schema-api
-    for every other case."""
+    for a change base, schema-values for a codec or ids case and schema-computed for one that decodes computed fields;
+    schema-api for every other case."""
     if change_base_case(case):
         return None if 'change-bases' in capabilities else 'change-bases'
+    if ids_case(case):
+        return None if 'schema-values' in capabilities else 'schema-values'
     if 'schema-values' in capabilities and codec_case(case, 'schema-computed' in capabilities):
         return None
     if codec_case(case, True):
@@ -709,7 +722,7 @@ def compare(case, observed, codec=False):
     closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
-        expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase') if key in expected}
+        expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase', 'ids') if key in expected}
     differences = []
     def differ(path, wanted, seen):
         differences.append({'path': '/schema/' + path, 'expected': wanted, 'actual': seen})

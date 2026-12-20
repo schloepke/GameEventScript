@@ -5,7 +5,7 @@
 
 The independent corpus parser prepares each case as the runner sends it. Only the codec cases of the schema-values
 capability are selected (schema_api_checks.codec_case), with the decodings of computed fields that schema-computed adds,
-and the change bases of the change-bases capability (schema_api_checks.change_base_case); a client without schema sources
+the handle ids that schema-values also answers (schema_api_checks.ids_case), and the change bases of the change-bases capability (schema_api_checks.change_base_case); a client without schema sources
 skips the others. Each request adds its parameters as literals, which the exporter binds. With --check, it instead verifies that an exported fixture
 directory holds exactly these cases and their current Markdown documents (manifest SHA-256), so that a stale export fails
 before the run.
@@ -36,7 +36,7 @@ def prepare(corpus):
     cases = read_corpus(sorted(Path(corpus).rglob('*.md')))
     requests = []
     for case in cases:
-        if case.kind != 'schemaApi' or not (schema_api_checks.codec_case(case, computed=True) or schema_api_checks.change_base_case(case)):
+        if case.kind != 'schemaApi' or not (schema_api_checks.codec_case(case, computed=True) or schema_api_checks.change_base_case(case) or schema_api_checks.ids_case(case)):
             continue
         api = schema_api_checks.prepare(case)
         parameters = [{'name': parameter['name'], 'literal': literal(parameter)} for parameter in api['parameters']]

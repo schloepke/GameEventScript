@@ -181,8 +181,7 @@ extension GesCSharpEmitter {
     // without a version transmits none. A text id compares as a string, the same as its UTF-8 bytes apart from lone surrogates.
     private static func handleMembers(_ value: GesPlanValue, _ a: String, _ b: String) -> [(part: GesPlanValue, a: String, b: String)] {
         let (id, version, part) = handleParts(value)
-        let root = value.handleRoot != nil ? ".Root" : ""
-        var members: [(part: GesPlanValue, a: String, b: String)] = [(id, "\(a)\(root).Id", "\(b)\(root).Id")]
+        var members: [(part: GesPlanValue, a: String, b: String)] = [(id, a + idMember(value, camel: false), b + idMember(value, camel: false))]
         if let version { members.append((version, "\(a).Version", "\(b).Version")) }
         if let part { members.append((part, "\(a).Part", "\(b).Part")) }
         return members
@@ -249,6 +248,7 @@ extension GesCSharpEmitter {
                 code.line("\(local) = \(type).FromBytes(hash\(partNode));")
             } else if part.encoding.kind == .text {
                 code.line("\(local) = GesWireRules.ReadText(ref reader, \(part.encoding.width), \(part.encoding.maxCount), null, \(path(part)));")
+                if part.base == "Id" && holdsIdValues(value) { code.line("if (!\(idType(value)).IsIdText(\(local))) \(fail("InvalidText", part))") }
             } else {
                 read(&code, part, local)
             }

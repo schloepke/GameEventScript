@@ -80,8 +80,15 @@ enum GesCSharpEmitter {
         var document = GesCodeDocument(header: header, prologue: prologue.text, space: space, parameters: !layout.parameters.isEmpty)
         if options.models == nil {
             let declared = layout.handles.map(\.model)
+            // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+            let idHolder = schemaSet.map { $0.qualified + ".Set" } ?? GesCSharpModelEmitter.idTypesHolder(GesSchemaPlanner.suffix(header, options))
+            let idSet = idHolder + (schemaSet == nil ? ".Set" : "")
             for handle in layout.handles {
-                document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in GesCSharpModelEmitter.handle(&code, declared, handle.model, access) }, handle: handle.name))
+                document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in GesCSharpModelEmitter.handle(&code, declared, handle.model, access, idSet) }, handle: handle.name))
+            }
+            if schemaSet == nil && GesCSharpModelEmitter.holdsIdValues(declared) {
+                let shared = options.split != .none
+                document.units.append(GesCodeUnit(owner: "") { code in GesCSharpModelEmitter.idTypes(&code, idHolder, layout.sources, layout.isBuiltin, shared) })
             }
         }
         for type in types {
@@ -1036,6 +1043,18 @@ enum GesCSharpEmitter {
         String(value.handleType.dropLast((value.handle!.name + "Handle").count)) + value.handleRoot!.name + "Handle"
     }
 
+    // Whether the id of a handle, its root's for a type with a part, holds several values, so that its type holds the canonical
+    // text (specs/Schemas.md#ids-of-several-values).
+    static func holdsIdValues(_ value: GesPlanValue) -> Bool { (value.handleRoot ?? value.handle!).model.idValues != nil }
+
+    // The member of a handle that holds its id, in the root for a type with a part: IdText for an id of several values.
+    static func idMember(_ value: GesPlanValue, camel: Bool) -> String {
+        (value.handleRoot != nil ? camel ? ".root." : ".Root." : ".") + (holdsIdValues(value) ? camel ? "idText" : "IdText" : camel ? "id" : "Id")
+    }
+
+    // The type that checks the text of an id of several values: the handle's, or its root's for a type with a part.
+    static func idType(_ value: GesPlanValue) -> String { value.handleRoot != nil ? handleRootType(value) : value.handleType }
+
     // Builds a handle from the locals `id`, `version` (where versioned) and `part`: a type with a part builds its root from the id,
     // with the version for an attached type, whose version is its root's, while a keyed type takes it as its own.
     static func handleConstruction(_ value: GesPlanValue, versioned: Bool, swift: Bool) -> String {
@@ -1046,6 +1065,12 @@ enum GesCSharpEmitter {
             return value.handleRoot != nil
                 ? "\(value.handleType)(uncheckedRoot: \(handleRootType(value))(uncheckedId: id\(rootVersion)), part: part\(keyed ? version : ""))"
                 : "\(value.handleType)(uncheckedId: id\(version))"
+        }
+        // A checked id of several values builds without being checked again.
+        if holdsIdValues(value) {
+            return value.handleRoot != nil
+                ? "new \(value.handleType)(\(handleRootType(value)).Unchecked(id\(rootVersion)), part\(keyed ? version : ""))"
+                : "\(value.handleType).Unchecked(id\(version))"
         }
         return value.handleRoot != nil
             ? "new \(value.handleType)(new \(handleRootType(value))(id\(rootVersion)), part\(keyed ? version : ""))"
@@ -1059,7 +1084,7 @@ enum GesCSharpEmitter {
     private static func writeHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
         let (id, version, part) = handleParts(value)
         code.open("{")
-        writeHandleKey(&code, id, target + (value.handleRoot != nil ? ".Root.Id" : ".Id"))
+        writeHandleKey(&code, id, target + idMember(value, camel: false))
         if let version {
             code.line("if (\(target).Version is not { } version) \(fail("MissingVersion", version))")
             if version.encoding.kind == .bytes {
@@ -1087,7 +1112,8 @@ enum GesCSharpEmitter {
     private static func readHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
         let (id, version, part) = handleParts(value)
         code.open("{")
-        readHandleKey(&code, id, "id", target + (value.handleRoot != nil ? ".Root.Id" : ".Id"))
+        readHandleKey(&code, id, "id", target + idMember(value, camel: false))
+        if holdsIdValues(value) { code.line("if (!\(idType(value)).IsIdText(id)) \(fail("InvalidText", id))") }
         if let version {
             if version.encoding.kind == .bytes {
                 code.line("Span<byte> hash = stackalloc byte[\(hashType(version)).Length];")

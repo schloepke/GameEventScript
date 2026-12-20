@@ -76,7 +76,12 @@ internal static partial class GesSwiftEmitter
         if (options.Models is null)
         {
             var handles = layout.Handles.ConvertAll(handle => handle.Model);
-            foreach (var handle in layout.Handles) document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => GesSwiftModelEmitter.Handle(code, handles, handle.Model, access), handle: handle.Name));
+            // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+            var idHolder = GesSwiftModelEmitter.IdTypesHolder(GesSchemaPlanner.Suffix(header, options));
+            var idTypes = schemaSet is not null ? schemaSet.Qualified + ".set" : idHolder + ".set";
+            foreach (var handle in layout.Handles) document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => GesSwiftModelEmitter.Handle(code, handles, handle.Model, access, idTypes), handle: handle.Name));
+            if (schemaSet is null && GesSwiftModelEmitter.HoldsIdValues(handles))
+                document.Units.Add(new GesCodeUnit("", code => GesSwiftModelEmitter.IdTypes(code, idHolder, layout.Sources, layout.Builtin, options.Split != GesSchemaSplit.None), outside: true));
         }
 
         var space = string.Concat(document.Space.ConvertAll(part => part + "."));
@@ -405,13 +410,16 @@ internal static partial class GesSwiftEmitter
         GesLayoutKind.Box => "GesBox(GesPoint(), GesPoint())",
         GesLayoutKind.Disc => "GesDisc(radius: 0)",
         GesLayoutKind.Schema when value.Packed is not null => TypeName(value) + "(uncheckedRawValue: 0)",
-        GesLayoutKind.Handle when value.HandleRoot is not null => $"{value.HandleType}(uncheckedRoot: {GesCSharpEmitter.HandleRootType(value)}(uncheckedId: {KeyZero(value.HandleRoot.Model.Id)}), part: {KeyZero(value.Handle!.Model.Part)})",
-        GesLayoutKind.Handle => $"{value.HandleType}(uncheckedId: {KeyZero(value.Handle!.Model.Id)})",
+        GesLayoutKind.Handle when value.HandleRoot is not null => $"{value.HandleType}(uncheckedRoot: {GesCSharpEmitter.HandleRootType(value)}(uncheckedId: {KeyZero(value.HandleRoot.Model)}), part: {KeyZero(value.Handle!.Model.Part)})",
+        GesLayoutKind.Handle => $"{value.HandleType}(uncheckedId: {KeyZero(value.Handle!.Model)})",
         _ => TypeName(value) + "()"
     };
 
     // The smallest key of a handle: an empty Text or the minimum, so the placeholder of a new record is a valid handle.
     private static string KeyZero(GesHandleKey key) => key.IsText ? "\"\"" : Long(key.Minimum);
+
+    // The smallest id of a handle; an empty set for a set of several values, whose canonical text it is.
+    private static string KeyZero(GesModelHandle handle) => handle.IdValues is { IsSet: true } ? "\"[]\"" : KeyZero(handle.Id);
 
     // `var` for a local that later code assigns, `let` for one it only reads, so that Swift warns about neither.
     private static string Binding(bool assigned) => assigned ? "var" : "let";
@@ -1071,7 +1079,7 @@ internal static partial class GesSwiftEmitter
     {
         var (id, version, part) = GesCSharpEmitter.HandleParts(value);
         code.Open("do {");
-        WriteHandleKey(code, id, target + (value.HandleRoot is not null ? ".root.id" : ".id"));
+        WriteHandleKey(code, id, target + GesCSharpEmitter.IdMember(value, true));
         if (version is not null)
         {
             code.Line($"guard let version = {target}.version else {{ {Throw("missingVersion", version)} }}");
@@ -1094,7 +1102,8 @@ internal static partial class GesSwiftEmitter
     {
         var (id, version, part) = GesCSharpEmitter.HandleParts(value);
         code.Open("do {");
-        ReadHandleKey(code, id, "id", target + (value.HandleRoot is not null ? ".root.id" : ".id"));
+        ReadHandleKey(code, id, "id", target + GesCSharpEmitter.IdMember(value, true));
+        if (GesCSharpEmitter.HoldsIdValues(value)) code.Line($"guard {GesCSharpEmitter.IdType(value)}.isIdText(id) else {{ {Throw("invalidText", id)} }}");
         if (version is not null)
         {
             if (version.Encoding.Kind == GesLayoutKind.Bytes)

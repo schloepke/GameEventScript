@@ -3,4 +3,5 @@
 
 using System.Runtime.CompilerServices;
 
+[assembly: InternalsVisibleTo("GameEventScript.Network.Sockets")]
 [assembly: InternalsVisibleTo("GameEventScript.Network.Tests")]

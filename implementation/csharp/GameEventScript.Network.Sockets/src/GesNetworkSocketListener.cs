@@ -22,7 +22,7 @@ namespace GameEventScript.Network.Sockets;
 /// the HTTP upgrade, or for UDP reads the shared socket, validates unknown addresses and routes each datagram to its
 /// client; the host takes each ready client with <see cref="Accept"/> on its own thread. At most 64 clients wait or
 /// upgrade at once, accepting pauses while they do, and one IP address holds at most 8 of them; its further sockets
-/// are closed. As an <see cref="IGesNetworkAcceptor"/> it accepts the clients of a server end.
+/// are closed. Behind a trusted proxy the bound of 8 counts the address of the client. As an <see cref="IGesNetworkAcceptor"/> it accepts the clients of a server end.
 /// </summary>
 public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
 {
@@ -37,15 +37,17 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     private readonly string? _path;
     // The origins a WebSocket upgrade must name, or null to accept any.
     private readonly HashSet<string>? _origins;
+    // The proxies whose X-Forwarded-For names the client of a WebSocket upgrade.
+    private readonly GesNetworkSocketProxies _proxies;
     private readonly Channel<Pending> _pending = Channel.CreateBounded<Pending>(new BoundedChannelOptions(PendingClients) { SingleReader = true });
     // The places of the clients that wait or upgrade; accepting waits for one.
     private readonly SemaphoreSlim _places = new(PendingClients);
     // The waiting and upgrading clients of each IP address, under its own lock.
-    private readonly Dictionary<IPAddress, int> _addresses = [];
+    private readonly Dictionary<GesNetworkAddress, int> _addresses = [];
     private readonly CancellationTokenSource _cancel = new();
     private bool _disposed;
 
-    private GesNetworkSocketListener(IPEndPoint endPoint, GesBoundNetwork network, GesNetworkOptions options, GesNetworkTransport transport, string? path, HashSet<string>? origins = null)
+    private GesNetworkSocketListener(IPEndPoint endPoint, GesBoundNetwork network, GesNetworkOptions options, GesNetworkTransport transport, string? path, HashSet<string>? origins = null, IEnumerable<string>? trustedProxies = null)
     {
         ArgumentNullException.ThrowIfNull(endPoint);
         _network = network ?? throw new ArgumentNullException(nameof(network));
@@ -57,6 +59,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         _options = options;
         _path = path;
         _origins = origins;
+        _proxies = new GesNetworkSocketProxies(trustedProxies);
         if (transport == GesNetworkTransport.Datagram)
         {
             LocalEndPoint = StartDatagrams(endPoint);
@@ -97,14 +100,20 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     /// case; an upgrade without exactly one <c>Origin</c> header naming one of them receives 403 and is closed. Null, the
     /// default, accepts every origin, as clients outside a browser send none.
     /// </param>
+    /// <param name="trustedProxies">
+    /// The addresses, such as <c>10.0.0.5</c>, and networks, such as <c>10.0.0.0/8</c>, of the proxies in front of this listener.
+    /// For an upgrade from one of them the address of the client is the one it forwards in <c>X-Forwarded-For</c>, through
+    /// several trusted proxies if need be. Every address in the list can claim any client address, so name only the proxies
+    /// themselves, never a network that clients share. Null, the default, reads no header.
+    /// </param>
     /// <returns>The listener. It speaks plain <c>ws</c>; a browser client needs <c>wss</c> through a TLS-terminating proxy.</returns>
-    /// <exception cref="ArgumentException">The path does not start with <c>/</c>; the allowed origins are empty or hold an empty origin or one with characters other than visible ASCII; or the options use another transport, name an insecure test key seed or are out of range, or set no server security.</exception>
+    /// <exception cref="ArgumentException">The path does not start with <c>/</c>; the allowed origins are empty or hold an empty origin or one with characters other than visible ASCII; a trusted proxy is no address or network; or the options use another transport, name an insecure test key seed or are out of range, or set no server security.</exception>
     /// <exception cref="SocketException">The address cannot be bound.</exception>
-    public static GesNetworkSocketListener ListenWebSocket(IPEndPoint endPoint, string path, GesBoundNetwork network, GesNetworkOptions options, IEnumerable<string>? allowedOrigins = null)
+    public static GesNetworkSocketListener ListenWebSocket(IPEndPoint endPoint, string path, GesBoundNetwork network, GesNetworkOptions options, IEnumerable<string>? allowedOrigins = null, IEnumerable<string>? trustedProxies = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!path.StartsWith('/')) throw new ArgumentException("The path starts with '/'.", nameof(path));
-        return new(endPoint, network, options, GesNetworkTransport.Message, path, Origins(allowedOrigins));
+        return new(endPoint, network, options, GesNetworkTransport.Message, path, Origins(allowedOrigins), trustedProxies);
     }
 
     // The checked allowlist of origins in ASCII lowercase, or null without one.
@@ -135,10 +144,10 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         if (!_pending.Reader.TryRead(out var pending)) return null;
         Leave(pending.Address);
         var connection = GesNetworkConnection.CreateServer(_network, now, _options);
-        if (pending.Peer != null) return GesNetworkSocketSession.FromPeer(connection, pending.Peer, Signal);
+        if (pending.Peer != null) return GesNetworkSocketSession.FromPeer(connection, pending.Peer, Signal, pending.Address);
         return pending.WebSocket != null
-            ? GesNetworkSocketSession.FromWebSocket(connection, pending.WebSocket, pending.Owner!, Signal)
-            : GesNetworkSocketSession.FromStream(connection, pending.Owner!.GetStream(), pending.Owner!, Signal);
+            ? GesNetworkSocketSession.FromWebSocket(connection, pending.WebSocket, pending.Owner!, Signal, pending.Address)
+            : GesNetworkSocketSession.FromStream(connection, pending.Owner!.GetStream(), pending.Owner!, Signal, pending.Address);
     }
 
     IGesNetworkLink? IGesNetworkAcceptor.Accept(long now) => Accept(now);
@@ -177,8 +186,10 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
                     throw;
                 }
 
-                var address = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
-                if (!Enter(address))
+                var address = GesNetworkSocketProxies.Address(client.Client.RemoteEndPoint);
+                // All clients of a trusted proxy share its address, so they count for their own once the request names it.
+                var proxied = address is { } peer && _proxies.Trusts(peer);
+                if (!Enter(proxied ? null : address))
                 {
                     _places.Release();
                     client.Dispose();
@@ -187,7 +198,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
 
                 client.NoDelay = true;
                 if (_path == null) Offer(new Pending(client, null, null, address));
-                else _ = UpgradeAsync(client, address);
+                else _ = UpgradeAsync(client, address, proxied);
             }
         }
         catch (Exception exception) when (exception is SocketException or ObjectDisposedException or OperationCanceledException)
@@ -210,9 +221,9 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     }
 
     // Counts a client of the address; false when the address already holds its limit or the listener is disposed.
-    private bool Enter(IPAddress? address)
+    private bool Enter(GesNetworkAddress? client)
     {
-        if (address == null) return !_disposed;
+        if (client is not { WithoutPort: var address }) return !_disposed;
         lock (_addresses)
         {
             if (_disposed) return false;
@@ -224,9 +235,9 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     }
 
     // Gives back the place of a client that no longer waits or upgrades.
-    private void Leave(IPAddress? address)
+    private void Leave(GesNetworkAddress? client)
     {
-        if (address != null)
+        if (client is { WithoutPort: var address })
         {
             lock (_addresses)
             {
@@ -241,8 +252,10 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         _places.Release();
     }
 
-    private async Task UpgradeAsync(TcpClient client, IPAddress? address)
+    // Answers the upgrade of a client. One behind a trusted proxy counts for no address until its request head names its own.
+    private async Task UpgradeAsync(TcpClient client, GesNetworkAddress? address, bool proxied)
     {
+        var counted = proxied ? null : address;
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token);
@@ -250,10 +263,17 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
             var stream = client.GetStream();
             var request = await ReadRequestAsync(stream, timeout.Token).ConfigureAwait(false);
             var response = request == null ? Status(400, "Bad Request") : Answer(request, _path!, _origins);
+            if (response.Upgrade && proxied)
+            {
+                address = _proxies.Client(address!.Value, request!);
+                if (Enter(address)) counted = address;
+                else response = Status(429, "Too Many Requests");
+            }
+
             await stream.WriteAsync(Encoding.ASCII.GetBytes(response.Text), timeout.Token).ConfigureAwait(false);
             if (!response.Upgrade)
             {
-                Leave(address);
+                Leave(counted);
                 client.Dispose();
                 return;
             }
@@ -263,7 +283,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         }
         catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
         {
-            Leave(address);
+            Leave(counted);
             client.Dispose();
         }
     }
@@ -329,8 +349,8 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     private static (string Text, bool Upgrade) Status(int code, string reason) =>
         ($"HTTP/1.1 {code} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", false);
 
-    // A client that waits for the host, holding a place of its IP address.
-    private readonly record struct Pending(TcpClient? Owner, WebSocket? WebSocket, GesNetworkDatagramPeer? Peer, IPAddress? Address) : IDisposable
+    // A client that waits for the host, holding a place of its address.
+    private readonly record struct Pending(TcpClient? Owner, WebSocket? WebSocket, GesNetworkDatagramPeer? Peer, GesNetworkAddress? Address) : IDisposable
     {
         public void Dispose()
         {

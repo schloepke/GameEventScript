@@ -3398,6 +3398,12 @@ extension VisibilityWire {
             /// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.
             func connection(client: Int) throws -> GesNetworkConnection { try end.connection(client: client) }
 
+            /// The address of a client's transport, after a resumption that of the new one; the last one while the client is suspended.
+            /// - Parameter client: The client.
+            /// - Returns: The address, or nil when the transport has none.
+            /// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.
+            func remoteAddress(client: Int) throws -> GesNetworkAddress? { try end.remoteAddress(client: client) }
+
             /// Encodes a record and publishes it on the route `server publishes :Lobby reliable`, to the subscribed clients.
             /// - Parameter value: The record.
             /// - Returns: The status of `GesNetworkServerEnd.publish(route:payload:)`.

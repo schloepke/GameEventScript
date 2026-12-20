@@ -1316,6 +1316,12 @@ internal static partial class GesSwiftEmitter
             code.Line("/// - Parameter client: The client.");
             code.Line("/// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.");
             code.Line($"{access}func connection(client: Int) throws -> GesNetworkConnection {{ try end.connection(client: client) }}");
+            code.Blank();
+            code.Line("/// The address of a client's transport, after a resumption that of the new one; the last one while the client is suspended.");
+            code.Line("/// - Parameter client: The client.");
+            code.Line("/// - Returns: The address, or nil when the transport has none.");
+            code.Line("/// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.");
+            code.Line($"{access}func remoteAddress(client: Int) throws -> GesNetworkAddress? {{ try end.remoteAddress(client: client) }}");
         }
 
         foreach (var route in end.Outgoing)

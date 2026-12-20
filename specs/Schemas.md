@@ -3459,7 +3459,10 @@ refusing, per-client closing, and, when the side publishes topics, subscribing a
 topic (C# `ArgumentException`, Swift `GesApiError.invalidArgument`). *Since: Unreleased — `Unpublish(Topic)`.* For
 [reconnecting and resuming](Network.md#reconnecting) the client's typed end forwards `SetToken(token)` (Swift
 `setToken(_:)`, TypeScript `setToken(token)`) and the server's `Resume(client, previous)` (Swift
-`resume(client:previous:)`), each failing like the end's method. *Since: Unreleased — `SetToken`, `Resume`.*
+`resume(client:previous:)`), each failing like the end's method. *Since: Unreleased — `SetToken`, `Resume`.* The
+server's `RemoteAddress(client)` (Swift `remoteAddress(client:)`) gives the [address](Network.md#client-addresses) of a
+client's transport like the end's method, also inside the handler methods, whose parameters do not carry it.
+*Since: Unreleased — `RemoteAddress`.*
 
 **Ticks.** A side that publishes topics opens a [tick](Network.md#ticks) through its typed end. The nested `Tick` offers
 `Publish` per topic and `Include(Topic)`. C# `BeginTick()` returns it as a `readonly struct` whose `Dispose` closes the

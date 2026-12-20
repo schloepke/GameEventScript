@@ -468,6 +468,12 @@ A listener that serves browser pages only can name their origins, so pages of ot
 sessions: pass `allowedOrigins: ["https://game.example.com"]` (C# as the last argument of
 `ListenWebSocket`), and an upgrade from any other origin, or without one, receives 403.
 
+Behind the proxy every client seems to come from the proxy's address. Name the proxy as
+`trustedProxies: ["10.0.0.5"]` (C# the last argument too), and the listener takes the client's address
+from the `X-Forwarded-For` header the proxy writes. Name only the proxies themselves, never a network
+that clients share with them: every address in the list can claim any client address. The proxy must
+write `X-Forwarded-For`; GES reads no other header.
+
 **UDP.** A UDP session never waits for a lost packet before delivering newer ones, which suits fast
 games:
 
@@ -491,6 +497,79 @@ creates a connection only for a client that returns it, so a forged source addre
 Datagrams hold at most 1200 bytes by default, which passes almost every path. A listener holds at
 most 64 clients that wait for the end, at most 8 of them from one IP address. Open the port for UDP
 in the firewall.
+
+**Client addresses.** *(Since: Unreleased)* `RemoteAddress(client)` (Swift `remoteAddress(client:)`) of
+the server end and of its typed end gives the address a client connects from, also inside the handler:
+
+```csharp
+public void OnClientConnected(int client, GesNetworkSecurity security)
+{
+    if (game.RemoteAddress(client) is { } address) joins.Count(address.IsIPv4 ? address.WithoutPort : address.Prefix(64));
+}
+```
+
+```swift
+case .clientConnected(let client, _):
+    if let address = try game.remoteAddress(client: client) {
+        joins.count(address.isIPv4 ? address.withoutPort : try address.prefix(64))
+    }
+```
+
+`WithoutPort` is the key of a limit or a ban per address. An IPv6 client usually has a whole network of
+64 bits for itself, so `Prefix(64)` is the better key there. An in-process pair has no address, and a
+resumed client has the one of its new socket. Many players can share one address, so limit rather than
+identify with it. GES never logs an address; if you do, it is personal data of your players.
+
+`Refuse` in the `connecting` event gives a client a code, after the handshake's cryptography. To turn
+an address away before it, wrap the acceptor and close the link:
+
+```csharp
+sealed class Gate(GesNetworkSocketListener listener, Bans bans) : IGesNetworkAcceptor
+{
+    public IGesNetworkLink? Accept(long now)
+    {
+        while (listener.Accept(now) is { } session)
+        {
+            if (session.RemoteAddress is not { } address || !bans.Contains(address.WithoutPort)) return session;
+            session.Dispose();
+        }
+
+        return null;
+    }
+
+    public void Dispose() => listener.Dispose();
+}
+
+using var end = new GesNetworkServerEnd(Game.Bound, new Gate(listener, bans), new GesSystemClock());
+```
+
+```swift
+final class Gate: GesNetworkAcceptor {
+    private let listener: GesNetworkSocketListener
+    private let bans: Bans
+
+    init(_ listener: GesNetworkSocketListener, _ bans: Bans) {
+        self.listener = listener
+        self.bans = bans
+    }
+
+    func accept(now: Int64) throws -> GesNetworkSocketSession? {
+        while let session = try listener.accept(now: now) {
+            guard let address = session.remoteAddress, bans.contains(address.withoutPort) else { return session }
+            session.close()
+        }
+        return nil
+    }
+
+    func close() { listener.close() }
+}
+
+let end = try GesNetworkServerEnd(network: Net.Game.bound, acceptor: Gate(listener, bans), clock: GesSystemClock())
+```
+
+A TCP or WebSocket client sees the connection close, a UDP client times out. `WaitAsync` and `wait()`
+need the socket listener itself as acceptor, so a server with a wrapped one polls at its own pace, such as
+once per frame.
 
 **Reconnecting.** *(Since: Unreleased)* A client end with a reconnect policy connects again when its
 session loses the transport, times out or the server restarts; the connector opens a new socket for

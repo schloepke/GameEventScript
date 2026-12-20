@@ -1228,6 +1228,12 @@ enum GesSwiftEmitter {
             code.line("/// - Parameter client: The client.")
             code.line("/// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.")
             code.line("\(access)func connection(client: Int) throws -> GesNetworkConnection { try end.connection(client: client) }")
+            code.blank()
+            code.line("/// The address of a client's transport, after a resumption that of the new one; the last one while the client is suspended.")
+            code.line("/// - Parameter client: The client.")
+            code.line("/// - Returns: The address, or nil when the transport has none.")
+            code.line("/// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.")
+            code.line("\(access)func remoteAddress(client: Int) throws -> GesNetworkAddress? { try end.remoteAddress(client: client) }")
         }
         for route in end.outgoing {
             let root = roots(route.type)

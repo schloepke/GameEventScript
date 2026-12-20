@@ -2388,6 +2388,21 @@ enum GameEventScript.Network.GesLeaseViewState
   enum-field Mine = 1
   enum-field Other = 2
   enum-field Free = 3
+struct GameEventScript.Network.GesNetworkAddress
+  ctor GesNetworkAddress(System.ReadOnlySpan<System.Byte> bytes, System.Int32 port)
+  method GameEventScript.Network.GesNetworkAddress Prefix(System.Int32 length)
+  method System.Boolean Equals(GameEventScript.Network.GesNetworkAddress other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Boolean IsIn(GameEventScript.Network.GesNetworkAddress network, System.Int32 length)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Network.GesNetworkAddress Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Network.GesNetworkAddress left, GameEventScript.Network.GesNetworkAddress right)
+  method static System.Boolean op_Inequality(GameEventScript.Network.GesNetworkAddress left, GameEventScript.Network.GesNetworkAddress right)
+  property GameEventScript.Api.GesReadOnlyArray<System.Byte> Bytes { get }
+  property GameEventScript.Network.GesNetworkAddress WithoutPort { get }
+  property System.Boolean IsIPv4 { get }
+  property System.Int32 Port { get }
 sealed class GameEventScript.Network.GesNetworkClientEnd
   ctor GesNetworkClientEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkConnector connector, GameEventScript.Network.GesNetworkOptions options, System.ReadOnlySpan<System.Byte> token, GameEventScript.Api.IGesClock clock, GameEventScript.Network.GesNetworkReconnect reconnect)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()
@@ -2499,6 +2514,7 @@ struct GameEventScript.Network.GesNetworkEndEvent
   property GameEventScript.Api.GesSubscriptionRefusal Refusal { get }
   property GameEventScript.Api.GesSubscriptionTarget Subscription { get }
   property GameEventScript.Api.GesTransactionReason Reason { get }
+  property GameEventScript.Network.GesNetworkAddress? RemoteAddress { get }
   property GameEventScript.Network.GesNetworkEndEventKind Kind { get }
   property GameEventScript.Network.GesNetworkSecurity Security { get }
   property System.Boolean ByPeer { get }
@@ -2650,6 +2666,7 @@ enum GameEventScript.Network.GesNetworkSendStatus
   enum-field NotSubscribed = 5
 sealed class GameEventScript.Network.GesNetworkServerEnd
   ctor GesNetworkServerEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkAcceptor acceptor, GameEventScript.Api.IGesClock clock, System.Boolean subscribeAll, System.Int32 maxSuspended)
+  method GameEventScript.Network.GesNetworkAddress? RemoteAddress(System.Int32 client)
   method GameEventScript.Network.GesNetworkConnection Connection(System.Int32 client)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()
   method GameEventScript.Network.GesNetworkSendStatus Publish(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
@@ -2722,6 +2739,7 @@ interface GameEventScript.Network.IGesNetworkEndHandler
 interface GameEventScript.Network.IGesNetworkLink
   method System.Void Receive(System.Int64 now)
   method System.Void Transmit()
+  property GameEventScript.Network.GesNetworkAddress? RemoteAddress { get }
   property GameEventScript.Network.GesNetworkConnection Connection { get }
 interface GameEventScript.Network.IGesNetworkValueHandler
   method System.Void Handle(GameEventScript.Network.GesNetworkEndEvent networkEvent, GameEventScript.Runtime.Values.GesValue value)
@@ -2736,7 +2754,7 @@ sealed class GameEventScript.Network.Sockets.GesNetworkSocketListener
   method System.Void Dispose()
   method static GameEventScript.Network.Sockets.GesNetworkSocketListener ListenTcp(System.Net.IPEndPoint endPoint, GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.GesNetworkOptions options)
   method static GameEventScript.Network.Sockets.GesNetworkSocketListener ListenUdp(System.Net.IPEndPoint endPoint, GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.GesNetworkOptions options)
-  method static GameEventScript.Network.Sockets.GesNetworkSocketListener ListenWebSocket(System.Net.IPEndPoint endPoint, System.String path, GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.GesNetworkOptions options, System.Collections.Generic.IEnumerable<System.String> allowedOrigins)
+  method static GameEventScript.Network.Sockets.GesNetworkSocketListener ListenWebSocket(System.Net.IPEndPoint endPoint, System.String path, GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.GesNetworkOptions options, System.Collections.Generic.IEnumerable<System.String> allowedOrigins, System.Collections.Generic.IEnumerable<System.String> trustedProxies)
   property System.Net.IPEndPoint LocalEndPoint { get }
 sealed class GameEventScript.Network.Sockets.GesNetworkSocketSession
   method System.Void Dispose()
@@ -2746,6 +2764,7 @@ sealed class GameEventScript.Network.Sockets.GesNetworkSocketSession
   method static System.Threading.Tasks.Task<GameEventScript.Network.Sockets.GesNetworkSocketSession> ConnectTcpAsync(System.String host, System.Int32 port, GameEventScript.Network.GesNetworkConnection connection, System.Threading.CancellationToken cancellationToken)
   method static System.Threading.Tasks.Task<GameEventScript.Network.Sockets.GesNetworkSocketSession> ConnectUdpAsync(System.String host, System.Int32 port, GameEventScript.Network.GesNetworkConnection connection, System.Threading.CancellationToken cancellationToken)
   method static System.Threading.Tasks.Task<GameEventScript.Network.Sockets.GesNetworkSocketSession> ConnectWebSocketAsync(System.Uri uri, GameEventScript.Network.GesNetworkConnection connection, System.Threading.CancellationToken cancellationToken)
+  property GameEventScript.Network.GesNetworkAddress? RemoteAddress { get }
   property GameEventScript.Network.GesNetworkConnection Connection { get }
 static class GameEventScript.Network.Sockets.GesNetworkSocketWaits
   method static System.Threading.Tasks.ValueTask WaitAsync(GameEventScript.Network.GesNetworkClientEnd end, System.Threading.CancellationToken cancellationToken)

@@ -1298,6 +1298,12 @@ enum GesCSharpEmitter {
             code.line("/// <returns>The connection.</returns>")
             code.line("/// <exception cref=\"global::System.ArgumentException\">The client is not connected to the end.</exception>")
             code.line("public GesNetworkConnection Connection(int client) => End.Connection(client);")
+            code.blank()
+            code.line("/// <summary>Gets the address of a client's transport, after a resumption that of the new one; the last one while the client is suspended.</summary>")
+            code.line("/// <param name=\"client\">The client.</param>")
+            code.line("/// <returns>The address, or <see langword=\"null\"/> when the transport has none.</returns>")
+            code.line("/// <exception cref=\"global::System.ArgumentException\">The client is not connected to the end.</exception>")
+            code.line("public GesNetworkAddress? RemoteAddress(int client) => End.RemoteAddress(client);")
         }
         for route in end.outgoing {
             let root = roots(route.type)

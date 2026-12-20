@@ -2221,7 +2221,8 @@ A socket listener holds at most 64 clients that wait for the host or still run t
 WebSocket upgrade. Accepting pauses while it holds them all; a validated UDP `hello`
 beyond them is dropped, and the client sends it again. One IP address holds at most 8 of
 these clients: the listener closes its further TCP and WebSocket sockets and drops its
-further UDP `hello` packets. A client the host takes frees its place.
+further UDP `hello` packets. A client the host takes frees its place. The WebSocket clients
+of a [trusted proxy](#trusted-proxies) count for their own address *(Since: Unreleased)*.
 
 The WebSocket listener reads a request head of at most 16384 bytes including its empty
 line; a longer head is answered 400 and closed. A request on another path is answered
@@ -2274,6 +2275,7 @@ socket listeners and connects refuse options and connections that use it.
 | in-process pair | `GesNetworkPair` | `GesNetworkPair` |
 | simulated network | `GesNetworkSimulator` | `GesNetworkSimulator` |
 | address validation | `GesNetworkCookies` | `GesNetworkCookies` |
+| [client address](#client-addresses) | `GesNetworkAddress` | `GesNetworkAddress` |
 | server key | `GesNetworkKey` | `GesNetworkKey` |
 | security level | `GesNetworkSecurity` | `GesNetworkSecurity` |
 | reconnect policy | `GesNetworkReconnect` | `GesNetworkReconnect` |
@@ -2397,13 +2399,13 @@ the server owns to every client's connection in one [push round](#push-work), ea
 
 | End event | Data |
 | --- | --- |
-| `connecting` | server: client id, token and the [previous client](#resuming) whose resume key the `hello` presented, or none |
+| `connecting` | server: client id, [address](#client-addresses), token and the [previous client](#resuming) whose resume key the `hello` presented, or none |
 | `connected` | client: the reached security level |
 | `reconnecting` | client: attempt, delay, and code, detail and whether the peer closed of the drop *(Since: Unreleased)* |
 | `reconnected` | client: the reached security level and whether the session resumed *(Since: Unreleased)* |
-| `clientConnected` | server: client id and the reached security level |
+| `clientConnected` | server: client id, [address](#client-addresses) and the reached security level |
 | `clientSuspended` | server: client id, and code, detail and whether the peer closed of the drop of a client with a [resume window](#resuming) *(Since: Unreleased)* |
-| `clientResumed` | server: client id of the resumed client and the reached security level *(Since: Unreleased)* |
+| `clientResumed` | server: client id, [address](#client-addresses) of the resumed client and the reached security level *(Since: Unreleased)* |
 | `disconnected` | client: code, detail, whether the peer closed and the local cause |
 | `clientDisconnected` | server: client id, code, detail, whether the peer closed and the local cause |
 | `message` | client id on the server; route index and payload, borrowed until the handler returns |
@@ -2605,13 +2607,91 @@ whose end is gone, such as a reloaded browser page or a restarted process, conne
 and its previous client ends when the window passes or the host closes it. A restarted server holds no
 suspended clients.
 
+### Client addresses
+
+> **Since: Unreleased**
+
+A server end knows the address of each client's transport, so a host can limit, ban or record
+it. The transport's link supplies the address as an optional value, and the end reads it once,
+when it takes the link from the acceptor:
+
+| Transport | Address |
+| --- | --- |
+| TCP | the peer of the socket |
+| UDP | the validated address the datagrams come from |
+| WebSocket | the peer of the socket, or behind a [trusted proxy](#trusted-proxies) the address that proxy forwards |
+| in-process | none |
+| an own link | what it supplies, by default none |
+
+The events `connecting`, `clientConnected` and `clientResumed` carry the address. The end also
+gives it by client id, from the client's `connecting` event until the handler of its
+`clientDisconnected` event returns; an unknown id is a usage error. A [resumed](#resuming)
+client has the address of its new transport, which may differ; while it is suspended it has
+its last one. The address identifies no player: many clients can share one, and one client
+can change it.
+
+An address is an IPv4 or IPv6 address with a port from 0 to 65535, where 0 means unknown.
+An IPv4 address mapped into IPv6 (`::ffff:203.0.113.7`) is the IPv4 address, so a client has
+one address however the server listens. Addresses compare by value, the port included.
+Without its port an address is the key of a limit per address, and its *prefix*, the first
+bits with the others 0 and no port, the key of a limit per network.
+
+**Text.** An address prints as `203.0.113.7` or `2001:db8::1`, the latter in the form of RFC
+5952, and with a known port as `203.0.113.7:4711` or `[2001:db8::1]:4711`. Reading also
+accepts every other IPv6 spelling of RFC 4291, brackets without a port and port 0. White
+space, zone ids, host names, and leading zeros in an IPv4 address or a port are errors.
+
+**Refusing early.** An acceptor is an interface a host may wrap: the wrapper takes a link from the
+socket listener, reads its address, and closes a link it does not want before the end sees it.
+GES then has read no `hello` and derived no key; spent are the TCP connection, the WebSocket
+upgrade or the UDP address validation. A TCP or WebSocket client sees its transport end; a UDP
+client hears nothing and times out. Refusing a `connecting` client instead gives it a code and
+shows the host its token, after the handshake's cryptography.
+
+**Personal data.** An address can identify a person. GES only hands it to the host: it writes it
+into no log, trace, error text, recording or packet and forgets it with the client. The cookie of
+the [address validation](#address-validation) holds only a keyed hash of it. What a host stores
+of it is the host's matter.
+
+### Trusted proxies
+
+> **Since: Unreleased**
+
+Behind a proxy or load balancer the peer of every socket is the proxy. A WebSocket listener
+therefore takes an optional list of trusted proxies: addresses (`10.0.0.5`, `2001:db8::5`)
+and networks (`10.0.0.0/8`) without ports. An entry of another form, or a network with bits
+beyond its length, is an invalid argument. Without the list, the default, the listener reads
+no header. With it, the address of an upgrading client is found like this:
+
+1. Start with the peer of the socket.
+2. While the current address is in the list, take the next entry of `X-Forwarded-For` from
+   the right; several header lines count as one list in their order.
+3. Stop at the first address that is not in the list: it is the client's. Stop also at an entry
+   that is no address, and when none is left; then the last address reached counts.
+
+Each proxy appends the address it was called from, so the reading meets the entries of the
+trusted proxies first and never reaches what a client wrote itself; the header of a peer that is
+not in the list changes nothing. An entry is an address as above, with a port or not; a
+forwarded address without one has port 0. Other headers, such as `Forwarded` or `X-Real-IP`, and the
+PROXY protocol are not read.
+
+**Every address in the list can claim any client address.** The list must hold only the proxies
+themselves, never a network that clients share with them.
+
+All clients of a proxy share its address, so a socket from a trusted proxy counts only against the
+listener's 64 clients until its request is read, and then for the 8 of its client's address. An
+upgrade beyond them is answered 429 and closed. When the proxy forwards no address, its clients
+count for the proxy's.
+
 ### Waiting
 
 > **Since: 0.6.0**
 
 The socket packages wait on an end until one of its sockets has input or its next
 deadline passes, whichever comes first, without polling: C# `WaitAsync` and a blocking
-`Wait`, Swift `wait() async`. The core has no wait.
+`Wait`, Swift `wait() async`. The core has no wait. A server end can wait only when its
+acceptor is the socket listener itself; with a [wrapped acceptor](#client-addresses) the host
+polls at its own pace.
 
 ### Pairs
 

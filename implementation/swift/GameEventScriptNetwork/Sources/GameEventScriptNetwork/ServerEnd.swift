@@ -13,6 +13,8 @@ public final class GesNetworkServerEnd {
         let connection: GesNetworkConnection
         // The client's transport; none while it is suspended, and none once a resumption moved it to the previous client.
         var link: (any GesNetworkLink)?
+        // The address of the transport, also after the client lost it.
+        var remoteAddress: GesNetworkAddress?
         var left = false
         // Resuming (specs/Network.md#resuming): the end reported the client suspended, at the time and in the order; the
         // host resumed it and the next connected event reports it resumed; its transport moved to a previous client, and it
@@ -34,6 +36,7 @@ public final class GesNetworkServerEnd {
         init(id: Int, link: any GesNetworkLink) {
             self.id = id
             self.link = link
+            remoteAddress = link.remoteAddress
             connection = link.connection
         }
     }
@@ -121,6 +124,15 @@ public final class GesNetworkServerEnd {
     /// - Returns: The server connection of the client.
     /// - Throws: `GesApiError.invalidArgument` when no client has the id.
     public func connection(client: Int) throws -> GesNetworkConnection { try find(client).connection }
+
+    /// The address of a client's transport (specs/Network.md#client-addresses), from its `GesNetworkEndEventKind.connecting`
+    /// event until the handler of its `GesNetworkEndEventKind.clientDisconnected` event returns: after a resumption that of
+    /// the new transport, and while the client is suspended the last one. GES only hands it to the application and writes it
+    /// nowhere.
+    /// - Parameter client: The end-local client id.
+    /// - Returns: The address with its port, or nil when the transport has none, such as in process.
+    /// - Throws: `GesApiError.invalidArgument` when no client has the id.
+    public func remoteAddress(client: Int) throws -> GesNetworkAddress? { try find(client).remoteAddress }
 
     /// Publishes a state on a topic the server publishes to every subscribed client. In an open tick a latest state is
     /// a member of it. The end keeps the state as the topic's last one; for a reliable topic each client whose
@@ -402,6 +414,7 @@ public final class GesNetworkServerEnd {
         }
         resumed.connection.adopt(shell, max(clock.elapsedMicroseconds, shell.now))
         resumed.link = found.link
+        resumed.remoteAddress = found.remoteAddress
         resumed.resuming = true
         found.link = nil
         found.merged = true
@@ -501,7 +514,7 @@ public final class GesNetworkServerEnd {
                 for (id, kind) in waiting {
                     guard let client = byId[id] else { continue }
                     let open = client.connection.state != .closed
-                    try handler(GesNetworkEndEvent(kind, client: id, security: client.connection.security))
+                    try handler(GesNetworkEndEvent(kind, client: id, security: client.connection.security, remoteAddress: client.remoteAddress))
                     client.skipping = open && client.connection.state == .closed
                 }
             }
@@ -572,7 +585,7 @@ public final class GesNetworkServerEnd {
                     client.previous = previous
                     client.connecting = true
                     do {
-                        try handler(GesNetworkEndEvent(kind, client: client.id, source: next, security: .none, previous: previous))
+                        try handler(GesNetworkEndEvent(kind, client: client.id, source: next, security: .none, previous: previous, remoteAddress: client.remoteAddress))
                     } catch {
                         try finishConnecting(client)
                         throw error
@@ -584,8 +597,10 @@ public final class GesNetworkServerEnd {
                 }
                 if kind == .message || kind == .tick { received = true }
                 let open = connection.state != .closed
-                let security = kind == .clientConnected || kind == .clientResumed ? connection.security : .none
-                try handler(GesNetworkEndEvent(kind, client: client.id, source: next, security: security))
+                let connected = kind == .clientConnected || kind == .clientResumed
+                try handler(
+                    GesNetworkEndEvent(kind, client: client.id, source: next, security: connected ? connection.security : .none, remoteAddress: connected ? client.remoteAddress : nil)
+                )
                 skipping = open && connection.state == .closed
             }
             guard report, connection.state == .suspended, connection.detached, let link = client.link else { return }

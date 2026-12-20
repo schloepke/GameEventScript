@@ -159,6 +159,7 @@ final class GeneratedNetworkCodeTests: XCTestCase {
         XCTAssertEqual(clientEvents, ["chunk 3", "world 7 12.0", "tick 0", "received"])
         XCTAssertEqual(serverEvents, ["move 0 5.0", "fire 0", "received"])
         XCTAssertEqual(server.clientCount, 1)
+        XCTAssertNil(try server.remoteAddress(client: 0), "An in-process pair has no address.")
         XCTAssertThrowsError(try server.send(chunk, client: 9))
 
         struct Failure: Error {}

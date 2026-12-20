@@ -226,6 +226,7 @@ public sealed class GesNetworkGeneratedCodeTests
         CollectionAssert.AreEqual(new[] { "reconnected True" }, clientHandler.Events);
         CollectionAssert.AreEqual(new[] { "connecting 1 2 previous 0", "resumed 0" }, serverHandler.Events, "The token set while reconnecting reaches the server.");
         Assert.AreEqual(1, server.ClientCount);
+        Assert.IsNull(server.RemoteAddress(0), "An in-process pair has no address.");
         Assert.AreEqual(GesNetworkState.Connected, server.Connection(0).State);
         Assert.ThrowsExactly<InvalidOperationException>(() => server.Resume(0, 0), "Client 0 is not connecting.");
     }

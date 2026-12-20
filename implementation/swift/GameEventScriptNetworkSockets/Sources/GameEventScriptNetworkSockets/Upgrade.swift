@@ -3,6 +3,7 @@
 
 #if canImport(NIOSSL)
 
+    import GameEventScriptNetwork
     import GameEventScriptRuntime
     import NIOCore
     import NIOWebSocket
@@ -362,17 +363,23 @@
         private let origins: Set<String>?
         private let limit: Int
         private let queue: GesNetworkSocketQueue
-        // The client's IP address, which holds a place in the queue while the upgrade runs and while the client waits.
-        private let address: String?
+        // The trusted proxies when the peer is one of them: the client counts for no address until its request head names its own.
+        private let proxies: GesNetworkSocketProxies?
+        // The address of the peer, and of the client once a trusted proxy's request named it.
+        private var address: GesNetworkAddress?
+        // The address that holds a place in the queue while the upgrade runs and while the client waits.
+        private var counted: GesNetworkAddress?
         private var buffer: ByteBuffer?
         private var timeout: Scheduled<Void>?
         private var done = false
 
-        init(path: String, origins: Set<String>?, limit: Int, address: String?, queue: GesNetworkSocketQueue) {
+        init(path: String, origins: Set<String>?, proxies: GesNetworkSocketProxies?, limit: Int, address: GesNetworkAddress?, queue: GesNetworkSocketQueue) {
             self.path = path
             self.origins = origins
+            self.proxies = proxies
             self.limit = limit
             self.address = address
+            counted = proxies == nil ? address : nil
             self.queue = queue
         }
 
@@ -389,7 +396,7 @@
             timeout?.cancel()
             if !done {
                 done = true
-                queue.upgradeEnded(address, queued: false)
+                queue.upgradeEnded(counted, queued: false)
             }
         }
 
@@ -405,9 +412,15 @@
             let length = GesNetworkSocketUpgrade.headLength(buffer!)
             if length == nil && buffer!.readableBytes < GesNetworkSocketUpgrade.maxRequestBytes { return }
             // Like the C# listener, a head is at most 16384 bytes long including its empty line.
-            let response: (text: String, upgrade: Bool)
+            var response: (text: String, upgrade: Bool)
             if let length, length <= GesNetworkSocketUpgrade.maxRequestBytes {
-                response = GesNetworkSocketUpgrade.answer(buffer!.readString(length: length) ?? "", path: path, origins: origins)
+                let request = buffer!.readString(length: length) ?? ""
+                response = GesNetworkSocketUpgrade.answer(request, path: path, origins: origins)
+                if response.upgrade, let proxies, let peer = address {
+                    let client = proxies.client(peer, request)
+                    address = client
+                    if queue.enter(client) { counted = client } else { response = GesNetworkSocketUpgrade.status(429, "Too Many Requests") }
+                }
             } else {
                 response = GesNetworkSocketUpgrade.status(400, "Bad Request")
             }
@@ -453,7 +466,7 @@
             if done { return }
             done = true
             timeout?.cancel()
-            queue.upgradeEnded(address, queued: queued)
+            queue.upgradeEnded(counted, queued: queued)
         }
     }
 

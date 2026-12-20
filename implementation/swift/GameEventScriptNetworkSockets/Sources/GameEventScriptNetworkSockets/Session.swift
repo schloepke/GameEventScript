@@ -22,6 +22,10 @@
         /// The connection this session carries. Use it only where `receive(now:)` and `transmit()` are called.
         public let connection: GesNetworkConnection
 
+        /// The address of the client whose socket a listener accepted (specs/Network.md#client-addresses): the peer of the
+        /// socket, or behind a trusted proxy of a WebSocket listener the address it forwards; nil for the session of a client.
+        public let remoteAddress: GesNetworkAddress?
+
         // How packets travel on the channel.
         enum Framing {
             case stream
@@ -47,8 +51,16 @@
         private var outgoingCompleted = false
         private var closed = false
 
-        init(connection: GesNetworkConnection, channel: Channel, inbox: GesNetworkSocketInbox, framing: Framing, peer: GesNetworkDatagramPeer? = nil) {
+        init(
+            connection: GesNetworkConnection,
+            channel: Channel,
+            inbox: GesNetworkSocketInbox,
+            framing: Framing,
+            peer: GesNetworkDatagramPeer? = nil,
+            address: GesNetworkAddress? = nil
+        ) {
             self.connection = connection
+            remoteAddress = address
             self.inbox = inbox
             self.framing = framing
             packetBytes = connection.maxPacketBytes + 3
@@ -61,6 +73,7 @@
         // failure to open ends the transport through the inbox.
         init(connection: GesNetworkConnection, inbox: GesNetworkSocketInbox, framing: Framing, opening: GesNetworkSocketOpening) {
             self.connection = connection
+            remoteAddress = nil
             self.inbox = inbox
             self.framing = framing
             packetBytes = connection.maxPacketBytes + 3

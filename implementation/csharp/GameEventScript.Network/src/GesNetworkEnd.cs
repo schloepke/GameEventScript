@@ -18,6 +18,12 @@ public interface IGesNetworkLink : IDisposable
     GesNetworkConnection Connection { get; }
 
     /// <summary>
+    /// Gets the address of the client whose transport an acceptor accepted (specs/Network.md#client-addresses), or null, the
+    /// default, when the transport has none or does not know it. A server end reads it once, when it takes the link.
+    /// </summary>
+    GesNetworkAddress? RemoteAddress => null;
+
+    /// <summary>
     /// Passes every received packet to the connection, advances it to <paramref name="now"/> and reports the end of
     /// the transport with <see cref="GesNetworkConnection.TransportClosed"/>.
     /// </summary>
@@ -160,12 +166,13 @@ public readonly ref struct GesNetworkEndEvent
     private readonly string? _detail;
     private readonly string? _cause;
 
-    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkEvent source, GesNetworkSecurity security, bool resumed = false, int previous = -1)
+    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkEvent source, GesNetworkSecurity security, bool resumed = false, int previous = -1, GesNetworkAddress? remoteAddress = null)
     {
         Kind = kind;
         Client = client;
         Resumed = resumed;
         Previous = previous;
+        RemoteAddress = remoteAddress;
         Route = source.Route;
         Payload = source.Payload;
         _code = source.Code;
@@ -203,10 +210,11 @@ public readonly ref struct GesNetworkEndEvent
         Resumed = resumed;
     }
 
-    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkSecurity security)
+    internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkSecurity security, GesNetworkAddress? remoteAddress = null)
     {
         Kind = kind;
         Client = client;
+        RemoteAddress = remoteAddress;
         Previous = -1;
         Route = -1;
         Security = security;
@@ -232,6 +240,14 @@ public readonly ref struct GesNetworkEndEvent
     /// (specs/Network.md#resuming); -1 without one and for other events.
     /// </summary>
     public int Previous { get; }
+
+    /// <summary>
+    /// Gets the address of the client's transport on a <see cref="GesNetworkEndEventKind.Connecting"/>,
+    /// <see cref="GesNetworkEndEventKind.ClientConnected"/> or <see cref="GesNetworkEndEventKind.ClientResumed"/> event, after a
+    /// resumption that of the new transport (specs/Network.md#client-addresses); null for other events and when the transport
+    /// has none. <see cref="GesNetworkServerEnd.RemoteAddress"/> gives it at any time.
+    /// </summary>
+    public GesNetworkAddress? RemoteAddress { get; }
 
     /// <summary>Gets the route index of a message or transfer event; -1 for other events.</summary>
     public int Route { get; }

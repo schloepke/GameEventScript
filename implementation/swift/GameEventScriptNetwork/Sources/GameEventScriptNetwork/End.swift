@@ -9,6 +9,10 @@ public protocol GesNetworkLink: AnyObject {
     /// The connection this link carries.
     var connection: GesNetworkConnection { get }
 
+    /// The address of the client whose transport an acceptor accepted (specs/Network.md#client-addresses), or nil, the
+    /// default, when the transport has none or does not know it. A server end reads it once, when it takes the link.
+    var remoteAddress: GesNetworkAddress? { get }
+
     /// Passes every received packet to the connection, advances it to `now` and reports the end of the transport with
     /// `GesNetworkConnection.transportClosed()`.
     /// - Parameter now: The current time in microseconds.
@@ -21,6 +25,11 @@ public protocol GesNetworkLink: AnyObject {
 
     /// Releases the transport once the packets already handed to it have left. Does nothing when called again.
     func close()
+}
+
+extension GesNetworkLink {
+    /// No address, the default of a transport that has none or does not know it.
+    public var remoteAddress: GesNetworkAddress? { nil }
 }
 
 /// Opens the transport of a client end.
@@ -122,6 +131,11 @@ public struct GesNetworkEndEvent {
     /// hello presented, which the handler may resume with `GesNetworkServerEnd.resume(client:previous:)`
     /// (specs/Network.md#resuming); -1 without one and for other events.
     public let previous: Int
+    /// The address of the client's transport on a `GesNetworkEndEventKind.connecting`, `GesNetworkEndEventKind.clientConnected`
+    /// or `GesNetworkEndEventKind.clientResumed` event, after a resumption that of the new transport
+    /// (specs/Network.md#client-addresses); nil for other events and when the transport has none.
+    /// `GesNetworkServerEnd.remoteAddress(client:)` gives it at any time.
+    public let remoteAddress: GesNetworkAddress?
     /// The route index of a message or transfer event; -1 for other events.
     public let route: Int
     /// The message payload or the client's token; empty for other events. The bytes stay valid until the handler
@@ -195,10 +209,19 @@ public struct GesNetworkEndEvent {
     /// the reason `GesStoreRemovalReason.evicted`; empty for other events.
     public let evicted: [GesStoreRemoval]
 
-    init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity, resumed: Bool = false, previous: Int = -1) {
+    init(
+        _ kind: GesNetworkEndEventKind,
+        client: Int,
+        source: GesNetworkEvent,
+        security: GesNetworkSecurity,
+        resumed: Bool = false,
+        previous: Int = -1,
+        remoteAddress: GesNetworkAddress? = nil
+    ) {
         self.kind = kind
         self.client = client
         self.previous = previous
+        self.remoteAddress = remoteAddress
         route = source.route
         payload = source.payload
         code = source.code
@@ -228,8 +251,8 @@ public struct GesNetworkEndEvent {
         evicted = source.evicted
     }
 
-    init(_ kind: GesNetworkEndEventKind, client: Int, security: GesNetworkSecurity) {
-        self.init(kind, client: client, security: security, code: "", detail: "", byPeer: false, attempt: 0, delay: 0, resumed: false)
+    init(_ kind: GesNetworkEndEventKind, client: Int, security: GesNetworkSecurity, remoteAddress: GesNetworkAddress? = nil) {
+        self.init(kind, client: client, security: security, code: "", detail: "", byPeer: false, attempt: 0, delay: 0, resumed: false, remoteAddress: remoteAddress)
     }
 
     init(
@@ -241,11 +264,13 @@ public struct GesNetworkEndEvent {
         byPeer: Bool,
         attempt: Int,
         delay: Int64,
-        resumed: Bool
+        resumed: Bool,
+        remoteAddress: GesNetworkAddress? = nil
     ) {
         self.kind = kind
         self.client = client
         previous = -1
+        self.remoteAddress = remoteAddress
         route = -1
         payload = UnsafeRawBufferPointer(start: nil, count: 0)
         self.code = code

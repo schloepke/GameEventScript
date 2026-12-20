@@ -119,6 +119,17 @@ public sealed class GesNetworkServerEnd : IDisposable
     public GesNetworkConnection Connection(int client) => Find(client).Connection;
 
     /// <summary>
+    /// Gets the address of a client's transport (specs/Network.md#client-addresses), from its
+    /// <see cref="GesNetworkEndEventKind.Connecting"/> event until the handler of its
+    /// <see cref="GesNetworkEndEventKind.ClientDisconnected"/> event returns: after a resumption that of the new transport, and
+    /// while the client is suspended the last one. GES only hands it to the application and writes it nowhere.
+    /// </summary>
+    /// <param name="client">The end-local client id.</param>
+    /// <returns>The address with its port, or null when the transport has none, such as in process.</returns>
+    /// <exception cref="ArgumentException">No client has the id.</exception>
+    public GesNetworkAddress? RemoteAddress(int client) => Find(client).RemoteAddress;
+
+    /// <summary>
     /// Gets the listener an owner host registers with <see cref="GesHostBuilder.WithStoreListener"/> for each store the
     /// server owns: it pushes each commit's or report's changes to all clients in one round, as each client's
     /// <see cref="GesNetworkConnection.StoreListener"/> would push what that client's store subscriptions cover, but resolving,
@@ -414,6 +425,7 @@ public sealed class GesNetworkServerEnd : IDisposable
 
         resumed.Connection.Adopt(shell, Math.Max(_clock.ElapsedMicroseconds, shell.Now));
         resumed.Link = found.Link;
+        resumed.RemoteAddress = found.RemoteAddress;
         resumed.Resuming = true;
         found.Link = null;
         found.Merged = true;
@@ -544,7 +556,7 @@ public sealed class GesNetworkServerEnd : IDisposable
                 {
                     if (!_byId.TryGetValue(id, out var client)) continue;
                     var open = client.Connection.State != GesNetworkState.Closed;
-                    handler.Handle(new GesNetworkEndEvent(connectedKind, id, client.Connection.Security));
+                    handler.Handle(new GesNetworkEndEvent(connectedKind, id, client.Connection.Security, client.RemoteAddress));
                     client.Skipping = open && client.Connection.State == GesNetworkState.Closed;
                 }
 
@@ -658,7 +670,7 @@ public sealed class GesNetworkServerEnd : IDisposable
                     client.Connecting = true;
                     try
                     {
-                        handler.Handle(new GesNetworkEndEvent(kind, client.Id, next, GesNetworkSecurity.None, previous: previous));
+                        handler.Handle(new GesNetworkEndEvent(kind, client.Id, next, GesNetworkSecurity.None, previous: previous, remoteAddress: client.RemoteAddress));
                     }
                     finally
                     {
@@ -676,9 +688,9 @@ public sealed class GesNetworkServerEnd : IDisposable
                 }
 
                 received |= kind is GesNetworkEndEventKind.Message or GesNetworkEndEventKind.Tick;
-                var security = kind is GesNetworkEndEventKind.ClientConnected or GesNetworkEndEventKind.ClientResumed ? connection.Security : GesNetworkSecurity.None;
+                var connected = kind is GesNetworkEndEventKind.ClientConnected or GesNetworkEndEventKind.ClientResumed;
                 var open = connection.State != GesNetworkState.Closed;
-                handler.Handle(new GesNetworkEndEvent(kind, client.Id, next, security));
+                handler.Handle(new GesNetworkEndEvent(kind, client.Id, next, connected ? connection.Security : GesNetworkSecurity.None, remoteAddress: connected ? client.RemoteAddress : null));
                 skipping = open && connection.State == GesNetworkState.Closed;
             }
 
@@ -810,6 +822,9 @@ public sealed class GesNetworkServerEnd : IDisposable
 
         // The client's transport; none while it is suspended, and none once a resumption moved it to the previous client.
         internal IGesNetworkLink? Link = link;
+
+        // The address of the transport, also after the client lost it.
+        internal GesNetworkAddress? RemoteAddress = link.RemoteAddress;
         internal bool Left;
 
         // Resuming (specs/Network.md#resuming): the end reported the client suspended, at the time and in the order; the

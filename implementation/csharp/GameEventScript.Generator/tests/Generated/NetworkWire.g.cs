@@ -1474,6 +1474,12 @@ namespace GameEventScript.Tests.Generator.Network.Wire
             /// <exception cref="global::System.ArgumentException">The client is not connected to the end.</exception>
             public GesNetworkConnection Connection(int client) => End.Connection(client);
 
+            /// <summary>Gets the address of a client's transport, after a resumption that of the new one; the last one while the client is suspended.</summary>
+            /// <param name="client">The client.</param>
+            /// <returns>The address, or <see langword="null"/> when the transport has none.</returns>
+            /// <exception cref="global::System.ArgumentException">The client is not connected to the end.</exception>
+            public GesNetworkAddress? RemoteAddress(int client) => End.RemoteAddress(client);
+
             /// <summary>Encodes a record and publishes it on the route <c>server publishes :World latest at most every 50ms</c>, to the subscribed clients.</summary>
             /// <param name="value">The record.</param>
             /// <returns>The status of <see cref="GesNetworkServerEnd.Publish(int, ReadOnlySpan{byte})"/>.</returns>

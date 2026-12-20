@@ -655,6 +655,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - WebSocket origin allowlist: `GesNetworkSocketListener.ListenWebSocket` (C#, optional `allowedOrigins`) and
   `listenWebSocket(...allowedOrigins:)` (Swift) answer an upgrade without exactly one `Origin` header naming an allowed
   origin with 403 and close it; without an allowlist, the default, every origin upgrades (specs/Network.md#api).
+- Client addresses (specs/Network.md#client-addresses): `RemoteAddress(client)` (Swift `remoteAddress(client:)`) of
+  `GesNetworkServerEnd` and of the generated typed server ends gives the IP address and port of a client's transport, and
+  the events `Connecting`, `ClientConnected` and `ClientResumed` carry it. The new `GesNetworkAddress` reads, prints and
+  compares IPv4 and IPv6 addresses and gives their network (`Prefix`, `IsIn`). An own `IGesNetworkLink` (Swift
+  `GesNetworkLink`) may supply an address; without one there is none, as in process.
+- Trusted proxies (specs/Network.md#trusted-proxies): `GesNetworkSocketListener.ListenWebSocket` takes `trustedProxies`,
+  addresses and networks of proxies whose `X-Forwarded-For` header names the client. The bound of 8 waiting clients per
+  address then counts the address of the client instead of that of the proxy. Name only the proxies themselves: each
+  address in the list can claim any client address.
 - Type-directed names in documents: checked against a schema, a document writes a `:Type` field's value as `@Generator`,
   `@Generator(:Display)` or `:Navigation`, a `:HandlerSet` field's as a message set name, a `:Handler` field's as
   `SetLevel(level)` and an anchored Text as `fault.text`; models read them as their explicit forms. Every other place,

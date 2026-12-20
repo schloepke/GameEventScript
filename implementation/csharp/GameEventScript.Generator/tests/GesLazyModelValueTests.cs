@@ -83,7 +83,7 @@ public sealed class GesLazyModelValueTests
             var reactor = new ComputedModel.Reactor(random.Next(0, 1_000_000), random.Next(0, 60_000) / 1000.0, random.Next(0, 51) / 100.0, trim, cells,
                 random.Next(-1000, 1000), random.Next(0, 10_000) / 100.0, random.Next(0, 721) / 2.0, random.Next(0, 21) / 2.0);
             var value = reactor.ToGesValue();
-            var expected = ComputedModel.__GesModelValues6cf6a7f37c6560de.Value(reactor, false);
+            var expected = ComputedModel.__GesModelValuesb29fc79dc88aecce.Value(reactor, false);
             if (value.RecordSource is null)
             {
                 Assert.AreEqual(expected, value);
@@ -98,7 +98,7 @@ public sealed class GesLazyModelValueTests
             }
 
             Assert.AreEqual(reactor, ComputedModel.Reactor.FromGesValue(value));
-            foreach (var cell in cells) AssertLazy(cell.ToGesValue(), ComputedModel.__GesModelValues6cf6a7f37c6560de.Value(cell, false), "Cell");
+            foreach (var cell in cells) AssertLazy(cell.ToGesValue(), ComputedModel.__GesModelValuesb29fc79dc88aecce.Value(cell, false), "Cell");
         }
 
         Assert.IsGreaterThan(0, lazy);
@@ -109,10 +109,10 @@ public sealed class GesLazyModelValueTests
             foreach (var team in new ComputedModel.Card.TeamTag?[] { null, ComputedModel.Card.TeamTag.Red, ComputedModel.Card.TeamTag.Boss })
             {
                 var card = new ComputedModel.Card(ComputedModel.Card.KindTag.Boss, ComputedModel.Rank.Public, team, new ComputedModel.ProfileHandle(1), viewer, viewer is null);
-                AssertLazy(card.ToGesValue(), ComputedModel.__GesModelValues6cf6a7f37c6560de.Value(card, false), "Card");
+                AssertLazy(card.ToGesValue(), ComputedModel.__GesModelValuesb29fc79dc88aecce.Value(card, false), "Card");
                 Assert.AreEqual(card, ComputedModel.Card.FromGesValue(card.ToGesValue()));
                 var tally = new ComputedModel.Tally(3, ComputedModel.Tally.KindTag.Boss, new ComputedModel.ProfileHandle(1), viewer);
-                AssertLazy(tally.ToGesValue(), ComputedModel.__GesModelValues6cf6a7f37c6560de.Value(tally, false), "Tally");
+                AssertLazy(tally.ToGesValue(), ComputedModel.__GesModelValuesb29fc79dc88aecce.Value(tally, false), "Tally");
             }
         }
     }

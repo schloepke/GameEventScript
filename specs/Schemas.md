@@ -733,8 +733,8 @@ schema :SoundMade as {
   operations take the [same-unit and derivation rules](Language.md#quantities): `energy / duration` gives watts, `2N + 3J`
   is `schema.unitMismatch`. A percentage scales a number on its left (`x + 10%` is `x * 1.1`) or combines with another
   percentage; on the left of a number it is `schema.invalidExpression`. The expression gives exactly the field's type and
-  unit. The field is a `:Number`, `:Quantity`, `:Percentage` or `:Boolean` without constraints, or a [spatial
-  value](#computed-spatial-values) without an axis block or `max`, never a `key`, and takes no `default`.
+  unit. The field is a `:Number`, `:Quantity`, `:Percentage` or `:Boolean` without constraints, a Number or Quantity
+  written [`integer`](#computed-integers), or a [spatial value](#computed-spatial-values) without an axis block or `max`, never a `key`, and takes no `default`.
   A function reads a number or a percentage, whose ratio it takes, and gives a number: `sqrt` and `cbrt` give
   the root of a unit that is a square or cube in the derivation table (`sqrt` of `m²` is `m`), and of another unit, such
   as `m` or `m³` for `sqrt`, they are `schema.unitMismatch`; `sin`, `cos` and `tan` read radians as a plain number or
@@ -808,6 +808,26 @@ schema :SoundMade as {
   record is `schema.duplicateName`. Schemas have no `:filter`, whose list could only be counted or
   tested: `steps[:filter s where s.active][:count]` is `schema.syntax`, and `steps[:count s where s.active]` says it. The
   points of a Poly take `[:count]` alone.
+- <a id="computed-integers"></a>**Integers** (*Since: Unreleased*). `:Number integer computed by` and
+  `:Quantity(u) integer computed by` promise whole numbers: binding proves that the expression gives one within Int64
+  whatever the fields hold, so the virtual machine stays in its exact Int64 values, generated code gives the property an
+  [integer type](#integer-types), and a [`type at`](#dependent-fields) value at the field is whole. The word changes no
+  value. Without it a computed number stays what it was, however whole its expression is. Whole are
+  - a whole literal, let or constant, with its value as the range;
+  - a stored `integer` field with the range it declares, which is all of Int64 without one or where a parameter is a bound,
+    and an `integer` element likewise;
+  - a computed `integer` field with the range proven for it, in either order of declarations;
+  - a count, with or without a condition, from 0 to the `max` of its List or Poly, or to 2147483647 without one;
+  - a `sum` of whole elements or a whole projection, from 0 to that count times the element's bounds, so that the sums on
+    the way count too;
+  - `+`, `-` and `*` of whole numbers, the unary `-` and `abs`, whose bounds must lie within Int64;
+  - `min`, `max`, `clamp`, a choice and `default` with whole values, with the range that covers what they may give.
+
+  Everything else is `schema.invalidExpression` at the part that is not whole: a division, a percentage, a fraction, a
+  power, a function, rounding included, the length of a Vector, and a field or computed field without `integer`. A part
+  whose bounds may leave Int64, such as `n + 1` of a field without a range, is the same error at that operation; a range on
+  the field it reads repairs it. Conditions of a choice and of a count read any type. Only ranges are compared, so
+  `n - n` of a field without a range is refused too. A field may be `integer optional`.
 - <a id="computed-field-order"></a>**Order.** Of its own schema a computed field reads the stored fields and the computed
   fields declared before it; naming a later one is `schema.invalidExpression`. Of another schema, on a path or through an
   element, it reads every field, whatever the order of declarations and files. Through a [recursive List](#recursion) the
@@ -2008,7 +2028,7 @@ the other declaration.*
 | `schema.packedTooWide` | a packed schema's fields take more than 64 bits or more than its declared `packed(n)` |
 | `schema.invalidAbstract` | an abstract schema is a field type, list element, union alternative, a bound or checked root, or a model root |
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields), the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) reads an optional field that may be absent without `has value` or `default`; a party value, which may be absent too, never asks for a guard |
-| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate or selector, a second variable in one), has a condition in a [selector](#computed-selectors) that is no Boolean, gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
+| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints other than `integer`, an [`integer`](#computed-integers) expression that is not whole or may leave Int64 (*Since: Unreleased*), a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate or selector, a second variable in one), has a condition in a [selector](#computed-selectors) that is no Boolean, gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a network says [`trim text from client`](Network.md#trimmed-text) twice, a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
@@ -2115,7 +2135,7 @@ parameter <name> <kind>
 schema <TypeName> [packed <width>]
 let <name> <kind> <number>
 field <name> <type>
-computed <name> <kind> [optional] <expression>
+computed <name> <kind> [integer] [optional] <expression>
 message <MessageName> [tags <#tag> ...]
 argument <name or _ name> <type>
 messages <MessageName>
@@ -3933,8 +3953,9 @@ argument.
   protocol: their fields are storage that a read reuses, with presence flags and UTF-8 text, so a shared read-only
   property would need an allocating view; a program reads shared fields on models. *Since: 0.5.0.*
 - **Computed fields.** A [computed field](#computed-fields) is a read-only property of models and wire records alike,
-  derived on each read: `Double` (C# `double`) for a number or percentage ratio, `Double?` when it is `optional`, and
-  `Bool` for a Boolean; a required number that gives nothing reads as NaN. A spatial field is the runtime's `GesVector`,
+  derived on each read: `Double` (C# `double`) for a number or percentage ratio, the [integer type](#integer-types) of its
+  proven range for an [`integer`](#computed-integers) field (*Since: Unreleased*), an optional one when it is `optional`,
+  and `Bool` for a Boolean; a required number that gives nothing reads as NaN, which an `integer` never does. A spatial field is the runtime's `GesVector`,
   `GesPoint`, `GesBox`, `GesDisc` or `GesPoly`, optional when the field is; a required one that gives nothing reads with NaN
   components, NaN corners, a NaN centre and radius, or a polygon without points. Spatial fields and the numbers that read
   their parts keep the dynamic form, whose `GesComputed` helpers, such as `Vector`, `MovePoint`, `Scale`, `Length`,
@@ -3963,10 +3984,11 @@ argument.
   platform has; the helpers and the import are absent from a generation without them. A rounding of an operand whose
   declared range reaches beyond Int64 keeps the dynamic form, since the virtual machine saturates it.
   The virtual machine adds and multiplies whole numbers as exact Int64 values; where the declared ranges cannot exclude such
-  a result beyond 2^53 meeting another operand, as for an `integer` field without a range, the field keeps the dynamic
+  a result beyond 2^53 meeting another operand, as for an `integer` field without a range, or where a computed `integer` itself may lie beyond ±(2^53−1), the field keeps the dynamic
   form: a property over an internal method `__<field>()` that returns the exact GES value through the helpers that repeat
   the virtual machine. The bits hold for the values a record can hold on the wire; a value outside its declared range, which
-  no encoding carries, may differ in the last bit of a chain of whole numbers beyond 2^53 or in the sign of a zero. The
+  no encoding carries, may differ in the last bit of a chain of whole numbers beyond 2^53 or in the sign of a zero, and a
+  computed `integer` then stays within the bounds of its type. The
   checked-in code of `conformance/fixtures/SchemaGeneration/computed.gess` pins both forms. A computed field is no initializer
   parameter, is not stored, encoded or part of equality and `Codable`, and its name must not collide with a generated
   member, such as the presence flag `hasMain` of a field `main`. With `--values` a model's value carries it as decoding a
@@ -4030,9 +4052,10 @@ within Int32, `-2^31` to `2^31 - 1` inclusive, and in an `Int64` where a bound i
 beyond Int32, so that it holds every value of its range on a 32-bit platform such as wasm32 too. The rule holds wherever
 such a value appears in a model: a field, a List element, a Map value, a message argument, a message set parameter and a
 [packed](#packed-records-and-models) field; a model's integer [let](#declarations) takes the type of its value by the same
-rule. `:Number integer between -2147483648 and 2147483647` is an `Int`; `between 0 and 2147483648`, `between
+rule, and a computed [`integer`](#computed-integers) field that of its proven range: `passed: :Number integer computed by
+checks[:count check where check.done]` of a List with `max 4` is an `Int`. `:Number integer between -2147483648 and 2147483647` is an `Int`; `between 0 and 2147483648`, `between
 -2147483649 and 0` and a field without a range are an `Int64`. Wire records, handle ids and parts, revisions and party
-values hold every integer in an `Int64`, and C# holds every integer in a `long`; TypeScript chooses between `number` and
+values hold every integer, computed ones included, in an `Int64`, and C# holds every integer in a `long`; TypeScript chooses between `number` and
 `bigint` by the same kind of rule with the bound ±(2^53−1) ([TypeScript](#typescript)). Counts, indices and Dice rolls
 are no such values and stay `Int`.
 
@@ -4299,7 +4322,7 @@ the C# and Swift code does, with the same bytes, `wire.*` codes and paths.
 | Schema | TypeScript |
 | --- | --- |
 | Boolean | `boolean` |
-| integer Number, Quantity or Percentage whose bounds both lie within ±(2^53−1) | `number` |
+| integer Number, Quantity or Percentage, stored or computed, whose bounds both lie within ±(2^53−1) | `number` |
 | integer without a range or beyond ±(2^53−1), handle id | `bigint` |
 | fractional Number, Quantity or Percentage ratio | `number` (binary64) |
 | Text, Bytes | `string`, `Uint8Array` |
@@ -4429,7 +4452,8 @@ any, then `members` and `memberWidth`; a schema
   [computed fields](#computed-fields) `computed`, and a message `tags`. A constant has `name`, `type` and `unit` as a
   parameter, `value`, its exact decimal in base units, and `integer`. A computed field, which no field
   of `fields` repeats, has `name`, `type` (`Number`, `Quantity`, `Percentage`, `Boolean`, `Vector`, `Point`, `Box`, `Disc`
-  or `Poly`), `unit`, `optional`, `canonical`, its expression in the [canonical form](#canonical-form) the schema hash
+  or `Poly`), `unit`, only for an [`integer`](#computed-integers) field `integer` (`true`) with its proven `lower` and
+  `upper` (*Since: Unreleased*), `optional`, `canonical`, its expression in the [canonical form](#canonical-form) the schema hash
   covers, and `expression`, a node with `op` (the names of the canonical form, and `literal`, `field` and `item`), `type`
   (`Number`, `Percentage`, `Boolean`, `Record`, `List`, `Vector`, `Point`, `Box`, `Disc`, `Poly`, and *Since: Unreleased* `Tag` for a
   closed tag and `Handle`) and `unit`; a literal adds `value` (an exact decimal, `true`, `false` or a tag's name without `#`) and `integer`, a path `path`, the four

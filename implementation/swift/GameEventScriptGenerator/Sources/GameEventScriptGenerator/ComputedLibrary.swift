@@ -8,10 +8,12 @@
 /// resolved when the code is generated. Functions and powers add the math helpers, which only a generation that uses them
 /// holds. Both generators write identical text.
 enum GesComputedLibrary {
-    static func write(_ code: inout GesSchemaPlanner.Code, _ helper: String, swift: Bool, values: Bool, math: Bool, spatial: Bool = false) {
+    static func write(_ code: inout GesSchemaPlanner.Code, _ helper: String, swift: Bool, values: Bool, math: Bool, spatial: Bool, integers: Bool) {
         var text = (swift ? swiftHead : csharpHead) + (swift ? swiftStatic : csharpStatic)
+        if integers { text += "\n" + (swift ? swiftIntegers : csharpIntegers) }
         if math { text += "\n" + (swift ? swiftMath : csharpMath) }
         if values { text += "\n" + (swift ? swiftValues : csharpValues) }
+        if values && integers { text += "\n" + (swift ? swiftIntegerValues : csharpIntegerValues) }
         if values && math { text += "\n" + (swift ? swiftMathValues : csharpMathValues) }
         if spatial { text += "\n" + (swift ? swiftSpatial : csharpSpatial) }
         text += "}"
@@ -210,6 +212,46 @@ enum GesComputedLibrary {
                 let second = b()
                 return second == true ? true : a == false && second == false ? false : nil
             }
+
+        """
+
+    private static let csharpIntegers = """
+            /// <summary>The integer of an integer field, held within Int64 where a record holds values outside their ranges.</summary>
+            internal static long ToInteger(double value)
+                => value >= 9223372036854775808d ? long.MaxValue : value < -9223372036854775808d ? long.MinValue : double.IsNaN(value) ? 0 : (long)value;
+
+            /// <summary>The integer of an optional integer field, absent where the expression gives nothing.</summary>
+            internal static long? ToOptionalInteger(double value) => double.IsNaN(value) ? null : ToInteger(value);
+
+        """
+
+    private static let swiftIntegers = """
+            /// The integer of an integer field, held within Int64 where a record holds values outside their ranges.
+            static func toInteger(_ value: Double) -> Int64 {
+                value >= 9_223_372_036_854_775_808.0 ? Int64.max : value < -9_223_372_036_854_775_808.0 ? Int64.min : value.isNaN ? 0 : Int64(value)
+            }
+
+            /// The integer of an optional integer field, absent where the expression gives nothing.
+            static func toOptionalInteger(_ value: Double) -> Int64? { value.isNaN ? nil : toInteger(value) }
+
+            /// The integer of an integer field whose range lies within Int32, held within Int.
+            static func toInt(_ value: Double) -> Int { Int(clamping: toInteger(value)) }
+
+            static func toOptionalInt(_ value: Double) -> Int? { value.isNaN ? nil : toInt(value) }
+
+        """
+
+    private static let csharpIntegerValues = """
+            internal static long WholeNumber(Value value) => value.Kind == 1 ? value.Whole : ToInteger(value.Number);
+
+            internal static long? OptionalWholeNumber(Value value) => value.Kind == 0 ? null : WholeNumber(value);
+
+        """
+
+    private static let swiftIntegerValues = """
+            static func wholeNumber(_ value: Value) -> Int64 { value.kind == 1 ? value.whole : toInteger(value.number) }
+
+            static func optionalWholeNumber(_ value: Value) -> Int64? { value.kind == 0 ? nil : wholeNumber(value) }
 
         """
 

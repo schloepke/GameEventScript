@@ -10,7 +10,7 @@ namespace GameEventScript.Generator;
 // globalThis. An operand that the helper evaluates only when it chooses it is a function.
 internal static partial class GesComputedLibrary
 {
-    internal static void WriteTypeScript(GesSchemaPlanner.Code code, string helper, bool values, bool math, bool spatial = false, bool gesValues = false)
+    internal static void WriteTypeScript(GesSchemaPlanner.Code code, string helper, bool values, bool math, bool spatial, bool integers, bool gesValues = false)
     {
         var text = new System.Text.StringBuilder();
         if (values) text.Append(TypeScriptValue).Append('\n');
@@ -18,6 +18,7 @@ internal static partial class GesComputedLibrary
         text.Append(TypeScriptStatic);
         if (math) text.Append('\n').Append(TypeScriptMath);
         if (values) text.Append('\n').Append(TypeScriptValues);
+        if (values && integers) text.Append('\n').Append(TypeScriptIntegerValues);
         if (values && math) text.Append('\n').Append(TypeScriptMathValues);
         if (spatial) text.Append('\n').Append(TypeScriptSpatial);
         if (values && gesValues) text.Append('\n').Append(TypeScriptGesValues);
@@ -47,6 +48,21 @@ export class @HELPER@Value {
         return this.kind === 1 ? Number(this.whole) : this.number;
     }
 }
+
+""";
+
+    private const string TypeScriptIntegerValues = """
+    /** The integer of an integer field, held within Int64 where a record holds values outside their ranges. */
+    static wholeNumber(value: @HELPER@Value): bigint {
+        if (value.kind === 1) return value.whole;
+        const number = @HELPER@.math.trunc(value.number);
+        return number >= 9223372036854775808 ? @HELPER@.maximum : number < -9223372036854775808 ? @HELPER@.minimum : BigInt(number);
+    }
+
+    /** The integer of an optional integer field, absent where the expression gives nothing. */
+    static optionalWholeNumber(value: @HELPER@Value): bigint | undefined {
+        return value.kind === 0 ? undefined : @HELPER@.wholeNumber(value);
+    }
 
 """;
 

@@ -175,7 +175,8 @@ internal static partial class GesSwiftEmitter
                 swift: true,
                 context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))) || rules.Exists(context.Computed.IsDynamic),
                 GesComputedEmitter.UsesMath(expressions),
-                GesComputedEmitter.UsesSpatial(expressions))));
+                GesComputedEmitter.UsesSpatial(expressions),
+                GesComputedEmitter.UsesIntegers(expressions))));
         return document;
     }
 

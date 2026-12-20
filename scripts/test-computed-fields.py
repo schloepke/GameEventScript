@@ -281,6 +281,7 @@ def self_test():
     assert literal({"type": ":Number.binary64", "value": "5e-324"}) == '("5e-324" as :Number)'
     assert literal({"type": ":Quantity.binary64", "value": "-Infinity", "unit": ":meter"}) == "(-infinity * 1m)"
     assert record_type(":Quantity(W) between 0W and 1kW step 1W") == ":Quantity(W)"
+    assert record_type(":Number integer optional") == ":Number" and record_type(":Quantity(m) integer") == ":Quantity(m)"
     assert record_type(":Tag(#a, #b) optional") == ":Tag" and record_type(":Rank optional", {"Rank"}) == ":Tag"
     assert record_type("@Profile~ optional") == "@Profile" and record_type(":Ranked", {"Rank"}) == ":Ranked"
     assert literal({"type": ":Handle", "value": "@Profile:4~9"}) == "@Profile(4)"

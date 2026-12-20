@@ -206,7 +206,8 @@ enum GesSwiftEmitter {
             let values = computed.needsValues(types.map { ($0.name, $0.layout.computed) }) || rules.contains { computed.isDynamic($0) }
             let math = GesComputedEmitter.usesMath(expressions)
             let spatial = GesComputedEmitter.usesSpatial(expressions)
-            document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: true, values: values, math: math, spatial: spatial) })
+            let integers = GesComputedEmitter.usesIntegers(expressions)
+            document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: true, values: values, math: math, spatial: spatial, integers: integers) })
         }
         return document
     }

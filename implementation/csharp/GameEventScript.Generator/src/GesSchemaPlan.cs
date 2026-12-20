@@ -298,6 +298,8 @@ internal static class GesSchemaPlanner
 
         public GesResolvedComputed[] Computed(string owner) => Type(owner)!.Layout.Computed;
 
+        public bool NarrowIntegers => false;
+
         // TypeScript wire records hold a closed Tag as its name; C# and Swift in an enum of its index.
         public bool TagNames => big is not null;
 

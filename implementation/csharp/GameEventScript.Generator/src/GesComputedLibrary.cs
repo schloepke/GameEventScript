@@ -11,13 +11,15 @@ namespace GameEventScript.Generator;
 // generators write identical text.
 internal static partial class GesComputedLibrary
 {
-    internal static void Write(GesSchemaPlanner.Code code, string helper, bool swift, bool values, bool math, bool spatial = false)
+    internal static void Write(GesSchemaPlanner.Code code, string helper, bool swift, bool values, bool math, bool spatial, bool integers)
     {
         var text = new System.Text.StringBuilder();
         text.Append(swift ? SwiftHead : CSharpHead);
         text.Append(swift ? SwiftStatic : CSharpStatic);
+        if (integers) text.Append('\n').Append(swift ? SwiftIntegers : CSharpIntegers);
         if (math) text.Append('\n').Append(swift ? SwiftMath : CSharpMath);
         if (values) text.Append('\n').Append(swift ? SwiftValues : CSharpValues);
+        if (values && integers) text.Append('\n').Append(swift ? SwiftIntegerValues : CSharpIntegerValues);
         if (values && math) text.Append('\n').Append(swift ? SwiftMathValues : CSharpMathValues);
         if (spatial) text.Append('\n').Append(swift ? SwiftSpatial : CSharpSpatial);
         text.Append('}');
@@ -214,6 +216,46 @@ enum @HELPER@ {
         let second = b()
         return second == true ? true : a == false && second == false ? false : nil
     }
+
+""";
+
+    private const string CSharpIntegers = """
+    /// <summary>The integer of an integer field, held within Int64 where a record holds values outside their ranges.</summary>
+    internal static long ToInteger(double value)
+        => value >= 9223372036854775808d ? long.MaxValue : value < -9223372036854775808d ? long.MinValue : double.IsNaN(value) ? 0 : (long)value;
+
+    /// <summary>The integer of an optional integer field, absent where the expression gives nothing.</summary>
+    internal static long? ToOptionalInteger(double value) => double.IsNaN(value) ? null : ToInteger(value);
+
+""";
+
+    private const string SwiftIntegers = """
+    /// The integer of an integer field, held within Int64 where a record holds values outside their ranges.
+    static func toInteger(_ value: Double) -> Int64 {
+        value >= 9_223_372_036_854_775_808.0 ? Int64.max : value < -9_223_372_036_854_775_808.0 ? Int64.min : value.isNaN ? 0 : Int64(value)
+    }
+
+    /// The integer of an optional integer field, absent where the expression gives nothing.
+    static func toOptionalInteger(_ value: Double) -> Int64? { value.isNaN ? nil : toInteger(value) }
+
+    /// The integer of an integer field whose range lies within Int32, held within Int.
+    static func toInt(_ value: Double) -> Int { Int(clamping: toInteger(value)) }
+
+    static func toOptionalInt(_ value: Double) -> Int? { value.isNaN ? nil : toInt(value) }
+
+""";
+
+    private const string CSharpIntegerValues = """
+    internal static long WholeNumber(Value value) => value.Kind == 1 ? value.Whole : ToInteger(value.Number);
+
+    internal static long? OptionalWholeNumber(Value value) => value.Kind == 0 ? null : WholeNumber(value);
+
+""";
+
+    private const string SwiftIntegerValues = """
+    static func wholeNumber(_ value: Value) -> Int64 { value.kind == 1 ? value.whole : toInteger(value.number) }
+
+    static func optionalWholeNumber(_ value: Value) -> Int64? { value.kind == 0 ? nil : wholeNumber(value) }
 
 """;
 

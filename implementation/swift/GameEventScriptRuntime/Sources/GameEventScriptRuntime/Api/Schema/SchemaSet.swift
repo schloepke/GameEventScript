@@ -399,7 +399,8 @@ public final class GesSchemaSet: @unchecked Sendable {
 
     /// Checks the expressions of all computed fields once every schema is composed, so that they read the computed fields of
     /// another schema whatever the order of declarations and files. Within a schema a computed field reads only those before
-    /// it, so one needs itself only through a recursive List, whose elements hold the same field.
+    /// it, so one needs itself only through a recursive List, whose elements hold the same field. An integer field is proven
+    /// once those it reads are.
     private func checkComputed() throws {
         var reads: [ObjectIdentifier: [(field: GesResolvedComputed, offset: Int)]] = [:]
         for declaration in ordered { try GesFileScope.checkComputed(declaration, &reads) }
@@ -413,6 +414,7 @@ public final class GesSchemaSet: @unchecked Sendable {
                     let needed = reads[ObjectIdentifier(current)]!
                     if next == needed.count {
                         finished[ObjectIdentifier(current)] = true
+                        if current.isInteger { try current.scope.checkWhole(current) }
                         continue
                     }
                     open.append((current, next + 1))
@@ -1298,6 +1300,7 @@ final class GesFileScope {
                             name: taken.name,
                             kind: taken.kind,
                             unit: taken.unit,
+                            isInteger: taken.isInteger,
                             isOptional: taken.isOptional || (with.allOptional && taken.kind != .boolean),
                             offset: taken.offset,
                             scope: taken.scope,
@@ -1315,6 +1318,7 @@ final class GesFileScope {
                     name: field.name,
                     kind: field.alternatives[0].kind,
                     unit: field.alternatives[0].unit,
+                    isInteger: field.alternatives[0].constraints.integer,
                     isOptional: field.marker == .optional,
                     offset: field.offset,
                     scope: self,
@@ -2236,6 +2240,7 @@ enum GesSchemaCanonical {
             computed.kind == .quantity || (computed.isSpatial && computed.unit != .none)
             ? "\(computed.kind.rawValue)(\(computed.unit.rawValue))" : computed.kind.rawValue
         output += "computed \(computed.name) " + spelled
+        if computed.isInteger { output += " integer" }
         if computed.isOptional { output += " optional" }
         output += " "
         GesComputedCanonical.write(computed.expression, &output)

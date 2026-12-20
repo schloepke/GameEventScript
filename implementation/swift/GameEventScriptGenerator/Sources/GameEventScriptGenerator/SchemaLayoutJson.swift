@@ -191,6 +191,11 @@ enum GesSchemaLayoutJson {
             json.string("name", field.name)
             json.string("type", field.kind.rawValue)
             json.string("unit", field.unit.rawValue)
+            if field.isInteger {
+                json.boolean("integer", true)
+                json.number("lower", field.lower)
+                json.number("upper", field.upper)
+            }
             json.boolean("optional", field.isOptional)
             json.string("canonical", field.expression)
             json.key("expression")

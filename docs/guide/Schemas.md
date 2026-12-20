@@ -285,7 +285,7 @@ Over a List, a computed field adds, counts and tests the elements:
 schema :Quest as {
   steps: :List(:Step) max 8
   points: :Number computed by steps[:sum step => step.points]
-  finished: :Number computed by steps[:count step where step.done]
+  finished: :Number integer computed by steps[:count step where step.done]
   complete: :Boolean computed by steps[:all step where step.done]
   started: :Boolean computed by steps[:any step where step.done]
 }
@@ -293,7 +293,12 @@ schema :Quest as {
 schema :Step as { points: :Number integer between 0 and 100, done: :Boolean }
 ```
 
-> **Since: Unreleased** — `:count` with a condition, `:any` and `:all` in schemas
+> **Since: Unreleased** — `:count` with a condition, `:any` and `:all` in schemas, `integer` computed fields
+
+With `integer` a computed field is an integer in generated code too, here an `Int` in Swift and a `long` in C#, where
+`points` is a `Double`. Loading the schema proves that the expression is whole and fits Int64, so it takes sums,
+differences, products and counts of whole numbers, `min`, `max`, `abs`, `clamp`, `default` and choices, but no division or
+rounding. A field it calculates with needs a range, as `points` of `:Step` has, or the result might not fit.
 
 See [computed fields](../../specs/Schemas.md#computed-fields).
 

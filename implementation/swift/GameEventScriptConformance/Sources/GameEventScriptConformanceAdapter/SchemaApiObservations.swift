@@ -133,6 +133,7 @@ enum SchemaApiObservations {
             result["computed"] = schema.computedFields.map { field -> [String: Any] in
                 var entry: [String: Any] = ["name": field.name, "kind": field.kind.rawValue]
                 if field.unit != .none { entry["unit"] = field.unit.rawValue }
+                if field.isInteger { entry["integer"] = true }
                 if field.isOptional { entry["optional"] = true }
                 entry["expression"] = field.expression
                 return entry

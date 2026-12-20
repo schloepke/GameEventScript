@@ -207,6 +207,7 @@ internal static class SchemaApiObservations
         if (schema.ComputedFields.Count > 0) result["computed"] = schema.ComputedFields.Select(field =>
         {
             var entry = Unit(new Dictionary<string, object?> { ["name"] = field.Name, ["kind"] = field.Kind.ToString() }, field.Unit);
+            if (field.IsInteger) entry["integer"] = true;
             if (field.IsOptional) entry["optional"] = true;
             entry["expression"] = field.Expression;
             return entry;

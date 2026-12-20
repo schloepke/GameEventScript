@@ -168,14 +168,22 @@ def computed_names(sources, root):
     return []
 
 
+def computed_integers(sources, root):
+    """The computed fields of the root schema written `integer`, whose properties are integers."""
+    return {name for name in computed_names(sources, root)
+            if any(re.search(rf"(?:^|[\n,{{])\s*{name}: :(?:Number|Quantity\([^)\n]*\)) integer\b[^\n,]*? computed by", text) for text in sources)}
+
+
 def bits(text):
     return format(struct.unpack(">Q", struct.pack(">d", float(text)))[0], "016x")
 
 
-def property_text(value):
-    """A computed property as the harness prints it: the bits of a binary64, a Boolean, nothing, or the kind of a spatial
-    value with the bits of its parts in one word."""
+def property_text(value, integer=False):
+    """A computed property as the harness prints it: the bits of a binary64, the digits of an integer, a Boolean, nothing, or
+    the kind of a spatial value with the bits of its parts in one word."""
     kind = value["type"]
+    if integer and kind != ":Nothing":
+        return "integer:" + value["value"]
     if kind == ":Nothing":
         return "nothing"
     if kind == ":Boolean":
@@ -244,9 +252,10 @@ def cases(paths):
                 outcome = ("ok", size if size is not None else len(api["decode"]) // 2) + ((written,) if isinstance(written, str) else ())
                 operations.append(("decode", api["decode"], "", limit, outcome))
                 names = computed_names(api["sources"], api["root"])
+                integers = computed_integers(api["sources"], api["root"])
                 if names:
                     entries = {entry["key"]: entry["value"] for entry in decoded["value"].get("entries", [])}
-                    expect = ("computed", " ".join(property_text(entries[name]) for name in names), ulps(case))
+                    expect = ("computed", " ".join(property_text(entries[name], name in integers) for name in names), ulps(case))
                     operations.append(("computed", api["decode"], "", limit, expect))
         encoded = expected.get("encoded")
         if isinstance(encoded, dict) and isinstance(encoded.get("bytes"), str) and "baseline" not in api:
@@ -358,6 +367,8 @@ def csharp_program(entries):
              "    private static string Hex(ReadOnlySpan<byte> bytes) { var text = new System.Text.StringBuilder(); foreach (var b in bytes) text.Append(b.ToString(\"x2\")); return text.ToString(); }",
              "    private static string P(double value) => double.IsNaN(value) ? \"nothing\" : ((ulong)BitConverter.DoubleToInt64Bits(value)).ToString(\"x16\");",
              "    private static string P(double? value) => value is { } present ? P(present) : \"nothing\";",
+             "    private static string P(long value) => \"integer:\" + value.ToString();",
+             "    private static string P(long? value) => value is { } present ? P(present) : \"nothing\";",
              "    private static string P(bool value) => value ? \"true\" : \"false\";",
              "    private static string B(double value) => ((ulong)BitConverter.DoubleToInt64Bits(value)).ToString(\"x16\");",
              "    private static string P(GesVector value) => double.IsNaN(value.X) ? \"nothing\" : \"vector:\" + B(value.X) + \",\" + B(value.Y) + \",\" + B(value.Z);",
@@ -435,6 +446,8 @@ def swift_program(entries):
              "        index = next", "    }", "    return result", "}", "",
              "func p(_ value: Double) -> String { value.isNaN ? \"nothing\" : String(value.bitPattern, radix: 16).leftPadded() }",
              "func p(_ value: Double?) -> String { value.map { p($0) } ?? \"nothing\" }",
+             "func p(_ value: Int64) -> String { \"integer:\" + String(value) }",
+             "func p(_ value: Int64?) -> String { value.map { p($0) } ?? \"nothing\" }",
              "func p(_ value: Bool) -> String { value ? \"true\" : \"false\" }",
              "func b(_ value: Double) -> String { String(value.bitPattern, radix: 16).leftPadded() }",
              "func p(_ value: GesVector) -> String { value.x.isNaN ? \"nothing\" : \"vector:\" + [value.x, value.y, value.z].map(b).joined(separator: \",\") }",
@@ -529,6 +542,7 @@ def typescript_program(entries):
               'function b(value: number): string { scratch.setFloat64(0, value); return scratch.getBigUint64(0).toString(16).padStart(16, "0"); }',
               'function points(values: readonly GesPoint[]): string { return values.map((point) => [point.x, point.y, point.z].map(b).join(",")).join(";"); }',
               "// A computed property as the other harnesses print it.",
+              'export function w(value: number | bigint | undefined): string { return value === undefined ? "nothing" : "integer:" + String(value); }',
               'export function p(value: unknown): string {',
               '    if (value === undefined) return "nothing";',
               '    if (typeof value === "boolean") return value ? "true" : "false";',
@@ -542,13 +556,13 @@ def typescript_program(entries):
               '}', "",
               'function run(schema: number, operation: string, data: Uint8Array, second: Uint8Array, limit: number): string {',
               '    switch (schema) {']
-    for index, root, key, delta, computed in entries:
+    for index, root, key, delta, computed, integers in entries:
         name = f"Case{index}.{root}"
         lines += [f"        case {index}: {{"]
         lines += [f'            if (operation === "key") return "ok " + String({name}.readKey(data));' if key else '            if (operation === "key") return "none";']
         lines += [f"            const record = new {name}();"]
         if computed:
-            values = ", ".join(f"p(record.{member(field, root, swift=True)})" for field in computed)
+            values = ", ".join(f"{'w' if field in integers else 'p'}(record.{member(field, root, swift=True)})" for field in computed)
             lines += ['            if (operation === "computed") {', "                record.read(data, limit);", f'                return "ok " + [{values}].join(" ");', "            }"]
         if delta:
             lines += ['            if (operation !== "decode") {', f"                const baseline = new {name}();", "                baseline.read(second);",
@@ -624,6 +638,9 @@ def self_test():
     assert verdict(("computed", half + " true", 0), f"ok {below} true", "")
     assert verdict(("computed", half + " true", 4), f"ok {below} false", "")
     assert verdict(("computed", half, 4), "ok nothing", "")
+    assert property_text({"type": ":Number.int64", "value": "7"}, True) == "integer:7" and property_text({"type": ":Nothing"}, True) == "nothing"
+    whole = ["schema :A as {\n  a: :Number integer optional computed by 1\n  b: :Quantity(m) integer computed by 1m\n  c: :Number computed by 2\n}\n"]
+    assert computed_names(whole, "A") == ["a", "b", "c"] and computed_integers(whole, "A") == {"a", "b"}
     vector = property_text({"type": ":Vector", "x": "0.5", "y": "0", "z": "-1"})
     assert verdict(("computed", vector, 0), f"ok {vector}", "") is None
     assert verdict(("computed", vector, 4), "ok " + vector.replace(half, below), "")
@@ -717,7 +734,7 @@ def main():
         else:
             (typescript / f"Case{index}.ts").write_text(typescript_code, encoding="utf-8")
             body = typescript_class(typescript_code, root)
-            typescript_entries.append((index, root, "static readKey(" in body, "readDelta(" in body, computed_names(sources, root)))
+            typescript_entries.append((index, root, "static readKey(" in body, "readDelta(" in body, computed_names(sources, root), computed_integers(sources, root)))
         delta = has_delta(code, root)
         # A Text key, or a Tag key without a set, reads as a string; every other key as a number.
         key = "text" if declares(code, root, " string ReadKey(") else declares(code, root, " ReadKey(")

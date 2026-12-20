@@ -435,6 +435,10 @@
     @_spi(Generator) public internal(set) var tags: [String]?
     /// The handle type a node of type Handle gives.
     var handle: GesResolvedHandle?
+    /// For a path, the declared type of the stored value it reaches, or the computed field it ends at, which lives as long as
+    /// its schema.
+    var stored: GesResolvedType?
+    unowned var computed: GesResolvedComputed?
     /// How many leading fields of the path `has value` around the read proves present.
     @_spi(Generator) public internal(set) var present = 0
     /// Whether the node gives nothing where an optional field it reads is absent; NaN, which is nothing too, is not counted.

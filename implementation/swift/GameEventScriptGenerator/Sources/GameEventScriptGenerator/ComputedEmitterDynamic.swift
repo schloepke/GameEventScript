@@ -23,20 +23,24 @@ extension GesComputedEmitter {
         let expression = cast(self.expression(field.tree, root), field)
         let property = Self.property(field.name, owner, swift: camelCase)
         let method = Self.method(field.name, owner, swift: camelCase)
-        let result = field.kind == .boolean ? "IsTrue" : field.isOptional ? "OptionalNumber" : "Number"
+        let exact = (ts ? "this." : "") + method + "()"
+        let result =
+            field.isInteger && (!ts || big(field))
+            ? wholeNumber(field, exact)
+            : call(field.kind == .boolean ? "IsTrue" : field.isOptional ? "OptionalNumber" : "Number", exact)
         summary(&code, field)
         if ts {
-            code.line("get \(property)(): \(Self.typeScriptType(field)) { return \(helper).\(camel(result))(this.\(method)()); }")
+            code.line("get \(property)(): \(propertyType(field)) { return \(result); }")
             code.blank()
             code.line("/** The exact GES value of `\(field.name)`, which other computed fields read. */")
             code.line("\(method)(): \(valueType) { return \(expression); }")
         } else if swift {
-            code.line("\(access.isEmpty ? "" : access + " ")var \(member(property)): \(Self.propertyType(field, swift: true)) { \(helper).\(camel(result))(\(method)()) }")
+            code.line("\(access.isEmpty ? "" : access + " ")var \(member(property)): \(propertyType(field)) { \(result) }")
             code.blank()
             code.line("/// The exact GES value of `\(field.name)`, which other computed fields read.")
             code.line("func \(method)() -> \(helper).Value { \(expression) }")
         } else {
-            code.line("\(access) \(Self.propertyType(field, swift: false)) \(property) => \(helper).\(result)(\(method)());")
+            code.line("\(access) \(propertyType(field)) \(property) => \(result);")
             code.blank()
             code.line("/// <summary>The exact GES value of <c>\(Self.escape(field.name))</c>, which other computed fields read.</summary>")
             code.line("internal \(helper).Value \(method)() => \(expression);")
@@ -53,17 +57,17 @@ extension GesComputedEmitter {
         let getter = field.isOptional ? "\(this)\(method)()" : call("Required" + field.kind.rawValue, "\(this)\(method)()")
         summary(&code, field)
         if ts {
-            code.line("get \(property)(): \(Self.typeScriptType(field)) { return \(getter); }")
+            code.line("get \(property)(): \(propertyType(field)) { return \(getter); }")
             code.blank()
             code.line("/** The GES value of `\(field.name)`, which other computed fields read. */")
             code.line("\(method)(): \(type) | undefined { return \(expression); }")
         } else if swift {
-            code.line("\(access.isEmpty ? "" : access + " ")var \(member(property)): \(Self.propertyType(field, swift: true)) { \(getter) }")
+            code.line("\(access.isEmpty ? "" : access + " ")var \(member(property)): \(propertyType(field)) { \(getter) }")
             code.blank()
             code.line("/// The GES value of `\(field.name)`, which other computed fields read.")
             code.line("func \(method)() -> \(type)? { \(expression) }")
         } else {
-            code.line("\(access) \(Self.propertyType(field, swift: false)) \(property) => \(getter);")
+            code.line("\(access) \(propertyType(field)) \(property) => \(getter);")
             code.blank()
             code.line("/// <summary>The GES value of <c>\(Self.escape(field.name))</c>, which other computed fields read.</summary>")
             code.line("internal \(type)? \(method)() => \(expression);")
@@ -263,8 +267,9 @@ extension GesComputedEmitter {
         let local = node.children[0].op == .item
         let (reach, source) = source(node.children[0], root)
         let list = reach.text
-        let item = local ? "part" : "item"
+        var item = local ? "part" : "item"
         let (value, locals) = node.children.count > 1 ? selector(source) { expression(node.children[1], root) } : (item, [])
+        item = variable(item, value, locals)
         let (points, point) = local ? ("corners", "corner") : ("points", "point")
         var body: [String]
         if ts {
@@ -296,9 +301,10 @@ extension GesComputedEmitter {
         let local = node.children[0].op == .item
         let (reach, source) = source(node.children[0], root)
         let list = reach.text
-        let item = local ? "part" : "item"
+        var item = local ? "part" : "item"
         let (value, locals) =
             node.children.count > 1 ? selector(source) { expression(node.children[1], root) } : (call(node.type == .percentage ? "ReadPercentage" : "Read", item), [])
+        item = variable(item, value, locals)
         let (sum, first, next) = local ? ("total", "start", "added") : ("sum", "first", "value")
         var body: [String]
         if ts {

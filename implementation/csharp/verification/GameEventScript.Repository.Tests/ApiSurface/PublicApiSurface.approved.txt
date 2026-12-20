@@ -1576,6 +1576,7 @@ struct GameEventScript.Api.GesSchemaBound
 sealed class GameEventScript.Api.GesSchemaComputedFieldInfo
   property GameEventScript.Api.GesQuantityUnit Unit { get }
   property GameEventScript.Api.GesSchemaTypeKind Kind { get }
+  property System.Boolean IsInteger { get }
   property System.Boolean IsOptional { get }
   property System.String Expression { get }
   property System.String Name { get }

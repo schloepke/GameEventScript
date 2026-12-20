@@ -466,6 +466,7 @@ public sealed class GesSchemaComputedFieldInfo
         Name = field.Name;
         Kind = field.Kind;
         Unit = field.Unit;
+        IsInteger = field.Integer;
         IsOptional = field.Optional;
         var builder = new System.Text.StringBuilder();
         GesComputedCanonical.Write(field.Expression, builder);
@@ -483,6 +484,9 @@ public sealed class GesSchemaComputedFieldInfo
 
     /// <summary>Gets the unit of a Quantity or a spatial value.</summary>
     public GesQuantityUnit Unit { get; }
+
+    /// <summary>Gets whether the field is written <c>integer</c>: its value is whole and lies within Int64, as binding proved.</summary>
+    public bool IsInteger { get; }
 
     /// <summary>Gets whether the value may be absent, which generated code then gives an optional type.</summary>
     public bool IsOptional { get; }

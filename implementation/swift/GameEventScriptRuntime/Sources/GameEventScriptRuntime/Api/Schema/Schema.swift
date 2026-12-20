@@ -286,6 +286,8 @@ public struct GesSchemaComputedFieldInfo: Sendable {
     public let kind: GesSchemaTypeKind
     /// The unit of a Quantity or a spatial value.
     public let unit: GesQuantityUnit
+    /// Whether the field is written `integer`: its value is whole and lies within Int64, as binding proved.
+    public let isInteger: Bool
     /// Whether the value may be absent, which generated code then gives an optional type.
     public let isOptional: Bool
     /// The checked expression in the prefix form of the canonical form, with literals as exact decimals.
@@ -297,6 +299,10 @@ public struct GesSchemaComputedFieldInfo: Sendable {
     /// For the rule test a generated model holds, `matches<Projection>`: the filtered projection whose rule it is; empty
     /// otherwise.
     @_spi(Generator) public let projection: String
+    /// The proven lower bound of an integer field.
+    @_spi(Generator) public let lower: Int64
+    /// The proven upper bound of an integer field.
+    @_spi(Generator) public let upper: Int64
     /// The computed type of the field, which is spatial for a Vector, Point, Box, Disc or Poly.
     @_spi(Generator) public var type: GesComputedType { kind == .boolean ? .boolean : kind == .percentage ? .percentage : GesResolvedComputed.spatial(kind) ?? .number }
     /// Whether the field holds a Vector, Point, Box, Disc or Poly.
@@ -309,7 +315,10 @@ public struct GesSchemaComputedFieldInfo: Sendable {
         self.projection = projection
         kind = field.kind
         unit = field.unit
+        isInteger = field.isInteger
         isOptional = field.isOptional
+        lower = field.range.lower
+        upper = field.range.upper
         var text = ""
         GesComputedCanonical.write(field.expression, &text)
         expression = text

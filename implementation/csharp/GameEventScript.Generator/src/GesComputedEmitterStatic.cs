@@ -63,7 +63,9 @@ internal sealed partial class GesComputedEmitter
         var analysis = new Analysis(owner);
         var facts = Analyze(field.Expression, analysis);
         Facts? result = null;
-        if (!analysis.Risky)
+
+        // An integer beyond the whole numbers of binary64 needs the exact value.
+        if (!analysis.Risky && (!field.Integer || Safe(field.Range)))
         {
             result = new Facts { Lower = facts.Lower, Upper = facts.Upper, Unrepresentable = facts.Unrepresentable };
             switch (field.Kind)
@@ -74,6 +76,9 @@ internal sealed partial class GesComputedEmitter
                     // A ratio that becomes infinite is no percentage, which the field's type turns into nothing.
                     result.MayBeNothing = facts.MayBeNothing || facts.Infinite || field.Optional;
                     break;
+                case var _ when field.Integer:
+                    result = Proven(field);
+                    break;
                 default:
                     result.MayBeNothing = facts.MayBeNothing || field.Optional;
                     break;
@@ -82,6 +87,15 @@ internal sealed partial class GesComputedEmitter
 
         _fields[(owner, field.Name)] = result;
         return result;
+    }
+
+    // The facts of an integer field, which binding has proven.
+    private static Facts Proven(GesResolvedComputed field)
+    {
+        var facts = Range(field.Range.Lower, field.Range.Upper);
+        facts.MayBeNothing = field.Optional;
+        facts.Unrepresentable = facts.Magnitude > Limit;
+        return facts;
     }
 
     private static Facts Unbounded(bool nothing) => new() { MayBeNothing = nothing, Unrepresentable = true };
@@ -457,7 +471,7 @@ internal sealed partial class GesComputedEmitter
         {
             var target = Array.Find(_access.Computed(reach.ComputedOwner), candidate => candidate.Name == reach.ComputedName)!;
             var known = Analyze(reach.ComputedOwner, target);
-            facts = known is null ? Unbounded(true) : new Facts { Lower = known.Lower, Upper = known.Upper, MayBeNothing = known.MayBeNothing, Unrepresentable = known.Unrepresentable };
+            facts = target.Integer ? Proven(target) : known is null ? Unbounded(true) : new Facts { Lower = known.Lower, Upper = known.Upper, MayBeNothing = known.MayBeNothing, Unrepresentable = known.Unrepresentable };
         }
         else facts = node.Type == GesComputedType.Boolean ? new Facts() : Declared(reach, node.Type == GesComputedType.Percentage);
 
@@ -505,7 +519,7 @@ internal sealed partial class GesComputedEmitter
     private string OptionalDouble(GesComputedReach reach, string member, string fallback)
     {
         if (_ts && reach.Integer && reach.Big) return $"({member} === undefined ? {fallback} : Number({member}))";
-        var number = reach.Integer && _swift ? $"{member}.map {{ Double($0) }}" : member;
+        var number = reach.Integer && _swift ? $"{(reach.Chained ? "(" + member + ")" : member)}.map {{ Double($0) }}" : member;
         return $"({number} ?? {fallback})";
     }
 
@@ -515,18 +529,21 @@ internal sealed partial class GesComputedEmitter
     private void Static(GesSchemaPlanner.Code code, GesResolvedComputed field, Facts facts, string access)
     {
         var root = _facts[field.Expression];
-        var value = Emit(field.Expression, Want.Plain, "");
+        var count = field.Integer && field.Expression.Op == GesComputedOp.Count;
+        var value = count ? StaticCount(field.Expression, "", whole: true) : Emit(field.Expression, Want.Plain, "");
         string text;
         if (field.Kind == GesSchemaTypeKind.Boolean) text = value.Value;
         else if (field.Kind == GesSchemaTypeKind.Percentage)
             text = field.Optional ? Call("OptionalRatio", value.Value) : root.Infinite || root.NegativeZero ? Call("Ratio", value.Value) : value.Value;
+        else if (count) text = _swift && !Narrow(field) ? $"Int64({value.Value})" : value.Value;
+        else if (field.Integer && !_ts) text = Call((field.Optional ? "ToOptionalInt" : "ToInt") + (Narrow(field) ? "" : "eger"), value.Value);
         else text = field.Optional ? Call("Optional", value.Value) : root.NegativeZero ? Call("PositiveZero", value.Value) : value.Value;
 
         Summary(code, field);
         var property = Property(field.Name, _owner, CamelCase);
         if (_ts)
         {
-            var head = $"get {property}(): {TypeScriptType(field)}";
+            var head = $"get {property}(): {PropertyType(field)}";
             if (head.Length + text.Length + 14 <= 120) code.Line($"{head} {{ return {text}; }}");
             else
             {
@@ -540,7 +557,7 @@ internal sealed partial class GesComputedEmitter
             return;
         }
 
-        var type = PropertyType(field, _swift);
+        var type = PropertyType(field);
         if (_swift)
         {
             var head = $"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {type}";
@@ -674,7 +691,7 @@ internal sealed partial class GesComputedEmitter
             case GesComputedOp.Not:
             {
                 var child = _facts[children[0]];
-                if (!child.MayBeNothing) return new Text("!" + Wrap(Emit(children[0], Want.Plain, root), 9), 9);
+                if (!child.MayBeNothing) return Negated(Emit(children[0], Want.Plain, root));
                 var operand = Emit(children[0], Want.Tri, root);
                 if (want == Want.Plain) return new Text(Wrap(operand, 6) + " == false", 5);
                 if (_ts) return new Text(Call("Not", operand.Value), 10);
@@ -724,13 +741,10 @@ internal sealed partial class GesComputedEmitter
                 return Fallback(node, want, root);
             case GesComputedOp.HasValue:
                 return HasValue(node, root);
-            case GesComputedOp.Count when children.Length > 1:
             case GesComputedOp.Any or GesComputedOp.All:
                 return StaticSelected(node, root);
             case GesComputedOp.Count:
-            {
-                return Count(Source(children[0], root).Reach.Text);
-            }
+                return StaticCount(node, root);
             case GesComputedOp.Sum:
                 return StaticSum(node, root);
             default:
@@ -876,7 +890,15 @@ internal sealed partial class GesComputedEmitter
                 return want == Want.Tri ? new Text($"{when} ? {text} : {Null}", 2) : new Text($"{when} && {Wrap(new Text(text, 10), 4)}", 4);
             }
 
-            if (target.Optional || reach.Nullable) text = $"({text} ?? {Nan})";
+            if (target.Integer)
+            {
+                var integer = new GesComputedReach { Integer = true, Big = Big(target), Chained = reach.Nullable && !target.Optional };
+                if (target.Optional || reach.Nullable) text = OptionalDouble(integer, text, Nan);
+                else if (conditions.Count == 0) return Double(integer, text);
+                else text = Double(integer, text).Value;
+            }
+            else if (target.Optional || reach.Nullable) text = $"({text} ?? {Nan})";
+
             return conditions.Count == 0 ? new Text(text, 10) : new Text($"{when} ? {text} : {Nan}", 2);
         }
 
@@ -1005,8 +1027,15 @@ internal sealed partial class GesComputedEmitter
         return new Text("!" + IsNan(Emit(child, Want.Plain, root)), 9);
     }
 
+    // A negation; Swift allows no `!` before another one.
+    private Text Negated(Text value) => new("!" + Wrap(value, _swift && value.Value.StartsWith("!", StringComparison.Ordinal) ? 10 : 9), 9);
+
+    // A count as binary64, or as the language's own integer where `whole` asks for it.
+    private Text StaticCount(GesComputedNode node, string root, bool whole = false)
+        => node.Children.Length > 1 ? StaticSelected(node, root, whole) : Count(Source(node.Children[0], root).Reach.Text, whole);
+
     // A count, `any` or `all` with a condition.
-    private Text StaticSelected(GesComputedNode node, string root)
+    private Text StaticSelected(GesComputedNode node, string root, bool whole = false)
     {
         var self = RecordRoot;
         var (reach, source) = Source(node.Children[0], self);
@@ -1022,7 +1051,7 @@ internal sealed partial class GesComputedEmitter
         if (value is "!true" or "!false") value = value == "!true" ? "false" : "true";
         if (value is "true" or "false")
         {
-            if (node.Op == GesComputedOp.Count) return value == "false" ? new Text(_ts ? "0" : "0.0", 10) : Count(Source(node.Children[0], root).Reach.Text);
+            if (node.Op == GesComputedOp.Count) return value == "false" ? new Text(_ts || whole ? "0" : "0.0", 10) : Count(Source(node.Children[0], root).Reach.Text, whole);
             if (node.Op == GesComputedOp.All == (value == "true")) return new Text(node.Op == GesComputedOp.All ? "true" : "false", 10);
             var list = Source(node.Children[0], root).Reach.Text;
             var some = node.Op == GesComputedOp.Any;
@@ -1031,11 +1060,11 @@ internal sealed partial class GesComputedEmitter
         }
 
         var call = Selected(node, reach.Text, value, precedence, locals);
-        if (node.Op != GesComputedOp.Count || _ts) return new Text(call, 10);
+        if (node.Op != GesComputedOp.Count || _ts || whole) return new Text(call, 10);
         return _swift ? new Text($"Double({call})", 10) : new Text($"(double){call}", 9);
     }
 
-    private Text Count(string list) => _swift ? new Text($"Double({list}.count)", 10) : _ts ? new Text($"{list}.length", 10) : new Text($"(double){list}.Count", 9);
+    private Text Count(string list, bool whole) => whole && !_ts ? new Text(list + (_swift ? ".count" : ".Count"), 10) : _swift ? new Text($"Double({list}.count)", 10) : _ts ? new Text($"{list}.length", 10) : new Text($"(double){list}.Count", 9);
 
     // A sum adds the projected elements from left to right; binary64 from 0 gives the bits of the virtual machine, which
     // starts with the first element and has no negative zero.
@@ -1048,6 +1077,7 @@ internal sealed partial class GesComputedEmitter
         var item = local ? "part" : "item";
         var (value, locals) = node.Children.Length > 1 ? Selector(source, () => Emit(node.Children[1], Want.Plain, self).Value)
             : (Double(_access.Element(item, source.Owner, source.Path), item).Value, new List<string>());
+        item = Variable(item, value, locals);
         var sum = local ? "total" : "sum";
         var end = CamelCase && !_ts ? "" : ";";
         var loop = _ts ? $"for (const {item} of {list})" : _swift ? $"for {item} in {list}" : $"foreach (var {item} in {list})";

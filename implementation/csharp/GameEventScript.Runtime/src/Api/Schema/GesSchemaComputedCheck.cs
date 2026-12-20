@@ -22,9 +22,15 @@ internal sealed class GesResolvedComputed
 
     internal GesQuantityUnit Unit { get; init; }
 
+    // Whether the type is written `integer`, whose expression binding proves whole and within Int64.
+    internal bool Integer { get; init; }
+
     internal bool Optional { get; init; }
 
     internal GesComputedNode Expression { get; set; } = null!;
+
+    // The proven range of an integer field.
+    internal GesWholeRange Range { get; set; }
 
     internal int Offset { get; init; }
 
@@ -114,9 +120,11 @@ internal sealed partial class GesFileScope
             var type = syntax.Alternatives;
             if (type.Length != 1 || type[0].Kind is not (GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Boolean
                     or GesSchemaTypeKind.Vector or GesSchemaTypeKind.Point or GesSchemaTypeKind.Box or GesSchemaTypeKind.Disc or GesSchemaTypeKind.Poly)
-                || type[0].Constraints is { } constraints && (constraints.Integer || constraints.Lower is not null || constraints.Step is not null || constraints.Delta is not null)
+                || type[0].Constraints is { } constraints && (constraints.Lower is not null || constraints.Step is not null || constraints.Delta is not null)
                 || type[0].Axes is not null || type[0].Max is not null || type[0].MaxName.Length > 0)
-                throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed field is a Number, Quantity, Percentage, Boolean, Vector, Point, Box, Disc or Poly without constraints, axes or max.");
+                throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed field is a Number, Quantity, Percentage, Boolean, Vector, Point, Box, Disc or Poly without axes, max or constraints other than integer.");
+            if (entry.Integer && entry.Kind is not (GesSchemaTypeKind.Number or GesSchemaTypeKind.Quantity))
+                throw scope.Error(Code.InvalidExpression, entry.Offset, "Only a computed Number or Quantity is an integer.");
             if (syntax.Marker == GesSchemaFieldMarker.Key) throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed field is no key.");
             if (entry.Optional && entry.Kind == GesSchemaTypeKind.Boolean)
                 throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed Boolean is never absent, as a record reads nothing as false; it is not optional.");
@@ -585,7 +593,7 @@ internal sealed partial class GesFileScope
     }
 
     private static Checked Reach(GesResolvedComputed field, GesComputedOp op, string[] path)
-        => new(new GesComputedNode { Op = op, Type = field.Type, Unit = field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit : GesQuantityUnit.UnitNone, Path = path, OptionalSteps = [field.Optional] }, optional: field.Optional);
+        => new(new GesComputedNode { Op = op, Type = field.Type, Unit = field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit : GesQuantityUnit.UnitNone, Path = path, OptionalSteps = [field.Optional], Computed = field }, optional: field.Optional);
 
     private GesComputedNode TypeNode(GesResolvedType type, GesComputedOp op, string[] path, int offset, out GesResolvedDeclaration? record, out GesResolvedType[]? element)
     {
@@ -594,18 +602,18 @@ internal sealed partial class GesFileScope
         switch (type.Kind)
         {
             case GesSchemaTypeKind.Number:
-                return new GesComputedNode { Op = op, Type = GesComputedType.Number, Path = path };
+                return new GesComputedNode { Op = op, Type = GesComputedType.Number, Path = path, Stored = type };
             case GesSchemaTypeKind.Quantity:
-                return new GesComputedNode { Op = op, Type = GesComputedType.Number, Unit = type.Unit, Path = path };
+                return new GesComputedNode { Op = op, Type = GesComputedType.Number, Unit = type.Unit, Path = path, Stored = type };
             case GesSchemaTypeKind.Percentage:
                 return new GesComputedNode { Op = op, Type = GesComputedType.Percentage, Path = path };
             case GesSchemaTypeKind.Boolean:
                 return new GesComputedNode { Op = op, Type = GesComputedType.Boolean, Path = path };
             case GesSchemaTypeKind.Vector or GesSchemaTypeKind.Point or GesSchemaTypeKind.Box or GesSchemaTypeKind.Disc or GesSchemaTypeKind.Poly:
-                return new GesComputedNode { Op = op, Type = GesResolvedComputed.Spatial(type.Kind)!.Value, Unit = type.Unit, Path = path };
+                return new GesComputedNode { Op = op, Type = GesResolvedComputed.Spatial(type.Kind)!.Value, Unit = type.Unit, Path = path, Stored = type };
             case GesSchemaTypeKind.List when type.Element is { } alternatives:
                 element = alternatives;
-                return new GesComputedNode { Op = op, Type = GesComputedType.List, Path = path };
+                return new GesComputedNode { Op = op, Type = GesComputedType.List, Path = path, Stored = type };
             case GesSchemaTypeKind.Reference when type.Reference is { Kind: GesSchemaKind.Schema } reference:
                 record = reference;
                 return new GesComputedNode { Op = op, Type = GesComputedType.Record, Path = path };

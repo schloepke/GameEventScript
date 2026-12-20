@@ -708,6 +708,7 @@ private struct GesModelAccess: GesComputedAccess {
             } else {
                 reach.text += separator + member(field.base)
                 if field.value.nullable { reach.nullable = true }
+                reach.chained = reach.nullable && !field.value.nullable
             }
             value = field.value
             type = field.value.kind == .schema ? layout.type(field.value.model.schema) : nil
@@ -733,6 +734,8 @@ private struct GesModelAccess: GesComputedAccess {
     }
 
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo] { layout.type(owner).computed }
+
+    var narrowIntegers: Bool { true }
 
     /// Swift models hold a closed Tag in a String enum and TypeScript as its name; C# in an enum of its index.
     var tagNames: Bool { swift }

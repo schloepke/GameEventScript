@@ -250,6 +250,13 @@ internal static class GesSchemaLayoutJson
             json.String("name", field.Name);
             json.String("type", field.Kind.ToString());
             json.String("unit", UnitName(field.Unit));
+            if (field.Integer)
+            {
+                json.Boolean("integer", true);
+                json.Number("lower", field.Range.Lower);
+                json.Number("upper", field.Range.Upper);
+            }
+
             json.Boolean("optional", field.Optional);
             var canonical = new StringBuilder();
             GesComputedCanonical.Write(field.Expression, canonical);

@@ -139,3 +139,41 @@ schema :Check as {
   notes: :List(:Number integer between 0 and 9) max 3
   passed: :Boolean computed by score >= 5 default false
 }
+
+// Fields written `integer`, which binding proves whole and within Int64: a Swift model holds them as an Int up to the bounds of
+// Int32 (`top`) and as an Int64 beyond (`over`), TypeScript as a number up to 2^53 - 1 (`safe`) and as a bigint beyond
+// (`beyond`). `clamped` is dynamic, `beyond` and `wide` too; the others convert the static form. `twice` negates twice
+// and `flat` does not read its variable.
+wire(computed) model(computed) schema :Totals as {
+  checks: :List(:Check) max 4
+  bonus: :Number integer between 0 and 9 optional
+  seed: :Number integer between -1000 and 1000
+  ticks: :Number integer
+  lane: :Lane
+  spare: :Lane optional
+  passed: :Number integer computed by checks[:count check where check.passed]
+  noted: :Number integer computed by checks[:sum check => check.notes[:count]]
+  points: :Number integer computed by checks[:sum check => check.notes[:sum] when check.passed, otherwise -1]
+  offset: :Number integer computed by -seed * 2 + abs seed
+  extra: :Number integer optional computed by bonus * 3 - seed
+  kept: :Number integer computed by bonus default 5
+  clamped: :Number integer computed by clamp ticks between 0 and 100
+  top: :Number integer computed by 2147483647 when seed > 0, otherwise -2147483647 - 1
+  over: :Number integer computed by 2147483648 when seed > 0, otherwise 0
+  safe: :Number integer computed by 9007199254740991 when seed > 0, otherwise -9007199254740991
+  beyond: :Number integer computed by 9007199254740992 - checks[:count]
+  wide: :Number integer optional computed by bonus * 1000000000000000003
+  width: :Quantity(m) integer computed by min of lane.width * 2 and 150m
+  across: :Quantity(m) integer optional computed by spare.double + lane.double
+  ratio: :Number optional computed by spare.width / lane.width
+  share: :Number computed by passed / checks[:count]
+  mixed: :Number computed by beyond + passed + 0.5
+  halfSpare: :Number optional computed by (spare.double + extra * 1m) / 2m
+  twice: :Boolean computed by not not checks[:any check where check.passed]
+  flat: :Number computed by checks[:sum check => 2]
+}
+
+schema :Lane as {
+  width: :Quantity(m) integer between 0m and 100m
+  double: :Quantity(m) integer computed by width * 2
+}

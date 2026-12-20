@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Computed fields of schemas that are whole numbers (specs/Schemas.md#computed-integers): `passed: :Number integer computed by
+  checks[:count check where check.done]`, also for a `:Quantity(u)` and with `optional`. Loading proves from the declared
+  ranges that the expression is whole and stays within Int64, and refuses any other with `schema.invalidExpression` at the
+  part that is not. Generated code then gives the property an integer type: C# `long`, Swift models `Int` or `Int64` by its
+  proven range and wire records `Int64`, TypeScript `number` or `bigint`. A `type at` value at such a field is whole. The
+  descriptions have `IsInteger` (Swift `isInteger`) and the generation and model layouts `integer`, `lower` and `upper`.
+  Schemas without the word keep their canonical form, hash, layout and generated code.
 - Counts and tests with a condition in computed fields of schemas (specs/Schemas.md#computed-selectors): in `.gess`,
   `steps[:count step where step.active]` counts the elements that pass, and `steps[:any step where step.active]` and
   `steps[:all step where step.active]` test them, also in the rules of filtered projections and of visibility. They mean what
@@ -1385,6 +1392,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   layout of valid names, wire byte or network recording changes.
 
 ### Fixed
+- Generated Swift code of three computed fields compiles, and without warnings: `not not x` gave `!!x`, an `integer` field
+  read behind an optional record, as `spare.width` of `spare: :Lane optional`, called `map` on an `Int`, and a sum whose
+  projection does not read its variable, as `items[:sum n => 2]`, had an unused variable.
 - The root Swift package and the local SwiftBridge and NetworkSockets packages declare the minimums iOS 13, tvOS 13 and
   watchOS 6 beside macOS 10.15. 0.6.0 declared only macOS, so Xcode 26 (Swift 6.2 and 6.3) built iOS, tvOS and watchOS
   for its toolchain minimums iOS 12, tvOS 12 and watchOS 5, and `GameEventScriptNetworkSockets` failed there because its

@@ -252,6 +252,7 @@ internal static partial class GesModelPlanner
                 {
                     reach.Text += separator + Member(field.Base);
                     reach.Nullable |= field.Value.Nullable;
+                    reach.Chained = reach.Nullable && !field.Value.Nullable;
                 }
 
                 value = field.Value;
@@ -282,6 +283,8 @@ internal static partial class GesModelPlanner
         }
 
         public GesResolvedComputed[] Computed(string owner) => layout.Type(owner).Computed;
+
+        public bool NarrowIntegers => true;
 
         // Swift models hold a closed Tag in a String enum and TypeScript as its name; C# in an enum of its index.
         public bool TagNames => swift;

@@ -12,6 +12,8 @@ final class GesComputedReach {
     var conditions: [(step: Int, condition: String)] = []
     /// Whether the text gives an optional value: an optional field, or a field behind an optional one.
     var nullable = false
+    /// Whether that optional value is a required field behind an optional one, whose Swift chain must end before a call on it.
+    var chained = false
     /// The schema and name of a computed field at the end of the path, where `text` names the record that holds it.
     var computedOwner = ""
     var computedName = ""
@@ -42,6 +44,9 @@ protocol GesComputedAccess {
 
     /// The computed fields of a schema.
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo]
+
+    /// Whether Swift holds an integer within Int32 as an Int, as in models, rather than every integer as an Int64.
+    var narrowIntegers: Bool { get }
 
     /// Whether a closed Tag is held as its name, as in Swift models and TypeScript, rather than as its index in the set.
     var tagNames: Bool { get }
@@ -110,18 +115,36 @@ final class GesComputedEmitter {
         }
     }
 
-    /// The type of a computed field's property: binary64 for numbers and percentage ratios, the runtime's type for a spatial
-    /// value, optional when the field is.
-    static func propertyType(_ field: GesSchemaComputedFieldInfo, swift: Bool) -> String {
-        if field.kind == .boolean { return swift ? "Bool" : "bool" }
-        if let spatial = spatialType(field.kind) { return spatial + (field.isOptional ? "?" : "") }
-        return (swift ? "Double" : "double") + (field.isOptional ? "?" : "")
+    /// The type of a computed field's property: binary64 for numbers and percentage ratios, the type of an integer by its proven
+    /// range (specs/Schemas.md#integer-types), the runtime's type for a spatial value, optional when the field is.
+    func propertyType(_ field: GesSchemaComputedFieldInfo) -> String {
+        if field.kind == .boolean { return ts ? "boolean" : swift ? "Bool" : "bool" }
+        let type = Self.spatialType(field.kind) ?? numberType(field)
+        return type + (!field.isOptional ? "" : ts ? " | undefined" : "?")
     }
 
-    /// The TypeScript type of a computed field's property.
-    static func typeScriptType(_ field: GesSchemaComputedFieldInfo) -> String {
-        if field.kind == .boolean { return "boolean" }
-        return (spatialType(field.kind) ?? "number") + (field.isOptional ? " | undefined" : "")
+    private func numberType(_ field: GesSchemaComputedFieldInfo) -> String {
+        if ts { return big(field) ? "bigint" : "number" }
+        if !field.isInteger { return swift ? "Double" : "double" }
+        return !swift ? "long" : narrow(field) ? "Int" : "Int64"
+    }
+
+    /// Whether TypeScript holds the integer as a bigint; only a range within ±(2^53 − 1) is a number.
+    func big(_ field: GesSchemaComputedFieldInfo) -> Bool { ts && field.isInteger && !Self.isSafe(field) }
+
+    static func isSafe(_ field: GesSchemaComputedFieldInfo) -> Bool { field.lower > -9_007_199_254_740_992 && field.upper < 9_007_199_254_740_992 }
+
+    /// Whether Swift holds the integer as an Int, which a model does where the range lies within Int32.
+    func narrow(_ field: GesSchemaComputedFieldInfo) -> Bool {
+        swift && access.narrowIntegers && field.lower >= Int64(Int32.min) && field.upper <= Int64(Int32.max)
+    }
+
+    /// The integer of an exact value as the type of the property; an Int holds its bounds where a model holds values outside
+    /// their ranges, rather than trapping on a 32-bit platform.
+    func wholeNumber(_ field: GesSchemaComputedFieldInfo, _ value: String) -> String {
+        let integer = call(field.isOptional ? "OptionalWholeNumber" : "WholeNumber", value)
+        if !narrow(field) { return integer }
+        return field.isOptional ? integer + ".map { Int(clamping: $0) }" : "Int(clamping: \(integer))"
     }
 
     /// The runtime type of a spatial schema type, or nil for another one.
@@ -140,6 +163,9 @@ final class GesComputedEmitter {
     static func usesSpatial(_ types: [[GesSchemaComputedFieldInfo]]) -> Bool {
         types.contains { $0.contains { $0.isSpatial || spatial($0.tree) } }
     }
+
+    /// Whether any computed field of the types is an integer, which the conversions to one serve.
+    static func usesIntegers(_ types: [[GesSchemaComputedFieldInfo]]) -> Bool { types.contains { $0.contains { $0.isInteger } } }
 
     /// Whether an expression holds a spatial value anywhere.
     static func spatial(_ node: GesComputedNode) -> Bool {
@@ -184,6 +210,7 @@ final class GesComputedEmitter {
     static func absent(_ field: GesSchemaComputedFieldInfo) -> String {
         if field.kind == .boolean { return "false where the expression gives nothing, as a script record reads it" }
         if field.isOptional { return "absent where the expression gives nothing" }
+        if field.isInteger { return "a whole number, never absent" }
         if field.kind == .poly { return "without points where the expression gives nothing" }
         return field.isSpatial ? "with NaN parts where the expression gives nothing" : "NaN where the expression gives nothing"
     }
@@ -332,8 +359,7 @@ final class GesComputedEmitter {
         if node.op == .all { condition = precedence < 10 ? "!(" + condition + ")" : "!" + condition }
         // A trailing closure may not stand bare in a Swift loop's condition.
         if swift && condition.contains("{") { condition = "(" + condition + ")" }
-        let read = !camelCase || Self.names(condition, "item") || locals.contains { Self.names($0, "item") }
-        let item = read ? "item" : "_"
+        let item = variable("item", condition, locals)
         let end = swift ? "" : ";"
         let boolean = ts ? "boolean" : swift ? "Bool" : "bool"
         let kind: String
@@ -366,6 +392,11 @@ final class GesComputedEmitter {
         }
         body.append("return " + result + end)
         return helper(kind, type, local: false, body)
+    }
+
+    /// The name of a loop variable, `_` where the loop's code does not read it.
+    func variable(_ item: String, _ code: String, _ locals: [String]) -> String {
+        !camelCase || Self.names(code, item) || locals.contains { Self.names($0, item) } ? item : "_"
     }
 
     /// Whether code reads the loop variable, rather than a member or a tag of its name, which Swift and TypeScript otherwise

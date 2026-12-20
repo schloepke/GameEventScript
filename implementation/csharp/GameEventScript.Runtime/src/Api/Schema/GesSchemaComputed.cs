@@ -143,6 +143,11 @@ internal sealed class GesComputedNode
     // The handle type a node of type Handle gives.
     internal GesResolvedHandle? Handle { get; init; }
 
+    // For a path, the declared type of the stored number, spatial value or list it reaches, or the computed field it ends at.
+    internal GesResolvedType? Stored { get; init; }
+
+    internal GesResolvedComputed? Computed { get; init; }
+
     // The handle read whose identity a meta member gives, through every meta member; the node itself for any other node. A meta
     // member is present exactly where that handle is.
     internal GesComputedNode Identified

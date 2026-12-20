@@ -127,7 +127,8 @@ extension GesTypeScriptEmitter {
                         computedHelper,
                         values,
                         GesComputedEmitter.usesMath(expressions),
-                        GesComputedEmitter.usesSpatial(expressions)
+                        GesComputedEmitter.usesSpatial(expressions),
+                        GesComputedEmitter.usesIntegers(expressions)
                     )
                 }
             )

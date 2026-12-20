@@ -1692,6 +1692,7 @@ symbol {"access":"public","declaration":"let isAllOptional: Bool","kind":"swift.
 symbol {"access":"public","declaration":"let isExact: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.isExact"}
 symbol {"access":"public","declaration":"let isExact: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesTypeReference.isExact"}
 symbol {"access":"public","declaration":"let isInteger: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaAxisInfo.isInteger"}
+symbol {"access":"public","declaration":"let isInteger: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaComputedFieldInfo.isInteger"}
 symbol {"access":"public","declaration":"let isInteger: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaConstantInfo.isInteger"}
 symbol {"access":"public","declaration":"let isInteger: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.isInteger"}
 symbol {"access":"public","declaration":"let isKey: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaFieldInfo.isKey"}

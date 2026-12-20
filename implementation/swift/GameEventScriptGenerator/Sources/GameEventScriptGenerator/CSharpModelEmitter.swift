@@ -152,7 +152,8 @@ enum GesCSharpModelEmitter {
             let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.derived) })
             let math = GesComputedEmitter.usesMath(layout.types.map(\.derived))
             let spatial = GesComputedEmitter.usesSpatial(layout.types.map(\.derived))
-            document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: false, values: values, math: math, spatial: spatial) })
+            let integers = GesComputedEmitter.usesIntegers(layout.types.map(\.derived))
+            document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: false, values: values, math: math, spatial: spatial, integers: integers) })
         }
         return document
     }

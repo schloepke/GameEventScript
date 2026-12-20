@@ -75,20 +75,30 @@ internal sealed partial class GesComputedEmitter
         }
     }
 
-    // The type of a computed field's property: binary64 for numbers and percentage ratios, the runtime's type for a spatial
-    // value, optional when the field is.
-    internal static string PropertyType(GesResolvedComputed field, bool swift)
+    // The type of a computed field's property: binary64 for numbers and percentage ratios, the type of an integer by its proven
+    // range (specs/Schemas.md#integer-types), the runtime's type for a spatial value, optional when the field is.
+    private string PropertyType(GesResolvedComputed field)
     {
-        if (field.Kind == GesSchemaTypeKind.Boolean) return swift ? "Bool" : "bool";
-        if (SpatialType(field.Kind) is { } spatial) return spatial + (field.Optional ? "?" : "");
-        return (swift ? "Double" : "double") + (field.Optional ? "?" : "");
+        if (field.Kind == GesSchemaTypeKind.Boolean) return _ts ? "boolean" : _swift ? "Bool" : "bool";
+        var type = SpatialType(field.Kind)
+            ?? (_ts ? Big(field) ? "bigint" : "number" : !field.Integer ? _swift ? "Double" : "double" : !_swift ? "long" : Narrow(field) ? "Int" : "Int64");
+        return type + (!field.Optional ? "" : _ts ? " | undefined" : "?");
     }
 
-    // The TypeScript type of a computed field's property.
-    internal static string TypeScriptType(GesResolvedComputed field)
+    // Whether TypeScript holds the integer as a bigint; only a range within ±(2^53 − 1) is a number.
+    private bool Big(GesResolvedComputed field) => _ts && field.Integer && !Safe(field.Range);
+
+    private static bool Safe(GesWholeRange range) => range.Lower > -(long)Limit && range.Upper < (long)Limit;
+
+    // Whether Swift holds the integer as an Int, which a model does where the range lies within Int32.
+    private bool Narrow(GesResolvedComputed field) => _swift && _access.NarrowIntegers && field.Range.Lower >= int.MinValue && field.Range.Upper <= int.MaxValue;
+
+    // The integer of an exact value as the type of the property; an Int holds its bounds where a model holds values outside
+    // their ranges, rather than trapping on a 32-bit platform.
+    private string WholeNumber(GesResolvedComputed field, string value)
     {
-        if (field.Kind == GesSchemaTypeKind.Boolean) return "boolean";
-        return (SpatialType(field.Kind) ?? "number") + (field.Optional ? " | undefined" : "");
+        var integer = Call(field.Optional ? "OptionalWholeNumber" : "WholeNumber", value);
+        return !_swift || !Narrow(field) ? integer : field.Optional ? integer + ".map { Int(clamping: $0) }" : $"Int(clamping: {integer})";
     }
 
     // The runtime type of a spatial schema type, or null for another one.
@@ -108,6 +118,15 @@ internal sealed partial class GesComputedEmitter
         foreach (var computed in types)
             foreach (var field in computed)
                 if (field.IsSpatial || Spatial(field.Expression)) return true;
+        return false;
+    }
+
+    // Whether any computed field of the types is an integer, which the conversions to one serve.
+    internal static bool UsesIntegers(IEnumerable<GesResolvedComputed[]> types)
+    {
+        foreach (var computed in types)
+            foreach (var field in computed)
+                if (field.Integer) return true;
         return false;
     }
 
@@ -161,6 +180,7 @@ internal sealed partial class GesComputedEmitter
     private static string Absent(GesResolvedComputed field) => field.Kind == GesSchemaTypeKind.Boolean
         ? "false where the expression gives nothing, as a script record reads it"
         : field.Optional ? "absent where the expression gives nothing"
+        : field.Integer ? "a whole number, never absent"
         : field.Kind == GesSchemaTypeKind.Poly ? "without points where the expression gives nothing"
         : field.IsSpatial ? "with NaN parts where the expression gives nothing" : "NaN where the expression gives nothing";
 
@@ -301,7 +321,7 @@ internal sealed partial class GesComputedEmitter
 
         // A trailing closure may not stand bare in a Swift loop's condition.
         if (_swift && condition.Contains('{')) condition = "(" + condition + ")";
-        var item = CamelCase && !Names(condition, "item") && !locals.Exists(local => Names(local, "item")) ? "_" : "item";
+        var item = Variable("item", condition, locals);
         var end = _swift ? "" : ";";
         var (kind, type) = node.Op switch
         {
@@ -332,6 +352,9 @@ internal sealed partial class GesComputedEmitter
         body.Add("return " + (node.Op switch { GesComputedOp.Count => "count", GesComputedOp.Any => "false", _ => "true" }) + end);
         return Helper(kind, type, false, body);
     }
+
+    // The name of a loop variable, `_` where the loop's code does not read it.
+    private string Variable(string item, string code, List<string> locals) => CamelCase && !Names(code, item) && !locals.Exists(local => Names(local, item)) ? "_" : item;
 
     // Whether code reads the loop variable, rather than a member or a tag of its name, which Swift and TypeScript otherwise report as unused.
     private static bool Names(string code, string item)
@@ -462,6 +485,9 @@ internal sealed class GesComputedReach
     // Whether the text gives an optional value: an optional field, or a field behind an optional one.
     internal bool Nullable;
 
+    // Whether that optional value is a required field behind an optional one, whose Swift chain must end before a call on it.
+    internal bool Chained;
+
     // The schema and name of a computed field at the end of the path, where Text names the record that holds it.
     internal string ComputedOwner = "";
     internal string ComputedName = "";
@@ -493,6 +519,9 @@ internal interface IGesComputedAccess
 
     // The computed fields of a schema.
     GesResolvedComputed[] Computed(string owner);
+
+    // Whether Swift holds an integer within Int32 as an Int, as in models, rather than every integer as an Int64.
+    bool NarrowIntegers { get; }
 
     // Whether a closed Tag is held as its name, as in Swift models and TypeScript, rather than as its index in the set.
     bool TagNames { get; }

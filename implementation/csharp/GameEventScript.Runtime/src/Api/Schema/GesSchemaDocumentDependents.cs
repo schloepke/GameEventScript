@@ -568,7 +568,7 @@ internal sealed partial class GesSchemaDocumentCheck
             }
             else if (selection.Schema is { } record && Array.Find(record.Computed, computed => computed.Name == name) is { } computed)
             {
-                var type = new GesResolvedType { Kind = computed.Kind, Unit = computed.Unit };
+                var type = new GesResolvedType { Kind = computed.Kind, Unit = computed.Unit, Constraints = new GesResolvedConstraints { Integer = computed.Integer } };
                 selection = new Selection([type], null, SpatialOf(type));
             }
             else

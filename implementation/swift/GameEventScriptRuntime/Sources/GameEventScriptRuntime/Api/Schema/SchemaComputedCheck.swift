@@ -13,7 +13,11 @@ final class GesResolvedComputed {
     let projection: String
     let kind: GesSchemaTypeKind
     let unit: GesQuantityUnit
+    /// Whether the type is written `integer`, whose expression binding proves whole and within Int64.
+    let isInteger: Bool
     let isOptional: Bool
+    /// The proven range of an integer field.
+    var range = GesWholeRange.int64
     var expression: GesComputedNode!
     let offset: Int
     let scope: GesFileScope
@@ -26,6 +30,7 @@ final class GesResolvedComputed {
         projection: String = "",
         kind: GesSchemaTypeKind,
         unit: GesQuantityUnit,
+        isInteger: Bool = false,
         isOptional: Bool,
         offset: Int,
         scope: GesFileScope,
@@ -36,6 +41,7 @@ final class GesResolvedComputed {
         self.projection = projection
         self.kind = kind
         self.unit = unit
+        self.isInteger = isInteger
         self.isOptional = isOptional
         self.offset = offset
         self.scope = scope
@@ -152,14 +158,17 @@ extension GesFileScope {
             let type = syntax.alternatives
             let constraints = type[0].constraints
             if type.count != 1 || ![.number, .quantity, .percentage, .boolean, .vector, .point, .box, .disc, .poly].contains(type[0].kind)
-                || constraints.integer || constraints.lower != nil || constraints.step != nil || constraints.delta != nil
+                || constraints.lower != nil || constraints.step != nil || constraints.delta != nil
                 || type[0].axes != nil || type[0].max != nil || !type[0].maxName.isEmpty
             {
                 throw scope.error(
                     Code.invalidExpression,
                     entry.offset,
-                    "A computed field is a Number, Quantity, Percentage, Boolean, Vector, Point, Box, Disc or Poly without constraints, axes or max."
+                    "A computed field is a Number, Quantity, Percentage, Boolean, Vector, Point, Box, Disc or Poly without axes, max or constraints other than integer."
                 )
+            }
+            if entry.isInteger && entry.kind != .number && entry.kind != .quantity {
+                throw scope.error(Code.invalidExpression, entry.offset, "Only a computed Number or Quantity is an integer.")
             }
             if syntax.marker == .key { throw scope.error(Code.invalidExpression, entry.offset, "A computed field is no key.") }
             if entry.isOptional && entry.kind == .boolean {
@@ -613,10 +622,17 @@ extension GesFileScope {
     private static func reach(_ field: GesResolvedComputed, _ op: GesComputedOp, _ path: [String]) -> Checked {
         let node = GesComputedNode(op, field.type, unit: field.kind == .quantity || field.isSpatial ? field.unit : .none, path: path)
         node.optionalSteps = [field.isOptional]
+        node.computed = field
         return Checked(node: node, optional: field.isOptional)
     }
 
     private static func typeNode(_ type: GesResolvedType, _ op: GesComputedOp, _ path: [String]) -> (GesComputedNode, GesResolvedDeclaration?, [GesResolvedType]?) {
+        let result = typeNodeOnly(type, op, path)
+        result.0.stored = type
+        return result
+    }
+
+    private static func typeNodeOnly(_ type: GesResolvedType, _ op: GesComputedOp, _ path: [String]) -> (GesComputedNode, GesResolvedDeclaration?, [GesResolvedType]?) {
         switch type.kind {
         case .number: return (GesComputedNode(op, .number, path: path), nil, nil)
         case .quantity: return (GesComputedNode(op, .number, unit: type.unit, path: path), nil, nil)
@@ -652,7 +668,7 @@ extension GesFileScope {
     }
 
     /// A whole decimal within Int64, which a literal keeps exactly.
-    private static func exact(_ value: GesSchemaDecimal) -> Int64? {
+    static func exact(_ value: GesSchemaDecimal) -> Int64? {
         if value.exponent < 0 { return nil }
         var result = value.significand
         for _ in 0..<value.exponent {

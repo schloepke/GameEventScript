@@ -214,6 +214,64 @@ final class GeneratedComputedCodeTests: XCTestCase {
         XCTAssertEqual(try ComputedModel.Checklist(gesValue: value), model, line: line)
     }
 
+    // Fields written `integer` are an Int in models where their range lies within Int32 and an Int64 beyond and in wire
+    // records, exact beyond 2^53, and equal the values of the runtime; `twice` negates twice, `flat` reads no element and
+    // `ratio` reads a required field behind an optional record.
+    func testIntegerFieldsGiveExactIntegers() throws {
+        let checks: [ComputedModel.Check] = [.init(score: 6, notes: [1, 4]), .init(score: nil, notes: [9]), .init(score: 9, notes: [2, 3, 1])]
+        let full = ComputedModel.Totals(checks: checks, bonus: 9, seed: 700, ticks: 9_007_199_254_740_993, lane: .init(width: 60), spare: .init(width: 30))
+        let passed = Int64(checks.filter(\.passed).count)
+        let points = Int64(checks.reduce(0) { $0 + ($1.passed ? $1.notes.reduce(0, +) : -1) })
+        let expected: [Int64?] = [
+            passed, 6, points, -700, -673, 9, 100, 2_147_483_647, 2_147_483_648, 9_007_199_254_740_991, 9_007_199_254_740_989, 9_000_000_000_000_000_027, 120, 180,
+        ]
+        try assertTotals(full, expected, ratio: 0.5, flat: 6)
+        let empty = ComputedModel.Totals(seed: -1000, ticks: Int64.min, lane: .init(width: 100))
+        let absent: [Int64?] = [0, 0, 0, 3000, nil, 5, 0, -2_147_483_648, 0, -9_007_199_254_740_991, 9_007_199_254_740_992, nil, 150, nil]
+        try assertTotals(empty, absent, ratio: nil, flat: 0)
+    }
+
+    private func assertTotals(_ model: ComputedModel.Totals, _ expected: [Int64?], ratio: Double?, flat: Double, line: UInt = #line) throws {
+        let bound = try Self.handleSet().schema("Totals").bind()
+        let bytes = try GesSchemaValues.encode(bound, model.toStoredValue())
+        let value = try GesSchemaValues.decode(bound, bytes).value
+        let converted = model.toGesValue()
+        let wire = ComputedWire.Totals()
+        _ = try wire.read(from: bytes)
+        let names = ["passed", "noted", "points", "offset", "extra", "kept", "clamped", "top", "over", "safe", "beyond", "wide", "width", "across"]
+        let small: [Int?] = [model.passed, model.noted, model.points, model.offset, model.extra, model.kept, model.clamped, model.top]
+        let large: [Int64?] = [model.over, model.safe, model.beyond, model.wide]
+        let lengths: [Int?] = [model.width, model.across]
+        let fromModel: [Int64?] = small.map { $0.map { Int64($0) } } + large + lengths.map { $0.map { Int64($0) } }
+        let firstWire: [Int64?] = [wire.passed, wire.noted, wire.points, wire.offset, wire.extra, wire.kept, wire.clamped]
+        let lastWire: [Int64?] = [wire.top, wire.over, wire.safe, wire.beyond, wire.wide, wire.width, wire.across]
+        XCTAssertEqual(fromModel, expected, "the model", line: line)
+        XCTAssertEqual(firstWire + lastWire, expected, "the wire record", line: line)
+        for (index, name) in names.enumerated() {
+            for field in [value.asMap!.get(name), converted.asMap!.get(name)] {
+                XCTAssertEqual(field?.isNothing ?? true, expected[index] == nil, name, line: line)
+                if let present = expected[index] { XCTAssertEqual(field?.asInteger, present, name, line: line) }
+            }
+        }
+        XCTAssertEqual(model.ratio, ratio, line: line)
+        XCTAssertEqual(wire.ratio, ratio, line: line)
+        XCTAssertEqual([model.flat, wire.flat], [flat, flat], line: line)
+        XCTAssertEqual([model.twice, wire.twice], [model.passed > 0, model.passed > 0], line: line)
+        assertNumber(value.asMap!.get("share"), model.share, "share", line: line)
+        assertNumber(value.asMap!.get("mixed"), wire.mixed, "mixed", line: line)
+        assertNumber(value.asMap!.get("halfSpare"), model.halfSpare, "halfSpare", line: line)
+        XCTAssertEqual(try ComputedModel.Totals(gesValue: value), model, line: line)
+    }
+
+    // A model holds values outside the ranges of its schema; its integers then stay within their type rather than trapping.
+    func testIntegerFieldsOfAModelOutsideItsRangesDoNotTrap() {
+        let model = ComputedModel.Totals(bonus: Int.max, seed: Int.max, ticks: 0, lane: .init(width: Int.max))
+        XCTAssertEqual(model.width, 150)
+        XCTAssertEqual(model.wide, Int64.max)
+        XCTAssertLessThan(model.offset, 0)
+        XCTAssertGreaterThan(model.lane.double, 0)
+    }
+
     // A computed field reads one of the elements that stands behind it in the recursive schema.
     func testRecursiveRecordsReadLaterComputedFieldsOfTheirElements() throws {
         let model = ComputedModel.Branch(own: 1, branches: [.init(own: 2, branches: [.init(own: 3), .init(own: 4)]), .init(own: 5)])

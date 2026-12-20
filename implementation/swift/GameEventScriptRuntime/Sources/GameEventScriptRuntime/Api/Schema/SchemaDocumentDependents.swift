@@ -518,7 +518,7 @@ extension GesSchemaDocumentCheck {
                     spatial: field.alternatives.count == 1 ? Self.spatialOf(field.alternatives[0]) : nil
                 )
             } else if let schema = selection.schema, let computed = schema.computed.first(where: { $0.name == name }) {
-                let type = Self.resolvedType(computed.kind, computed.unit)
+                let type = Self.resolvedType(computed.kind, computed.unit, integer: computed.isInteger)
                 selection = Selection(types: [type], schema: nil, spatial: Self.spatialOf(type))
             } else {
                 throw fail(Self.unknownName, start, detail: "'\(text)' names no field '\(name)'")
@@ -552,14 +552,14 @@ extension GesSchemaDocumentCheck {
     }
 
     // A plain type of a kind and unit, as a computed field or a part of a spatial value has.
-    private static func resolvedType(_ kind: GesSchemaTypeKind, _ unit: GesQuantityUnit) -> GesResolvedType {
+    private static func resolvedType(_ kind: GesSchemaTypeKind, _ unit: GesQuantityUnit, integer: Bool = false) -> GesResolvedType {
         GesResolvedType(
             kind: kind,
             unit: unit,
             tags: nil,
             max: nil,
             element: nil,
-            constraints: GesResolvedConstraints(),
+            constraints: GesResolvedConstraints(integer: integer),
             axes: nil,
             reference: nil,
             referenceName: "",

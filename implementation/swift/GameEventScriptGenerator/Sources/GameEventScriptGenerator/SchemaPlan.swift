@@ -918,6 +918,8 @@ private struct GesWireAccess: GesComputedAccess {
 
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo] { type(owner)!.layout.computed }
 
+    var narrowIntegers: Bool { false }
+
     /// TypeScript wire records hold a closed Tag as its name; C# and Swift in an enum of its index.
     var tagNames: Bool { big != nil }
 

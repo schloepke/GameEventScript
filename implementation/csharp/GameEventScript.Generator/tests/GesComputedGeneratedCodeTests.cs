@@ -316,6 +316,78 @@ public sealed class GesComputedGeneratedCodeTests
         Assert.AreEqual(model, Model.Checklist.FromGesValue(value));
     }
 
+    // Fields written `integer` are whole numbers of the language in models and wire records, exact beyond 2^53, and equal the
+    // values of the runtime; `twice` negates twice, `flat` reads no element and `ratio` reads a required field behind an
+    // optional record.
+    [TestMethod]
+    public void IntegerFieldsGiveExactIntegers()
+    {
+        List<Model.Check> checks = [new(6, [1, 4]), new(null, [9]), new(9, [2, 3, 1])];
+        var full = new Model.Totals(checks, 9, 700, 9007199254740993, new(60), new(30));
+        AssertTotals(
+            full,
+            [checks.Count(check => check.Passed), 6, checks.Sum(check => check.Passed ? check.Notes.Sum() : -1), -700, -673, 9, 100, int.MaxValue, 2147483648, 9007199254740991, 9007199254740989, 9000000000000000027, 120, 180],
+            0.5,
+            6);
+        AssertTotals(
+            new Model.Totals([], null, -1000, long.MinValue, new(100), null),
+            [0, 0, 0, 3000, null, 5, 0, int.MinValue, 0, -9007199254740991, 9007199254740992, null, 150, null],
+            null,
+            0);
+        Assert.AreEqual(typeof(long), typeof(Model.Totals).GetProperty(nameof(Model.Totals.Passed))!.PropertyType);
+        Assert.AreEqual(typeof(long?), typeof(Wire.Totals).GetProperty(nameof(Wire.Totals.Wide))!.PropertyType);
+    }
+
+    private static void AssertTotals(Model.Totals model, long?[] expected, double? ratio, double flat)
+    {
+        var bytes = new byte[256];
+        var bound = Set().Schema("Totals").Bind();
+        var count = GesSchemaValues.Encode(bound, model.ToStoredValue(), bytes);
+        var value = GesSchemaValues.Decode(bound, bytes.AsSpan(0, count)).Value;
+        var wire = new Wire.Totals();
+        wire.Read(bytes.AsSpan(0, count));
+        var converted = model.ToGesValue();
+        (string Name, long? Model, long? Wire)[] fields =
+        [
+            ("passed", model.Passed, wire.Passed), ("noted", model.Noted, wire.Noted), ("points", model.Points, wire.Points),
+            ("offset", model.Offset, wire.Offset), ("extra", model.Extra, wire.Extra), ("kept", model.Kept, wire.Kept),
+            ("clamped", model.Clamped, wire.Clamped), ("top", model.Top, wire.Top), ("over", model.Over, wire.Over),
+            ("safe", model.Safe, wire.Safe), ("beyond", model.Beyond, wire.Beyond), ("wide", model.Wide, wire.Wide),
+            ("width", model.Width, wire.Width), ("across", model.Across, wire.Across)
+        ];
+        foreach (var ((name, fromModel, fromWire), integer) in fields.Zip(expected))
+        {
+            Assert.AreEqual(integer, fromModel, $"{name} of the model");
+            Assert.AreEqual(integer, fromWire, $"{name} of the wire record");
+            foreach (var field in new[] { Field(value, name), Field(converted, name) })
+            {
+                Assert.AreEqual(integer is null, field.IsNothing, name);
+                if (integer is { } present) Assert.AreEqual(present, field.AsInteger(), name);
+            }
+        }
+
+        Assert.AreEqual(ratio, model.Ratio);
+        Assert.AreEqual(ratio, wire.Ratio);
+        Assert.AreEqual(flat, model.Flat);
+        Assert.AreEqual(flat, wire.Flat);
+        Assert.AreEqual(model.Passed > 0, model.Twice);
+        Assert.AreEqual(model.Passed > 0, wire.Twice);
+        AssertNumber(Field(value, "share"), model.Share, "share");
+        AssertNumber(Field(value, "mixed"), wire.Mixed, "mixed");
+        AssertNumber(Field(value, "halfSpare"), model.HalfSpare, "halfSpare");
+        Assert.AreEqual(model, Model.Totals.FromGesValue(value));
+    }
+
+    // A model holds values outside the ranges of its schema; its integers then stay within their type.
+    [TestMethod]
+    public void IntegerFieldsOfAModelOutsideItsRangesStayWithinInt64()
+    {
+        var model = new Model.Totals([], long.MaxValue, long.MaxValue, 0, new(long.MaxValue), null);
+        Assert.AreEqual(long.MinValue, model.Offset);
+        Assert.AreEqual(150, model.Width);
+        Assert.AreEqual(long.MaxValue, model.Wide);
+    }
+
     // A computed field reads one of the elements that stands behind it in the recursive schema.
     [TestMethod]
     public void RecursiveRecordsReadLaterComputedFieldsOfTheirElements()

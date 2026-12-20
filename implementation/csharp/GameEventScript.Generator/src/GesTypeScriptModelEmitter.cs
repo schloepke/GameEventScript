@@ -99,6 +99,7 @@ internal sealed partial class GesTypeScriptModelEmitter
                     values: true,
                     GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived)),
                     GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Derived)),
+                    GesComputedEmitter.UsesIntegers(layout.Types.ConvertAll(type => type.Derived)),
                     gesValues: true);
             }));
         }

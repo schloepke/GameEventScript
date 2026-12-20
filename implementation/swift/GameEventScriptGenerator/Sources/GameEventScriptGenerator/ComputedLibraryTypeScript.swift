@@ -7,13 +7,14 @@
 // Generated code never names the global Math, which a record of that name would hide; the helper reaches it through
 // globalThis. An operand that the helper evaluates only when it chooses it is a function.
 extension GesComputedLibrary {
-    static func writeTypeScript(_ code: inout GesSchemaPlanner.Code, _ helper: String, _ values: Bool, _ math: Bool, _ spatial: Bool = false, _ gesValues: Bool = false) {
+    static func writeTypeScript(_ code: inout GesSchemaPlanner.Code, _ helper: String, _ values: Bool, _ math: Bool, _ spatial: Bool, _ integers: Bool, _ gesValues: Bool = false) {
         var text = ""
         if values { text += typeScriptValue + "\n" }
         text += typeScriptHead
         text += typeScriptStatic
         if math { text += "\n" + typeScriptMath }
         if values { text += "\n" + typeScriptValues }
+        if values && integers { text += "\n" + typeScriptIntegerValues }
         if values && math { text += "\n" + typeScriptMathValues }
         if spatial { text += "\n" + typeScriptSpatial }
         if values && gesValues { text += "\n" + typeScriptGesValues }
@@ -43,6 +44,21 @@ extension GesComputedLibrary {
                 return this.kind === 1 ? Number(this.whole) : this.number;
             }
         }
+
+        """#
+
+    private static let typeScriptIntegerValues = #"""
+            /** The integer of an integer field, held within Int64 where a record holds values outside their ranges. */
+            static wholeNumber(value: @HELPER@Value): bigint {
+                if (value.kind === 1) return value.whole;
+                const number = @HELPER@.math.trunc(value.number);
+                return number >= 9223372036854775808 ? @HELPER@.maximum : number < -9223372036854775808 ? @HELPER@.minimum : BigInt(number);
+            }
+
+            /** The integer of an optional integer field, absent where the expression gives nothing. */
+            static optionalWholeNumber(value: @HELPER@Value): bigint | undefined {
+                return value.kind === 0 ? undefined : @HELPER@.wholeNumber(value);
+            }
 
         """#
 

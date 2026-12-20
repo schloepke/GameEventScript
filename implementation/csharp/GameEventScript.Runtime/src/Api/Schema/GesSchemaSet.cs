@@ -415,7 +415,8 @@ public sealed class GesSchemaSet
 
     // Checks the expressions of all computed fields once every schema is composed, so that they read the computed fields of
     // another schema whatever the order of declarations and files. Within a schema a computed field reads only those before
-    // it, so one needs itself only through a recursive List, whose elements hold the same field.
+    // it, so one needs itself only through a recursive List, whose elements hold the same field. An integer field is proven
+    // once those it reads are.
     private void CheckComputed()
     {
         var reads = new Dictionary<GesResolvedComputed, List<(GesResolvedComputed Field, int Offset)>>();
@@ -434,6 +435,7 @@ public sealed class GesSchemaSet
                     if (next == needed.Count)
                     {
                         finished[current] = true;
+                        if (current.Integer) current.Scope.CheckWhole(current);
                         continue;
                     }
 
@@ -1443,6 +1445,7 @@ internal sealed partial class GesFileScope
                         Name = taken.Name,
                         Kind = taken.Kind,
                         Unit = taken.Unit,
+                        Integer = taken.Integer,
                         Optional = taken.Optional || with.AllOptional && taken.Kind != GesSchemaTypeKind.Boolean,
                         Offset = taken.Offset,
                         Scope = taken.Scope,
@@ -1460,6 +1463,7 @@ internal sealed partial class GesFileScope
                 Name = field.Name,
                 Kind = field.Alternatives[0].Kind,
                 Unit = field.Alternatives[0].Unit,
+                Integer = field.Alternatives[0].Constraints.Integer,
                 Optional = field.Marker == GesSchemaFieldMarker.Optional,
                 Offset = field.Offset,
                 Scope = this,
@@ -2427,6 +2431,7 @@ internal static class GesSchemaCanonical
             _ when computed.IsSpatial && computed.Unit != GesQuantityUnit.UnitNone => computed.Kind + "(" + computed.Unit.ToTypeName() + ")",
             _ => computed.Kind.ToString()
         });
+        if (computed.Integer) builder.Append(" integer");
         if (computed.Optional) builder.Append(" optional");
         builder.Append(' ');
         GesComputedCanonical.Write(computed.Expression, builder);

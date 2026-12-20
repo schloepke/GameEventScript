@@ -34,25 +34,27 @@ internal sealed partial class GesComputedEmitter
         var expression = Cast(Expression(field.Expression, self), field);
         var property = Property(field.Name, owner, CamelCase);
         var method = Method(field.Name, owner, CamelCase);
-        var result = field.Kind == GesSchemaTypeKind.Boolean ? "IsTrue" : field.Optional ? "OptionalNumber" : "Number";
+        var call = (_ts ? "this." : "") + method + "()";
+        var result = field.Integer && (!_ts || Big(field)) ? WholeNumber(field, call)
+            : Call(field.Kind == GesSchemaTypeKind.Boolean ? "IsTrue" : field.Optional ? "OptionalNumber" : "Number", call);
         Summary(code, field);
         if (_ts)
         {
-            code.Line($"get {property}(): {TypeScriptType(field)} {{ return {_helper}.{Camel(result)}(this.{method}()); }}");
+            code.Line($"get {property}(): {PropertyType(field)} {{ return {result}; }}");
             code.Blank();
             code.Line($"/** The exact GES value of `{field.Name}`, which other computed fields read. */");
             code.Line($"{method}(): {ValueType} {{ return {expression}; }}");
         }
         else if (_swift)
         {
-            code.Line($"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {PropertyType(field, true)} {{ {_helper}.{Camel(result)}({method}()) }}");
+            code.Line($"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {PropertyType(field)} {{ {result} }}");
             code.Blank();
             code.Line($"/// The exact GES value of `{field.Name}`, which other computed fields read.");
             code.Line($"func {method}() -> {_helper}.Value {{ {expression} }}");
         }
         else
         {
-            code.Line($"{access} {PropertyType(field, false)} {property} => {_helper}.{result}({method}());");
+            code.Line($"{access} {PropertyType(field)} {property} => {result};");
             code.Blank();
             code.Line($"/// <summary>The exact GES value of <c>{Escape(field.Name)}</c>, which other computed fields read.</summary>");
             code.Line($"internal {_helper}.Value {method}() => {expression};");
@@ -71,21 +73,21 @@ internal sealed partial class GesComputedEmitter
         Summary(code, field);
         if (_ts)
         {
-            code.Line($"get {property}(): {TypeScriptType(field)} {{ return {getter}; }}");
+            code.Line($"get {property}(): {PropertyType(field)} {{ return {getter}; }}");
             code.Blank();
             code.Line($"/** The GES value of `{field.Name}`, which other computed fields read. */");
             code.Line($"{method}(): {type} | undefined {{ return {expression}; }}");
         }
         else if (_swift)
         {
-            code.Line($"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {PropertyType(field, true)} {{ {getter} }}");
+            code.Line($"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {PropertyType(field)} {{ {getter} }}");
             code.Blank();
             code.Line($"/// The GES value of `{field.Name}`, which other computed fields read.");
             code.Line($"func {method}() -> {type}? {{ {expression} }}");
         }
         else
         {
-            code.Line($"{access} {PropertyType(field, false)} {property} => {getter};");
+            code.Line($"{access} {PropertyType(field)} {property} => {getter};");
             code.Blank();
             code.Line($"/// <summary>The GES value of <c>{Escape(field.Name)}</c>, which other computed fields read.</summary>");
             code.Line($"internal {type}? {method}() => {expression};");
@@ -325,6 +327,7 @@ internal sealed partial class GesComputedEmitter
         var list = reach.Text;
         var item = local ? "part" : "item";
         var (value, locals) = node.Children.Length > 1 ? Selector(source, () => Expression(node.Children[1], root)) : (item, new List<string>());
+        item = Variable(item, value, locals);
         var (points, point) = local ? ("corners", "corner") : ("points", "point");
         List<string> body;
         if (_ts)
@@ -362,6 +365,7 @@ internal sealed partial class GesComputedEmitter
         var item = local ? "part" : "item";
         var (value, locals) = node.Children.Length > 1 ? Selector(source, () => Expression(node.Children[1], root))
             : (Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", item), new List<string>());
+        item = Variable(item, value, locals);
         var (sum, first, next) = local ? ("total", "start", "added") : ("sum", "first", "value");
         List<string> body;
         if (_ts)

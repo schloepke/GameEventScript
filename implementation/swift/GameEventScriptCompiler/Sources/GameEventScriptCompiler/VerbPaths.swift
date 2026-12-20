@@ -8,9 +8,9 @@
 enum GesVerbTargetKind {
     // One entry, written whole or removed.
     case entry
-    // A top-level field of one entry.
+    // A field of one entry's state or of a record inside it.
     case field
-    // One element of a bounded List field of one entry.
+    // One element of such a bounded List field.
     case element
     // All parts of one root of a type with a part.
     case parts
@@ -19,7 +19,8 @@ enum GesVerbTargetKind {
 }
 
 // A resolved verb path: the store's type, the handle or store expression, the field and its index among the record's
-// fields in canonical (sorted) order, the element index, and the projection a projected binding reads through.
+// fields in canonical (sorted) order, the element index, and the projection a projected binding reads through. A place inside a
+// field has the last field of its path, no position, and the path's text with `[]` for each of the indexes.
 struct GesVerbTarget {
     let kind: GesVerbTargetKind
     let type: GesHandleType
@@ -29,12 +30,14 @@ struct GesVerbTarget {
     let fieldIndex: Int
     let index: GesExpression?
     var projection: String? = nil
+    var path: String? = nil
+    var indexes: [GesExpression] = []
 }
 
 enum GesVerbPaths {
     // Resolves a path to its target, or an error message when the path does not name a part of a store this host may
     // write. A path starts at a handle, written `@X(key)` or a binding of that handle type, and goes through one top-level
-    // field and at most one list index. An external type is writable unless `accessOf` marks it read only
+    // field and at most one list index, on an external type also further into records. An external type is writable unless `accessOf` marks it read only
     // (specs/Language.md#ownership); the host decides the rest when the block runs.
     static func resolve(
         _ path: GesExpression,
@@ -43,19 +46,24 @@ enum GesVerbPaths {
         _ types: [String: GesRecord],
         _ accessOf: ((String) -> GesHandleAccess)? = nil
     ) -> Result<GesVerbTarget, GesVerbPathError> {
-        var index: GesExpression?
-        var member: String?
+        // The fields of the path, each with its index, from the entry on.
+        var steps: [(name: String, index: GesExpression?)] = []
         var current = path
-        if case .selector(let target, let selector) = current.kind, selector.operation == "index" {
-            index = selector.expressions[0]
-            current = target
-            guard case .member = current.kind else { return .failure(.init("A list index of a verb path follows a field, such as '@Stats(t).bins[3]'.")) }
-        }
-        if case .member(let target, let name) = current.kind {
-            member = name
-            current = target
+        while true {
+            var index: GesExpression?
+            if case .selector(let target, let selector) = current.kind, selector.operation == "index" {
+                index = selector.expressions[0]
+                current = target
+                guard case .member = current.kind else { return .failure(.init("A list index of a verb path follows a field, such as '@Stats(t).bins[3]'.")) }
+            }
+            guard case .member(let target, let name) = current.kind else { break }
             if name.utf8.first == UInt8(ascii: "@") { return .failure(.init("'.\(name)' belongs to the host; a verb changes record fields only.")) }
+            steps.append((name, index))
+            current = target
         }
+        steps.reverse()
+        let index = steps.last?.index
+        let member = steps.last?.name
 
         let typeName: String
         var projection = ""
@@ -106,10 +114,22 @@ enum GesVerbPaths {
         guard var member else { return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: handle, field: nil, fieldIndex: -1, index: nil, projection: viewed)) }
 
         if !projection.isEmpty {
-            switch stateField(type, projection, member) {
-            case .success(let stateField): member = stateField
-            case .failure(let error): return .failure(error)
+            guard let names = statePath(type, projection, steps[0].name) else {
+                return .failure(.init("':\(projection)' has no field '\(steps[0].name)', so a verb through it cannot change it."))
             }
+            // The names of the view end at the first field of the path, which keeps its index.
+            steps.replaceSubrange(0..<1, with: names.enumerated().map { ($0.element, $0.offset == names.count - 1 ? steps[0].index : nil) })
+            member = steps.last!.name
+        }
+        if steps.count > 1 {
+            if !type.isInternal { return nested(type, record, current, steps, viewed) }
+            return .failure(
+                .init(
+                    type === GesHandleType.conflict
+                        ? "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries."
+                        : "'@\(typeName)' is stored by this program, whose verbs change whole fields; set '.\(steps[0].name)' to the whole value instead."
+                )
+            )
         }
 
         guard let field = record.fields.last(where: { $0.name == member }) else { return .failure(.init("':\(record.name)' has no field '\(member)'.")) }
@@ -118,15 +138,64 @@ enum GesVerbPaths {
         return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: current, field: field, fieldIndex: fieldIndex, index: index, projection: viewed))
     }
 
-    // The state's root field a field of a projection takes, through every projection between them; an error when the
-    // projection has no such field or takes it along a path into a Record, which no verb reaches.
-    private static func stateField(_ type: GesHandleType, _ projection: String, _ member: String) -> Result<String, GesVerbPathError> {
-        guard let view = type.findProjection(projection), let index = view.fields.firstIndex(where: { $0.name == member }), let state = view.projectionSources.last else {
-            return .failure(.init("':\(projection)' has no field '\(member)', so a verb through it cannot change it."))
+    // The target of a verb at a place inside a field of an external type's state; an error when the state has no such place or it
+    // lies in anything but records and the elements of Lists of records.
+    private static func nested(
+        _ type: GesHandleType,
+        _ state: GesRecord,
+        _ handle: GesExpression,
+        _ steps: [(name: String, index: GesExpression?)],
+        _ projection: String?
+    ) -> Result<GesVerbTarget, GesVerbPathError> {
+        var indexes: [GesExpression] = []
+        var text = ""
+        for (position, (name, index)) in steps.enumerated() {
+            guard let record = type.stateRecord(at: steps[..<position].map(\.name)) else {
+                return .failure(.init("'\(steps[position - 1].name)' holds no record, so a verb path cannot go on to '\(name)'."))
+            }
+            guard let found = record.fields.first(where: { $0.name == name }) else {
+                return .failure(.init(record.computed.contains(name) ? "'\(name)' is computed by its record, so no verb sets it." : "':\(record.name)' has no field '\(name)'."))
+            }
+            let field = field(found, handle.location)
+            if index != nil && !field.isTypedList { return .failure(.init("'\(name)' is no bounded List, so it has no elements.")) }
+            text += (position == 0 ? "" : ".") + name
+            if let index {
+                text += "[]"
+                indexes.append(index)
+            }
+
+            if position == steps.count - 1 {
+                let parts = steps.count + indexes.count
+                if parts > GesCompilerSupport.maxChangePathParts {
+                    return .failure(.init("A verb path has at most \(GesCompilerSupport.maxChangePathParts) names and indexes of the state, and this one has \(parts)."))
+                }
+                return .success(
+                    GesVerbTarget(
+                        kind: index == nil ? .field : .element,
+                        type: type,
+                        record: state,
+                        handle: handle,
+                        field: field,
+                        fieldIndex: -1,
+                        index: index,
+                        projection: projection,
+                        path: text,
+                        indexes: indexes
+                    )
+                )
+            }
+            if field.isTypedList && index == nil {
+                return .failure(.init("'\(name)' is a List, so a verb path names one of its elements, such as '\(name)[1].\(steps[position + 1].name)'."))
+            }
         }
-        let path = state.paths[index]
-        if path.count != 1 { return .failure(.init("':\(projection)' takes '\(member)' from inside a Record, and a verb changes top-level fields only.")) }
-        return .success(path[0])
+        preconditionFailure("A nested path has steps.")
+    }
+
+    // The names that lead from the state to what a field of a projection takes, through every projection between them; nil when
+    // the projection has no such field.
+    private static func statePath(_ type: GesHandleType, _ projection: String, _ member: String) -> [String]? {
+        guard let view = type.findProjection(projection), let index = view.fields.firstIndex(where: { $0.name == member }) else { return nil }
+        return view.projectionSources.last?.paths[index]
     }
 
     // The position of a field among all fields of the record in canonical key order, which is the order of a Record value.
@@ -135,24 +204,21 @@ enum GesVerbPaths {
     // The record an external type's state reads as: its fields with their schema types, without rules, defaults or
     // constructor, which the host applies when the block commits. Nil for a type without a state.
     private static func externalRecord(_ type: GesHandleType, _ location: GesSourceLocation) -> GesRecord? {
-        guard let fields = type.stateFieldTypes else { return nil }
-        return GesRecord(
-            name: type.stateName,
-            fields: fields.map {
-                GesField(
-                    name: $0.name,
-                    type: $0.type,
-                    label: nil,
-                    minimum: nil,
-                    maximum: nil,
-                    computed: nil,
-                    fallback: nil,
-                    elementType: $0.element,
-                    listBound: $0.bound,
-                    listExact: $0.exact,
-                    location: location
-                )
-            },
+        type.stateFieldTypes.map { fields in GesRecord(name: type.stateName, fields: fields.map { field($0, location) }, location: location) }
+    }
+
+    private static func field(_ field: (name: String, type: String, element: String?, bound: Int64, exact: Bool), _ location: GesSourceLocation) -> GesField {
+        GesField(
+            name: field.name,
+            type: field.type,
+            label: nil,
+            minimum: nil,
+            maximum: nil,
+            computed: nil,
+            fallback: nil,
+            elementType: field.element,
+            listBound: field.bound,
+            listExact: field.exact,
             location: location
         )
     }

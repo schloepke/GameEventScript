@@ -59,6 +59,18 @@ final class GesLinkedProgram {
         return reference
     }
 
+    // Per string constant, the path of a verb at a nested place (specs/Bytecode.md#transactions).
+    private var changePaths: [GesChangePath?] = []
+
+    /// The path template of a TransactionPath constant, parsed on first use; the validator guarantees its form.
+    func changePath(_ stringIndex: UInt16) -> GesChangePath {
+        if changePaths.isEmpty { changePaths = .init(repeating: nil, count: program.stringConstants.count) }
+        if let path = changePaths[Int(stringIndex)] { return path }
+        let path = GesChangePath.parseTemplate(program.stringConstants[Int(stringIndex)])!.path
+        changePaths[Int(stringIndex)] = path
+        return path
+    }
+
     // Per string constant, the declared index of that member name in the last lazy Record shape read with it: an inline
     // cache, so a member read of a lazy Record finds its field without a name search (specs/PublicApi.md#lazy-records).
     @exclusivity(unchecked) private var memberIndexes: [(shape: GesRecordShape?, index: Int)] = []

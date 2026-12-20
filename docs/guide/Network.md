@@ -827,6 +827,15 @@ units.requestChange(transaction, [
 ]);
 ```
 
+A script writes the same operations as verbs and computes the bases itself:
+
+```ges
+transaction {
+  set unit.card.bio to 'Knows the hills'
+  set unit.steps[3].name to 'Refuel'
+}
+```
+
 Below an element the base covers the whole element, since an index names another one once somebody inserts a step before it.
 Every verb there carries it, also `add` and `append`, and two clients that change the same step conflict.
 

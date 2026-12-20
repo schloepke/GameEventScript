@@ -1550,6 +1550,11 @@ public enum GesBytecodeOpCode : byte
     /// <c>[messageNameStringIndex, argumentNameStringIndex...]</c>.
     /// </summary>
     CheckSignature = 0xF2,
+    /// <summary>
+    /// Stages any verb but a removal of entries at a place inside a field of an external type's entry: <c>CU</c> is the path's
+    /// text with <c>[]</c> for each index, <c>BU</c> the list of the registers that hold the indexes and <c>DU</c> the verb.
+    /// </summary>
+    TransactionPath = 0xF3,
 
     #endregion
 }

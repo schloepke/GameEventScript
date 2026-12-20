@@ -130,6 +130,16 @@ extension GesCompiler {
         noteWrite(target)
         if !external { transactionDefaults(target, r) }
         let handle = try expression(target.handle!, r, scope)
+        if let path = target.path {
+            // A place inside a field: the indexes from left to right, then the value. The host checks and converts it.
+            let indexes = try target.indexes.map { try expression($0, r, scope) }
+            let operand = try value.map { try expression($0, r, scope) } ?? 0
+            let verbs: [GesVerbKind: GesChangeVerb] = [
+                .set: .set, .add: .add, .subtract: .subtract, .scale: .scale, .raise: .raise, .lower: .lower, .append: .append, .removeFirst: .removeFirst,
+            ]
+            r.emit(.transactionPath, 0, store, handle, payload: Self.operands(operand, builder.list(indexes), builder.text(path), Int(verbs[verb]!.pathVerb!)))
+            return
+        }
         let field = target.field
         let fieldIndex = target.fieldIndex < 0 ? Self.wholeRecordField : target.fieldIndex
         let element = try target.index.map { try expression($0, r, scope) }

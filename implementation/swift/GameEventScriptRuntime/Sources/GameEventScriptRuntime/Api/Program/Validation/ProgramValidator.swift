@@ -106,7 +106,8 @@ enum GesProgramValidator {
         var validatedLists: [Int: Set<UInt16>?] = [:]
         // A tag or type name shared by many instructions is checked once, so that a long name cannot make validation quadratic.
         var validatedNames: Set<Int> = []
-        for (index, instruction) in p.code.enumerated() { try validateInstruction(p, instruction, index, ids, handleTypeNames, storeTypeNames, &validatedLists, &validatedNames) }
+        var paths: [UInt16: (indexes: Int, endsInElement: Bool)] = [:]
+        for (index, instruction) in p.code.enumerated() { try validateInstruction(p, instruction, index, ids, handleTypeNames, storeTypeNames, &validatedLists, &validatedNames, &paths) }
         try GesProgramDebugValidator.validate(p)
         try GesProgramDebugValidator.validateOpaque(p)
         try GesProgramCallGraphValidator.validate(p)
@@ -233,7 +234,8 @@ enum GesProgramValidator {
         _ handleTypeNames: Set<String>,
         _ storeTypeNames: Set<String>,
         _ validatedLists: inout [Int: Set<UInt16>?],
-        _ validatedNames: inout Set<Int>
+        _ validatedNames: inout Set<Int>,
+        _ paths: inout [UInt16: (indexes: Int, endsInElement: Bool)]
     ) throws {
         if !validModifiers(i) { throw failure(.invalidOperand, 16, index) }
         if i.opcode.isResultSend {
@@ -282,6 +284,15 @@ enum GesProgramValidator {
                 {
                     throw failure(.invalidOperand, 16, index)
                 }
+            } else if operand == .changePath {
+                if Int(i.c) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
+                // A path shared by many instructions is read once. A path of one name belongs to the other transaction opcodes.
+                if paths[i.c] == nil {
+                    guard let (path, indexes) = GesChangePath.parseTemplate(p.stringConstants[Int(i.c)]), path.isNested else { throw failure(.invalidOperand, 16, index) }
+                    paths[i.c] = (indexes, path.endsInElement)
+                }
+                let verb = GesChangeVerb(pathVerb: i.d)
+                if paths[i.c]!.endsInElement && (verb == .append || verb == .removeFirst) { throw failure(.invalidOperand, 16, index) }
             } else if operand == .typeName && i.opcode == .loadType {
                 if Int(i.word1) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
                 // A type value is stored as its canonical reference text, such as `:Quantity(m)` or `@Unit`; source writes no List
@@ -364,6 +375,7 @@ enum GesProgramValidator {
                 }
             }
         }
+        if i.opcode == .transactionPath && p.uint16IndexLists[Int(i.b)].count != paths[i.c]!.indexes { throw failure(.invalidOperand, 16, index) }
         if i.opcode == .constructData {
             let type = p.stringConstants[Int(i.word1)]
             if type != "handlerSet" && p.uint16IndexLists[Int(i.a)].count > GesLiteralForms.maxParameters { throw failure(.invalidOperand, 16, index) }
@@ -431,6 +443,9 @@ enum GesProgramValidator {
             case .reject: return i.word1 == 0 && i.word2 == 0 && i.a == 0 && (GesTransactionReason.storageLimit.rawValue...GesTransactionReason.notOwned.rawValue).contains(i.c)
             case nil: return false
             }
+        case .transactionPath:
+            guard let verb = GesChangeVerb(pathVerb: i.d) else { return false }
+            return i.word0 == 0 && (verb != .removeFirst || i.a == 0)
         case .transactionNext:
             return i.payload == 0
         case .transactionDefaults, .transactionReplace:
@@ -456,7 +471,7 @@ enum GesProgramValidator {
 extension GesOperand {
     var isRegister: Bool { self != .outboundMessage && (rawValue <= Self.auxDRegister.rawValue || self == .faceRegister) }
     var isAddress: Bool { (Self.jumpTarget.rawValue...Self.valueEntry.rawValue).contains(rawValue) }
-    var isString: Bool { (Self.string.rawValue...Self.storeName.rawValue).contains(rawValue) && self != .typeKind && self != .patternKind && self != .seriesKind }
+    var isString: Bool { (Self.string.rawValue...Self.changePath.rawValue).contains(rawValue) && self != .typeKind && self != .patternKind && self != .seriesKind }
     var isList: Bool { (Self.messageShapeList.rawValue...Self.tagRegisterList.rawValue).contains(rawValue) }
     var isTextList: Bool { self == .messageShapeList || self == .argumentNameList || self == .keyNameList }
 }
@@ -512,6 +527,7 @@ extension GesBytecodeInstruction {
             case .removeStore: return [.verbKind, .storeName]
             default: return opcode.operands
             }
+        case .transactionPath: return GesChangeVerb(pathVerb: d) == .removeFirst ? [.pathVerb, .storeName, .objectRegister, .changePath, .indexRegisterList] : opcode.operands
         case .transactionBegin: return modifiers & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []
         case .transactionCommit: return element ? [.targetRegister] : []
         case .makeHandle: return element ? opcode.operands + [.auxARegister] : opcode.operands
@@ -541,6 +557,8 @@ extension GesBytecodeInstruction {
         }
     }
 
+    func string(_ operand: GesOperand) -> UInt16 { operand == .customTypeName ? word2 : operand == .changePath ? c : word1 }
+
     func list(_ operand: GesOperand) -> UInt16 {
         switch operand {
         case .sourceRegisterList: word1
@@ -548,7 +566,7 @@ extension GesBytecodeInstruction {
         case .messageShapeList where opcode == .loadMessage: word1
         case .keyNameList: word1
         case .argumentNameList where opcode == .constructData: a
-        case .captureRegisterList: b
+        case .captureRegisterList, .indexRegisterList: b
         case .tagRegisterList where opcode.isResultSend: a
         case .tagRegisterList where opcode == .emitMessageWithTags || opcode == .publishMessageWithTags: word1
         default: word2

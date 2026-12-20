@@ -110,7 +110,7 @@ extension GesCompilerSupport {
             case .argumentNameList where instruction.opcode == .constructData: return 3
             case .sourceRegisterList: return 1
             case .targetRegisterList: return 0
-            case .captureRegisterList: return 4
+            case .captureRegisterList, .indexRegisterList: return 4
             case .tagRegisterList where instruction.opcode.isResultSend: return 3
             case .tagRegisterList where instruction.opcode == .emitMessageWithTags || instruction.opcode == .publishMessageWithTags: return 1
             default: return 2
@@ -118,9 +118,12 @@ extension GesCompilerSupport {
         }
     }
 
+    /// The most names and indexes a verb path may have, counted alone (specs/HostRuntime.md#change-paths).
+    public static var maxChangePathParts: Int { GesChangePath.maxParts }
+
     /// Returns operand positions referencing individual string constants.
     public static func textSlots(_ instruction: GesBytecodeInstruction) -> [Int] {
-        instruction.operands.compactMap { operand in operand.isString ? (operand == .customTypeName ? 2 : 1) : nil }
+        instruction.operands.compactMap { operand in operand.isString ? (operand == .customTypeName ? 2 : operand == .changePath ? 5 : 1) : nil }
     }
 
 }

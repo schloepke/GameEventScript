@@ -121,6 +121,12 @@ internal static partial class GesCompiler
             NoteWrite(target);
             if (!external) EmitDefaults(target, context);
             var handle = EmitExpressionForRead(target.Handle!, context, state);
+            if (target.Path is not null)
+            {
+                EmitPathVerb(verb, target, handle, context, state);
+                return;
+            }
+
             var field = target.Field;
             var fieldIndex = target.FieldIndex < 0 ? GesBinaryBuilder.WholeRecordField : checked((ushort)target.FieldIndex);
             GesRegisterRef? element = target.Index is { } index ? EmitExpressionForRead(index, context, state) : null;
@@ -172,6 +178,25 @@ internal static partial class GesCompiler
                     return;
                 }
             }
+        }
+
+        // A verb at a place inside a field: the indexes from left to right, then the value. The host checks and converts it.
+        private void EmitPathVerb(GesVerbStatementNode verb, GesVerbTarget target, GesRegisterRef handle, LoweringContext context, ExpressionState state)
+        {
+            var indexes = new GesRegisterRef[target.Indexes!.Count];
+            for (var index = 0; index < indexes.Length; index++) indexes[index] = EmitExpressionForRead(target.Indexes[index], context, state);
+            GesRegisterRef? value = verb.Value is null ? null : EmitExpressionForRead(verb.Value, context, state);
+            _builder.TransactionPath(verb.Verb switch
+            {
+                GesVerbKind.Set => GesChangeVerb.Set,
+                GesVerbKind.Add => GesChangeVerb.Add,
+                GesVerbKind.Subtract => GesChangeVerb.Subtract,
+                GesVerbKind.Scale => GesChangeVerb.Scale,
+                GesVerbKind.Raise => GesChangeVerb.Raise,
+                GesVerbKind.Lower => GesChangeVerb.Lower,
+                GesVerbKind.Append => GesChangeVerb.Append,
+                _ => GesChangeVerb.RemoveFirst,
+            }, target.Type.Name, handle, value, target.Path!, indexes);
         }
 
         private void NoteWrite(GesVerbTarget target)

@@ -140,6 +140,54 @@ extension GesVirtualMachine {
         }
     }
 
+    // A verb at a place inside a field of an external type's entry (specs/Language.md#transactions): an owned entry is written as
+    // the replay of a change request writes it, a routed one takes one operation.
+    func executeTransactionPath(_ instruction: GesBytecodeInstruction) throws {
+        let storage = self.storage
+        if storage.rejected { return }
+        let verb = GesChangeVerb(pathVerb: instruction.d)!
+        let operand = verb == .removeFirst ? .nothing : value(Int(instruction.a))
+        var path = linked!.changePath(instruction.c)
+        if let routed = storage.routed(text(instruction.word1)) {
+            let target = value(Int(instruction.word2))
+            guard let entry = Self.routedEntry(storage, routed, target) else { return }
+            if operand.isNothing && (verb == .append || verb == .set && path.endsInElement) {
+                storage.reject(.typeMismatch)
+                return
+            }
+
+            if !fillIndexes(storage, &path, instruction.b) { return }
+            let base = GesChangeOperation.carriesBase(verb, path) ? try routedBase(storage, routed, entry, target, path) : nil
+            storage.record(routed, GesChangeOperation(recorded: verb, routed.type.name, entry, path, operand, base, view: try Self.routedView(routed, target)))
+            return
+        }
+
+        guard let (store, row) = try pendingRow(storage, instruction), !storage.rejected, fillIndexes(storage, &path, instruction.b) else { return }
+        // The compiler writes no such path into an internal store, whose records their constructors keep.
+        guard !store.type.isInternal, let state = store.type.resolved.state else {
+            storage.reject(.typeMismatch)
+            return
+        }
+        let missing = GesStatePlaces.missing(state, path)
+        if missing != .none {
+            storage.reject(missing)
+            return
+        }
+        let field = store.fieldIndex(path.name!)
+        var slot = storage.field(row, field)
+        if GesStatePlaces.write(storage, state, &slot, path, verb, operand) { storage.setField(row, field, slot) }
+    }
+
+    // Gives a verb's path the indexes its registers hold; false rejects. The place's List checks them against its length.
+    private func fillIndexes(_ storage: GesStorage, _ path: inout GesChangePath, _ registers: UInt16) -> Bool {
+        let list = program.uint16IndexLists[Int(registers)]
+        var position = 0
+        return path.fill {
+            defer { position += 1 }
+            return Self.routedIndex(storage, value(Int(list[position])))
+        }
+    }
+
     func executeTransactionVerb(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
         if storage.rejected { return }
@@ -509,19 +557,23 @@ extension GesVirtualMachine {
             return read.state.isNothing ? .absent : try GesSchemaValues.changeBase(routed.type, read.state, path)
         }
         if projection.isEmpty { return nil }
-        return try path.name.flatMap { try routedViewBase(routed, entry, projection, $0, path) }
+        return path.isEntry ? nil : try routedViewBase(routed, entry, projection, path)
     }
 
-    // The base of a field of the state a projection takes, from the projected state the invocation read.
-    private func routedViewBase(_ routed: GesRoutedType, _ entry: GesHandle, _ view: String, _ field: String, _ path: GesChangePath) throws -> GesChangeBase? {
+    // The base of a place of the state that a projection shows, from the projected state the invocation read. A field the view
+    // takes from inside a record proves nothing when it is absent: the record itself may be missing.
+    private func routedViewBase(_ routed: GesRoutedType, _ entry: GesHandle, _ view: String, _ path: GesChangePath) throws -> GesChangeBase? {
         guard let projection = routed.type.findProjection(view), let read = handleStates[GesHandleStateComparer(entry.withView(.nothing, view))],
-            let state = routed.type.resolved.state, let taken = projection.declaration.fieldOf(state, field), let fields = read.state.asMap
+            let state = routed.type.resolved.state, let taken = projection.declaration.taking(state, path), let fields = read.state.asMap
         else { return nil }
         // A field the view names as the state does is read with its siblings, as in the full state.
-        let name = projection.declaration.fields[taken].name
-        if GesText.scalarEqual(name, field) { return try GesSchemaValues.changeBase(routed.type, read.state, path) }
-        guard let value = fields.get(name) else { return nil }
-        return try GesSchemaValues.changeBase(routed.type, .map(GesValueMap(canonicalKeys: [field], values: [value])), path)
+        let name = projection.declaration.fields[taken.field].name
+        if taken.steps == 1 && GesText.scalarEqual(name, path.name!) { return try GesSchemaValues.changeBase(routed.type, read.state, path) }
+        guard var value = fields.get(name) else {
+            return taken.steps > 1 ? nil : try GesSchemaValues.changeBase(routed.type, .map(GesValueMap(canonicalKeys: [], values: [])), path)
+        }
+        for step in stride(from: taken.steps - 1, through: 0, by: -1) { value = .map(GesValueMap(canonicalKeys: [path.step(step).name], values: [value])) }
+        return try GesSchemaValues.changeBase(routed.type, value, path)
     }
 
     // The view a change through a handle names (specs/HostRuntime.md#several-views): its projection on a type whose owner

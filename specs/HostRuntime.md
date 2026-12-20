@@ -312,7 +312,7 @@ owner that shares `@X` only as `:P` lets a script read `:P` alone, so its [base]
 - **Changes.** An operation names the projection of the handle it is written through
   (`GesChangeOperation.Projection`), whichever view the handle reads, so a projection the owner does not share is settled as
   `#unreachable`; `remove` of the whole store names none. Its [base](#change-bases) comes from the state read through that
-  projection: a field the projection takes by its name, also a renamed one, has a base, while a whole entry has none, nor has an entry the
+  projection: a place it shows has one unless the projection takes it from inside a record and lacks it, while a whole entry has none, nor has an entry the
   view does not hold, since it may exist all the same.
 
 `IsWatched` and `WatchedHandles` do not tell views apart. A type with an [`attached` line](Network.md#attached-types) has a name of
@@ -1218,6 +1218,7 @@ element. `name` is a field name of the state or of a record in it, in the names 
 2³¹−1 without sign or leading zero. A path has at most 16 parts, its names and indices counted alone. Each path has exactly
 one spelling, so equal texts are equal paths. The same spelling stands in the changes of a
 [proposal](#change-requests), the [issues](#answer-issues) and the keys of [parked conflicts](#parked-conflicts).
+The verbs of a [script](Language.md#places-inside-a-field) write such paths on external types with expressions as indexes.
 
 A path goes on through a record, also an optional one, and through one element of a List. Everything else only ends
 it: a union, a Map, a handle, a List inside a List, whose elements have no path, and a Vector, Point, Box, Disc or Poly.
@@ -1480,8 +1481,9 @@ removed one before it: the base of `steps[3].name` alone could match a step the 
 The base comes from the entry state the running handler invocation read. An operation on an entry
 the invocation did not read, or read without seeing it, carries no base; a read that found the entry missing gives the
 form *absent*. When the handle reads through a projection, also that of the only [view](#several-views) its owner shares,
-and the invocation read no full state of the entry, the base of a path comes from the projection's state; a field the
-projection does not take by its name and a whole entry then have none.
+and the invocation read no full state of the entry, the base of a path comes from the field of the projection's state that
+takes the path's place or the nearest one above it, also under another name. A field taken from inside a record (`icon: look.icon`) that
+the projected state lacks gives none, since the record itself may be absent, and neither does a whole entry.
 
 **One base per place.** An operation needs no base, a block sends none and the owner compares none, when an earlier operation of the same
 request already replaced its place: a `Set` or `RemoveFirst` at or above its base path, a `Set` without a path or a
@@ -1531,7 +1533,7 @@ a stored field is an argument error, since the field would take its default and 
 its stored value; only an optional field may be left out or hold Nothing, as the owner's state leaves it out. A
 whole-entry base of a Record of another type, such as a projection's, is an argument error too, as is a text that is no
 [change path](#change-paths) and a type without state; the base of a path in a projection's Record is the base of the full
-state for every top-level field the projection takes by its bare name
+state at and below every top-level field the projection takes by its bare name
 ([Schemas](Schemas.md#projections)). Which operations carry a base stays with the caller, which applies the rules above itself. TypeScript binds the state schema from a generation layout that holds the handle type and its state
 as a type; a state that reaches no parameter encodes there exactly as without parameters, and one that reaches a
 parameter, as its layout's `bindingHashDepends` lists, takes the `Hash` form of its JSON.

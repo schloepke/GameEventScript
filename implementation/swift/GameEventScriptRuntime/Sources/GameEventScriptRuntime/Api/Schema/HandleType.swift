@@ -217,15 +217,31 @@ public final class GesHandleType: @unchecked Sendable {
     /// The fields of an external type's state in declaration order, as a transaction block writes them: each field's
     /// compiler type name (`number`, `quantity:m`, `list`, `union`, ...), the element type name, bound and exactness of a
     /// List with one element type. Nil for an internal type or a type without a state.
-    @_spi(Compiler) public var stateFieldTypes: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]? {
-        guard !isInternal, hasState, let state = resolved.state else { return nil }
-        return state.fields.map { field in
+    @_spi(Compiler) public var stateFieldTypes: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]? { stateRecord(at: [])?.fields }
+
+    /// The record that the names of a verb path lead to in an external type's state, each through a field that holds one record
+    /// or a List of one record: its schema name, its fields as `stateFieldTypes` gives them and the names of its computed
+    /// fields. Nil when a name leads to none, and for a type without a state.
+    @_spi(Compiler) public func stateRecord(at path: [String]) -> (name: String, fields: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)], computed: [String])? {
+        guard !isInternal, hasState, var record = resolved.state else { return nil }
+        for name in path {
+            guard let field = record.fields.first(where: { $0.name == name }), field.alternatives.count == 1 else { return nil }
+            var type = field.alternatives[0]
+            if type.kind == .list {
+                guard let element = type.element, element.count == 1 else { return nil }
+                type = element[0]
+            }
+            guard type.kind == .reference, let next = type.reference, next.kind == .schema else { return nil }
+            record = next
+        }
+        let fields = record.fields.map { field -> (name: String, type: String, element: String?, bound: Int64, exact: Bool) in
             let single = field.alternatives.count == 1 ? field.alternatives[0] : nil
             if let single, single.kind == .list, let element = single.element, element.count == 1 {
                 return (field.name, "list", Self.compilerTypeName(element[0]), single.max ?? 0, single.exact)
             }
             return (field.name, single.map(Self.compilerTypeName) ?? "union", nil, 0, false)
         }
+        return (record.name, fields, record.computed.map(\.name))
     }
 
     private static func compilerTypeName(_ type: GesResolvedType) -> String {

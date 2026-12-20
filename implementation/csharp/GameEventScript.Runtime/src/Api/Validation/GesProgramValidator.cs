@@ -288,12 +288,13 @@ internal static class GesProgramValidator
         var lists = new Dictionary<int, HashSet<ushort>?>();
         // A tag or type name shared by many instructions is checked once, so that a long name cannot make validation quadratic.
         var checkedNames = new HashSet<int>();
+        var paths = new Dictionary<ushort, (int Indexes, bool EndsInElement)>();
         for (var index = 0; index < program.Code.Count; index++)
         {
             var instruction = program.Code[index];
             if (!GesProgramEnumValidation.IsDefined(instruction.OpCode))
                 Throw(GesProgramFormatErrorCode.InvalidOpcode, $"Unknown opcode 0x{(byte)instruction.OpCode:X2}.", (ushort)GesSectionType.Code, index);
-            ValidateInstructionOperands(program, indexedBindingIds, handleTypeNames, storeTypeNames, instruction, index, lists, checkedNames);
+            ValidateInstructionOperands(program, indexedBindingIds, handleTypeNames, storeTypeNames, instruction, index, lists, checkedNames, paths);
             // A repeated keyed block continues at its own commit, which lies after the begin.
             if (instruction.OpCode == GesBytecodeOpCode.TransactionBegin && instruction.HasInstructionFlag(GesInstructionFlag.Keyed)
                 && (instruction.TargetAddress <= index || instruction.TargetAddress >= program.Code.Count
@@ -310,7 +311,8 @@ internal static class GesProgramValidator
         GesBytecodeInstruction instruction,
         int instructionIndex,
         Dictionary<int, HashSet<ushort>?> lists,
-        HashSet<int> checkedNames)
+        HashSet<int> checkedNames,
+        Dictionary<ushort, (int Indexes, bool EndsInElement)> paths)
     {
         if (!ValidModifiers(instruction)) InvalidOperand("Instruction contains an unknown unit, mode or instruction flag.", instructionIndex);
         var resultSend = GesOpcodePrinter.IsResultSend(instruction.OpCode);
@@ -334,7 +336,7 @@ internal static class GesProgramValidator
             or GesBytecodeOpCode.Clamp;
         if (numericArithmetic && (instruction.OpCode == GesBytecodeOpCode.Clamp ? (instruction.Payload & ~0xFFFFUL) != 0 : instruction.Payload != 0))
             InvalidOperand("Arithmetic instruction contains reserved payload bits.", instructionIndex);
-        var transaction = instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults;
+        var transaction = instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults or GesBytecodeOpCode.TransactionPath;
         if (transaction && !ValidTransactionOperands(instruction))
             InvalidOperand("Transaction instruction contains an invalid kind, field or nonzero reserved operands.", instructionIndex);
         if ((iteratorCreate || iteratorNext) && (instruction.Payload != 0 || instruction.OpCode == GesBytecodeOpCode.IteratorCreate && instruction.YRegister != 0))
@@ -393,6 +395,22 @@ internal static class GesProgramValidator
                 continue;
             }
 
+            if (operand == GesOpcodePrinter.OperandPart.ChangePath)
+            {
+                if (instruction.CU >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
+                // A path shared by many instructions is read once. A path of one name belongs to the other transaction opcodes.
+                if (!paths.TryGetValue(instruction.CU, out var place))
+                {
+                    if (GesChangePath.ParseTemplate(program.StringConstants.Resolve(instruction.CU), out var indexes) is not { IsNested: true } path)
+                        InvalidOperand("TransactionPath needs a change path of at least two names with `[]` for each index.", instructionIndex);
+                    else paths.Add(instruction.CU, place = (indexes, path.EndsInElement));
+                }
+
+                if (place.EndsInElement && (GesChangeVerb)instruction.DU is GesChangeVerb.Append or GesChangeVerb.RemoveFirst)
+                    InvalidOperand("Append and RemoveFirst change a whole List, not one of its elements.", instructionIndex);
+                continue;
+            }
+
             if (operand == GesOpcodePrinter.OperandPart.TypeName && instruction.OpCode == GesBytecodeOpCode.LoadType)
             {
                 if (instruction.StringIndex >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
@@ -448,6 +466,8 @@ internal static class GesProgramValidator
                 var listIndex = ReadListOperand(instruction, operand);
                 if (listIndex >= program.UInt16IndexLists.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidListIndex, "Instruction references a missing list.", (ushort)GesSectionType.Code, instructionIndex);
                 ValidateInstructionList(program, listIndex, operand, instructionIndex, lists);
+                if (operand == GesOpcodePrinter.OperandPart.IndexRegisterList && program.UInt16IndexLists.Resolve(listIndex).Length != paths[instruction.CU].Indexes)
+                    InvalidOperand("TransactionPath needs one index register for each index of its path.", instructionIndex);
                 continue;
             }
             if (operand == GesOpcodePrinter.OperandPart.TypeKind && !GesProgramEnumValidation.IsDefined(instruction.TypeKind)) InvalidOperand("Instruction contains an unknown type kind.", instructionIndex);
@@ -570,6 +590,9 @@ internal static class GesProgramValidator
                         && instruction.CU is >= (ushort)GesTransactionReason.StorageLimit and <= (ushort)GesTransactionReason.NotOwned,
                     _ => false,
                 };
+            case GesBytecodeOpCode.TransactionPath:
+                return instruction.DestinationRegister == 0 && instruction.DU <= (ushort)GesChangeVerb.RemoveFirst
+                    && (instruction.DU != (ushort)GesChangeVerb.RemoveFirst || instruction.AU == 0);
             case GesBytecodeOpCode.TransactionNext:
                 return instruction.Payload == 0;
             case GesBytecodeOpCode.TransactionDefaults:
@@ -645,7 +668,7 @@ internal static class GesProgramValidator
             GesOpcodePrinter.OperandPart.TagRegisterList when GesOpcodePrinter.IsResultSend(instruction.OpCode) => instruction.AU,
             GesOpcodePrinter.OperandPart.MessageShapeList when instruction.OpCode == GesBytecodeOpCode.LoadMessage => instruction.SecondaryListIndex,
             GesOpcodePrinter.OperandPart.KeyNameList => instruction.SecondaryListIndex,
-            GesOpcodePrinter.OperandPart.CaptureRegisterList => instruction.BU,
+            GesOpcodePrinter.OperandPart.CaptureRegisterList or GesOpcodePrinter.OperandPart.IndexRegisterList => instruction.BU,
             GesOpcodePrinter.OperandPart.SourceRegisterList => instruction.XRegister,
             GesOpcodePrinter.OperandPart.TargetRegisterList => instruction.DestinationRegister,
             GesOpcodePrinter.OperandPart.TagRegisterList when instruction.OpCode is GesBytecodeOpCode.EmitMessageWithTags or GesBytecodeOpCode.PublishMessageWithTags => instruction.SecondaryListIndex,

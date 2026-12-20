@@ -103,11 +103,33 @@ internal readonly struct GesChangePath
         return parts;
     }
 
+    // The path of a template with its indexes, in the order of the path. Without one below the first name the steps are shared.
+    internal GesChangePath With(ReadOnlySpan<int> indexes)
+    {
+        var first = Index > 0 ? 1 : 0;
+        var rest = _rest;
+        if (indexes.Length > first)
+        {
+            rest = (GesChangePathStep[])_rest!.Clone();
+            for (var step = 0; step < rest.Length; step++)
+                if (rest[step].Index > 0) rest[step] = rest[step] with { Index = indexes[first++] };
+        }
+
+        return new GesChangePath(Name, Index > 0 ? indexes[0] : 0, rest);
+    }
+
     internal GesChangePathStep Step(int position) => position == 0 ? new GesChangePathStep(Name!, Index) : _rest![position - 1];
 
     // Reads the one spelling of a path; null for any other text. Stops at the first part too many, whatever the text's length.
-    internal static GesChangePath? Parse(string text)
+    internal static GesChangePath? Parse(string text) => Parse(text, false, out _);
+
+    // Reads the path of a verb in a Program (specs/Bytecode.md#transactions), which spells each index `[]`; the returned path
+    // holds 1 at its place. Null for any other text.
+    internal static GesChangePath? ParseTemplate(string text, out int indexes) => Parse(text, true, out indexes);
+
+    private static GesChangePath? Parse(string text, bool template, out int indexes)
     {
+        indexes = 0;
         string? first = null;
         var firstIndex = 0;
         List<GesChangePathStep>? rest = null;
@@ -122,8 +144,9 @@ internal readonly struct GesChangePath
             if (at < text.Length && text[at] == '[')
             {
                 var digits = ++at;
-                while (at < text.Length && text[at] is >= '0' and <= '9' && index <= int.MaxValue) index = index * 10 + (text[at++] - '0');
-                if (++parts > MaxParts || index is 0 or > int.MaxValue || text[digits] == '0' || at == text.Length || text[at++] != ']') return null;
+                if (template) (index, indexes) = (1, indexes + 1);
+                else while (at < text.Length && text[at] is >= '0' and <= '9' && index <= int.MaxValue) index = index * 10 + (text[at++] - '0');
+                if (++parts > MaxParts || index is 0 or > int.MaxValue || (!template && text[digits] == '0') || at == text.Length || text[at++] != ']') return null;
             }
 
             if (first is null) (first, firstIndex) = (name, (int)index);

@@ -653,7 +653,7 @@ internal sealed partial class GesBinaryBuilder
         if (plan.SecondaryList.Kind != GesOperandKind.None) instruction.SecondaryListIndex = resolver.Resolve(plan.SecondaryList, ListOperands, "Secondary list");
         if (plan.A.Kind != GesOperandKind.None) instruction.AU = resolver.Resolve(plan.A, AuxOperands, "Aux");
         if (plan.B.Kind != GesOperandKind.None) instruction.BU = resolver.Resolve(plan.B, AuxOperands, "Aux");
-        if (plan.C.Kind != GesOperandKind.None) instruction.CU = resolver.Resolve(plan.C, AuxOperands, "Aux");
+        if (plan.C.Kind != GesOperandKind.None) instruction.CU = resolver.Resolve(plan.C, YOperands, "Aux");
         if (plan.D.Kind != GesOperandKind.None) instruction.DU = resolver.Resolve(plan.D, AuxOperands, "Aux");
         if (plan.Count.HasValue) instruction.Count = plan.Count.Value;
         if (plan.I64.HasValue) instruction.I64 = plan.I64.Value;

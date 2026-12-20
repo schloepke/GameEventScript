@@ -166,7 +166,7 @@ internal static class GesProgramCallGraphValidator
             or >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter
             or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed or GesBytecodeOpCode.CancelTimers
             or >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionCommit
-            or GesBytecodeOpCode.TransactionDefaults or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn
+            or GesBytecodeOpCode.TransactionDefaults or GesBytecodeOpCode.TransactionPath or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn
             or GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe
             or GesBytecodeOpCode.Chance or GesBytecodeOpCode.RandomTake or GesBytecodeOpCode.RandomTakeFloat
             or GesBytecodeOpCode.RandomPush or GesBytecodeOpCode.RandomPushConstant or GesBytecodeOpCode.RandomPop

@@ -190,6 +190,56 @@ internal partial class GesVirtualMachine
         }
     }
 
+    // A verb at a place inside a field of an external type's entry (specs/Language.md#transactions): an owned entry is written as
+    // the replay of a change request writes it, a routed one takes one operation.
+    private void ExecuteTransactionPath(in GesBytecodeInstruction instruction)
+    {
+        var storage = Storage;
+        if (storage.Rejected) return;
+        var verb = (GesChangeVerb)instruction.DU;
+        var operand = verb == GesChangeVerb.RemoveFirst ? default : Register(instruction.AU);
+        if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
+        {
+            ref readonly var target = ref Register(instruction.YRegister);
+            if (RoutedEntry(storage, routed, in target) is not { } entry) return;
+            var template = ActiveProgram!.ChangePath(instruction.CU);
+            if (operand.IsNothing && (verb == GesChangeVerb.Append || verb == GesChangeVerb.Set && template.EndsInElement))
+            {
+                storage.Reject(GesTransactionReason.TypeMismatch);
+                return;
+            }
+
+            if (IndexedPath(storage, template, instruction.BU) is not { } place) return;
+            storage.Record(routed, new GesChangeOperation(verb, routed.Type.Name, entry, place, operand,
+                GesChangeOperation.CarriesBase(verb, place) ? RoutedBase(storage, routed, entry, in target, place) : null, RoutedView(routed, in target)));
+            return;
+        }
+
+        if (PendingRow(storage, instruction) is not { } pending || storage.Rejected) return;
+        var (store, row) = pending;
+        if (IndexedPath(storage, ActiveProgram!.ChangePath(instruction.CU), instruction.BU) is not { } path) return;
+        // The compiler writes no such path into an internal store, whose records their constructors keep.
+        var state = store.Type.IsInternal ? null : store.Type.Resolved.State;
+        var missing = state is null ? GesTransactionReason.TypeMismatch : GesStatePlaces.Missing(state, path);
+        if (missing != GesTransactionReason.None) storage.Reject(missing);
+        else GesStatePlaces.Write(storage, state!, ref storage.Field(row, store.FieldIndex(path.Name!)), path, verb, in operand);
+    }
+
+    // The path of a verb with the indexes its registers hold; null rejects. The place's List checks them against its length.
+    private GesChangePath? IndexedPath(GesStorage storage, in GesChangePath template, ushort registers)
+    {
+        var list = Program.UInt16IndexLists.Resolve(registers);
+        if (list.Length == 0) return template;
+        Span<int> indexes = stackalloc int[GesChangePath.MaxParts];
+        for (var position = 0; position < list.Length; position++)
+        {
+            if (RoutedIndex(storage, in Register(list[position])) is not { } index) return null;
+            indexes[position] = index;
+        }
+
+        return template.With(indexes.Slice(0, list.Length));
+    }
+
     private void ExecuteTransactionVerb(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
@@ -619,17 +669,19 @@ internal partial class GesVirtualMachine
         return projection.Length > 0 && !path.IsEntry ? RoutedViewBase(routed, entry, projection, path) : null;
     }
 
-    // The base of a field of the state a projection takes, from the projected state the invocation read.
+    // The base of a place of the state that a projection shows, from the projected state the invocation read. A field the view
+    // takes from inside a record proves nothing when it is absent: the record itself may be missing.
     private GesChangeBase? RoutedViewBase(GesRoutedType routed, GesHandle entry, string view, in GesChangePath path)
     {
         if (_handleStates is null || routed.Type.FindProjection(view) is not { } projection || !_handleStates.TryGetValue(entry.WithView(default, view), out var read)) return null;
-        var field = path.Name!;
-        var taken = projection.Declaration.FieldOf(routed.Type.Resolved.State!, field);
+        var taken = projection.Declaration.Taking(routed.Type.Resolved.State!, path, out var steps);
         if (taken < 0 || read.State.AsMap() is not { } fields) return null;
         // A field the view names as the state does is read with its siblings, as in the full state.
         var name = projection.Declaration.Fields[taken].Name;
-        if (string.Equals(name, field, StringComparison.Ordinal)) return GesSchemaValues.ChangeBase(routed.Type, read.State, path);
-        return fields.Get(name) is { } value ? GesSchemaValues.ChangeBase(routed.Type, GesValue.GesMap(new GesValueMap([field], [value])), path) : null;
+        if (steps == 1 && string.Equals(name, path.Name, StringComparison.Ordinal)) return GesSchemaValues.ChangeBase(routed.Type, read.State, path);
+        if (fields.Get(name) is not { } value) return steps > 1 ? null : GesSchemaValues.ChangeBase(routed.Type, GesValue.GesMap(new GesValueMap([], [])), path);
+        for (var step = steps - 1; step >= 0; step--) value = GesValue.GesMap(new GesValueMap([path.Step(step).Name], [value]));
+        return GesSchemaValues.ChangeBase(routed.Type, value, path);
     }
 
     // The view a change through a handle names (specs/HostRuntime.md#several-views): its projection on a type whose owner shares

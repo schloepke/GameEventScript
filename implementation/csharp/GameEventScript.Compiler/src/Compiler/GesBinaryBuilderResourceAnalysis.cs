@@ -106,7 +106,8 @@ internal sealed partial class GesBinaryBuilder
                     var opCode = items[forbidden[routineId]].Instruction!.OpCode;
                     var what = opCode switch
                     {
-                        >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionCommit or GesBytecodeOpCode.TransactionDefaults => "writes stores",
+                        >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionCommit or GesBytecodeOpCode.TransactionDefaults
+                            or GesBytecodeOpCode.TransactionPath => "writes stores",
                         GesBytecodeOpCode.Chance or >= GesBytecodeOpCode.RandomTake and <= GesBytecodeOpCode.RandomPop or GesBytecodeOpCode.CreateDice or
                             >= GesBytecodeOpCode.OneRandom and <= GesBytecodeOpCode.TakeWeighted or GesBytecodeOpCode.Shuffle => "draws random values",
                         _ => "sends messages",

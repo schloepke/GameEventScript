@@ -77,6 +77,7 @@ private final class GesProgramDump {
                     case .itemRegisterList: name = "Items"
                     case .valueRegisterList: name = "Values"
                     case .captureRegisterList: name = "Captures"
+                    case .indexRegisterList: name = "Indexes"
                     case .sourceRegisterList: name = "Sources"
                     case .targetRegisterList: name = "Targets"
                     default: name = "Tags"
@@ -215,7 +216,7 @@ private final class GesProgramDump {
         }
         if part.isAddress { return code(i.address(part)) }
         if part.isList { return listLabels[Int(i.list(part))] }
-        if part.isString { return textLabels[Int(part == .customTypeName ? i.word2 : i.word1)] }
+        if part.isString { return textLabels[Int(i.string(part))] }
         switch part {
         case .outboundMessage, .recordReference, .externalReference: return binding(i, part).map { bindLabels[$0] } ?? "Bind_none"
         case .localRegisterDelta, .diceCount, .spatialStart, .fromImmediate: return "#" + String(i.signedWord1)
@@ -236,6 +237,7 @@ private final class GesProgramDump {
             return "#" + String(i.c)
         case .verbKind: return GesTransactionVerbKind(rawValue: i.d).map(enumName) ?? String(i.d)
         case .watchCondition: return watchCondition(i.d)
+        case .pathVerb: return GesChangeVerb(pathVerb: i.d).map(enumName) ?? String(i.d)
         case .arithmeticOperator: return GesTransactionOperator(rawValue: i.d).map(enumName) ?? String(i.d)
         default: return ""
         }
@@ -300,7 +302,7 @@ private final class GesProgramDump {
     }
 
     func comment(_ i: GesBytecodeInstruction, _ part: GesOperand) -> String? {
-        if part.isString { return quote(text(part == .customTypeName ? i.word2 : i.word1)) }
+        if part.isString { return quote(text(i.string(part))) }
         if part.isTextList {
             let values = p.uint16IndexLists[Int(i.list(part))]
             return values.isEmpty ? nil : values.map { quote(text($0)) }.joined(separator: ", ")

@@ -957,8 +957,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   filtered projection needs a source that lists its entries (`validate.invalidProjection`,
   specs/HostRuntime.md#deferred-sends).
 - Verbs through projected bindings: in `on Cool(reactor as @Reactor(:Hot))`, `set reactor.title to 'Cooled'` writes
-  the state field the projection's `title` takes, whether or not the entry stays in a filtered view. A field outside
-  the projection, a field taken from inside a Record and `set` of the whole entry are `validate.invalidVerb`, and reads
+  the place of the state the projection's `title` takes, also one inside a Record, whether or not the entry stays in a
+  filtered view. A field outside the projection and `set` of the whole entry are `validate.invalidVerb`, and reads
   through a filtered view after a commit see the new membership (specs/Language.md#transactions).
 - Network stores of filtered projections: `server owns @Drone as :Heavy` lists only the entries that pass the rule,
   answers the others `notVisible`, sends a `notVisible` marker when a held entry leaves the view and the full entry
@@ -1184,7 +1184,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   Frames carry the same text, and one that is no path closes the connection with `network.malformed`. Owner hosts and
   `GesChangeCheck` apply every verb at such a place: they create an absent record on the way, compare the base of the whole
   element below a List element, and name the operation nearest to a broken rule in their issues. A view gives the right to
-  the places it shows, also to one it takes from inside a Record. Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
+  the places it shows, also to one it takes from inside a Record. Scripts write such places of external types in a `transaction`
+  block, owned or routed and also through a projection: `set flow.steps[at].name to 'Refuel'`, `add 1 to
+  profile.card.points` (specs/Language.md#places-inside-a-field); internal stores still change whole fields. Bytecode adds the opcode
+  `TransactionPath` (0xF3, specs/Bytecode.md#transactions). Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
 - Generated typed ends report the store events of their network's `owns` routes: `OnStoreUpdated` (Swift
   `storeUpdated`) on the side that holds a store the other side owns, `OnChangeRequested` and `OnCompensationRequested`
   on an owner that accepts changes, and `OnChangeAnswered` and `OnCompensationAnswered` on the side whose changes it

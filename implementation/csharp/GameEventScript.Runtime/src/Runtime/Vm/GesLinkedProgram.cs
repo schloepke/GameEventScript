@@ -77,6 +77,12 @@ internal sealed class GesLinkedProgram
         RequiredRegisterCapacity = program.RequiredRegisterCount;
     }
 
+    private GesChangePath?[]? _changePaths;
+
+    // The path of a verb at a nested place (specs/Bytecode.md#transactions), read from its string constant once.
+    internal GesChangePath ChangePath(ushort stringIndex)
+        => (_changePaths ??= new GesChangePath?[StringPool.Length])[stringIndex] ??= GesChangePath.ParseTemplate(StringPool[stringIndex], out _)!.Value;
+
     private HashSet<string>? _recordTypeNames;
 
     // Whether the Program knows a type name as a Record type: a script record it constructs, the state of an internal store

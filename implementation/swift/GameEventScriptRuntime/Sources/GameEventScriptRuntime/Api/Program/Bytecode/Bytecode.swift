@@ -569,6 +569,9 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     /// Writes whether `X` is a Message or Handler of the signature in the message shape `ListIndex`, which is
     /// `[messageNameStringIndex, argumentNameStringIndex...]`.
     case checkSignature = 0xF2
+    /// Stages any verb but a removal of entries at a place inside a field of an external type's entry: CU is the path's text
+    /// with `[]` for each index, BU the list of the registers that hold the indexes and DU the verb.
+    case transactionPath = 0xF3
 }
 
 /// The condition of an `emitOn` or `publishOn` instruction, in bits 0 to 3 of its DU word.
@@ -617,6 +620,37 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case reject = 5
     /// Records the default record of an internal store that a missing entry reads.
     case setDefaults = 6
+}
+
+extension GesChangeVerb {
+    /// The verb's number in the DU word of a `transactionPath` instruction; nil for the removal of entries.
+    @_spi(Compiler) public var pathVerb: UInt16? {
+        switch self {
+        case .set: 0
+        case .add: 1
+        case .subtract: 2
+        case .scale: 3
+        case .raise: 4
+        case .lower: 5
+        case .append: 6
+        case .removeFirst: 7
+        case .remove, .removeAll: nil
+        }
+    }
+
+    init?(pathVerb: UInt16) {
+        switch pathVerb {
+        case 0: self = .set
+        case 1: self = .add
+        case 2: self = .subtract
+        case 3: self = .scale
+        case 4: self = .raise
+        case 5: self = .lower
+        case 6: self = .append
+        case 7: self = .removeFirst
+        default: return nil
+        }
+    }
 }
 
 /// The operator of a `transactionArithmetic` instruction, stored in its DU word.

@@ -55,7 +55,8 @@ internal static class GesProgramInternalValueValidator
                     {
                         overwritten |= lists.Contains(instruction.DestinationRegister, register);
                     }
-                    else if (operand is SourceRegisterList or ArgumentRegisterList or ItemRegisterList or ValueRegisterList or CaptureRegisterList or TagRegisterList)
+                    else if (operand is SourceRegisterList or ArgumentRegisterList or ItemRegisterList or ValueRegisterList or CaptureRegisterList or IndexRegisterList
+                             or TagRegisterList)
                     {
                         if (lists.Contains(GesProgramValidator.ReadListOperand(instruction, operand), register)) Invalid(address);
                     }

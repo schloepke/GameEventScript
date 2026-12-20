@@ -7,10 +7,11 @@ using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.Tests.Native.Compiler;
 
-// The cost of one committed block with top-level verbs on a type another host owns, whose operations go to a route that
-// answers at once: without bases, and on a type `without overwrite`, whose operations carry the bases of the state read. The
-// allocated bytes per block are ratchets; times are printed, not asserted. The owner's side measures the same verbs as a change
-// request that the host checks, replays and commits into its own storage. Mirrors the Swift tests.
+// The cost of one committed block with top-level verbs, or with verbs at places inside its fields, on a type another host
+// owns, whose operations go to a route that answers at once: without bases, and on a type `without overwrite`, whose
+// operations carry the bases of the state read. The allocated bytes per block are ratchets; times are printed, not
+// asserted. The owner's side measures the same verbs as a change request that the host checks, replays and commits into
+// its own storage. Mirrors the Swift tests.
 [TestClass]
 [DoNotParallelize]
 public sealed class RoutedVerbBenchmarkTests
@@ -45,17 +46,59 @@ public sealed class RoutedVerbBenchmarkTests
         }
         """;
 
+    private const string NestedState = """
+        schema :Engine as {
+          thrust: :Number integer between 0 and 1000
+          heat: :Number integer between 0 and 1000
+          marks: :List(:Number integer between 0 and 1000) max 8
+        }
+        schema :Leg as {
+          speed: :Number integer between 0 and 1000
+          name: :Text max 20
+        }
+        schema :Ship as {
+          speed: :Number integer between 0 and 1000
+          engine: :Engine
+          legs: :List(:Leg) max 4
+        }
+        handle @Ship of :Ship with id :Number integer between 0 and 65535
+        """;
+
+    private const string NestedScript = """
+        module main
+        on Steer(ship as @Ship, speed as :Number) {
+            if ship.speed < 0 { emit Out(value: 0) }
+            for step in (from 1 to 64) as :Range {
+                transaction {
+                    set ship.engine.thrust to speed
+                    add step to ship.engine.heat
+                    set ship.legs[2].speed to step
+                    append step to ship.engine.marks
+                }
+            }
+        }
+        """;
+
     [TestMethod]
     [TestCategory("Performance")]
     [TestCategory("Allocation")]
     [DataRow("", 720)]
     [DataRow(" without overwrite", 990)]
-    public void RoutedTopLevelVerbsCost(string clause, int byteBudget)
+    public void RoutedTopLevelVerbsCost(string clause, int byteBudget) => Measure("top-level", State, Script, TopLevelShip, clause, byteBudget);
+
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    [DataRow("", 790)]
+    [DataRow(" without overwrite", 1110)]
+    public void RoutedNestedVerbsCost(string clause, int byteBudget) => Measure("nested", NestedState, NestedScript, NestedShip, clause, byteBudget);
+
+    private static void Measure(string places, string state, string script, GesValue value, string clause, int byteBudget)
     {
-        var type = GesSchemaSet.Parse([new GesSchemaSource("ships.gess", State + clause)]).HandleTypes.Single(type => type.Name == "Ship");
-        var program = new GesProgramBuilder().WithHandleTypes([type], GesHandleAccess.AcceptsChanges).AddScript(Script).Compile();
+        var type = GesSchemaSet.Parse([new GesSchemaSource("ships.gess", state + clause)]).HandleTypes.Single(type => type.Name == "Ship");
+        var program = new GesProgramBuilder().WithHandleTypes([type], GesHandleAccess.AcceptsChanges).AddScript(script).Compile();
         var route = new Route();
-        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(type, new Resolver()).WithChangeRoute(type, route).Build();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(type, new Resolver(value)).WithChangeRoute(type, route).Build();
         route.Host = host;
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
@@ -88,7 +131,7 @@ public sealed class RoutedVerbBenchmarkTests
         const double blocks = MeasuredMessages * BlocksPerMessage;
         var microseconds = times[Samples / 2] * 1_000_000.0 / Stopwatch.Frequency / blocks;
         var fastest = times[0] * 1_000_000.0 / Stopwatch.Frequency / blocks;
-        Console.WriteLine($"Routed block{clause} (C#): median {microseconds:0.000} µs, fastest {fastest:0.000} µs, {bytes / blocks:0.0} bytes per block of 4 verbs");
+        Console.WriteLine($"Routed block{clause} (C#): median {microseconds:0.000} µs, fastest {fastest:0.000} µs, {bytes / blocks:0.0} bytes per block of 4 {places} verbs");
         Assert.IsLessThanOrEqualTo(byteBudget, bytes / blocks);
     }
 
@@ -160,18 +203,26 @@ public sealed class RoutedVerbBenchmarkTests
         }
     }
 
-    private sealed class Resolver : IGesHandleResolver
-    {
-        private static readonly GesValue Value = GesValue.GesRecord(
-            "Ship",
-            ("speed", GesValue.GesInteger(5)),
-            ("heading", GesValue.GesInteger(90)),
-            ("name", GesValue.GesText("Nautilus")),
-            ("tags", GesValue.GesList([GesValue.GesInteger(1), GesValue.GesInteger(2)])));
+    private static readonly GesValue TopLevelShip = GesValue.GesRecord(
+        "Ship",
+        ("speed", GesValue.GesInteger(5)),
+        ("heading", GesValue.GesInteger(90)),
+        ("name", GesValue.GesText("Nautilus")),
+        ("tags", GesValue.GesList([GesValue.GesInteger(1), GesValue.GesInteger(2)])));
 
+    private static readonly GesValue NestedShip = GesValue.GesRecord(
+        "Ship",
+        ("speed", GesValue.GesInteger(5)),
+        ("engine", GesValue.GesRecord("Engine", ("thrust", GesValue.GesInteger(5)), ("heat", GesValue.GesInteger(90)), ("marks", GesValue.GesList([GesValue.GesInteger(1)])))),
+        ("legs", GesValue.GesList([Leg(1), Leg(2)])));
+
+    private static GesValue Leg(long speed) => GesValue.GesRecord("Leg", ("speed", GesValue.GesInteger(speed)), ("name", GesValue.GesText("Nautilus")));
+
+    private sealed class Resolver(GesValue state) : IGesHandleResolver
+    {
         public GesHandleAuthority Authority => GesHandleAuthority.Cache;
 
-        public void Resolve(GesHandleResolveCall call) => call.SetState(Value);
+        public void Resolve(GesHandleResolveCall call) => call.SetState(state);
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
     }

@@ -1988,26 +1988,26 @@ binary:
 
 ---
 
-## Test: invalid-reserved-opcode-f3
+## Test: invalid-reserved-opcode-f4
 
-This case checks the ParseLiteral binary contract. Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f3.
+This case checks the ParseLiteral binary contract. Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f4.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: invalid-reserved-opcode-f3
+id: invalid-reserved-opcode-f4
 compile:
   debugInfo: []
 binaryFixture:
-  id: gesb-v1-invalid-reserved-opcode-f3
-  resourceId: gesb-v1.invalid-reserved-opcode-f3
-  relativePath: GesbV1/invalid-reserved-opcode-f3.gesb
-  sha256: 1BAED3DD71A80C4CE474875203CB72B61796FEC156F54BFACA6A8651EFD7219F
+  id: gesb-v1-invalid-reserved-opcode-f4
+  resourceId: gesb-v1.invalid-reserved-opcode-f4
+  relativePath: GesbV1/invalid-reserved-opcode-f4.gesb
+  sha256: D8C99C47F687A3D9A9EEB17F179CD540EF37C3D48A4AC97A2FAAFFE03F4E269D
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 0
-  derivation: "Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f3."
+  derivation: "Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f4."
 ```
 
 ### Source code under test
@@ -4714,6 +4714,632 @@ function identity(_ value) be value
 
 on Start {
   emit Done(small: identity(0.00001), large: identity(100000000000000000000.0), percentage: identity(1000000000000000000%))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: Canonical nested verb paths read and rewrite
+
+> **Since: Unreleased**
+
+`TransactionPath` names its place by a path text with `[]` for each index and lists the registers of the indexes; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path
+  resourceId: gesb-v1.transaction-path
+  relativePath: GesbV1/transaction-path.gesb
+  sha256: 9ABC334C5AE45FD8EE090D8AF889467A6F260AD2AF0139A0C19B2474FB347FD9
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: 9ABC334C5AE45FD8EE090D8AF889467A6F260AD2AF0139A0C19B2474FB347FD9
+  moduleName: paths
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: A path of one name is invalid
+
+> **Since: Unreleased**
+
+Every place has one opcode: a field and an element of a field keep `TransactionStore` and its siblings.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-one-name
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-one-name
+  resourceId: gesb-v1.transaction-path-one-name
+  relativePath: GesbV1/transaction-path-one-name.gesb
+  sha256: 13A95D417888BED7B58D9152B65DA546D1B26EF6D14A3CF52A2982927F7D7A81
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the path (word C) of the first TransactionPath with the index of `Flow` (3) at file byte offset 376; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A path outside the text table is invalid
+
+> **Since: Unreleased**
+
+The path is an index into the StringTable.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-missing-text
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-missing-text
+  resourceId: gesb-v1.transaction-path-missing-text
+  relativePath: GesbV1/transaction-path-missing-text.gesb
+  sha256: 25581F3A019577434FA9D039DC3D862FEA39D797CA724A4DAAE07F015BAEB230
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the path (word C) of the first TransactionPath with 200 at file byte offset 376; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidStringIndex
+```
+
+---
+
+## Test: A path with another number of index registers is invalid
+
+> **Since: Unreleased**
+
+`steps[].card.tags[]` has two indexes, so the empty register list does not fit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-index-count
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-index-count
+  resourceId: gesb-v1.transaction-path-index-count
+  relativePath: GesbV1/transaction-path-index-count.gesb
+  sha256: 89E9CA26C0E9EF3B00AE88A764DAEE815D9194DD38697272BCD2145B05B42666
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the index registers (word B) of the first TransactionPath with the index of the empty list (1) at file byte offset 374; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: Index registers outside the list table are invalid
+
+> **Since: Unreleased**
+
+The registers of the indexes are one list of the Program.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-missing-list
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-missing-list
+  resourceId: gesb-v1.transaction-path-missing-list
+  relativePath: GesbV1/transaction-path-missing-list.gesb
+  sha256: FA235C869FDC5E4FCF37EA5F95450ECA601111EB4C905C5D519CE1C0C4742344
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the index registers (word B) of the first TransactionPath with 200 at file byte offset 374; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidListIndex
+```
+
+---
+
+## Test: A path with an unknown verb is invalid
+
+> **Since: Unreleased**
+
+The verbs are numbered 0 to 7; the removal of entries has no path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-unknown-verb
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-unknown-verb
+  resourceId: gesb-v1.transaction-path-unknown-verb
+  relativePath: GesbV1/transaction-path-unknown-verb.gesb
+  sha256: 6E699B29D3425B827F97E128C56E692248C3334C3C1AF7FAF08C8D55D124DAAA
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the verb (word D) of the first TransactionPath with 8 at file byte offset 378; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: An `append` to an element of a List is invalid
+
+> **Since: Unreleased**
+
+`append` and `remove first` need a List at the end of the path, and no List holds Lists.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-append-element
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-append-element
+  resourceId: gesb-v1.transaction-path-append-element
+  relativePath: GesbV1/transaction-path-append-element.gesb
+  sha256: 6D99F8975A979ABD041A5D0F45F2555FBF7504199AA9818AFA27B56A59BB3460
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the verb (word D) of the first TransactionPath with 6 (Append) at file byte offset 378; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A `remove first` with a value is invalid
+
+> **Since: Unreleased**
+
+The value register is zero for `remove first`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-remove-first-value
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-remove-first-value
+  resourceId: gesb-v1.transaction-path-remove-first-value
+  relativePath: GesbV1/transaction-path-remove-first-value.gesb
+  sha256: 5069D6E31C29107DFC6450F823199EAC7EC8817B4781AC298ED430C13EB13F46
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the value (word A) of the second TransactionPath with 1 at file byte offset 388; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A path value outside the registers is invalid
+
+> **Since: Unreleased**
+
+The value is a register of the routine.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-value-register
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-value-register
+  resourceId: gesb-v1.transaction-path-value-register
+  relativePath: GesbV1/transaction-path-value-register.gesb
+  sha256: BC92809FC193BF6B4E72135E36B3337AE685B0155D7CF7EB4AD37B91A3416013
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the value (word A) of the first TransactionPath with 200 at file byte offset 372; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A path with Modifiers is invalid
+
+> **Since: Unreleased**
+
+Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-modifiers
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-modifiers
+  resourceId: gesb-v1.transaction-path-modifiers
+  relativePath: GesbV1/transaction-path-modifiers.gesb
+  sha256: 18F89D2891478CD97B9F27A876CFC24B554CBD3D941DF8AA52B3A4D5BEF8163A
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the Modifiers of the first TransactionPath with 1 at file byte offset 367; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The path text `steps[1].car.tags[]` is invalid
+
+> **Since: Unreleased**
+
+A path text holds no index numbers; `[]` stands for each index.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-literal-index
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-literal-index
+  resourceId: gesb-v1.transaction-path-literal-index
+  relativePath: GesbV1/transaction-path-literal-index.gesb
+  sha256: 245F429412C6E90F929AB286C9459746D5D87160BAC2D9FD445EA6F5F342B6D1
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the text `steps[].card.tags[]` with `steps[1].car.tags[]` at file byte offset 106; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The path text `steps[]..ard.tags[]` is invalid
+
+> **Since: Unreleased**
+
+Every name of a path is a field name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-empty-name
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-empty-name
+  resourceId: gesb-v1.transaction-path-empty-name
+  relativePath: GesbV1/transaction-path-empty-name.gesb
+  sha256: 92CDCB89C4A3BBB3E01C54C3391DDC26E226718A8D43831025D29CE3281BDDDD
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the text `steps[].card.tags[]` with `steps[]..ard.tags[]` at file byte offset 106; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The path text `steps[].card.tag[].` is invalid
+
+> **Since: Unreleased**
+
+A path ends with a name or an index.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-trailing-dot
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-trailing-dot
+  resourceId: gesb-v1.transaction-path-trailing-dot
+  relativePath: GesbV1/transaction-path-trailing-dot.gesb
+  sha256: 312F249F54CA3446B9170F1A5F498A1DB723F1219C7688754AA6E4FE7C6457F5
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the text `steps[].card.tags[]` with `steps[].card.tag[].` at file byte offset 106; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
 }
 ```
 

@@ -990,7 +990,8 @@ A verb outside a block is `validate.verbOutsideTransaction`.
 
 **Verbs.** A verb starts a statement only when an operand follows on the same line, so the verb words remain ordinary
 names elsewhere. A *path* starts at one entry, `@Name(key)`, `@Name(root, part)` or a binding of an internal handle
-type, or a binding of an external handle type, followed by at most one top-level field and at most one List index:
+type, or a binding of an external handle type, followed by at most one field and at most one List index. On an external
+type the path may go on [inside the field](#places-inside-a-field):
 
 | Verb | Path | Effect |
 | --- | --- | --- |
@@ -1008,13 +1009,37 @@ read. A path that names no entry of a store with a state, an external type marke
 target does not admit (such as `append` to a List with an exact length, or `add` to a Text field), and a `.@member`
 are `validate.invalidVerb`.
 
+<a id="places-inside-a-field"></a>**Places inside a field.** On an external type, owned or routed, the path may go on through records and elements
+of Lists of records, and every verb but `remove` works at the place it ends at:
+
+```ges
+transaction {
+  set profile.card.bio to 'Knows the hills'
+  add 1 to flow.steps[at].card.points
+  append 'urgent' to flow.steps[at + 1].tags
+  set flow.steps[1].tags[2] to 'done'
+}
+```
+
+A name or index the state's schema has no place for, a path that goes on below a List without an index or below a field
+that holds no record, a computed field at any depth and a path of more than 16 names and indexes are
+`validate.invalidVerb`; [Change paths](HostRuntime.md#change-paths) lists what a path goes through. Each index may be any
+expression; the indexes of a path run from left to right before the value. The verb does at its place what it does at a
+field of the entry, as the owner of a [change request](HostRuntime.md#change-paths) does it: a write below an absent record
+creates the record with its defaults, `set` to `nothing` there creates nothing, and no write creates an element, so an index
+outside its List rejects the block. A routed block sends one operation with the path, and on a type that asks for them
+its [base](HostRuntime.md#change-bases).
+
+The verbs of an internal store change whole fields, since the constructors of its records build them: `set @Unit(1).pos.x` is
+`validate.invalidVerb`, and `set @Unit(1).pos to :Pos(x: 3, y: @Unit(1).pos.y)` writes the record.
+
 A binding of a [projected handle type](#projections) such as `reactor as @Reactor(:Hot)` writes the entry of
-`@Reactor`: a field of the projection names the state's top-level field it takes, through every projection between
-them, so `set reactor.title to 'Cooled'` writes `name` for `title: name`. The rule of a
+`@Reactor`: a field of the projection names the place of the state it takes, through every projection between
+them, so `set reactor.title to 'Cooled'` writes `name` for `title: name`, and `set reactor.icon to 'fire'` writes
+`look.icon` for `icon: look.icon`. A path that goes on [inside the field](#places-inside-a-field) goes on from that place. The rule of a
 [filtered view](#filtered-views) does not apply to the verb, and a write that takes the entry out of the view still
 commits; the block's later reads and every later read of the view see the committed state. A field the projection does
-not show, a field it takes from inside a Record (`icon: look.icon`) and `set` of the whole entry are
-`validate.invalidVerb`; `remove reactor` removes the entry.
+not show and `set` of the whole entry are `validate.invalidVerb`; `remove reactor` removes the entry.
 
 **Entries.** Writing a missing entry creates it from the record defaults first. When the block ends, every entry it
 wrote passes through its record's constructor whenever the record clamps, computes or bounds a field, so the store holds
@@ -3888,7 +3913,7 @@ verb_statement ::= 'set' verb_path 'to' expression | 'add' expression 'to' verb_
                    'subtract' expression 'from' verb_path | 'scale' verb_path 'by' expression |
                    'raise' verb_path 'to' 'at' 'least' expression | 'lower' verb_path 'to' 'at' 'most' expression |
                    'remove' 'first' 'from' verb_path | 'remove' verb_path
-verb_path ::= (store_expression | HANDLE_TYPE | VARIABLE_NAME) ['.' field_name ['[' expression ']']]
+verb_path ::= (store_expression | HANDLE_TYPE | VARIABLE_NAME) ('.' field_name ['[' expression ']'])*
 if_statement ::= 'if' if_check (';' if_check)* [';'] statement_body ['else' statement_body]
 if_check ::= expression | 'let' VARIABLE_NAME 'be' expression
 binding_names ::= VARIABLE_NAME (',' VARIABLE_NAME)*

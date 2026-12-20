@@ -177,7 +177,7 @@ final class GesBinaryBuilder {
             while let r = pending.popLast() {
                 if let (opcode, location) = r.forbidden {
                     let what =
-                        (0xE4...0xEA).contains(opcode.rawValue) || opcode == .transactionDefaults
+                        (0xE4...0xEA).contains(opcode.rawValue) || opcode == .transactionDefaults || opcode == .transactionPath
                         ? "writes stores"
                         : [.chance, .randomTake, .randomTakeFloat, .randomPush, .randomPushConstant, .randomPop, .createDice, .oneRandom, .takeRandom, .oneWeighted, .takeWeighted, .shuffle].contains(opcode)
                             ? "draws random values" : "sends messages"

@@ -291,6 +291,7 @@ extension GesVirtualMachine {
         case .transactionCommit: try executeTransactionCommit(instruction)
         case .makeHandle: executeMakeHandle(instruction)
         case .storeBytes: executeStoreBytes(instruction)
+        case .transactionPath: try executeTransactionPath(instruction)
         case .transactionDefaults: executeTransactionDefaults(instruction)
         case .countStore: try executeCountStore(d, text(instruction.word2))
         case .keysOfStore: try executeKeysOfStore(d, text(instruction.word2), instruction.modifiers)

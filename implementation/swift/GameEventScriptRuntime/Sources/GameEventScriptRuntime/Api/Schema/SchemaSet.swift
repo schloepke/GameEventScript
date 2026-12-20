@@ -660,12 +660,15 @@ final class GesResolvedDeclaration {
         self.tags = tags
     }
 
-    // The field of a projection that takes a root field of the state it narrows by its name or renamed, through every projection
-    // between them; nil when none does, also for a field it takes only from inside a Record.
-    func fieldOf(_ state: GesResolvedDeclaration, _ name: String) -> Int? {
-        if self === state { return fields.firstIndex { GesText.scalarEqual($0.name, name) } }
-        guard let source, let taken = source.fieldOf(state, name) else { return nil }
-        return paths.firstIndex { $0.count == 1 && GesText.scalarEqual($0[0].name, source.fields[taken].name) }
+    // The field of a projection of a state that takes the place of a change path or the nearest one above it, through every
+    // projection between them, and the leading steps of the path that name that place; nil when the projection does not show it.
+    func taking(_ state: GesResolvedDeclaration, _ path: GesChangePath) -> (field: Int, steps: Int)? {
+        var nearest: (field: Int, steps: Int)?
+        for field in paths.indices {
+            let steps = takenSteps(state, field, path)
+            if steps > 0 && steps < nearest?.steps ?? .max { nearest = (field, steps) }
+        }
+        return nearest
     }
 
     // Whether this projection of a state shows the place of a change path: it takes that place or one above it, by its name,

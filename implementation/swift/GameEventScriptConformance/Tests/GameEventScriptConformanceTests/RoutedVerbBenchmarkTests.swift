@@ -7,10 +7,11 @@ import XCTest
 
 @testable import GameEventScriptRuntime
 
-// The cost of one committed block with top-level verbs on a type another host owns, whose operations go to a route that
-// answers at once: without bases, and on a type `without overwrite`, whose operations carry the bases of the state read. The
-// allocations per block are ratchets; times are printed, not asserted. The owner's side measures the same verbs as a change
-// request that the host checks, replays and commits into its own storage. Mirrors the C# tests.
+// The cost of one committed block with top-level verbs, or with verbs at places inside its fields, on a type another host
+// owns, whose operations go to a route that answers at once: without bases, and on a type `without overwrite`, whose
+// operations carry the bases of the state read. The allocations per block are ratchets; times are printed, not asserted.
+// The owner's side measures the same verbs as a change request that the host checks, replays and commits into its own
+// storage. Mirrors the C# tests.
 final class RoutedVerbBenchmarkTests: XCTestCase {
     private static let blocksPerMessage = 64
     private static let warmupMessages = 500
@@ -42,19 +43,83 @@ final class RoutedVerbBenchmarkTests: XCTestCase {
         }
         """
 
-    func testRoutedTopLevelVerbsCost() throws { try measure("", allocationBudget: 2) }
+    private static let nestedState = """
+        schema :Engine as {
+          thrust: :Number integer between 0 and 1000
+          heat: :Number integer between 0 and 1000
+          marks: :List(:Number integer between 0 and 1000) max 8
+        }
+        schema :Leg as {
+          speed: :Number integer between 0 and 1000
+          name: :Text max 20
+        }
+        schema :Ship as {
+          speed: :Number integer between 0 and 1000
+          engine: :Engine
+          legs: :List(:Leg) max 4
+        }
+        handle @Ship of :Ship with id :Number integer between 0 and 65535
+        """
 
-    func testRoutedTopLevelVerbsCostWithBases() throws { try measure(" without overwrite", allocationBudget: 6) }
+    private static let nestedScript = """
+        module main
+        on Steer(ship as @Ship, speed as :Number) {
+            if ship.speed < 0 { emit Out(value: 0) }
+            for step in (from 1 to 64) as :Range {
+                transaction {
+                    set ship.engine.thrust to speed
+                    add step to ship.engine.heat
+                    set ship.legs[2].speed to step
+                    append step to ship.engine.marks
+                }
+            }
+        }
+        """
 
-    private func measure(_ clause: String, allocationBudget: Double) throws {
+    private static func topLevelShip() -> GesValue {
+        GesValue.record(
+            typeName: "Ship",
+            [("speed", .integer(5)), ("heading", .integer(90)), ("name", .text("Nautilus")), ("tags", .list([.integer(1), .integer(2)]))]
+        )
+    }
+
+    private static func nestedShip() -> GesValue {
+        GesValue.record(
+            typeName: "Ship",
+            [
+                ("speed", .integer(5)), ("engine", .record(typeName: "Engine", [("thrust", .integer(5)), ("heat", .integer(90)), ("marks", .list([.integer(1)]))])),
+                ("legs", .list([leg(1), leg(2)])),
+            ]
+        )
+    }
+
+    private static func leg(_ speed: Int64) -> GesValue { .record(typeName: "Leg", [("speed", .integer(speed)), ("name", .text("Nautilus"))]) }
+
+    func testRoutedTopLevelVerbsCost() throws { try measureTopLevel("", allocationBudget: 2) }
+
+    func testRoutedTopLevelVerbsCostWithBases() throws { try measureTopLevel(" without overwrite", allocationBudget: 6) }
+
+    func testRoutedNestedVerbsCost() throws { try measureNested("", allocationBudget: 3) }
+
+    func testRoutedNestedVerbsCostWithBases() throws { try measureNested(" without overwrite", allocationBudget: 7) }
+
+    private func measureTopLevel(_ clause: String, allocationBudget: Double) throws {
+        try measure("top-level", Self.state, Self.script, Self.topLevelShip(), clause, allocationBudget)
+    }
+
+    private func measureNested(_ clause: String, allocationBudget: Double) throws {
+        try measure("nested", Self.nestedState, Self.nestedScript, Self.nestedShip(), clause, allocationBudget)
+    }
+
+    private func measure(_ places: String, _ state: String, _ script: String, _ ship: GesValue, _ clause: String, _ allocationBudget: Double) throws {
         #if !canImport(Darwin)
             throw XCTSkip("The allocation counter uses libmalloc.")
         #else
             guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
-            let type = try XCTUnwrap(try GesSchemaSet(parsing: Self.state + clause).handleTypes.first { $0.name == "Ship" })
-            let program = try GesProgramBuilder().withHandleTypes([type], access: .acceptsChanges).addScript(Self.script).compile()
+            let type = try XCTUnwrap(try GesSchemaSet(parsing: state + clause).handleTypes.first { $0.name == "Ship" })
+            let program = try GesProgramBuilder().withHandleTypes([type], access: .acceptsChanges).addScript(script).compile()
             let route = Route()
-            let host = try GameEventScriptHost.makeBuilder().withHandleResolver(Resolver(), for: type).withChangeRoute(route, for: type).build()
+            let host = try GameEventScriptHost.makeBuilder().withHandleResolver(Resolver(ship), for: type).withChangeRoute(route, for: type).build()
             route.host = host
             _ = try host.load(program)
             _ = try host.startForTest()
@@ -86,7 +151,7 @@ final class RoutedVerbBenchmarkTests: XCTestCase {
             let fastest = Double(times[0]) / blocks / 1000
             let allocations = Double(sample.allocations) / blocks
             print(
-                "Routed block\(clause) (Swift): median \(format(median)) µs, fastest \(format(fastest)) µs, \(format(allocations)) allocations, \(format(Double(sample.bytes) / blocks)) bytes per block of 4 verbs"
+                "Routed block\(clause) (Swift): median \(format(median)) µs, fastest \(format(fastest)) µs, \(format(allocations)) allocations, \(format(Double(sample.bytes) / blocks)) bytes per block of 4 \(places) verbs"
             )
             XCTAssertLessThanOrEqual(allocations, allocationBudget)
         #endif
@@ -166,10 +231,9 @@ final class RoutedVerbBenchmarkTests: XCTestCase {
     private func format(_ value: Double) -> String { "\((value * 1000).rounded() / 1000)" }
 
     private final class Resolver: GesHandleResolver {
-        private let value = GesValue.record(
-            typeName: "Ship",
-            [("speed", .integer(5)), ("heading", .integer(90)), ("name", .text("Nautilus")), ("tags", .list([.integer(1), .integer(2)]))]
-        )
+        private let value: GesValue
+
+        init(_ value: GesValue) { self.value = value }
 
         var authority: GesHandleAuthority { .cache }
 

@@ -307,6 +307,46 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
+    public void AVerbOutsideOfABlockLeavesNothingBehind()
+    {
+        // No compiler writes such a Program, and the validator accepts it (specs/Bytecode.md#transactions).
+        var type = GesSchemaSet.Parse([new GesSchemaSource("flow.gess", """
+            schema :Card as { bio: :Text max 8 optional, points: :Number integer between 0 and 100 default 5 }
+            schema :Flow as { card: :Card optional }
+            handle @Flow of :Flow with id :Number integer between 0 and 9
+            """)]).HandleTypes.Single(type => type.Name == "Flow");
+        var bytes = new GesProgramBuilder().WithHandleTypes([type], GesHandleAccess.Writable).AddScript("""
+            on Go(flow as @Flow) {
+              transaction { set flow.card.bio to 'lost' }
+            }
+            on Next(flow as @Flow) {
+              transaction { add 1 to flow.card.points }
+              emit Seen(reason: flow.card as :Text)
+            }
+            """).Compile(new GesCompileOptions { DebugInfo = GesDebugInfoOptions.None }).Encode();
+        foreach (var opcode in new[] { GesBytecodeOpCode.TransactionBegin, GesBytecodeOpCode.TransactionCommit })
+        {
+            var row = new byte[16];
+            row[0] = (byte)opcode;
+            var at = bytes.AsSpan().IndexOf(row);
+            Assert.IsGreaterThan(0, at);
+            bytes[at] = (byte)GesBytecodeOpCode.Nop;
+        }
+
+        var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(type).Build();
+        host.Load(GameEventScriptProgram.Read(bytes));
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var seen = Subscribe(host);
+        var flow = new GesMessageArgument("flow", GesValue.GesHandle(GesHandle.Create("Flow", GesValue.GesInteger(1))));
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Go", [flow])));
+        Assert.AreEqual(GesExecutionState.Completed, host.RunToCompletion().State);
+        Assert.AreEqual(0, host.LastTransactionId);
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Next", [flow])));
+        Assert.AreEqual(GesExecutionState.Completed, host.RunToCompletion().State);
+        CollectionAssert.AreEqual(new[] { ":Record(\"Card\", [points: 6])" }, seen);
+    }
+
+    [TestMethod]
     [TestCategory("Performance")]
     [TestCategory("Allocation")]
     public void CommittingAnExistingEntryHasNoPerTransactionAllocation()

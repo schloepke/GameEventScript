@@ -464,6 +464,7 @@ enum GameEventScript.Api.GesBytecodeOpCode
   enum-field Subscribe = 240
   enum-field Unsubscribe = 241
   enum-field CheckSignature = 242
+  enum-field TransactionPath = 243
 enum GameEventScript.Api.GesBytecodePatternKind
   enum-field CountAny = 0
   enum-field CountFace = 1

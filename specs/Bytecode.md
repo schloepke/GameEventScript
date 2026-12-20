@@ -377,7 +377,7 @@ groups are:
 0xA0 Group 3: collection slicing, text/collection operators, map projections
 0xB0 Group 3 membership, collection algebra, map projections, element terminals
 0xC0 Group 3 iterators, aggregations, weighted terminals, collect terminals
-0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, subscriptions, signature checks, reserved tail 0xF3..0xFF
+0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, subscriptions, signature checks, nested transaction paths, reserved tail 0xF4..0xFF
 ```
 
 The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this document lists every defined opcode as its own row, and every group with an unused tail range ends with one `reserved` row for it.
@@ -388,7 +388,7 @@ The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this
 
 `0xF8..0xFF` (eight values) is reserved exclusively for local experimental
 opcodes, within the reserved tail of Group 3. It must not be allocated to
-permanent standard opcodes. `0xF3..0xF7` remains available for future standard
+permanent standard opcodes. `0xF4..0xF7` remains available for future standard
 allocations.
 
 This reservation defines no executable instructions or operand layouts.
@@ -637,7 +637,7 @@ does not use tag filters.
 the single argument label `request`, ID `0xFFFF` and no tag filters; a Program has at most one
 per type. The host invokes it like a constructor with the request Record; `accept` returns
 `true`, `reject` returns `false` and `reject #detail` returns the tag. No routine reachable
-from its entry through local calls may contain a store write (`0xE4..0xEA`, `0xED`), a send
+from its entry through local calls may contain a store write (`0xE4..0xEA`, `0xED`, `0xF3`), a send
 or cancel (`0x0C..0x13`, `0xDA..0xDD`, `0xE1..0xE3`, `0xEE`, `0xEF`), a subscription (`0xF0`, `0xF1`) or a random draw
 (`0x36`, `0x68`, `0x6A..0x6E`, `0xA8..0xAB`, `0xC6`); such a Program fails validation with
 `InvalidProgram`.
@@ -1831,7 +1831,8 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xF0 | `Subscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Subscribes the running instance; see subscription instructions below. |
 | 0xF1 | `Unsubscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Ends a subscription of the running instance; see subscription instructions below. |
 | 0xF2 | `CheckSignature` | - | Boolean result | `XRegister`=source | `ListIndex`=message shape | - | Writes whether `X` is a Message or Handler of exactly the signature `[messageNameStringIndex, argumentNameStringIndex...]`. *Since: Unreleased.* |
-| 0xF3..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF3..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
+| 0xF3 | `TransactionPath` | - | zero | store type name | handle | `AU`=value, `BU`=`ListIndex` of index registers, `CU`=path `StringPool` index, `DU`=verb | Stages a verb at a place inside a field of an external type's entry; see transaction instructions below. *Since: Unreleased.* |
+| 0xF4..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF4..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
 
 ## Side-Table Summary
 
@@ -1939,7 +1940,7 @@ reachable from a change request handler may contain either opcode.
 
 > **Since: Unreleased**
 
-Opcodes `0xE4..0xED` implement [transaction blocks](Language.md#transactions) on the
+Opcodes `0xE4..0xED` and `0xF3` implement [transaction blocks](Language.md#transactions) on the
 host's [internal stores](HostRuntime.md#storage) and on the stores of external handle
 types ([ownership](Language.md#ownership)). Every instruction except
 `TransactionBegin`, `TransactionCommit` and a Reject `TransactionVerb` names its store
@@ -1958,12 +1959,16 @@ in `XRegister` as a string index of the type name without `@`; that name must ha
 | `TransactionArithmetic` | Destination zero; `CU` names a field, not `0xFFFF`; `BU` is zero without Element; `DU` is the operator: 0 Add, 1 Subtract, 2 Scale, 3 Raise, 4 Lower. |
 | `TransactionStore` | Destination zero; with Element `CU` names a field, without it `BU` is zero; `DU` is zero without CheckedCast. With CheckedCast, a `nothing` in the uncast register `DU` resets the field to its default whatever the cast gave (an element rejects it as a type mismatch), and a `nothing` value whose uncast register was not `nothing` is a type mismatch; without it `nothing` resets the field to its default. |
 | `TransactionVerb` | Destination zero; `BU` is zero except for Append. `DU` is the verb kind: 0 Append (`CU` a field, `BU` the nonzero List bound), 1 RemoveFirst (`AU` zero, `CU` a field), 2 RemoveEntry and 3 RemoveParts (`AU` and `CU` zero), 4 RemoveStore (Y, `AU` and `CU` zero), 5 Reject (X, Y and `AU` zero, `CU` the reason 1..5), 6 SetDefaults (`AU` and `CU` zero, Y the default record). |
+| `TransactionPath` | Destination zero. `CU` is the string index of a [change path](HostRuntime.md#change-paths) of more than one name, spelled with `[]` in place of each index, such as `steps[].card.tags[]`; `BU` is the list of the registers that hold the indexes, one for each `[]` in path order, the empty list without any; `AU` is the value register. `DU` is the verb: 0 Set, 1 Add, 2 Subtract, 3 Scale, 4 Raise, 5 Lower, 6 Append, 7 RemoveFirst (`AU` zero); the path of Append and RemoveFirst ends with a name. The path names the fields of the state, also where the program writes through a projection. The host converts the value and checks the place, so a type without a state or an internal store is a type mismatch. A field of the entry or an element of it uses the opcodes above. |
 | `TransactionNext` | Payload zero. Writes the pending record of the store's next changed entry to the destination and remembers that row, or jumps to `YRegister` when none is left or the block is rejected. |
 | `TransactionReplace` | Destination and payload zero. Writes the record in `YRegister`, built by the state's constructor, back to the row `TransactionNext` read; a record that does not fit, or that turns a field with a value into `nothing`, rejects the block with FieldRule. |
 | `TransactionDefaults` | Destination and payload zero. Jumps to `YRegister` when the store already holds its default record, else falls through to code that builds it and records it with SetDefaults. |
 | `TransactionCommit` | X, Y and payload zero; destination zero without WithHandle. Commits or rejects the block; with WithHandle it writes the block's `@Transaction` handle. |
 | `MakeHandle` | `BU`, `CU` and `DU` zero; `AU` is zero without Element. Makes a handle from the id in `YRegister`, or from the root handle in `YRegister` and with Element the part in `AU`; a key outside its range, an id of another form or a wrong root gives `nothing`. An integer key accepts an integral unitless Float. |
 | `StoreBytes` | Y and payload zero. Writes the store's logical bytes as an Integer, 0 when the host holds no such store. |
+
+The validator does not require that a staging instruction lies between a `TransactionBegin` and its `TransactionCommit`:
+outside of a block it changes no store, and the next `TransactionBegin` drops what it staged.
 
 Reasons are 0 None, 1 StorageLimit, 2 IndexOutOfBounds, 3 TypeMismatch, 4 FieldRule
 and 5 NotOwned (`GesTransactionReason`). After a rejection the remaining staging

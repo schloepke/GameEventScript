@@ -1015,6 +1015,7 @@ symbol {"access":"public","declaration":"case transactionBegin","kind":"swift.en
 symbol {"access":"public","declaration":"case transactionCommit","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionCommit"}
 symbol {"access":"public","declaration":"case transactionDefaults","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionDefaults"}
 symbol {"access":"public","declaration":"case transactionNext","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionNext"}
+symbol {"access":"public","declaration":"case transactionPath","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionPath"}
 symbol {"access":"public","declaration":"case transactionReplace","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionReplace"}
 symbol {"access":"public","declaration":"case transactionStore","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionStore"}
 symbol {"access":"public","declaration":"case transactionVerb","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionVerb"}

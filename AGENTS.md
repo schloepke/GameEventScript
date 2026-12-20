@@ -357,7 +357,8 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   reads the pre-block state, cannot send, cancel or nest, and commits all or
   nothing; `let t be transaction { ... }` binds its `@Transaction` log entry.
   The Syntax validator owns verb/block placement, the Compiler validator paths
-  and handle use. Opcodes `0xE4..0xED`, the StoreType binding (0x23) and
+  and handle use. Opcodes `0xE4..0xED` and `0xF3` (`TransactionPath`, a verb at a
+  place inside a field, external types only), the StoreType binding (0x23) and
   `[:argmax]`, `[:argmin]`, `@X[:bytes]`, `@X[:entryBytes]` belong to it; see
   `specs/Language.md#transactions` and `specs/Bytecode.md#transactions`.
 - Series are limited to the built-in Fibonacci and factorial sequences. Custom

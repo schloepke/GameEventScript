@@ -762,13 +762,15 @@ internal sealed class GesResolvedDeclaration
 
     internal GesResolvedField[][] Paths { get; set; } = [];
 
-    // The field of a projection that takes a root field of the state it narrows by its name or renamed, through every projection
-    // between them; -1 when none does, also for a field it takes only from inside a Record.
-    internal int FieldOf(GesResolvedDeclaration state, string name)
+    // The field of a projection of a state that takes the place of a change path or the nearest one above it, through every
+    // projection between them, and the leading steps of the path that name that place; -1 and 0 when the projection does not show it.
+    internal int Taking(GesResolvedDeclaration state, in GesChangePath path, out int steps)
     {
-        if (this == state) return Array.FindIndex(Fields, field => string.Equals(field.Name, name, StringComparison.Ordinal));
-        var source = Source!.FieldOf(state, name);
-        return source < 0 ? -1 : Array.FindIndex(Paths, path => path.Length == 1 && string.Equals(path[0].Name, Source.Fields[source].Name, StringComparison.Ordinal));
+        var nearest = -1;
+        steps = 0;
+        for (var field = 0; field < Paths.Length; field++)
+            if (TakenSteps(state, field, path) is var taken and > 0 && (nearest < 0 || taken < steps)) (nearest, steps) = (field, taken);
+        return nearest;
     }
 
     // Whether this projection of a state shows the place of a change path: it takes that place or one above it, by its name,

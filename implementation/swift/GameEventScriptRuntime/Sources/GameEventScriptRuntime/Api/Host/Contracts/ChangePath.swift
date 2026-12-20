@@ -21,9 +21,9 @@ struct GesChangePath: Equatable, Sendable {
     // The top-level field; nil for the whole entry.
     let name: String?
     // The one-based element of the top-level field; 0 without one.
-    let index: Int
+    private(set) var index: Int
     // The steps after the first; nil without one.
-    let rest: [GesChangePathStep]?
+    private(set) var rest: [GesChangePathStep]?
 
     private init(name: String?, index: Int, rest: [GesChangePathStep]?) {
         self.name = name
@@ -86,15 +86,36 @@ struct GesChangePath: Equatable, Sendable {
         return parts
     }
 
+    // Gives a template its indexes in the order of the path; false when `next` has none.
+    mutating func fill(_ next: () -> Int?) -> Bool {
+        if index > 0 {
+            guard let first = next() else { return false }
+            index = first
+        }
+        for position in 0..<lastStep where rest![position].index > 0 {
+            guard let element = next() else { return false }
+            rest![position] = GesChangePathStep(name: rest![position].name, index: element)
+        }
+        return true
+    }
+
     func step(_ position: Int) -> GesChangePathStep { position == 0 ? GesChangePathStep(name: name!, index: index) : rest![position - 1] }
 
     // Reads the one spelling of a path; nil for any other text. Stops at the first part too many, whatever the text's length.
     static func parse(_ text: String) -> GesChangePath? {
         var text = text
-        return text.withUTF8 { parse($0) }
+        return text.withUTF8 { parse($0, template: false)?.path }
     }
 
-    private static func parse(_ text: UnsafeBufferPointer<UInt8>) -> GesChangePath? {
+    // Reads the path of a verb in a Program (specs/Bytecode.md#transactions), which spells each index `[]`; the returned path
+    // holds 1 at its place. Nil for any other text.
+    static func parseTemplate(_ text: String) -> (path: GesChangePath, indexes: Int)? {
+        var text = text
+        return text.withUTF8 { parse($0, template: true) }
+    }
+
+    private static func parse(_ text: UnsafeBufferPointer<UInt8>, template: Bool) -> (path: GesChangePath, indexes: Int)? {
+        var indexes = 0
         var first: GesChangePathStep?
         var rest: [GesChangePathStep]?
         var parts = 0
@@ -110,18 +131,22 @@ struct GesChangePath: Equatable, Sendable {
             if at < text.count && text[at] == UInt8(ascii: "[") {
                 at += 1
                 let digits = at
-                while at < text.count && text[at] >= UInt8(ascii: "0") && text[at] <= UInt8(ascii: "9") && index <= Int(Int32.max) {
+                if template {
+                    index = 1
+                    indexes += 1
+                }
+                while !template && at < text.count && text[at] >= UInt8(ascii: "0") && text[at] <= UInt8(ascii: "9") && index <= Int(Int32.max) {
                     index = index * 10 + Int(text[at] - UInt8(ascii: "0"))
                     at += 1
                 }
                 parts += 1
-                if parts > maxParts || index == 0 || index > Int(Int32.max) || text[digits] == UInt8(ascii: "0") || at == text.count || text[at] != UInt8(ascii: "]") { return nil }
+                if parts > maxParts || index == 0 || index > Int(Int32.max) || !template && text[digits] == UInt8(ascii: "0") || at == text.count || text[at] != UInt8(ascii: "]") { return nil }
                 at += 1
             }
 
             let step = GesChangePathStep(name: name, index: index)
             if first == nil { first = step } else { rest = (rest ?? []) + [step] }
-            if at == text.count { return GesChangePath(name: first!.name, index: first!.index, rest: rest) }
+            if at == text.count { return (GesChangePath(name: first!.name, index: first!.index, rest: rest), indexes) }
             if text[at] != UInt8(ascii: ".") { return nil }
             at += 1
         }

@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Generic;
 using GameEventScript.Api;
 
 namespace GameEventScript.Compiler;
@@ -43,6 +44,11 @@ internal sealed partial class GesBinaryBuilder
     public GesBinaryBuilder TransactionRemoveFirst(string store, GesRegisterRef target, ushort field)
         => AddOpcode(GesBytecodeOpCode.TransactionVerb, x: GesOperand.Text(store), y: GesOperand.Register(target), c: GesOperand.U16(field),
             d: GesOperand.U16((ushort)GesTransactionVerbKind.RemoveFirst));
+
+    // A verb at a nested path, with `[]` for each index and the registers that hold them; RemoveFirst takes no value.
+    public GesBinaryBuilder TransactionPath(GesChangeVerb verb, string store, GesRegisterRef target, GesRegisterRef? value, string path, IReadOnlyList<GesRegisterRef> indexes)
+        => AddOpcode(GesBytecodeOpCode.TransactionPath, x: GesOperand.Text(store), y: GesOperand.Register(target), a: value is { } operand ? GesOperand.Register(operand) : default,
+            b: GesOperand.RegisterList(indexes), c: GesOperand.Text(path), d: GesOperand.U16((ushort)verb));
 
     // Removes one entry, every part of a root, or with no target every entry of the store.
     public GesBinaryBuilder TransactionRemove(GesTransactionVerbKind kind, string store, GesRegisterRef? target)

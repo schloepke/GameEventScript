@@ -178,16 +178,17 @@ error: { phase: validate, code: validate.invalidVerb, sourceName: projection-ver
 
 ---
 
-## Test: a verb does not reach a field a projection takes from inside a Record
+## Test: a verb reaches a field a projection takes from inside a Record
 
-`:Iconic` takes `icon` along `look.icon`; a verb changes top-level fields only, so `set reactor.icon` is
-`validate.invalidVerb`.
+`:Iconic` takes `icon` along `look.icon`, so `set reactor.icon` writes that place of the state; the Program names the place by
+its path in the state.
 
 ### Case description
 
 ```yaml
 gesBlock: case
 id: projection-verb-nested-field
+kind: bytecode
 sources:
   - name: projection-verb-nested-field.ges
     program: main
@@ -209,9 +210,46 @@ on Paint(reactor as @Reactor(:Iconic)) {
 
 ```yaml
 gesBlock: expect
-error: { phase: validate, code: validate.invalidVerb, sourceName: projection-verb-nested-field.ges, line: 3, column: 17 }
+opcodes:
+  contains: ["TransactionPath"]
+  excludes: ["TransactionStore"]
+warnings: []
 ```
 
+---
+
+## Test: a verb does not reach the rest of a Record a projection takes a field from
+
+`:Iconic` shows only `look.icon`, so the record `look` itself is no place of the view: `validate.invalidVerb`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: projection-verb-whole-record
+sources:
+  - name: projection-verb-whole-record.ges
+    program: main
+handles:
+  schemas: ["schema :Look as { icon: :Text max 8 }\nschema :Heat as { name: :Text max 16, look: :Look }\nprojection :Iconic of :Heat as { name, icon: look.icon }\nhandle @Reactor of :Heat with id :Number integer between 0 and 255\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Paint(reactor as @Reactor(:Iconic)) {
+  transaction { set reactor.look.icon to 'fire' }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: projection-verb-whole-record.ges, line: 3, column: 17 }
+```
 ---
 
 ## Test: a binding read through a projection does not set its whole entry

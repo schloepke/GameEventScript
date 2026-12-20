@@ -444,6 +444,9 @@ internal partial class GesVirtualMachine
             case StoreBytes:
                 ExecuteStoreBytes(in instruction);
                 break;
+            case TransactionPath:
+                ExecuteTransactionPath(in instruction);
+                break;
             case TransactionDefaults:
                 ExecuteTransactionDefaults(in instruction);
                 break;

@@ -468,6 +468,7 @@ internal static class GesProgramDumper
             VerbKind => ((GesTransactionVerbKind)instruction.DU).ToString(),
             WatchCondition => FormatWatchCondition(instruction.DU),
             ArithmeticOperator => ((GesTransactionOperator)instruction.DU).ToString(),
+            PathVerb => ((GesChangeVerb)instruction.DU).ToString(),
 
             JumpTarget => context.CodeLabel(instruction.TargetAddress),
             EntryTarget => context.CodeLabel(instruction.EntryAddress),
@@ -489,6 +490,7 @@ internal static class GesProgramDumper
             CustomTypeName => FormatTextReference(context, instruction.SecondaryStringIndex),
             TypeName => FormatTextReference(context, instruction.StringIndex),
             StoreName => FormatTextReference(context, instruction.StringIndex),
+            ChangePath => FormatTextReference(context, instruction.CU),
 
             MessageShapeList => context.ListLabel(instruction.OpCode == GesBytecodeOpCode.LoadMessage ? instruction.SecondaryListIndex : instruction.ListIndex),
             ArgumentNameList => context.ListLabel(instruction.OpCode == GesBytecodeOpCode.ConstructData ? instruction.AU : instruction.ListIndex),
@@ -499,6 +501,7 @@ internal static class GesProgramDumper
             KeyNameList => context.ListLabel(instruction.SecondaryListIndex),
             ValueRegisterList => context.ListLabel(instruction.ListIndex),
             CaptureRegisterList => context.ListLabel(CaptureRegisterListIndex(instruction)),
+            IndexRegisterList => context.ListLabel(instruction.BU),
             TagRegisterList => context.ListLabel(GesOpcodePrinter.IsResultSend(instruction.OpCode) ? instruction.AU
                 : instruction.OpCode is GesBytecodeOpCode.EmitMessageWithTags or GesBytecodeOpCode.PublishMessageWithTags
                 ? instruction.SecondaryListIndex
@@ -609,6 +612,9 @@ internal static class GesProgramDumper
                     break;
                 case CustomTypeName:
                     AddTextComment(comments, context, instruction.SecondaryStringIndex);
+                    break;
+                case ChangePath:
+                    AddTextComment(comments, context, instruction.CU);
                     break;
                 case MessageShapeList:
                     AddListTextComment(comments, context, instruction.OpCode == GesBytecodeOpCode.LoadMessage ? instruction.SecondaryListIndex : instruction.ListIndex);
@@ -1532,6 +1538,8 @@ internal static class GesProgramDumper
                     return (instruction.ListIndex, "Values", ListRole.Registers);
                 case CaptureRegisterList:
                     return (CaptureRegisterListIndex(instruction), "Captures", ListRole.Registers);
+                case IndexRegisterList:
+                    return (instruction.BU, "Indexes", ListRole.Registers);
                 case TagRegisterList:
                     var index = GesOpcodePrinter.IsResultSend(instruction.OpCode) ? instruction.AU
                 : instruction.OpCode is GesBytecodeOpCode.EmitMessageWithTags or GesBytecodeOpCode.PublishMessageWithTags

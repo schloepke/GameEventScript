@@ -346,6 +346,47 @@ final class TransactionTests: XCTestCase {
         }
     }
 
+    func testAVerbOutsideOfABlockLeavesNothingBehind() throws {
+        // No compiler writes such a Program, and the validator accepts it (specs/Bytecode.md#transactions).
+        let type = try XCTUnwrap(
+            GesSchemaSet(
+                parsing: """
+                    schema :Card as { bio: :Text max 8 optional, points: :Number integer between 0 and 100 default 5 }
+                    schema :Flow as { card: :Card optional }
+                    handle @Flow of :Flow with id :Number integer between 0 and 9
+                    """
+            ).handleTypes.first { $0.name == "Flow" }
+        )
+        var bytes = try GesProgramBuilder().withHandleTypes([type], access: .writable).addScript(
+            """
+            on Go(flow as @Flow) {
+              transaction { set flow.card.bio to 'lost' }
+            }
+            on Next(flow as @Flow) {
+              transaction { add 1 to flow.card.points }
+              emit Seen(reason: flow.card as :Text)
+            }
+            """
+        ).compile(options: .init(debugInfo: [])).encode()
+        for opcode in [GesBytecodeOpCode.transactionBegin, .transactionCommit] {
+            let row = [UInt8(opcode.rawValue)] + [UInt8](repeating: 0, count: 15)
+            let at = try XCTUnwrap((0...(bytes.count - 16)).first { Array(bytes[$0..<($0 + 16)]) == row })
+            bytes[at] = UInt8(GesBytecodeOpCode.nop.rawValue)
+        }
+
+        let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
+        _ = try host.load(try GesProgramReader.read(bytes))
+        _ = try host.startForTest()
+        let seen = try subscribe(host)
+        let flow = try GesMessageArgument(name: "flow", value: .handle(try GesHandle(typeName: "Flow", id: .integer(1))))
+        XCTAssertTrue(try host.receive(.init(name: "Go", arguments: [flow])))
+        XCTAssertEqual(try host.runToCompletion().state, .completed)
+        XCTAssertEqual(host.lastTransactionId, 0)
+        XCTAssertTrue(try host.receive(.init(name: "Next", arguments: [flow])))
+        XCTAssertEqual(try host.runToCompletion().state, .completed)
+        XCTAssertEqual(seen.seen, [":Record(\"Card\", [points: 6])"])
+    }
+
     func testCommittingAnExistingEntryHasNoPerTransactionAllocation() throws {
         // The handles are built once: making a handle value allocates it, the block and its commit must not.
         var limits = GesRuntimeLimits()

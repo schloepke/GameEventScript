@@ -9,7 +9,8 @@ import XCTest
 
 // The cost of one committed block with top-level verbs on a type another host owns, whose operations go to a route that
 // answers at once: without bases, and on a type `without overwrite`, whose operations carry the bases of the state read. The
-// allocations per block are ratchets; times are printed, not asserted. Mirrors the C# tests.
+// allocations per block are ratchets; times are printed, not asserted. The owner's side measures the same verbs as a change
+// request that the host checks, replays and commits into its own storage. Mirrors the C# tests.
 final class RoutedVerbBenchmarkTests: XCTestCase {
     private static let blocksPerMessage = 64
     private static let warmupMessages = 500
@@ -89,6 +90,77 @@ final class RoutedVerbBenchmarkTests: XCTestCase {
             )
             XCTAssertLessThanOrEqual(allocations, allocationBudget)
         #endif
+    }
+
+    func testOwnedTopLevelOperationsCost() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            let type = try XCTUnwrap(try GesSchemaSet(parsing: Self.state + " without overwrite").handleTypes.first { $0.name == "Ship" })
+            let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
+            _ = try host.startForTest()
+            let sink = Sink()
+            let entry = try GesHandle(typeName: "Ship", id: .integer(1))
+
+            func tags(_ second: Int64) -> GesValue { .list([.integer(7), .integer(second)]) }
+
+            func base(_ path: String, _ number: Int64) throws -> GesChangeBase? {
+                try GesChangeBase(of: type, state: .map([("speed", .integer(number)), ("tags", tags(number))]), path: path)
+            }
+
+            func request(_ from: Int64, _ to: Int64, _ turn: GesChangeVerb) throws -> GesChangeRequest {
+                try GesChangeRequest(
+                    author: 1,
+                    transaction: 2,
+                    operations: [
+                        GesChangeOperation(verb: .set, typeName: "Ship", entry: entry, path: "speed", operand: .integer(to), base: base("speed", from)),
+                        GesChangeOperation(verb: turn, typeName: "Ship", entry: entry, path: "heading", operand: .integer(1)),
+                        GesChangeOperation(verb: .set, typeName: "Ship", entry: entry, path: "tags[2]", operand: .integer(to), base: base("tags[2]", from)),
+                    ]
+                )
+            }
+
+            func submit(_ request: GesChangeRequest) throws {
+                try host.submitChangeRequest(request, sink: sink)
+                _ = try host.runToCompletion()
+            }
+
+            let start = GesValue.record(typeName: "Ship", [("speed", .integer(1)), ("heading", .integer(90)), ("name", .text("Nautilus")), ("tags", tags(1))])
+            try submit(GesChangeRequest(author: 1, transaction: 1, operations: [GesChangeOperation(verb: .set, typeName: "Ship", entry: entry, path: nil, operand: start, base: .absent)]))
+            // Two requests that undo each other, so that every one of them writes the entry with bases that match.
+            let requests = [try request(1, 2, .add), try request(2, 1, .subtract)]
+
+            func run(_ count: Int) throws { for index in 0..<count { try submit(requests[index % 2]) } }
+
+            let measured = Self.measuredMessages * Self.blocksPerMessage
+            try run(Self.warmupMessages)
+            XCTAssertEqual(sink.applied, 1 + Self.warmupMessages)
+            var times: [UInt64] = []
+            for _ in 0..<Self.samples {
+                let start = ges_monotonic_nanoseconds()
+                try run(measured)
+                times.append(ges_monotonic_nanoseconds() - start)
+            }
+            XCTAssertTrue(ges_allocation_begin())
+            try run(measured)
+            let sample = ges_allocation_end()
+            XCTAssertTrue(sample.valid)
+            times.sort()
+            let median = Double(times[Self.samples / 2]) / Double(measured) / 1000
+            let fastest = Double(times[0]) / Double(measured) / 1000
+            let allocations = Double(sample.allocations) / Double(measured)
+            print(
+                "Owned request (Swift): median \(format(median)) µs, fastest \(format(fastest)) µs, \(format(allocations)) allocations, \(format(Double(sample.bytes) / Double(measured))) bytes per request of 3 operations"
+            )
+            XCTAssertLessThanOrEqual(allocations, 130)
+        #endif
+    }
+
+    private final class Sink: GesChangeAnswerSink {
+        var applied = 0
+
+        func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) { if answer.reason == .none { applied += 1 } }
     }
 
     private func format(_ value: Double) -> String { "\((value * 1000).rounded() / 1000)" }

@@ -1096,7 +1096,7 @@ block with `#ownerLimit`.
 > **Since: Unreleased**
 
 An owner that rejects a change request with `#conflict` on types declared `conflicts keep` ([Schemas](Schemas.md#handles))
-parks the conflicts in the host's built-in store `@Conflict`, one entry per conflicting path
+parks the conflicts in the host's built-in store `@Conflict`, one entry per conflicting place
 ([Host runtime](HostRuntime.md#parked-conflicts)), so that a script can resolve them later. An entry's key is the
 owner's transaction id with a Text part naming the entry and path, for example `@Conflict:7/'Target:3/strength'`, and
 its fields are `author` and `transaction` (the writer's party and transaction id, Numbers), `entry` and `path` (Texts),

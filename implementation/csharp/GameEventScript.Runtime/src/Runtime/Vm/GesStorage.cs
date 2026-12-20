@@ -111,21 +111,12 @@ internal sealed class GesStorage
         _operations.Add(operation);
     }
 
-    // Whether an earlier operation of the running block touched the path or a path that contains or lies within it; only the
-    // first operation on a path carries a base, later ones build on it (specs/HostRuntime.md#change-bases).
-    internal bool Touched(string typeName, GesHandle entry, in GesChangePath path)
+    // Whether an earlier operation of the running block replaced the place; a later one there carries no base
+    // (specs/HostRuntime.md#change-bases).
+    internal bool Replaced(string typeName, GesHandle entry, in GesChangePath path)
     {
         foreach (var operation in _operations)
-        {
-            if (!string.Equals(operation.TypeName, typeName, StringComparison.Ordinal)) continue;
-            if (operation.Verb == GesChangeVerb.RemoveAll) return true;
-            if (!entry.Equals(operation.Entry)) continue;
-            // A block records only fields and elements of fields.
-            var other = operation.Target;
-            if (other.IsEntry || path.IsEntry) return true;
-            if (string.Equals(other.Name, path.Name, StringComparison.Ordinal) && (other.Index == 0 || path.Index == 0 || other.Index == path.Index)) return true;
-        }
-
+            if (operation.Replaces(typeName, entry, path)) return true;
         return false;
     }
 
@@ -338,6 +329,9 @@ internal sealed class GesStorage
     // The entry that rejected the block in the last check: its state broke its type's record rules (#fieldRule), or it has no
     // root (#missingRoot), then the first in handle order.
     internal GesHandle? FailedEntry { get; private set; }
+
+    // The place in the failed entry's state that broke a rule, as far as a change path reaches; empty when it is not known.
+    internal IReadOnlyList<GesChangePathStep> FailedPlace { get; private set; } = [];
 
     // Parks the running change request's conflicts (specs/HostRuntime.md#parked-conflicts): its own changes are dropped, and
     // the caller stages one `@Conflict` entry per conflict, which the commit writes while it logs the request as rejected.
@@ -556,6 +550,7 @@ internal sealed class GesStorage
     internal bool CheckProposal()
     {
         FailedEntry = null;
+        FailedPlace = [];
         if (_reason == GesTransactionReason.None) CheckOneSource();
         if (_reason == GesTransactionReason.None) NormalizeExternal();
         if (_rooted && _reason == GesTransactionReason.None) CheckRoots();
@@ -855,10 +850,12 @@ internal sealed class GesStorage
             var row = _rows[index];
             if (!row.Exists || !row.Store.External) continue;
             var fields = row.Fields.AsSpan(0, row.Store.FieldCount);
-            if (GesHandleStates.Normalized(row.Store.Type, row.Store.StateRecord(fields)) is not { } state)
+            var record = row.Store.StateRecord(fields);
+            if (GesHandleStates.Normalized(row.Store.Type, record) is not { } state)
             {
                 _reason = GesTransactionReason.FieldRule;
                 FailedEntry = row.Key;
+                FailedPlace = GesSchemaValueCheck.FailingPlace(record.AsMap()!, row.Store.Type.Resolved.State!);
                 return;
             }
 

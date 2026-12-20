@@ -301,11 +301,11 @@ public final class GesNetworkStore: @unchecked Sendable {
     /// Whether the store has a rule for the changes the other side may request.
     @_spi(Network) public var hasChangeRule: Bool { changeRule != nil }
 
-    /// Whether the store's view shows a root field of the type's state, by its name or renamed: always for the full state, and
-    /// not for a field a projection takes only from inside a Record.
-    /// - Parameter field: The field of the state.
+    /// Whether the store's projection shows the place a change operation names: it takes that place of the type's state or one
+    /// above it, by its name, renamed or from inside a Record, and never the whole entry.
+    /// - Parameter operation: The operation on the type's state.
     /// - Returns: Whether the view shows it.
-    @_spi(Network) public func showsField(_ field: String) -> Bool { view.declaration.fieldOf(type.resolved.state!, field) != nil }
+    @_spi(Network) public func shows(_ operation: GesChangeOperation) -> Bool { !operation.target.isEntry && view.declaration.shows(type.resolved.state!, operation.target) }
 
     init(_ plan: Plan, index: Int, channel: Int, boundView: GesBoundSchema) {
         self.index = index

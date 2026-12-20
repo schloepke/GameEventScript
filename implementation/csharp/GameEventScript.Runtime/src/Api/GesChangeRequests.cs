@@ -100,8 +100,8 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
     /// fields, such as a projection's Record, for a top-level field the copy takes by its bare name; a whole-entry base needs the
     /// full state as the owner holds it: a Map or Record that holds every stored field of the state schema, where only an
     /// optional field may be left out. Below a List element the base is that of the whole element, which the method finds itself:
-    /// pass the path of the operation. Which operations carry a base, and that only the first operation on a path does, remain
-    /// the caller's choice.
+    /// pass the path of the operation. Which operations carry a base remains the caller's choice: none does whose
+    /// place an earlier operation of the request already replaced.
     /// </remarks>
     /// <param name="type">The handle type of the entry.</param>
     /// <param name="state">The state the writer read; Nothing for an entry it read as missing.</param>
@@ -245,8 +245,18 @@ public sealed class GesChangeOperation
 
     // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
     // Below a List element every verb does: its index may name another element by then.
-    private static bool CarriesBase(GesChangeVerb verb, in GesChangePath target) =>
+    internal static bool CarriesBase(GesChangeVerb verb, in GesChangePath target) =>
         verb is GesChangeVerb.Set or GesChangeVerb.RemoveFirst or GesChangeVerb.Remove || target.IsBelowElement;
+
+    // Whether the operation replaces all that the base of a place of an entry covers, so that a later operation of the same
+    // request there needs none (specs/HostRuntime.md#change-bases).
+    internal bool Replaces(string typeName, GesHandle entry, in GesChangePath path) => Verb switch
+    {
+        GesChangeVerb.Set or GesChangeVerb.RemoveFirst => string.Equals(TypeName, typeName, StringComparison.Ordinal) && Target.Covers(path) && entry.Equals(Entry),
+        GesChangeVerb.Remove => string.Equals(TypeName, typeName, StringComparison.Ordinal) && entry.Equals(Entry),
+        GesChangeVerb.RemoveAll => string.Equals(TypeName, typeName, StringComparison.Ordinal) && (Entry is null || GesHandle.KeyEquals(Entry.Id, entry.Id)),
+        _ => false,
+    };
 
     /// <summary>Gets the verb.</summary>
     public GesChangeVerb Verb { get; }

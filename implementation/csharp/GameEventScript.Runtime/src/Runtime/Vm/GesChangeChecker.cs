@@ -77,17 +77,25 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     private bool _creating;
 
     // The record rules of the staged entries and the one source, as a commit checks them; a state that breaks its type's
-    // record rules or has no root names the first operation on its entry as the issue, and one the request does not write the
-    // operation that removed its root. Returns false when the request is rejected.
+    // record rules names the operation on its entry whose path is nearest to the place that breaks them, one that has no root the
+    // first operation on it, and one the request does not write the operation that removed its root. Returns false when the request is rejected.
     internal bool CheckProposal(GesChangeRequest request)
     {
         if (storage.CheckProposal()) return true;
         if (storage.FailedEntry is not { } entry) return false;
         var operations = request.Operations;
+        var nearest = -1;
+        var shared = -1;
         for (var index = 0; index < operations.Count; index++)
         {
             if (operations[index].Entry is not { } key || !key.Equals(entry)) continue;
-            storage.AddIssue(operations, new GesChangeIssue(index, storage.Reason));
+            var parts = operations[index].Target.SharedParts(storage.FailedPlace);
+            if (parts > shared) (nearest, shared) = (index, parts);
+        }
+
+        if (nearest >= 0)
+        {
+            storage.AddIssue(operations, new GesChangeIssue(nearest, storage.Reason));
             return false;
         }
 
@@ -106,8 +114,8 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     }
 
     // Rejects a request that may undo another writer's change of a type declared `without overwrite` without carrying a base
-    // (specs/HostRuntime.md#change-requests): an overwrite request, a RemoveAll, or a Set, Remove or RemoveFirst without
-    // base. Every such operation is an issue.
+    // (specs/HostRuntime.md#change-requests): an overwrite request, a RemoveAll, or an operation that needs a base and has none,
+    // unless an earlier one of the request replaced its place. Every such operation is an issue.
     private void CheckOverwrite(GesChangeRequest request)
     {
         var operations = request.Operations;
@@ -116,12 +124,22 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
             var operation = operations[index];
             if (!storage.Store(operation.TypeName)!.Type.ForbidsOverwrite) continue;
             if (request.Overwrite || operation.Verb == GesChangeVerb.RemoveAll ||
-                (operation.Base is null && operation.Verb is GesChangeVerb.Set or GesChangeVerb.Remove or GesChangeVerb.RemoveFirst))
+                (operation.Base is null && GesChangeOperation.CarriesBase(operation.Verb, operation.Target) && !Replaced(request, index)))
             {
                 storage.Reject(GesTransactionReason.OverwriteForbidden);
                 storage.AddIssue(operations, new GesChangeIssue(index, GesTransactionReason.OverwriteForbidden));
             }
         }
+    }
+
+    // Whether an earlier operation of the request replaced the place of an operation, whose base then does not count.
+    private static bool Replaced(GesChangeRequest request, int index)
+    {
+        var operations = request.Operations;
+        var operation = operations[index];
+        for (var earlier = 0; earlier < index; earlier++)
+            if (operations[earlier].Replaces(operation.TypeName, operation.Entry!, operation.Target)) return true;
+        return false;
     }
 
     // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
@@ -130,7 +148,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         if (_creating || operation.Base is not { } written) return;
         var slot = store.Find(operation.Entry!);
         var current = PathBase(store, slot >= 0 ? store.Record(slot) : default, operation);
-        if (written.Equals(current)) return;
+        if (written.Equals(current) || Replaced(_request!, index)) return;
         Conflicts.Add((index, operation, current));
     }
 
@@ -138,9 +156,10 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
     private GesChangeRequest? _request;
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
-    // the owner's committed one is merged away. A replay that failed rejects the request with #conflict, and so do the other
-    // conflicts unless every one is on a type declared `conflicts keep` that the host stores itself: those stay in Conflicts,
-    // which the host parks (specs/HostRuntime.md#parked-conflicts).
+    // the owner's committed one is merged away, but none below a List element, whose index may name another element by now.
+    // A replay that failed rejects the request with #conflict, and so do the other conflicts unless every one is on a type
+    // declared `conflicts keep` that the host stores itself: those stay in Conflicts, which the host parks
+    // (specs/HostRuntime.md#parked-conflicts).
     private void CheckConflicts()
     {
         var mismatches = Conflicts;
@@ -159,7 +178,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
             var (position, operation, current) = mismatches[index];
             var store = storage.Store(operation.TypeName)!;
             var replayed = PathBase(store, storage.StagedState(store, operation.Entry!), operation);
-            if (current is not null && replayed is not null && current.Equals(replayed)) continue;
+            if (!operation.Target.IsBelowElement && current is not null && replayed is not null && current.Equals(replayed)) continue;
             mismatches[count++] = (position, operation, current);
             if (store.Type.Conflicts != GesConflictPolicy.Keep || store.ReadOnly) keep = false;
         }
@@ -205,165 +224,34 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
                 return;
         }
 
-        // The owner writes fields and their elements; a path that goes on below one breaks a rule of the operation itself.
-        var path = operation.Target;
-        if (path.IsNested)
-        {
-            storage.Reject(GesTransactionReason.FieldRule);
-            return;
-        }
-
         var key = operation.Entry!;
         if (!Shadow(store, key)) return;
-        CheckBase(operationIndex, store, operation);
-        var row = storage.Upsert(store, key);
+        var path = operation.Target;
         var operand = operation.Operand;
         if (path.Name is not { } name)
         {
-            var fields = storage.Fields(row);
+            CheckBase(operationIndex, store, operation);
+            var fields = storage.Fields(storage.Upsert(store, key));
             var scratch = storage.Scratch(fields.Length);
             if (!store.ReadRecord(in operand, scratch)) storage.Reject(GesTransactionReason.TypeMismatch);
             else scratch.CopyTo(fields);
             return;
         }
 
+        // A place the schema does not have breaks a rule of the operation itself, whatever its base.
         var field = store.FieldIndex(name);
-        if (field < 0)
+        var missing = field < 0 ? GesTransactionReason.FieldRule : path.IsNested ? GesStatePlaces.Missing(store.Type.Resolved.State!, path) : GesTransactionReason.None;
+        if (missing != GesTransactionReason.None)
         {
-            storage.Reject(GesTransactionReason.FieldRule);
+            storage.Reject(missing);
             return;
         }
 
-        ref var slot = ref storage.Field(row, field);
-        var element = default(GesValue);
-        if (path.Index > 0)
-        {
-            element.SetInteger(path.Index);
-            if (GesVirtualMachine.ElementIndex(storage, in slot, in element) is not { } position) return;
-            switch (operation.Verb)
-            {
-                case GesChangeVerb.Set:
-                {
-                    if (operand.IsNothing)
-                    {
-                        storage.Reject(GesTransactionReason.TypeMismatch);
-                        return;
-                    }
-
-                    var copy = GesVirtualMachine.CopyList(in slot);
-                    copy[position] = operand;
-                    slot.SetList(copy);
-                    return;
-                }
-                default:
-                {
-                    var item = slot.AsList()[position];
-                    var status = GesVirtualMachine.Combine(Operator(operation.Verb), ref item, in operand);
-                    if (status == GesVirtualMachine.ArithmeticStatus.Mismatch) storage.Reject(GesTransactionReason.TypeMismatch);
-                    else if (status == GesVirtualMachine.ArithmeticStatus.NotANumber) storage.CountDroppedWrite();
-                    else
-                    {
-                        var copy = GesVirtualMachine.CopyList(in slot);
-                        copy[position] = item;
-                        slot.SetList(copy);
-                    }
-
-                    return;
-                }
-            }
-        }
-
-        switch (operation.Verb)
-        {
-            case GesChangeVerb.Set:
-                slot = operand.IsNothing ? store.Defaults[field] : operand;
-                return;
-            case GesChangeVerb.Append or GesChangeVerb.RemoveFirst:
-            {
-                if (slot.Kind is not (List or Nothing))
-                {
-                    storage.Reject(GesTransactionReason.TypeMismatch);
-                    return;
-                }
-
-                var length = slot.Kind == List ? slot.AsList().Length : 0;
-                if (operation.Verb == GesChangeVerb.Append)
-                {
-                    if (operand.IsNothing)
-                    {
-                        storage.Reject(GesTransactionReason.TypeMismatch);
-                        return;
-                    }
-
-                    if (length >= store.ListBound(field))
-                    {
-                        storage.Reject(GesTransactionReason.IndexOutOfBounds);
-                        return;
-                    }
-
-                    var grown = new GesValue[length + 1];
-                    for (var index = 0; index < length; index++) grown[index] = slot.AsList()[index];
-                    grown[length] = operand;
-                    slot.SetList(grown);
-                    return;
-                }
-
-                if (length == 0)
-                {
-                    storage.Reject(GesTransactionReason.IndexOutOfBounds);
-                    return;
-                }
-
-                var shrunk = new GesValue[length - 1];
-                for (var index = 1; index < length; index++) shrunk[index - 1] = slot.AsList()[index];
-                slot.SetList(shrunk);
-                return;
-            }
-        }
-
-        var op = Operator(operation.Verb);
-        if (slot.Kind == List)
-        {
-            var copy = GesVirtualMachine.CopyList(in slot);
-            for (var index = 0; index < copy.Length; index++)
-            {
-                var status = GesVirtualMachine.Combine(op, ref copy[index], in operand);
-                if (status == GesVirtualMachine.ArithmeticStatus.Mismatch)
-                {
-                    storage.Reject(GesTransactionReason.TypeMismatch);
-                    return;
-                }
-
-                if (status == GesVirtualMachine.ArithmeticStatus.NotANumber) storage.CountDroppedWrite();
-            }
-
-            slot.SetList(copy);
-            return;
-        }
-
-        var result = slot;
-        switch (GesVirtualMachine.Combine(op, ref result, in operand))
-        {
-            case GesVirtualMachine.ArithmeticStatus.Mismatch:
-                storage.Reject(GesTransactionReason.TypeMismatch);
-                return;
-            case GesVirtualMachine.ArithmeticStatus.NotANumber:
-                storage.CountDroppedWrite();
-                return;
-            default:
-                slot = result;
-                return;
-        }
+        CheckBase(operationIndex, store, operation);
+        ref var slot = ref storage.Field(storage.Upsert(store, key), field);
+        if (path.IsNested) GesStatePlaces.Write(storage, store.Type.Resolved.State!, ref slot, path, operation.Verb, in operand);
+        else GesStatePlaces.Apply(storage, ref slot, path.Index, operation.Verb, in operand, store.ListBound(field), in store.Defaults[field]);
     }
-
-    private static GesTransactionOperator Operator(GesChangeVerb verb) => verb switch
-    {
-        GesChangeVerb.Add => GesTransactionOperator.Add,
-        GesChangeVerb.Subtract => GesTransactionOperator.Subtract,
-        GesChangeVerb.Scale => GesTransactionOperator.Scale,
-        GesChangeVerb.Raise => GesTransactionOperator.Raise,
-        _ => GesTransactionOperator.Lower,
-    };
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an
     // entry the source hides from the host, or a failing source, rejects the request.

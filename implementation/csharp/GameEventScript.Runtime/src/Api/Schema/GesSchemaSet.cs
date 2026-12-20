@@ -771,6 +771,35 @@ internal sealed class GesResolvedDeclaration
         return source < 0 ? -1 : Array.FindIndex(Paths, path => path.Length == 1 && string.Equals(path[0].Name, Source.Fields[source].Name, StringComparison.Ordinal));
     }
 
+    // Whether this projection of a state shows the place of a change path: it takes that place or one above it, by its name,
+    // renamed or from inside a Record, through every projection between them.
+    internal bool Shows(GesResolvedDeclaration state, in GesChangePath path)
+    {
+        for (var field = 0; field < Paths.Length; field++)
+            if (TakenSteps(state, field, path) > 0) return true;
+        return false;
+    }
+
+    // The leading steps of the path that name the place a field takes; 0 when the path does not lead there. The path may name
+    // an element of the taken place itself, but none on the way to it.
+    private int TakenSteps(GesResolvedDeclaration state, int field, in GesChangePath path)
+    {
+        var taken = Paths[field];
+        var steps = 0;
+        var segment = 0;
+        if (Source != state)
+        {
+            var source = Array.FindIndex(Source!.Fields, candidate => string.Equals(candidate.Name, taken[0].Name, StringComparison.Ordinal));
+            steps = Source.TakenSteps(state, source, path);
+            if (steps == 0) return 0;
+            segment = 1;
+        }
+
+        for (; segment < taken.Length; segment++, steps++)
+            if (steps > path.LastStep || (steps > 0 && path.Step(steps - 1).Index > 0) || !string.Equals(path.Step(steps).Name, taken[segment].Name, StringComparison.Ordinal)) return 0;
+        return steps;
+    }
+
     // The checked rule of a filtered projection over its source's fields, a Boolean; null without `where`.
     internal GesResolvedComputed? Filter { get; set; }
 

@@ -602,12 +602,12 @@ internal partial class GesVirtualMachine
 
     // The base an operation on a `conflicts keep` or `without overwrite` type carries (specs/HostRuntime.md#change-bases): the value the running
     // invocation read of the entry, field or element, or absent when it read the entry as missing. None in an overwrite
-    // block, for a path an earlier operation of the block touched, or without a visible read of the entry. Through a projected
+    // block, for a path an earlier operation of the block replaced, or without a visible read of the entry. Through a projected
     // handle the base comes from the state read through it, which proves no absence and holds no whole entry; with a single
     // view the full state the invocation read serves it too.
     private GesChangeBase? RoutedBase(GesStorage storage, GesRoutedType routed, GesHandle entry, in GesValue target, in GesChangePath path)
     {
-        if ((routed.Type.Conflicts != GesConflictPolicy.Keep && !routed.Type.ForbidsOverwrite) || storage.Overwrite || storage.Touched(routed.Type.Name, entry, path)) return null;
+        if ((routed.Type.Conflicts != GesConflictPolicy.Keep && !routed.Type.ForbidsOverwrite) || storage.Overwrite || storage.Replaced(routed.Type.Name, entry, path)) return null;
         var projection = target.ObjectValue is GesHandle handle ? handle.Projection : "";
         var views = projection.Length > 0 && GameEventScriptHost.HasViews(routed);
         if (!views && _handleStates is not null && _handleStates.TryGetValue(entry, out var read))

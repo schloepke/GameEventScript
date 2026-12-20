@@ -196,6 +196,25 @@ public struct GesValueMap: Hashable {
         return .init(canonicalKeys: keys, values: values)
     }
 
+    // A copy of a map without handle keys with one entry set, or left out for Nothing; it shares the keys when they stay.
+    func with(_ key: String, _ value: GesValue) -> GesValueMap {
+        var keys = keyStorage
+        var values = valueStorage
+        if let index = indexOfKey(key) {
+            if value.isNothing {
+                keys.remove(at: index)
+                values.remove(at: index)
+            } else {
+                values[index] = value
+            }
+        } else if !value.isNothing {
+            let index = keys.firstIndex { GesText.scalarLess(key, $0) } ?? keys.count
+            keys.insert(key, at: index)
+            values.insert(value, at: index)
+        }
+        return .init(canonicalKeys: keys, values: values)
+    }
+
     // Key operands in scalar order for `selecting`; a map's own keys already are.
     static func sortedKeys(_ keys: [String]) -> [String] { keys.sorted(by: GesText.scalarLess) }
 

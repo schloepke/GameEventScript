@@ -577,11 +577,11 @@ steps:
 
 ## Test: a keep type sends the bases a block read
 
-On a `conflicts keep` type, the first `set`, `remove first` or entry `remove` of each path carries the
+On a `conflicts keep` type, a `set`, `remove first` or entry `remove` carries the
 [base](../../../specs/HostRuntime.md#change-bases) the handler read: up to 8 wire bytes of the field, element or entry,
-the FNV-1a 64 hash of longer encodings and `absent` for an entry the read found missing. A later operation on the same
-path, the other verbs and an entry the handler did not read carry none. The removal of the first tag follows a set of
-one of them, so it is no longer the first operation on that path.
+the FNV-1a 64 hash of longer encodings and `absent` for an entry the read found missing. An operation on a place that an
+earlier one of the block replaced, the other verbs and an entry the handler did not read carry none. The set of one tag
+replaces only that tag, so the removal of the first one carries the base of the List.
 
 ### Case description
 
@@ -654,7 +654,7 @@ steps:
           - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "9" } }
           - { verb: set, type: Target, entry: "@Target:3", path: label, value: { type: ":Text", value: "B" }, base: "bytes:25880d0e2d0c" }
           - { verb: set, type: Target, entry: "@Target:3", path: "tags[2]", value: { type: ":Text", value: "x" }, base: "bytes:223606" }
-          - { verb: removeFirst, type: Target, entry: "@Target:3", path: tags }
+          - { verb: removeFirst, type: Target, entry: "@Target:3", path: tags, base: "bytes:8a30111b03" }
           - { verb: remove, type: Target, entry: "@Target:4", base: "hash:c78c9e1549f60040" }
           - { verb: set, type: Target, entry: "@Target:5", path: strength, value: { type: ":Number.int64", value: "1" }, base: absent }
           - { verb: set, type: Target, entry: "@Target:6", path: strength, value: { type: ":Number.int64", value: "3" } }
@@ -2083,4 +2083,80 @@ steps:
           - { name: reason, value: { type: ":Nothing" } }
           - { name: issues, value: { type: ":List", items: [] } }
     changeSends: []
+```
+
+---
+
+## Test: a place written twice carries one base
+
+Only an operation that replaces a place, a `set` or a `removeFirst`, covers it: a second `set` of the place goes without a
+[base](../../../specs/HostRuntime.md#change-bases), since the first carried it. An `append` and an element replace no
+List, so the `set` of the List after them carries the base the block read, and `removeFirst` covers the elements of its List.
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: place-written-twice-sends-one-base
+sources:
+  - name: place-written-twice-sends-one-base.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { strength: :Number integer between 0 and 100, tags: :List(:Number integer between 0 and 255) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 without overwrite\n"]
+  resolvers: [Target]
+  caches: [Target]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nstrength: 42\ntags: []\n" }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nstrength: 42\ntags: []\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target, other as @Target) {
+  let before be [target.strength, other.strength]
+  transaction {
+    set target.strength to 7
+    set target.strength to 8
+    append 1 to target.tags
+    set target.tags to [2]
+    set target.tags[1] to 3
+    remove first from other.tags
+    set other.tags[1] to 4
+  }
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+        - { name: other, value: { type: ":Handle", value: "@Target:4" } }
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" }, base: "bytes:2a" }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "8" } }
+          - { verb: append, type: Target, entry: "@Target:3", path: tags, value: { type: ":Number.int64", value: "1" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: tags, value: { type: ":List", items: [{ type: ":Number.int64", value: "2" }] }, base: "bytes:00" }
+          - { verb: set, type: Target, entry: "@Target:3", path: "tags[1]", value: { type: ":Number.int64", value: "3" } }
+          - { verb: removeFirst, type: Target, entry: "@Target:4", path: tags, base: "bytes:00" }
+          - { verb: set, type: Target, entry: "@Target:4", path: "tags[1]", value: { type: ":Number.int64", value: "4" } }
 ```

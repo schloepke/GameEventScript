@@ -9,7 +9,8 @@ namespace GameEventScript.Tests.Native.Compiler;
 
 // The cost of one committed block with top-level verbs on a type another host owns, whose operations go to a route that
 // answers at once: without bases, and on a type `without overwrite`, whose operations carry the bases of the state read. The
-// allocated bytes per block are ratchets; times are printed, not asserted. Mirrors the Swift tests.
+// allocated bytes per block are ratchets; times are printed, not asserted. The owner's side measures the same verbs as a change
+// request that the host checks, replays and commits into its own storage. Mirrors the Swift tests.
 [TestClass]
 [DoNotParallelize]
 public sealed class RoutedVerbBenchmarkTests
@@ -89,6 +90,74 @@ public sealed class RoutedVerbBenchmarkTests
         var fastest = times[0] * 1_000_000.0 / Stopwatch.Frequency / blocks;
         Console.WriteLine($"Routed block{clause} (C#): median {microseconds:0.000} µs, fastest {fastest:0.000} µs, {bytes / blocks:0.0} bytes per block of 4 verbs");
         Assert.IsLessThanOrEqualTo(byteBudget, bytes / blocks);
+    }
+
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    public void OwnedTopLevelOperationsCost()
+    {
+        var type = GesSchemaSet.Parse([new GesSchemaSource("ships.gess", State + " without overwrite")]).HandleTypes.Single(type => type.Name == "Ship");
+        var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(type).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var sink = new Sink();
+        var entry = GesHandle.Create("Ship", GesValue.GesInteger(1));
+        var start = GesValue.GesRecord("Ship", ("speed", GesValue.GesInteger(1)), ("heading", GesValue.GesInteger(90)), ("name", GesValue.GesText("Nautilus")), ("tags", Tags(1)));
+        Submit(new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Set, "Ship", entry, null, start, GesChangeBase.Absent)]));
+        // Two requests that undo each other, so that every one of them writes the entry with bases that match.
+        GesChangeRequest[] requests = [Request(1, 2, GesChangeVerb.Add), Request(2, 1, GesChangeVerb.Subtract)];
+
+        GesChangeRequest Request(long from, long to, GesChangeVerb turn) => new(1, 2,
+        [
+            new GesChangeOperation(GesChangeVerb.Set, "Ship", entry, "speed", GesValue.GesInteger(to), Base("speed", from)),
+            new GesChangeOperation(turn, "Ship", entry, "heading", GesValue.GesInteger(1)),
+            new GesChangeOperation(GesChangeVerb.Set, "Ship", entry, "tags[2]", GesValue.GesInteger(to), Base("tags[2]", from)),
+        ]);
+
+        GesChangeBase? Base(string path, long number) => GesChangeBase.Of(type, GesValue.GesMap(("speed", GesValue.GesInteger(number)), ("tags", Tags(number))), path);
+
+        static GesValue Tags(long second) => GesValue.GesList([GesValue.GesInteger(7), GesValue.GesInteger(second)]);
+
+        void Submit(GesChangeRequest request)
+        {
+            host.SubmitChangeRequest(request, sink);
+            host.RunToCompletion();
+        }
+
+        void Run(int count)
+        {
+            for (var index = 0; index < count; index++) Submit(requests[index % 2]);
+        }
+
+        const int measured = MeasuredMessages * BlocksPerMessage;
+        Run(WarmupMessages * 10);
+        Assert.AreEqual(1 + WarmupMessages * 10, sink.Applied);
+        var times = new long[Samples];
+        long bytes = 0;
+        for (var sample = 0; sample < Samples; sample++)
+        {
+            bytes = GC.GetAllocatedBytesForCurrentThread();
+            var begin = Stopwatch.GetTimestamp();
+            Run(measured);
+            times[sample] = Stopwatch.GetTimestamp() - begin;
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        }
+
+        Array.Sort(times);
+        var microseconds = times[Samples / 2] * 1_000_000.0 / Stopwatch.Frequency / measured;
+        var fastest = times[0] * 1_000_000.0 / Stopwatch.Frequency / measured;
+        Console.WriteLine($"Owned request (C#): median {microseconds:0.000} µs, fastest {fastest:0.000} µs, {(double)bytes / measured:0.0} bytes per request of 3 operations");
+        Assert.IsLessThanOrEqualTo(9000, (double)bytes / measured);
+    }
+
+    private sealed class Sink : IGesChangeAnswerSink
+    {
+        public int Applied { get; private set; }
+
+        public void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
+        {
+            if (answer.Reason == GesTransactionReason.None) Applied++;
+        }
     }
 
     private sealed class Resolver : IGesHandleResolver

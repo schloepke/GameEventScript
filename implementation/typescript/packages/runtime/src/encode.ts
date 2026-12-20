@@ -492,7 +492,8 @@ const GesChangeBase = {
      * the copy takes by its bare name; a whole-entry base needs the full state as the owner holds it: a Map or Record that
      * holds every stored field of the state schema, where only an optional field may be left out. Below a List element the
      * base is that of the whole element, which this function finds itself: pass the path of the operation. Which operations
-     * carry a base, and that only the first operation on a path does, remain the caller's choice.
+     * carry a base remains the caller's choice: none does whose
+     * place an earlier operation of the request already replaced.
      *
      * The layout is a generation layout that holds the handle type and its state schema as a type, as
      * `ges schema layout --root <Network> --root <State>` writes it. A state schema that reaches parameters gives the hash

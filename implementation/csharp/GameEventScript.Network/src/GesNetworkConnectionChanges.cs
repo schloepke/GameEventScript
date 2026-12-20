@@ -404,7 +404,7 @@ public sealed partial class GesNetworkConnection
         return true;
     }
 
-    // Owner: grants the operations on one store that accepts changes. Through a projection an operation changes a place in a shown field of
+    // Owner: grants the operations on one store that accepts changes. Through a projection an operation changes a place the view shows, in
     // an entry that exists. The entry must be visible through the view and pass the rule for changes; a missing entry is the
     // host's to judge, but one the request creates must pass the rules as the request leaves it.
     private bool CheckRights(Link link, GesHandleBinding binding, int index, bool[] rights)
@@ -417,7 +417,7 @@ public sealed partial class GesNetworkConnection
             if (_changeStores[position] != index) continue;
             var operation = _changeOperations[position];
             rights[position] = link.Projection is not { } projection
-                || operation.Target.Name is { } field && projection.Declaration.FieldOf(state, field) >= 0;
+                || !operation.Target.IsEntry && projection.Declaration.Shows(state, operation.Target);
             if (!rights[position]) continue;
             if (operation.Verb != GesChangeVerb.RemoveAll)
             {

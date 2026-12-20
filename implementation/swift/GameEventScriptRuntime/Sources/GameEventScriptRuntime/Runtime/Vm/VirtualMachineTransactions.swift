@@ -497,11 +497,11 @@ extension GesVirtualMachine {
 
     // The base an operation on a `conflicts keep` or `without overwrite` type carries (specs/HostRuntime.md#change-bases): the value the running
     // invocation read of the entry, field or element, or absent when it read the entry as missing. None in an overwrite
-    // block, for a path an earlier operation of the block touched, or without a visible read of the entry. Through a projected
+    // block, for a place an earlier operation of the block replaced, or without a visible read of the entry. Through a projected
     // handle the base comes from the state read through it, which proves no absence and holds no whole entry; with a single
     // view the full state the invocation read serves it too.
     private func routedBase(_ storage: GesStorage, _ routed: GesRoutedType, _ entry: GesHandle, _ target: GesValue, _ path: GesChangePath) throws -> GesChangeBase? {
-        if (routed.type.conflicts != .keep && !routed.type.forbidsOverwrite) || storage.overwrite || storage.touched(routed.type.name, entry, path) { return nil }
+        if (routed.type.conflicts != .keep && !routed.type.forbidsOverwrite) || storage.overwrite || storage.replaced(routed.type.name, entry, path) { return nil }
         let projection = target.handleValue?.projection ?? ""
         let views = try !projection.isEmpty && GameEventScriptHost.hasViews(routed)
         if !views, let read = handleStates[GesHandleStateComparer(entry)] {

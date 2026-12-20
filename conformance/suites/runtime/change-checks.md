@@ -302,7 +302,7 @@ steps:
 
 The check's result carries the same [issues](../../../specs/HostRuntime.md#answer-issues) as the host's answer:
 every operation without a base on a type declared `without overwrite`, every conflicting operation, and the first
-operation on an entry whose state breaks its type's rules.
+operation on a field that breaks its type's rules.
 
 ### Case description
 
@@ -386,4 +386,122 @@ steps:
       - { status: rejected, reason: fieldRule, entries: [], issues: [{ operation: 1, detail: fieldRule }] }
     changeAnswers:
       - { id: 1, author: 2, transaction: 2, status: rejected, reason: conflict, issues: [{ operation: 0, detail: conflict }, { operation: 1, detail: conflict }] }
+```
+
+---
+
+## Test: the check names the operation that broke a rule and takes a place written twice
+
+Of several operations on one entry the issue of a broken rule names the one whose
+[path](../../../specs/HostRuntime.md#change-paths) is nearest to the place that breaks it. On a type declared
+`without overwrite` a place that an earlier operation already replaced needs no
+[base](../../../specs/HostRuntime.md#change-bases): the first `set` carried it. An `append` replaces nothing, so a `set`
+after it needs the base.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-nearest-issue-and-written-twice
+sources:
+  - name: check-nearest-issue-and-written-twice.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, tags: :List(:Text max 8) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 without overwrite\nhandle @Peer of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target, Peer]
+  access: { Target: writable, Peer: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\ntags: []\n" }
+    - { handle: "@Peer:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\ntags: []\n" }
+stepActions:
+  write:
+    - checkChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Peer, entry: "@Peer:3", path: label, value: "'Q'" }
+          - { verb: set, type: Peer, entry: "@Peer:3", path: strength, value: "300" }
+      expectResult: true
+    - checkChangeRequest:
+        author: 2
+        transaction: 2
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: "7", base: "bytes:2a" }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: "8" }
+      expectResult: true
+    - checkChangeRequest:
+        author: 2
+        transaction: 3
+        operations:
+          - { verb: append, type: Target, entry: "@Target:3", path: tags, value: "'x'" }
+          - { verb: set, type: Target, entry: "@Target:3", path: tags, value: "['y']" }
+      expectResult: true
+    - checkChangeRequest:
+        author: 2
+        transaction: 4
+        operations:
+          - { verb: append, type: Target, entry: "@Target:3", path: tags, value: "'x'" }
+          - { verb: set, type: Target, entry: "@Target:3", path: tags, value: "['y']", base: "bytes:00" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Peer) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Peer:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
+    changeChecks:
+      - { status: rejected, reason: fieldRule, entries: [], issues: [{ operation: 1, detail: fieldRule }] }
+      - status: accepted
+        entries:
+          - entry: "@Target:3"
+            current:
+              type: ":Contact"
+              entries:
+                - { key: label, value: { type: ":Text", value: "Alpha" } }
+                - { key: strength, value: { type: ":Number.int64", value: "42" } }
+                - { key: tags, value: { type: ":List", items: [] } }
+            proposed:
+              type: ":Contact"
+              entries:
+                - { key: label, value: { type: ":Text", value: "Alpha" } }
+                - { key: strength, value: { type: ":Number.int64", value: "8" } }
+                - { key: tags, value: { type: ":List", items: [] } }
+            fields: [strength]
+      - { status: rejected, reason: overwriteForbidden, entries: [], issues: [{ operation: 1, detail: overwriteForbidden }] }
+      - status: accepted
+        entries:
+          - entry: "@Target:3"
+            current:
+              type: ":Contact"
+              entries:
+                - { key: label, value: { type: ":Text", value: "Alpha" } }
+                - { key: strength, value: { type: ":Number.int64", value: "42" } }
+                - { key: tags, value: { type: ":List", items: [] } }
+            proposed:
+              type: ":Contact"
+              entries:
+                - { key: label, value: { type: ":Text", value: "Alpha" } }
+                - { key: strength, value: { type: ":Number.int64", value: "42" } }
+                - { key: tags, value: { type: ":List", items: [{ type: ":Text", value: "y" }] } }
+            fields: [tags]
 ```

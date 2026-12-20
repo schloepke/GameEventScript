@@ -1453,7 +1453,7 @@ public enum GesSchemaValues {
 
     /// The value of a field, or else of its default: a literal, or the value of the sibling it names, whose own default
     /// applies in turn.
-    private static func heldState(_ schema: GesResolvedDeclaration, _ start: GesResolvedField, _ fields: GesValueMap) -> GesValue? {
+    static func heldState(_ schema: GesResolvedDeclaration, _ start: GesResolvedField, _ fields: GesValueMap) -> GesValue? {
         var field = start
         for _ in 0...schema.fields.count {
             if let given = fields.get(field.name) { return given }

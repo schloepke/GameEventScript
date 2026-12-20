@@ -84,8 +84,8 @@ public struct GesChangeBase: Hashable, Sendable {
     /// fields, such as a projection's Record, for a top-level field the copy takes by its bare name; a whole-entry base needs
     /// the full state as the owner holds it: a Map or Record that holds every stored field of the state schema, where only an
     /// optional field may be left out. Below a List element the base is that of the whole element, which this initializer
-    /// finds itself: pass the path of the operation. Which operations carry a base, and that only the first operation on a
-    /// path does, remain the caller's choice.
+    /// finds itself: pass the path of the operation. Which operations carry a base remains the caller's choice: none does whose
+    /// place an earlier operation of the request already replaced.
     ///
     /// - Parameters:
     ///   - type: The handle type of the entry.
@@ -146,9 +146,6 @@ public struct GesChangeOperation {
     /// or nil for the whole entry. The text of a path of several parts is built on each call.
     public var path: String? { target.text }
 
-    /// The top-level field of the path, whose right the connection checks; nil for the whole entry.
-    @_spi(Network) public var topField: String? { target.name }
-
     /// Creates an operation.
     ///
     /// - Parameters:
@@ -203,8 +200,20 @@ public struct GesChangeOperation {
 
     // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
     // Below a List element every verb does: its index may name another element by then.
-    private static func carriesBase(_ verb: GesChangeVerb, _ target: GesChangePath) -> Bool {
+    static func carriesBase(_ verb: GesChangeVerb, _ target: GesChangePath) -> Bool {
         verb == .set || verb == .removeFirst || verb == .remove || target.isBelowElement
+    }
+
+    // Whether the operation replaces all that the base of a place of an entry covers, so that a later operation of the same
+    // request there needs none (specs/HostRuntime.md#change-bases).
+    func replaces(_ typeName: String, _ entry: GesHandle, _ path: GesChangePath) -> Bool {
+        guard self.typeName == typeName else { return false }
+        switch verb {
+        case .set, .removeFirst: return target.covers(path) && self.entry == entry
+        case .remove: return self.entry == entry
+        case .removeAll: return self.entry.map { $0.id == entry.id } ?? true
+        default: return false
+        }
     }
 
     // The parsed path of an argument; the whole entry for nil.

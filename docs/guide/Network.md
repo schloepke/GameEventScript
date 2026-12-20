@@ -814,13 +814,26 @@ units.requestChange(transaction, [
 
 The `path` names the place in the unit's state as one text: `"name"` a field, `"tags[2]"` the second element of a List,
 `"card.bio"` a field inside a record and `"steps[3].name"` a field of an element. Without a `path` the operation concerns
-the whole entry. Hosts still reject a path that goes on below a field, such as the last two, with `#fieldRule`; a server
-that decides requests itself may take them. [Change paths](../../specs/HostRuntime.md#change-paths) defines the spelling.
+the whole entry. Two clients that change different places of one record, such as `card.bio` and `card.avatar`, both
+succeed, and a `set` below a record that is absent creates it. [Change paths](../../specs/HostRuntime.md#change-paths) defines the spelling.
 
-Pass the state the client read, not the edited copy, and the same path for the operation and its base. Only the first
-operation on a path carries a base: none after a
-`removeAll` of the type, after an operation on the same entry without a path, on the same field without an index or on
-the same element. A client that holds only a projection (`owns ... as :P`) computes bases for the fields `:P` takes
+A form whose fields lie in records and Lists sends one operation per field it changed:
+
+```ts
+const at = (path: string) => ({ typeName: "Unit", entry: read.handle, path, base: GesChangeBase.of(layout, "Unit", read.value, path) });
+units.requestChange(transaction, [
+    { verb: "set", ...at("card.bio"), operand: GesValue.text("Knows the hills") },
+    { verb: "set", ...at("steps[3].name"), operand: GesValue.text("Refuel") },
+]);
+```
+
+Below an element the base covers the whole element, since an index names another one once somebody inserts a step before it.
+Every verb there carries it, also `add` and `append`, and two clients that change the same step conflict.
+
+Pass the state the client read, not the edited copy, and the same path for the operation and its base. An operation needs no
+base when an earlier one of the same request already replaced its place, with a `set` or `removeFirst` there or above it or by
+removing the entry. To add to a List, `append` without a base suits one where every insertion counts, such as a log; `set`
+the whole List with its base where the elements belong together, so that a second insertion is a conflict. A client that holds only a projection (`owns ... as :P`) computes bases for the fields `:P` takes
 by their bare name; it cannot compute a whole-entry base, which `GesChangeBase.of` rejects, as it rejects one of a
 draft or any other Map that lacks a stored field: the base of a whole entry needs every field the owner holds. [Change
 bases](../../specs/HostRuntime.md#change-bases) defines the forms.

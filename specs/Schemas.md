@@ -1070,7 +1070,7 @@ checking accepts it.
 | Clause | Meaning |
 | --- | --- |
 | `conflicts reject` (default) | a request whose base no longer matches the owner's value on any path is rejected whole with `#conflict` |
-| `conflicts keep`, `conflicts keep max n` | such a request is parked: nothing applies, and one `@Conflict` entry per conflicting path keeps both values, at most `n` (default 64) entries of the type |
+| `conflicts keep`, `conflicts keep max n` | such a request is parked: nothing applies, and one `@Conflict` entry per conflicting place keeps both values, at most `n` (default 64) entries of the type |
 | `without overwrite` | a request that may undo another writer's change without a base, `transaction overwrite` or `remove all`, is rejected with `#overwriteForbidden` |
 
 `n` is an integer literal from 1 to 2147483647, else `schema.invalidHandle`; `max` after `conflicts reject`, any other

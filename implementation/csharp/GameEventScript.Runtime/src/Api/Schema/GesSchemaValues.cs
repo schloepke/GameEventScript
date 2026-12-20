@@ -1729,7 +1729,8 @@ public static class GesSchemaValues
         return GesValue.GesRecord(schema.Name, keys.ToArray(), values.ToArray());
     }
 
-    private static bool HeldState(GesResolvedDeclaration schema, GesResolvedField field, GesValueMap fields, out GesValue value)
+    // The value a record holds for a field, or its default, also that of a sibling; false without either.
+    internal static bool HeldState(GesResolvedDeclaration schema, GesResolvedField field, GesValueMap fields, out GesValue value)
     {
         for (var depth = 0; depth <= schema.Fields.Length; depth++)
         {

@@ -368,7 +368,7 @@ extension GesNetworkConnection {
         return try rights.indices.filter { !rights[$0] }.map { try GesChangeIssue(operation: $0, detail: GesTransactionReason.noRight.tagName) }
     }
 
-    // Owner: grants the operations on one store that accepts changes. Through a projection an operation changes a shown field of
+    // Owner: grants the operations on one store that accepts changes. Through a projection an operation changes a place the view shows, in
     // an entry that exists. The entry must be visible through the view and pass the rule for changes; a missing entry is the
     // host's to judge, but one the request creates must pass the rules as the request leaves it.
     private func checkRights(
@@ -392,7 +392,7 @@ extension GesNetworkConnection {
         var asked = false
         for position in stores.indices where stores[position] == index {
             let operation = operations[position]
-            if link.projection != nil && !(operation.topField.map(link.store.showsField) ?? false) {
+            if link.projection != nil && !link.store.shows(operation) {
                 rights[position] = false
                 continue
             }

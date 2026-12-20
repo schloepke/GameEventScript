@@ -116,18 +116,10 @@ final class GesStorage {
         operations.append(operation)
     }
 
-    // Whether an earlier operation of the running block touched the path or a path that contains or lies within it; only the
-    // first operation on a path carries a base, later ones build on it (specs/HostRuntime.md#change-bases).
-    func touched(_ typeName: String, _ entry: GesHandle, _ path: GesChangePath) -> Bool {
-        for operation in operations where operation.typeName == typeName {
-            if operation.verb == .removeAll { return true }
-            if entry != operation.entry { continue }
-            // A block records only fields and elements of fields.
-            let other = operation.target
-            if other.isEntry || path.isEntry { return true }
-            if other.name == path.name && (other.index == 0 || path.index == 0 || other.index == path.index) { return true }
-        }
-        return false
+    // Whether an earlier operation of the running block replaced the place; a later one there carries no base
+    // (specs/HostRuntime.md#change-bases).
+    func replaced(_ typeName: String, _ entry: GesHandle, _ path: GesChangePath) -> Bool {
+        operations.contains { $0.replaces(typeName, entry, path) }
     }
 
     func clearRoutedSend() {
@@ -305,6 +297,8 @@ final class GesStorage {
     // The entry that rejected the block in the last check: its state broke its type's record rules (#fieldRule), or it has no
     // root (#missingRoot), then the first in handle order.
     private(set) var failedEntry: GesHandle?
+    // The place in the failed entry's state that broke a rule, as far as a change path reaches; empty when it is not known.
+    private(set) var failedPlace: [GesChangePathStep] = []
 
     // Parks the running change request's conflicts (specs/HostRuntime.md#parked-conflicts): its own changes are dropped, and
     // the caller stages one `@Conflict` entry per conflict, which the commit writes while it logs the request as rejected.
@@ -498,6 +492,7 @@ final class GesStorage {
     // to log the rejection, or else collects the changes and discards the block.
     func checkProposal() -> Bool {
         failedEntry = nil
+        failedPlace = []
         if reason == .none { checkOneSource() }
         if reason == .none { normalizeExternal() }
         if rooted && reason == .none { checkRoots() }
@@ -760,9 +755,11 @@ final class GesStorage {
             let row = rows[index]
             let store = row.store!
             if !row.exists || !store.external { continue }
-            guard let state = GesHandleStates.normalized(store.type, store.stateRecord(row.fields[0..<store.fieldCount])) else {
+            let record = store.stateRecord(row.fields[0..<store.fieldCount])
+            guard let state = GesHandleStates.normalized(store.type, record) else {
                 reason = .fieldRule
                 failedEntry = row.key
+                failedPlace = GesSchemaValueCheck.failingPlace(record.asMap!, store.type.resolved.state!, store.type.names)
                 return
             }
             store.readState(state, into: &row.fields, 0)

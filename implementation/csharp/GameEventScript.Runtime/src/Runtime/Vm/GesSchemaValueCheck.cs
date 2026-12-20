@@ -67,6 +67,30 @@ internal sealed class GesSchemaValueCheck
         }
     }
 
+    // The place of the first error Failing reports, as far as a change path reaches (specs/HostRuntime.md#change-paths): it
+    // ends at a List inside a List and at a Map.
+    internal static IReadOnlyList<GesChangePathStep> FailingPlace(GesValueMap fields, GesResolvedDeclaration schema)
+    {
+        var check = new GesSchemaValueCheck(schema.Scope);
+        try
+        {
+            check.Fields(fields, schema);
+            return [];
+        }
+        catch (Failure)
+        {
+            var place = new List<GesChangePathStep>();
+            foreach (var step in check._steps)
+            {
+                if (step.Name is { } name) place.Add(new GesChangePathStep(name, 0));
+                else if (step.Key is null && place.Count > 0 && place[^1].Index == 0) place[^1] = new GesChangePathStep(place[^1].Name, step.Index + 1);
+                else break;
+            }
+
+            return place;
+        }
+    }
+
     private Failure Fail(string code) => new(code);
 
     private void Fields(GesValueMap map, GesResolvedDeclaration schema)

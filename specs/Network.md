@@ -923,8 +923,9 @@ when all of the following hold:
 3. The rule of `accepting changes from client where rule`, if any, is true for the entry. It is tested like a visibility rule on the
    entry's current full state with the connection's party values, so a resolver that answers with the view's Record closes
    the connection with `network.storeFailed`.
-4. Through a projection the operation writes a field of the state, or a place in one, that the view takes at its root, by its name or renamed. A field the view
-   takes from inside a Record (`icon: look.icon`) gives no right to that Record, and no projection gives the right to set or
+4. Through a projection the operation writes a place the view shows: its path is at or below a place of the state that the
+   view takes, by its name, renamed or from inside a Record, through every projection between them. A view that takes `icon: look.icon`
+   gives the right to `look.icon` and what lies below it, but neither to `look` nor to another field of it. No projection gives the right to set or
    remove a whole entry, to `removeAll` or to create an entry, since each writes fields the view does not show.
 
 An operation's [path](HostRuntime.md#change-paths) names the **field of the state**, also where a view renames it: through

@@ -48,6 +48,9 @@ internal readonly struct GesChangePath
     // Whether the path goes on below a top-level field or its element.
     internal bool IsNested => _rest is not null;
 
+    // The position of the last step.
+    internal int LastStep => _rest?.Length ?? 0;
+
     internal bool EndsInElement => (_rest is null ? Index : _rest[^1].Index) > 0;
 
     // The position of the step the base is taken of (specs/HostRuntime.md#change-bases): the first with an index, else the last.
@@ -64,6 +67,41 @@ internal readonly struct GesChangePath
 
     // Whether the path goes on below a List element, whose base then covers the whole element.
     internal bool IsBelowElement => _rest is not null && BaseStep < _rest.Length;
+
+    // The path cut after its first index, whose value the base covers (specs/HostRuntime.md#change-bases).
+    internal GesChangePath BasePath => IsBelowElement ? new GesChangePath(Name, Index, BaseStep == 0 ? null : _rest![..BaseStep]) : this;
+
+    // Whether the place is at or above the base path of another one, so that replacing it replaces all that the other's base
+    // covers. A place without an index on its last step holds every element of its List.
+    internal bool Covers(in GesChangePath other)
+    {
+        if (IsEntry) return true;
+        if (other.IsEntry || LastStep > other.BaseStep) return false;
+        for (var step = 0; step <= LastStep; step++)
+        {
+            var (name, index) = Step(step);
+            var (otherName, otherIndex) = other.Step(step);
+            if (!string.Equals(name, otherName, StringComparison.Ordinal) || (index != otherIndex && (index > 0 || step < LastStep))) return false;
+        }
+
+        return true;
+    }
+
+    // The leading parts, names and indices counted alone, that the path shares with a place in the state.
+    internal int SharedParts(IReadOnlyList<GesChangePathStep> place)
+    {
+        var parts = 0;
+        for (var step = 0; !IsEntry && step <= LastStep && step < place.Count; step++)
+        {
+            var (name, index) = Step(step);
+            if (!string.Equals(name, place[step].Name, StringComparison.Ordinal)) break;
+            parts++;
+            if (index != place[step].Index) break;
+            if (index > 0) parts++;
+        }
+
+        return parts;
+    }
 
     internal GesChangePathStep Step(int position) => position == 0 ? new GesChangePathStep(Name!, Index) : _rest![position - 1];
 

@@ -68,6 +68,28 @@ final class GesSchemaValueCheck {
         }
     }
 
+    // The place of the first error `failing` reports, as far as a change path reaches (specs/HostRuntime.md#change-paths): it
+    // ends at a List inside a List and at a Map.
+    static func failingPlace(_ fields: GesValueMap, _ schema: GesResolvedDeclaration, _ names: GesSchemaSet.Names) -> [GesChangePathStep] {
+        let check = GesSchemaValueCheck(names)
+        do {
+            try check.fields(fields, schema)
+            return []
+        } catch {
+            var place: [GesChangePathStep] = []
+            for step in check.steps {
+                switch step {
+                case .name(let name): place.append(GesChangePathStep(name: name, index: 0))
+                case .index(let index):
+                    guard let last = place.last, last.index == 0 else { return place }
+                    place[place.count - 1] = GesChangePathStep(name: last.name, index: index + 1)
+                case .key: return place
+                }
+            }
+            return place
+        }
+    }
+
     private func fields(_ map: GesValueMap, _ schema: GesResolvedDeclaration) throws {
         let level = levels[ObjectIdentifier(schema)] ?? 0
         levels[ObjectIdentifier(schema)] = level + 1

@@ -73,12 +73,17 @@ final class GesChangeChecker {
     private var creating = false
 
     // The record rules of the staged entries and the one source, as a commit checks them; a state that breaks its type's
-    // record rules or has no root names the first operation on its entry as the issue, and one the request does not write the
-    // operation that removed its root. Returns false when the request is rejected.
+    // record rules names the operation on its entry whose path is nearest to the place that breaks them, one that has no root
+    // the first operation on it, and one the request does not write the operation that removed its root. Returns false when the request is rejected.
     func checkProposal(_ request: GesChangeRequest) -> Bool {
         if storage.checkProposal() { return true }
         guard let entry = storage.failedEntry else { return false }
-        var position = request.operations.firstIndex { $0.entry == entry }
+        var position: Int?
+        var shared = -1
+        for (index, operation) in request.operations.enumerated() where operation.entry == entry {
+            let parts = operation.target.sharedParts(storage.failedPlace)
+            if parts > shared { (position, shared) = (index, parts) }
+        }
         if position == nil && storage.rejection == .missingRoot {
             let root = storage.store(entry.typeName)!.type.root!.name
             position = request.operations.firstIndex { operation in
@@ -93,16 +98,23 @@ final class GesChangeChecker {
     }
 
     // Rejects a request that may undo another writer's change of a type declared `without overwrite` without carrying a base
-    // (specs/HostRuntime.md#change-requests): an overwrite request, a removeAll, or a set, remove or removeFirst without
-    // base. Every such operation is an issue.
+    // (specs/HostRuntime.md#change-requests): an overwrite request, a removeAll, or an operation that needs a base and has
+    // none, unless an earlier one of the request replaced its place. Every such operation is an issue.
     private func checkOverwrite(_ request: GesChangeRequest) {
         for (index, operation) in request.operations.enumerated() where storage.store(operation.typeName)!.type.forbidsOverwrite {
-            let unbased = operation.base == nil && (operation.verb == .set || operation.verb == .remove || operation.verb == .removeFirst)
-            if request.overwrite || operation.verb == .removeAll || unbased {
+            if request.overwrite || operation.verb == .removeAll
+                || (operation.base == nil && GesChangeOperation.carriesBase(operation.verb, operation.target) && !Self.replaced(request.operations, index))
+            {
                 storage.reject(.overwriteForbidden)
                 storage.addIssue(request.operations, GesChangeIssue(operation: index, reason: .overwriteForbidden))
             }
         }
+    }
+
+    // Whether an earlier operation of the request replaced the place of an operation, whose base then does not count.
+    private static func replaced(_ operations: [GesChangeOperation], _ index: Int) -> Bool {
+        let operation = operations[index]
+        return operations[..<index].contains { $0.replaces(operation.typeName, operation.entry!, operation.target) }
     }
 
     // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
@@ -110,7 +122,7 @@ final class GesChangeChecker {
         guard !creating, let written = operation.base else { return }
         let slot = store.find(operation.entry!)
         let current = try Self.pathBase(store, slot >= 0 ? store.record(slot) : .nothing, operation)
-        if written == current { return }
+        if written == current || Self.replaced(operations, index) { return }
         conflicts.append((index, operation, current))
     }
 
@@ -120,7 +132,8 @@ final class GesChangeChecker {
     }
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
-    // the owner's committed one is merged away. A replay that failed rejects the request with #conflict, and so do the other
+    // the owner's committed one is merged away, but none below a List element, whose index may name another element by now. A
+    // replay that failed rejects the request with #conflict, and so do the other
     // conflicts unless every one is on a type declared `conflicts keep` that the host stores itself: those stay in
     // conflicts, which the host parks (specs/HostRuntime.md#parked-conflicts).
     private func checkConflicts() throws {
@@ -136,7 +149,7 @@ final class GesChangeChecker {
             let (position, operation, current) = conflicts[index]
             let store = storage.store(operation.typeName)!
             let replayed = try Self.pathBase(store, storage.stagedState(store, operation.entry!), operation)
-            if let current, let replayed, current == replayed { continue }
+            if !operation.target.isBelowElement, let current, let replayed, current == replayed { continue }
             conflicts[count] = (position, operation, current)
             count += 1
             if store.type.conflicts != .keep || store.readOnly { keep = false }
@@ -174,115 +187,32 @@ final class GesChangeChecker {
             break
         }
 
-        // The owner writes fields and their elements; a path that goes on below one breaks a rule of the operation itself.
-        let path = operation.target
-        if path.isNested {
-            storage.reject(.fieldRule)
-            return
-        }
-
         let key = operation.entry!
         if try !shadow(store, key) { return }
-        try checkBase(operationIndex, store, operation)
-        let row = storage.upsert(store, key)
+        let path = operation.target
         let operand = operation.operand
         guard let name = path.name else {
-            if !storage.readRecord(row, operand) { storage.reject(.typeMismatch) }
+            try checkBase(operationIndex, store, operation)
+            if !storage.readRecord(storage.upsert(store, key), operand) { storage.reject(.typeMismatch) }
             return
         }
 
+        // A place the schema does not have breaks a rule of the operation itself, whatever its base.
         let field = store.fieldIndex(name)
-        if field < 0 {
-            storage.reject(.fieldRule)
+        let missing = field < 0 ? .fieldRule : path.isNested ? GesStatePlaces.missing(store.type.resolved.state!, path) : .none
+        if missing != .none {
+            storage.reject(missing)
             return
         }
 
-        let slot = storage.field(row, field)
-        if path.index > 0 {
-            guard let position = GesVirtualMachine.elementIndex(storage, slot, .integer(Int64(path.index))) else { return }
-            var copy = slot.listValue!
-            if operation.verb == .set {
-                if operand.isNothing {
-                    storage.reject(.typeMismatch)
-                    return
-                }
-                copy[position] = operand
-                storage.setField(row, field, .list(copy))
-                return
-            }
-            switch GesVirtualMachine.combine(Self.changeOperator(operation.verb), &copy[position], operand) {
-            case .mismatch: storage.reject(.typeMismatch)
-            case .notANumber: storage.countDroppedWrite()
-            case .changed: storage.setField(row, field, .list(copy))
-            }
-            return
-        }
-
-        switch operation.verb {
-        case .set:
-            storage.setField(row, field, operand.isNothing ? store.defaults[field] : operand)
-            return
-        case .append, .removeFirst:
-            if slot.kind != .list && !slot.isNothing {
-                storage.reject(.typeMismatch)
-                return
-            }
-            var items = slot.listValue ?? []
-            if operation.verb == .append {
-                if operand.isNothing {
-                    storage.reject(.typeMismatch)
-                    return
-                }
-                if Int64(items.count) >= store.listBound(field) {
-                    storage.reject(.indexOutOfBounds)
-                    return
-                }
-                items.append(operand)
-                storage.setField(row, field, .list(items))
-                return
-            }
-            if items.isEmpty {
-                storage.reject(.indexOutOfBounds)
-                return
-            }
-            items.removeFirst()
-            storage.setField(row, field, .list(items))
-            return
-        default:
-            break
-        }
-
-        let op = Self.changeOperator(operation.verb)
-        if var copy = slot.listValue {
-            for index in copy.indices {
-                switch GesVirtualMachine.combine(op, &copy[index], operand) {
-                case .mismatch:
-                    storage.reject(.typeMismatch)
-                    return
-                case .notANumber: storage.countDroppedWrite()
-                case .changed: break
-                }
-            }
-            storage.setField(row, field, .list(copy))
-            return
-        }
-
-        var result = slot
-        switch GesVirtualMachine.combine(op, &result, operand) {
-        case .mismatch: storage.reject(.typeMismatch)
-        case .notANumber: storage.countDroppedWrite()
-        case .changed: storage.setField(row, field, result)
-        }
-    }
-
-    private static func changeOperator(_ verb: GesChangeVerb) -> GesTransactionOperator {
-        switch verb {
-        case .add: .add
-        case .subtract: .subtract
-        case .scale: .scale
-        case .raise: .raise
-        default: .lower
-        }
+        try checkBase(operationIndex, store, operation)
+        let row = storage.upsert(store, key)
+        var slot = storage.field(row, field)
+        let written =
+            path.isNested
+            ? GesStatePlaces.write(storage, store.type.resolved.state!, &slot, path, operation.verb, operand)
+            : GesStatePlaces.apply(storage, &slot, path.index, operation.verb, operand, store.listBound(field), store.defaults[field])
+        if written { storage.setField(row, field, slot) }
     }
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an

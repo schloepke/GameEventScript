@@ -1117,19 +1117,22 @@ the route and the other checks:
    an issue for an operation the request does not have are `#undecided`.
 3. *Overwrite.* On a type declared `without overwrite` ([Schemas](Schemas.md#handles)), an operation that can undo
    another writer's change without carrying a [base](#change-bases) is `#overwriteForbidden`: every operation of a
-   request with the `Overwrite` flag, a `RemoveAll`, and a `Set`, `Remove` or `RemoveFirst` without a base. The other
-   verbs combine with any concurrent change and need none.
+   request with the `Overwrite` flag, a `RemoveAll`, and a `Set`, `Remove` or `RemoveFirst` without a base, also any verb below an
+   element of a List. The other verbs combine with any concurrent change and need none, and neither does an operation whose
+   place an [earlier one replaced](#change-bases).
 4. *Replay.* The host stages the operations as the verbs of a block do, on the current state, with a native source's
    entries loaded as a block loads them (`#sourceFailed` when it fails or hides one). Operands are not cast as a
    script's values are: a field the record lacks, a value of another kind and a value outside the field's rule are
    `#fieldRule`; arithmetic on a non-number and a List verb on a field that is no List are `#typeMismatch`; an index beyond
-   the List, `Append` beyond `max` and `RemoveFirst` on an empty List are `#indexOutOfBounds`. A [path](#change-paths) that
-   goes on below a field or an element is `#fieldRule` whatever its base: the host applies no such operation yet. A result
-   that is not a number is a dropped write, as in a block. Before it stages an operation with a base, the host compares the base with
-   the one its committed value of the same path gives (`Absent` for a missing entry); a mismatch is decided after the
-   replay, below.
+   the List, `Append` beyond the `max` of the List at the path and `RemoveFirst` on an empty List are `#indexOutOfBounds`.
+   [Paths](#change-paths) that go on below a field follow the rules given there. A result
+   that is not a number is a dropped write, as in a block. A path to a place the state's schema does not have rejects
+   whatever the base. Before it stages any other operation with a base, the host compares the base with
+   the one its committed value of the same path gives (`Absent` for a missing entry), unless an earlier operation of the
+   request [replaced the place](#change-bases); a mismatch is decided after the replay, below.
 5. *Bases.* A mismatched path whose staged value gives the same base as the committed one is *merged away*: the request
-   makes the change that already happened. Any other mismatched path, and a replay that failed while a base mismatched,
+   makes the change that already happened. A path that goes on below an element of a List is never merged away, since the
+   index may name another element by now. Any other mismatched path, and a replay that failed while a base mismatched,
    is `#conflict`, which then replaces the replay's own reason. When every remaining conflict is on a type declared
    `conflicts keep` whose source is not read-only, and the replay succeeded, the host [parks](#parked-conflicts) them
    instead, and the later checks do not run.
@@ -1220,6 +1223,18 @@ A path goes on through a record, also an optional one, and through one element o
 it: a union, a Map, a handle, a List inside a List, whose elements have no path, and a Vector, Point, Box, Disc or Poly.
 A computed field has no path.
 
+**At the owner.** A verb does at any place what it does at a field of the entry, and everything beside the place stays:
+
+- A path whose name the record there lacks, or that goes on through anything but a record or an element of a List of one schema, is
+  `#fieldRule`. One with an index on a field that is no List is `#typeMismatch`, and an index beyond the List
+  `#indexOutOfBounds`, also on the way.
+- `Set` to Nothing gives a field its default or leaves out an optional one. An element takes no Nothing (`#typeMismatch`).
+- A write below an absent record creates the record with the literal defaults of its schema. Further operations may fill it, since only the final
+  state must satisfy the schema. `Set` to Nothing there creates nothing and leaves the record absent, and `RemoveFirst`
+  is `#indexOutOfBounds`. No write creates an element.
+- The operations of a request run in order, each on the result of those before it, and an index counts in the List as
+  they left it.
+
 The constructor of an operation checks the text and that it fits the verb. Any other text, the empty one included, is an
 argument error. `Set` takes a path or none, `Remove` and `RemoveAll` take none, every other verb needs one, and the path of
 `Append` and `RemoveFirst` ends at a field, not at an element. Whether the state has the place is the owner's
@@ -1267,7 +1282,7 @@ The host makes the issues of its own checks, each with the reason's tag as detai
 | `#overwriteForbidden` | every operation without a base that the [overwrite check](#change-requests) forbids, every operation of a request with the `Overwrite` flag |
 | `#conflict` | every operation whose base conflicts, parked ones included, none that merged away; a conflict replaces the issue of a failed replay |
 | `#fieldRule`, `#typeMismatch`, `#indexOutOfBounds` of the replay | the operation that failed |
-| `#fieldRule` of the record rules | the first operation on the entry whose staged state breaks its type's rules |
+| `#fieldRule` of the record rules | of the operations on the entry whose staged state breaks its type's rules, the one whose [path](#change-paths) shares the most leading names and indices with the first place that breaks them; the first of several equal ones |
 | `#missingRoot` | the first operation on the entry that would have [no root](#entries-and-their-root), or, when the request does not write that entry, the first operation that removes its root |
 
 A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`, and the
@@ -1466,9 +1481,22 @@ The base comes from the entry state the running handler invocation read. An oper
 the invocation did not read, or read without seeing it, carries no base; a read that found the entry missing gives the
 form *absent*. When the handle reads through a projection, also that of the only [view](#several-views) its owner shares,
 and the invocation read no full state of the entry, the base of a path comes from the projection's state; a field the
-projection does not take by its name and a whole entry then have none. Only the first operation of a block on a path carries a base, since later ones build on it: a path is
-touched by an earlier operation on the same type that is a `RemoveAll`, or on the same entry with no path on either side,
-or on the same field with no index on either side or the same index.
+projection does not take by its name and a whole entry then have none.
+
+**One base per place.** An operation needs no base, a block sends none and the owner compares none, when an earlier operation of the same
+request already replaced its place: a `Set` or `RemoveFirst` at or above its base path, a `Set` without a path or a
+`Remove` of the entry, or a `RemoveAll` that covers it. The earlier one carries the base. `Append` and arithmetic
+replace nothing. Every other operation carries the base of the state its writer read, not of what the request has changed so
+far, since the owner compares it with its committed state.
+
+**The verb says whether insertions may stand side by side.** `Append` without a base is for a List in which every insertion
+counts, in whatever order, such as a log. `Set` of the List with its base is for a List whose elements belong together, such
+as the steps of a workflow, where a second insertion is a conflict that a person decides. This holds for a List at a nested path through
+records alike; below an element of a List (`steps[3].badges`) `Append` carries the base of the element.
+
+**Conflicts follow values.** Writers of different places of one record do not conflict, nor do those of different elements of
+a List whose indices stayed. The same place conflicts unless the owner already holds the proposed value, and a record replaced as a whole
+conflicts with a write below it only when the value there changed. Two writers below one element always conflict, as does one whose element moved.
 
 A base is a `GesChangeBase` of one of three forms:
 
@@ -1504,8 +1532,7 @@ its stored value; only an optional field may be left out or hold Nothing, as the
 whole-entry base of a Record of another type, such as a projection's, is an argument error too, as is a text that is no
 [change path](#change-paths) and a type without state; the base of a path in a projection's Record is the base of the full
 state for every top-level field the projection takes by its bare name
-([Schemas](Schemas.md#projections)). Which operations carry a base, and that only the first operation on a path does, stays with the caller: it applies the rules of the first two
-paragraphs itself. TypeScript binds the state schema from a generation layout that holds the handle type and its state
+([Schemas](Schemas.md#projections)). Which operations carry a base stays with the caller, which applies the rules above itself. TypeScript binds the state schema from a generation layout that holds the handle type and its state
 as a type; a state that reaches no parameter encodes there exactly as without parameters, and one that reaches a
 parameter, as its layout's `bindingHashDepends` lists, takes the `Hash` form of its JSON.
 
@@ -1516,13 +1543,14 @@ parameter, as its layout's `bindingHashDepends` lists, takes the `Hash` form of 
 A host *parks* the conflicts of a change request instead of only rejecting it when every conflict the
 [bases](#change-requests) leave is on a type declared `conflicts keep` ([Schemas](Schemas.md#handles)) whose source is
 not read-only. The request is still rejected with `#conflict` and changes no entry of its types; its transaction instead
-writes one entry per conflicting path into the built-in internal store `@Conflict`, and the answer and the log carry
+writes one entry per conflicting [base path](#change-bases) into the built-in internal store `@Conflict`, and the answer and the log carry
 the number of entries. A request with a conflict on any other type, and one whose replay failed, is rejected with
 `#conflict` and parks nothing.
 
 An entry is keyed by the owner's transaction id of the request with the part `'<Type>:<id>[/<part>]/<path>'`, the entry
-handle without `@` and the path, so `@Conflict:7/'Target:3/strength'`; the [path](#change-paths)
-is empty for the whole entry. Two operations on one path park one entry. Its state is a Record of type `Conflict`:
+handle without `@` and the base path, so `@Conflict:7/'Target:3/strength'`; it
+is empty for the whole entry. Several operations with one base path park one entry, so all that conflict below one element
+(`steps[3].name`, `steps[3].due`) park the entry of `steps[3]`, whose values are those of the whole element. Its state is a Record of type `Conflict`:
 
 | Field | Value |
 | --- | --- |
@@ -1530,7 +1558,7 @@ is empty for the whole entry. Two operations on one path park one entry. Its sta
 | `base` | the value the writer based the operation on, printed; absent when the base is `Absent`, a hash, or decodes to no value |
 | `current` | the owner's committed value of the path, printed; absent for a missing one |
 | `entry` | the entry handle as Text, for example `@Target:3` |
-| `path` | the path |
+| `path` | the base path |
 | `proposed` | the value the request would have given the path, printed; absent for a removal |
 | `transaction` | the author's own transaction id |
 

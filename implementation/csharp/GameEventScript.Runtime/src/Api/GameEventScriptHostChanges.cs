@@ -464,7 +464,7 @@ public sealed partial class GameEventScriptHost
         sink.ChangeAnswered(request, new GesChangeAnswer(id, reason, storage.Log.Detail(id), storage.Log.Conflicts(id), storage.Log.Issues(id)));
     }
 
-    // Parks a request's conflicts: one `@Conflict` entry per conflicting path, keyed by the owner's transaction id of the
+    // Parks a request's conflicts: one `@Conflict` entry per conflicting base path, keyed by the owner's transaction id of the
     // request, which its commit writes instead of the request's changes. A type over its conflict limit or a value that
     // prints longer than the host's limit rejects the request with #ownerLimit. The parked conflicts are the request's issues.
     private void Park(GesChangeRequest request, GesChangeChecker checker)
@@ -479,7 +479,8 @@ public sealed partial class GameEventScriptHost
             var store = storage.Store(operation.TypeName)!;
             var entry = operation.Entry!;
             var entryText = GesHandle.FromWire(entry.TypeName, entry.Id, default, entry.Part, entry.IsKeyed).ToString();
-            var path = operation.Path ?? string.Empty;
+            var target = operation.Target.BasePath;
+            var path = target.Text ?? string.Empty;
             var part = entryText.Substring(1) + "/" + path;
             if (System.Text.Encoding.UTF8.GetByteCount(part) > GesHandleType.ConflictPartLength)
             {
@@ -492,9 +493,9 @@ public sealed partial class GameEventScriptHost
             var slot = store.Find(entry);
             var fields = new GesValue[GesInternalStore.ConflictFields.Length];
             fields[0] = GesValue.GesInteger(request.Author);
-            if (!ConflictText(GesSchemaValues.BaseValue(store.Type, operation.Base, operation.Target), out fields[1]) ||
-                !ConflictText(PathValue(slot >= 0 ? store.Record(slot) : default, operation), out fields[2]) ||
-                !ConflictText(PathValue(storage.StagedState(store, entry), operation), out fields[5]))
+            if (!ConflictText(GesSchemaValues.BaseValue(store.Type, operation.Base, target), out fields[1]) ||
+                !ConflictText(GesStatePlaces.Read(store.Type.Resolved.State!, slot >= 0 ? store.Record(slot) : default, target), out fields[2]) ||
+                !ConflictText(GesStatePlaces.Read(store.Type.Resolved.State!, storage.StagedState(store, entry), target), out fields[5]))
             {
                 storage.Reject(GesTransactionReason.OwnerLimit);
                 return;
@@ -529,19 +530,6 @@ public sealed partial class GameEventScriptHost
         }
 
         checker.AddConflictIssues();
-    }
-
-    // The value of an operation's path in an entry state: the state, a field or one list element; Nothing when it is absent.
-    // The checks reject a path that goes on below a field, so no conflict holds one.
-    private static GesValue PathValue(in GesValue state, GesChangeOperation operation)
-    {
-        if (state.IsNothing || operation.Target.Name is not { } field) return state;
-        var value = state.AsMap()?.Get(field) ?? default;
-        var index = operation.Target.Index;
-        if (index == 0) return value;
-        if (value.ValueKind != GesBytecodeTypeKind.List) return default;
-        var list = value.AsList();
-        return index <= list.Length ? list[index - 1] : default;
     }
 
     // The printed text of a parked value, Nothing for an absent one; false when it prints longer than the host's limit.

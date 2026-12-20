@@ -41,6 +41,9 @@ struct GesChangePath: Equatable, Sendable {
     // Whether the path goes on below a top-level field or its element.
     var isNested: Bool { rest != nil }
 
+    // The position of the last step.
+    var lastStep: Int { rest?.count ?? 0 }
+
     var endsInElement: Bool { (rest.map { $0.last!.index } ?? index) > 0 }
 
     // The position of the step the base is taken of (specs/HostRuntime.md#change-bases): the first with an index, else the last.
@@ -51,6 +54,37 @@ struct GesChangePath: Equatable, Sendable {
 
     // Whether the path goes on below a List element, whose base then covers the whole element.
     var isBelowElement: Bool { rest.map { baseStep < $0.count } ?? false }
+
+    // The path cut after its first index, whose value the base covers (specs/HostRuntime.md#change-bases).
+    var basePath: GesChangePath { isBelowElement ? GesChangePath(name: name, index: index, rest: baseStep == 0 ? nil : Array(rest![..<baseStep])) : self }
+
+    // Whether the place is at or above the base path of another one, so that replacing it replaces all that the other's base
+    // covers. A place without an index on its last step holds every element of its List.
+    func covers(_ other: GesChangePath) -> Bool {
+        if isEntry { return true }
+        if other.isEntry || lastStep > other.baseStep { return false }
+        for position in 0...lastStep {
+            let step = step(position)
+            let covered = other.step(position)
+            if !GesText.scalarEqual(step.name, covered.name) || (step.index != covered.index && (step.index > 0 || position < lastStep)) { return false }
+        }
+        return true
+    }
+
+    // The leading parts, names and indices counted alone, that the path shares with a place in the state.
+    func sharedParts(_ place: [GesChangePathStep]) -> Int {
+        var parts = 0
+        var position = 0
+        while !isEntry && position <= lastStep && position < place.count {
+            let step = step(position)
+            if !GesText.scalarEqual(step.name, place[position].name) { break }
+            parts += 1
+            if step.index != place[position].index { break }
+            if step.index > 0 { parts += 1 }
+            position += 1
+        }
+        return parts
+    }
 
     func step(_ position: Int) -> GesChangePathStep { position == 0 ? GesChangePathStep(name: name!, index: index) : rest![position - 1] }
 

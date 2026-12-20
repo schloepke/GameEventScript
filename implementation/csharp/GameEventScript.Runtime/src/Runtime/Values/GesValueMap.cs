@@ -141,6 +141,41 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         return null;
     }
 
+    // A copy of a map without handle keys with one entry set, or left out for Nothing; it shares the keys when they stay.
+    internal GesValueMap With(string key, in GesValue value)
+    {
+        var index = FindKeyIndex(key);
+        if (index >= 0 && !value.IsNothing)
+        {
+            var replaced = (GesValue[])_values.Clone();
+            replaced[index] = value;
+            return new GesValueMap(_keys, replaced);
+        }
+
+        if (index < 0 && value.IsNothing) return this;
+        var at = index;
+        if (at < 0)
+            for (at = 0; at < _keys.Length && GesText.CompareScalarOrdinal(_keys[at], key) < 0;) at++;
+        var keys = new string[index < 0 ? _keys.Length + 1 : _keys.Length - 1];
+        var values = new GesValue[keys.Length];
+        Array.Copy(_keys, keys, at);
+        Array.Copy(_values, values, at);
+        if (index < 0)
+        {
+            keys[at] = key;
+            values[at] = value;
+            Array.Copy(_keys, at, keys, at + 1, _keys.Length - at);
+            Array.Copy(_values, at, values, at + 1, _keys.Length - at);
+        }
+        else
+        {
+            Array.Copy(_keys, at + 1, keys, at, keys.Length - at);
+            Array.Copy(_values, at + 1, values, at, keys.Length - at);
+        }
+
+        return new GesValueMap(keys, values);
+    }
+
     /// <summary>
     /// Determines whether the map has an entry for a key, matching Unicode scalars exactly.
     /// </summary>

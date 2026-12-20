@@ -1182,7 +1182,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `Path` (Swift and TypeScript `path`): a field `health`, an element `tags[2]`, a place inside a record `card.bio` or in
   an element `steps[3].name`, at most 16 names and indices, none for the whole entry (specs/HostRuntime.md#change-paths).
   Frames carry the same text, and one that is no path closes the connection with `network.malformed`. Owner hosts and
-  `GesChangeCheck` still reject a path that goes on below a field or an element with `#fieldRule`. Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
+  `GesChangeCheck` apply every verb at such a place: they create an absent record on the way, compare the base of the whole
+  element below a List element, and name the operation nearest to a broken rule in their issues. A view gives the right to
+  the places it shows, also to one it takes from inside a Record. Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
 - Generated typed ends report the store events of their network's `owns` routes: `OnStoreUpdated` (Swift
   `storeUpdated`) on the side that holds a store the other side owns, `OnChangeRequested` and `OnCompensationRequested`
   on an owner that accepts changes, and `OnChangeAnswered` and `OnCompensationAnswered` on the side whose changes it

@@ -888,3 +888,181 @@ network:
     - "server change sent"
     - "server changeAnswered 1 2 noRight - issues 1:noRight"
 ```
+
+---
+
+## Test: A projection grants the places it shows
+
+A path is granted when it is at or below a place the view takes from the state, through every projection between them,
+always in the names of the state. `:Board` takes `icon` from inside `look`, so it grants `look.icon` but neither `look` nor
+`look.tone`; `:Slim` narrows `:Board` and grants only what both show. Entry 2 has no `look`: writing its icon would create a
+record without its tone, which is an ordinary broken rule.
+
+> **Since: Unreleased**
+
+### Case description
+
+```yaml
+gesBlock: case
+id: rights-nested-places
+requires:
+  optional: [network-store-views]
+networkApi:
+  sources: ["schema :Look as { icon: :Text max 8, tone: :Text max 8 }\nschema :Card as { bio: :Text max 8, nick: :Text max 8 }\nschema :Step as { name: :Text max 8, locked: :Boolean }\nschema :Flow as { title: :Text max 8, secret: :Text max 8, card: :Card, look: :Look optional, steps: :List(:Step) max 4 }\nprojection :Board of :Flow as { label: title, card, icon: look.icon, steps }\nprojection :Slim of :Board as { heading: label, words: card.bio, icon }\nhandle @Flow of :Flow with id :Number integer between 0 and 999 versioned by revision\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Desk as {\n  server sends :Note reliable\n  server owns @Flow {\n    as :Board accepting changes from client\n    as :Slim accepting changes from client\n  }\n}\n"]
+  network: "Desk"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Flow", "party": 2, "decide": "host", "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"t\", secret: \"s\", card: :Record(\"Card\", [bio: \"b\", nick: \"n\"]), look: :Record(\"Look\", [icon: \"i\", tone: \"o\"]), steps: [:Record(\"Step\", [name: \"A\", locked: false])]])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"t\", secret: \"s\", card: :Record(\"Card\", [bio: \"b\", nick: \"n\"]), steps: [:Record(\"Step\", [name: \"A\", locked: false])]])", "revision": 42}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "card.bio", "operand": "\"x\""}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+    - {"advance": 3000}
+    - {"advance": 4000}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "card", "operand": ":Record(\"Card\", [bio: \"x\", nick: \"y\"])"}]}}
+    - {"advance": 5000}
+    - {"advance": 6000}
+    - {"advance": 7000}
+    - {"advance": 8000}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "look.icon", "operand": "\"x\""}]}}
+    - {"advance": 9000}
+    - {"advance": 10000}
+    - {"advance": 11000}
+    - {"advance": 12000}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "look", "operand": ":Record(\"Look\", [icon: \"x\", tone: \"y\"])"}]}}
+    - {"advance": 13000}
+    - {"advance": 14000}
+    - {"advance": 15000}
+    - {"advance": 16000}
+    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "look.tone", "operand": "\"x\""}]}}
+    - {"advance": 17000}
+    - {"advance": 18000}
+    - {"advance": 19000}
+    - {"advance": 20000}
+    - {"change": {"side": "client", "transaction": 6, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "steps[1].name", "operand": "\"x\""}]}}
+    - {"advance": 21000}
+    - {"advance": 22000}
+    - {"advance": 23000}
+    - {"advance": 24000}
+    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "steps[1]", "operand": ":Record(\"Step\", [name: \"x\", locked: true])"}]}}
+    - {"advance": 25000}
+    - {"advance": 26000}
+    - {"advance": 27000}
+    - {"advance": 28000}
+    - {"change": {"side": "client", "transaction": 8, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "secret", "operand": "\"x\""}]}}
+    - {"advance": 29000}
+    - {"advance": 30000}
+    - {"advance": 31000}
+    - {"advance": 32000}
+    - {"change": {"side": "client", "transaction": 9, "operations": [{"verb": "set", "type": "Flow", "projection": "Slim", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"x\""}]}}
+    - {"advance": 33000}
+    - {"advance": 34000}
+    - {"advance": 35000}
+    - {"advance": 36000}
+    - {"change": {"side": "client", "transaction": 10, "operations": [{"verb": "set", "type": "Flow", "projection": "Slim", "entry": {"type": "Flow", "id": 1}, "path": "card.bio", "operand": "\"x\""}]}}
+    - {"advance": 37000}
+    - {"advance": 38000}
+    - {"advance": 39000}
+    - {"advance": 40000}
+    - {"change": {"side": "client", "transaction": 11, "operations": [{"verb": "set", "type": "Flow", "projection": "Slim", "entry": {"type": "Flow", "id": 1}, "path": "card.nick", "operand": "\"x\""}]}}
+    - {"advance": 41000}
+    - {"advance": 42000}
+    - {"advance": 43000}
+    - {"advance": 44000}
+    - {"change": {"side": "client", "transaction": 12, "operations": [{"verb": "set", "type": "Flow", "projection": "Slim", "entry": {"type": "Flow", "id": 1}, "path": "card", "operand": ":Record(\"Card\", [bio: \"x\", nick: \"y\"])"}]}}
+    - {"advance": 45000}
+    - {"advance": 46000}
+    - {"advance": 47000}
+    - {"advance": 48000}
+    - {"change": {"side": "client", "transaction": 13, "operations": [{"verb": "set", "type": "Flow", "projection": "Slim", "entry": {"type": "Flow", "id": 1}, "path": "look.icon", "operand": "\"x\""}]}}
+    - {"advance": 49000}
+    - {"advance": 50000}
+    - {"advance": 51000}
+    - {"advance": 52000}
+    - {"change": {"side": "client", "transaction": 14, "operations": [{"verb": "set", "type": "Flow", "projection": "Slim", "entry": {"type": "Flow", "id": 1}, "path": "look.tone", "operand": "\"x\""}]}}
+    - {"advance": 53000}
+    - {"advance": 54000}
+    - {"advance": 55000}
+    - {"advance": 56000}
+    - {"change": {"side": "client", "transaction": 15, "operations": [{"verb": "set", "type": "Flow", "projection": "Slim", "entry": {"type": "Flow", "id": 1}, "path": "steps[1].name", "operand": "\"x\""}]}}
+    - {"advance": 57000}
+    - {"advance": 58000}
+    - {"advance": 59000}
+    - {"advance": 60000}
+    - {"change": {"side": "client", "transaction": 16, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 2}, "path": "look.icon", "operand": "\"x\""}]}}
+    - {"advance": 61000}
+    - {"advance": 62000}
+    - {"advance": 63000}
+    - {"advance": 64000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "server changeRequested 0 2 1 1"
+    - "server operation set Flow(:Board) 1 card.bio {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Card\",\"type\":\"Record\"}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"i\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"o\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"s\"}},{\"key\":\"steps\",\"value\":{\"items\":[{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"A\"}}],\"name\":\"Step\",\"type\":\"Record\"}],\"type\":\"List\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"t\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} card.bio"
+    - "client changeAnswered 0 1 applied -"
+    - "client change sent"
+    - "server changeRequested 0 2 2 1"
+    - "server operation set Flow(:Board) 1 card {\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"y\"}}],\"name\":\"Card\",\"type\":\"Record\"},\"version\":1}"
+    - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"y\"}}],\"name\":\"Card\",\"type\":\"Record\"}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"i\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"o\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"s\"}},{\"key\":\"steps\",\"value\":{\"items\":[{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"A\"}}],\"name\":\"Step\",\"type\":\"Record\"}],\"type\":\"List\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"t\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} card"
+    - "client changeAnswered 0 2 applied -"
+    - "client change sent"
+    - "server changeRequested 0 2 3 1"
+    - "server operation set Flow(:Board) 1 look.icon {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"b\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Card\",\"type\":\"Record\"}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"o\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"s\"}},{\"key\":\"steps\",\"value\":{\"items\":[{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"A\"}}],\"name\":\"Step\",\"type\":\"Record\"}],\"type\":\"List\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"t\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} look.icon"
+    - "client changeAnswered 0 3 applied -"
+    - "client change sent"
+    - "client changeAnswered 0 4 noRight - issues 0:noRight"
+    - "client change sent"
+    - "client changeAnswered 0 5 noRight - issues 0:noRight"
+    - "client change sent"
+    - "server changeRequested 0 2 6 1"
+    - "server operation set Flow(:Board) 1 steps[1].name {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"b\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Card\",\"type\":\"Record\"}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"i\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"o\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"s\"}},{\"key\":\"steps\",\"value\":{\"items\":[{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}}],\"name\":\"Step\",\"type\":\"Record\"}],\"type\":\"List\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"t\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} steps[1].name"
+    - "client changeAnswered 0 6 applied -"
+    - "client change sent"
+    - "server changeRequested 0 2 7 1"
+    - "server operation set Flow(:Board) 1 steps[1] {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}}],\"name\":\"Step\",\"type\":\"Record\"},\"version\":1}"
+    - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"b\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Card\",\"type\":\"Record\"}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"i\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"o\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"s\"}},{\"key\":\"steps\",\"value\":{\"items\":[{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}}],\"name\":\"Step\",\"type\":\"Record\"}],\"type\":\"List\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"t\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} steps[1]"
+    - "client changeAnswered 0 7 applied -"
+    - "client change sent"
+    - "client changeAnswered 0 8 noRight - issues 0:noRight"
+    - "client change sent"
+    - "server changeRequested 1 2 9 1"
+    - "server operation set Flow(:Slim) 1 title {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"b\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Card\",\"type\":\"Record\"}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"i\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"o\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"s\"}},{\"key\":\"steps\",\"value\":{\"items\":[{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"A\"}}],\"name\":\"Step\",\"type\":\"Record\"}],\"type\":\"List\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} title"
+    - "client changeAnswered 1 9 applied -"
+    - "client change sent"
+    - "server changeRequested 1 2 10 1"
+    - "server operation set Flow(:Slim) 1 card.bio {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Card\",\"type\":\"Record\"}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"i\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"o\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"s\"}},{\"key\":\"steps\",\"value\":{\"items\":[{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"A\"}}],\"name\":\"Step\",\"type\":\"Record\"}],\"type\":\"List\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"t\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} card.bio"
+    - "client changeAnswered 1 10 applied -"
+    - "client change sent"
+    - "client changeAnswered 1 11 noRight - issues 0:noRight"
+    - "client change sent"
+    - "client changeAnswered 1 12 noRight - issues 0:noRight"
+    - "client change sent"
+    - "server changeRequested 1 2 13 1"
+    - "server operation set Flow(:Slim) 1 look.icon {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"card\",\"value\":{\"entries\":[{\"key\":\"bio\",\"value\":{\"type\":\"Text\",\"value\":\"b\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Card\",\"type\":\"Record\"}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"o\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"s\"}},{\"key\":\"steps\",\"value\":{\"items\":[{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"A\"}}],\"name\":\"Step\",\"type\":\"Record\"}],\"type\":\"List\"}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"t\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} look.icon"
+    - "client changeAnswered 1 13 applied -"
+    - "client change sent"
+    - "client changeAnswered 1 14 noRight - issues 0:noRight"
+    - "client change sent"
+    - "client changeAnswered 1 15 noRight - issues 0:noRight"
+    - "client change sent"
+    - "server changeRequested 0 2 16 1"
+    - "server operation set Flow(:Board) 2 look.icon {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "client changeAnswered 0 16 fieldRule - issues 0:fieldRule"
+```

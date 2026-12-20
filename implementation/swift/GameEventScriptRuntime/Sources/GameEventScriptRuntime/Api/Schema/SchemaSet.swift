@@ -668,6 +668,27 @@ final class GesResolvedDeclaration {
         return paths.firstIndex { $0.count == 1 && GesText.scalarEqual($0[0].name, source.fields[taken].name) }
     }
 
+    // Whether this projection of a state shows the place of a change path: it takes that place or one above it, by its name,
+    // renamed or from inside a Record, through every projection between them.
+    func shows(_ state: GesResolvedDeclaration, _ path: GesChangePath) -> Bool { paths.indices.contains { takenSteps(state, $0, path) > 0 } }
+
+    // The leading steps of the path that name the place a field takes; 0 when the path does not lead there. The path may name
+    // an element of the taken place itself, but none on the way to it.
+    private func takenSteps(_ state: GesResolvedDeclaration, _ field: Int, _ path: GesChangePath) -> Int {
+        var segments = paths[field][...]
+        var steps = 0
+        if let source, source !== state {
+            steps = source.takenSteps(state, source.fields.firstIndex { GesText.scalarEqual($0.name, segments[0].name) }!, path)
+            if steps == 0 { return 0 }
+            segments = segments.dropFirst()
+        }
+        for segment in segments {
+            if steps > path.lastStep || (steps > 0 && path.step(steps - 1).index > 0) || !GesText.scalarEqual(path.step(steps).name, segment.name) { return 0 }
+            steps += 1
+        }
+        return steps
+    }
+
     // Whether this schema is a projection that narrows the other: the other is its source or a schema its source narrows.
     func narrows(_ other: GesResolvedDeclaration) -> Bool {
         var source = self.source

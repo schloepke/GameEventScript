@@ -90,7 +90,8 @@ When the block ends, each changed entry passes through its record's constructor,
 - **Places inside a field.** A path may go on into the record a field holds and through a List of records by index, as in
   `set @Unit(1).weapon.power to 3` or `set flow.steps[2].name to 'Refuel'`
   ([places inside a field](../../specs/Language.md#places-inside-a-field)). The clamps and computed fields of that record
-  apply when the block ends, like those of the entry.
+  apply when the block ends, like those of the entry. When that record clamps, computes or bounds a field, its constructor
+  then runs as well, so for such a record setting it whole can be faster than changing a place in it.
 - **No sends inside.** A block cannot `emit`, `publish`, `cancel` or contain another block.
 
 `let t be transaction { … }` binds the block's entry in the host's

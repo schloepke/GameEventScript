@@ -21,14 +21,15 @@ tags: [handles, schemas, host]
 
 These cases verify what a host does with handles whose id is a List or a record
 ([Ids of several values](../../../specs/Schemas.md#ids-of-several-values)): such an id is a Text that names an entry only
-in its canonical spelling.
+in its canonical spelling, and which scripts read as its value.
 
 ---
 
 ## Test: a handle in another spelling reads as missing
 
 The resolver answers the canonical handle. It is not asked for the other spelling, although the setup has an answer for
-it: that handle is missing. `@id` of both is their Text.
+it: that handle is missing. `@id` of the canonical handle is its List; the other spelling names no value, so its `@id` is
+`nothing`.
 
 ### Case description
 
@@ -80,13 +81,13 @@ steps:
       - name: Out
         args:
           - name: id
-            value: { type: ":Text", value: "[\"a\",\"b\"]" }
+            value: { type: ":List", items: [{ type: ":Text", value: "a" }, { type: ":Text", value: "b" }] }
           - name: n
             value: { type: ":Number.int64", value: "4" }
           - name: missing
             value: { type: ":Boolean", value: false }
           - name: otherId
-            value: { type: ":Text", value: "[\"b\",\"a\"]" }
+            value: { type: ":Nothing" }
           - name: otherN
             value: { type: ":Nothing" }
           - name: otherMissing
@@ -239,4 +240,124 @@ steps:
             value: { type: ":Number.int64", value: "1" }
           - name: n
             value: { type: ":Number.int64", value: "1" }
+```
+
+---
+
+## Test: a script reads the id as its value
+
+`@id` gives the Record of the fields with their units and kinds, an absent optional field as `nothing`; types with that
+root give it in `root`, also without a static type and through `@root`. `as :Text` gives the handle's text form.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: id-values-script
+sources:
+  - name: id-values-script.ges
+    program: main
+handles:
+  schemas: ["schema :State as { n: :Number integer between 0 and 9 }\nschema :Query as { tags: :List(:Tag(#a, #b, #c)) max 3, within: :Quantity(m) between 0m and 5km step 0.5m optional, share: :Percentage between 0% and 100% step 1% optional, page: :Number integer between 1 and 99 default 1, open: :Boolean optional }\nhandle @Page of :State with id :Query\nhandle @Line of :State attached to @Page with part :Number integer between 0 and 9\nhandle @Extra of :State keyed by @Page\n"]
+  resolvers: ["Page", "Line", "Extra"]
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(page as @Page, line as @Line, extra as @Extra, any) {
+  let id be page.@id
+  emit Out(id: id, tags: id.tags, within: id.within, open: id.open, line: line.@id, extra: extra.@id, root: line.@root.@id, untyped: any.@id, text: page as :Text)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: page
+          value: { type: ":Handle", value: "@Page:'{\"tags\":[\"a\",\"c\"],\"within\":1500,\"share\":0.25,\"page\":2}'" }
+        - name: line
+          value: { type: ":Handle", value: "@Line:'{\"tags\":[],\"page\":1}'/3" }
+        - name: extra
+          value: { type: ":Handle", value: "@Extra:'{\"tags\":[\"b\"],\"page\":1,\"open\":true}'" }
+        - name: any
+          value: { type: ":Handle", value: "@Page:'{\"tags\":[],\"page\":9}'" }
+    local:
+      - name: Out
+        args:
+          - name: id
+            value:
+              type: ":Query"
+              entries:
+                - { key: "tags", value: { type: ":List", items: [{ type: ":Tag", value: "a" }, { type: ":Tag", value: "c" }] } }
+                - { key: "within", value: { type: ":Quantity.int64", value: "1500", unit: "m" } }
+                - { key: "share", value: { type: ":Percentage", value: "0.25" } }
+                - { key: "page", value: { type: ":Number.int64", value: "2" } }
+                - { key: "open", value: { type: ":Nothing" } }
+          - name: tags
+            value: { type: ":List", items: [{ type: ":Tag", value: "a" }, { type: ":Tag", value: "c" }] }
+          - name: within
+            value: { type: ":Quantity.int64", value: "1500", unit: "m" }
+          - name: open
+            value: { type: ":Nothing" }
+          - name: line
+            value:
+              type: ":Map"
+              entries:
+                - key: "part"
+                  value: { type: ":Number.int64", value: "3" }
+                - key: "root"
+                  value:
+                    type: ":Query"
+                    entries:
+                      - { key: "tags", value: { type: ":List", items: [] } }
+                      - { key: "within", value: { type: ":Nothing" } }
+                      - { key: "share", value: { type: ":Nothing" } }
+                      - { key: "page", value: { type: ":Number.int64", value: "1" } }
+                      - { key: "open", value: { type: ":Nothing" } }
+          - name: extra
+            value:
+              type: ":Map"
+              entries:
+                - key: "root"
+                  value:
+                    type: ":Query"
+                    entries:
+                      - { key: "tags", value: { type: ":List", items: [{ type: ":Tag", value: "b" }] } }
+                      - { key: "within", value: { type: ":Nothing" } }
+                      - { key: "share", value: { type: ":Nothing" } }
+                      - { key: "page", value: { type: ":Number.int64", value: "1" } }
+                      - { key: "open", value: { type: ":Boolean", value: true } }
+          - name: root
+            value:
+              type: ":Query"
+              entries:
+                - { key: "tags", value: { type: ":List", items: [] } }
+                - { key: "within", value: { type: ":Nothing" } }
+                - { key: "share", value: { type: ":Nothing" } }
+                - { key: "page", value: { type: ":Number.int64", value: "1" } }
+                - { key: "open", value: { type: ":Nothing" } }
+          - name: untyped
+            value:
+              type: ":Query"
+              entries:
+                - { key: "tags", value: { type: ":List", items: [] } }
+                - { key: "within", value: { type: ":Nothing" } }
+                - { key: "share", value: { type: ":Nothing" } }
+                - { key: "page", value: { type: ":Number.int64", value: "9" } }
+                - { key: "open", value: { type: ":Nothing" } }
+          - name: text
+            value: { type: ":Text", value: "@Page:'{\"tags\":[\"a\",\"c\"],\"within\":1500,\"share\":0.25,\"page\":2}'" }
 ```

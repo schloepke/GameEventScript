@@ -65,6 +65,20 @@ internal static class GesHandleTypeNames
         return false;
     }
 
+    // The alternatives' names whose id, or whose root's id, holds several values (specs/Schemas.md#ids-of-several-values), in
+    // source order; null when none does.
+    internal static string[]? IdValueTypes(string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes)
+    {
+        List<string>? names = null;
+        foreach (var alternative in typeName.Split('|'))
+        {
+            var name = Split(alternative).Name;
+            if (handleTypes.TryGetValue(name, out var type) && type.IdForm is not null) (names ??= []).Add(name);
+        }
+
+        return names?.ToArray();
+    }
+
     // The root type all alternatives share, or null when one is no declared type with a root or the roots differ.
     internal static GesHandleType? CommonRoot(string typeName, IReadOnlyDictionary<string, GesHandleType> handleTypes)
     {

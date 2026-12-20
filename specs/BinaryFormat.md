@@ -213,7 +213,7 @@ without `@` and unique among `HandleType` entries, which instructions name by te
 its `Id` is the sentinel. `ArgumentNamesListIndex` names a
 list of exactly four elements, the type's 64-bit [link hash](Schemas.md#canonical-form) with the least
 significant 16 bits first. `EntryAddress` is the first instruction that reads the
-type's state, or the sentinel; it locates `link.missingHandleResolver` and is not an
+type's state or [id of several values](Schemas.md#ids-of-several-values), or the sentinel; it locates `link.missingHandleResolver` and is not an
 entry point. Its tag lists name empty lists, it has no tag alternatives, and its
 register count and call depth are `0`. Any other shape fails with `InvalidProgram`. See
 [Bytecode](Bytecode.md#top-level-artifact).

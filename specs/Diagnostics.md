@@ -180,7 +180,8 @@ Linking uses `link.requiredRegisterCountExceeded`,
 `link.missingExtension`, `link.missingExternalTypeConstructor`,
 `link.mismatchedExternalTypeConstructor`, `link.cyclicCallGraph`, and
 `link.invalidProgram`; **Since: Unreleased:** `link.missingHandleResolver` (the
-Program reads the state of a handle type without a registered resolver) and
+Program reads the state, or an [id of several values](Schemas.md#ids-of-several-values), of a handle type without a
+registered resolver) and
 `link.mismatchedHandleType` (the registered handle type's link hash differs from the
 Program's), both with the handle type name in `symbol`. **Since: Unreleased:**
 `link.mismatchedStoreType` (the Program declares an internal handle type that a loaded
@@ -213,7 +214,7 @@ the SourceMap and its Unicode-scalar columns from the SourceArchive; without a
 SourceArchive the columns are absent. Without a SourceMap, or when no
 instruction maps to the source, the failure has a single diagnostic without
 location. `link.missingHandleResolver` has one diagnostic located at the first
-instruction that reads the type's state, found the same way. Every other link
+instruction that reads the type's state or id of several values, found the same way. Every other link
 failure has a single diagnostic without location.
 The message names the import, for example
 `Unknown extension :navigation.nope(x)`.

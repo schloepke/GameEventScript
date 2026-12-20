@@ -1346,7 +1346,7 @@ handle only when it is canonical (`FromIdText`, Swift `init(idText:)`, TypeScrip
 generated readers refuse another spelling with `wire.invalidText`, as the runtime does. Generated TypeScript converts
 through the entry point `@gameeventscript/runtime/handle-id` over a layout of the declaring type that the class embeds;
 C# and Swift through the runtime handle type of the embedded sources or of the generation's [schema set](#schema-sets). The
-id of a record has no typed form in generated code, since models need not reach its schema. A script reads the id as its Text. The id of an [internal store](Language.md#internal-stores)
+id of a record has no typed form in generated code, since models need not reach its schema. A script reads `h.@id` as the List or the Record ([meta members](Language.md#handle-meta-members)). The id of an [internal store](Language.md#internal-stores)
 stays a Number or a Text.
 
 ### Content hash

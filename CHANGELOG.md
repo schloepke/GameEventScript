@@ -22,7 +22,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   as `IdText` (`idText`), build from the id's value (`FromIdValue`) or a List's typed elements, give them back (`IdValue()`,
   `Id`), and their readers refuse another spelling with `wire.invalidText`. `GesHandleKey.Takes` (Swift `takes(_:)`) is public,
   and the TypeScript entry point `@gameeventscript/runtime/handle-id` offers `createHandle` and `idValue` over a layout's
-  handle type; the TypeScript client runs the network cases of such ids. Scripts read the id as its Text. Types with a Number
+  handle type; the TypeScript client runs the network cases of such ids. Scripts read `h.@id` as the List or the Record, with
+  units, also a root's in `root`, and a statically typed read needs the type registered like a state read
+  (`link.missingHandleResolver`); `h as :Text` gives the text form. Types with a Number
   or Text id keep their canonical form, hash, bytes and generated code.
 - Computed fields of schemas that are whole numbers (specs/Schemas.md#computed-integers): `passed: :Number integer computed by
   checks[:count check where check.done]`, also for a `:Quantity(u)` and with `optional`. Loading proves from the declared

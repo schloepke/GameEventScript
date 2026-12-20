@@ -301,12 +301,15 @@ extension GesVirtualMachine {
         switch key {
         // `@id` of a type with a part reads part and root; of a type with a root and without a part, which holds its
         // root's id as its own, only the root; otherwise the plain id. `@rootId` is `@id` of a statically known type with
-        // a root.
+        // a root. The id of several values of a type the host knows reads as its value.
         case "@id", "@rootId":
+            let type = handleBinding(handle)?.type
             if handle.hasPart {
-                setMap(destination, GesValueMap(canonicalKeys: partIdKeys, values: [handle.part, handle.id]))
-            } else if key == "@rootId" || handleBinding(handle)?.type.root != nil {
-                setMap(destination, GesValueMap(canonicalKeys: rootIdKeys, values: [handle.id]))
+                setMap(destination, GesValueMap(canonicalKeys: partIdKeys, values: [handle.part, idOf(handle, type)]))
+            } else if key == "@rootId" || type?.root != nil {
+                setMap(destination, GesValueMap(canonicalKeys: rootIdKeys, values: [idOf(handle, type)]))
+            } else if type?.idForm != nil {
+                setValue(destination, idOf(handle, type))
             } else {
                 setValue(destination, handle.id)
             }
@@ -337,6 +340,15 @@ extension GesVirtualMachine {
         // `@Root` names the statically known root type of an attached or keyed type.
         let second = key.utf8[key.utf8.index(after: key.utf8.startIndex)]
         if second >= UInt8(ascii: "A") && second <= UInt8(ascii: "Z") { setRootHandle(destination, String(key.unicodeScalars.dropFirst()), handle) } else { setNothing(destination) }
+    }
+
+    // The id of a handle, or of its root: for an id of several values (specs/Schemas.md#ids-of-several-values) the List or
+    // Record its canonical text stands for, nothing for a text that is not canonical, which names no object; otherwise the
+    // Number or Text itself.
+    private func idOf(_ handle: GesHandle, _ type: GesHandleType?) -> GesValue {
+        guard let type, let form = type.idForm else { return handle.id }
+        guard type.takesId(handle), let value = try? form.value(handle.id.asText) else { return .nothing }
+        return value
     }
 
     // The root's handle, from the root's id, without a version.

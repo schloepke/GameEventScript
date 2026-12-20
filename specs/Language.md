@@ -2704,7 +2704,7 @@ no alias without `@`. Meta members chain like other members, so `h.@id.root` and
 
 | Member | Value |
 | --- | --- |
-| `h.@id` | the identity: an integer Number or a Text; for a type [attached to or keyed by](Schemas.md#handles) a root a Map with `root`, the root's id, and `part`, the part, `nothing` without one |
+| `h.@id` | the identity: an integer Number, a Text, or the value of an [id of several values](Schemas.md#ids-of-several-values); for a type [attached to or keyed by](Schemas.md#handles) a root a Map with `root`, the root's id, and `part`, the part, `nothing` without one |
 | `h.@version` | the version the handle carries, a Number for a revision or Bytes for a hash, and `nothing` without one; an attached handle's is the root's version, a keyed handle carries its own |
 | `h.@root` | the root's handle without a version, for a type with a root |
 | `h.@part` | the part, `nothing` without one |
@@ -2712,7 +2712,14 @@ no alias without `@`. Meta members chain like other members, so `h.@id.root` and
 | `h.@resolved` | whether the state the handler reads is current |
 | `h.@missing` | whether the object is missing, `nothing` when that is not known |
 
-`@id`, `@version`, `@root` and `@part` need no state and never resolve. `@version` on a type without versions, and
+`@id`, `@version`, `@root` and `@part` need no state and never resolve. *Since: Unreleased —* an id of several values,
+also a root's in `root`, reads as the List or the Record of the schema that its canonical text stands for, with the units
+and kinds a field of the type decodes, an absent optional field as `nothing`; `h as :Text` still gives the
+[text form](#handle-text-form). A Text that is not canonical names no object, and its id reads as `nothing`. The host's
+type converts, so a statically typed `@id` of such a type needs the type registered, as a state read does
+([`link.missingHandleResolver`](HostRuntime.md#handles)); without a static type the id converts when the host knows the
+handle's type and is its Text otherwise. A script's own [internal types](#internal-stores) have Number and Text ids only.
+`@version` on a type without versions, and
 `@root` on a union whose alternatives do not share one root type, are `validate.invalidHandleUse`. On an authoritative
 [resolver](HostRuntime.md#resolver-authority) `@resolved` is true, and `@cached` and `@missing` tell whether the object
 exists; a type without a resolver counts as resolved and missing. On a cache resolver `@cached` tells whether the cache

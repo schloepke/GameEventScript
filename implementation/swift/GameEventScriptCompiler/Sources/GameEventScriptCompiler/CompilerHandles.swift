@@ -127,8 +127,16 @@ extension GesCompiler {
         switch member {
         case "@id":
             // A type with a root and without a part holds its root's id as its own, so its identity reads as a root
-            // without a part.
-            r.emit(.memberAccess, d, builder.text(GesHandleTypeNames.hasRootWithoutPart(typeName, handleTypes) ? "@rootId" : "@id"), value)
+            // without a part. An id of several values reads as its value, which the host's type gives, so like a state
+            // read it needs the type registered (specs/Language.md#handle-meta-members).
+            let idKey = GesHandleTypeNames.hasRootWithoutPart(typeName, handleTypes) ? "@rootId" : "@id"
+            if let idTypes = GesHandleTypeNames.idValueTypes(typeName, handleTypes) {
+                for name in idTypes { namedHandleTypes.insert(name) }
+                builder.handleStateReads.append(idTypes)
+                r.emit(.memberAccess, d, builder.text(idKey), value, payload: UInt64(builder.handleStateReads.count))
+            } else {
+                r.emit(.memberAccess, d, builder.text(idKey), value)
+            }
         case "@root":
             if let root = GesHandleTypeNames.commonRoot(typeName, handleTypes) {
                 namedHandleTypes.insert(root.name)

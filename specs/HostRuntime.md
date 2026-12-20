@@ -426,7 +426,9 @@ resolver per handle type that reads state. GES never owns, stores or changes the
 **Program and link.** A Program records every handle type it names, with the [link hash](Schemas.md#canonical-form) of
 the declaration the compiler used, which covers its state schema, and whether the Program reads state of that type: a
 plain member, which is no [meta member](Language.md#handle-meta-members), or a cast of a statically typed handle to the state schema or, **Since:
-Unreleased**, to one of its projections; a cast of any other value reads no state. Load compares each recorded link hash with
+Unreleased**, to one of its projections; a cast of any other value reads no state. *Since: Unreleased —* `@id` of a
+statically typed handle whose id, or whose root's id, holds [several values](Schemas.md#ids-of-several-values) counts as
+such a read, since the host's type gives its value. Load compares each recorded link hash with
 the host's catalog, if one is configured, and fails with
 `link.mismatchedHandleType` on a difference. A type whose state the Program reads needs a resolver, otherwise Load
 fails with `link.missingHandleResolver`, located at the first instruction that reads the type's state as

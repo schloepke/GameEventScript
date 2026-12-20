@@ -304,17 +304,23 @@ internal partial class GesVirtualMachine
         {
             // `@id` of a type with a part reads part and root; of a type with a root and without a part, which holds its
             // root's id as its own, only the root; otherwise the plain id. `@rootId` is `@id` of a statically known type
-            // with a root.
+            // with a root. The id of several values of a type the host knows reads as its value.
             case "@id":
             case "@rootId":
+                var type = HandleBinding(handle)?.Type;
                 if (handle.HasPart)
                 {
                     var values = new GesValue[2];
                     values[0] = handle.Part;
-                    values[1] = handle.Id;
+                    values[1] = IdOf(handle, type);
                     SetMap(destinationRegister, new GesValueMap(PartIdKeys, values));
                 }
-                else if (key == "@rootId" || HandleBinding(handle)?.Type.Root is not null) SetMap(destinationRegister, new GesValueMap(RootIdKeys, [handle.Id]));
+                else if (key == "@rootId" || type?.Root is not null) SetMap(destinationRegister, new GesValueMap(RootIdKeys, [IdOf(handle, type)]));
+                else if (type?.IdForm is not null)
+                {
+                    var value = IdOf(handle, type);
+                    SetValue(destinationRegister, in value);
+                }
                 else
                 {
                     var id = handle.Id;
@@ -355,6 +361,15 @@ internal partial class GesVirtualMachine
         // `@Root` names the statically known root type of an attached or keyed type.
         if (key[1] is >= 'A' and <= 'Z') SetRootHandle(destinationRegister, key.Substring(1), handle);
         else SetNothing(destinationRegister);
+    }
+
+    // The id of a handle, or of its root: for an id of several values (specs/Schemas.md#ids-of-several-values) the List or
+    // Record its canonical text stands for, nothing for a text that is not canonical, which names no object; otherwise the
+    // Number or Text itself.
+    private static GesValue IdOf(GesHandle handle, GesHandleType? type)
+    {
+        if (type?.IdForm is not { } form) return handle.Id;
+        return type.TakesId(handle) ? form.Value(handle.Id.AsText()) : default;
     }
 
     // The root's handle, from the root's id, without a version.

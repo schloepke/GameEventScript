@@ -693,6 +693,52 @@ errors:
 
 ---
 
+## Test: reading an id of several values needs the type
+
+`@id` of a type whose id holds several values gives the value, which the host's type converts, so the Program fails loading
+without a resolver for it, located at the read. `@id` of a Number or Text id needs none.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: missing-resolver-id-values
+kind: loadError
+sources:
+  - name: missing-resolver-id-values.ges
+    program: main
+handles:
+  schemas: ["schema :State as { n: :Number integer between 0 and 9 }\nhandle @Target of :State with id :Number integer between 0 and 9\nhandle @List of :State with id :List(:Text max 8) max 3\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target, list as @List) {
+  emit Out(target: target.@id)
+  emit Out(list: list.@id)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: link
+    code: link.missingHandleResolver
+    symbol: "List"
+    sourceName: missing-resolver-id-values.ges
+    line: 4
+    column: 18
+    endLine: 4
+    endColumn: 22
+```
+
+---
+
 ## Test: `as :State` is a state read
 
 A cast to the state schema reads the state too.

@@ -89,7 +89,9 @@ are stored as the type name.
 list holds the type's 64-bit [link hash](Schemas.md#canonical-form) as four `u16`
 elements, least significant first. Its `EntryAddress` is the first instruction that reads the
 type's state, a `MemberAccess` of a key without `@` or a
-`CastCustom` to its state schema, and `0xFFFF` when the Program reads none. Handle type names
+`CastCustom` to its state schema, or (**Since: Unreleased**) a `MemberAccess` of `@id` or `@rootId` of a handle statically
+of a type whose id, or whose root's id, holds [several values](Schemas.md#ids-of-several-values), and `0xFFFF` when the
+Program reads none. Handle type names
 are unique among these imports. Instructions name handle types by text: `CheckCustomType` and
 `CastCustom` take `@Name` or `@Name~`, whose name must have a `HandleType` import; a
 `CastCustom` to `@Name` checks without converting and writes `nothing` on a mismatch.
@@ -105,7 +107,9 @@ handle, `MemberAccess` reads the [meta members](Language.md#handle-meta-members)
 (*Since: Unreleased*): `@version`, `@part`, `@cached`, `@resolved` and `@missing` read as their source members; `@id`
 reads the identity as a Map with `root` and `part` for a handle with a part, as a Map with `root` alone for a handle
 whose host type has a root, and otherwise as the plain id; `@rootId` (the compiler emits it for `h.@id` of a type with a
-root and without a part) reads the identity as a Map with `root` and `part` or with `root` alone; `@Root` (the root
+root and without a part) reads the identity as a Map with `root` and `part` or with `root` alone; an id of several
+values of a type the host registered, also a root's, reads as its value and a Text that is not its canonical text as
+`nothing` (**Since: Unreleased**); `@Root` (the root
 type's name with `@`, which needs a `HandleType` import) reads the root handle, without a version, of a type attached
 to or keyed by that root; `@root` reads the root handle of the type the host knows for the handle, otherwise `nothing`.
 Another key with `@` and a lowercase letter gives `nothing`, on a handle and on every other value. Every key without

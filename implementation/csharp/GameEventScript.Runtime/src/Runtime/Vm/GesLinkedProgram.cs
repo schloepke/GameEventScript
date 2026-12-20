@@ -333,7 +333,7 @@ internal sealed class GesLinkedProgram
             }
             else if (bind.EntryAddress != ushort.MaxValue)
             {
-                var message = $"No resolver reads the state of @{name}.";
+                var message = $"No resolver reads the state or the id of several values of @{name}.";
                 throw GesSourceCallSites.LocateAddress(Program, bind.EntryAddress) is { } location
                     ? new GesDynamicLinkException(new GesDiagnostic(GesDiagnosticPhase.Link, GesDiagnosticCodes.LinkMissingHandleResolver, message, name, SourceLocation: location, ProgramName: Program.ModuleName))
                     : LinkError(GesDiagnosticCodes.LinkMissingHandleResolver, message, name);

@@ -278,8 +278,16 @@ internal static partial class GesCompiler
             {
                 case "@id":
                     // A type with a root and without a part holds its root's id as its own, so its identity reads as a root
-                    // without a part.
-                    _builder.MemberAccess(destination, GesHandleTypeNames.HasRootWithoutPart(typeName, module.HandleTypes) ? "@rootId" : "@id", target);
+                    // without a part. An id of several values reads as its value, which the host's type gives, so like a state
+                    // read it needs the type registered (specs/Language.md#handle-meta-members).
+                    var idKey = GesHandleTypeNames.HasRootWithoutPart(typeName, module.HandleTypes) ? "@rootId" : "@id";
+                    if (GesHandleTypeNames.IdValueTypes(typeName, module.HandleTypes) is { } idTypes)
+                    {
+                        foreach (var name in idTypes) NameHandleType(name);
+                        _builder.HandleStateRead(destination, idKey, target, idTypes);
+                    }
+                    else _builder.MemberAccess(destination, idKey, target);
+
                     return;
                 case "@root":
                     if (GesHandleTypeNames.CommonRoot(typeName, module.HandleTypes) is { } root)

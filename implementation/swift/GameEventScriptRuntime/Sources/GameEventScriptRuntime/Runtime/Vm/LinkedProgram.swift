@@ -240,7 +240,7 @@ final class GesLinkedProgram {
                     .init(
                         phase: .link,
                         code: GesDiagnosticCodes.linkMissingHandleResolver,
-                        message: "No resolver reads the state of @\(name).",
+                        message: "No resolver reads the state or the id of several values of @\(name).",
                         symbol: name,
                         sourceLocation: GesSourceCallSites.locateAddress(program, binding.entryAddress),
                         programName: program.moduleName

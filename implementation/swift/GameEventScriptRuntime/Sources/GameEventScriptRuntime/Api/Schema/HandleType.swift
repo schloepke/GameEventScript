@@ -159,7 +159,7 @@ public final class GesHandleType: @unchecked Sendable {
     }
 
     /// Whether the id, or that of the type's root, is the canonical text of several values.
-    @_spi(Generator) public var holdsIdValues: Bool { idForm != nil }
+    @_spi(Generator) @_spi(Compiler) public var holdsIdValues: Bool { idForm != nil }
 
     /// The schema whose record the id of several values is, or nil for a set and every other id.
     @_spi(Generator) public var idRecord: GesSchema? {

@@ -303,7 +303,8 @@ Both print the handle with its default written out, and the value with the tags 
 The id is a Text with exactly one spelling per value: Lists count as sets, so order and repeats do not matter, defaults are
 written out, and a number is rounded to its `step`. Two clients that ask for the same tags in another order therefore share
 one entry in every cache, store and subscription. Any other spelling is refused, also when it comes from the network or a
-file. Scripts read the id as this Text. Code from `ges schema generate` holds the canonical text as `IdText` (Swift and
+file. In a script, `page.@id` gives the value, here the `:PageQuery` Record, so `page.@id.tags` reads the tags, and
+`page as :Text` gives the handle's text; the host needs the type registered for this, as for reading the state. Code from `ges schema generate` holds the canonical text as `IdText` (Swift and
 TypeScript `idText`), makes a handle from the id's value with `FromIdValue` (Swift `init(idValue:)`, TypeScript
 `fromIdValue`) and gives it back with `IdValue()`; for a List id you can also pass the elements directly, such as
 `new WorkflowListHandle(new[] { "urgent", "Partner" })`, and read them back sorted from `Id`. In TypeScript without generated

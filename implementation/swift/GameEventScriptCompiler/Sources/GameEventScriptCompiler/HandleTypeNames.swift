@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Compiler) import GameEventScriptRuntime
 
 // Static handle type names as the binder keeps them: `@Name`, `@Name~`, `@Name(:P)`, `@Name(:P)~` and unions joined
 // with `|`, as GesHandleTypeNames of the C# compiler (specs/Language.md#handles, #projections).
@@ -57,6 +57,13 @@ enum GesHandleTypeNames {
     static func hasRootWithoutPart(_ typeName: String, _ handleTypes: [String: GesHandleType]) -> Bool {
         guard commonRoot(typeName, handleTypes) != nil else { return false }
         return alternatives(typeName).contains { handleTypes[split($0).name]?.part == nil }
+    }
+
+    // The alternatives' names whose id, or whose root's id, holds several values (specs/Schemas.md#ids-of-several-values), in
+    // source order; nil when none does.
+    static func idValueTypes(_ typeName: String, _ handleTypes: [String: GesHandleType]) -> [String]? {
+        let names = alternatives(typeName).map { split($0).name }.filter { handleTypes[$0]?.holdsIdValues == true }
+        return names.isEmpty ? nil : names
     }
 
     // The root type all alternatives share, or nil when one is no declared type with a root or the roots differ.

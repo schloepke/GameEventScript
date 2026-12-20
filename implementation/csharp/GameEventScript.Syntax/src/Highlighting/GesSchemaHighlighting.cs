@@ -119,6 +119,7 @@ internal static class GesSchemaHighlighting
                 // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `leases` only before `@` and `idle` and `grace` only after it;
+                // `all` is none as the list selector `[:all item where …]`, whose siblings are no keywords either;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member.
                 var leases = word == "leases" && HandleFollows(text, position) || lease && word is "idle" or "grace";
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
@@ -137,7 +138,8 @@ internal static class GesSchemaHighlighting
                     || leases
                     || word == "visible" && NextWord(text, position) == "where"
                     || word is "self" or "party" && !FollowedByColon(text, position) && !(start > 0 && text[start - 1] == '.');
-                kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
+                var selector = word == "all" && start > 0 && text[start - 1] == ':';
+                kind = Keywords.Contains(word) && !selector || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 names = previous == "name" && word == "in" || word == "covering" || names && word is not ("computed" or "where") && !FollowedByColon(text, position);
                 lease = leases;
                 previous = previous == "on" && word == "remove" ? "on remove" : previous == "trim" && word == "text" ? "trim text" : word;

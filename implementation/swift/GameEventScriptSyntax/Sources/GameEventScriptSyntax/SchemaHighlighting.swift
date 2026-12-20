@@ -122,7 +122,9 @@ enum GesSchemaHighlighting {
                     || leases
                     || trim
                     || (word == "relative" || word == "covering" || word == "untrimmed") && !followedByColon(bytes, position)
-                kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
+                // `all` is no keyword as the list selector `[:all item where …]`, whose siblings are none either.
+                let selector = word == "all" && start > 0 && bytes[start - 1] == 58
+                kind = keywords.contains(word) && !selector || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
                 let named: Bool = previous == "name" && word == "in" || word == "covering"
                 names = named || names && word != "computed" && word != "where" && !followedByColon(bytes, position)
                 lease = leases

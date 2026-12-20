@@ -253,8 +253,8 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaExpressionSyntax Function(string name, int offset, params GesSchemaExpressionSyntax[] arguments)
         => Checked(new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Function, Name = name, Children = arguments, Offset = offset });
 
-    // Member access `record.field`, the meta members `handle.@root`, `.@id` and `.@part`, the list aggregates `list[:sum]`, `list[:sum item => value]` and `list[:count]`, and the
-    // projection `list[:select item => value]`.
+    // Member access `record.field`, the meta members `handle.@root`, `.@id` and `.@part`, the list aggregates `list[:sum]`, `list[:sum item => value]` and `list[:count]`, the
+    // selectors with a condition `list[:count item where condition]`, `[:any …]` and `[:all …]`, and the projection `list[:select item => value]`.
     private GesSchemaExpressionSyntax ReadPostfix()
     {
         var value = ReadPrimary();
@@ -282,14 +282,16 @@ internal sealed partial class GesSchemaSourceReader
             Expect(':');
             var selector = ReadWord();
             SkipTrivia();
-            if (selector == "count")
+            if (selector == "count" && Consume(']'))
             {
-                Expect(']');
                 value = Node(GesSchemaExpressionKind.Count, start, value);
                 continue;
             }
 
-            if (selector is not ("sum" or "select")) throw new SyntaxFailure(start, "A computed expression takes the list selectors :sum, :count and :select.");
+            if (selector == "filter")
+                throw new SyntaxFailure(start, "A computed expression has no :filter. Count the elements with [:count item where condition], or test them with [:any item where condition] or [:all item where condition].");
+            if (selector is not ("sum" or "count" or "any" or "all" or "select"))
+                throw new SyntaxFailure(start, "A computed expression takes the list selectors :sum, :count, :any, :all and :select.");
             if (selector == "sum" && Consume(']'))
             {
                 value = Node(GesSchemaExpressionKind.Sum, start, value);
@@ -298,15 +300,27 @@ internal sealed partial class GesSchemaSourceReader
 
             var variable = ReadName(GesText.IsFieldName, "variable name");
             SkipSpaces();
-            if (!At("=>")) throw Failure("Expected '=>'.");
-            _position += 2;
+            if (selector is "sum" or "select")
+            {
+                if (!At("=>")) throw Failure("Expected '=>'.");
+                _position += 2;
+            }
+            else ExpectWord("where");
+
             SkipContinuation();
             var projection = ReadExpression();
             SkipTrivia();
             Expect(']');
             value = Checked(new GesSchemaExpressionSyntax
             {
-                Kind = selector == "sum" ? GesSchemaExpressionKind.Sum : GesSchemaExpressionKind.Select,
+                Kind = selector switch
+                {
+                    "sum" => GesSchemaExpressionKind.Sum,
+                    "count" => GesSchemaExpressionKind.Count,
+                    "any" => GesSchemaExpressionKind.Any,
+                    "all" => GesSchemaExpressionKind.All,
+                    _ => GesSchemaExpressionKind.Select
+                },
                 Name = variable,
                 Children = [value, projection],
                 Depth = System.Math.Max(value.Depth, projection.Depth) + 1,

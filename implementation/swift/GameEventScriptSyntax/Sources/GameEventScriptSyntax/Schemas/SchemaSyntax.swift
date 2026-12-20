@@ -519,8 +519,12 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case hasValue
     /// `[:sum]`.
     case sum
-    /// `[:count]`.
+    /// `[:count]` or `[:count item where condition]`.
     case count
+    /// `[:any item where condition]`.
+    case any
+    /// `[:all item where condition]`.
+    case all
     /// A function with its arguments and its ASCII spelling in `name`, such as `sqrt`, `round half up` or `atan2`.
     case function
     /// A spatial constructor such as `:Vector(x: 1m, y: 2m)`, with the type in `name` and its arguments.
@@ -571,7 +575,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
 
 /// An expression of a computed field, a subset of GES expressions with their spellings. A member reads `name` from its one
 /// child; a choice holds value and condition pairs and then the fallback; a sum holds its list and, with a variable in
-/// `name`, the projection; a clamp holds the value and both bounds; a function holds its arguments and the function's ASCII
+/// `name`, the projection, and a count the condition after `where`, which any and all always hold; a clamp holds the value and both bounds; a function holds its arguments and the function's ASCII
 /// spelling in `name`. A construct builds the spatial type in `name` (`Vector`, `Point`, `Box`, `Disc` or `Poly`) from its
 /// arguments, each with its label in `labels` or an empty one for a positional argument; a list holds the items of a list
 /// literal; a select holds its list and the projection, with its variable in `name`.

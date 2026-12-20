@@ -226,6 +226,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema selectors with a condition","language":"gess","source":"schema :S as {\n  with :T all optional\n  steps: :List(:T) max 2\n  ready: :Boolean computed by steps[:all s where s.on] and steps[:any s where s.on]\n  count: :Number computed by steps[:count s where s.on]\n}\n","expect":[{"text":"all","occurrence":0,"kind":"keyword"},{"text":"all","occurrence":1,"kind":"identifier"},{"text":"where","occurrence":0,"kind":"keyword"},{"text":"any","kind":"identifier"},{"text":"count","occurrence":1,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema named type","language":"gess","source":"type :Speed as :Percentage | gear: :Tag(#low, #high)\nschema :S as { s: :Speed, type: :Number | label: :Text max 4 }\n","expect":[{"text":"type","occurrence":0,"kind":"keyword"},{"text":"type","occurrence":1,"kind":"identifier"},{"text":":Speed","occurrence":0,"kind":"type"},{"text":"as","occurrence":0,"kind":"keyword"},{"text":"gear","kind":"identifier"},{"text":"#low","kind":"tag"},{"text":":Speed","occurrence":1,"kind":"type"}],"diagnostics":[]}
 ```
 

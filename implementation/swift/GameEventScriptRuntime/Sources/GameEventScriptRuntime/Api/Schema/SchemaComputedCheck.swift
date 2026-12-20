@@ -285,8 +285,10 @@ extension GesFileScope {
                 guardReads(children[1], present.filter { $0.op == .field })
                 node.mayBeAbsent = children[1].mayBeAbsent
             }
-        case .count:
+        case .count, .any, .all:
+            // A condition that gives nothing does not pass, so it makes neither a count nor a Boolean absent.
             guardReads(children[0], present)
+            if children.count > 1 { guardReads(children[1], present.filter { $0.op == .field }) }
         default:
             for child in children {
                 guardReads(child, present)
@@ -441,7 +443,7 @@ extension GesFileScope {
                 throw error(Code.invalidExpression, children[0].offset, "has value takes a number, percentage, Boolean or schema field; a list or text is never read by a computed field.")
             }
             return Self.node(.hasValue, .boolean, .none, [operand.node])
-        case .sum, .count:
+        case .sum, .count, .any, .all:
             return try aggregate(syntax, context)
         case .function:
             return try function(syntax, context)
@@ -540,14 +542,14 @@ extension GesFileScope {
         let children = syntax.children
         let source = try check(children[0], context)
         if source.node.op == .part {
-            if syntax.kind != .count { throw error(Code.invalidExpression, syntax.offset, "The points of a Poly take only [:count].") }
+            if syntax.kind != .count || children.count > 1 { throw error(Code.invalidExpression, syntax.offset, "The points of a Poly take only [:count].") }
             return Self.node(.pointCount, .number, .none, [source.node.children[0]])
         }
         if source.node.type != .list { throw error(Code.invalidExpression, children[0].offset, "An aggregate reads a list field.") }
         if source.optional { throw error(Code.invalidExpression, children[0].offset, "An aggregate reads a list that is no optional field and lies in none.") }
-        if syntax.kind == .count { return Self.node(.count, .number, .none, [source.node]) }
+        if syntax.kind == .count && children.count == 1 { return Self.node(.count, .number, .none, [source.node]) }
         let element = source.element!
-        if element.count != 1 { throw error(Code.invalidExpression, children[0].offset, "A sum reads a list without a union.") }
+        if element.count != 1 { throw error(Code.invalidExpression, children[0].offset, "A sum and a selector read a list without a union.") }
         let item = try self.element(element[0], children[0].offset)
         if children.count == 1 {
             if item.node.type != .number && item.node.type != .percentage {
@@ -564,6 +566,11 @@ extension GesFileScope {
             context.element = nil
         }
         let projection = try value(children[1], context)
+        if syntax.kind != .sum {
+            if projection.type != .boolean { throw mismatch(children[1], "a Boolean condition", projection) }
+            if syntax.kind == .count { return Self.node(.count, .number, .none, [source.node, projection]) }
+            return Self.node(syntax.kind == .any ? .any : .all, .boolean, .none, [source.node, projection])
+        }
         if projection.type != .number && projection.type != .percentage { throw mismatch(children[1], "a number or percentage", projection) }
         return Self.node(.sum, projection.type, projection.unit, [source.node, projection])
     }

@@ -386,8 +386,14 @@ function evaluate(node: ComputedNode, scope: Scope, item: GesValue | undefined):
             });
             return total;
         }
+        // A condition that gives nothing does not pass; `any` stops at the first that does, `all` at the first that does not.
         case "count":
-            return BigInt(items(c[0]!, scope, item).length);
+        case "any":
+        case "all": {
+            const list = items(c[0]!, scope, item);
+            const passes = (element: GesValue): boolean => c.length < 2 || evaluate(c[1]!, scope, element) === true;
+            return node.op === "any" ? list.some(passes) : node.op === "all" ? list.every(passes) : BigInt(list.filter(passes).length);
+        }
         case "power": {
             const a = at(0);
             const b = at(1);

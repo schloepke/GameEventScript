@@ -525,9 +525,16 @@ internal static class GesSchemaFormatter
                 Expression(children[0], 6, builder);
                 builder.Append(" has value");
                 break;
-            case GesSchemaExpressionKind.Count:
+            case GesSchemaExpressionKind.Count or GesSchemaExpressionKind.Any or GesSchemaExpressionKind.All:
                 Expression(children[0], 10, builder);
-                builder.Append("[:count]");
+                builder.Append(expression.Kind switch { GesSchemaExpressionKind.Count => "[:count", GesSchemaExpressionKind.Any => "[:any", _ => "[:all" });
+                if (children.Length > 1)
+                {
+                    builder.Append(' ').Append(expression.Name).Append(" where ");
+                    Expression(children[1], 0, builder);
+                }
+
+                builder.Append(']');
                 break;
             case GesSchemaExpressionKind.Construct:
                 builder.Append(':').Append(expression.Name).Append('(');

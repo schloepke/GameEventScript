@@ -67,8 +67,12 @@
     case hasValue
     /// `[:sum]`.
     case sum
-    /// `[:count]`.
+    /// `[:count]` and `[:count item where condition]`.
     case count
+    /// `[:any item where condition]`.
+    case any
+    /// `[:all item where condition]`.
+    case all
     /// `^`, `²` and `³`.
     case power
     /// `sqrt` and `√`.
@@ -168,6 +172,8 @@
         case .hasValue: "hasValue"
         case .sum: "sum"
         case .count: "count"
+        case .any: "any"
+        case .all: "all"
         case .power: "power"
         case .sqrt: "sqrt"
         case .cbrt: "cbrt"
@@ -413,7 +419,7 @@
     @_spi(Generator) public let literal: GesComputedValue
     /// The exact decimal of a literal, which the canonical form writes.
     @_spi(Generator) public let decimal: GesSchemaDecimal
-    /// The field names from the record, or from the element for an item; for sum and count, the list; for a part, the part's
+    /// The field names from the record, or from the element for an item; for a part, the part's
     /// name; for a meta member, its name.
     @_spi(Generator) public let path: [String]
     /// The first unit check.
@@ -942,7 +948,19 @@ enum GesComputedEvaluation {
             return count == 0 ? .of(integer: 0) : sum
         case .count:
             let source = children[0]
-            return .of(integer: Int64((source.op == .item ? item! : scope).count(source.path)))
+            let list = source.op == .item ? item! : scope
+            let count = list.count(source.path)
+            if children.count == 1 { return .of(integer: Int64(count)) }
+            var passed: Int64 = 0
+            for index in 0..<count where evaluate(children[1], scope, list.element(source.path, index)).kind == .true { passed += 1 }
+            return .of(integer: passed)
+        case .any, .all:
+            // `any` stops at the first condition that is true, `all` at the first that is not.
+            let source = children[0]
+            let list = source.op == .item ? item! : scope
+            let any = node.op == .any
+            for index in 0..<list.count(source.path) where (evaluate(children[1], scope, list.element(source.path, index)).kind == .true) == any { return .of(boolean: any) }
+            return .of(boolean: !any)
         case .power:
             return GesComputedMath.power(evaluate(children[0], scope, item), evaluate(children[1], scope, item))
         case .atan2:

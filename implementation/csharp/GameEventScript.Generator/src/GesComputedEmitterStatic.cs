@@ -296,9 +296,13 @@ internal sealed partial class GesComputedEmitter
                 return new Facts();
             case GesComputedOp.Count:
             {
-                var list = Source(children[0], "", analysis.Owner, analysis.Element, analysis.Elements).Reach;
+                var (list, source) = Source(children[0], "", analysis.Owner, analysis.Element, analysis.Elements);
+                if (children.Length > 1) Selector(children[1], source, analysis);
                 return Range(0, Math.Min(list.MaxCount, Limit));
             }
+            case GesComputedOp.Any or GesComputedOp.All:
+                Selector(children[1], Source(children[0], "", analysis.Owner, analysis.Element, analysis.Elements).List, analysis);
+                return new Facts();
             case GesComputedOp.Sum:
                 return SumFacts(node, analysis);
             default:
@@ -404,17 +408,21 @@ internal sealed partial class GesComputedEmitter
         return facts;
     }
 
+    // The facts of a selector, whose variable is an element of the list.
+    private Facts Selector(GesComputedNode selector, ElementList list, Analysis analysis)
+    {
+        var previous = (analysis.Element, analysis.Elements);
+        (analysis.Element, analysis.Elements) = (_access.ElementOwner(list.Owner, list.Path), list);
+        var facts = Analyze(selector, analysis);
+        (analysis.Element, analysis.Elements) = previous;
+        return facts;
+    }
+
     private Facts SumFacts(GesComputedNode node, Analysis analysis)
     {
         var (list, source) = Source(node.Children[0], "", analysis.Owner, analysis.Element, analysis.Elements);
         Facts element;
-        if (node.Children.Length > 1)
-        {
-            var previous = (analysis.Element, analysis.Elements);
-            (analysis.Element, analysis.Elements) = (_access.ElementOwner(source.Owner, source.Path), source);
-            element = Analyze(node.Children[1], analysis);
-            (analysis.Element, analysis.Elements) = previous;
-        }
+        if (node.Children.Length > 1) element = Selector(node.Children[1], source, analysis);
         else element = Declared(_access.Element("item", source.Owner, source.Path), node.Type == GesComputedType.Percentage);
 
         var count = list.MaxCount;
@@ -716,10 +724,12 @@ internal sealed partial class GesComputedEmitter
                 return Fallback(node, want, root);
             case GesComputedOp.HasValue:
                 return HasValue(node, root);
+            case GesComputedOp.Count when children.Length > 1:
+            case GesComputedOp.Any or GesComputedOp.All:
+                return StaticSelected(node, root);
             case GesComputedOp.Count:
             {
-                var list = Source(children[0], root).Reach.Text;
-                return _swift ? new Text($"Double({list}.count)", 10) : _ts ? new Text($"{list}.length", 10) : new Text($"(double){list}.Count", 9);
+                return Count(Source(children[0], root).Reach.Text);
             }
             case GesComputedOp.Sum:
                 return StaticSum(node, root);
@@ -994,6 +1004,38 @@ internal sealed partial class GesComputedEmitter
         if (child.Type == GesComputedType.Boolean) return new Text(Wrap(Emit(child, Want.Tri, root), 6) + NotNull, 5);
         return new Text("!" + IsNan(Emit(child, Want.Plain, root)), 9);
     }
+
+    // A count, `any` or `all` with a condition.
+    private Text StaticSelected(GesComputedNode node, string root)
+    {
+        var self = RecordRoot;
+        var (reach, source) = Source(node.Children[0], self);
+        var precedence = 0;
+        var (value, locals) = Selector(source, () =>
+        {
+            var condition = Emit(node.Children[1], Want.Plain, self);
+            precedence = condition.Precedence;
+            return condition.Value;
+        });
+
+        // A condition that binding decides, such as `has value` of a field that is never absent, needs no loop.
+        if (value is "!true" or "!false") value = value == "!true" ? "false" : "true";
+        if (value is "true" or "false")
+        {
+            if (node.Op == GesComputedOp.Count) return value == "false" ? new Text(_ts ? "0" : "0.0", 10) : Count(Source(node.Children[0], root).Reach.Text);
+            if (node.Op == GesComputedOp.All == (value == "true")) return new Text(node.Op == GesComputedOp.All ? "true" : "false", 10);
+            var list = Source(node.Children[0], root).Reach.Text;
+            var some = node.Op == GesComputedOp.Any;
+            // Swift allows no `!` before another one, so a negated list is parenthesized below it.
+            return _swift ? new Text((some ? "!" : "") + list + ".isEmpty", some ? 8 : 10) : new Text(list + (_ts ? ".length" : ".Count") + (some ? " > 0" : _ts ? " === 0" : " == 0"), some ? 6 : 5);
+        }
+
+        var call = Selected(node, reach.Text, value, precedence, locals);
+        if (node.Op != GesComputedOp.Count || _ts) return new Text(call, 10);
+        return _swift ? new Text($"Double({call})", 10) : new Text($"(double){call}", 9);
+    }
+
+    private Text Count(string list) => _swift ? new Text($"Double({list}.count)", 10) : _ts ? new Text($"{list}.length", 10) : new Text($"(double){list}.Count", 9);
 
     // A sum adds the projected elements from left to right; binary64 from 0 gives the bits of the virtual machine, which
     // starts with the first element and has no negative zero.

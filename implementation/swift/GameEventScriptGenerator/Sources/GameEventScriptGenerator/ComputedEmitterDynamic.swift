@@ -241,6 +241,11 @@ extension GesComputedEmitter {
             if child.op == .party { return call("Boolean", reachOf(child, root).text + notNull) }
             if child.type != .record && !Self.isIdentity(child.type) { return call("Has", expression(child, root)) }
             return call("Boolean", present(self.root(child, root), owner(child), child.path))
+        case .count where children.count > 1:
+            let count = selected(node, root)
+            return call("Integer", swift ? "Int64(\(count))" : ts ? "BigInt(\(count))" : count)
+        case .any, .all:
+            return call("Boolean", selected(node, root))
         case .count:
             let list = source(children[0], root).reach.text
             return swift ? call("Integer", "Int64(\(list).count)") : ts ? call("Integer", "BigInt(\(list).length)") : call("Integer", "\(list).Count")
@@ -278,6 +283,12 @@ extension GesComputedEmitter {
             body += ["}", "", "return new GesPoly(\(points));"]
         }
         return helper("Points", "GesPoly?", local: local, body)
+    }
+
+    private func selected(_ node: GesComputedNode, _ root: String) -> String {
+        let (reach, source) = source(node.children[0], root)
+        let (condition, locals) = selector(source) { call("IsTrue", expression(node.children[1], root)) }
+        return selected(node, reach.text, condition, 10, locals)
     }
 
     /// A sum adds the projected elements from left to right, starting with the first one, and is the integer 0 for none.

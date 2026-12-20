@@ -293,6 +293,60 @@ internal sealed partial class GesComputedEmitter
         return local ? name + "()" : HelperCall(name);
     }
 
+    // A count, `any` or `all` with a condition as a helper that stops where the result is known: an `int` count, Swift's `Int`
+    // and a TypeScript number, or a Boolean, in the static and the dynamic form. The condition is plain Boolean code.
+    private string Selected(GesComputedNode node, string list, string condition, int precedence, List<string> locals)
+    {
+        if (node.Op == GesComputedOp.All) condition = precedence < 10 ? "!(" + condition + ")" : "!" + condition;
+
+        // A trailing closure may not stand bare in a Swift loop's condition.
+        if (_swift && condition.Contains('{')) condition = "(" + condition + ")";
+        var item = CamelCase && !Names(condition, "item") && !locals.Exists(local => Names(local, "item")) ? "_" : "item";
+        var end = _swift ? "" : ";";
+        var (kind, type) = node.Op switch
+        {
+            GesComputedOp.Count => ("Count", _ts ? "number" : _swift ? "Int" : "int"),
+            GesComputedOp.Any => ("Any", _ts ? "boolean" : _swift ? "Bool" : "bool"),
+            _ => ("All", _ts ? "boolean" : _swift ? "Bool" : "bool")
+        };
+        var found = node.Op switch
+        {
+            GesComputedOp.Count => _ts || _swift ? "count += 1" + end : "count++;",
+            GesComputedOp.Any => "return true" + end,
+            _ => "return false" + end
+        };
+        var body = new List<string>();
+        if (node.Op == GesComputedOp.Count) body.Add((_ts ? "let" : "var") + " count = 0" + end);
+        var loop = _ts ? $"for (const {item} of {list})" : _swift ? $"for {item} in {list}" : $"foreach (var {item} in {list})";
+        if (locals.Count == 0 && _swift) body.Add($"{loop} where {condition} {{ {found} }}");
+        else if (locals.Count == 0) body.AddRange(_ts ? [$"{loop} if ({condition}) {found}"] : [loop, $"    if ({condition}) {found}", ""]);
+        else
+        {
+            if (CamelCase) body.Add(loop + " {");
+            else body.AddRange([loop, "{"]);
+            body.AddRange(Loop(locals, _swift ? $"if {condition} {{ {found} }}" : $"if ({condition}) {found}"));
+            body.Add("}");
+            if (!CamelCase) body.Add("");
+        }
+
+        body.Add("return " + (node.Op switch { GesComputedOp.Count => "count", GesComputedOp.Any => "false", _ => "true" }) + end);
+        return Helper(kind, type, false, body);
+    }
+
+    // Whether code reads the loop variable, rather than a member or a tag of its name, which Swift and TypeScript otherwise report as unused.
+    private static bool Names(string code, string item)
+    {
+        for (var index = code.IndexOf(item, StringComparison.Ordinal); index >= 0; index = code.IndexOf(item, index + 1, StringComparison.Ordinal))
+        {
+            var next = index + item.Length;
+            if ((index == 0 || !IsNamePart(code[index - 1]) && code[index - 1] is not ('.' or '"')) && (next == code.Length || !IsNamePart(code[next]))) return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsNamePart(char character) => char.IsLetterOrDigit(character) || character == '_';
+
     // The lines of a loop's body: the local functions of its selector, then the statements.
     private List<string> Loop(List<string> locals, params string[] statements)
     {

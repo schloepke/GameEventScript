@@ -37,6 +37,8 @@ internal enum GesComputedOp : byte
     HasValue,
     Sum,
     Count,
+    Any,
+    All,
     Power,
     Sqrt,
     Cbrt,
@@ -116,7 +118,7 @@ internal sealed class GesComputedNode
     // The literal as an exact decimal, which the canonical form writes.
     internal GesSchemaDecimal Decimal { get; init; }
 
-    // The field names from the record, or from the element for Item; for Sum and Count, the list; for Part, the part's name;
+    // The field names from the record, or from the element for Item; for Part, the part's name;
     // for Meta, the member's name.
     internal string[] Path { get; init; } = [];
 
@@ -783,7 +785,24 @@ internal static class GesComputedEvaluation
             case GesComputedOp.Count:
             {
                 var source = children[0];
-                return GesComputedValue.OfInteger((source.Op == GesComputedOp.Item ? item! : scope).Count(source.Path));
+                var list = source.Op == GesComputedOp.Item ? item! : scope;
+                var count = list.Count(source.Path);
+                if (children.Length == 1) return GesComputedValue.OfInteger(count);
+                var passed = 0;
+                for (var index = 0; index < count; index++)
+                    if (Evaluate(children[1], scope, list.Element(source.Path, index)).Kind == GesComputedKind.True) passed++;
+                return GesComputedValue.OfInteger(passed);
+            }
+            case GesComputedOp.Any or GesComputedOp.All:
+            {
+                // `any` stops at the first condition that is true, `all` at the first that is not.
+                var source = children[0];
+                var list = source.Op == GesComputedOp.Item ? item! : scope;
+                var count = list.Count(source.Path);
+                var any = node.Op == GesComputedOp.Any;
+                for (var index = 0; index < count; index++)
+                    if ((Evaluate(children[1], scope, list.Element(source.Path, index)).Kind == GesComputedKind.True) == any) return GesComputedValue.OfBoolean(any);
+                return GesComputedValue.OfBoolean(!any);
             }
             case GesComputedOp.Power:
                 return GesComputedMath.Power(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item));
@@ -829,15 +848,6 @@ internal static class GesComputedCanonical
                 builder.Append(Name(node.Op)).Append(' ').Append(node.Path[0]).Append(' ');
                 Write(node.Children[0], builder);
                 break;
-            case GesComputedOp.Sum or GesComputedOp.Count:
-                builder.Append(node.Op == GesComputedOp.Sum ? "sum" : "count");
-                foreach (var child in node.Children)
-                {
-                    builder.Append(' ');
-                    Write(child, builder);
-                }
-
-                break;
             default:
                 builder.Append(Name(node.Op));
                 foreach (var child in node.Children)
@@ -877,6 +887,8 @@ internal static class GesComputedCanonical
         GesComputedOp.HasValue => "hasValue",
         GesComputedOp.Sum => "sum",
         GesComputedOp.Count => "count",
+        GesComputedOp.Any => "any",
+        GesComputedOp.All => "all",
         GesComputedOp.Field => "field",
         GesComputedOp.Item => "item",
         GesComputedOp.Power => "power",

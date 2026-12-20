@@ -270,8 +270,10 @@ internal sealed partial class GesFileScope
 
                 return;
             }
-            case GesComputedOp.Count:
+            case GesComputedOp.Count or GesComputedOp.Any or GesComputedOp.All:
+                // A condition that gives nothing does not pass, so it makes neither a count nor a Boolean absent.
                 Guard(children[0], present);
+                if (children.Length > 1) Guard(children[1], present.FindAll(entry => entry.Op == GesComputedOp.Field));
                 return;
             default:
                 foreach (var child in children)
@@ -505,15 +507,15 @@ internal sealed partial class GesFileScope
         var source = CheckExpression(children[0], context);
         if (source.Node.Op == GesComputedOp.Part)
         {
-            if (syntax.Kind != GesSchemaExpressionKind.Count) throw Error(Code.InvalidExpression, syntax.Offset, "The points of a Poly take only [:count].");
+            if (syntax.Kind != GesSchemaExpressionKind.Count || children.Length > 1) throw Error(Code.InvalidExpression, syntax.Offset, "The points of a Poly take only [:count].");
             return Node(GesComputedOp.PointCount, GesComputedType.Number, GesQuantityUnit.UnitNone, source.Node.Children[0]);
         }
 
         if (source.Node.Type != GesComputedType.List) throw Error(Code.InvalidExpression, children[0].Offset, "An aggregate reads a list field.");
         if (source.Optional) throw Error(Code.InvalidExpression, children[0].Offset, "An aggregate reads a list that is no optional field and lies in none.");
-        if (syntax.Kind == GesSchemaExpressionKind.Count) return Node(GesComputedOp.Count, GesComputedType.Number, GesQuantityUnit.UnitNone, source.Node);
+        if (syntax.Kind == GesSchemaExpressionKind.Count && children.Length == 1) return Node(GesComputedOp.Count, GesComputedType.Number, GesQuantityUnit.UnitNone, source.Node);
         var element = source.Element!;
-        if (element.Length != 1) throw Error(Code.InvalidExpression, children[0].Offset, "A sum reads a list without a union.");
+        if (element.Length != 1) throw Error(Code.InvalidExpression, children[0].Offset, "A sum and a selector read a list without a union.");
         var item = Element(element[0], children[0].Offset);
         if (children.Length == 1)
         {
@@ -528,6 +530,14 @@ internal sealed partial class GesFileScope
         try
         {
             var projection = Value(children[1], context);
+            if (syntax.Kind != GesSchemaExpressionKind.Sum)
+            {
+                if (projection.Type != GesComputedType.Boolean) throw Mismatch(children[1], "a Boolean condition", projection);
+                return syntax.Kind == GesSchemaExpressionKind.Count
+                    ? Node(GesComputedOp.Count, GesComputedType.Number, GesQuantityUnit.UnitNone, source.Node, projection)
+                    : Node(syntax.Kind == GesSchemaExpressionKind.Any ? GesComputedOp.Any : GesComputedOp.All, GesComputedType.Boolean, GesQuantityUnit.UnitNone, source.Node, projection);
+            }
+
             if (projection.Type is not (GesComputedType.Number or GesComputedType.Percentage)) throw Mismatch(children[1], "a number or percentage", projection);
             return Node(GesComputedOp.Sum, projection.Type, projection.Unit, source.Node, projection);
         }

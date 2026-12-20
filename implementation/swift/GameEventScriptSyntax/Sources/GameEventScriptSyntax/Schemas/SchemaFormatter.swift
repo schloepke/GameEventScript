@@ -295,9 +295,14 @@
         case .hasValue:
             expression(children[0], 6, &output)
             output += " has value"
-        case .count:
+        case .count, .any, .all:
             expression(children[0], 10, &output)
-            output += "[:count]"
+            output += node.kind == .count ? "[:count" : node.kind == .any ? "[:any" : "[:all"
+            if children.count > 1 {
+                output += " \(node.name) where "
+                expression(children[1], 0, &output)
+            }
+            output += "]"
         case .construct:
             output += ":" + node.name + "("
             for (index, child) in children.enumerated() {

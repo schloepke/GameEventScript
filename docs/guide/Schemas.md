@@ -277,7 +277,25 @@ schema :SoundMade as {
 
 `power` is never sent. Decoding a value adds it, and generated code in every language gives it as a property that
 computes the same bits as a script, units and integer rules included; `ges schema check` rejects an expression whose
-units do not fit, such as `energy + duration`. See [computed fields](../../specs/Schemas.md#computed-fields).
+units do not fit, such as `energy + duration`.
+
+Over a List, a computed field adds, counts and tests the elements:
+
+```gess
+schema :Quest as {
+  steps: :List(:Step) max 8
+  points: :Number computed by steps[:sum step => step.points]
+  finished: :Number computed by steps[:count step where step.done]
+  complete: :Boolean computed by steps[:all step where step.done]
+  started: :Boolean computed by steps[:any step where step.done]
+}
+
+schema :Step as { points: :Number integer between 0 and 100, done: :Boolean }
+```
+
+> **Since: Unreleased** — `:count` with a condition, `:any` and `:all` in schemas
+
+See [computed fields](../../specs/Schemas.md#computed-fields).
 
 > **Since: 0.5.0** — functions in computed fields
 
@@ -630,7 +648,7 @@ schema :Slot as { name: :Tag max 32 key, optional: :Boolean default false }
 schema :Route as { view: @View in :Page }
 
 // A view that needs no slot filled.
-projection :Page of :View as { slots } where slots[:sum s => 0 when s.optional, otherwise 1] = 0
+projection :Page of :View as { slots } where slots[:all s where s.optional]
 ```
 
 ```gesd

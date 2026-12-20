@@ -293,6 +293,13 @@ internal sealed partial class GesComputedEmitter
                 if (child.Type != GesComputedType.Record && !IsIdentity(child.Type)) return Call("Has", Expression(child, root));
                 return Call("Boolean", Present(Root(child, root), Owner(child), child.Path));
             }
+            case GesComputedOp.Count when children.Length > 1:
+            {
+                var count = Selected(node, root);
+                return Call("Integer", _swift ? $"Int64({count})" : _ts ? $"BigInt({count})" : count);
+            }
+            case GesComputedOp.Any or GesComputedOp.All:
+                return Call("Boolean", Selected(node, root));
             case GesComputedOp.Count:
             {
                 var list = Source(children[0], root).Reach.Text;
@@ -337,6 +344,13 @@ internal sealed partial class GesComputedEmitter
                 .. Loop(locals, $"if ((GesPoint?){value} is not {{ }} {point}) return null;", $"{points}.Add({point});"),
                 "}", "", $"return new GesPoly({points});"];
         return Helper("Points", "GesPoly?", local, body);
+    }
+
+    private string Selected(GesComputedNode node, string root)
+    {
+        var (list, source) = Source(node.Children[0], root);
+        var (condition, locals) = Selector(source, () => Call("IsTrue", Expression(node.Children[1], root)));
+        return Selected(node, list.Text, condition, 10, locals);
     }
 
     // A sum adds the projected elements from left to right, starting with the first one, and is the integer 0 for none.

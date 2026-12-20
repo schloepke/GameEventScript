@@ -261,8 +261,12 @@ extension GesComputedEmitter {
             _ = analyze(children[0], analysis)
             return Facts()
         case .count:
-            let list = source(children[0], "", analysis.owner, analysis.element, analysis.elements).reach
+            let (list, source) = source(children[0], "", analysis.owner, analysis.element, analysis.elements)
+            if children.count > 1 { _ = selectorFacts(children[1], source, analysis) }
             return Facts(0, Swift.min(list.maxCount, Self.limit))
+        case .any, .all:
+            _ = selectorFacts(children[1], source(children[0], "", analysis.owner, analysis.element, analysis.elements).list, analysis)
+            return Facts()
         case .sum:
             return sumFacts(node, analysis)
         default:
@@ -386,14 +390,19 @@ extension GesComputedEmitter {
         }
     }
 
+    /// The facts of a selector, whose variable is an element of the list.
+    private func selectorFacts(_ selector: GesComputedNode, _ list: ElementList, _ analysis: Analysis) -> Facts {
+        let previous = (analysis.element, analysis.elements)
+        defer { (analysis.element, analysis.elements) = previous }
+        (analysis.element, analysis.elements) = (access.elementOwner(list.owner, list.path), list)
+        return analyze(selector, analysis)
+    }
+
     private func sumFacts(_ node: GesComputedNode, _ analysis: Analysis) -> Facts {
         let (list, source) = source(node.children[0], "", analysis.owner, analysis.element, analysis.elements)
         let element: Facts
         if node.children.count > 1 {
-            let previous = (analysis.element, analysis.elements)
-            (analysis.element, analysis.elements) = (access.elementOwner(source.owner, source.path), source)
-            element = analyze(node.children[1], analysis)
-            (analysis.element, analysis.elements) = previous
+            element = selectorFacts(node.children[1], source, analysis)
         } else {
             element = Self.declared(access.element("item", source.owner, source.path))
         }
@@ -672,9 +681,12 @@ extension GesComputedEmitter {
             return fallback(node, want, root)
         case .hasValue:
             return hasValue(node, root)
+        case .count where children.count > 1:
+            return staticSelected(node, root)
+        case .any, .all:
+            return staticSelected(node, root)
         case .count:
-            let list = source(children[0], root).reach.text
-            return swift ? Text("Double(\(list).count)", 10) : ts ? Text("\(list).length", 10) : Text("(double)\(list).Count", 9)
+            return count(source(children[0], root).reach.text)
         case .sum:
             return staticSum(node, root)
         default:
@@ -856,6 +868,34 @@ extension GesComputedEmitter {
         if child.type == .boolean { return Text(Self.wrap(emit(child, .tri, root), 6) + notNull, 5) }
         return Text("!" + isNan(emit(child, .plain, root)), 9)
     }
+
+    /// A count, `any` or `all` with a condition.
+    private func staticSelected(_ node: GesComputedNode, _ root: String) -> Text {
+        let record = recordRoot
+        let (reach, source) = source(node.children[0], record)
+        var precedence = 0
+        let (condition, locals) = selector(source) {
+            let condition = emit(node.children[1], .plain, record)
+            precedence = condition.precedence
+            return condition.value
+        }
+        // A condition that binding decides, such as `has value` of a field that is never absent, needs no loop.
+        let value = condition == "!true" ? "false" : condition == "!false" ? "true" : condition
+        if value == "true" || value == "false" {
+            let list = self.source(node.children[0], root).reach.text
+            if node.op == .count { return value == "false" ? Text(ts ? "0" : "0.0", 10) : count(list) }
+            if (node.op == .all) == (value == "true") { return Text(node.op == .all ? "true" : "false", 10) }
+            let some = node.op == .any
+            // Swift allows no `!` before another one, so a negated list is parenthesized below it.
+            if swift { return Text((some ? "!" : "") + list + ".isEmpty", some ? 8 : 10) }
+            return Text(list + (ts ? ".length" : ".Count") + (some ? " > 0" : ts ? " === 0" : " == 0"), some ? 6 : 5)
+        }
+        let call = selected(node, reach.text, value, precedence, locals)
+        if node.op != .count || ts { return Text(call, 10) }
+        return swift ? Text("Double(\(call))", 10) : Text("(double)\(call)", 9)
+    }
+
+    private func count(_ list: String) -> Text { swift ? Text("Double(\(list).count)", 10) : ts ? Text("\(list).length", 10) : Text("(double)\(list).Count", 9) }
 
     /// A sum adds the projected elements from left to right; binary64 from 0 gives the bits of the virtual machine, which
     /// starts with the first element and has no negative zero.

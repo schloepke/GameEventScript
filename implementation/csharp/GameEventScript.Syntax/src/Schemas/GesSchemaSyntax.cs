@@ -431,6 +431,8 @@ internal enum GesSchemaExpressionKind : byte
     HasValue,
     Sum,
     Count,
+    Any,
+    All,
     Function,
     Construct,
     List,
@@ -468,7 +470,7 @@ internal enum GesSchemaBinaryOperator : byte
 
 // An expression of a computed field, a subset of GES expressions with their spellings. A Member reads Name from its one
 // child; a Choice holds value and condition pairs and then the fallback; Sum holds its list and, with a variable in Name,
-// the projection; Clamp holds the value and both bounds; a Function holds its arguments and the function's ASCII spelling in
+// the projection, and Count the condition after `where`, which Any and All always hold; Clamp holds the value and both bounds; a Function holds its arguments and the function's ASCII spelling in
 // Name, such as `sqrt`, `round half up` or `atan2`. A Construct builds the spatial type in Name (`Vector`, `Point`, `Box`,
 // `Disc` or `Poly`) from its arguments, each with its label in Labels or an empty one for a positional argument; a List holds
 // the items of a list literal; Select holds its list and the projection, with its variable in Name.

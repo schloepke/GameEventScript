@@ -195,7 +195,8 @@ extension GesSchemaSourceReader {
     }
 
     /// Member access `record.field`, the meta members `handle.@root`, `.@id` and `.@part`, the list aggregates `list[:sum]`,
-    /// `list[:sum item => value]` and `list[:count]`, and the projection `list[:select item => value]`.
+    /// `list[:sum item => value]` and `list[:count]`, the selectors with a condition `list[:count item where condition]`,
+    /// `[:any …]` and `[:all …]`, and the projection `list[:select item => value]`.
     private mutating func readPostfix() throws -> GesSchemaExpressionSyntax {
         var value = try readPrimary()
         while true {
@@ -220,13 +221,17 @@ extension GesSchemaSourceReader {
             try expect(58)
             let selector = word()
             skipTrivia()
-            if selector == "count" {
-                try expect(93)
+            if selector == "count" && consume(93) {
                 value = try node(.count, start, [value])
                 continue
             }
-            if selector != "sum" && selector != "select" {
-                throw Failure(offset: start, message: "A computed expression takes the list selectors :sum, :count and :select.")
+            if selector == "filter" {
+                let message = "A computed expression has no :filter. Count the elements with [:count item where condition], or test them with [:any item where condition] or [:all item where condition]."
+                throw Failure(offset: start, message: message)
+            }
+            let kinds: [String: GesSchemaExpressionKind] = ["sum": .sum, "count": .count, "any": .any, "all": .all, "select": .select]
+            guard let kind = kinds[selector] else {
+                throw Failure(offset: start, message: "A computed expression takes the list selectors :sum, :count, :any, :all and :select.")
             }
             if selector == "sum" && consume(93) {
                 value = try node(.sum, start, [value])
@@ -234,13 +239,17 @@ extension GesSchemaSourceReader {
             }
             let variable = try name(GesNames.plain, "variable name")
             skipSpaces()
-            if !at("=>") { throw failure("Expected '=>'.") }
-            position += 2
+            if kind == .sum || kind == .select {
+                if !at("=>") { throw failure("Expected '=>'.") }
+                position += 2
+            } else {
+                try expectWord("where")
+            }
             skipTrivia()
             let projection = try readExpression()
             skipTrivia()
             try expect(93)
-            value = try checked(GesSchemaExpressionSyntax(selector == "sum" ? .sum : .select, offset: start, name: variable, children: [value, projection]))
+            value = try checked(GesSchemaExpressionSyntax(kind, offset: start, name: variable, children: [value, projection]))
         }
     }
 

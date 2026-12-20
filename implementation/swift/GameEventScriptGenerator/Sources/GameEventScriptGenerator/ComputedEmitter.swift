@@ -325,6 +325,66 @@ final class GesComputedEmitter {
         return local ? name + "()" : helperCall(name)
     }
 
+    /// A count, `any` or `all` with a condition as a helper that stops where the result is known: an `int` count, Swift's `Int`
+    /// and a TypeScript number, or a Boolean, in the static and the dynamic form. The condition is plain Boolean code.
+    func selected(_ node: GesComputedNode, _ list: String, _ passes: String, _ precedence: Int, _ locals: [String]) -> String {
+        var condition = passes
+        if node.op == .all { condition = precedence < 10 ? "!(" + condition + ")" : "!" + condition }
+        // A trailing closure may not stand bare in a Swift loop's condition.
+        if swift && condition.contains("{") { condition = "(" + condition + ")" }
+        let read = !camelCase || Self.names(condition, "item") || locals.contains { Self.names($0, "item") }
+        let item = read ? "item" : "_"
+        let end = swift ? "" : ";"
+        let boolean = ts ? "boolean" : swift ? "Bool" : "bool"
+        let kind: String
+        let type: String
+        let found: String
+        let result: String
+        switch node.op {
+        case .count:
+            (kind, type) = ("Count", ts ? "number" : swift ? "Int" : "int")
+            (found, result) = (camelCase ? "count += 1" : "count++", "count")
+        case .any: (kind, type, found, result) = ("Any", boolean, "return true", "false")
+        default: (kind, type, found, result) = ("All", boolean, "return false", "true")
+        }
+        var body: [String] = []
+        if node.op == .count { body.append((ts ? "let" : "var") + " count = 0" + end) }
+        let head = ts ? "for (const \(item) of \(list))" : swift ? "for \(item) in \(list)" : "foreach (var \(item) in \(list))"
+        if locals.isEmpty {
+            if swift {
+                body.append("\(head) where \(condition) { \(found) }")
+            } else if ts {
+                body.append("\(head) if (\(condition)) \(found);")
+            } else {
+                body += [head, "    if (\(condition)) \(found);", ""]
+            }
+        } else {
+            body += camelCase ? [head + " {"] : [head, "{"]
+            body += loop(locals, [swift ? "if \(condition) { \(found) }" : "if (\(condition)) \(found);"])
+            body.append("}")
+            if !camelCase { body.append("") }
+        }
+        body.append("return " + result + end)
+        return helper(kind, type, local: false, body)
+    }
+
+    /// Whether code reads the loop variable, rather than a member or a tag of its name, which Swift and TypeScript otherwise
+    /// report as unused.
+    private static func names(_ code: String, _ item: String) -> Bool {
+        let bytes = Array(code.utf8)
+        let name = Array(item.utf8)
+        if bytes.count < name.count { return false }
+        for start in 0...(bytes.count - name.count) where bytes[start..<(start + name.count)].elementsEqual(name) {
+            let end = start + name.count
+            let before = start == 0 ? 32 : bytes[start - 1]
+            if isNamePart(before) || before == 46 || before == 34 { continue }
+            if end == bytes.count || !isNamePart(bytes[end]) { return true }
+        }
+        return false
+    }
+
+    private static func isNamePart(_ byte: UInt8) -> Bool { (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) || byte == 95 || byte >= 128 }
+
     /// The lines of a loop's body: the local functions of its selector, then the statements.
     func loop(_ locals: [String], _ statements: [String]) -> [String] {
         var lines: [String] = []

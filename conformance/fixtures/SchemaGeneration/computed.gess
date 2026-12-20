@@ -110,3 +110,32 @@ wire(computed) model(computed) schema :Branch as {
   grand: :Number computed by branches[:sum branch => branch.branches[:count]]
   size: :Number computed by own * 2
 }
+
+// Counts and tests with a condition over the elements: records, numbers, tags and handles, with conditions that give nothing
+// for an absent field, aggregates within the condition, and `high` and `exact`, which are dynamic.
+wire(computed) model(computed) schema :Checklist as {
+  limit: :Number integer between 0 and 9 optional
+  owner: @Profile optional
+  open: :Boolean
+  checks: :List(:Check) max 4
+  levels: :List(:Number integer) max 3
+  ranks: :List(:Rank) max 3
+  watchers: :List(@Profile) max 3
+  done: :Number computed by checks[:count check where check.passed]
+  missing: :Boolean computed by checks[:any check where not (check.score has value)]
+  scored: :Boolean computed by checks[:all check where check.score > limit]
+  noted: :Number computed by checks[:count check where check.notes[:sum] > 4 and check.notes[:count] > 1]
+  share: :Number computed by checks[:count check where check.passed] / checks[:count]
+  ready: :Boolean computed by not checks[:any check where check.score < 5] and open
+  opened: :Number computed by checks[:count check where open]
+  bosses: :Number computed by ranks[:count rank where rank = #boss]
+  watched: :Boolean computed by watchers[:any watcher where watcher = owner]
+  high: :Number computed by levels[:count level where level + 1 > 9007199254740993]
+  exact: :Boolean computed by levels[:all level where level + 1 > 9007199254740993]
+}
+
+schema :Check as {
+  score: :Number integer between 0 and 9 optional
+  notes: :List(:Number integer between 0 and 9) max 3
+  passed: :Boolean computed by score >= 5 default false
+}

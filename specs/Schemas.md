@@ -164,7 +164,9 @@ unary       = ( "-" | "not" | "abs" | function ) unary | power
 function    = "sqrt" | "√" | "cbrt" | "∛" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "exp" | "ln"
             | "floor" | "ceil" | "truncate" | "round" "half" ( "even" | "up" | "down" ) | "rad" | "deg"
 power       = ( postfix | ( "abs" | function ) "(" expression ")" ) [ "^" unary | "²" | "³" ]
-postfix     = primary { "." name | ".@" LowerName | "[" ":" "count" "]" | "[" ":" "sum" [ LowerName "=>" expression ] "]" }
+postfix     = primary { "." name | ".@" LowerName | "[" ":" selector "]" }
+selector    = "count" [ LowerName "where" expression ] | ( "any" | "all" ) LowerName "where" expression
+            | "sum" [ LowerName "=>" expression ]
 primary     = literal | "true" | "false" | "$" ConstantName | "#" TagName | name | "(" expression ")"
             | "self" | "party" "." name
             | ( "min" | "max" ) "of" sum "and" sum { "and" sum }
@@ -708,8 +710,9 @@ schema :SoundMade as {
   in a script record: number, percentage and quantity literals, `true`, `false`, file constants, lets, the fields of the
   record and of its schema fields (`main.power`), stored and [computed](#computed-field-order), `+ - * /`, unary `-`, `abs`,
   `< <= > >= = <>`, `and`, `or`, `not`, `value when condition, …, otherwise fallback`, `min of a and b …`,
-  `max of …`, `clamp x between a and b`, `default`, `has value`, and over a list field `[:count]`, `[:sum]` and
-  `[:sum item => value]`; [spatial values](#computed-spatial-values) add their constructors, parts and arithmetic, and
+  `max of …`, `clamp x between a and b`, `default`, `has value`, and over a list field `[:count]`, `[:sum]`,
+  `[:sum item => value]` and the [counts and tests with a condition](#computed-selectors) `[:count item where condition]`,
+  `[:any item where condition]` and `[:all item where condition]`; [spatial values](#computed-spatial-values) add their constructors, parts and arithmetic, and
   [tags and handles](#computed-comparisons-of-tags-and-handles) their comparisons with tag literals such as `#boss`. A line
   break may follow an operator, a keyword, a comma or `by`.
 - **Functions and powers** (*Since: 0.5.0*) are those of GES with its spellings: `sqrt` or `√`, `cbrt` or `∛`, `sin`,
@@ -791,6 +794,20 @@ schema :SoundMade as {
   in `steps[:sum s => s.notes[:count]]`, the element itself where it is a list, as in `rows[:sum row => row[:sum]]`, or a
   list of the record, as `notes[:sum]`; a second variable, as in `s.notes[:sum n => n * 2]`, is
   `schema.invalidExpression`.
+- <a id="computed-selectors"></a>**Counts and tests with a condition** (*Since: Unreleased*).
+  `steps[:count step where step.active]` counts the elements whose condition is true, `steps[:any step where step.active]`
+  tells whether there is one, and `steps[:all step where step.active]` whether every element is one. They are those of
+  [scripts](Language.md#iterator-backed-selectors): a condition that gives false or nothing, such as a comparison with an
+  absent optional field or with `0 / 0`, does not pass, so an element without `extra` is not counted by
+  `[:count s where s.extra > 2]` and makes `[:all s where s.extra > 2]` false. `:any` stops at the first element that
+  passes and `:all` at the first that does not. Over an empty list the count is 0, `:any` false and `:all` true. A count is
+  a whole number without a unit and the other two are Booleans; none of them is ever absent, so a condition may read
+  optional fields without a guard. The condition is a Boolean expression, anything else is `schema.invalidExpression`;
+  it reads the element and the record as the projection of a sum does, and the list and the variable follow the rules of a
+  sum above, so `rows[:count row where row[:count] > 1]` counts the long rows, and a variable named as a field of the
+  record is `schema.duplicateName`. Schemas have no `:filter`, whose list could only be counted or
+  tested: `steps[:filter s where s.active][:count]` is `schema.syntax`, and `steps[:count s where s.active]` says it. The
+  points of a Poly take `[:count]` alone.
 - <a id="computed-field-order"></a>**Order.** Of its own schema a computed field reads the stored fields and the computed
   fields declared before it; naming a later one is `schema.invalidExpression`. Of another schema, on a path or through an
   element, it reads every field, whatever the order of declarations and files. Through a [recursive List](#recursion) the
@@ -1872,12 +1889,12 @@ schema :UI_Parameter as { name: :Tag max 32 key, optional: :Boolean default fals
 schema :UI_Slot as { name: :Tag max 32 key, optional: :Boolean default false }
 
 // Needs no slot filled.
-projection :UI_Page of :UI_View as { slots } where slots[:sum s => 0 when s.optional, otherwise 1] = 0
+projection :UI_Page of :UI_View as { slots } where slots[:all s where s.optional]
 
 // Needs neither a slot nor an argument.
 projection :UI_Plain of :UI_View as { slots, parameters } where
-  slots[:sum s => 0 when s.optional, otherwise 1] = 0 and
-  parameters[:sum p => 0 when p.optional, otherwise 1] = 0
+  slots[:all s where s.optional] and
+  parameters[:all p where p.optional]
 
 schema :UI_Route as { path: :Text max 128 key, view: @UI_View in :UI_Page }
 
@@ -1991,7 +2008,7 @@ the other declaration.*
 | `schema.packedTooWide` | a packed schema's fields take more than 64 bits or more than its declared `packed(n)` |
 | `schema.invalidAbstract` | an abstract schema is a field type, list element, union alternative, a bound or checked root, or a model root |
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields), the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) reads an optional field that may be absent without `has value` or `default`; a party value, which may be absent too, never asks for a guard |
-| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate, a second variable in one), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
+| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate or selector, a second variable in one), has a condition in a [selector](#computed-selectors) that is no Boolean, gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a network says [`trim text from client`](Network.md#trimmed-text) twice, a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
@@ -2145,14 +2162,15 @@ parentheses: `(field a b)` for `a.b`, `(item b)` for a projected element, litera
 `(quantity <unit> <n>)`, `(true)`, `(false)` and `(tag <name>)` (*Since: Unreleased*) with constants and lets replaced by their values, and every operation as
 `(<name> <operands>)`: `negate`, `not`, `abs`, `add`, `subtract`, `multiply`, `divide`, `less`, `lessOrEqual`,
 `greater`, `greaterOrEqual`, `equal`, `notEqual`, `and`, `or`, `choice` with values and conditions in pairs and the
-fallback last, `min`, `max`, `clamp`, `default`, `hasValue`, `sum` with the list and an optional projection, `count`, and
+fallback last, `min`, `max`, `clamp`, `default`, `hasValue`, `sum` with the list and an optional projection, `count` with
+the list and an optional condition, `any` and `all` with the list and the condition (*Since: Unreleased*), and
 the functions `power` (also for `²` and `³`, whose exponent is `(number 2e0)` or `(number 3e0)`), `sqrt` (also for `√`),
 `cbrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `hypot`, `exp`, `ln`, `floor`, `ceil`, `truncate`,
 `roundHalfEven`, `roundHalfUp`, `roundHalfDown`, `rad` and `deg`. A name in backticks is written as its plain name.
 A [visibility rule](Network.md#visibility-rules) writes `self` as `(self)`, `party.name` as `(party <name>)` and a
 [meta member](Network.md#visibility-meta-members) as `(meta <name> <handle>)`, with `root`, `id` or `part` and the
 handle's own form, so `self.@root.@id` is `(meta id (meta root (self)))` (*Since: Unreleased*).
-The variable of a projection is not written, so renaming it keeps the hash.
+The variable of a projection or condition is not written, so renaming it keeps the hash.
 
 `<type>` is written as:
 
@@ -3933,7 +3951,9 @@ argument.
   nothing from false. The few rules plain code lacks are helpers of one type `GesComputed` per generation (with the
   generation's suffix without a namespace): no negative zero, where binding cannot exclude one; the equality of GES numbers
   (whole numbers exactly, others within two ULPs); `min`, `max` and `clamp`, which give nothing for nothing; three-valued
-  `and`, `or` and comparisons; and the conversions to optional fields and ratios. Each sum is a private method with a loop.
+  `and`, `or` and comparisons; and the conversions to optional fields and ratios. Each sum is a private method with a loop, and
+  so is each count, `:any` and `:all` with a condition (*Since: Unreleased*), one method for both forms, which is left as soon
+  as the result is known.
   Functions and powers (*Since: 0.5.0*) call the same platform functions as the virtual machine: a square root is
   `Math.Sqrt` or `.squareRoot()` (through the helper `SquareRoot` only where the operand may be `-infinity`), rounding is
   `Math.Floor`, `Math.Round` or `.rounded(...)`, and the other functions are helpers such as `Sine`, `Power`, `Arctangent`

@@ -11,6 +11,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Counts and tests with a condition in computed fields of schemas (specs/Schemas.md#computed-selectors): in `.gess`,
+  `steps[:count step where step.active]` counts the elements that pass, and `steps[:any step where step.active]` and
+  `steps[:all step where step.active]` test them, also in the rules of filtered projections and of visibility. They mean what
+  they mean in scripts: a condition that gives nothing does not pass, and an empty List gives 0, false and true. All
+  runtimes and the generated C#, Swift and TypeScript code evaluate them. `:filter` stays out of schemas, and its error names
+  the count with a condition. Schemas without them keep their canonical form, hash and generated code.
 - Leases (specs/HostRuntime.md#leases, guide "Let one client at a time edit an entry"): who works on an entry is now data of its owner.
   - In `.gess`, `handle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s grace 60s` declares the *lease type* of `@Workflow`,
     with a record of the application for the holder. `idle` lies between 10 seconds and 24 hours, `grace` between 0 and 1 hour.

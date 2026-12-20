@@ -261,6 +261,61 @@ public sealed class GesComputedGeneratedCodeTests
         Assert.AreEqual(model, Model.Workflow.FromGesValue(value));
     }
 
+    // Counts and tests with a condition over records, integers, tags and handles; the second check has no score, so its conditions
+    // give nothing, and `high` and `exact` compare integers beyond 2^53.
+    [TestMethod]
+    public void SelectorsCountAndTestTheElementsThatPass()
+    {
+        var first = new Model.ProfileHandle(1);
+        List<Model.Check> checks = [new(6, [1, 4]), new(null, [9]), new(3, [2, 3, 1])];
+        List<long> levels = [9007199254740992, 5, 9007199254740993];
+        AssertChecklist(
+            new Model.Checklist(2, first, true, checks, levels, [Model.Rank.Boss, Model.Rank.Public, Model.Rank.Boss], [new(2), new(1, 7)]),
+            [1, 1.0 / 3.0, 2, 3, 2, 1],
+            [true, false, false, true, false]);
+        AssertChecklist(new Model.Checklist(null, null, true, [new(6, []), new(9, [5, 5])], [9007199254740993], [], [first]), [2, 1, 1, 2, 0, 1], [false, false, true, false, true]);
+        AssertChecklist(new Model.Checklist(4, first, true, [new(5, [])], [1], [Model.Rank.Private], [first, new(2)]), [1, 1, 0, 1, 0, 0], [false, true, true, true, false]);
+        AssertChecklist(new Model.Checklist(2, first, false, [], [], [], []), [0, null, 0, 0, 0, 0], [false, true, false, false, true]);
+    }
+
+    private static void AssertChecklist(Model.Checklist model, double?[] numbers, bool[] tests)
+    {
+        var bytes = new byte[256];
+        var bound = Set().Schema("Checklist").Bind();
+        var count = GesSchemaValues.Encode(bound, model.ToStoredValue(), bytes);
+        var value = GesSchemaValues.Decode(bound, bytes.AsSpan(0, count)).Value;
+        var wire = new Wire.Checklist();
+        wire.Read(bytes.AsSpan(0, count));
+        var converted = model.ToGesValue();
+        (string Name, double Model, double Wire)[] counted =
+        [
+            ("done", model.Done, wire.Done), ("share", model.Share, wire.Share), ("noted", model.Noted, wire.Noted),
+            ("opened", model.Opened, wire.Opened), ("bosses", model.Bosses, wire.Bosses), ("high", model.High, wire.High)
+        ];
+        foreach (var ((name, fromModel, fromWire), expected) in counted.Zip(numbers))
+        {
+            Assert.AreEqual(expected ?? double.NaN, fromModel, $"{name} of the model");
+            Assert.AreEqual(expected ?? double.NaN, fromWire, $"{name} of the wire record");
+            AssertNumber(Field(value, name), expected, name);
+            AssertNumber(Field(converted, name), expected, $"{name} of the model's value");
+        }
+
+        (string Name, bool Model, bool Wire)[] tested =
+        [
+            ("missing", model.Missing, wire.Missing), ("scored", model.Scored, wire.Scored), ("ready", model.Ready, wire.Ready),
+            ("watched", model.Watched, wire.Watched), ("exact", model.Exact, wire.Exact)
+        ];
+        foreach (var ((name, fromModel, fromWire), expected) in tested.Zip(tests))
+        {
+            Assert.AreEqual(expected, fromModel, $"{name} of the model");
+            Assert.AreEqual(expected, fromWire, $"{name} of the wire record");
+            Assert.AreEqual(GesValue.GesBoolean(expected), Field(value, name), name);
+            Assert.AreEqual(GesValue.GesBoolean(expected), Field(converted, name), $"{name} of the model's value");
+        }
+
+        Assert.AreEqual(model, Model.Checklist.FromGesValue(value));
+    }
+
     // A computed field reads one of the elements that stands behind it in the recursive schema.
     [TestMethod]
     public void RecursiveRecordsReadLaterComputedFieldsOfTheirElements()

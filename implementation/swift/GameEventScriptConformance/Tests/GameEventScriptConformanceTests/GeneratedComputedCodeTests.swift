@@ -166,6 +166,54 @@ final class GeneratedComputedCodeTests: XCTestCase {
         XCTAssertEqual(try ComputedModel.Workflow(gesValue: value), model, line: line)
     }
 
+    // Counts and tests with a condition over records, integers, tags and handles; the second check has no score, so its conditions
+    // give nothing, and `high` and `exact` compare integers beyond 2^53.
+    func testSelectorsCountAndTestTheElementsThatPass() throws {
+        let first = try ComputedModel.ProfileHandle(id: 1)
+        let second = try ComputedModel.ProfileHandle(id: 2)
+        let versioned = try ComputedModel.ProfileHandle(id: 1, version: 7)
+        let checks: [ComputedModel.Check] = [.init(score: 6, notes: [1, 4]), .init(score: nil, notes: [9]), .init(score: 3, notes: [2, 3, 1])]
+        let levels: [Int64] = [9_007_199_254_740_992, 5, 9_007_199_254_740_993]
+        let third: Double = 1.0 / 3.0
+        let full = ComputedModel.Checklist(limit: 2, owner: first, open: true, checks: checks, levels: levels, ranks: [.boss, .public, .boss], watchers: [second, versioned])
+        try assertChecklist(full, [1, third, 2, 3, 2, 1], [true, false, false, true, false])
+        let absent = ComputedModel.Checklist(open: true, checks: [.init(score: 6), .init(score: 9, notes: [5, 5])], levels: [9_007_199_254_740_993], watchers: [first])
+        try assertChecklist(absent, [2, 1, 1, 2, 0, 1], [false, false, true, false, true])
+        let passing = ComputedModel.Checklist(limit: 4, owner: first, open: true, checks: [.init(score: 5)], levels: [1], ranks: [.private], watchers: [first, second])
+        try assertChecklist(passing, [1, 1, 0, 1, 0, 0], [false, true, true, true, false])
+        try assertChecklist(.init(limit: 2, owner: first, open: false), [0, nil, 0, 0, 0, 0], [false, true, false, false, true])
+    }
+
+    private func assertChecklist(_ model: ComputedModel.Checklist, _ numbers: [Double?], _ tests: [Bool], line: UInt = #line) throws {
+        let bound = try Self.handleSet().schema("Checklist").bind()
+        let bytes = try GesSchemaValues.encode(bound, model.toStoredValue())
+        let value = try GesSchemaValues.decode(bound, bytes).value
+        let converted = model.toGesValue()
+        let wire = ComputedWire.Checklist()
+        _ = try wire.read(from: bytes)
+        let counted = ["done", "share", "noted", "opened", "bosses", "high"]
+        let modelNumbers: [Double] = [model.done, model.share, model.noted, model.opened, model.bosses, model.high]
+        let wireNumbers: [Double] = [wire.done, wire.share, wire.noted, wire.opened, wire.bosses, wire.high]
+        for (index, name) in counted.enumerated() {
+            let expected: Double? = numbers[index]
+            let expectedBits = (expected ?? .nan).bitPattern
+            XCTAssertEqual(modelNumbers[index].bitPattern, expectedBits, "\(name) of the model", line: line)
+            XCTAssertEqual(wireNumbers[index].bitPattern, expectedBits, "\(name) of the wire record", line: line)
+            assertNumber(value.asMap!.get(name), expected, name, line: line)
+            assertNumber(converted.asMap!.get(name), expected, "\(name) of the model's value", line: line)
+        }
+        let tested = ["missing", "scored", "ready", "watched", "exact"]
+        let modelTests: [Bool] = [model.missing, model.scored, model.ready, model.watched, model.exact]
+        let wireTests: [Bool] = [wire.missing, wire.scored, wire.ready, wire.watched, wire.exact]
+        XCTAssertEqual(modelTests, tests, line: line)
+        XCTAssertEqual(wireTests, tests, line: line)
+        for (index, name) in tested.enumerated() {
+            XCTAssertEqual(value.asMap!.get(name), .boolean(tests[index]), name, line: line)
+            XCTAssertEqual(converted.asMap!.get(name), .boolean(tests[index]), "\(name) of the model's value", line: line)
+        }
+        XCTAssertEqual(try ComputedModel.Checklist(gesValue: value), model, line: line)
+    }
+
     // A computed field reads one of the elements that stands behind it in the recursive schema.
     func testRecursiveRecordsReadLaterComputedFieldsOfTheirElements() throws {
         let model = ComputedModel.Branch(own: 1, branches: [.init(own: 2, branches: [.init(own: 3), .init(own: 4)]), .init(own: 5)])

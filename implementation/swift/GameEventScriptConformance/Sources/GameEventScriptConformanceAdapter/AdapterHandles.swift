@@ -22,7 +22,20 @@ struct AdapterHandles {
     // the change check (specs/HostRuntime.md#change-checks).
     let reader = OwnedReader()
 
+    // The leases the host enforces with their traced policy and listener.
+    private let leased = ScriptedLeases()
+
     private init(_ store: Input) { self.store = store }
+
+    // The lease type a submitted request names its session for.
+    var leaseType: GesHandleType? { leased.leases?.type }
+
+    // Runs one step on the leases of the host; only the clock actions move time.
+    func stepLeases(_ step: Input) throws -> Bool {
+        guard let leases = leased.leases, let observed = leased.observed else { return false }
+        try observed.step(leases, nil, step)
+        return true
+    }
 
     static func from(_ test: Input) -> AdapterHandles? { test["handles"].map(AdapterHandles.init) }
 
@@ -31,7 +44,7 @@ struct AdapterHandles {
             store,
             [
                 "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "views", "held", "access", "sources", "storage", "streams", "validators", "participants",
-                "changeTimeoutMicroseconds", "compensationWindowMicroseconds", "routes", "listeners",
+                "changeTimeoutMicroseconds", "compensationWindowMicroseconds", "routes", "listeners", "leases",
             ]
         )
         try AdapterChanges.validate(store)
@@ -86,7 +99,7 @@ struct AdapterHandles {
     }
 
     // Registers a fresh scripted resolver for every selected type of the host store.
-    func register(_ builder: GesHostBuilder) throws {
+    func register(_ builder: GesHostBuilder, _ clock: any GesClock) throws {
         let resolvers = try store.required("resolvers")
         let selected = resolvers == .null ? nil : Set(try Validation.strings(resolvers))
         var answers: [GesHandle: [Input]] = [:]
@@ -113,6 +126,12 @@ struct AdapterHandles {
         let streams = Set(try Validation.strings(store.required("streams")))
         let routed = Set((try store.required("routes").objectValue ?? []).map(\.key))
         for type in set.handleTypes {
+            if let setup = store["leases"], setup != .null, setup["type"]?.stringValue == type.name {
+                let made = try LeaseObservations.make(type, clock, setup)
+                (leased.leases, leased.observed) = (made.leases, made.observed)
+                try builder.withLeases(made.leases)
+                continue
+            }
             // Another host owns a routed type, so only a cache resolver may serve it here.
             if routed.contains(type.name) && !caches.contains(type.name) { continue }
             if storage.contains(type.name) {
@@ -142,11 +161,13 @@ struct AdapterHandles {
     func clear() {
         records.storeChanges.removeAll()
         records.sourceWatches.removeAll()
+        _ = leased.observed?.takeTrace()
     }
 
     func capture(_ observation: inout [String: Any]) {
         observation["storeChanges"] = records.storeChanges
         observation["sourceWatches"] = records.sourceWatches
+        observation["leases"] = leased.observed?.takeTrace() ?? []
     }
 
     // Checks one reported batch: each change names a handle, its kind and, unless removed, its record literal.
@@ -307,6 +328,12 @@ private struct ScriptedModel: GesModel {
     func toGesValue() -> GesValue { RecordForms.lazy(record) }
 
     func toStoredValue() -> GesValue { record }
+}
+
+// The leases of the host, created with its resolvers.
+private final class ScriptedLeases {
+    var leases: GesLeases?
+    var observed: LeaseObservations?
 }
 
 // The waiters of pending answers, kept until the next step reports them arrived.

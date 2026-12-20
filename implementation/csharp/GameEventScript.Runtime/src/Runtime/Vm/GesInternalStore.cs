@@ -126,8 +126,11 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The native listener of the store's changes (specs/HostRuntime.md#store-listeners).
     internal IGesStoreListener? Listener { get; set; }
 
-    // Whether a commit records the store's events: while a send watches it or a listener hears it.
-    internal bool RecordsEvents => Watchers > 0 || Listener is not null;
+    // Whether the host enforces leases on the type's entries, which end with them.
+    internal bool Leased { get; set; }
+
+    // Whether a commit records the store's events: while a send watches it, a listener hears it or leases end with its entries.
+    internal bool RecordsEvents => Watchers > 0 || Listener is not null || Leased;
 
     // The logical bytes of all entries.
     internal long Bytes { get; private set; }

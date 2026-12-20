@@ -67,6 +67,13 @@ public sealed partial class GameEventScriptHost
         var conflict = false;
         foreach (var image in record.Images)
         {
+            // An entry that a client leases is not undone under its holder.
+            if (IsLeased(image.Entry))
+            {
+                conflict = true;
+                continue;
+            }
+
             if (storage.Store(image.Entry.TypeName) is not { } store || !ChangeChecker.Shadow(store, image.Entry))
             {
                 conflict = true;

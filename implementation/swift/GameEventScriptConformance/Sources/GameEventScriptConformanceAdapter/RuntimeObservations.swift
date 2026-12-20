@@ -78,7 +78,7 @@ final class HostScenario {
         if let publishSink { builder.withPublishSink(publishSink) }
         if let clock { builder.withClock(clock) }
         if let window = test["limits"]?["idempotencyWindowMicroseconds"]?.integerValue { builder.withIdempotencyWindow(Int64(window)) }
-        try handles?.register(builder)
+        try handles?.register(builder, clock ?? GesVirtualClock())
         if let changes { try handles?.registerChanges(builder, changes) }
         return try builder.build()
     }
@@ -180,6 +180,10 @@ final class HostScenario {
                 }
                 if operation == "checkChangeRequest" {
                     results.append(["result": try changes.check(action.required("target")), "errors": [Any]()])
+                    continue
+                }
+                if operation == "lease" {
+                    results.append(["result": try handles?.stepLeases(action.required("target")) ?? false, "errors": [Any]()])
                     continue
                 }
                 if operation == "answerChangeRequest" {

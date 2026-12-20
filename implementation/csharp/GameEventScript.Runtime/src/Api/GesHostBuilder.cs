@@ -199,6 +199,30 @@ public sealed class GesHostBuilder
         return AddSource(type, new GesHandleBinding(type, source, GesHandleSourceKind.Writable));
     }
 
+    private List<GesLeases>? _leases;
+
+    /// <summary>
+    /// Registers leases at the host that owns the leased type (specs/HostRuntime.md#leases-in-a-host): their
+    /// <see cref="GesLeases.Type"/> becomes a read-only source that scripts read and watch, the host rejects a change request
+    /// against another session's lease with <see cref="GesTransactionReason.Leased"/> before its validators, compensates no entry
+    /// under a lease, and ends the leases on entries it removes. A server end or connection may share them, in any order.
+    /// </summary>
+    /// <param name="leases">
+    /// The leases. They are shared by every host this builder builds afterwards and used from the host's serial path.
+    /// </param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="leases"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The lease type already has a source, or a change route in this builder.</exception>
+    public GesHostBuilder WithLeases(GesLeases leases)
+    {
+        if (leases is null) throw new ArgumentNullException(nameof(leases));
+        AddSource(leases.Type, new GesHandleBinding(leases.Type, leases.HostResolver));
+        (_leases ??= []).Add(leases);
+        return this;
+    }
+
+    private bool HasLeases(string typeName) => _leases?.Exists(leases => string.Equals(leases.Type.Name, typeName, StringComparison.Ordinal)) == true;
+
     private GesHostBuilder AddSource(GesHandleType type, GesHandleBinding binding)
     {
         if (string.Equals(type.Name, GesHandleType.TransactionTypeName, StringComparison.Ordinal))
@@ -294,7 +318,7 @@ public sealed class GesHostBuilder
     /// <param name="validator">The validator. It is shared by every host this builder builds afterwards.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="validator"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The type has no owned source in this builder or already has a validator.</exception>
+    /// <exception cref="ArgumentException">The type has no owned source in this builder, is served by leases or already has a validator.</exception>
     public GesHostBuilder WithChangeValidator(string typeName, IGesChangeValidator validator)
     {
         if (typeName is null) throw new ArgumentNullException(nameof(typeName));
@@ -302,6 +326,7 @@ public sealed class GesHostBuilder
         if (_handleResolvers?.TryGetValue(typeName, out var binding) != true || !binding!.Type.HasState ||
             binding.Kind == GesHandleSourceKind.Resolver && binding.Resolver.Authority != GesHandleAuthority.Authoritative)
             throw new ArgumentException($"The handle type {typeName} has no owned source in this builder.", nameof(typeName));
+        if (HasLeases(typeName)) throw new ArgumentException($"The leases of {typeName} decide its requests themselves.", nameof(typeName));
         _changeValidators ??= new Dictionary<string, IGesChangeValidator>(StringComparer.Ordinal);
         if (_changeValidators.ContainsKey(typeName)) throw new ArgumentException($"The handle type {typeName} already has a change validator.", nameof(typeName));
         _changeValidators.Add(typeName, validator);
@@ -317,7 +342,7 @@ public sealed class GesHostBuilder
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="participant"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The type has no read-only authoritative resolver with a state in this builder or already has a participant.
+    /// The type has no read-only authoritative resolver with a state in this builder, is served by leases or already has a participant.
     /// </exception>
     public GesHostBuilder WithChangeParticipant(string typeName, IGesChangeParticipant participant)
     {
@@ -326,6 +351,7 @@ public sealed class GesHostBuilder
         if (_handleResolvers?.TryGetValue(typeName, out var binding) != true || binding!.Kind != GesHandleSourceKind.Resolver ||
             !binding.Type.HasState || binding.Resolver.Authority != GesHandleAuthority.Authoritative)
             throw new ArgumentException($"The handle type {typeName} has no read-only authoritative resolver in this builder.", nameof(typeName));
+        if (HasLeases(typeName)) throw new ArgumentException($"The leases of {typeName} decide its requests themselves.", nameof(typeName));
         _changeParticipants ??= new Dictionary<string, IGesChangeParticipant>(StringComparer.Ordinal);
         if (_changeParticipants.ContainsKey(typeName)) throw new ArgumentException($"The handle type {typeName} already has a change participant.", nameof(typeName));
         _changeParticipants.Add(typeName, participant);
@@ -476,6 +502,7 @@ public sealed class GesHostBuilder
             _changeParticipants is null ? null : new(_changeParticipants, StringComparer.Ordinal),
             _changeTimeout,
             _compensationWindow);
+        if (_leases is { } leases) host.AttachLeases(leases);
         return host;
     }
 }

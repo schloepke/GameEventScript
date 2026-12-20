@@ -35,7 +35,7 @@ internal static class ApiObservations
             case "environment": builder.WithExternalTypeRegistry(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Registry); break;
             case "mismatch": builder.WithExternalTypeRegistry(new MismatchRegistry()); break;
         }
-        AdapterHandles.From(test)?.Register(builder);
+        AdapterHandles.From(test)?.Register(builder, new VirtualClock());
         var host = builder.Build();
         try
         {

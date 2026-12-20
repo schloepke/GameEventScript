@@ -82,6 +82,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         } else {
             observation["storeChanges"] = [[String: Any]]()
             observation["sourceWatches"] = [[String: Any]]()
+            observation["leases"] = [String]()
         }
     }
 
@@ -155,7 +156,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
 
     // Submits the request; the host answers the sink at its next pump, or at once with a full queue.
     func submit(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
-        try host.submitChangeRequest(Self.request(target), sink: self)
+        try host.submitChangeRequest(Self.request(target, leaseType: handles?.leaseType), sink: self)
         return true
     }
 
@@ -239,8 +240,9 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         try Validation.require((target["id"]?.integerValue ?? -1) >= 0 && (try decision(target.required("decision"), nil)) != nil)
     }
 
-    static func request(_ target: Input) throws -> GesChangeRequest {
-        try Validation.fields(target, ["author", "transaction", "operations"], optional: ["key", "overwrite"])
+    // `leaseType` names the leases the request's `session` belongs to, for a request a host with leases decides.
+    static func request(_ target: Input, leaseType: GesHandleType? = nil) throws -> GesChangeRequest {
+        try Validation.fields(target, ["author", "transaction", "operations"], optional: ["key", "overwrite", "session"])
         let operations = try Validation.array(target.required("operations")).map(operation)
         guard let author = target["author"]?.integerValue, let transaction = target["transaction"]?.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid change request.") }
         var key: GesValue?
@@ -248,7 +250,9 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
             guard let parsed = try GesValue(strictLiteral: target.text("key")) else { throw ConformanceExecutionError.invalidInput("The change key is no data literal.") }
             key = parsed
         }
-        return try GesChangeRequest(author: author, transaction: Int64(transaction), operations: operations, overwrite: target["overwrite"]?.boolValue == true, key: key)
+        let request = try GesChangeRequest(author: author, transaction: Int64(transaction), operations: operations, overwrite: target["overwrite"]?.boolValue == true, key: key)
+        guard let leaseType, let session = target["session"]?.integerValue else { return request }
+        return try request.withLeaseSession(Int64(session), for: leaseType)
     }
 
     private static func operation(_ item: Input) throws -> GesChangeOperation {

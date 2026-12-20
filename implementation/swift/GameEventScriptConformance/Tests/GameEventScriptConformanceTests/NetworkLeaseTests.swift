@@ -440,6 +440,88 @@ final class NetworkLeaseTests: XCTestCase {
         XCTAssertGreaterThan(others, 1000)
         XCTAssertGreaterThan(hidden, 300)
     }
+
+    // The end and the owner's host enforce the same leases, registered at either first: the host checks the requests the end passed
+    // on with the session the connection names, and every change of a lease reaches the client once.
+    func testAnEndAndTheOwnersHostShareLeases() throws {
+        for hostFirst in [true, false] {
+            let set = try GesSchemaSet(parsing: source)
+            let (workflow, lease) = (try set.handleType("Workflow"), try set.handleType("WorkflowLease"))
+            let pair = try GesNetworkPair.synchronous(network: set.network("Desk").bind(), token: [1], options: .inProcess())
+            let leases = try GesLeases(type: lease, clock: pair.server.clock, policy: Policy())
+            let rows = Rows()
+
+            func makeHost() throws -> GameEventScriptHost {
+                let host = try GameEventScriptHost.makeBuilder().withClock(pair.server.clock).withHandleSource(rows, for: workflow).withLeases(leases)
+                    .withStoreListener(pair.server.storeListener, for: "Workflow").build()
+                _ = try host.start()
+                return host
+            }
+
+            var made = hostFirst ? try makeHost() : nil
+            try pair.server.addLeases(leases)
+            if made == nil { made = try makeHost() }
+            let host = made!
+            var answer: GesTransactionReason?
+            var updates = 0
+            var received: GesChangeRequest?
+            var onRequest: (() throws -> Void)?
+
+            func poll() throws {
+                for _ in 0..<3 {
+                    try pair.client.poll { event in
+                        if event.kind == .changeAnswered { answer = event.reason }
+                        if event.kind == .storeUpdated { updates += 1 }
+                    }
+                    var pending: GesChangeRequest?
+                    try pair.server.poll { event in
+                        if event.kind == .clientConnected { try pair.server.connection(client: event.client).own(workflow, resolver: rows, party: 1, host: host) }
+                        if event.kind == .changeRequested { pending = event.changeRequest }
+                    }
+                    if let pending {
+                        try onRequest?()
+                        received = pending
+                        host.submitChangeRequest(pending, sink: try pair.server.connection(client: 0).changeAnswers)
+                    }
+                    while !host.isIdle { _ = try host.executeFrame(opcodeBudget: 1_000) }
+                }
+            }
+
+            func send(_ transaction: Int64, _ verb: GesChangeVerb, _ id: Int64, _ field: String? = nil, _ operand: GesValue = .nothing) throws {
+                let operation = try GesChangeOperation(verb: verb, typeName: "Workflow", entry: entry(id), field: field, operand: operand)
+                try pair.client.connection.changeRoute.send(transaction, key: nil, operations: [operation], overwrite: false)
+                try poll()
+            }
+
+            try poll()
+            _ = try pair.client.connection.changeRoute.subscribe(.forStore("WorkflowLease"))
+            try poll()
+            try pair.client.connection.changeRoute.send(1, key: nil, operations: request(1, 1).operations, overwrite: false)
+            try poll()
+            XCTAssertEqual(answer, GesTransactionReason.none)
+            XCTAssertEqual(updates, 1)
+
+            // The holder's request passes both checks, since the connection names its session.
+            try send(2, .set, 1, "name", .text("next"))
+            XCTAssertEqual(answer, GesTransactionReason.none)
+            XCTAssertEqual(received?.leaseSession(for: lease), try pair.server.leaseSession(client: 0, type: lease))
+
+            // One that passed the end while the entry was free meets the lease of another session at the host.
+            onRequest = { XCTAssertTrue(try leases.request(request(2, 9), session: leases.openSession()).accepted) }
+            try send(3, .set, 2, "name", .text("next"))
+            onRequest = nil
+            XCTAssertEqual(answer, .leased)
+            XCTAssertEqual(updates, 2)
+
+            // The host's own commit removes a leased entry, which ends its lease for the client and the host once.
+            try send(4, .remove, 1)
+            XCTAssertEqual(answer, GesTransactionReason.none)
+            XCTAssertNil(leases.holder(of: entry(1)))
+            XCTAssertEqual(updates, 3)
+            XCTAssertNil(try pair.client.connection.store(lease)["1"])
+            XCTAssertNotNil(try pair.client.connection.store(lease)["2"])
+        }
+    }
 }
 
 private func entry(_ id: Int64) -> GesHandle { try! GesHandle(typeName: "Workflow", id: .integer(id)) }
@@ -556,6 +638,19 @@ private final class Workflows: GesHandleResolver {
     }
 
     func handles(root: GesHandle?) throws -> [GesHandle]? { Array(states.keys) }
+}
+
+// The workflows as a writable source of the owner's host.
+private final class Rows: GesHandleSource {
+    private var states: [GesHandle: GesValue] = [entry(1): state("one"), entry(2): state("two")]
+
+    var authority: GesHandleAuthority { .authoritative }
+
+    func resolve(_ call: GesHandleResolveCall) throws { if let state = states[call.handle] { try call.setState(state) } else { try call.setMissing() } }
+
+    func handles(root: GesHandle?) throws -> [GesHandle]? { Array(states.keys) }
+
+    func commit(_ changes: [GesHandleChange]) throws { for change in changes { states[change.handle] = change.kind == .removed ? nil : change.state } }
 }
 
 // Shows its entries to party 2 only.

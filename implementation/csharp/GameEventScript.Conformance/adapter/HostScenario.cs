@@ -30,7 +30,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         {
             var operation = action.GetProperty("operation").GetString();
             var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "submitChangeRequest" or "checkChangeRequest" or "answerChangeRequest"
-                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage"
+                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage" or "lease"
                 ? ""
                 : action.GetProperty("target").GetString()!;
             try
@@ -56,6 +56,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "answerChangeRequest" => changes.Answer(host, action.GetProperty("target")),
                     "receiveChangeAnswer" => AdapterChanges.Receive(host, action.GetProperty("target")),
                     "compensateChangeRequest" => changes.Compensate(host, action.GetProperty("target")),
+                    "lease" => handles is not null && handles.StepLeases(action.GetProperty("target")),
                     "receiveCompensationAnswer" => AdapterChanges.ReceiveCompensation(host, action.GetProperty("target")),
                     _ => throw new ArgumentException("Unknown host action.")
                 };
@@ -247,6 +248,12 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 if (operation is "submitChangeRequest" or "checkChangeRequest")
                 {
                     AdapterChanges.ValidateSubmit(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "lease")
+                {
+                    RuntimeValues.Fields(action.GetProperty("target"), "action", "target");
                     continue;
                 }
 

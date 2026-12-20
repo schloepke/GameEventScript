@@ -347,6 +347,7 @@ extension GameEventScriptHost {
         checker.modelChecks = modelChecks
         defer { checker.bindings = [:] }
         checker.route(request, changeParticipants)
+        if !leases.isEmpty && !storage.rejected { checkLeases(request) }
         if !storage.rejected { try validate(request) }
         if !storage.rejected { try checker.check(request) }
         if !checker.conflicts.isEmpty {

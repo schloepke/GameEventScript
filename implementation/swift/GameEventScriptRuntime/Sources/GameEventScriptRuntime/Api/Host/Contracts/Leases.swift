@@ -63,7 +63,10 @@ public final class GesLeases {
 
     /// The owned source of the lease type's entries, one per lease with the record of its holder, for whoever reads the type
     /// like any owned type: a network connection, a host or a change check. It enumerates and keeps the leases alive.
-    public var resolver: any GesHandleResolver { Source(leases: self) }
+    public var resolver: any GesHandleResolver { Source(leases: self, advances: true) }
+
+    // The same source for a host, which ends due leases itself before a handler runs, so that a read never ends one.
+    var hostResolver: any GesHandleResolver { Source(leases: self, advances: false) }
 
     /// The earliest time of the clock at which a lease ends by itself, when ``advance()`` should be called; `Int64.max` without
     /// one.
@@ -199,6 +202,11 @@ public final class GesLeases {
     ///   against the request.
     public func check(_ request: GesChangeRequest, session: Int64) -> [GesChangeIssue] {
         advance()
+        return issues(request, session: session)
+    }
+
+    // The same without ending due leases, for a host in the midst of a request.
+    func issues(_ request: GesChangeRequest, session: Int64) -> [GesChangeIssue] {
         var issues: [GesChangeIssue] = []
         if leases.isEmpty { return issues }
         for (index, operation) in request.operations.enumerated() where covered.contains(operation.typeName) && isHeldByAnother(operation.entry, session) {
@@ -219,6 +227,9 @@ public final class GesLeases {
         guard let lease = find(entry) else { return true }
         return lease.session.number == session
     }
+
+    // Whether a session holds the lease of an entry, without ending due leases.
+    func isLeased(_ entry: GesHandle) -> Bool { find(entry) != nil }
 
     /// Gives the holder of an entry's lease.
     ///
@@ -482,11 +493,15 @@ public final class GesLeases {
     // The entries of the lease type as their owner reads them.
     private final class Source: GesHandleResolver {
         private let leases: GesLeases
+        private let advances: Bool
 
-        init(leases: GesLeases) { self.leases = leases }
+        init(leases: GesLeases, advances: Bool) {
+            self.leases = leases
+            self.advances = advances
+        }
 
         func resolve(_ call: GesHandleResolveCall) throws {
-            leases.advance()
+            if advances { leases.advance() }
             if leases.isLeaseType(call.handle.typeName), let lease = leases.find(call.handle) {
                 try call.setState(lease.state)
             } else {
@@ -495,7 +510,7 @@ public final class GesLeases {
         }
 
         func handles(root: GesHandle?) throws -> [GesHandle]? {
-            leases.advance()
+            if advances { leases.advance() }
             guard let root else { return leases.leases.map(\.entry) }
             return leases.find(root).map { [$0.entry] } ?? []
         }

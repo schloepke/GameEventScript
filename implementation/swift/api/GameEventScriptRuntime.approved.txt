@@ -580,6 +580,7 @@ symbol {"access":"public","declaration":"@discardableResult func withHandleResol
 symbol {"access":"public","declaration":"@discardableResult func withHandleSource(_ source: any GesHandleSource, for type: GesHandleType) throws -> Self","kind":"swift.method","path":"GameEventScriptRuntime.GesHostBuilder.withHandleSource(_:for:)"}
 symbol {"access":"public","declaration":"@discardableResult func withHandleStorage(_ type: GesHandleType) throws -> Self","kind":"swift.method","path":"GameEventScriptRuntime.GesHostBuilder.withHandleStorage(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withIdempotencyWindow(_ microseconds: Int64) -> Self","kind":"swift.method","path":"GameEventScriptRuntime.GesHostBuilder.withIdempotencyWindow(_:)"}
+symbol {"access":"public","declaration":"@discardableResult func withLeases(_ leases: GesLeases) throws -> Self","kind":"swift.method","path":"GameEventScriptRuntime.GesHostBuilder.withLeases(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withModelChecks(_ enabled: Bool = true) -> Self","kind":"swift.method","path":"GameEventScriptRuntime.GesHostBuilder.withModelChecks(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withProfiler(_ value: any GesProfiler) -> Self","kind":"swift.method","path":"GameEventScriptRuntime.GesHostBuilder.withProfiler(_:)"}
 symbol {"access":"public","declaration":"@discardableResult func withPublishSink(_ value: any GesPublishSink) -> Self","kind":"swift.method","path":"GameEventScriptRuntime.GesHostBuilder.withPublishSink(_:)"}
@@ -1274,6 +1275,7 @@ symbol {"access":"public","declaration":"func json() throws -> String","kind":"s
 symbol {"access":"public","declaration":"func key(at index: Int) -> String","kind":"swift.method","path":"GameEventScriptRuntime.GesDataMap.key(at:)"}
 symbol {"access":"public","declaration":"func key(at index: Int) -> String","kind":"swift.method","path":"GameEventScriptRuntime.GesValueMap.key(at:)"}
 symbol {"access":"public","declaration":"func kindAt(_ index: Int) -> GesBytecodeTypeKind","kind":"swift.method","path":"GameEventScriptRuntime.GesMessageArguments.kindAt(_:)"}
+symbol {"access":"public","declaration":"func leaseSession(for leaseType: GesHandleType) -> Int64","kind":"swift.method","path":"GameEventScriptRuntime.GesChangeRequest.leaseSession(for:)"}
 symbol {"access":"public","declaration":"func load(_ program: GameEventScriptProgram, priority: Int = 0) throws -> GesProgramInstance","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptHost.load(_:priority:)"}
 symbol {"access":"public","declaration":"func makeIterator() -> GesMessageArguments.Iterator","kind":"swift.method","path":"GameEventScriptRuntime.GesMessageArguments.makeIterator()"}
 symbol {"access":"public","declaration":"func makeIterator() -> GesValueMap.Iterator","kind":"swift.method","path":"GameEventScriptRuntime.GesDataMap.makeIterator()"}
@@ -1409,6 +1411,7 @@ symbol {"access":"public","declaration":"func watchesChanged(_ host: GameEventSc
 symbol {"access":"public","declaration":"func watchesChanged(_ host: GameEventScriptHost) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleResolver.watchesChanged(_:)"}
 symbol {"access":"public","declaration":"func withArguments(_ arguments: [GesValue]) throws -> GameEventScriptMessage","kind":"swift.method","path":"GameEventScriptRuntime.GesMessageSignature.withArguments(_:)"}
 symbol {"access":"public","declaration":"func withLeadingArgument(name label: String?, value: GesValue, tags: GesMessageTags = .empty) throws -> GameEventScriptMessage","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptMessage.withLeadingArgument(name:value:tags:)"}
+symbol {"access":"public","declaration":"func withLeaseSession(_ session: Int64, for leaseType: GesHandleType) throws(GesApiError) -> GesChangeRequest","kind":"swift.method","path":"GameEventScriptRuntime.GesChangeRequest.withLeaseSession(_:for:)"}
 symbol {"access":"public","declaration":"func withProjection(_ projection: String) throws(GesApiError) -> GesHandle","kind":"swift.method","path":"GameEventScriptRuntime.GesHandle.withProjection(_:)"}
 symbol {"access":"public","declaration":"func withTags(_ tags: GesMessageTags) -> GameEventScriptMessage","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptMessage.withTags(_:)"}
 symbol {"access":"public","declaration":"func withTags(_ tags: [String]) throws -> GameEventScriptMessage","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptMessage.withTags(_:)"}

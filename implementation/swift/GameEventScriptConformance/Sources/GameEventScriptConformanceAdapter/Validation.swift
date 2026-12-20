@@ -268,6 +268,10 @@ enum Validation {
                     try AdapterChanges.validateSubmit(action.required("target"))
                     continue
                 }
+                if operation == "lease" {
+                    try fields(action.required("target"), ["action", "target"])
+                    continue
+                }
                 if operation == "answerChangeRequest" {
                     try AdapterChanges.validateAnswer(action.required("target"))
                     continue

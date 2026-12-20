@@ -147,13 +147,13 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_compare_checks_only_expected_channels(self):
         seen = []
-        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': []}
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': [], 'leases': []}
         change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([], seen)
         change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
         with self.assertRaises(InvalidDocument):
-            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': []}, identity, lambda *args: None)
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeChecks': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': [], 'rootRules': [], 'loadOrphans': [], 'leases': []}, identity, lambda *args: None)
 
 
     def test_root_rules_and_load_orphans(self):

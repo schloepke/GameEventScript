@@ -37,11 +37,14 @@ final class LeaseObservations: GesLeasePolicy, GesStoreListener {
         return (observed, leases)
     }
 
-    // The lines traced since the last call, as a network case shows them.
-    func takeLines() -> [String] {
+    // The lines traced since the last call.
+    func takeTrace() -> [String] {
         defer { trace.removeAll() }
-        return trace.map { "lease " + $0 }
+        return trace
     }
+
+    // The same as a network case shows them.
+    func takeLines() -> [String] { takeTrace().map { "lease " + $0 } }
 
     func decide(_ request: GesLeaseRequest) throws -> GesLeaseDecision {
         let held = request.holder.map { " held by \($0.session)" } ?? ""
@@ -66,7 +69,7 @@ final class LeaseObservations: GesLeasePolicy, GesStoreListener {
         if !removed.isEmpty { trace.append("removed " + Self.list(removed)) }
     }
 
-    // Runs a step; a network case has no clock here, since only its advance steps move time.
+    // Runs a step; a network or script case has no clock here, since only its advance steps move time.
     func step(_ leases: GesLeases, _ clock: GesVirtualClock?, _ step: Input) throws {
         let target = try step.required("target")
         switch try step.text("action") {

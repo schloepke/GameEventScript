@@ -61,7 +61,7 @@ internal static class AllocationObservations
                 .WithRuntimeLimits(RuntimeObservations.CreateLimits(runtime.GetProperty("limits")));
             if (observer is not null) builder.WithRuntimeObserver(observer);
             RuntimeRandom.Configure(builder, runtime.GetProperty("random"));
-            handles?.Register(builder);
+            handles?.Register(builder, new VirtualClock());
             var host = builder.Build();
             host.Load(program);
             host.Start();

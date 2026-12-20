@@ -93,6 +93,4 @@ def prepare(raw):
 
 
 def trace(raw):
-    if not isinstance(raw, list) or any(not isinstance(line, str) for line in raw):
-        raise InvalidDocument('A lease trace is a list of lines')
-    return raw
+    return change_checks.lease_lines(raw)

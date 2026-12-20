@@ -1235,8 +1235,9 @@ refusal is the answer:
 
 So `#leased` comes before any event, base check or parked conflict. A request whose [key](#rights-to-change) the owner's host
 knows passes, as with rights, since a repeat only fetches the first answer; when the key is free again the host rejects it with `#leased`
-and the same issues. Requests are decided in the order they arrive: a request that saves an entry and the next one that gives its lease
-back work in one packet. An application that decides requests later must itself handle a lease that ended in between.
+and the same issues. A request that passes names the other side's session of every lease type, its
+`LeaseSession(type)`, so an owner's host that [has the leases](HostRuntime.md#leases-in-a-host) checks it once more when it decides it. Requests are decided in the order they arrive: a request that saves an entry and the next one that gives its lease
+back work in one packet. An application that decides requests later without such a host must itself handle a lease that began or ended in between.
 
 ##### Pushed leases
 

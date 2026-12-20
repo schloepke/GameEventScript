@@ -1857,7 +1857,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 > **Since: Unreleased**
 
 An owner keeps the [leases](HostRuntime.md#leases) of one [lease type](Schemas.md#leases) in `GesLeases`, with or without a host; a network
-connection or server end [enforces them](Network.md#leases) on its clients.
+connection or server end [enforces them](Network.md#leases) on its clients, and a [host](HostRuntime.md#leases-in-a-host) on the requests it decides.
 
 | Concept | C# | Swift |
 | --- | --- | --- |
@@ -1868,6 +1868,8 @@ connection or server end [enforces them](Network.md#leases) on its clients.
 | ends | `Release(entry)` returning `bool`, `Release(where)` with a `Func<GesLeaseHolder, bool>` and `ReleaseSession(session)`, both returning the number of leases ended, `Removed(entries)` | `release(_:) -> Bool`, `release(where:) rethrows -> Int`, `releaseSession(_:) -> Int`, `removed(_:)` |
 | time | `Advance()`, `NextDeadline` (`long.MaxValue` without one) | `advance()`, `nextDeadline` (`Int64.max` without one) |
 | readers | `Resolver` (`IGesHandleResolver`), `Attach(listener)` and `Detach(listener)` with an `IGesStoreListener` ([lease readers](HostRuntime.md#lease-readers)) | `resolver`, `attach(_:)`, `detach(_:)` with a `GesStoreListener` |
+| host | `GesHostBuilder.WithLeases(leases)`; `ArgumentException` for a lease type that has a source or a change route, and from `WithChangeValidator` and `WithChangeParticipant` for a type with leases | `withLeases(_:) throws` |
+| sender's session | `GesChangeRequest.WithLeaseSession(leaseType, session)` returning a copy, `LeaseSession(leaseType)` returning `long`, 0 for none; `ArgumentOutOfRangeException` for a negative number, `ArgumentException` for a type that is no lease type | `withLeaseSession(_:for:) throws -> GesChangeRequest`, `leaseSession(for:) -> Int64` |
 | policy | `interface IGesLeasePolicy { GesLeaseDecision Decide(GesLeaseRequest request); void Failed(Exception exception) }` ([lease policy](HostRuntime.md#lease-policy)); `Failed` does nothing by default | `protocol GesLeasePolicy` with `decide(_:) throws -> GesLeaseDecision` and `failed(_:)`, which does nothing by default |
 | wanted lease | `sealed class GesLeaseRequest` with `Entry`, `Session`, `Party`, `PartyValues`, `IdleMicroseconds`, `TakeOver`, `Holder` | `struct GesLeaseRequest` with the same properties in camel case |
 | decision | `sealed class GesLeaseDecision` with `Grant(state, idleMicroseconds = long.MaxValue, graceMicroseconds = long.MaxValue)`, `Leased`, `Refuse(detail = null)`; `ArgumentException` for a detail that is no tag name | `struct GesLeaseDecision` with `grant(_:idleMicroseconds:graceMicroseconds:)`, `leased`, `refuse(detail:) throws` |

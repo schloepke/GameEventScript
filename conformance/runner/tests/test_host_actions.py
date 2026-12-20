@@ -54,6 +54,21 @@ class HostActionTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([{'acceptSubscription': broken}], {'main'}, [], set())
 
+    def test_lease_takes_one_step_without_a_clock(self):
+        self.assertEqual([{'operation': 'lease', 'target': {'action': 'open', 'target': True}}],
+                         actions([{'lease': {'open': True}, 'expectResult': True}], {'main'}, [], set()))
+        self.assertEqual({'action': 'advance', 'target': 0}, actions([{'lease': {'advance': 0}}], {'main'}, [], set())[0]['target'])
+        for broken in ('open', {}, {'open': True, 'close': 1}, {'clock': 5}, {'advance': 5}, {'advanceMicroseconds': 5}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([{'lease': broken}], {'main'}, [], set())
+
+    def test_only_a_submitted_request_names_a_session(self):
+        request = {'author': 2, 'transaction': 1, 'session': 3, 'operations': [{'verb': 'remove', 'type': 'Target', 'entry': '@Target:1'}]}
+        self.assertEqual(request, actions([{'submitChangeRequest': request}], {'main'}, [], set())[0]['target'])
+        for operation, broken in (('checkChangeRequest', request), ('submitChangeRequest', {**request, 'session': -1}), ('submitChangeRequest', {**request, 'session': '3'})):
+            with self.subTest(operation=operation, broken=broken), self.assertRaises(InvalidDocument):
+                actions([{operation: broken}], {'main'}, [], set())
+
     def test_load_stores_takes_a_document_and_types(self):
         load = {'document': ':Store of @Unit\n', 'types': ['Unit']}
         self.assertEqual([{'operation': 'loadStores', 'target': load}],

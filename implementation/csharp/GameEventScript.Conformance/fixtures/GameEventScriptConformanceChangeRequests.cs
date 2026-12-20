@@ -8,16 +8,18 @@ using GameEventScript.Runtime.Values;
 // The change requests of a case as JSON (specs/Conformance/MarkdownFormat.md#ordered-steps).
 internal static class GameEventScriptConformanceChangeRequests
 {
-    internal static GesChangeRequest Request(JsonElement target)
+    // `leaseType` names the leases the request's `session` belongs to, for a request a host with leases decides.
+    internal static GesChangeRequest Request(JsonElement target, GesHandleType? leaseType = null)
     {
-        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("author" or "transaction" or "key" or "overwrite" or "operations")))
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("author" or "transaction" or "key" or "overwrite" or "operations" or "session")))
             throw new ArgumentException("Invalid change request.");
         var operations = target.GetProperty("operations").EnumerateArray().Select(Operation).ToArray();
         var overwrite = target.TryGetProperty("overwrite", out var flag) && flag.GetBoolean();
         var key = target.TryGetProperty("key", out var keyText)
             ? GesValue.ParseLiteralStrict(keyText.GetString()!) ?? throw new ArgumentException("The change key is no data literal.")
             : default;
-        return new GesChangeRequest(target.GetProperty("author").GetInt32(), target.GetProperty("transaction").GetInt64(), operations, overwrite, key);
+        var request = new GesChangeRequest(target.GetProperty("author").GetInt32(), target.GetProperty("transaction").GetInt64(), operations, overwrite, key);
+        return leaseType is not null && target.TryGetProperty("session", out var session) ? request.WithLeaseSession(leaseType, session.GetInt64()) : request;
     }
 
     private static GesChangeOperation Operation(JsonElement item)

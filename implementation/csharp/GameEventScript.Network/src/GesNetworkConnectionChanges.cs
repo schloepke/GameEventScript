@@ -377,6 +377,7 @@ public sealed partial class GesNetworkConnection
         if (refused is not null && !(owned && first.Host?.KnowsKey(first.Party, key) == true))
             return Answered(SendChangeAnswer(index, transaction, reason, null, 0, refused));
         var received = new GesChangeRequest(first.Party, transaction, _changeOperations, overwrite, key) { Refused = refused, RefusedReason = reason };
+        if (_leases is not null) received = WithSessions(received);
         _changeOperations.Clear();
         return ReserveEvent(GesNetworkEventKind.ChangeRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
             || Fail(GesNetworkCodes.QueueFull);

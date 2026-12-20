@@ -18,7 +18,7 @@ TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 VALIDATOR_DECISIONS = ('accept', 'undecided', 'fail')
 PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
 # The observation fields of one runtime phase.
-FIELDS = ('changeAnswers', 'changeProposals', 'changeChecks', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches', 'rootRules', 'loadOrphans')
+FIELDS = ('changeAnswers', 'changeProposals', 'changeChecks', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches', 'rootRules', 'loadOrphans', 'leases')
 # The reasons a compensation fails with (specs/HostRuntime.md#compensation); `none` is a compensated request.
 COMPENSATION_REASONS = ('conflict', 'expired', 'notFound', 'notCompensable', 'unreachable', 'ownerLimit')
 # Verbs whose operation carries an operand.
@@ -103,9 +103,11 @@ def operation(raw):
         base(raw['base'], raw['verb'], 'A change operation')
 
 
-def request(raw):
-    """A submitted request: the author's party, its transaction id, an optional idempotency key as a strict literal text, whether it overwrites and the operations in block order."""
-    closed(raw, {'author', 'transaction', 'key', 'overwrite', 'operations'}, 'change request')
+def request(raw, session=False):
+    """A submitted request: the author's party, its transaction id, an optional idempotency key as a strict literal text, whether it overwrites and the operations in block order; one a host decides may name its session in the host's leases."""
+    closed(raw, {'author', 'transaction', 'key', 'overwrite', 'operations'} | ({'session'} if session else set()), 'change request')
+    if 'session' in raw:
+        integer(raw['session'], 'A change request session', 0)
     if 'key' in raw and (not isinstance(raw['key'], str) or not raw['key']):
         raise InvalidDocument('A change request key is a strict literal text')
     if 'overwrite' in raw and raw['overwrite'] is not True:
@@ -391,6 +393,13 @@ def proposals(raw, value):
     return result
 
 
+def lease_lines(raw):
+    """What the leases of a host trace in one phase (specs/Conformance/MarkdownFormat.md#schemaapi)."""
+    if not isinstance(raw, list) or any(not isinstance(line, str) for line in raw):
+        raise InvalidDocument('Expected the lines the leases trace')
+    return raw
+
+
 def validate(exp, value):
     if 'changeAnswers' in exp:
         answers(exp['changeAnswers'], True)
@@ -412,11 +421,13 @@ def validate(exp, value):
         root_rules(exp['rootRules'])
     if 'loadOrphans' in exp:
         load_orphans(exp['loadOrphans'])
+    if 'leases' in exp:
+        lease_lines(exp['leases'])
 
 
 def compare(exp, obs, value, check):
     """The answers, proposals, checks, sends, compensations, subscriptions, store changes, source watches,
-    inactive root rules and load orphans of one phase, in the order the host gave them; an expectation without them checks none."""
+    inactive root rules, load orphans and lease lines of one phase, in the order the host gave them; an expectation without them checks none."""
     observed_answers = answers(obs.get('changeAnswers'), False)
     observed_proposals = proposals(obs.get('changeProposals'), value)
     observed_checks = checks(obs.get('changeChecks'), value)
@@ -427,6 +438,7 @@ def compare(exp, obs, value, check):
     observed_source_watches = source_watches(obs.get('sourceWatches'))
     observed_root_rules = root_rules(obs.get('rootRules'))
     observed_load_orphans = load_orphans(obs.get('loadOrphans'))
+    observed_leases = lease_lines(obs.get('leases'))
     if 'changeAnswers' in exp:
         check('/changeAnswers', exp['changeAnswers'], observed_answers)
     if 'changeProposals' in exp:
@@ -447,3 +459,5 @@ def compare(exp, obs, value, check):
         check('/rootRules', exp['rootRules'], observed_root_rules)
     if 'loadOrphans' in exp:
         check('/loadOrphans', exp['loadOrphans'], observed_load_orphans)
+    if 'leases' in exp:
+        check('/leases', exp['leases'], observed_leases)

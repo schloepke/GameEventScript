@@ -1155,6 +1155,162 @@ hides an entry answers `notVisible`, which tells the client that the entry exist
 [Party values](../../specs/Network.md#party-values) and [visibility rules](../../specs/Network.md#visibility-rules) define
 the rules; [generated party values](../../specs/Schemas.md#generated-party-values) the generated members.
 
+### Let one client at a time edit an entry
+
+> **Since: Unreleased**
+
+Two people who edit the same workflow for half an hour overwrite each other or lose their work to a `#conflict`. A *lease*
+tells everybody who works on an entry, and the server refuses changes from anyone else. The server keeps the leases in
+memory, and your application decides who gets one.
+
+**Declare it.** A lease type is a handle type that `leases` a root. Its record says who holds the lease, and you choose its
+fields. `idle` ends a lease some time after the last action of its holder, `grace` some time after its client dropped out.
+The network shares the lease type like any store, and the side that owns it must own the root:
+
+```gess
+handle @User with id :Text max 32
+schema :Workflow as { name: :Text max 80, steps: :List(:Text max 80) max 50 }
+handle @Workflow of :Workflow with id :Text max 64 versioned by revision
+
+schema :Editor as { user: @User }
+handle @WorkflowLease of :Editor leases @Workflow idle 900s grace 60s
+
+wire schema :Notice as { text: :Text max 200 }
+
+network :Office as {
+  party user: @User
+  server sends :Notice reliable
+  server owns @Workflow accepting changes from client
+  server owns @WorkflowLease accepting changes from client
+}
+```
+
+**Grant it.** A `GesLeases` object holds the leases of one lease type. Its policy is asked whenever a lease would begin:
+
+```csharp
+sealed class Editors : IGesLeasePolicy
+{
+    public GesLeaseDecision Decide(GesLeaseRequest request)
+    {
+        var user = request.PartyValues["user"];                  // the party values of the client's end
+        if (user.IsNothing) return GesLeaseDecision.Refuse("login");
+        if (request.Holder is not null && !request.TakeOver) return GesLeaseDecision.Leased;
+        return GesLeaseDecision.Grant(GesValue.GesRecord("Editor", ("user", user)));
+    }
+
+    public void Failed(Exception exception) => Console.Error.WriteLine(exception);
+}
+
+var leases = new GesLeases(workflowLease, end.Clock, new Editors()); // workflowLease: Set.HandleType("WorkflowLease")
+end.AddLeases(leases);                                              // end: the GesNetworkServerEnd
+```
+
+```swift
+final class Editors: GesLeasePolicy {
+    func decide(_ request: GesLeaseRequest) throws -> GesLeaseDecision {
+        let user = request.partyValues["user"]                         // the party values of the client's end
+        if user.isNothing { return try .refuse(detail: "login") }
+        if request.holder != nil && !request.takeOver { return .leased }
+        return .grant(.record(typeName: "Editor", [("user", user)]))
+    }
+
+    func failed(_ error: any Error) { print(error) }
+}
+
+let leases = try GesLeases(type: workflowLease, clock: end.clock, policy: Editors()) // workflowLease: set.handleType("WorkflowLease")
+try end.addLeases(leases)                                                           // end: the GesNetworkServerEnd
+```
+
+This policy lets a client take a lease over when it asks for that. Return `Leased` there too to forbid it, or grant it to
+administrators only. From now on the end decides the requests for leases itself, without an event, refuses changes against
+another client's lease with `#leased` before you hear of them, and shows a lease only to clients that see the workflow. A
+client has one session: two windows of one user hold leases against each other.
+
+**Without a script host** nothing more is needed, as long as you decide each request when it arrives. A command of your own that
+changes a workflow for a client asks `leases.MayChange(entry, end.LeaseSession(client, workflowLease))` first.
+
+**With a host** that decides the requests, as in [an owner without a Program](#an-owner-without-a-program), give it the leases as well. It checks each
+request once more when its turn comes, since a lease may have begun or ended meanwhile, and its scripts see the leases:
+
+```csharp
+var host = GameEventScriptHost.CreateBuilder()
+    .WithClock(end.Clock)
+    .WithHandleSource(workflow, workflows)          // workflows: your IGesHandleSource
+    .WithLeases(leases)
+    .WithStoreListener("Workflow", end.StoreListener)
+    .Build();
+```
+
+```swift
+let host = try GameEventScriptHost.makeBuilder()
+    .withClock(end.clock)
+    .withHandleSource(workflows, for: workflow)     // workflows: your GesHandleSource
+    .withLeases(leases)
+    .withStoreListener(end.storeListener, for: "Workflow")
+    .build()
+```
+
+The store listener matters in both cases: through it the end learns that a workflow was removed, which ends its lease. A script of
+that host reads the lease type like any read-only store and can watch it:
+
+```ges
+on Start {
+  emit on every creation of @WorkflowLease as lease named 'taken' Taken(lease: lease)
+  emit on every removal of @WorkflowLease as lease named 'ended' Ended(lease: lease)
+}
+on Taken(lease as @WorkflowLease) { emit Log(text: lease.user.@id, workflow: lease.@root) }
+```
+
+**Show it on the client.** The client subscribes to the lease store with a script's `subscribe @WorkflowLease`, or natively through the
+connection's change route, and creates a `GesLeaseView` for the entry on the screen:
+
+```csharp
+connection.ChangeRoute.Subscribe(GesSubscriptionTarget.ForStore("WorkflowLease"));
+var view = new GesLeaseView(connection, workflowLease, entry);       // entry: the @Workflow handle
+view.Changed += () =>
+{
+    editor.Enabled = view.State == GesLeaseViewState.Mine;
+    banner.Text = view.State == GesLeaseViewState.Other ? $"{view.Holder["user"].Handle?.Id} is editing." : "";
+    if (view.LostReason is { } reason) banner.Text = $"You no longer edit this workflow ({reason}).";
+};
+view.Acquire();   // when the user starts to edit
+view.Acted();     // on every action of the user; it sends at most every 30 seconds
+view.Release();   // when the user is done
+```
+
+```swift
+_ = try connection.changeRoute.subscribe(.forStore("WorkflowLease"))
+let view = try GesLeaseView(connection: connection, leaseType: workflowLease, entry: entry) // entry: the @Workflow handle
+view.onChange = { [unowned view] in
+    editor.isEnabled = view.state == .mine
+    banner.text = view.state == .other ? "\(view.holder["user"].handleValue?.id.asText ?? "Somebody") is editing." : ""
+    if let reason = view.lostReason { banner.text = "You no longer edit this workflow (\(reason))." }
+}
+_ = try view.acquire()   // when the user starts to edit
+_ = view.acted()         // on every action of the user; it sends at most every 30 seconds
+_ = view.release()       // when the user is done
+```
+
+A browser imports the same view from `@gameeventscript/network/lease`. Offer `TakeOver` (Swift and TypeScript `takeOver`) beside the
+banner when your policy allows it; the previous holder's view then goes to `Other` with the lost reason `TakenOver`.
+
+**What a save gets.** A client that saves and then releases may send both at once, since requests are decided in order. After a
+lease was lost, a save depends on who holds the entry now:
+
+- Somebody else holds it: the save is rejected with `#leased`, and its issues name the operations. Nothing of it was applied, and a
+  key of the request is free again.
+- Nobody holds it: the save is decided like any other. A lease protects the work of its holder, it is no right to
+  write, so keep `without overwrite` on the workflow when a stale save must not win.
+
+A client that resumes within `grace` still holds its lease. One that reconnects without resuming, or finds the server restarted, does not, and nothing takes
+the lease again for it: call `Acquire` again when the user still wants to edit.
+
+**Limits.** A session holds 16 leases unless you pass another `maxPerSession`. The owner's own transactions, loads and reports pass every
+lease. While somebody leases an entry, a [compensation](../../specs/HostRuntime.md#compensation) leaves it alone and
+answers `#conflict`. When the party values of a client change, its leases end, so that they never pass to the next user. The rules are in
+[Leases](../../specs/HostRuntime.md#leases), [Leases in a host](../../specs/HostRuntime.md#leases-in-a-host) and
+[Leases on a network](../../specs/Network.md#leases).
+
 ## 10. Reconnect and resume
 
 > **Since: Unreleased**

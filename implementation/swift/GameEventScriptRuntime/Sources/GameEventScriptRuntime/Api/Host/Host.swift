@@ -49,7 +49,7 @@ public final class GameEventScriptHost {
     @exclusivity(unchecked) private(set) var starting = false
     @exclusivity(unchecked) private(set) var executingScript = false
     // Counts host operations outside pumping that may call the observer or publish sink, so those callbacks cannot reset the host.
-    private(set) var callbackDepth = 0
+    var callbackDepth = 0
     @exclusivity(unchecked) private var initializationInstance: GesProgramInstance?
     @exclusivity(unchecked) private var initializationDiagnostic: GesStartDiagnostic?
     private var initializationPublications: [GesDeferredPublication] = []
@@ -121,8 +121,10 @@ public final class GameEventScriptHost {
     @exclusivity(unchecked) var pendingFault: GesRuntimeError?
     // The batches native sources reported and the accepted subscriptions, which the next pump applies in report order
     // (specs/HostRuntime.md#sources).
-    @exclusivity(unchecked) private var reports: [(changes: [GesHandleChange]?, accepted: GesSubscriptionTarget?)] = []
+    @exclusivity(unchecked) var reports: [(changes: [GesHandleChange]?, accepted: GesSubscriptionTarget?)] = []
     private var reportCount: Int { reports.count }
+    // The leases the host reads and enforces, in registration order; empty without any (specs/HostRuntime.md#leases-in-a-host).
+    var leases: [GesLeases] = []
     // Held messages per route in arrival order; messages without a route wait on their own
     // (specs/HostRuntime.md#resolved-arguments).
     private var heldRoutes: [(route: HeldRoute, messages: [HeldMessage])] = []
@@ -481,8 +483,11 @@ public final class GameEventScriptHost {
         diagnostic = nil
         var remaining = opcodeBudget
         var limitReached = false
+        // A handler that resumes sees the leases of this frame.
+        if active != nil && !leases.isEmpty { advanceLeases() }
         while remaining > 0 {
             if active == nil {
+                if !leases.isEmpty { advanceLeases() }
                 if !starting && reportCount > 0 { applyReports() }
                 if !starting && heldArrived { releaseHeld() }
                 if !starting { promoteDelayed() }
@@ -1088,6 +1093,12 @@ extension GameEventScriptHost {
     ///   host operation.
     public func reset(keepStorage: Bool = false) throws {
         guard !pumping, !starting, !executingScript, callbackDepth == 0 else { throw GesApiError.invalidOperation("A host cannot be reset while it is starting or executing.") }
+        if !leases.isEmpty && !keepStorage {
+            // First, so that the reset also drops what the listeners of the leases cause at the host.
+            callbackDepth += 1
+            defer { callbackDepth -= 1 }
+            releaseStoredLeases()
+        }
         if active != nil {
             if scriptActive { vm?.reset() }
             if activeHandler != nil { _ = random.releaseBoundary(randomBoundary) }
@@ -1830,7 +1841,10 @@ extension GameEventScriptHost {
 
     // Fires the deferred sends that watch the entries the latest commit changed: sends in setup order, entries in key order.
     func fireStoreWatchers() {
-        if !storage.events.isEmpty { notifyListeners() }
+        if !storage.events.isEmpty {
+            notifyListeners()
+            if !leases.isEmpty { endLeases() }
+        }
         if watchers.isEmpty {
             storage.events.removeAll(keepingCapacity: true)
             return

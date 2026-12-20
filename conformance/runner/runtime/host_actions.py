@@ -6,10 +6,10 @@ import re
 from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
-from checks import change_checks
+from checks import change_checks, lease_checks
 from runtime.native_handlers import tags as tag_names
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged', 'lease'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
 # A Program load fails while linking; a store load fails while reading its document.
 ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
@@ -43,7 +43,12 @@ def actions(raw, programs, deferred, handlers):
         elif operation == 'printStores':
             printed(target)
         elif operation in ('submitChangeRequest', 'checkChangeRequest'):
-            change_checks.request(target)
+            change_checks.request(target, session=operation == 'submitChangeRequest')
+        elif operation == 'lease':
+            # One step on the host's leases as in a schemaApi case. Only advanceMicroseconds moves time.
+            target = lease_checks.step(target)
+            if target['action'] == 'clock' or target['action'] == 'advance' and target['target'] != 0:
+                raise InvalidDocument('advanceMicroseconds moves the clock of the leases')
         elif operation == 'answerChangeRequest':
             change_checks.answer_action(target)
         elif operation == 'receiveChangeAnswer':

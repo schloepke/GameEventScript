@@ -34,7 +34,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
             .WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures()))).WithRuntimeLimits(CreateLimits(request.GetProperty("limits")));
         if (request.GetProperty("publishSink").GetString() != "absent") builder.WithPublishSink(observer);
         if (request.GetProperty("limits").TryGetProperty("idempotencyWindowMicroseconds", out var window)) builder.WithIdempotencyWindow(window.GetInt64());
-        handles?.Register(builder);
+        handles?.Register(builder, clock);
         var changes = new AdapterChanges(handles);
         observer._changes = changes;
         handles?.RegisterChanges(builder, changes);

@@ -538,6 +538,8 @@ only native handlers or any number of additively loaded Programs.
   (`GesNetworkConnectionLeases.cs`, Swift `ConnectionLeases.swift`; `specs/Network.md#leases`): a `GesNetworkLeaseFeed` per end or lone
   connection is the store's source and listener, and holds changes back while a connection resolves. The client's `GesLeaseView`
   stands in Network (Swift `LeaseView.swift`; TypeScript in its own entry point `@gameeventscript/network/lease`, outside the size gates).
+  A host with `WithLeases` (`GameEventScriptHostLeases.cs`, Swift `HostLeases.swift`) reads them without advancing, ends due ones at
+  frame starts and message boundaries only, queues their changes as reports and checks each request between route and validators.
 - Optional C# synchronization and automatic pumping live in
   `CSharpBridge/src/GesBridgeHostRunner.cs`.
 

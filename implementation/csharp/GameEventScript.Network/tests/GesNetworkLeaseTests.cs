@@ -516,6 +516,80 @@ public sealed class GesNetworkLeaseTests
         Assert.IsTrue(Array.TrueForAll(lost[..3], count => count > 200), string.Join(" ", lost));
     }
 
+    // The end and the owner's host enforce the same leases, registered at either first: the host checks the requests the end passed
+    // on with the session the connection names, and every change of a lease reaches the client once.
+    [TestMethod]
+    public void AnEndAndTheOwnersHostShareLeases()
+    {
+        foreach (var hostFirst in new[] { true, false })
+        {
+            using var pair = GesNetworkPair.Synchronous(Network, "t"u8);
+            var leases = new GesLeases(WorkflowLease, pair.Server.Clock, new Policy());
+            GameEventScriptHost? host = null;
+            if (hostFirst) host = Host();
+            pair.Server.AddLeases(leases);
+            host ??= Host();
+            pair.Server.Connection(0).Own(Workflow, host.Storage.Store("Workflow")!, 1, host);
+            var client = new Recorder();
+            var server = new Owner();
+            Poll();
+            pair.Client.Connection.ChangeRoute.Subscribe(GesSubscriptionTarget.ForStore("WorkflowLease"));
+            Poll();
+
+            Send(1, Request(1, 1).Operations[0]);
+            Assert.AreEqual(GesTransactionReason.None, client.Answer);
+            Assert.HasCount(1, client.Events);
+
+            // The holder's request passes both checks, since the connection names its session.
+            Send(2, Rename(1));
+            Assert.AreEqual(GesTransactionReason.None, client.Answer);
+            Assert.AreEqual(pair.Server.LeaseSession(0, WorkflowLease), server.Last!.LeaseSession(WorkflowLease));
+
+            // One that passed the end while the entry was free meets the lease of another session at the host.
+            server.OnRequest = () => Assert.IsTrue(leases.Request(Request(2, 9), leases.OpenSession()).Accepted);
+            Send(3, Rename(2));
+            server.OnRequest = null;
+            Assert.AreEqual(GesTransactionReason.Leased, client.Answer);
+            Assert.HasCount(2, client.Events);
+
+            // The host's own transaction removes a leased entry, which ends its lease for the client and the host once.
+            Send(4, new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(1), null, 0, default));
+            Assert.AreEqual(GesTransactionReason.None, client.Answer);
+            Assert.IsNull(leases.Holder(Entry(1)));
+            Assert.HasCount(3, client.Events);
+            Assert.IsNull(pair.Client.Connection.Store(WorkflowLease)["1"]);
+            Assert.IsNotNull(pair.Client.Connection.Store(WorkflowLease)["2"]);
+
+            GameEventScriptHost Host()
+            {
+                var built = GameEventScriptHost.CreateBuilder().WithClock(pair.Server.Clock).WithHandleStorage(Workflow).WithLeases(leases)
+                    .WithStoreListener("Workflow", pair.Server.StoreListener).Build();
+                built.Start();
+                Assert.IsTrue(built.LoadStores(":Store(@Workflow)\n1: [name: 'one']\n2: [name: 'two']\n").IsCommitted);
+                return built;
+            }
+
+            void Send(long transaction, GesChangeOperation operation)
+            {
+                pair.Client.Connection.ChangeRoute.Send(transaction, default, [operation], false);
+                Poll();
+            }
+
+            void Poll()
+            {
+                for (var round = 0; round < 3; round++)
+                {
+                    pair.Client.Poll(ref client);
+                    pair.Server.Poll(ref server);
+                    if (server.Take() is { } request) host!.SubmitChangeRequest(request, pair.Server.Connection(0).ChangeAnswers);
+                    while (!host!.IsIdle) host.ExecuteFrame(1_000);
+                }
+            }
+        }
+
+        static GesChangeOperation Rename(int id) => new(GesChangeVerb.Set, "Workflow", Entry(id), "name", 0, GesValue.GesText("next"));
+    }
+
     private static GesHandle Entry(int id) => GesHandle.Create("Workflow", GesValue.GesInteger(id));
 
     private static GesValue State(string name) => GesValue.GesRecord("Workflow", ("name", GesValue.GesText(name)));
@@ -608,6 +682,29 @@ public sealed class GesNetworkLeaseTests
             if (networkEvent.Kind == GesNetworkEndEventKind.ClientDisconnected && Client == networkEvent.Client) Client = null;
             if (networkEvent.Kind == GesNetworkEndEventKind.ChangeAnswered) Answer = networkEvent.Reason;
             if (networkEvent.Kind == GesNetworkEndEventKind.StoreUpdated) Events.Add($"{networkEvent.Kind} {networkEvent.Route}");
+        }
+    }
+
+    // Hands the requests the end passes on to the owner's host.
+    private sealed class Owner : IGesNetworkEndHandler
+    {
+        private GesChangeRequest? _request;
+
+        internal Action? OnRequest { get; set; }
+
+        internal GesChangeRequest? Last { get; private set; }
+
+        internal GesChangeRequest? Take()
+        {
+            if (_request is null) return null;
+            OnRequest?.Invoke();
+            (Last, _request) = (_request, null);
+            return Last;
+        }
+
+        public void Handle(GesNetworkEndEvent networkEvent)
+        {
+            if (networkEvent.Kind == GesNetworkEndEventKind.ChangeRequested) _request = networkEvent.ChangeRequest;
         }
     }
 

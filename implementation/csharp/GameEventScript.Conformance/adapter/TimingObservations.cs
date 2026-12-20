@@ -75,7 +75,7 @@ internal static class TimingObservations
                 .WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures())))
                 .WithExternalTypeRegistry(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Registry)
                 .WithRuntimeLimits(limits);
-            handles?.Register(builder);
+            handles?.Register(builder, new VirtualClock());
             var host = builder.Build();
             host.Start();
             return host.Load(program);

@@ -27,7 +27,22 @@ internal sealed class AdapterHandles
     // the change check (specs/HostRuntime.md#change-checks).
     private readonly Dictionary<string, (GesHandleType Type, IGesHandleResolver Resolver)> _owned = new(StringComparer.Ordinal);
 
+    // The leases the host enforces with their traced policy and listener; null without any.
+    private GesLeases? _leases;
+    private GameEventScriptConformanceLeases? _observedLeases;
+
     private AdapterHandles(JsonElement store) => _store = store;
+
+    // The lease type a submitted request names its session for.
+    internal GesHandleType? LeaseType => _leases?.Type;
+
+    // Runs one step on the leases of the host.
+    internal bool StepLeases(JsonElement step)
+    {
+        if (_leases is null) return false;
+        _observedLeases!.Step(_leases, step);
+        return true;
+    }
 
     // The reader of the change check over the types the host owns, as registered.
     internal IGesChangeReader Reader => new OwnedReader(_owned);
@@ -59,7 +74,8 @@ internal sealed class AdapterHandles
             "changeTimeoutMicroseconds",
             "compensationWindowMicroseconds",
             "routes",
-            "listeners");
+            "listeners",
+            "leases");
         AdapterChanges.Validate(store);
         if (store.GetProperty("listeners").ValueKind != JsonValueKind.Object || store.GetProperty("listeners").EnumerateObject().Any(item => item.Value.GetString() is not ("record" or "fail")))
             throw new ArgumentException("Invalid store listeners.");
@@ -121,7 +137,7 @@ internal sealed class AdapterHandles
     }
 
     // Registers a fresh scripted resolver for every selected type of the host store.
-    internal void Register(GesHostBuilder builder)
+    internal void Register(GesHostBuilder builder, IGesClock clock)
     {
         var resolvers = _store.GetProperty("resolvers");
         var selected = resolvers.ValueKind == JsonValueKind.Null ? null : resolvers.EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
@@ -160,6 +176,13 @@ internal sealed class AdapterHandles
         var routed = _store.GetProperty("routes");
         foreach (var type in set.HandleTypes)
         {
+            if (_store.GetProperty("leases") is { ValueKind: JsonValueKind.Object } setup && setup.GetProperty("type").GetString() == type.Name)
+            {
+                _observedLeases = GameEventScriptConformanceLeases.Create(type, clock, setup, out _leases);
+                builder.WithLeases(_leases);
+                continue;
+            }
+
             // Another host owns a routed type, so only a cache resolver may serve it here.
             if (routed.TryGetProperty(type.Name, out _) && !caches.Contains(type.Name)) continue;
             if (storage.Contains(type.Name)) builder.WithHandleStorage(type);
@@ -197,12 +220,14 @@ internal sealed class AdapterHandles
     {
         _storeChanges.Clear();
         _sourceWatches.Clear();
+        _ = _observedLeases?.TakeTrace();
     }
 
     internal void Capture(Dictionary<string, object> observation)
     {
         observation["storeChanges"] = _storeChanges.ToArray();
         observation["sourceWatches"] = _sourceWatches.ToArray();
+        observation["leases"] = _observedLeases?.TakeTrace() ?? [];
     }
 
     // Checks one reported batch: each change names a handle, its kind and, unless removed, its record literal.

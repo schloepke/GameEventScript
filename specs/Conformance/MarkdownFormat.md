@@ -618,6 +618,13 @@ request or `{ id: 1, reason: conflict }` with `conflict`, `expired`, `notFound`,
 `ownerLimit`; it reports whether the host awaited that answer. All five actions are allowed in `stepActions` and native-handler actions and
 accept `expectResult`.
 
+> **Since: Unreleased** — lease action
+
+`lease` runs one step of a [`schemaApi` case with leases](#schemaapi) on the `leases` of the handle setup and reports true; its
+`advance` is only `0`, since `advanceMicroseconds` moves the clock. `submitChangeRequest` may add `session`, the number of the author's session in these leases, which the request
+[names](../HostRuntime.md#leases-in-a-host); 0 or none is no session. The observation `leases` of a phase is the list of lines the steps, the policy and the
+listener traced in it.
+
 ## Ordered steps
 
 Runtime and performance tests express chronological input in exactly one table
@@ -889,6 +896,7 @@ handles:
 | `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail, issues }`; only `scriptApi` cases |
 | `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
 | `compensationWindowMicroseconds` | canonical nonnegative Int64 decimal string | no | the host's [compensation window](../HostRuntime.md#compensation); default `"0"`, keeps nothing; only `scriptApi` cases |
+| `leases` | a mapping with a lease `type` without `@`, an optional `maxPerSession` and the `policy` of a [`schemaApi` case with leases](#schemaapi) | no | the host's [leases](../HostRuntime.md#leases-in-a-host) of that type, its only source, with the case's clock and session numbers of its own; only `scriptApi` cases |
 | `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, a route named `fail` throws, and a route named `subscribed` keeps the whole store of its types current like a [static subscription](../Network.md#static-subscriptions), so it covers every watch; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |
 | `listeners` | mapping of type names without `@` to `record` or `fail` | no | [store listeners](../HostRuntime.md#store-listeners) of owned types: `record` records each call as a `storeChanges` item, `fail` also throws; not for routed or cached types; only `scriptApi` cases |
 

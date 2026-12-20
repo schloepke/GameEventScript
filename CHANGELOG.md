@@ -11,29 +11,24 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
-- Lease types (specs/Schemas.md#leases): in `.gess`, `handle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s
-  grace 60s` is a fourth form of a handle type, which holds one lease per entry of `@Workflow` with a record of the
-  application for its holder. `idle` lies between 10 seconds and 24 hours, `grace` between 0 and 1 hour. The type is
-  a keyed type in networks, documents, models and generated code, with the same canonical form and hash, and the times
-  are part of no hash. `ges schema format`, highlighting and the editor grammars know the form.
-- Leases (specs/HostRuntime.md#leases): `GesLeases` in the C# and the Swift Runtime keeps the leases of a lease type for its
-  owner, without a script host or a network. It takes the change requests of sessions that acquire, prolong, take over and
-  release a lease, asks the application's `IGesLeasePolicy` (Swift `GesLeasePolicy`) who gets one with which record, ends
-  leases after `idle` and `grace`, with their session and with their entry, gives readers a resolver and listener calls, and
-  names the operations of a change request that would change an entry another session leases. Such a request is rejected with the new
-  reason `#leased` (`GesTransactionReason.Leased`), which hosts, network connections and the TypeScript client pass on and which leaves
-  an idempotency key free. A lease holds where the application asks the object; hosts do not yet.
-- Leases on a network (specs/Network.md#leases): a server end takes `GesLeases` with `AddLeases` (Swift `addLeases(_:)`), a lone
-  connection with `UseLeases` (Swift `useLeases(_:session:)`). Each client then has a session, `LeaseSession`, that is suspended, resumed and closed
-  with it and loses its leases when its party values change. The end decides requests for leases after checking the
-  client's right to the leased entry and to the record, refuses a change request against another session's lease with `#leased` before the
-  application hears of it, and pushes every lease that begins or ends, a takeover as a removal and a new entry. The
-  side that owns a lease type in a network must own its root, else `schema.invalidRoute`. A client reads a lease only while it
-  sees the leased entry; the lease of a hidden entry looks like no lease.
-- Lease views (specs/Network.md#lease-views): `GesLeaseView` in the C# and the Swift Network package and in the TypeScript entry point
-  `@gameeventscript/network/lease` shows a client whether it, somebody else or nobody holds the lease on an entry, with the
-  holder's record, why its own lease was lost and why a request was refused. `acquire`, `takeOver`, `acted` and `release`
-  send the requests, `acted` at most every 30 seconds.
+- Leases (specs/HostRuntime.md#leases, guide "Let one client at a time edit an entry"): who works on an entry is now data of its owner.
+  - In `.gess`, `handle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s grace 60s` declares the *lease type* of `@Workflow`,
+    with a record of the application for the holder. `idle` lies between 10 seconds and 24 hours, `grace` between 0 and 1 hour.
+    Elsewhere the type is a keyed type with the same canonical form and hash, which the times are no part of.
+  - `GesLeases` in the C# and the Swift Runtime keeps the leases of one type in memory, without a script host or a network. Sessions
+    acquire, prolong, take over and release them with change requests, the application's `IGesLeasePolicy` (Swift `GesLeasePolicy`)
+    decides who gets one with which record, and a lease ends after `idle` and `grace`, with its session and with its entry. A change
+    request against another session's lease is rejected with the new reason `#leased` (`GesTransactionReason.Leased`) and issues.
+  - A network server end takes the leases with `AddLeases` (Swift `addLeases(_:)`), a lone connection with `UseLeases` (Swift
+    `useLeases(_:session:)`). Each client then has a session that follows its connection, resuming included, requests are checked
+    for rights and leases, and every lease that begins or ends is pushed, but only to clients that see the leased entry. The side
+    that owns a lease type must own its root, else `schema.invalidRoute`.
+  - A script host takes them with `WithLeases` (Swift `withLeases(_:)`): scripts read and watch the lease type as a read-only source,
+    the host checks each change request once more before its validators, with the session the request names (`LeaseSession`,
+    `WithLeaseSession`), answers the compensation of a leased entry with `#conflict`, and ends the lease of an entry it removes.
+  - `GesLeaseView` in the C# and the Swift Network package and in the TypeScript entry point `@gameeventscript/network/lease` shows
+    a client whether it, somebody else or nobody holds the lease on an entry, why its own was lost and why a request was refused,
+    and sends the requests with `acquire`, `takeOver`, `acted` and `release`.
 - Checked slots for UI components (specs/Schemas.md#conditions-of-a-name): in `.gess`, `name in f` takes the
   conditions `when t (#a, …)` and `or first`, such as `slot: :Tag max 32 name in slots or first when kind (#slot)
   optional`. With `when` only a record whose closed Tag `t` holds a listed tag names an entry of the List, while every

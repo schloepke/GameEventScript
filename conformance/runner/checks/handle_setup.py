@@ -4,7 +4,7 @@
 import re
 
 from core.corpus import InvalidDocument, closed
-from checks import change_checks, runtime_checks, schema_api_checks
+from checks import change_checks, lease_checks, runtime_checks, schema_api_checks
 from checks.lifecycle_checks import duration
 
 KINDS = {'scriptApi', 'loadError', 'compileError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot'}
@@ -105,6 +105,14 @@ def view_setup(raw, caches, routes):
     return {name: {view: dict(entries) for view, entries in views.items()} for name, views in raw.items()}
 
 
+def lease_setup(raw):
+    """The leases the host enforces: their lease type, the limit per session and the answers of the policy in order."""
+    closed(raw, {'type', 'maxPerSession', 'policy'}, 'host leases')
+    if not isinstance(raw.get('type'), str) or not TYPE_NAME.fullmatch(raw['type']):
+        raise InvalidDocument('Host leases name a lease type without @')
+    return {'type': raw['type'], **lease_checks.setup(raw)}
+
+
 ACCESS = {'writable', 'acceptsChanges', 'readOnly', 'cached'}
 # A store listener records each call; a failing one throws after recording.
 LISTENERS = ('record', 'fail')
@@ -125,7 +133,7 @@ def prepare(case):
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
     closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'views', 'held', 'access', 'sources', 'storage',
                  'streams', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes',
-                 'listeners'}, 'handle setup')
+                 'listeners', 'leases'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
     host = texts(raw['hostSchemas'], 'hostSchemas') if 'hostSchemas' in raw else schemas
     resolvers = raw.get('resolvers')
@@ -184,7 +192,10 @@ def prepare(case):
         raise InvalidDocument('listeners map handle types without @ to record or fail')
     if set(listeners) & (set(routes) | set(caches)):
         raise InvalidDocument('A store listener belongs to a type the host owns')
-    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or views or held or sources or storage or streams or validators or participants or routes or listeners
+    leases = lease_setup(raw['leases']) if 'leases' in raw else None
+    if leases is not None and leases['type'] in set(sources) | set(storage) | set(caches) | set(routes) | set(validators) | set(participants):
+        raise InvalidDocument('The leases are the only source of their type and decide its requests')
+    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or views or held or sources or storage or streams or validators or participants or routes or listeners or leases
                                        or 'changeTimeoutMicroseconds' in raw or 'compensationWindowMicroseconds' in raw):
         raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches, sources, storage or streams and decide or route change requests or listen to stores')
     expected = (case.expected or {}).get('resolvedRefs')
@@ -198,7 +209,7 @@ def prepare(case):
             'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'views': views, 'held': list(held),
             'access': dict(access), 'sources': sources, 'storage': storage, 'streams': streams, 'validators': validators, 'participants': participants,
             'changeTimeoutMicroseconds': timeout, 'compensationWindowMicroseconds': window, 'routes': routes,
-            'listeners': dict(listeners)}
+            'listeners': dict(listeners), 'leases': leases}
 
 
 def outcome(raw, refs, index, expectation):

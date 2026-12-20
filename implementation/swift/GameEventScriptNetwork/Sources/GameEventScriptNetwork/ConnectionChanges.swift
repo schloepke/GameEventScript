@@ -348,6 +348,7 @@ extension GesNetworkConnection {
         }
         var request = try received ?? GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: overwrite, key: key)
         if !refused.isEmpty { request.refused = refused }
+        if !leases.isEmpty { request = withSessions(request) }
         return reserveEvent(.changeRequested, index, 0, .none, "", "", false, -1, 0, 0, request) != nil || fail(GesNetworkCodes.queueFull)
     }
 

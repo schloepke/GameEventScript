@@ -211,7 +211,12 @@ public sealed partial class GameEventScriptHost
     internal void FireStoreWatchers()
     {
         var events = Storage.Events;
-        if (events.Count > 0) NotifyListeners(events);
+        if (events.Count > 0)
+        {
+            NotifyListeners(events);
+            if (_leases is not null) EndLeases(events);
+        }
+
         if (_watchers is not { Count: > 0 } watchers)
         {
             events.Clear();

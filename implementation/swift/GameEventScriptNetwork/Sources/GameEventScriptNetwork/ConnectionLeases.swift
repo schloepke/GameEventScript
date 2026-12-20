@@ -269,6 +269,11 @@ extension GesNetworkConnection {
         return live && answered(sendChangeAnswer(index, transaction, decision.reason, decision.detail, 0, decision.issues))
     }
 
+    // Owner: names the other side's sessions in a request, for a host that checks the leases once more when it decides it.
+    func withSessions(_ request: GesChangeRequest) -> GesChangeRequest {
+        leases.reduce(request) { $1.session == 0 ? $0 : $0.namingSession($1.session, $1.leases.type) }
+    }
+
     // Owner: the operations of a request that change an entry another session leases, in ascending order; empty for none.
     func checkLeases(_ request: GesChangeRequest) -> [GesChangeIssue] {
         var leased: [GesChangeIssue] = []

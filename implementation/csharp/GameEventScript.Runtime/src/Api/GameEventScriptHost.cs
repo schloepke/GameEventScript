@@ -449,11 +449,14 @@ public sealed partial class GameEventScriptHost
         BeginStep();
         var remaining = opcodeBudget;
         var runtimeLimitReached = false;
+        // A handler that resumes sees the leases of this frame.
+        if (_hasActiveMessage && _leases is not null) AdvanceLeases();
 
         while (remaining > 0)
         {
             if (!_hasActiveMessage)
             {
+                if (_leases is not null) AdvanceLeases();
                 if (!_starting && ReportCount > 0) ApplyReports();
                 if (!_starting && _heldArrived) ReleaseHeld();
                 if (!_starting) PromoteDelayed();

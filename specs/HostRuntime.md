@@ -741,6 +741,7 @@ requests: a writable source, or a read-only one with a participant ([Change requ
 | `WithHandleStorage(type)` | the host's own storage, counted and reset like internal stores | commit |
 | `WithHandleSource(type, source)` | a writable native source, an authoritative `IGesHandleSource` | commit, then `Commit` |
 | `WithHandleResolver(type, resolver)`, authoritative | a read-only source: an engine's state, store files | rejected with `#readOnly` |
+| `WithLeases(leases)` | the leases of a [lease type](#leases-in-a-host), read-only | rejected with `#readOnly` |
 | `WithHandleResolver(type, resolver)`, cache | none: another side owns the type | rejected with `#notOwned` |
 | nothing | none | rejected with `#notOwned` |
 
@@ -1096,7 +1097,7 @@ the constructor rejects another value and normalizes an integral Float to Int64)
 `Remove`, `RemoveAll`), a `TypeName` without `@`, an optional `Entry` handle, an optional `Field` name, a one-based
 `Index` (0 for none), the `Operand` and the `Projection` whose [view](Network.md#rights-to-change) a network sends it through,
 empty for none, which no host reads *(Since: Unreleased)*. `RemoveAll` without an entry removes every entry of the type, with a root
-handle every part of the root.
+handle every part of the root. A request may also name its sender's session in [leases](#leases-in-a-host) the host enforces *(Since: Unreleased)*.
 
 **Queue.** A submitted request counts as a queued message for `MaxQueuedMessages`. When the queue is full, the host
 answers at once, before `SubmitChangeRequest` returns, with id 0 and `#ownerLimit`. Otherwise the next frame checks the
@@ -1109,7 +1110,8 @@ the route and the other checks:
 1. *Route.* Each type the request names, in first-named order, must have an owned source on this host
    ([Sources](#sources)): an internal type or one without a source is `#notOwned`, a type with a read-only source and no
    participant is `#readOnly`.
-2. *Validators.* The native validator of each type, once per type in first-named order (`WithChangeValidator`, Swift
+2. *Leases and validators.* A host with [leases](#leases-in-a-host) rejects a request that changes an entry another session
+   leases with `#leased` *(Since: Unreleased)*. Then the native validator of each type, once per type in first-named order (`WithChangeValidator`, Swift
    `withChangeValidator(_:_:)`), decides `Accept` or `Reject(reason, detail, issues)`, usually `#noRight` or `#refused`,
    with optional [issues](#answer-issues). No decision (C# null, Swift nil), a throwing validator and a decision with
    an issue for an operation the request does not have are `#undecided`.
@@ -1240,8 +1242,8 @@ The host makes the issues of its own checks, each with the reason's tag as detai
 | `#fieldRule` of the record rules | the first operation on the entry whose staged state breaks its type's rules |
 | `#missingRoot` | the first operation on the entry that would have [no root](#entries-and-their-root), or, when the request does not write that entry, the first operation that removes its root |
 
-A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`, and a
-[check of leases](#lease-checks) those that would change an entry another session leases with the detail `leased`.
+A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`, and the
+[check of leases](#lease-checks), by a network owner or a [host](#leases-in-a-host), those that would change an entry another session leases with the detail `leased`.
 Every other reason of the host, `#notOwned`, `#readOnly`, `#sourceFailed`, `#severalSources`, the limits, `#undecided`
 and `#unreachable`, carries none, and so does a [change request handler](Language.md#change-requests)'s `reject`. A
 validator's or participant's rejection carries the issues of its decision, `Reject(reason, detail, issues)` (Swift
@@ -1270,7 +1272,8 @@ A *lease* says which session works on an entry of a type that has a [lease type]
 lease type are one object, `GesLeases` ([PublicApi](PublicApi.md#leases)), which their owner creates with the type, a
 [monotonic clock](#delayed-dispatch) and a [policy](#lease-policy). It lives in memory and needs neither a script host nor a
 network. A network connection or server end that gets the object [enforces the leases](Network.md#leases) on its clients and opens, suspends,
-resumes and closes their sessions. Everywhere else a lease is enforced only where the application asks the object; a host does not ask it yet.
+resumes and closes their sessions, and a script host that gets it [shows them to its scripts and checks the requests it
+decides](#leases-in-a-host). Everywhere else a lease is enforced only where the application asks the object.
 Entries of the lease type in a document or a store file are ordinary entries, which grant nothing.
 
 Like a host the object is serial and not synchronized. An *entry* is named by a handle of the leased type, of a type
@@ -1359,6 +1362,52 @@ session holds any lease. The owner rejects a request with such an issue as a who
 before it applies anything. Operations on other types and on the lease type itself pass. A request without a session, 0, holds no lease. The check asks only who holds the lease: a
 request for an entry nobody leases passes. `MayChange(entry, session)` answers the same for one
 entry, for the commands of an application that change entries in another way.
+
+#### Leases in a host
+
+`WithLeases(leases)` (Swift `withLeases(_:)`) registers the leases at a host builder, usually of the host that owns the leased
+type. It is the source registration of the lease type: a second source or a change route for the type is an argument error, and
+so is a validator or participant for it. A server end or connection may share the object with the host, registered in any order,
+and so may several hosts. The application creates the object with the clock both use. A host without leases does nothing of this section.
+
+**Reading.** The lease type is a [read-only source](#sources) whose entries are the leases, for scripts, native handlers and
+[deferred sends](Language.md#deferred-sends). Like every external type it has no constructor: a script gets the handle of a lease from a message or from the store,
+and the lease of an entry is the one with that root.
+
+```ges
+on Open(workflow as @Workflow) {
+  let lease be @WorkflowLease[:keys][:first entry where entry.@root = workflow]
+  emit Shown(holder: lease.holder)
+}
+on Start {
+  emit on every creation of @WorkflowLease as lease named 'taken' Taken(lease: lease)
+  emit on every removal of @WorkflowLease as lease named 'ended' Ended(lease: lease)
+}
+```
+
+**Time.** The host ends the leases that are due, as `Advance` does, at the start of each frame and between messages, before it applies reports. A read never ends
+one, so a handler that runs within one frame sees no lease end by time, and one that pauses meets the leases of the frame it resumes in;
+a state it read before stays, as with every native source. A call on the object from outside the pump, such as a client's request, and the removal
+of a leased entry take effect at once. Each lease that begins or ends is a [report](#sources) that the next
+boundary applies: its watches fire there, a takeover as a removal and then a creation. The deadline of a lease neither keeps the host from being idle nor counts
+in `NextMessageDelay`: a server end calls `Advance` in its `poll`, and an application without one at `NextDeadline`. An end it
+causes leaves a report, so the host is not idle until its next frame.
+
+**Change requests.** The host compares each request it decides once more with the leases, after the route and before the validators of
+[check 2](#change-requests), since a lease may have begun or ended while the request waited. It is the same comparison as [`Check`](#lease-checks), and a request that
+fails it is `#leased` with its issues. The request names the sender's session: `WithLeaseSession(type, session)` (Swift
+`withLeaseSession(_:for:)`) gives a copy of it with the session in the leases of one lease type, and `LeaseSession(type)` (Swift `leaseSession(for:)`) reads
+it. A network connection names the sessions of every request it [passes on](Network.md#lease-checks); an embedding that submits requests itself does the same. Without
+a session, 0, and with a closed one a request holds no lease, so every lease stands against it. A request for a lease goes to the
+object, not to the host, which answers a request that changes the lease type with `#readOnly`.
+
+**The owner's own writes.** Transaction blocks, native handlers, reports and [store loads](#loading-stores) of the owner pass every
+lease and end none by changing an entry. An entry they or a change request remove ends its lease, after the store listeners heard the removal and before
+its watches fire; an entry removed and created again in one transaction only changed and keeps it. `Reset` ends every lease on a type in the host's own storage and none when it
+keeps the storage or the type has another source. The lease type itself is read-only: a block or load that writes it is `#readOnly`, and a compiler that is told of the [access](Language.md#ownership) reports the block.
+
+**Compensation.** An entry that any session leases is not [compensated](#compensation): the owner leaves it, restores the others and
+answers `#conflict`. This also holds for an entry that the sender of the compensation leases itself, which a compensation does not tell.
 
 ### Change bases
 
@@ -1490,7 +1539,7 @@ in submission order, and answers the sink exactly once with `CompensationAnswere
 | Answer | When |
 | --- | --- |
 | `None` | the host restored every entry the request wrote, the entries it removed [with their root](#entries-and-their-root) included |
-| `#conflict` | an entry changed since the request, its inverse breaks a field rule, or restoring it would leave an entry tied to its root without [it](#entries-and-their-root), so a created root with entries written since stays; the other entries are still restored |
+| `#conflict` | a session [leases](#leases-in-a-host) an entry, an entry changed since the request, its inverse breaks a field rule, or restoring it would leave an entry tied to its root without [it](#entries-and-their-root), so a created root with entries written since stays; the other entries are still restored |
 | `#expired` | the host keeps no before-images of the request: the window is 0 or passed, the bound dropped them, or the request is unknown |
 | `#notFound` | the host rejected or parked the request, so it applied nothing |
 | `#notCompensable` | the type's participant applied the request or still decides it, which the host cannot undo |

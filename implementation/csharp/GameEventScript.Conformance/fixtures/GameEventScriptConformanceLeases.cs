@@ -31,15 +31,18 @@ internal sealed class GameEventScriptConformanceLeases(JsonElement policy) : IGe
         return observed;
     }
 
-    // The lines traced since the last call, as a network case shows them.
-    internal List<string> TakeLines()
+    // The lines traced since the last call.
+    internal List<string> TakeTrace()
     {
-        var lines = _trace.ConvertAll(line => "lease " + line);
+        var lines = _trace.ToList();
         _trace.Clear();
         return lines;
     }
 
-    // Runs a step of a network case, whose clock only its advance steps move.
+    // The same as a network case shows them.
+    internal List<string> TakeLines() => TakeTrace().ConvertAll(line => "lease " + line);
+
+    // Runs a step of a network or script case, whose clock only its advance steps move.
     internal void Step(GesLeases leases, JsonElement step) => Step(leases, null, step);
 
     public GesLeaseDecision Decide(GesLeaseRequest request)

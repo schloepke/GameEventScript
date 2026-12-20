@@ -272,6 +272,36 @@ public struct GesChangeRequest {
         self.key = idempotencyKey.value
         self.idempotencyKey = idempotencyKey
     }
+
+    // The sender's sessions by lease type name; empty without any.
+    private var leaseSessions: [String: Int64] = [:]
+
+    /// Gives a copy of the request that names the session of its sender in the leases of a type, which a host with these leases
+    /// checks (specs/HostRuntime.md#leases-in-a-host). A network connection names the sessions of the requests it receives itself.
+    ///
+    /// - Parameters:
+    ///   - session: The number of the session; 0 for none, which holds no lease.
+    ///   - leaseType: The lease type, ``GesLeases/type``.
+    /// - Returns: The copy; the request stays as it is.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the session is negative or the type is no lease type.
+    public func withLeaseSession(_ session: Int64, for leaseType: GesHandleType) throws(GesApiError) -> GesChangeRequest {
+        if session < 0 { throw .invalidArgument("A session number is not negative.") }
+        if !leaseType.isLease { throw .invalidArgument("'@\(leaseType.name)' is no lease type.") }
+        return namingSession(session, leaseType)
+    }
+
+    // The same for a session of the leases of that type.
+    @_spi(Network) public func namingSession(_ session: Int64, _ leaseType: GesHandleType) -> GesChangeRequest {
+        var copy = self
+        copy.leaseSessions[leaseType.name] = session
+        return copy
+    }
+
+    /// Gives the sender's session in the leases of a type.
+    ///
+    /// - Parameter leaseType: The lease type.
+    /// - Returns: The number of the session, or 0 for a request without one.
+    public func leaseSession(for leaseType: GesHandleType) -> Int64 { leaseSessions[leaseType.name] ?? 0 }
 }
 
 /// What a change request does to one entry: the state before it and the state it proposes.

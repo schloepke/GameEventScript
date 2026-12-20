@@ -134,6 +134,24 @@ public final class GesHostBuilder {
         return try addSource(GesHandleBinding(type: type, resolver: source, kind: .writable))
     }
 
+    private var leases: [GesLeases] = []
+
+    /// Registers leases at the host that owns the leased type (specs/HostRuntime.md#leases-in-a-host): their
+    /// ``GesLeases/type`` becomes a read-only source that scripts read and watch, the host rejects a change request against
+    /// another session's lease with `GesTransactionReason.leased` before its validators, compensates no entry under a lease, and
+    /// ends the leases on entries it removes. A server end or connection may share them, in any order. Returns this builder.
+    ///
+    /// - Parameter leases: The leases. They are shared by every host this builder builds afterwards and used from the host's
+    ///   serial path.
+    /// - Throws: An invalid-argument API error when the lease type already has a source, or a change route in this builder.
+    @discardableResult public func withLeases(_ leases: GesLeases) throws -> Self {
+        _ = try addSource(GesHandleBinding(type: leases.type, resolver: leases.hostResolver, kind: .resolver))
+        self.leases.append(leases)
+        return self
+    }
+
+    private func hasLeases(_ typeName: String) -> Bool { leases.contains { $0.type.name == typeName } }
+
     // The registered sources in registration order, so every host declares their stores in the same order.
     private var handleSources: [GesHandleBinding] = []
 
@@ -215,12 +233,13 @@ public final class GesHostBuilder {
     /// - Parameters:
     ///   - validator: The validator. It is shared by every host this builder builds afterwards.
     ///   - typeName: The handle type name without `@`.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type has no owned source in this builder or already has a
-    ///   validator.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type has no owned source in this builder, is served by
+    ///   leases or already has a validator.
     @discardableResult public func withChangeValidator(_ validator: any GesChangeValidator, for typeName: String) throws(GesApiError) -> Self {
         guard let binding = handleSources.first(where: { $0.type.name == typeName }), binding.type.hasState,
             binding.kind != .resolver || binding.resolver.authority == .authoritative
         else { throw .invalidArgument("The handle type \(typeName) has no owned source in this builder.") }
+        if hasLeases(typeName) { throw .invalidArgument("The leases of \(typeName) decide its requests themselves.") }
         if changeValidators[typeName] != nil { throw .invalidArgument("The handle type \(typeName) already has a change validator.") }
         changeValidators[typeName] = validator
         return self
@@ -233,11 +252,12 @@ public final class GesHostBuilder {
     ///   - participant: The participant. It is shared by every host this builder builds afterwards.
     ///   - typeName: The handle type name without `@`.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type has no read-only authoritative resolver with a state in
-    ///   this builder or already has a participant.
+    ///   this builder, is served by leases or already has a participant.
     @discardableResult public func withChangeParticipant(_ participant: any GesChangeParticipant, for typeName: String) throws(GesApiError) -> Self {
         guard let binding = handleSources.first(where: { $0.type.name == typeName }), binding.kind == .resolver, binding.type.hasState,
             binding.resolver.authority == .authoritative
         else { throw .invalidArgument("The handle type \(typeName) has no read-only authoritative resolver in this builder.") }
+        if hasLeases(typeName) { throw .invalidArgument("The leases of \(typeName) decide its requests themselves.") }
         if changeParticipants[typeName] != nil { throw .invalidArgument("The handle type \(typeName) already has a change participant.") }
         changeParticipants[typeName] = participant
         return self
@@ -342,6 +362,7 @@ public final class GesHostBuilder {
         host.changeParticipants = changeParticipants
         host.changeTimeout = changeTimeout
         host.compensationImages.window = compensationWindow
+        host.attachLeases(leases)
         return host
     }
 }

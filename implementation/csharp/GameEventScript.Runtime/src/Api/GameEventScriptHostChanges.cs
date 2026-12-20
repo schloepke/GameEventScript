@@ -407,6 +407,7 @@ public sealed partial class GameEventScriptHost
 
         var checker = ChangeChecker;
         checker.Route(request, _changeParticipants);
+        if (_leases is not null && !storage.Rejected) CheckLeases(request);
         if (!storage.Rejected) Validate(request);
         if (!storage.Rejected) checker.Check(request);
         if (checker.Conflicts.Count > 0)

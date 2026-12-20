@@ -91,6 +91,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         {
             observation["storeChanges"] = Array.Empty<object>();
             observation["sourceWatches"] = Array.Empty<object>();
+            observation["leases"] = Array.Empty<object>();
         }
     }
 
@@ -174,7 +175,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
     // Submits the request; the host answers the sink at its next pump, or at once with a full queue.
     internal bool Submit(GameEventScriptHost host, JsonElement target)
     {
-        host.SubmitChangeRequest(GameEventScriptConformanceChangeRequests.Request(target), this);
+        host.SubmitChangeRequest(GameEventScriptConformanceChangeRequests.Request(target, _handles?.LeaseType), this);
         return true;
     }
 

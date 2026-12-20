@@ -60,6 +60,14 @@ public sealed partial class GameEventScriptHost
     {
         if (_pumping || _starting || _executingScript || _callbackDepth > 0)
             throw new InvalidOperationException("A host cannot be reset while it is starting or executing.");
+        if (_leases is not null && !keepStorage)
+        {
+            // First, so that the reset also drops what the listeners of the leases cause at the host.
+            _callbackDepth++;
+            try { ReleaseStoredLeases(); }
+            finally { _callbackDepth--; }
+        }
+
         if (_hasActiveMessage)
         {
             if (_scriptHandlerActive) _vm?.Reset();

@@ -26,7 +26,7 @@ class HandleSetupTests(unittest.TestCase):
 
     def test_corpus_setups_normalize_with_defaults(self):
         setup = handle_setup.prepare(self.script)
-        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'storage', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners'}, set(setup))
+        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'views', 'held', 'access', 'sources', 'storage', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners', 'leases'}, set(setup))
         self.assertTrue(setup['answers'])
         for answer in setup['answers']:
             self.assertEqual({'handle', 'answer', 'text', 'version'}, set(answer))
@@ -75,6 +75,19 @@ class HandleSetupTests(unittest.TestCase):
         for case, changes in invalid:
             with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
                 handle_setup.prepare(self.with_setup(case, **changes))
+
+    def test_host_leases(self):
+        leases = {'type': 'TargetLease', 'policy': [{'grant': ':Record("Editor", [])'}]}
+        normalized = handle_setup.prepare(self.with_setup(self.script, leases=leases))['leases']
+        self.assertEqual(('TargetLease', [{'grant': ':Record("Editor", [])'}]), (normalized['type'], normalized['policy']))
+        self.assertIsNone(handle_setup.prepare(self.script)['leases'])
+        for broken in ('TargetLease', {'policy': []}, {'type': '@TargetLease', 'policy': []}, {'type': 'TargetLease', 'policy': [{'grant': 1}]},
+                       {'type': 'TargetLease', 'policy': [], 'steps': []}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                handle_setup.prepare(self.with_setup(self.script, leases=broken))
+        for other in ({'storage': ['TargetLease']}, {'sources': ['TargetLease']}, {'routes': {'TargetLease': 'north'}}, {'validators': {'TargetLease': 'accept'}}):
+            with self.subTest(other=other), self.assertRaises(InvalidDocument):
+                handle_setup.prepare(self.with_setup(self.script, leases=leases, **other))
 
     def test_cache_resolvers_and_held_handles(self):
         setup = handle_setup.prepare(self.with_setup(self.script, caches=['Drone'], held=['@Drone:7~3']))

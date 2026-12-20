@@ -348,6 +348,14 @@ public sealed partial class GesNetworkConnection
         return Live && Answered(SendChangeAnswer(index, transaction, decision.Reason, decision.Detail, 0, decision.Issues));
     }
 
+    // Owner: names the other side's sessions in a request, for a host that checks the leases once more when it decides it.
+    private GesChangeRequest WithSessions(GesChangeRequest request)
+    {
+        foreach (var lease in _leases!)
+            if (lease.Session != 0) request = request.WithLeaseSession(lease.Leases.Type, lease.Session);
+        return request;
+    }
+
     // Owner: the operations of a request that change an entry another session leases, in ascending order; null for none.
     private List<GesChangeIssue>? CheckLeases(GesChangeRequest request)
     {

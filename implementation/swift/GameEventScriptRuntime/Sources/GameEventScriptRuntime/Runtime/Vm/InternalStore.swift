@@ -39,8 +39,10 @@ final class GesInternalStore: GesHandleResolver {
     var subscriptions = 0
     // The native listener of the store's changes (specs/HostRuntime.md#store-listeners).
     var listener: (any GesStoreListener)?
-    // Whether a commit records the store's events: while a send watches it or a listener hears it.
-    var recordsEvents: Bool { watchers > 0 || listener != nil }
+    // Whether the host enforces leases on the type's entries, which end with them.
+    var leased = false
+    // Whether a commit records the store's events: while a send watches it, a listener hears it or leases end with its entries.
+    var recordsEvents: Bool { watchers > 0 || listener != nil || leased }
     // The logical bytes of all entries.
     private(set) var bytes: Int64 = 0
     // Whether the store knows its fields and defaults, which the first block that writes it passes once.

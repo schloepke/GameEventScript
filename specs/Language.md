@@ -2892,7 +2892,7 @@ current; whether a block commits depends also on whether that source takes write
 | --- | --- | --- | --- | --- |
 | internal | the Program's `handle` declaration | this host | current | commit |
 | external, writable here | the host's storage or a writable native source | this host | current | commit |
-| external, read only here | an authoritative resolver: an engine's state, store files | this host | as the source last reported | `validate.invalidVerb` where the type is marked read only, otherwise rejected with `#readOnly` |
+| external, read only here | an authoritative resolver: an engine's state, store files, the [leases](HostRuntime.md#leases-in-a-host) of a host | this host | as the source last reported | `validate.invalidVerb` where the type is marked read only, otherwise rejected with `#readOnly` |
 | external, owned elsewhere | a cache resolver, or none | another side | the cache, perhaps stale | sent to the owner as a [change request](HostRuntime.md#change-requests) where the host has a route to it, otherwise rejected with `#notOwned` |
 
 - **Internal or external** follows the place of declaration: a `handle` in a source is internal, a handle type from a

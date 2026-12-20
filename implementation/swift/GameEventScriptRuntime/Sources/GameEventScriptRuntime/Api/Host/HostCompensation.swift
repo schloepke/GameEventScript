@@ -49,6 +49,11 @@ extension GameEventScriptHost {
         storage.limitExempt = true
         var conflict = false
         for image in record.images {
+            // An entry that a client leases is not undone under its holder.
+            if isLeased(image.entry) {
+                conflict = true
+                continue
+            }
             guard let store = storage.store(image.entry.typeName), try shadowForChange(store, image.entry) else {
                 conflict = true
                 if storage.rejected { break }

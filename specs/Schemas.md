@@ -1138,10 +1138,11 @@ encoding, so an owner changes them without new clients. The declaration changes 
 `grace` are no reserved words. An [internal store](Language.md#internal-stores) is never a lease type; there the clause is
 `parse.syntax`.
 
-The declaration alone enforces nothing: hosts, documents and networks treat the entries as ordinary entries of a keyed type. An owner
+The declaration alone enforces nothing: without that object hosts, documents and networks treat the entries as ordinary entries of a keyed type. An owner
 keeps the leases in a `GesLeases` object ([Host runtime](HostRuntime.md#leases)), which grants them as the application
 decides and ends them after `idle` and `grace`. A network connection or server end that gets the object
-[enforces them](Network.md#leases) on its clients; no host does yet. Entries in documents and store files grant nothing.
+[enforces them](Network.md#leases) on its clients, and an owner's host [checks the requests it decides and lets scripts read
+them](HostRuntime.md#leases-in-a-host). Entries in documents and store files grant nothing.
 
 **Networks.** A [network](Network.md#declaration) names the side that owns the objects of a handle type with
 `server owns @Target`. At most one `owns` route names a type per network; an attached type has no route of its own,

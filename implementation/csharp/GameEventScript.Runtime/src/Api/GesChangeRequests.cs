@@ -309,6 +309,39 @@ public sealed class GesChangeRequest
     // The key with its author, which the owner's key table holds; null without a key.
     internal GesIdempotencyKey? IdempotencyKey { get; }
 
+    /// <summary>
+    /// Gives a copy of the request that names the session of its sender in the leases of a type, which a host with these leases
+    /// checks (specs/HostRuntime.md#leases-in-a-host). A network connection names the sessions of the requests it receives itself.
+    /// </summary>
+    /// <param name="leaseType">The lease type, <see cref="GesLeases.Type"/>.</param>
+    /// <param name="session">The number of the session; 0 for none, which holds no lease.</param>
+    /// <returns>The copy; the request stays as it is.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="leaseType"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="session"/> is negative.</exception>
+    /// <exception cref="ArgumentException">The type is no lease type.</exception>
+    public GesChangeRequest WithLeaseSession(GesHandleType leaseType, long session)
+    {
+        if (leaseType is null) throw new ArgumentNullException(nameof(leaseType));
+        if (session < 0) throw new ArgumentOutOfRangeException(nameof(session), "A session number is not negative.");
+        if (!leaseType.IsLease) throw new ArgumentException($"'@{leaseType.Name}' is no lease type.", nameof(leaseType));
+        var copy = (GesChangeRequest)MemberwiseClone();
+        copy._leaseSessions = new Dictionary<string, long>(_leaseSessions ?? [], StringComparer.Ordinal) { [leaseType.Name] = session };
+        return copy;
+    }
+
+    /// <summary>Gets the sender's session in the leases of a type.</summary>
+    /// <param name="leaseType">The lease type.</param>
+    /// <returns>The number of the session, or 0 for a request without one.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="leaseType"/> is <see langword="null"/>.</exception>
+    public long LeaseSession(GesHandleType leaseType)
+    {
+        if (leaseType is null) throw new ArgumentNullException(nameof(leaseType));
+        return _leaseSessions is not null && _leaseSessions.TryGetValue(leaseType.Name, out var session) ? session : 0;
+    }
+
+    // The sender's sessions by lease type name; null without any, never changed once set.
+    private Dictionary<string, long>? _leaseSessions;
+
     // The issues of a request that the network would have refused and passes on only because the owner's
     // host knows its key (specs/Network.md#rights-to-change): the host answers the repeat, but rejects the request with
     // RefusedReason when the key is free again by then. Null for every other request.

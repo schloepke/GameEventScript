@@ -68,7 +68,8 @@ public sealed class GesLeases
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
         _maxPerSession = maxPerSession;
         _covered = new HashSet<string>(type.Root!.AttachedTypes, StringComparer.Ordinal) { type.Root.Name };
-        Resolver = new Source(this);
+        Resolver = new Source(this, true);
+        HostResolver = new Source(this, false);
     }
 
     /// <summary>Gets the lease type; its root is the leased type.</summary>
@@ -79,6 +80,9 @@ public sealed class GesLeases
     /// type like any owned type: a network connection, a host or a change check. It enumerates.
     /// </summary>
     public IGesHandleResolver Resolver { get; }
+
+    // The same source for a host, which ends due leases itself before a handler runs, so that a read never ends one.
+    internal IGesHandleResolver HostResolver { get; }
 
     /// <summary>
     /// Gets the earliest time of the clock at which a lease ends by itself, when <see cref="Advance"/> should be called;
@@ -223,6 +227,12 @@ public sealed class GesLeases
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         Advance();
+        return Issues(request, session);
+    }
+
+    // The same without ending due leases, for a host in the midst of a request.
+    internal IReadOnlyList<GesChangeIssue> Issues(GesChangeRequest request, long session)
+    {
         if (_leases.Count == 0) return GesChangeIssue.Empty;
         List<GesChangeIssue>? issues = null;
         var operations = request.Operations;
@@ -247,6 +257,9 @@ public sealed class GesLeases
         Advance();
         return Find(entry) is not { } lease || lease.Session.Number == session;
     }
+
+    // Whether a session holds the lease of an entry, without ending due leases.
+    internal bool IsLeased(GesHandle entry) => Find(entry) is not null;
 
     /// <summary>Gives the holder of an entry's lease.</summary>
     /// <param name="entry">The entry.</param>
@@ -589,19 +602,19 @@ public sealed class GesLeases
     }
 
     // The entries of the lease type as their owner reads them.
-    private sealed class Source(GesLeases leases) : IGesHandleResolver
+    private sealed class Source(GesLeases leases, bool advances) : IGesHandleResolver
     {
         public void Resolve(GesHandleResolveCall call)
         {
             if (call is null) throw new ArgumentNullException(nameof(call));
-            leases.Advance();
+            if (advances) leases.Advance();
             if (leases.IsLeaseType(call.Handle.TypeName) && leases.Find(call.Handle) is { } lease) call.SetState(lease.State);
             else call.SetMissing();
         }
 
         public IReadOnlyList<GesHandle> Handles(GesHandle? root)
         {
-            leases.Advance();
+            if (advances) leases.Advance();
             if (root is not null) return leases.Find(root) is { } lease ? [lease.Entry] : [];
             var entries = new GesHandle[leases._leases.Count];
             for (var index = 0; index < entries.Length; index++) entries[index] = leases._leases[index].Entry;

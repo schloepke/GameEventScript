@@ -175,7 +175,7 @@ public sealed partial class GesNetworkSocketListener
         var peer = new GesNetworkDatagramPeer(this, socket, copy);
         peer.Received.Writer.TryWrite(hello);
         _peers[copy] = peer;
-        Offer(new Pending(null, null, peer, source));
+        Offer(new Pending(null, null, null, peer, source));
     }
 
     // The address for validation: the 4 or 16 bytes of the IP address and the port, most significant byte first.

@@ -29,6 +29,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     private const int MaxRequestBytes = 16384;
     private const int PendingClients = 64;
     private const int PendingPerAddress = 8;
+    private const int AcceptRetryMilliseconds = 50;
     private const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
     private readonly TcpListener? _listener;
@@ -147,7 +148,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         if (pending.Peer != null) return GesNetworkSocketSession.FromPeer(connection, pending.Peer, Signal, pending.Address);
         return pending.WebSocket != null
             ? GesNetworkSocketSession.FromWebSocket(connection, pending.WebSocket, pending.Owner!, Signal, pending.Address)
-            : GesNetworkSocketSession.FromStream(connection, pending.Owner!.GetStream(), pending.Owner!, Signal, pending.Address);
+            : GesNetworkSocketSession.FromStream(connection, pending.Stream!, pending.Owner!, Signal, pending.Address);
     }
 
     IGesNetworkLink? IGesNetworkAcceptor.Accept(long now) => Accept(now);
@@ -180,13 +181,27 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
                 {
                     client = await _listener!.AcceptTcpClientAsync(_cancel.Token).ConfigureAwait(false);
                 }
+                catch (SocketException) when (!_cancel.IsCancellationRequested)
+                {
+                    // A client that left before it was accepted, or no free socket: the listener goes on after a moment.
+                    _places.Release();
+                    await Task.Delay(AcceptRetryMilliseconds, _cancel.Token).ConfigureAwait(false);
+                    continue;
+                }
                 catch
                 {
                     _places.Release();
                     throw;
                 }
 
-                var address = GesNetworkSocketProxies.Address(client.Client.RemoteEndPoint);
+                // A client that has reset its connection already fails here; it must not stop the listener.
+                if (!TryPrepare(client, out var stream, out var address))
+                {
+                    _places.Release();
+                    client.Dispose();
+                    continue;
+                }
+
                 // All clients of a trusted proxy share its address, so they count for their own once the request names it.
                 var proxied = address is { } peer && _proxies.Trusts(peer);
                 if (!Enter(proxied ? null : address))
@@ -196,14 +211,31 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
                     continue;
                 }
 
-                client.NoDelay = true;
-                if (_path == null) Offer(new Pending(client, null, null, address));
-                else _ = UpgradeAsync(client, address, proxied);
+                if (_path == null) Offer(new Pending(client, stream, null, null, address));
+                else _ = UpgradeAsync(client, stream, address, proxied);
             }
         }
         catch (Exception exception) when (exception is SocketException or ObjectDisposedException or OperationCanceledException)
         {
             // The listener stopped.
+        }
+    }
+
+    // Takes the stream and the address of an accepted client; false when its connection has ended by now.
+    private static bool TryPrepare(TcpClient client, out NetworkStream stream, out GesNetworkAddress? address)
+    {
+        stream = null!;
+        address = null;
+        try
+        {
+            client.NoDelay = true;
+            address = GesNetworkSocketProxies.Address(client.Client.RemoteEndPoint);
+            stream = client.GetStream();
+            return true;
+        }
+        catch (Exception exception) when (exception is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            return false;
         }
     }
 
@@ -253,14 +285,13 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     }
 
     // Answers the upgrade of a client. One behind a trusted proxy counts for no address until its request head names its own.
-    private async Task UpgradeAsync(TcpClient client, GesNetworkAddress? address, bool proxied)
+    private async Task UpgradeAsync(TcpClient client, NetworkStream stream, GesNetworkAddress? address, bool proxied)
     {
         var counted = proxied ? null : address;
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token);
             timeout.CancelAfter(GesNetworkSocketTimeouts.Upgrade);
-            var stream = client.GetStream();
             var request = await ReadRequestAsync(stream, timeout.Token).ConfigureAwait(false);
             var response = request == null ? Status(400, "Bad Request") : Answer(request, _path!, _origins);
             if (response.Upgrade && proxied)
@@ -279,7 +310,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
             }
 
             var socket = WebSocket.CreateFromStream(stream, isServer: true, subProtocol: null, keepAliveInterval: TimeSpan.Zero);
-            Offer(new Pending(client, socket, null, address));
+            Offer(new Pending(client, stream, socket, null, address));
         }
         catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
         {
@@ -350,7 +381,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         ($"HTTP/1.1 {code} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", false);
 
     // A client that waits for the host, holding a place of its address.
-    private readonly record struct Pending(TcpClient? Owner, WebSocket? WebSocket, GesNetworkDatagramPeer? Peer, GesNetworkAddress? Address) : IDisposable
+    private readonly record struct Pending(TcpClient? Owner, NetworkStream? Stream, WebSocket? WebSocket, GesNetworkDatagramPeer? Peer, GesNetworkAddress? Address) : IDisposable
     {
         public void Dispose()
         {

@@ -37,7 +37,7 @@ public sealed class GesNetworkSocketAddressTests
         while (watch.Elapsed < Limit)
         {
             if (listener.Accept(0) is { } session) return session;
-            Thread.Yield();
+            Thread.Sleep(1);
         }
 
         throw new AssertFailedException("No client was accepted in time.");
@@ -240,7 +240,7 @@ public sealed class GesNetworkSocketAddressTests
             client.Poll(ref clientEvents);
             server.Poll(ref serverEvents);
             if (done()) return;
-            Thread.Yield();
+            Thread.Sleep(1);
         }
 
         Assert.Fail($"Not done in time: client {string.Join(", ", clientEvents.Events)}; server {string.Join(", ", serverEvents.Events)}.");
@@ -309,6 +309,36 @@ public sealed class GesNetworkSocketAddressTests
         refuses = false;
         using var allowed = new GesNetworkClientEnd(Game(), connector, Options(transport), default, clock);
         Run(allowed, new Recorder(), server, serverEvents, () => serverEvents.Events.Count == 2);
+    }
+
+    [TestMethod]
+    [DataRow(GesNetworkTransport.Stream)]
+    [DataRow(GesNetworkTransport.Message)]
+    public void ClientsThatResetAtOnceDoNotStopTheListener(GesNetworkTransport transport)
+    {
+        var (listener, connector) = Transport(transport);
+        var clock = new GesSystemClock();
+        using var server = new GesNetworkServerEnd(Game(), listener, clock);
+        var events = new Recorder();
+        for (var index = 0; index < 200; index++)
+        {
+            server.Poll(ref events);
+            using var reset = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            reset.Connect(IPAddress.Loopback, listener.LocalEndPoint.Port);
+            reset.LingerState = new LingerOption(true, 0);
+        }
+
+        // Lets the listener meet every reset client before the next one comes.
+        var watch = Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < 300)
+        {
+            server.Poll(ref events);
+            Thread.Sleep(1);
+        }
+
+        using var client = new GesNetworkClientEnd(Game(), connector, Options(transport), default, clock);
+        var clientEvents = new Recorder();
+        Run(client, clientEvents, server, new Recorder(), () => clientEvents.Events.Contains("Connected "));
     }
 
     private sealed class ManualClock : IGesClock

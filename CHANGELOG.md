@@ -1392,6 +1392,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   layout of valid names, wire byte or network recording changes.
 
 ### Fixed
+- The C# TCP and WebSocket listeners go on after a client that resets its connection right after connecting. Such a client
+  stopped the listener for good on macOS, or made `Accept` throw, so that no later client could join.
 - Generated Swift code of three computed fields compiles, and without warnings: `not not x` gave `!!x`, an `integer` field
   read behind an optional record, as `spare.width` of `spare: :Lane optional`, called `map` on an `Int`, and a sum whose
   projection does not read its variable, as `items[:sum n => 2]`, had an unused variable.

@@ -337,6 +337,35 @@ final class SocketAddressTests: XCTestCase {
         }
     }
 
+    func testClientsThatResetAtOnceDoNotStopTheListener() async throws {
+        for transport in [GesNetworkTransport.stream, .message] {
+            let (listener, connector) = try await Self.transport(transport)
+            let clock = GesSystemClock()
+            let server = try GesNetworkServerEnd(network: Self.game(), acceptor: listener, clock: clock)
+            let events = Recorder()
+            for _ in 0..<200 {
+                try server.poll(events.handle)
+                let reset = try await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
+                    .connect(host: "127.0.0.1", port: listener.localEndPoint.port!).get()
+                try? await (reset as? SocketOptionProvider)?.setSoLinger(linger(l_onoff: 1, l_linger: 0)).get()
+                try? await reset.close().get()
+            }
+
+            // Lets the listener meet every reset client before the next one comes.
+            let settled = Self.now + 300_000
+            while Self.now < settled {
+                try server.poll(events.handle)
+                usleep(1000)
+            }
+
+            let client = try GesNetworkClientEnd(network: Self.game(), connector: connector, options: Self.options(transport), token: [], clock: clock)
+            let clientEvents = Recorder()
+            try Self.run(client, clientEvents, server, Recorder()) { clientEvents.events.contains { $0.hasPrefix("connected") } }
+            client.release()
+            server.release()
+        }
+    }
+
     private final class ManualClock: GesClock {
         var elapsedMicroseconds: Int64 = 0
     }

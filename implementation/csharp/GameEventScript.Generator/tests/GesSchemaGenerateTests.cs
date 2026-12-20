@@ -335,7 +335,7 @@ public sealed class GesSchemaGenerateTests
                 if (language != GesSchemaLanguage.TypeScript || Array.IndexOf(fields, name) >= 0) Assert.AreEqual(Array.IndexOf(fields, name) >= 0, marked, language + ": " + match.Value);
             }
 
-            Assert.IsTrue(derived > 0, language.ToString());
+            Assert.IsGreaterThan(0, derived, language.ToString());
         }
     }
 

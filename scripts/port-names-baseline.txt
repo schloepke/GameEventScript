@@ -267,6 +267,8 @@ only	swift	Runtime	GesOperand
 only	swift	Runtime	GesRegisterFile
 only	swift	Runtime	GesRegisterOutput
 only	swift	Runtime	GesRuntimeError
+only	swift	Runtime	GesSchemaFullCopy
+only	swift	Runtime	GesSchemaKeyMark
 only	swift	Runtime	GesSchemaNodeInfo
 only	swift	Runtime	GesSelectionOrder
 only	swift	Runtime	GesSha256

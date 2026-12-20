@@ -278,7 +278,19 @@ extension GesNetworkConnection {
         }
 
         hash(UnsafeRawBufferPointer(target), hash)
-        return expected.elementsEqual(UnsafeRawBufferPointer(hash)) || (dropEvent(length) && refuseTransfer(route, id, code))
+        if !expected.elementsEqual(UnsafeRawBufferPointer(hash)) { return dropEvent(length) && refuseTransfer(route, id, code) }
+        trimTransfer(route, target)
+        return true
+    }
+
+    // Trims the data of the newest event, a transfer that passed its checks; the event, the arena and the pending bytes then
+    // count the shorter data.
+    private func trimTransfer(_ route: Int, _ data: UnsafeMutableRawBufferPointer) {
+        guard let trimmed = trimmedPayload(route, UnsafeRawBufferPointer(data)) else { return }
+        data.copyMemory(from: trimmed)
+        events[events.count - 1].length = trimmed.count
+        arenaLength -= data.count - trimmed.count
+        pendingBulk -= Int64(data.count - trimmed.count)
     }
 
     // Removes the newest event, a delivered transfer whose data failed a check.

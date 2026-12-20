@@ -509,6 +509,7 @@ public final class GesBoundNetwork: @unchecked Sendable {
     private typealias TypeStores = (views: [GesNetworkStore], declarations: [GesResolvedDeclaration], unnamed: GesNetworkStore?)
     private let storesByType: [String: TypeStores]
     private let carries: [Bool]
+    private let trims: [Bool]
 
     // The stores of the attached types by the name of their root, and the sides that own the attached types a block names no
     // line for.
@@ -540,6 +541,7 @@ public final class GesBoundNetwork: @unchecked Sendable {
             }
         }
         self.carries = carries
+        trims = roots.indices.map { network.trimsText && network.routes[$0].side == .client && roots[$0].holdsTrimmed }
         var text = "gesn1\nnetwork \(network.name)\n"
         for (index, route) in network.routes.enumerated() {
             text += "route \(route.side == .client ? "client" : "server") \(route.verb == .sends ? "sends" : "publishes") \(route.root.name) "
@@ -658,6 +660,11 @@ public final class GesBoundNetwork: @unchecked Sendable {
     /// plan of `sending state` (specs/Network.md#sending-state). A bulk route never carries state.
     /// - Parameter route: The route index.
     @_spi(Network) public func carriesState(_ route: Int) -> Bool { carries[route] }
+
+    /// Whether the server trims the Texts of the messages a route brings it: a client's route of a network with
+    /// `trim text from client` whose root can hold such a Text (specs/Network.md#trimmed-text).
+    /// - Parameter route: The route index.
+    @_spi(Network) public func trims(_ route: Int) -> Bool { trims[route] }
 
     /// The source spelling of a delivery class: `reliable`, `latest` or `bulk`.
     @_spi(Generator) public static func className(_ deliveryClass: GesNetworkClass) -> String {

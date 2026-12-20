@@ -125,6 +125,50 @@ final class NetworkChangeOwnerTests: XCTestCase {
         XCTAssertEqual(units.commits, 1)
     }
 
+    // The host stores the trimmed Text, which the client's base does not see; a compensation is no input and brings the stored
+    // white space back (specs/Network.md#trimmed-text).
+    func testATrimmedChangeIsCompensatedToTheStoredText() throws {
+        let trimming = Self.source.split(separator: "\n", omittingEmptySubsequences: false).map { $0 == "network :Game as {" ? $0 + "\n  trim text from client" : $0 }.joined(separator: "\n")
+        let set = try GesSchemaSet(parsing: trimming)
+        let unit = set.handleTypes.first { $0.name == "Unit" }!
+        let pair = try GesNetworkPair.synchronous(network: set.network("Game").bind(), token: Array("t".utf8))
+        defer { pair.release() }
+        let units = Units()
+        units.states[Self.scout] = Self.state(" Scout ", 80)
+        let host = try GameEventScriptHost.makeBuilder().withHandleSource(units, for: unit).withCompensationWindow(1_000_000).build()
+        _ = try host.start()
+        var answers: [String] = []
+
+        func pump() throws {
+            try pair.client.poll { answers.append(contentsOf: Self.answer($0)) }
+            var requests: [GesChangeRequest] = []
+            var compensations: [GesCompensationRequest] = []
+            try pair.server.poll { event in
+                if let request = event.changeRequest { requests.append(request) }
+                if let request = event.compensationRequest { compensations.append(request) }
+            }
+            for request in requests { host.submitChangeRequest(request, sink: try pair.server.connection(client: 0).changeAnswers) }
+            for request in compensations { host.compensateChangeRequest(request, sink: try pair.server.connection(client: 0).compensationAnswers) }
+            _ = try host.executeFrame(opcodeBudget: 10_000)
+            try pair.server.poll { _ in }
+            try pair.client.poll { answers.append(contentsOf: Self.answer($0)) }
+        }
+
+        try pump()
+        try pair.server.connection(client: 0).own(unit, resolver: units, party: 1)
+        try pump()
+
+        let base = try GesChangeBase(of: unit, state: Self.state(" Scout ", 80), path: "name")
+        let operation = try GesChangeOperation(verb: .set, typeName: "Unit", entry: Self.scout, path: "name", operand: .text("\tRaider "), base: base)
+        try pair.client.connection.changeRoute.send(1, key: nil, operations: [operation], overwrite: false)
+        try pump()
+        XCTAssertEqual(units.states[Self.scout], Self.state("Raider", 80))
+        try pair.client.connection.changeRoute.compensate(1, typeName: "Unit")
+        try pump()
+        XCTAssertEqual(units.states[Self.scout], Self.state(" Scout ", 80))
+        XCTAssertEqual(answers, ["1 none"])
+    }
+
     func testTheCheckDecidesWithoutAHost() throws {
         let pair = try GesNetworkPair.synchronous(network: Self.schemas.network("Game").bind(), token: Array("t".utf8))
         defer { pair.release() }

@@ -198,6 +198,17 @@ public struct GesChangeOperation {
         self.projection = projection
     }
 
+    // The same operation with another operand.
+    init(_ operation: GesChangeOperation, operand: GesValue) {
+        verb = operation.verb
+        typeName = operation.typeName
+        entry = operation.entry
+        target = operation.target
+        self.operand = operand
+        base = operation.base
+        projection = operation.projection
+    }
+
     // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
     // Below a List element every verb does: its index may name another element by then.
     static func carriesBase(_ verb: GesChangeVerb, _ target: GesChangePath) -> Bool {

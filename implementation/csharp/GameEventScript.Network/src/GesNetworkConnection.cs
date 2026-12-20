@@ -44,6 +44,10 @@ public sealed partial class GesNetworkConnection
     private readonly int _channelCount;
     private readonly GesNetworkClass[] _classes;
     private readonly bool[] _localSends;
+    // Whether this is the server of a network with `trim text from client`, which trims the client's change requests, and the
+    // payload of the last message a Text was trimmed in.
+    private readonly bool _trimsChanges;
+    private byte[] _trimmed = [];
     private readonly long[] _maxBytes;
     private readonly GesNetworkTopic?[] _topics;
 
@@ -104,6 +108,7 @@ public sealed partial class GesNetworkConnection
         if (options is null) throw new ArgumentNullException(nameof(options));
         options.Validate();
         _client = client;
+        _trimsChanges = !client && network.Network.TrimsText;
         _transport = options.Transport;
         _datagram = _transport == GesNetworkTransport.Datagram;
         _maxPacket = options.PacketLimit;
@@ -733,6 +738,11 @@ public sealed partial class GesNetworkConnection
         payload.CopyTo(bytes);
         return true;
     }
+
+    // Adds the event of a received message, whose payload the server of a network with `trim text from client` trims first
+    // (specs/Network.md#trimmed-text). Everything the session keeps of the message stays as it arrived.
+    private bool AddMessage(int route, ReadOnlySpan<byte> payload) =>
+        AddEvent(GesNetworkEventKind.Message, route, Network.Trims(route) ? GesSchemaTrim.Payload(Network.Roots[route], payload, ref _trimmed) : payload, Counter.Pending, string.Empty, string.Empty, false);
 
     // Adds an event with a payload of the length and gives its bytes to fill; false when the counted bytes exceed their
     // limit.

@@ -586,14 +586,14 @@ public sealed partial class GesNetworkConnection
             {
                 ReleaseHeld(route, number);
                 NoteReported(route, number);
-                if (!AddEvent(GesNetworkEventKind.Message, route, rest, Counter.Pending, string.Empty, string.Empty, false)) return Fail(GesNetworkCodes.QueueFull);
+                if (!AddMessage(route, rest)) return Fail(GesNetworkCodes.QueueFull);
                 return CompleteTick();
             }
 
             message = rest;
         }
 
-        return AddEvent(GesNetworkEventKind.Message, route, message, Counter.Pending, string.Empty, string.Empty, false) || Fail(GesNetworkCodes.QueueFull);
+        return AddMessage(route, message) || Fail(GesNetworkCodes.QueueFull);
     }
 
     // The largest message of a received route: on a bulk route a transfer's header and data.

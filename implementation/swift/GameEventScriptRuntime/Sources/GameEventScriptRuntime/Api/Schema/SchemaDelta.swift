@@ -77,14 +77,14 @@ public enum GesSchemaDelta {
 }
 
 // A key of a keyed list where it was read: the sort value of a scalar key, or the first bit and count of a Text key's bytes.
-private struct GesSchemaKeyMark {
+struct GesSchemaKeyMark {
     var order: UInt64
     var bytes: Int
     var count: Int
 }
 
 // What the encoder and decoder share: one schema's nodes, read in the full encoding.
-private struct GesSchemaFullCopy {
+struct GesSchemaFullCopy {
     let nodes: [GesSchemaNode]
     let infos: [GesSchemaNodeInfo]
 

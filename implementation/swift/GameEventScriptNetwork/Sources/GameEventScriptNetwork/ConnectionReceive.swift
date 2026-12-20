@@ -531,12 +531,12 @@ extension GesNetworkConnection {
             if latest {
                 releaseHeld(route, number)
                 noteReported(route, number)
-                if !addEvent(.message, route, rest, .pending, "", "", false) { return fail(GesNetworkCodes.queueFull) }
+                if !addMessage(route, rest) { return fail(GesNetworkCodes.queueFull) }
                 return completeTick()
             }
             message = rest
         }
-        return addEvent(.message, route, message, .pending, "", "", false) || fail(GesNetworkCodes.queueFull)
+        return addMessage(route, message) || fail(GesNetworkCodes.queueFull)
     }
 
     // The largest message of a received route: on a bulk route a transfer's header and data.

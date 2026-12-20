@@ -846,15 +846,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   entering the view is a creation, leaving it, a removal or `notVisible` a removal, a change inside it a change; an
   eviction never fires and keeps the membership, and a later creation enters afresh; such a watch never fires as it is
   set up (specs/Language.md#deferred-sends, specs/HostRuntime.md#subscriptions).
-- Trimmed text input, declaration: a network says `trim text from client` for the Texts its client sends, whose white space
-  at both ends does not count, and `untrimmed` after `max` marks the Text types where it does
-  (`text: :Text max 128 untrimmed`). Both words are contextual. The line enters the network hash as `trim client`, the clause
-  the canonical form of its schema; schemas and networks without them keep their hashes, bytes and generated code, and the
-  words change no encoding. The layouts name them as `trimsText` and `untrimmed`, the description as `GesNetwork.TrimsText`
-  and `GesSchemaType.IsUntrimmed`. `GesSchemaValues.TrimText` (Swift `trimText`, TypeScript `GesSchemaEncoder.trimText`)
-  trims a Text by the white space set of GES, which is the same in every port and that of `[:split on whitespace]`; a
-  form calls it before it sends (specs/Schemas.md#untrimmed-text, specs/Network.md#trimmed-text,
-  specs/Semantics/Text.md#white-space). The connection does not trim by itself.
+- Trimmed text input: a network says `trim text from client` for the Texts its client sends, whose white space at both ends
+  does not count, and `untrimmed` after `max` marks the Text types where it does (`text: :Text max 128 untrimmed`). The
+  server's connection trims those Texts in received messages, ticks and transfers and in the operands of change requests,
+  before its rights, checks and handlers, so a name sent as `"Hornet "` arrives as `"Hornet"`; ids, tags, Bytes and what
+  the server sends stay as they are. `GesSchemaValues.TrimText` (Swift `trimText`, TypeScript `GesSchemaEncoder.trimText`)
+  trims a Text for a form by the same white space set, that of `[:split on whitespace]`. Both words are contextual. The
+  line enters the network hash as `trim client`, the clause the canonical form of its schema; schemas and networks without
+  them keep their hashes, bytes and generated code, and the words change no encoding. The layouts name them as `trimsText`
+  and `untrimmed`, the description as `GesNetwork.TrimsText` and `GesSchemaType.IsUntrimmed`
+  (specs/Schemas.md#untrimmed-text, specs/Network.md#trimmed-text, specs/Semantics/Text.md#white-space).
 - Static subscriptions: `client subscribes @X` and `server subscribes @X` in a `.gess` network subscribe the whole
   store the other side owns after every handshake, with its `owns` view and outside the host count; they enter the
   canonical form and the network hash, `schema.invalidRoute` rejects one the other side does not own, and the layout

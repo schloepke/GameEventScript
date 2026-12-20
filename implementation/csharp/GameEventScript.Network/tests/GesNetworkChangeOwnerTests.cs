@@ -179,6 +179,45 @@ public sealed class GesNetworkChangeOwnerTests
         }
     }
 
+    // The host stores the trimmed Text, which the client's base does not see; a compensation is no input and brings the stored
+    // white space back (specs/Network.md#trimmed-text).
+    [TestMethod]
+    public void ATrimmedChangeIsCompensatedToTheStoredText()
+    {
+        var set = GesSchemaSet.Parse(Source.Replace("network :Game as {", "network :Game as {\n  trim text from client", StringComparison.Ordinal));
+        var unit = set.HandleTypes.Single(type => type.Name == "Unit");
+        using var pair = GesNetworkPair.Synchronous(set.Network("Game").Bind(), "t"u8);
+        var units = new Units { [Scout] = State(" Scout ", 80) };
+        var host = GameEventScriptHost.CreateBuilder().WithHandleSource(unit, units).WithCompensationWindow(1_000_000).Build();
+        host.Start();
+        var server = new Requests();
+        var client = new Requests();
+        pair.Client.Poll(ref client);
+        pair.Server.Poll(ref server);
+        pair.Server.Connection(0).Own(unit, units, party: 1);
+        pair.Client.Poll(ref client);
+
+        pair.Client.Connection.ChangeRoute.Send(1, default, [new GesChangeOperation(GesChangeVerb.Set, "Unit", Scout, "name", GesValue.GesText("\tRaider "), GesChangeBase.Of(unit, State(" Scout ", 80), "name"))], false);
+        Pump();
+        Assert.IsTrue(units[Scout].EqualsValue(State("Raider", 80)));
+        pair.Client.Connection.ChangeRoute.Compensate(1, "Unit");
+        Pump();
+        Assert.IsTrue(units[Scout].EqualsValue(State(" Scout ", 80)));
+        CollectionAssert.AreEqual(new[] { "1 None" }, client.Answers);
+
+        void Pump()
+        {
+            pair.Client.Poll(ref client);
+            pair.Server.Poll(ref server);
+            foreach (var (index, request) in server.Taken()) host.SubmitChangeRequest(request, pair.Server.Connection(index).ChangeAnswers);
+            foreach (var request in server.Compensations) host.CompensateChangeRequest(request, pair.Server.Connection(0).CompensationAnswers);
+            server.Compensations.Clear();
+            host.ExecuteFrame(10_000);
+            pair.Server.Poll(ref server);
+            pair.Client.Poll(ref client);
+        }
+    }
+
     // The server's own units: an authoritative resolver, and a writable source for the host.
     private sealed class Units : Dictionary<GesHandle, GesValue>, IGesHandleSource
     {
@@ -216,9 +255,12 @@ public sealed class GesNetworkChangeOwnerTests
 
         internal List<string> Answers { get; } = [];
 
+        internal List<GesCompensationRequest> Compensations { get; } = [];
+
         public void Handle(GesNetworkEndEvent networkEvent)
         {
             if (networkEvent.Kind == GesNetworkEndEventKind.ChangeRequested) _requests.Add((networkEvent.Client, networkEvent.ChangeRequest!));
+            if (networkEvent.Kind == GesNetworkEndEventKind.CompensationRequested) Compensations.Add(networkEvent.CompensationRequest!);
             if (networkEvent.Kind == GesNetworkEndEventKind.ChangeAnswered)
                 Answers.Add($"{networkEvent.Transaction} {networkEvent.Reason}{(networkEvent.Reason == GesTransactionReason.Conflict ? " " + networkEvent.Conflicts : "")}");
         }

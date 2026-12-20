@@ -301,11 +301,11 @@ extension GesNetworkConnection {
             let added: Bool
             if fromHeld {
                 let length = heldLengths[route]
-                added = heldRecords[route].withUnsafeBytes { addEvent(.message, route, UnsafeRawBufferPointer(rebasing: $0[0..<length]), .pending, "", "", false) }
+                added = heldRecords[route].withUnsafeBytes { addMessage(route, UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
             } else {
                 var record = UnsafeRawBufferPointer(start: nil, count: 0)
                 _ = topics[route]!.find(number, &record)
-                added = addEvent(.message, route, record, .pending, "", "", false)
+                added = addMessage(route, record)
             }
             if !added { return fail(GesNetworkCodes.queueFull) }
             reported[route] = true

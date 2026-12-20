@@ -308,17 +308,17 @@ extension GesNetworkConnection {
             let path = try cursor.readText(Int64(link.frameLimit))
             let operand = try GesValue(json: try cursor.readText(Int64(link.frameLimit)))
             let base = try Self.readBase(&cursor)
-            operations.append(
-                try GesChangeOperation(
-                    verb: Self.verbs[Int(verb)],
-                    typeName: link.type.name,
-                    entry: entry,
-                    path: path.isEmpty ? nil : path,
-                    operand: operand,
-                    base: base,
-                    projection: link.projection?.name ?? ""
-                )
+            let operation = try GesChangeOperation(
+                verb: Self.verbs[Int(verb)],
+                typeName: link.type.name,
+                entry: entry,
+                path: path.isEmpty ? nil : path,
+                operand: operand,
+                base: base,
+                projection: link.projection?.name ?? ""
             )
+            // Everything behind this point sees the trimmed operand; the base stays, as the owner's value does.
+            operations.append(trimsChanges ? GesChangeCheck.trimmed(link.type, operation) : operation)
             stores.append(store)
         }
         if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }

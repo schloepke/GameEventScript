@@ -10,11 +10,20 @@ enum GesStatePlaces {
     // anything but a record or one element of a List of records, #typeMismatch for one that goes on below an index of a field
     // that is no List; none for a place the schema has. Whether the last step names an element is the value's to decide.
     static func missing(_ start: GesResolvedDeclaration, _ path: GesChangePath) -> GesTransactionReason {
+        var place: GesResolvedField?
+        return missing(start, path, &place)
+    }
+
+    // The same, with the field the last step of a place names.
+    static func missing(_ start: GesResolvedDeclaration, _ path: GesChangePath, _ place: inout GesResolvedField?) -> GesTransactionReason {
         var schema = start
         for position in 0...path.lastStep {
             let step = path.step(position)
             guard let field = field(schema, step.name) else { return .fieldRule }
-            if position == path.lastStep { return .none }
+            if position == path.lastStep {
+                place = field
+                return .none
+            }
             guard field.alternatives.count == 1 else { return .fieldRule }
             var type = field.alternatives[0]
             if step.index > 0 {

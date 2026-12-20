@@ -462,6 +462,10 @@ ports.
 `trim text from client` of a network and `untrimmed` of a Text (specs/Network.md#trimmed-text, specs/Schemas.md#untrimmed-text) are
 contextual words in hashes and layouts only; they change no encoding. White space is the one list of specs/Semantics/Text.md#white-space
 (C# `GesDataConstruction.IsWhitespace`, Swift `GesTextSplit.whitespace`, TypeScript in `encode.ts`), never a platform's trim.
+The server's connection trims client messages after the protocol is done with their bytes (`AddMessage`, `TrimTransfer`) and change
+operands when it reads them, over `GesSchemaTrim` for bytes and `GesChangeTrim` for values: a scan without allocation or exceptions looks for white
+space, and only a hit is written again by validated copies; an invalid payload stays unchanged. The scan skips nodes by the binder's
+`Trimmed` marks, so a new node kind has to set them.
 
 Names that begin with `Ges` and an uppercase letter belong to GES's own schemas (`schema.reservedName` elsewhere,
 specs/Schemas.md#reserved-names); only the internal C# `GesSchemaSet.ParseBuiltin` and Swift `@_spi(Builtin)

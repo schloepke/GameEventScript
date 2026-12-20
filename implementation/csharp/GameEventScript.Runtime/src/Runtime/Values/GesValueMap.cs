@@ -176,6 +176,9 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         return new GesValueMap(keys, values);
     }
 
+    // A map of the same keys with other values, in the order of the keys.
+    internal GesValueMap WithValues(GesValue[] values) => _handles is null ? new GesValueMap(_keys, values) : new GesValueMap(_keys[..TextKeyCount], _handles, values);
+
     /// <summary>
     /// Determines whether the map has an entry for a key, matching Unicode scalars exactly.
     /// </summary>

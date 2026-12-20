@@ -77,6 +77,10 @@ Let the form trim what it takes over, with the same function in every language, 
 `@gameeventscript/runtime/encode` in TypeScript. Do not use the trim function of the platform: they differ in what they take for
 white space. [Untrimmed text](../../specs/Schemas.md#untrimmed-text) has the rules.
 
+The server trims again when it receives, so its handlers, rules and checks see `Hornet` even from a client that forgot, both in
+messages and in change requests. The form trims all the same, so that it shows the name the server will hold and judges its length
+as the server does. What the server sends stays as it is. [Trimmed text](../../specs/Network.md#trimmed-text) says what counts.
+
 ## 2. Generate the code
 
 Name the network as a root:

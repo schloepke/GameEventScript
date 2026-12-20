@@ -119,6 +119,9 @@ internal struct GesSchemaNode
     internal bool Packed;
     // A :Bytes max n: a Text on the wire whose bytes need not be UTF-8.
     internal bool IsBytes;
+    // A Text whose white space at both ends a network with `trim text from client` removes: neither untrimmed nor the id or
+    // part of a handle (specs/Network.md#trimmed-text).
+    internal bool Trimmed;
     // Bytes of exactly MaxCount bytes without a count, such as the hash version of a handle, or a fixed List of exactly
     // MaxCount elements; Width is 0.
     internal bool Fixed;
@@ -179,7 +182,12 @@ public sealed class GesBoundSchema
         MaxByteCount = maxByteCount;
         Hash = hash;
         BindingHash = bindingHash;
-        for (var index = 0; index < nodes.Length; index++) _fields[nodes[index].Path] = index;
+        for (var index = 0; index < nodes.Length; index++)
+        {
+            _fields[nodes[index].Path] = index;
+            if (nodes[index].Trimmed) TrimmedEnd = index + 1;
+        }
+
         var declarations = new List<GesResolvedDeclaration>();
         GesSchemaCanonical.Reach(schema.Declaration, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer));
         foreach (var declaration in declarations)
@@ -214,6 +222,12 @@ public sealed class GesBoundSchema
     internal GesSchemaNode[] Nodes { get; }
 
     internal GesBoundSchema[] Members { get; }
+
+    // The node after the last Text a network that trims its client's Texts trims; 0 without one (specs/Network.md#trimmed-text).
+    internal int TrimmedEnd { get; }
+
+    // Whether a record, a set's parameters and members included, can hold such a Text.
+    internal bool HoldsTrimmed => TrimmedEnd > 0 || Array.Exists(Members, member => member.TrimmedEnd > 0);
 
     // The labels of a message's arguments, `_` for an unlabeled one.
     internal string[] Labels { get; init; } = [];
@@ -841,6 +855,7 @@ internal static class GesSchemaBinder
                 if (type.Max is not { } textMax) throw scope.Error(Code.NotEncodable, type.Offset, $"A {type.Kind} without max has no hard limit.");
                 node.Kind = GesSchemaNodeKind.Text;
                 node.IsBytes = type.Kind == GesSchemaTypeKind.Bytes;
+                node.Trimmed = !node.IsBytes && !type.Untrimmed;
                 node.MaxCount = textMax;
                 node.Width = BitLength((ulong)textMax);
                 break;
@@ -932,9 +947,9 @@ internal static class GesSchemaBinder
                 node.HandleView = type.Projection?.Name;
                 build.Nodes.Add(node);
                 var identity = handle.Root ?? handle;
-                AddType(build, identity.Scope, identity.Id, "id", path + ".id", false, false, lists);
+                AddIdentity(build, identity, "id", path + ".id", lists);
                 if (type.Versioned) AddVersion(build, handle.VersionOwner, path + ".version", lists);
-                if (handle.HasPart) AddType(build, handle.Scope, handle.Id, "part", path + ".part", false, false, lists);
+                if (handle.HasPart) AddIdentity(build, handle, "part", path + ".part", lists);
                 break;
             case GesSchemaTypeKind.Map when type.Handle is { } mapKey:
                 // Entries in ascending key order, each an entry group of the key and the value.
@@ -962,6 +977,15 @@ internal static class GesSchemaBinder
         var added = build.Nodes[index];
         added.Next = build.Nodes.Count;
         build.Nodes[index] = added;
+    }
+
+    // The id or part of a handle, a number or a Text, which names an object exactly and so is never trimmed.
+    private static void AddIdentity(Build build, GesResolvedHandle handle, string name, string path, int lists)
+    {
+        AddType(build, handle.Scope, handle.Id, name, path, false, false, lists);
+        var added = build.Nodes[^1];
+        added.Trimmed = false;
+        build.Nodes[^1] = added;
     }
 
     // A handle's version: a revision as its integer, a hash as its bytes without a count.

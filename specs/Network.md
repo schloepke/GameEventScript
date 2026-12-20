@@ -23,7 +23,8 @@ drawn at random; a [test seed](#ephemeral-keys) makes them deterministic as well
 - A payload is the encoding of one record or message of a route's root, produced and
   read by the [schema writer and reader](Schemas.md#writer-and-reader). The session
   decodes no payload; it only converts the states of a [topic](#topics) between full
-  records and [deltas](Schemas.md#deltas).
+  records and [deltas](Schemas.md#deltas). The one exception is a server of a network that
+  says [`trim text from client`](#trimmed-text), which trims the Texts of what it received.
 - Both sides hold the same network declaration bound with the same parameter values.
   The handshake compares hashes and closes the session on any difference.
 - Data from the peer is untrusted. Every limit is known before a packet is read; a
@@ -164,8 +165,30 @@ network :Game as {
 - A form reads it as `TrimsText` of the network (Swift `trimsText`, `trimsText` of the
   [generation layout](Schemas.md#generation-layout)) and trims what it takes over with
   [`TrimText`](Schemas.md#untrimmed-text), before it checks a length and before it sends.
-- The connection passes every Text on as it arrived; a server that relies on trimmed Texts of a client that does not trim
-  calls `TrimText` itself.
+- The server's connection trims as well, whatever the client did: an application of the server never sees white space at the
+  ends of such a Text. The client's connection trims nothing, neither what it sends nor what it receives.
+
+**Messages.** The payload of a [`message`](#events) event of a client's route is the encoding of the received record or message
+with its Texts trimmed, in every delivery, also of a [tick](#ticks), a [bulk transfer](#transfers) and a compressed
+message. That includes the Texts in nested records, unions, Lists, values of Maps and parameters of message sets. Everything
+else keeps its bytes, also what follows the record in the payload. A payload without such white space stays the same, and one that
+is no valid encoding of the route's root reaches the application as it arrived, which finds the error when it reads it.
+
+The protocol works on the bytes that arrived: the states of a topic, their deltas and confirmations, the hash of a transfer
+and its [progress](#events) are those of the same network without the line. The bytes an event occupies in the
+[queue of received events](#limits) are those of its trimmed payload.
+
+**Change requests.** The operand of each operation of a [change request](#change-requests) is trimmed as the state of the
+handle type declares the place it writes, whatever [view](#choosing-a-view) the operation goes through: a field, also one in a nested
+record or an element of a List, an element that is appended, and each Text of a whole record, List or Map. An operand whose place the
+state does not have, and one that does not fit the place's type, stays as it is and fails as it would without the line, and so do
+messages and values in a place without a type. Entries, paths, keys and [bases](HostRuntime.md#change-bases) stay as
+they arrived. Trimming comes first, so the [rights](#rights-to-change), the [leases](#leases), the host's checks, validators,
+participants and [parked conflicts](HostRuntime.md#parked-conflicts) see the trimmed operand.
+
+The base of an operation is what the client read, not what it sent. A client that sent a Text with white space bases its next
+change on the state the store gives it, which holds the trimmed Text. A [compensation](HostRuntime.md#compensation)
+restores the state before the change as it was stored.
 
 ### Owns blocks
 
@@ -933,7 +956,7 @@ not fit a store frame or the send queue's byte limit.
 The owner answers a request at once, without an event, when an operation lacks the [right](#rights-to-change) to its change
 (`#noRight`), a store the request names has no registered resolver (`#notOwned`), another session leases an entry it changes
 ([`#leased`](#lease-checks)) or it asks for a [lease](#lease-requests-on-a-connection). Otherwise it reports `changeRequested` with the
-store index and the request, whose author is the party the store's resolver was registered with; a store that accepts
+store index and the request, with its operands [trimmed](#trimmed-text) where the network says so, whose author is the party the store's resolver was registered with; a store that accepts
 changes needs a party of at least 1. That party is the request's author in the owner's [key
 table](HostRuntime.md#idempotency-keys): a host that wants a repeat after a reconnect recognized passes the reconnected
 peer the same party, since GES authenticates no party itself. The host submits the request with `SubmitChangeRequest` and the connection's

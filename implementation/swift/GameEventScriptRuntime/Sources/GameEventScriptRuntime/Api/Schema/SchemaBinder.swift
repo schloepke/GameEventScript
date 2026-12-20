@@ -81,6 +81,9 @@ public final class GesSchemaParameters {
     @_spi(Generator) public var packed = false
     /// A `:Bytes max n`: a Text on the wire whose bytes need not be UTF-8.
     @_spi(Generator) public var isBytes = false
+    // A Text whose white space at both ends a network with `trim text from client` removes: neither untrimmed nor the id or part
+    // of a handle (specs/Network.md#trimmed-text).
+    var trimmed = false
     /// Bytes of exactly `maxCount` bytes without a count, such as the hash version of a handle, or a fixed List of exactly
     /// `maxCount` elements; `width` is 0.
     @_spi(Generator) public var fixed = false
@@ -150,6 +153,8 @@ public final class GesBoundSchema: Sendable {
     let deltaFieldCount: Int
     // The labels of a message's arguments, `_` for an unlabeled one.
     let labels: [String]
+    // The node after the last Text a network that trims its client's Texts trims; 0 without one (specs/Network.md#trimmed-text).
+    let trimmedEnd: Int
     private let fields: [String: Int]
     /// The computed fields of every reached schema that has any, by schema name, which decoding derives.
     let computed: [String: [GesSchemaComputedFieldInfo]]
@@ -182,6 +187,7 @@ public final class GesBoundSchema: Sendable {
         self.hash = hash
         self.bindingHash = bindingHash
         self.labels = labels
+        trimmedEnd = nodes.lastIndex { $0.trimmed }.map { $0 + 1 } ?? 0
         var fields: [String: Int] = [:]
         for (index, info) in infos.enumerated() { fields[info.path] = index }
         self.fields = fields
@@ -192,6 +198,9 @@ public final class GesBoundSchema: Sendable {
         for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map(GesSchemaComputedFieldInfo.init) }
         self.computed = computed
     }
+
+    // Whether a record, a set's parameters and members included, can hold a Text that such a network trims.
+    var holdsTrimmed: Bool { trimmedEnd > 0 || members.contains { $0.trimmedEnd > 0 } }
 
     /// Whether the first field is a key that a reader can take first.
     public var hasKey: Bool { !nodes.isEmpty && nodes[0].key }
@@ -800,6 +809,7 @@ enum GesSchemaBinder {
             guard let max = type.max else { throw scope.error(Code.notEncodable, type.offset, "A \(type.kind.rawValue) without max has no hard limit.") }
             node.kind = .text
             node.isBytes = type.kind == .bytes
+            node.trimmed = !node.isBytes && !type.untrimmed
             node.maxCount = max
             node.width = bitLength(UInt64(max))
         case .list where type.recursion.map { (build.levels[ObjectIdentifier($0)] ?? 0) >= type.depth } ?? false:
@@ -877,9 +887,9 @@ enum GesSchemaBinder {
             info.handleView = type.projection?.name
             node.keyedHandle = handle.isKeyed
             let identity = handle.root ?? handle
-            try addType(&build, identity.scope, identity.id, "id", path + ".id", optional: false, key: false, lists)
+            try addIdentity(&build, identity, "id", path + ".id", lists)
             if type.versioned { try addVersion(&build, handle.versionOwner, path + ".version", lists) }
-            if handle.hasPart { try addType(&build, handle.scope, handle.id, "part", path + ".part", optional: false, key: false, lists) }
+            if handle.hasPart { try addIdentity(&build, handle, "part", path + ".part", lists) }
         case .map:
             // Entries in ascending key order, each an entry group of the key and the value.
             guard let mapKey = type.handle else {
@@ -923,6 +933,12 @@ enum GesSchemaBinder {
         node.next = build.nodes.count
         build.nodes[index] = node
         build.infos[index] = info
+    }
+
+    // The id or part of a handle, a number or a Text, which names an object exactly and so is never trimmed.
+    private static func addIdentity(_ build: inout Build, _ handle: GesResolvedHandle, _ name: String, _ path: String, _ lists: Int) throws {
+        try addType(&build, handle.scope, handle.id, name, path, optional: false, key: false, lists)
+        build.nodes[build.nodes.count - 1].trimmed = false
     }
 
     // A handle's version: a revision as its integer, a hash as its bytes without a count.

@@ -87,6 +87,28 @@ public enum GesChangeCheck {
         return staged.first?.proposed ?? .nothing
     }
 
+    /// The operation as a connection whose network trims its client's Texts takes it over (specs/Network.md#trimmed-text): with
+    /// the Texts of its operand trimmed as the state's schema declares them at its place. The same operation when nothing
+    /// changes, also for a verb without a Text operand and a place the state does not have, which the checks judge.
+    /// - Parameters:
+    ///   - type: The entry's type.
+    ///   - operation: The received operation.
+    /// - Returns: The operation to check.
+    @_spi(Network) public static func trimmed(_ type: GesHandleType, _ operation: GesChangeOperation) -> GesChangeOperation {
+        guard operation.verb == .set || operation.verb == .append, let state = type.resolved.state else { return operation }
+        let path = operation.target
+        let trimmed: GesValue?
+        if path.isEntry {
+            trimmed = GesChangeTrim.record(state, operation.operand)
+        } else {
+            var place: GesResolvedField?
+            guard GesStatePlaces.missing(state, path, &place) == .none, let place else { return operation }
+            let one = operation.verb == .append || path.endsInElement
+            trimmed = one ? GesChangeTrim.element(place.alternatives, operation.operand) : GesChangeTrim.value(place.alternatives, operation.operand)
+        }
+        return trimmed.map { GesChangeOperation(operation, operand: $0) } ?? operation
+    }
+
     // A store without entries.
     private final class MissingResolver: GesHandleResolver {
         func resolve(_ call: GesHandleResolveCall) throws { try call.setMissing() }

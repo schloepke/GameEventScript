@@ -1259,6 +1259,8 @@ invalid operation. The function reads each entry once through the resolver, as a
 one that hides an entry or does not enumerate for a `RemoveAll` is `#sourceFailed`, and one that throws raises
 `runtime.handleResolveFailed`, which ends a host's frame. It does not check whether an entry has [its
 root](#entries-and-their-root), which is the caller's matter like the removal of the entries that go with a removed root.
+It also takes every operand as it is, as a host does: [trimmed text](Network.md#trimmed-text) is the matter of the server's connection,
+so a request built or submitted without one keeps the white space of its Texts.
 
 The result (`GesChangeCheckResult`) holds the `Reason`, `None` when the request passes, and on a pass the `Changes`, one
 `GesChangeEntry` per entry the request writes with its current and proposed state and changed fields exactly as a

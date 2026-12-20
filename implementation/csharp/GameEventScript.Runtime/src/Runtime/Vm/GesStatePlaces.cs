@@ -15,13 +15,22 @@ internal static class GesStatePlaces
     // Why a state of the schema can have no such place: #fieldRule for a name the record there lacks and for a path through
     // anything but a record or one element of a List of records, #typeMismatch for one that goes on below an index of a field
     // that is no List; None for a place the schema has. Whether the last step names an element is the value's to decide.
-    internal static GesTransactionReason Missing(GesResolvedDeclaration schema, in GesChangePath path)
+    internal static GesTransactionReason Missing(GesResolvedDeclaration schema, in GesChangePath path) => Missing(schema, path, out _);
+
+    // The same, with the field the last step of a place names.
+    internal static GesTransactionReason Missing(GesResolvedDeclaration schema, in GesChangePath path, out GesResolvedField? place)
     {
+        place = null;
         for (var step = 0; ; step++)
         {
             var (name, index) = path.Step(step);
             if (Field(schema, name) is not { } field) return GesTransactionReason.FieldRule;
-            if (step == path.LastStep) return GesTransactionReason.None;
+            if (step == path.LastStep)
+            {
+                place = field;
+                return GesTransactionReason.None;
+            }
+
             if (field.Alternatives is not [var type]) return GesTransactionReason.FieldRule;
             if (index > 0)
             {

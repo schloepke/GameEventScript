@@ -53,6 +53,10 @@ public final class GesNetworkConnection {
     let channelCount: Int
     let classes: [GesNetworkClass]
     let localSends: [Bool]
+    // Whether this is the server of a network with `trim text from client`, which trims the client's change requests, and the
+    // payload of the last message a Text was trimmed in.
+    let trimsChanges: Bool
+    private var trimmed = UnsafeMutableRawBufferPointer(start: nil, count: 0)
     let maxBytes: [Int64]
     let topics: [GesNetworkTopic?]
 
@@ -467,6 +471,7 @@ public final class GesNetworkConnection {
         maxSubscribedBytes = options.maxSubscribedBytes
         self.classes = classes
         self.localSends = localSends
+        trimsChanges = !client && network.network.trimsText
         self.maxBytes = maxBytes
         self.topics = topics
         self.sendLatest = sendLatest
@@ -520,6 +525,7 @@ public final class GesNetworkConnection {
         retiredArena?.deallocate()
         stream?.deallocate()
         hash.deallocate()
+        trimmed.deallocate()
     }
 
     /// Creates the client side of a connection.
@@ -991,6 +997,17 @@ public final class GesNetworkConnection {
         return true
     }
 
+    // Adds the event of a received message, whose payload the server of a network with `trim text from client` trims first
+    // (specs/Network.md#trimmed-text). Everything the session keeps of the message stays as it arrived.
+    func addMessage(_ route: Int, _ payload: UnsafeRawBufferPointer) -> Bool {
+        addEvent(.message, route, trimmedPayload(route, payload) ?? payload, .pending, "", "", false)
+    }
+
+    // The payload with its Texts trimmed, valid until the next one; nil when it stays as it is.
+    func trimmedPayload(_ route: Int, _ payload: UnsafeRawBufferPointer) -> UnsafeRawBufferPointer? {
+        network.trims(route) ? GesSchemaTrim.payload(network.roots[route], payload, into: &trimmed) : nil
+    }
+
     // Adds an event with a payload of the length and returns its bytes to fill; nil when the counted bytes exceed their
     // limit.
     func reserveEvent(
@@ -1097,7 +1114,7 @@ public final class GesNetworkConnection {
         let kind: GesNetworkEventKind
         let route: Int
         let offset: Int
-        let length: Int
+        var length: Int
         let counter: Counter
         let code: String
         let detail: String

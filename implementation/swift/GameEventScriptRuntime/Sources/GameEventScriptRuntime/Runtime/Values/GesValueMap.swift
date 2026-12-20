@@ -135,6 +135,9 @@ public struct GesValueMap: Hashable {
     /// Looks up a handle key by type and identity, ignoring its version; nil when absent.
     public func get(_ key: GesHandle) -> GesValue? { indexOfHandle(key).map { valueStorage[$0] } }
 
+    // A map of the same keys with other values, in the order of the keys.
+    func withValues(_ values: [GesValue]) -> GesValueMap { GesValueMap(canonicalKeys: handleStorage.isEmpty ? keyStorage : Array(keyStorage[..<textCount]), handles: handleStorage, values: values) }
+
     // The position of a Text key, or nil.
     func indexOfKey(_ key: String) -> Int? {
         var low = 0

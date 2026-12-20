@@ -121,7 +121,7 @@ public static class GesSchemaDelta
         FullValue(ref source, nodes, index, ref target, write);
     }
 
-    private static void FullValue(ref GesSchemaReader source, GesSchemaNode[] nodes, int index, ref GesSchemaWriter target, bool write)
+    internal static void FullValue(ref GesSchemaReader source, GesSchemaNode[] nodes, int index, ref GesSchemaWriter target, bool write)
     {
         ref readonly var node = ref nodes[index];
         switch (node.Kind)
@@ -158,7 +158,7 @@ public static class GesSchemaDelta
     }
 
     // The bytes need not start at a byte boundary, so they are checked as they pass, without a buffer.
-    private static void FullText(ref GesSchemaReader source, in GesSchemaNode node, ref GesSchemaWriter target, bool write)
+    internal static void FullText(ref GesSchemaReader source, in GesSchemaNode node, ref GesSchemaWriter target, bool write)
     {
         var count = node.Fixed ? (ulong)node.MaxCount : source.GetBits(node.Width, node.Path);
         if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);

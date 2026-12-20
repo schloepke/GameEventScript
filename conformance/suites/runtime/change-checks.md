@@ -505,3 +505,87 @@ steps:
                 - { key: tags, value: { type: ":List", items: [{ type: ":Text", value: "y" }] } }
             fields: [tags]
 ```
+
+---
+
+## Test: a request without a connection keeps its white space
+
+The check and the host judge a request as it is given: only a network's connection
+[trims](../../../specs/Network.md#trimmed-text) what it receives, so a Text that fits only without its white space is too long.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: check-trims-nothing
+sources:
+  - name: check-trims-nothing.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 8 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nwire schema :Note as { text: :Text max 8 }\nnetwork :Game as {\n  trim text from client\n  client sends :Note reliable\n  server owns @Target accepting changes from client\n}\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\n" }
+stepActions:
+  write:
+    - checkChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: label, value: "' Beta '" }]
+      expectResult: true
+    - checkChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: label, value: "' 12345678'" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: label, value: "' Beta '" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(label: target.label) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: label, value: { type: ":Text", value: " Beta " } }
+    changeChecks:
+      - status: accepted
+        entries:
+          - entry: "@Target:3"
+            current:
+              type: ":Contact"
+              entries:
+                - { key: label, value: { type: ":Text", value: "Alpha" } }
+            proposed:
+              type: ":Contact"
+              entries:
+                - { key: label, value: { type: ":Text", value: " Beta " } }
+            fields: [label]
+      - { status: rejected, reason: fieldRule, entries: [], issues: [{ operation: 0, detail: fieldRule }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: applied }
+```

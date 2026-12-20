@@ -115,6 +115,25 @@ public static class GesChangeCheck
         return staged.Count == 0 ? default : staged[0].Proposed;
     }
 
+    // The operation as a connection whose network trims its client's Texts takes it over (specs/Network.md#trimmed-text): with
+    // the Texts of its operand trimmed as the state's schema declares them at its place. The same operation when nothing changes,
+    // also for a verb without a Text operand and a place the state does not have, which the checks judge.
+    internal static GesChangeOperation Trimmed(GesHandleType type, GesChangeOperation operation)
+    {
+        if (operation.Verb is not (GesChangeVerb.Set or GesChangeVerb.Append)) return operation;
+        var state = type.Resolved.State!;
+        var path = operation.Target;
+        var operand = operation.Operand;
+        GesValue trimmed;
+        if (path.IsEntry) trimmed = GesChangeTrim.Record(state, operand);
+        else if (GesStatePlaces.Missing(state, path, out var place) != GesTransactionReason.None) return operation;
+        else if (operation.Verb == GesChangeVerb.Append || path.EndsInElement) trimmed = GesChangeTrim.Element(place!.Alternatives, operand);
+        else trimmed = GesChangeTrim.Value(place!.Alternatives, operand);
+        return ReferenceEquals(trimmed.ObjectValue, operand.ObjectValue)
+            ? operation
+            : new GesChangeOperation(operation.Verb, operation.TypeName, operation.Entry, path, trimmed, operation.Base, operation.Projection);
+    }
+
     // A store without entries.
     private sealed class MissingResolver : IGesHandleResolver
     {

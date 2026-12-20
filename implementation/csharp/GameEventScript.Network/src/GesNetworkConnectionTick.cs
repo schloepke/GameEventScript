@@ -380,7 +380,7 @@ public sealed partial class GesNetworkConnection
             ReadOnlySpan<byte> record;
             if (fromHeld) record = _heldRecords[route].AsSpan(0, _heldLengths[route]);
             else _topics[route]!.Find(number, out record);
-            if (!AddEvent(GesNetworkEventKind.Message, route, record, Counter.Pending, string.Empty, string.Empty, false)) return Fail(GesNetworkCodes.QueueFull);
+            if (!AddMessage(route, record)) return Fail(GesNetworkCodes.QueueFull);
             _reported[route] = true;
             _reportedNumbers[route] = number;
         }

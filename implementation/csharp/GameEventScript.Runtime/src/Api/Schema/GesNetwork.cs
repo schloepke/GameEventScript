@@ -486,6 +486,7 @@ public sealed class GesBoundNetwork
     // without a view gives.
     private readonly Dictionary<string, (GesNetworkStore[] Views, GesResolvedDeclaration[] Declarations, GesNetworkStore? Unnamed)> _storesByType = new(StringComparer.Ordinal);
     private readonly bool[] _carriesState;
+    private readonly bool[] _trims;
 
     // The stores of the attached types by the name of their root, and the sides that own the attached types a block names no
     // line for; null without any.
@@ -511,6 +512,10 @@ public sealed class GesBoundNetwork
             if (store.Type.IsAttached)
                 (_attachedStores ??= new(StringComparer.Ordinal))[store.Type.Root!.Name] = Array.FindAll(stores, other => other.Type.IsAttached && other.Type.Root!.Name == store.Type.Root.Name);
         foreach (var handle in network.Unshared()) (_unshared ??= new(StringComparer.Ordinal)).Add(handle.Name, network.Views(handle.Root!)[0].Side);
+
+        _trims = new bool[roots.Length];
+        for (var index = 0; network.TrimsText && index < roots.Length; index++)
+            _trims[index] = network.Routes[index].Side == GesNetworkSide.Client && roots[index].HoldsTrimmed;
 
         _carriesState = new bool[roots.Length];
         for (var index = 0; index < roots.Length; index++)
@@ -606,6 +611,10 @@ public sealed class GesBoundNetwork
     // Whether a reliable or latest route's root reaches a handle of a store its side owns and sends the state of: the walker plan of
     // `sending state` (specs/Network.md#sending-state). A bulk route never carries state.
     internal bool CarriesState(int route) => _carriesState[route];
+
+    // Whether the server trims the Texts of the messages a route brings it: a client's route of a network with
+    // `trim text from client` whose root can hold such a Text (specs/Network.md#trimmed-text).
+    internal bool Trims(int route) => _trims[route];
 
     private static string Form(GesNetwork network, GesBoundSchema[] roots, GesNetworkStore[] stores)
     {

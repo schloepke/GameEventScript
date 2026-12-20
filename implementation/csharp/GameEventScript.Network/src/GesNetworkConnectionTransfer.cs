@@ -334,7 +334,22 @@ public sealed partial class GesNetworkConnection
         }
 
         Hash(target, _hash);
-        return hash.SequenceEqual(_hash) || (DropEvent((int)size) && RefuseTransfer(route, id, code));
+        if (!hash.SequenceEqual(_hash)) return DropEvent((int)size) && RefuseTransfer(route, id, code);
+        if (Network.Trims(route)) TrimTransfer(route, target);
+        return true;
+    }
+
+    // Trims the data of the newest event, a transfer that passed its checks; the event, the arena and the pending bytes then
+    // count the shorter data.
+    private void TrimTransfer(int route, Span<byte> data)
+    {
+        var trimmed = GesSchemaTrim.Payload(Network.Roots[route], data, ref _trimmed);
+        if (trimmed.Length == data.Length) return;
+        trimmed.CopyTo(data);
+        ref var last = ref _events[_eventCount - 1];
+        last = new EventEntry(last.Kind, route, last.Offset, trimmed.Length, last.Counter, string.Empty, string.Empty, false, last.TransferId, 0, 0);
+        _arenaLength -= data.Length - trimmed.Length;
+        _pendingBulk -= data.Length - trimmed.Length;
     }
 
     // Removes the newest event, a delivered transfer whose data failed a check.

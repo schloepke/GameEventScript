@@ -350,7 +350,9 @@ public sealed partial class GesNetworkConnection
             var path = cursor.ReadText(link.FrameLimit);
             var operand = GesValue.FromJson(cursor.ReadText(link.FrameLimit));
             var @base = ReadBase(ref cursor);
-            _changeOperations.Add(new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, path.Length == 0 ? null : path, operand, @base, link.Projection?.Name ?? ""));
+            var operation = new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, path.Length == 0 ? null : path, operand, @base, link.Projection?.Name ?? "");
+            // Everything behind this point sees the trimmed operand; the base stays, as the owner's value does.
+            _changeOperations.Add(_trimsChanges ? GesChangeCheck.Trimmed(link.Type, operation) : operation);
             _changeStores.Add(store);
         }
 

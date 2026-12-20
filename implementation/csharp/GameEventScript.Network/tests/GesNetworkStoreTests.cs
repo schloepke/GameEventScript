@@ -650,6 +650,25 @@ public sealed class GesNetworkStoreTests
     }
 
     [TestMethod]
+    public void AConnectionThePeerClosesWakesEveryWaiter()
+    {
+        var set = Set;
+        var loop = Connected(set.Network("Game").Bind());
+        var mind = Type(set, "Mind");
+        loop.Server.Own(mind, new Objects());
+        var resolver = loop.Client.Resolver(mind);
+        var waiter = new Waiter();
+        var now = 0L;
+        var handle = GesHandle.CreateKeyed("Mind", Target(4));
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Pending, Current(resolver, mind, handle, waiter, false));
+        loop.Server.Close("done");
+        Settle(loop, ref now);
+        Assert.AreEqual(GesNetworkState.Closed, loop.Client.State);
+        Assert.AreEqual(1, waiter.Arrivals);
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Missing, Current(resolver, mind, handle, waiter, true));
+    }
+
+    [TestMethod]
     public void AResolvedArgumentWaitsForItsRequestWhileTheSendQueueIsFull()
     {
         var set = Set;

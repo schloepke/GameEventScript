@@ -382,12 +382,13 @@ public final class GesNetworkClientEnd {
         }
     }
 
-    /// Releases the transport once the packets already handed to it have left. Further polls throw. Does nothing when
-    /// called again.
+    /// Releases the transport once the packets already handed to it have left and ends the server's subscriptions to stores this
+    /// side owns and its lease sessions. Further polls throw. Does nothing when called again.
     public func release() {
         if released { return }
         released = true
         dropQueue()
+        connection.releaseOwner()
         link?.close()
     }
 

@@ -115,6 +115,70 @@ final class NetworkSubscriptionTests: XCTestCase {
         XCTAssertEqual(objects.watchChanges, 4)
     }
 
+    func testEveryEndOfAConnectionReleasesTheOwnersWatchesOnce() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let drone = type(set, "Drone")
+        let ends: [(String, (GesNetworkSimulator) throws -> Void)] = [
+            ("the client closes", { $0.client.close("done") }),
+            ("the server closes", { $0.server.close("done") }),
+            ("the transport ends", { $0.server.transportClosed() }),
+            ("the client falls silent", { try $0.server.advance($0.server.now + 60_000_000) }),
+        ]
+        for (name, end) in ends {
+            let objects = Objects()
+            objects.states[try GesHandle(typeName: "Drone", id: .integer(1))] = .record(typeName: "Contact", [("label", .text("one"))])
+            let host = try GameEventScriptHost.makeBuilder().withHandleResolver(objects, for: drone).build()
+            XCTAssertEqual(try host.start().state, .ready)
+            let loop = try connected(set.network("Game").bind())
+            try loop.server.own(drone, resolver: objects, party: 0, host: host)
+            var now: Int64 = 0
+            XCTAssertTrue(try loop.client.changeRoute.subscribe(drones()))
+            try settle(loop, &now)
+            let link = loop.server.storeLinks[loop.server.network.findStore("Drone")!.index]
+            XCTAssertTrue(host.isWatched("Drone"), name)
+            XCTAssertEqual(link.held.count, 1, name)
+
+            try end(loop)
+            now = max(now, loop.server.now)
+            try settle(loop, &now)
+            XCTAssertEqual(loop.server.state, .closed, name)
+            XCTAssertFalse(host.isWatched("Drone"), name)
+            XCTAssertEqual(objects.watchChanges, 2, name)
+            XCTAssertEqual(link.held.count, 0, name)
+            loop.server.transportClosed()
+            XCTAssertEqual(objects.watchChanges, 2, name)
+        }
+    }
+
+    func testAReleasedEndReleasesTheOwnersWatches() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let drone = type(set, "Drone")
+        let objects = Objects()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(objects, for: drone).build()
+        XCTAssertEqual(try host.start().state, .ready)
+        let pair = try GesNetworkPair.synchronous(network: set.network("Game").bind(), token: Array("t".utf8))
+        try pair.server.connection(client: 0).own(drone, resolver: objects, party: 0, host: host)
+        XCTAssertTrue(try pair.client.connection.changeRoute.subscribe(drones()))
+        try pair.advance(by: 0)
+        XCTAssertTrue(host.isWatched("Drone"))
+        pair.server.release()
+        XCTAssertFalse(host.isWatched("Drone"))
+        XCTAssertEqual(objects.watchChanges, 2)
+
+        // The client's side of the same: its end owns the targets.
+        let target = type(set, "Target")
+        let targets = Objects()
+        let owner = try GameEventScriptHost.makeBuilder().withHandleResolver(targets, for: target).build()
+        XCTAssertEqual(try owner.start().state, .ready)
+        let other = try GesNetworkPair.synchronous(network: set.network("Game").bind(), token: Array("t".utf8))
+        try other.client.connection.own(target, resolver: targets, party: 0, host: owner)
+        XCTAssertTrue(try other.server.connection(client: 0).changeRoute.subscribe(.forStore("Target")))
+        try other.advance(by: 0)
+        XCTAssertTrue(owner.isWatched("Target"))
+        other.client.release()
+        XCTAssertFalse(owner.isWatched("Target"))
+    }
+
     func testTheRouteCoversAStaticallySubscribedStoreFromTheStart() throws {
         let network = try GesSchemaSet(parsing: Self.source).network("Game").bind()
         let client = try GesNetworkConnection.makeClient(network: network, token: Array("t".utf8), now: 0, options: .plain)

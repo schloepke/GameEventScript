@@ -619,10 +619,7 @@ export class GesNetworkConnection {
         }
         // A connection without a transport closes without a packet.
         const detached = this.detached;
-        this._state = "closed";
-        this.detached = false;
-        this.dropSending();
-        this.stores.close();
+        this.endSession();
         let reported = "";
         if (sendPacket) {
             this.closePending = !detached;
@@ -631,6 +628,14 @@ export class GesNetworkConnection {
             reported = Wire.fromUtf8(this.closeDetail);
         }
         this.addEvent("closed", -1, emptyBytes, "none", code, reported, false);
+    }
+
+    // Closes the session, whoever ended it: its queues and store subscriptions are gone. The caller reports the closed event.
+    private endSession(): void {
+        this._state = "closed";
+        this.detached = false;
+        this.dropSending();
+        this.stores.close();
     }
 
     private dropSending(): void {
@@ -927,8 +932,7 @@ export class GesNetworkConnection {
             this.suspend(text, Wire.fromUtf8(detail), true);
             return;
         }
-        this._state = "closed";
-        this.dropSending();
+        this.endSession();
         this.closePending = false;
         this.addEvent("closed", -1, emptyBytes, "none", text, Wire.fromUtf8(detail), true);
     }
@@ -1798,10 +1802,7 @@ export class GesNetworkConnection {
     /** @internal Gives up reconnecting: the connection closes with the code of the last drop, without a packet. */
     giveUp(): void {
         if (this._state !== "suspended") return;
-        this.detached = false;
-        this._state = "closed";
-        this.dropSending();
-        this.stores.close();
+        this.endSession();
         this.addEvent("closed", -1, emptyBytes, "none", this.dropCode, this.dropDetail, this.dropByPeer);
     }
 

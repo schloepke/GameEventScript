@@ -411,12 +411,16 @@ public sealed class GesNetworkClientEnd : IDisposable
             handler.Handle(new GesNetworkEndEvent(GesNetworkEndEventKind.Reconnecting, GesNetworkSecurity.None, Connection.DropCode, Connection.DropDetail, Connection.DropByPeer, _attempt, delay, false));
     }
 
-    /// <summary>Releases the transport once the packets already handed to it have left. Further polls throw.</summary>
+    /// <summary>
+    /// Releases the transport once the packets already handed to it have left and ends the server's subscriptions to stores this
+    /// side owns and its lease sessions. Further polls throw.
+    /// </summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         DropQueue();
+        Connection.ReleaseOwner();
         _link?.Dispose();
     }
 

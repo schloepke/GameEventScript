@@ -670,15 +670,15 @@ public final class GesNetworkServerEnd {
         client.ended = true
     }
 
-    /// Releases every client's transport once the packets already handed to it have left, closes the acceptor and closes the
-    /// clients' lease sessions.
+    /// Releases every client's transport once the packets already handed to it have left, closes the acceptor and ends the
+    /// clients' store subscriptions and lease sessions.
     /// Further polls throw. Does nothing when called again.
     public func release() {
         if released { return }
         released = true
         for feed in leaseFeeds { feed.stop() }
         for client in clients {
-            client.connection.closeLeases()
+            client.connection.releaseOwner()
             client.link?.close()
         }
         clients.removeAll()

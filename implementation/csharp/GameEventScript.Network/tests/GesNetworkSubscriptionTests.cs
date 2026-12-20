@@ -118,6 +118,74 @@ public sealed class GesNetworkSubscriptionTests
     }
 
     [TestMethod]
+    public void EveryEndOfAConnectionReleasesTheOwnersWatchesOnce()
+    {
+        var set = GesSchemaSet.Parse(Source);
+        var drone = Type(set, "Drone");
+        foreach (var (name, end) in new (string, Action<GesNetworkSimulator>)[]
+                 {
+                     ("the client closes", loop => loop.Client.Close("done")),
+                     ("the server closes", loop => loop.Server.Close("done")),
+                     ("the transport ends", loop => loop.Server.TransportClosed()),
+                     ("the client falls silent", loop => loop.Server.Advance(loop.Server.Now + 60_000_000)),
+                 })
+        {
+            var objects = new Objects { States = { [GesHandle.Create("Drone", GesValue.GesInteger(1))] = GesValue.GesRecord("Contact", ("label", GesValue.GesText("one"))) } };
+            var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(drone, objects).Build();
+            Assert.AreEqual(GesStartState.Ready, host.Start().State);
+            var loop = Connected(set.Network("Game").Bind());
+            loop.Server.Own(drone, objects, 0, host);
+            var now = 0L;
+            Assert.IsTrue(loop.Client.ChangeRoute.Subscribe(Drones));
+            Settle(loop, ref now);
+            var link = loop.Server.StoreLinkAt(loop.Server.Network.FindStore("Drone")!.Index);
+            Assert.IsTrue(host.IsWatched("Drone"), name);
+            Assert.HasCount(1, link.Held, name);
+
+            end(loop);
+            now = Math.Max(now, loop.Server.Now);
+            Settle(loop, ref now);
+            Assert.AreEqual(GesNetworkState.Closed, loop.Server.State, name);
+            Assert.IsFalse(host.IsWatched("Drone"), name);
+            Assert.AreEqual(2, objects.WatchChanges, name);
+            Assert.IsEmpty(link.Held, name);
+            loop.Server.TransportClosed();
+            Assert.AreEqual(2, objects.WatchChanges, name);
+        }
+    }
+
+    [TestMethod]
+    public void ADisposedEndReleasesTheOwnersWatches()
+    {
+        var set = GesSchemaSet.Parse(Source);
+        var drone = Type(set, "Drone");
+        var objects = new Objects();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(drone, objects).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var pair = GesNetworkPair.Synchronous(set.Network("Game").Bind(), "t"u8);
+        pair.Server.Connection(0).Own(drone, objects, 0, host);
+        Assert.IsTrue(pair.Client.Connection.ChangeRoute.Subscribe(Drones));
+        pair.Advance(0);
+        Assert.IsTrue(host.IsWatched("Drone"));
+        pair.Server.Dispose();
+        Assert.IsFalse(host.IsWatched("Drone"));
+        Assert.AreEqual(2, objects.WatchChanges);
+
+        // The client's side of the same: its end owns the targets.
+        var target = Type(set, "Target");
+        var targets = new Objects();
+        var owner = GameEventScriptHost.CreateBuilder().WithHandleResolver(target, targets).Build();
+        Assert.AreEqual(GesStartState.Ready, owner.Start().State);
+        pair = GesNetworkPair.Synchronous(set.Network("Game").Bind(), "t"u8);
+        pair.Client.Connection.Own(target, targets, 0, owner);
+        Assert.IsTrue(pair.Server.Connection(0).ChangeRoute.Subscribe(GesSubscriptionTarget.ForStore("Target")));
+        pair.Advance(0);
+        Assert.IsTrue(owner.IsWatched("Target"));
+        pair.Client.Dispose();
+        Assert.IsFalse(owner.IsWatched("Target"));
+    }
+
+    [TestMethod]
     public void TheRouteCoversAStaticallySubscribedStoreFromTheStart()
     {
         var set = GesSchemaSet.Parse(Source);

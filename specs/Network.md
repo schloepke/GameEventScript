@@ -1069,8 +1069,9 @@ lacks. The event tells such an entry from one still waiting for its initial stat
 entry stays invisible nothing more arrives; when it becomes visible, a pushed frame brings its full state, reported in
 `added` and as a created change. An entry the owner has no object for is refused with `missing` instead.
 
-A closed connection ends every subscription without an event: the owner releases its owned subscriptions, and the
-receiver forgets its own.
+A closed connection ends every subscription without an event, whichever side closed it: the owner releases its owned
+subscriptions, and the receiver forgets its own. Disposing an [end](#ends) (Swift `release()`) also releases the owned subscriptions
+of its connections.
 
 #### Push work
 

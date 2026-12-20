@@ -393,9 +393,7 @@ public sealed partial class GesNetworkConnection
             return;
         }
 
-        State = GesNetworkState.Closed;
-        DropSending();
-        ForgetParty();
+        EndSession();
         _closePending = false;
         AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, text, Encoding.UTF8.GetString(detail), true);
         CloseLeases();

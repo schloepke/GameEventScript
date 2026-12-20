@@ -412,18 +412,35 @@ public sealed partial class GesNetworkConnection
     // the owner entry tables, the receiver forgets them.
     private void EndStoreSubscriptions()
     {
+        EndSubscribers();
+        foreach (var link in _storeLinks)
+        {
+            link.Subscriptions.Clear();
+            link.PushedPages.Clear();
+            _storeIndexBytes -= link.PushedBytes;
+            link.PushedBytes = 0;
+        }
+    }
+
+    // Owner: ends the other side's subscriptions and forgets what it holds.
+    private void EndSubscribers()
+    {
         UnholdAll();
         foreach (var link in _storeLinks)
         {
             foreach (var subscriber in link.Subscribers.Values) ReleaseSubscriber(link, subscriber);
             link.ClearSubscribers();
             link.Pending.Clear();
-            link.Subscriptions.Clear();
-            link.PushedPages.Clear();
-            _storeIndexBytes -= link.PushedBytes;
-            link.PushedBytes = 0;
         }
 
         _pendingSubscriberCount = 0;
+    }
+
+    // Owner: the end of the connection is disposed, so nobody drives it any more: what it counts elsewhere for the other side ends,
+    // its subscriptions at this side's hosts and its leases. Nothing is left to end for a connection that closed.
+    internal void ReleaseOwner()
+    {
+        EndSubscribers();
+        CloseLeases();
     }
 }

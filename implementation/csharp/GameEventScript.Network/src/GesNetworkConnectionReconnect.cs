@@ -98,12 +98,7 @@ public sealed partial class GesNetworkConnection
     internal void GiveUp()
     {
         if (State != GesNetworkState.Suspended) return;
-        _detached = false;
-        State = GesNetworkState.Closed;
-        DropSending();
-        ForgetParty();
-        NotifyStoreWaiters();
-        EndStoreSubscriptions();
+        EndSession();
         AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, DropCode, DropDetail, DropByPeer);
         CloseLeases();
     }
@@ -129,12 +124,9 @@ public sealed partial class GesNetworkConnection
         foreach (var topic in _topics) topic?.Reset();
         ReceivedReliableCount = 0;
         ReceivedTransferCount = 0;
-        UnholdAll();
+        EndSubscribers();
         foreach (var link in _storeLinks)
         {
-            foreach (var subscriber in link.Subscribers.Values) ReleaseSubscriber(link, subscriber);
-            link.ClearSubscribers();
-            link.Pending.Clear();
             link.StaticPending = false;
             link.LastNumber = 0;
             foreach (var message in link.Deferred) _storeDeferredBytes -= message.Length;
@@ -153,7 +145,6 @@ public sealed partial class GesNetworkConnection
             link.PushedBytes = 0;
         }
 
-        _pendingSubscriberCount = 0;
         RecountPending();
     }
 

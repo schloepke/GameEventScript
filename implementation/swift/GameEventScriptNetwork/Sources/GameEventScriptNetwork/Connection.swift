@@ -910,12 +910,7 @@ public final class GesNetworkConnection {
         }
         // A connection without a transport closes without a packet.
         let wasDetached = detached
-        ownState = .closed
-        detached = false
-        dropSending()
-        forgetParty()
-        notifyStoreWaiters()
-        endStoreSubscriptions()
+        endSession()
         var reported = ""
         if sendPacket {
             closePending = !wasDetached
@@ -925,6 +920,17 @@ public final class GesNetworkConnection {
         }
         _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, code, reported, false)
         closeLeases()
+    }
+
+    // Closes the session, whoever ended it: its queues, party values, waits and store subscriptions are gone. The caller then
+    // reports the closed event and closes the leases.
+    func endSession() {
+        ownState = .closed
+        detached = false
+        dropSending()
+        forgetParty()
+        notifyStoreWaiters()
+        endStoreSubscriptions()
     }
 
     func dropSending() {

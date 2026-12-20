@@ -358,9 +358,7 @@ extension GesNetworkConnection {
             return
         }
 
-        ownState = .closed
-        dropSending()
-        forgetParty()
+        endSession()
         closePending = false
         _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, text, String(decoding: detail, as: UTF8.self), true)
         closeLeases()

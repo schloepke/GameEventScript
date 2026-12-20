@@ -646,12 +646,7 @@ public sealed partial class GesNetworkConnection
 
         // A connection without a transport closes without a packet.
         var detached = _detached;
-        State = GesNetworkState.Closed;
-        _detached = false;
-        DropSending();
-        ForgetParty();
-        NotifyStoreWaiters();
-        EndStoreSubscriptions();
+        EndSession();
         string reported = string.Empty;
         if (sendPacket)
         {
@@ -663,6 +658,18 @@ public sealed partial class GesNetworkConnection
 
         AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, code, reported, false);
         CloseLeases();
+    }
+
+    // Closes the session, whoever ended it: its queues, party values, waits and store subscriptions are gone. The caller then
+    // reports the closed event and closes the leases.
+    private void EndSession()
+    {
+        State = GesNetworkState.Closed;
+        _detached = false;
+        DropSending();
+        ForgetParty();
+        NotifyStoreWaiters();
+        EndStoreSubscriptions();
     }
 
     private void DropSending()

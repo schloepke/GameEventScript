@@ -593,7 +593,7 @@ public sealed class GesNetworkServerEnd : IDisposable
         Pair?.Exchange();
     }
 
-    /// <summary>Releases every client's transport once the packets already handed to it have left, and the acceptor, and closes the clients' lease sessions.</summary>
+    /// <summary>Releases every client's transport once the packets already handed to it have left, and the acceptor, and ends the clients' store subscriptions and lease sessions.</summary>
     public void Dispose()
     {
         if (_disposed) return;
@@ -601,7 +601,7 @@ public sealed class GesNetworkServerEnd : IDisposable
         foreach (var feed in _leases) feed.Stop();
         foreach (var client in _clients)
         {
-            client.Connection.CloseLeases();
+            client.Connection.ReleaseOwner();
             client.Link?.Dispose();
         }
 

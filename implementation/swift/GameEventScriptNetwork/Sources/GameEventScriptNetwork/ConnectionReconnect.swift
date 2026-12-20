@@ -74,12 +74,7 @@ extension GesNetworkConnection {
     // Gives up reconnecting: the connection closes with the code of the last drop, without a packet.
     func giveUp() {
         if state != .suspended { return }
-        detached = false
-        ownState = .closed
-        dropSending()
-        forgetParty()
-        notifyStoreWaiters()
-        endStoreSubscriptions()
+        endSession()
         _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, dropCode, dropDetail, dropByPeer)
         closeLeases()
     }
@@ -104,11 +99,8 @@ extension GesNetworkConnection {
         for case let topic? in topics { topic.reset() }
         receivedReliableCount = 0
         receivedTransferCount = 0
-        unholdAll()
+        endSubscribers()
         for link in storeLinks {
-            for subscriber in link.subscribers.values { releaseSubscriber(link, subscriber) }
-            link.clearSubscribers()
-            link.pending.removeAll()
             link.staticPending = false
             link.lastNumber = 0
             for position in link.deferredHead..<link.deferred.count { storeDeferredBytes -= Int64(link.deferred[position].count) }
@@ -128,7 +120,6 @@ extension GesNetworkConnection {
             link.indexBytes = 0
             link.pushedBytes = 0
         }
-        pendingSubscriberCount = 0
         recountPending()
     }
 

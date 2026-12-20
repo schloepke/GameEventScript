@@ -360,16 +360,30 @@ extension GesNetworkConnection {
     // A closed connection ends every subscription: the owner releases what its host counts and the entries the receiver held
     // in the owner entry tables, the receiver forgets them.
     func endStoreSubscriptions() {
-        unholdAll()
+        endSubscribers()
         for link in storeLinks {
-            for number in link.subscribers.keys.sorted() { releaseSubscriber(link, link.subscribers[number]!) }
-            link.clearSubscribers()
-            link.pending.removeAll()
             link.subscriptions.removeAll()
             link.pushedPages.removeAll()
             storeIndexBytes -= link.pushedBytes
             link.pushedBytes = 0
         }
+    }
+
+    // Owner: ends the other side's subscriptions and forgets what it holds.
+    func endSubscribers() {
+        unholdAll()
+        for link in storeLinks {
+            for number in link.subscribers.keys.sorted() { releaseSubscriber(link, link.subscribers[number]!) }
+            link.clearSubscribers()
+            link.pending.removeAll()
+        }
         pendingSubscriberCount = 0
+    }
+
+    // Owner: the end of the connection is released, so nobody drives it any more: what it counts elsewhere for the other side
+    // ends, its subscriptions at this side's hosts and its leases. Nothing is left to end for a connection that closed.
+    func releaseOwner() {
+        endSubscribers()
+        closeLeases()
     }
 }

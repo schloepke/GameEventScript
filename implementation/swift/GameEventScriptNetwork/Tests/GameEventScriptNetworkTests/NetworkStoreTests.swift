@@ -575,6 +575,24 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertEqual(try current(mindResolver, mind, handle, waiter, true), .state)
     }
 
+    func testAConnectionThePeerClosesWakesEveryWaiter() throws {
+        let set = try set()
+        let loop = try connected(try set.network("Game").bind())
+        let mind = type(set, "Mind")
+        let minds = Objects()
+        try loop.server.own(mind, resolver: minds)
+        let resolver = try loop.client.resolver(mind)
+        let waiter = Waiter()
+        var now: Int64 = 0
+        let handle = try GesHandle(typeName: "Mind", keyedBy: try target(4))
+        XCTAssertEqual(try current(resolver, mind, handle, waiter, false), .pending)
+        loop.server.close("done")
+        try settle(loop, &now)
+        XCTAssertEqual(loop.client.state, .closed)
+        XCTAssertEqual(waiter.arrivals, 1)
+        XCTAssertEqual(try current(resolver, mind, handle, waiter, true), .missing)
+    }
+
     func testAResolvedArgumentWaitsForItsRequestWhileTheSendQueueIsFull() throws {
         let set = try set()
         let network = try set.network("Game").bind()

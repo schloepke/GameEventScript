@@ -19,6 +19,18 @@ internal sealed class GesNetworkOwnerShare
     // The scratch of the push rounds, reused from round to round.
     internal GesNetworkPushRound Round { get; } = new();
 
+    // The leases whose changes the share's connections push, null without any, and how deep those connections are in an operation
+    // that resolves or writes entries: a lease that begins or ends meanwhile is pushed when the outermost one is done.
+    internal List<GesNetworkLeaseFeed>? Feeds { get; set; }
+
+    internal int Depth { get; set; }
+
+    internal void Leave()
+    {
+        if (--Depth > 0 || Feeds is null) return;
+        for (var index = 0; index < Feeds.Count; index++) Feeds[index].Flush();
+    }
+
     // The entry table of an owned store.
     internal GesNetworkOwnerEntries Entries(GesNetworkStore store, int frameLimit)
     {

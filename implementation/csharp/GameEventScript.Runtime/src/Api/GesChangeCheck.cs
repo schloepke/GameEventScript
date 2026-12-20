@@ -45,7 +45,7 @@ public static class GesChangeCheck
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         if (reader is null) throw new ArgumentNullException(nameof(reader));
-        if (request.Refused is { } refused) return new GesChangeCheckResult(GesTransactionReason.NoRight, [], refused);
+        if (request.Refused is { } refused) return new GesChangeCheckResult(request.RefusedReason, [], refused);
         var storage = new GesStorage(1, Clock);
         var bindings = new Dictionary<string, GesHandleBinding>(StringComparer.Ordinal);
         HashSet<string>? unowned = null;

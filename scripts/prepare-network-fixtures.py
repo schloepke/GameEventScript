@@ -5,8 +5,9 @@
 
 The independent corpus parser prepares each case as the runner sends it. Only cases without the optional network
 capabilities a client port lacks (network-datagram, network-encryption, network-client-stores) are recorded; a client
-port skips the others. Cases whose network lists several views (network-store-views) are recorded with their layout. Cases with a server end (network-server-end) and resuming servers (network-resume) are recorded with
-the server end, which the replay stands in for.
+port skips the others. Cases whose network lists several views (network-store-views) are recorded with their layout.
+Cases with a server end (network-server-end), resuming servers (network-resume) and leases (network-leases) are recorded
+with the server end and its leases, which the replay stands in for.
 With --check, it instead verifies that an exported fixture directory records exactly these cases and their current
 Markdown documents (manifest SHA-256), so that a stale export fails before the replay.
 """
@@ -23,7 +24,7 @@ from core.corpus import read_corpus
 
 # The capabilities whose cases a client port runs: those of the server side, which the recording replays, and the views
 # of a handle type, which the client reads from the layout.
-REPLAYED = {'network-server-end', 'network-resume', 'network-store-views'}
+REPLAYED = {'network-server-end', 'network-resume', 'network-store-views', 'network-leases'}
 
 
 def prepare(corpus):

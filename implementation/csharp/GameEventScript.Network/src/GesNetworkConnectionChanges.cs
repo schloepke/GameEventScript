@@ -320,8 +320,9 @@ public sealed partial class GesNetworkConnection
         }
     }
 
-    // Owner: reads a request. One with an operation the other side has no right to is answered #noRight and one on an unowned
-    // store #notOwned at once; otherwise the host decides it.
+    // Owner: reads a request. One with an operation the other side has no right to is answered #noRight, one on an unowned
+    // store #notOwned and one against another session's lease #leased at once, and one for a lease is decided; otherwise the
+    // host decides it.
     private bool ReceiveChangeRequest(int index, ReadOnlySpan<byte> message)
     {
         var cursor = new GesWireCursor(message.Slice(1));
@@ -359,10 +360,23 @@ public sealed partial class GesNetworkConnection
         var first = _storeLinks[index];
         if (!CheckRights(out var refused, out var owned)) return false;
         if (refused is null && !owned) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NotOwned, null, 0, null));
+        var overwrite = (flags & OverwriteFlag) != 0;
+        var reason = GesTransactionReason.NoRight;
+        if (_leases is not null && refused is null)
+        {
+            // The order of specs/Network.md#lease-checks: rights, source, lease, application. A request for a lease is decided here.
+            var leaseStore = _changeStores.FindIndex(store => _storeLinks[store].Leases is not null);
+            if (leaseStore >= 0) return DecideLease(index, _changeStores[leaseStore], transaction, overwrite, key);
+            refused = CheckLeases(new GesChangeRequest(first.Party, transaction, _changeOperations, overwrite, key));
+            reason = GesTransactionReason.Leased;
+            // The check may have ended leases whose end closed this connection.
+            if (!Live) return false;
+        }
+
         // A repeat of a key the owner's host knows only fetches the first answer; the host checks the key once more.
         if (refused is not null && !(owned && first.Host?.KnowsKey(first.Party, key) == true))
-            return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NoRight, null, 0, refused));
-        var received = new GesChangeRequest(first.Party, transaction, _changeOperations, (flags & OverwriteFlag) != 0, key) { Refused = refused };
+            return Answered(SendChangeAnswer(index, transaction, reason, null, 0, refused));
+        var received = new GesChangeRequest(first.Party, transaction, _changeOperations, overwrite, key) { Refused = refused, RefusedReason = reason };
         _changeOperations.Clear();
         return ReserveEvent(GesNetworkEventKind.ChangeRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
             || Fail(GesNetworkCodes.QueueFull);
@@ -376,14 +390,14 @@ public sealed partial class GesNetworkConnection
     {
         var rights = new bool[_changeOperations.Count];
         refused = null;
-        owned = _changeStores.TrueForAll(store => _storeLinks[store].Binding is not null);
+        owned = _changeStores.TrueForAll(HasSource);
         for (var position = 0; position < rights.Length; position++) rights[position] = _storeLinks[_changeStores[position]].Store.AcceptsChanges;
         for (var first = 0; owned && first < rights.Length; first++)
         {
             var index = _changeStores[first];
             if (!rights[first] || _changeStores.IndexOf(index) < first) continue;
             var link = _storeLinks[index];
-            if (!Serving(link, () => CheckRights(link, link.Binding!, index, rights))) return false;
+            if (!Serving(link, () => link.Leases is { } lease ? CheckLeaseRights(link, lease, index, rights) : CheckRights(link, link.Binding!, index, rights))) return false;
         }
 
         for (var position = 0; position < rights.Length; position++)
@@ -502,7 +516,7 @@ public sealed partial class GesNetworkConnection
         internal IReadOnlyList<GesChangeIssue> Issues { get; } = new GesReadOnlyArray<GesChangeIssue>(issues);
     }
 
-    // Owner: reads a compensation. A store that does not accept changes, or one this side does not bind, never applied a
+    // Owner: reads a compensation. A store that does not accept changes, one this side does not bind, or one of leases keeps no
     // request, so it answers #notFound at once; otherwise the host compensates it.
     private bool ReceiveCompensation(int index, ReadOnlySpan<byte> message)
     {
@@ -510,7 +524,7 @@ public sealed partial class GesNetworkConnection
         var transaction = checked((long)cursor.ReadVarint());
         if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
         var link = _storeLinks[index];
-        if (!link.Store.AcceptsChanges || link.Binding is null) return Answered(SendCompensationAnswer(index, transaction, GesTransactionReason.NotFound));
+        if (!link.Store.AcceptsChanges || link.Binding is null || link.Leases is not null) return Answered(SendCompensationAnswer(index, transaction, GesTransactionReason.NotFound));
         var received = new GesCompensationRequest(link.Party, transaction, link.Type.Name, link.Projection?.Name ?? "");
         return ReserveEvent(GesNetworkEventKind.CompensationRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
             || Fail(GesNetworkCodes.QueueFull);

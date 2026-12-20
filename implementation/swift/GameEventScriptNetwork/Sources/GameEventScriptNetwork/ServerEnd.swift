@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 /// The server end of a session: it accepts clients from an acceptor, owns one server connection per client and drives
 /// all of them from `poll(_:)`.
@@ -102,7 +102,7 @@ public final class GesNetworkServerEnd {
     public var clientCount: Int { clients.count }
 
     /// The earliest deadline of all clients, now while a send, publish, tick or close outside a poll left packets for
-    /// the next poll; `Int64.max` without clients. An acceptor has no deadline: a server end that waits for clients
+    /// the next poll, or the next end of a lease (``addLeases(_:)``); `Int64.max` without clients and leases. An acceptor has no deadline: a server end that waits for clients
     /// polls at its own pace.
     public var nextDeadline: Int64 {
         if transmitDue && !clients.isEmpty { return clock.elapsedMicroseconds }
@@ -112,6 +112,7 @@ public final class GesNetworkServerEnd {
             // A suspended client ends when its resume window passes.
             if Self.waitsSuspended(client) { deadline = min(deadline, client.suspendedAt + client.connection.resumeWindow) }
         }
+        for feed in leaseFeeds { deadline = min(deadline, feed.leases.nextDeadline) }
         return deadline
     }
 
@@ -166,8 +167,46 @@ public final class GesNetworkServerEnd {
             // One shared push round for all clients (specs/Network.md#push-work).
             GesNetworkConnection.pushRound(end.clients.compactMap { $0.merged ? nil : $0.connection }, typeName, created, changed, removed)
             end.transmitDue = true
+            if !removed.isEmpty { for feed in end.leaseFeeds { feed.rootChanged(typeName, removed) } }
         }
     }
+
+    // The leases the end enforces on every client.
+    private var leaseFeeds: [GesNetworkLeaseFeed] = []
+
+    /// Enforces leases on every client (specs/Network.md#leases).
+    ///
+    /// The end serves the lease type's store, when the network lists it, in place of a call of
+    /// `GesNetworkConnection.own(_:resolver:party:host:)`, opens one session per client when it connects, keeps it while the client is
+    /// suspended and resumed, closes it when the client leaves, releases its leases when its party values change, decides the
+    /// clients' requests for leases, pushes every lease that begins or ends, refuses a change request against another session's
+    /// lease with `GesTransactionReason.leased`, and calls `GesLeases.advance()` in each poll. ``storeListener`` passes the removed
+    /// entries of the leased type on. Clients connected already get a session at once.
+    /// - Parameter leases: The leases, with the clock of the end; they serve until the end is released, which closes the sessions.
+    /// - Throws: `GesApiError.invalidArgument` when the server owns no store of the leased type, the end has leases of the type or a
+    ///   client's connection has another source for its store already, or the network declares the type differently, and nothing
+    ///   changes; `GesApiError.invalidOperation` when the end is released.
+    public func addLeases(_ leases: GesLeases) throws {
+        if released { throw GesApiError.invalidOperation("The end is released.") }
+        if leaseFeeds.contains(where: { $0.leases.type.name == leases.type.name }) {
+            throw GesApiError.invalidArgument("The leases of '@\(leases.type.name)' are in use already.")
+        }
+        try checker.requireLeases(leases)
+        for client in clients where !client.merged { try client.connection.requireLeases(leases) }
+        let added = GesNetworkLeaseFeed(leases, storeListener, share)
+        leaseFeeds.append(added)
+        for client in clients where !client.merged { client.connection.addLeases(added, 0) }
+        _ = after(.queued)
+    }
+
+    /// The session of a client in the leases of a type, for `GesLeases.mayChange(_:session:)`, `GesLeases.check(_:session:)` and the
+    /// like.
+    /// - Parameters:
+    ///   - client: The end-local client id.
+    ///   - type: The lease type.
+    /// - Returns: The number of the session; 0 before the client is connected, once it closed and without leases of the type.
+    /// - Throws: `GesApiError.invalidArgument` when no client has the id.
+    public func leaseSession(client: Int, type: GesHandleType) throws -> Int64 { try find(client).connection.leaseSession(type) }
 
     /// Publishes a state on a topic the server publishes to every subscribed client, as `publish(route:payload:)` with
     /// borrowed bytes.
@@ -440,11 +479,13 @@ public final class GesNetworkServerEnd {
         transmitDue = true
         do {
             defer { polling = false }
+            for feed in leaseFeeds { feed.leases.advance() }
             let now = clock.elapsedMicroseconds
             while let link = try acceptor.accept(now: now) {
                 let client = Client(id: nextId, link: link)
                 client.connection.keySource = keys
                 client.connection.ownerShare = share
+                for feed in leaseFeeds { client.connection.addLeases(feed, 0) }
                 nextId += 1
                 clients.append(client)
                 byId[client.id] = client
@@ -629,12 +670,17 @@ public final class GesNetworkServerEnd {
         client.ended = true
     }
 
-    /// Releases every client's transport once the packets already handed to it have left, and closes the acceptor.
+    /// Releases every client's transport once the packets already handed to it have left, closes the acceptor and closes the
+    /// clients' lease sessions.
     /// Further polls throw. Does nothing when called again.
     public func release() {
         if released { return }
         released = true
-        for client in clients { client.link?.close() }
+        for feed in leaseFeeds { feed.stop() }
+        for client in clients {
+            client.connection.closeLeases()
+            client.link?.close()
+        }
         clients.removeAll()
         byId.removeAll()
         acceptor.close()

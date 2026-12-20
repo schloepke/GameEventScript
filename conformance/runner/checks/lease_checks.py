@@ -73,15 +73,23 @@ def step(raw):
     return {'action': name, 'target': target}
 
 
+def setup(raw):
+    """The limit per session and the answers of the policy in order."""
+    policy = raw.get('policy', [])
+    if not isinstance(policy, list):
+        raise InvalidDocument('A lease script has a list of policy answers')
+    if 'maxPerSession' in raw:
+        change_checks.integer(raw['maxPerSession'], 'The leases per session', 1)
+    return {'maxPerSession': raw.get('maxPerSession'), 'policy': [answer(item) for item in policy]}
+
+
 def prepare(raw):
     """The input of an adapter: the limit per session, the answers of the policy in order and the steps."""
     closed(raw, {'maxPerSession', 'policy', 'steps'}, 'lease script')
-    policy, steps = raw.get('policy', []), raw.get('steps')
-    if not isinstance(policy, list) or not isinstance(steps, list) or not steps:
-        raise InvalidDocument('A lease script has a list of policy answers and steps')
-    if 'maxPerSession' in raw:
-        change_checks.integer(raw['maxPerSession'], 'The leases per session', 1)
-    return {'maxPerSession': raw.get('maxPerSession'), 'policy': [answer(item) for item in policy], 'steps': [step(item) for item in steps]}
+    steps = raw.get('steps')
+    if not isinstance(steps, list) or not steps:
+        raise InvalidDocument('A lease script has steps')
+    return {**setup(raw), 'steps': [step(item) for item in steps]}
 
 
 def trace(raw):

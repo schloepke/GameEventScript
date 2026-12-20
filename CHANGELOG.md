@@ -22,7 +22,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   leases after `idle` and `grace`, with their session and with their entry, gives readers a resolver and listener calls, and
   names the operations of a change request that would change an entry another session leases. Such a request is rejected with the new
   reason `#leased` (`GesTransactionReason.Leased`), which hosts, network connections and the TypeScript client pass on and which leaves
-  an idempotency key free. A lease holds only where the application asks the object; hosts and network connections do not yet.
+  an idempotency key free. A lease holds where the application asks the object; hosts do not yet.
+- Leases on a network (specs/Network.md#leases): a server end takes `GesLeases` with `AddLeases` (Swift `addLeases(_:)`), a lone
+  connection with `UseLeases` (Swift `useLeases(_:session:)`). Each client then has a session, `LeaseSession`, that is suspended, resumed and closed
+  with it and loses its leases when its party values change. The end decides requests for leases after checking the
+  client's right to the leased entry and to the record, refuses a change request against another session's lease with `#leased` before the
+  application hears of it, and pushes every lease that begins or ends, a takeover as a removal and a new entry. The
+  side that owns a lease type in a network must own its root, else `schema.invalidRoute`.
 - Checked slots for UI components (specs/Schemas.md#conditions-of-a-name): in `.gess`, `name in f` takes the
   conditions `when t (#a, …)` and `or first`, such as `slot: :Tag max 32 name in slots or first when kind (#slot)
   optional`. With `when` only a record whose closed Tag `t` holds a listed tag names an entry of the List, while every

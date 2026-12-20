@@ -233,10 +233,13 @@ public struct GesChangeRequest {
     public let key: GesValue?
     // The key with its author, which the owner's key table holds; nil without a key.
     let idempotencyKey: GesIdempotencyKey?
-    /// The issues of a request that the network found without the right to its changes and passes on only because the owner's
-    /// host knows its key (specs/Network.md#rights-to-change): the host answers the repeat, but rejects the request with
-    /// `#noRight` when the key is free again by then. Nil for every other request.
+    /// The issues of a request that the network would have refused and passes on only because the owner's host knows its key
+    /// (specs/Network.md#rights-to-change): the host answers the repeat, but rejects the request with ``refusedReason`` when the
+    /// key is free again by then. Nil for every other request.
     @_spi(Network) public var refused: [GesChangeIssue]?
+
+    /// The reason that goes with ``refused``: `#noRight`, or `#leased` for a request another session's lease stands against.
+    @_spi(Network) public var refusedReason = GesTransactionReason.noRight
 
     /// Creates a change request.
     ///

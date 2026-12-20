@@ -235,8 +235,8 @@ store test with generated models, stages the npm packages and measures the min+g
 runtime and network client together (without the static store, which such a client tree-shakes away), of runtime and
 the static store, of runtime with the encoder and of runtime, network client and encoder, failing above the size
 budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `network-server-end`, `network-resume`,
-`network-store-views`, `schema-values`, `schema-computed` and `change-bases`, the server end and resume ones because the recorded C# server stands in for
-the server end and the resuming server; cases that require the optional capabilities `literal-parsing`,
+`network-store-views`, `network-leases`, `schema-values`, `schema-computed` and `change-bases`, the server end, resume and lease ones because the recorded
+C# server stands in for the server end, the resuming server and the owner of the leases; cases that require the optional capabilities `literal-parsing`,
 `external-values`, `network-datagram`, `network-encryption` or `network-client-stores`, and the
 `schemaApi` cases outside the codec and the change bases (missing `schema-api`), are reported as skipped, with their count per capability,
 and every other case must pass.
@@ -250,7 +250,7 @@ bytes, values and bases come only from the corpus.
 
 The network replay needs .NET 10. A networkApi case has two sides, and the client has no server. So
 `scripts/prepare-network-fixtures.py` selects the cases without an optional network capability other than
-`network-server-end`, `network-resume` and `network-store-views`, and the C# fixture
+`network-server-end`, `network-resume`, `network-store-views` and `network-leases`, and the C# fixture
 exporter (`--network`) runs each twice: once as the C# adapter does, and once over a recording proxy of the server and
 a copy of the network simulator that records its drawn delays. Both traces must be equal. It writes the unchanged
 case input, the client's generation layout (with each store's view as a further root), the value JSON of the GES

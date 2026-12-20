@@ -398,10 +398,10 @@ public sealed partial class GameEventScriptHost
             storage.Begin();
         }
 
-        // A request without the right to its changes reached the host only as a repeat of a key that is free by now.
+        // A request without the right to its changes or against another session's lease reached the host only as a repeat of a key that is free by now.
         if (request.Refused is { } refused && !storage.Rejected)
         {
-            storage.Reject(GesTransactionReason.NoRight);
+            storage.Reject(request.RefusedReason);
             foreach (var issue in refused) storage.AddIssue(request.Operations, issue);
         }
 

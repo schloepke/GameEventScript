@@ -730,6 +730,7 @@ extension GesFileScope {
                 return GesText.scalarLess($0.projection?.name ?? "", $1.projection?.name ?? "")
             }
             attached.sort { GesText.scalarLess($0.handle.name, $1.handle.name) }
+            try checkLeases(syntax, owners)
             for (route, root) in carried {
                 var visited: Set<ObjectIdentifier> = []
                 try checkHandles(root, route, owners, attached, &visited)
@@ -913,6 +914,23 @@ extension GesFileScope {
             return GesText.scalarLess($0.projection?.name ?? "", $1.projection?.name ?? "")
         }
         return subscriptions
+    }
+
+    /// A lease type's store stands beside the store of the leased type at the same owner, whose rights a request for a lease needs
+    /// (specs/Network.md#lease-stores).
+    private func checkLeases(_ syntax: GesSchemaDeclarationSyntax, _ owners: [GesNetworkOwner]) throws {
+        for route in syntax.routes where route.owns {
+            let lease = try handle(route.root, route.rootOffset)
+            if !lease.isLease { continue }
+            let side: GesNetworkSide = route.server ? .server : .client
+            if !owners.contains(where: { $0.handle.resolved === lease.root && $0.side == side }) {
+                throw error(
+                    Code.invalidRoute,
+                    route.rootOffset,
+                    "'@\(route.root)' leases '@\(lease.root!.name)', which the \(route.server ? "server" : "client") does not own; both have the same owner."
+                )
+            }
+        }
     }
 
     /// Every handle of a type that the route's side owns, at any depth of the route's root, reads a view that the other side has,

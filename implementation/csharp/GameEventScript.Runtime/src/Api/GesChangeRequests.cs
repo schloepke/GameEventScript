@@ -309,10 +309,13 @@ public sealed class GesChangeRequest
     // The key with its author, which the owner's key table holds; null without a key.
     internal GesIdempotencyKey? IdempotencyKey { get; }
 
-    // The issues of a request that the network found without the right to its changes and passes on only because the owner's
+    // The issues of a request that the network would have refused and passes on only because the owner's
     // host knows its key (specs/Network.md#rights-to-change): the host answers the repeat, but rejects the request with
-    // #noRight when the key is free again by then. Null for every other request.
+    // RefusedReason when the key is free again by then. Null for every other request.
     internal IReadOnlyList<GesChangeIssue>? Refused { get; init; }
+
+    // The reason that goes with Refused: #noRight, or #leased for a request another session's lease stands against.
+    internal GesTransactionReason RefusedReason { get; init; } = GesTransactionReason.NoRight;
 }
 
 /// <summary>What a change request does to one entry: the state before it and the state it proposes.</summary>

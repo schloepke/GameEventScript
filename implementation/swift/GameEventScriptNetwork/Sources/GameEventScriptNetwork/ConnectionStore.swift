@@ -21,7 +21,8 @@ extension GesNetworkConnection {
     ///   - host: The host that keeps the store, or nil. The other side's accepted store subscriptions count as owned
     ///     subscriptions of this host while they last (specs/Network.md#store-subscriptions). Pass it on the first call: a
     ///     later call does not move the subscriptions already counted.
-    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side owns, or when the
+    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side owns, when the store is
+    ///   served from leases (``useLeases(_:session:)``, ``GesNetworkServerEnd/addLeases(_:)``), or when the
     ///   resolver is a cache (`GesHandleAuthority.cache`), which never makes a side the owner (specs/Language.md#ownership),
     ///   or when the store accepts changes and the party is less than 1, since it authors the other side's change requests.
     public func own(_ type: GesHandleType, resolver: any GesHandleResolver, party: Int = 0, host: GameEventScriptHost? = nil) throws {
@@ -30,6 +31,7 @@ extension GesNetworkConnection {
         }
         let links = network.views(type.name).map { storeLinks[$0.index] }
         guard let first = links.first, first.owner else { throw Self.noStore(type.name, true) }
+        if first.leases != nil { throw GesApiError.invalidArgument("The store of '@\(type.name)' is served from its leases.") }
         if party < 1 && links.contains(where: { $0.store.acceptsChanges }) {
             throw GesApiError.invalidArgument("A store that accepts changes names the other side's party, at least 1, as their author.")
         }
@@ -132,7 +134,7 @@ extension GesNetworkConnection {
         projection.isEmpty ? network.findStore(typeName) : network.findStore(typeName, projection)
     }
 
-    private static func noStore(_ typeName: String, _ owner: Bool, _ projection: String = "") -> GesApiError {
+    static func noStore(_ typeName: String, _ owner: Bool, _ projection: String = "") -> GesApiError {
         .invalidArgument("The network has no store of @\(typeName)\(projection.isEmpty ? "" : "(:\(projection))") that this side \(owner ? "owns" : "receives").")
     }
 
@@ -245,6 +247,9 @@ extension GesNetworkConnection {
     // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection. The detail the peer
     // receives names the type; the error's description stays on this side as the closed event's cause.
     func serving(_ link: GesNetworkStoreLink, _ serve: () throws -> Bool) -> Bool {
+        let share = ownerShare
+        share?.depth += 1
+        defer { share?.leave() }
         do {
             return try serve()
         } catch {
@@ -1009,9 +1014,12 @@ extension GesNetworkConnection {
         let count = sendReliable.count
         let barrier = storeBarrier
         sendingState = true
+        let share = ownerShare
+        share?.depth += 1
         defer {
             sendingState = false
             stateUndo.removeAll(keepingCapacity: true)
+            share?.leave()
         }
         if !sendMisses() { return .notConnected }
         if sendReliable.count == count { return .queued }

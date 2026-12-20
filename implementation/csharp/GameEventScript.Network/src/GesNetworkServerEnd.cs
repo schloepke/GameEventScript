@@ -90,7 +90,7 @@ public sealed class GesNetworkServerEnd : IDisposable
 
     /// <summary>
     /// Gets the earliest deadline of all clients, now while a send, publish, tick or close outside a poll left packets
-    /// for the next poll; long.MaxValue without clients.
+    /// for the next poll, or the next end of a lease (<see cref="AddLeases"/>); long.MaxValue without clients and leases.
     /// </summary>
     /// <remarks>An acceptor has no deadline: a server end that waits for clients polls at its own pace.</remarks>
     public long NextDeadline
@@ -107,6 +107,7 @@ public sealed class GesNetworkServerEnd : IDisposable
                 if (WaitsSuspended(client)) deadline = Math.Min(deadline, client.SuspendedAt + client.Connection.ResumeWindow);
             }
 
+            foreach (var feed in _leases) deadline = Math.Min(deadline, feed.Leases.NextDeadline);
             return deadline;
         }
     }
@@ -152,8 +153,51 @@ public sealed class GesNetworkServerEnd : IDisposable
             }
 
             end._transmitDue = true;
+            if (removed is { Count: > 0 })
+                foreach (var feed in end._leases) feed.RootChanged(typeName, removed);
         }
     }
+
+    // The leases the end enforces on every client; replaced as a whole, so that a callback may add some.
+    private GesNetworkLeaseFeed[] _leases = [];
+
+    /// <summary>
+    /// Enforces leases on every client (specs/Network.md#leases): the end serves the lease type's store, when the network lists
+    /// it, in place of a call of <see cref="GesNetworkConnection.Own"/>, opens one session per client when it connects, keeps it
+    /// while the client is suspended and resumed, closes it when the client leaves, releases its leases when its party values
+    /// change, decides the clients' requests for leases, pushes every lease that begins or ends, refuses a change request against
+    /// another session's lease with <see cref="GesTransactionReason.Leased"/>, and calls <see cref="GesLeases.Advance"/> in each
+    /// poll. <see cref="StoreListener"/> passes the removed entries of the leased type on. Clients connected already get a session at once.
+    /// </summary>
+    /// <param name="leases">The leases, with the clock of the end; they serve until the end is disposed.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="leases"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The server owns no store of the leased type, the end has leases of the type or a client's connection has another source for
+    /// its store already, or the network declares the type differently; nothing changes.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The end is disposed.</exception>
+    public void AddLeases(GesLeases leases)
+    {
+        if (leases is null) throw new ArgumentNullException(nameof(leases));
+        if (_disposed) throw new ObjectDisposedException(GetType().Name);
+        if (Array.Exists(_leases, feed => feed.Leases.Type.Name == leases.Type.Name)) throw new ArgumentException($"The leases of '@{leases.Type.Name}' are in use already.", nameof(leases));
+        _check.RequireLeases(leases);
+        foreach (var client in _clients)
+            if (!client.Merged) client.Connection.RequireLeases(leases);
+        var added = new GesNetworkLeaseFeed(leases, StoreListener, _share);
+        _leases = [.. _leases, added];
+        foreach (var client in _clients.ToArray())
+            if (!client.Merged) client.Connection.AddLeases(added, 0);
+        After(GesNetworkSendStatus.Queued);
+    }
+
+    /// <summary>Gets the session of a client in the leases of a type, for <see cref="GesLeases.MayChange"/>, <see cref="GesLeases.Check"/> and the like.</summary>
+    /// <param name="client">The end-local client id.</param>
+    /// <param name="type">The lease type.</param>
+    /// <returns>The number of the session; 0 before the client is connected, once it closed and without leases of the type.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">No client has the id.</exception>
+    public long LeaseSession(int client, GesHandleType type) => Find(client).Connection.LeaseSession(type);
 
     /// <summary>
     /// Publishes a state on a topic the server publishes to every subscribed client. In an open tick a latest state is
@@ -477,12 +521,14 @@ public sealed class GesNetworkServerEnd : IDisposable
         _transmitDue = true;
         try
         {
+            foreach (var feed in _leases) feed.Leases.Advance();
             var now = _clock.ElapsedMicroseconds;
             while (_acceptor.Accept(now) is { } link)
             {
                 var client = new Client(_nextId++, link);
                 client.Connection.KeySource = _keys;
                 client.Connection.OwnerShare = _share;
+                foreach (var feed in _leases) client.Connection.AddLeases(feed, 0);
                 _clients.Add(client);
                 _byId.Add(client.Id, client);
             }
@@ -547,12 +593,18 @@ public sealed class GesNetworkServerEnd : IDisposable
         Pair?.Exchange();
     }
 
-    /// <summary>Releases every client's transport once the packets already handed to it have left, and the acceptor.</summary>
+    /// <summary>Releases every client's transport once the packets already handed to it have left, and the acceptor, and closes the clients' lease sessions.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        foreach (var client in _clients) client.Link?.Dispose();
+        foreach (var feed in _leases) feed.Stop();
+        foreach (var client in _clients)
+        {
+            client.Connection.CloseLeases();
+            client.Link?.Dispose();
+        }
+
         _clients.Clear();
         _byId.Clear();
         _acceptor.Dispose();

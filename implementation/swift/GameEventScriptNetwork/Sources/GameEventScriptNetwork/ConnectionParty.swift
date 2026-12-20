@@ -44,6 +44,8 @@ extension GesNetworkConnection {
         partyValues = checked
         partyMap = map
         partyHash = map.hashValue
+        // A lease never passes from one user to the next (specs/Network.md#leases).
+        if !leases.isEmpty { releaseLeases() }
         if !live { return }
         // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
         // entries by them on its own (specs/Network.md#party-values).

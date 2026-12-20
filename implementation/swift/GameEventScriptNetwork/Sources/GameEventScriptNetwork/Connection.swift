@@ -107,6 +107,8 @@ public final class GesNetworkConnection {
     var storeOwned: [GesNetworkOwnedState?] = []
     // The owner work this connection shares with the other connections of its server end; a lone connection owns its own.
     var ownerShare: GesNetworkOwnerShare?
+    // The leases this side enforces, each with the other side's session (specs/Network.md#leases).
+    var leases: [GesNetworkLeaseSession] = []
     // The hash of the party values, which groups the connections of a push round (specs/Network.md#push-work).
     var partyHash = GesNetworkConnection.noPartyValues.asMap!.hashValue
     var storeChanges: [GesEntryChange] = []
@@ -750,6 +752,7 @@ public final class GesNetworkConnection {
         security = encrypted ? .encrypted : .none
         welcomePending = true
         issueResumeKey()
+        openLeases()
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
         startStaticSubscriptions()
     }
@@ -921,6 +924,7 @@ public final class GesNetworkConnection {
             reported = closeDetail.isEmpty ? "" : String(decoding: closeDetail, as: UTF8.self)
         }
         _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, code, reported, false)
+        closeLeases()
     }
 
     func dropSending() {

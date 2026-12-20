@@ -44,7 +44,12 @@ internal static class SchemaApiObservations
             "store",
             "visible",
             "leases");
-        if (input.GetProperty("leases") is { ValueKind: JsonValueKind.Object } leases) LeaseObservations.Validate(leases);
+        if (input.GetProperty("leases") is { ValueKind: JsonValueKind.Object } leases)
+        {
+            RuntimeValues.Fields(leases, "maxPerSession", "policy", "steps");
+            foreach (var step in leases.GetProperty("steps").EnumerateArray()) RuntimeValues.Fields(step, "action", "target");
+        }
+
         if (input.GetProperty("encode").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("encode"));
         if (input.GetProperty("baseline").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("baseline"));
         if (input.GetProperty("complete").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("complete"));
@@ -120,7 +125,7 @@ internal static class SchemaApiObservations
                 result["handle"] = observed;
                 if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) result["contentHash"] = ContentHash(handle, input.GetProperty("contentHash"));
                 if (input.GetProperty("changeBase") is { ValueKind: JsonValueKind.Object } changeBase) result["changeBase"] = ChangeBase(handle, changeBase);
-                if (input.GetProperty("leases") is { ValueKind: JsonValueKind.Object } leases) result["leases"] = LeaseObservations.Run(handle, leases);
+                if (input.GetProperty("leases") is { ValueKind: JsonValueKind.Object } leases) result["leases"] = GameEventScriptConformanceLeases.Run(handle, leases);
             }
 
             if (input.GetProperty("document").GetString() is { } document) result["document"] = Check(set, document, root, parameters);

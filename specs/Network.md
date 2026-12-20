@@ -128,7 +128,7 @@ nowhere in a network.
 | Code | Condition |
 | --- | --- |
 | `schema.unknownName` | a route or a line of a block names no declared handle type with `@` or no declared projection after `as` or in `subscribes @X(:P)`, no declared message or message set without `:`, no declared schema with it, or a rate names no constant of its file; a set named with `:`, the spelling of 0.6.0, adds a hint to the spelling without it |
-| `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s`; `accepting changes from` names the owning side itself (reported at the side); or a `subscribes` route names a type no side owns or one its own side owns, a view the network does not list (reported at the projection), no view of a type with several views and no full state, or an attached type without a store; in a [block](#owns-blocks), `as` names another handle type than the block's, or `attached` no type with state attached to it (reported at the name) |
+| `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s`; `accepting changes from` names the owning side itself (reported at the side); or a `subscribes` route names a type no side owns or one its own side owns, a view the network does not list (reported at the projection), no view of a type with several views and no full state, or an attached type without a store; an `owns` route names a [lease type](#lease-stores) whose root the same side does not own; in a [block](#owns-blocks), `as` names another handle type than the block's, or `attached` no type with state attached to it (reported at the name) |
 | `schema.duplicateRoute` | a side names the same root twice with the same verb, two `owns` routes name the same handle type, two `subscribes` routes the same view, or two lines of a block the same view or attached type (reported at the second line) |
 | `schema.syntax` | a block is empty or lists no view (reported at `{`), a line starts with neither `as` nor `attached`, a clause or view stands beside the block, or `owns @X as @X` stands without one |
 | `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, a `subscribes` route names a type without state, or a route from the owner [pins a handle](#reading-handles) that reads a view without a version; reported at the route's root |
@@ -899,7 +899,8 @@ when the connection is not connected, an operation names a type or view without 
 not fit a store frame or the send queue's byte limit.
 
 The owner answers a request at once, without an event, when an operation lacks the [right](#rights-to-change) to its change
-(`#noRight`) or a store the request names has no registered resolver (`#notOwned`). Otherwise it reports `changeRequested` with the
+(`#noRight`), a store the request names has no registered resolver (`#notOwned`), another session leases an entry it changes
+([`#leased`](#lease-checks)) or it asks for a [lease](#lease-requests-on-a-connection). Otherwise it reports `changeRequested` with the
 store index and the request, whose author is the party the store's resolver was registered with; a store that accepts
 changes needs a party of at least 1. That party is the request's author in the owner's [key
 table](HostRuntime.md#idempotency-keys): a host that wants a repeat after a reconnect recognized passes the reconnected
@@ -1001,7 +1002,7 @@ The owner answers a subscribe frame in arrival order:
 3. It resolves them in one batch. The initial state is the visible entries and, for entries the receiver holds, the
    `missing` or `notVisible` markers; its bytes are the encodings of the visible states in the view. *Since: Unreleased —*
    An entry target whose resolver answers `missing` is refused with `missing`, after a `missing` marker when the receiver
-   holds the entry. One whose resolver answers `notVisible` is accepted like any other: its initial state is the
+   holds the entry; only [leases](#pushed-leases) accept it. One whose resolver answers `notVisible` is accepted like any other: its initial state is the
    `notVisible` marker, whether or not the receiver holds the entry, with no bytes, and the subscription then holds the
    entry exactly as an accepted subscription holds an entry that leaves the view; when the entry becomes visible, a push
    sends its full state. An owner that does not want to reveal whether an object exists answers `notVisible` for missing
@@ -1123,6 +1124,107 @@ receiver when only subscribed entries could free the store bytes. Each subscribe
 so a refusal ends only that view's; the limits count them all. A refusal ends it for that connection with a
 `subscriptionRefused` event; it is not repeated. A store subscription of the receiver's own on the same store is held
 beside it.
+
+#### Leases
+
+> **Since: Unreleased**
+
+A side that owns a [lease type](Schemas.md#leases) and its root may hand the connection the
+[`GesLeases`](HostRuntime.md#leases) of the type. Its connection then gives the other side a session, decides its requests
+for leases, pushes every lease that begins or ends and refuses a change to an entry that another session leases:
+
+```gess
+network :Desk as {
+  party user: :UserId
+  server owns @Workflow accepting changes from client
+  server owns @WorkflowLease accepting changes from client
+}
+```
+
+A [server end](#ends) takes the leases for all its clients with `AddLeases(leases)` (Swift `addLeases(_:)`), before or after
+they connect. A connection without an end takes them with `UseLeases(leases, session)` (Swift `useLeases(_:session:)`), where
+the embedding opened the session, calls `Advance` at `NextDeadline` and reports removed entries of the root to the
+connection's `StoreListener` or to `Removed`. Leases need an owned store of the root, else the call is an argument error; a
+network without a route of the lease type still enforces them, for an application that grants leases by its own commands.
+
+##### Lease stores
+
+A lease type has a [route](#declaration) of its own. The side that owns it must own its root in the same network, since only
+the owner of the entries can enforce their leases; a root without a route or with the other side as owner is
+`schema.invalidRoute`, reported at the route's root. Otherwise the route is that of any keyed type, with views, rules and
+subscriptions of its own.
+
+The leases are the only source of the store: `Own` (Swift `own`) for a lease type with leases, and leases for a type with another
+source, are argument errors. They live in memory, so entries of a document or a store file never become leases: an owner that
+registers such entries with `Own` shows them as ordinary entries, and they grant nothing and protect nothing.
+
+Until the rules of a lease line can read the leased entry, a lease line is checked only by its own rule: a side that sees the
+lease store reads the leases of entries of the root that it does not see, unless `visible where` of the lease line says
+otherwise.
+
+##### Lease sessions
+
+The other side's session follows its connection. `LeaseSession(client, type)` of a server end and `LeaseSession(type)` of a
+connection (Swift `leaseSession(client:type:)`, `leaseSession(_:)`) give its number, or 0 without one, for the questions and
+commands of an application that changes entries itself.
+
+| The client | Its session |
+| --- | --- |
+| connected as a new client | is opened before `clientConnected`; a handshake that fails or is refused opens none |
+| suspended in a [resume window](#resuming) | is suspended, so its leases last for their `grace` time, and without one end at once |
+| resumed | goes on once the resumption is [final](#resuming); a client that resumes while still connected was suspended for a moment |
+| closed, replaced or expired | is closed with all its leases |
+
+When [party values](#party-values) change, the leases of the session end, since they belong to the user who took them; setting
+equal values ends none.
+
+##### Lease requests on a connection
+
+A change request with an operation on the lease store is a [request for a lease](HostRuntime.md#lease-requests). The
+connection decides it when it arrives, without an event, and answers it. The [rights](#rights-to-change) differ from those of
+other stores:
+
+- The lease line must accept changes. A projection of it grants nothing, whatever the operation.
+- Giving a lease back, `Remove`, needs no more.
+- `Set` also needs the right to change the leased entry through at least one line of the root: the line accepts changes, shows the
+  entry, and its rule for changes passes. So a missing or hidden entry and an id the root cannot have are `#noRight`, not `#notFound`.
+- `Set` needs the right to the record as well: the lease line's `visible where` and its rule for changes must pass on the record of the
+  lease that stands, or on the record the [policy](HostRuntime.md#lease-policy) grants, which then begins no lease.
+
+The party of the request, which the policy reads, is that of the root's resolver, and the policy also gets the connection's party values.
+A root without a resolver answers `#notOwned`. A request that arrives while the leases are deciding or reporting another
+change is `#refused`, and so is one after the application closed the session. [Keys](#rights-to-change) of lease requests are not
+remembered: each request is judged anew.
+
+##### Lease checks
+
+Every other change request is checked against the leases when it arrives. The owner decides in this order, and the first
+refusal is the answer:
+
+1. A malformed request closes the connection.
+2. An operation without its right: `#noRight`, which also hides whether a lease exists.
+3. A store without a source: `#notOwned`.
+4. An entry another session leases, as [`Check`](HostRuntime.md#lease-checks) names it: `#leased`, for the whole request.
+5. Everything else belongs to the application, which hears `changeRequested`.
+
+So `#leased` comes before any event, base check or parked conflict. A request whose [key](#rights-to-change) the owner's host
+knows passes, as with rights, since a repeat only fetches the first answer; when the key is free again the host rejects it with `#leased`
+and the same issues. Requests are decided in the order they arrive: a request that saves an entry and the next one that gives its lease
+back work in one packet. An application that decides requests later must itself handle a lease that ended in between.
+
+##### Pushed leases
+
+Subscribers of the lease store receive a lease that begins as a new entry and one that ends as `missing`, like the changes of every store.
+A takeover is two pushed frames, first `missing` and then the new entry, also when both records are equal, both fall into one
+`poll` or the client is suspended, so no reader misses that the holder changed. A change leaves before the
+answer to the request that caused it. An entry subscription to an entry without a lease is
+accepted, unlike one to a [missing entry](#store-subscriptions) of another store: its initial state is the `missing` marker, and the next lease
+arrives as a push.
+
+A server end calls `Advance` first in each `poll`, its next deadline includes that of the leases, and its `StoreListener`
+passes the removed entries of the root to them. A `poll` with nothing due allocates nothing for leases. The policy and the
+listeners of the leases may call the end and its connections; a change they cause while a connection resolves entries is
+pushed right after that.
 
 ### Sending state
 
@@ -2154,7 +2256,8 @@ Since a topic is a [state](#topics), receiving the last one again is never wrong
 that needs every client to see an event once sends it as a message. A closed client leaves the end after
 its `clientDisconnected` event. The server end's `StoreListener` (Swift `storeListener`) pushes each commit of a store
 the server owns to every client's connection in one [push round](#push-work), each client receiving what its
-[subscriptions](#store-subscriptions) cover *(Since: Unreleased)*.
+[subscriptions](#store-subscriptions) cover *(Since: Unreleased)*. `AddLeases` (Swift `addLeases(_:)`) enforces the
+[leases](#leases) of a lease type on every client *(Since: Unreleased)*.
 
 **Events.** An end reports the events of its connections, named by side, and adds
 `received`:

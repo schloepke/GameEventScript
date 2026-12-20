@@ -13,12 +13,16 @@ extension GesNetworkConnection {
     // Owner: pushes the changed entries of a type that the receiver's subscriptions cover as one pushed frame per view.
     func pushChanges(_ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
         Self.pushRound([self], typeName, created, changed, removed)
+        if !leases.isEmpty && !removed.isEmpty { removeLeased(typeName, removed) }
     }
 
     // Pushes one change of a type to every connection that owns it and has subscriptions: each receives per view, in store order,
     // one pushed frame with the changed entries its subscriptions cover, as if it had pushed alone. A failing resolver closes the connections of
     // its group, an entry that fits no frame or a full send queue the connection concerned.
     static func pushRound(_ connections: [GesNetworkConnection], _ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
+        let share = connections.first?.ownerShare
+        share?.depth += 1
+        defer { share?.leave() }
         pushEntries(connections, typeName, created, changed, removed)
         if !removed.isEmpty { pushRootRemovals(connections, typeName, removed) }
     }

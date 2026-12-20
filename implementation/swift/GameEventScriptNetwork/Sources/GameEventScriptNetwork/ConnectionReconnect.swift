@@ -60,6 +60,7 @@ extension GesNetworkConnection {
         roundTripMicroseconds = -1
         bulkWritten = 0
         resetDatagramTransport()
+        suspendLeases()
     }
 
     // Attaches the next transport at the time: the connection greets the server again, and the timeout counts from now.
@@ -80,6 +81,7 @@ extension GesNetworkConnection {
         notifyStoreWaiters()
         endStoreSubscriptions()
         _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, dropCode, dropDetail, dropByPeer)
+        closeLeases()
     }
 
     // A welcome after a reconnect starts a new session: what the previous one queued is dropped, the numbering of every

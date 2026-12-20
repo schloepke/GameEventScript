@@ -18,8 +18,15 @@ final class LeaseObservations: GesLeasePolicy, GesStoreListener {
     }
 
     static func run(_ type: GesHandleType, _ input: Input) throws -> [String] {
-        let observed = LeaseObservations(input.values("policy"))
         let clock = GesVirtualClock()
+        let (observed, leases) = try make(type, clock, input)
+        for step in input.values("steps") { try observed.step(leases, clock, step) }
+        return observed.trace
+    }
+
+    // Creates the leases of a case with its policy, which traces from then on.
+    static func make(_ type: GesHandleType, _ clock: any GesClock, _ input: Input) throws -> (observed: LeaseObservations, leases: GesLeases) {
+        let observed = LeaseObservations(input.values("policy"))
         let leases: GesLeases
         if let limit = input["maxPerSession"]?.integerValue {
             leases = try GesLeases(type: type, clock: clock, policy: observed, maxPerSession: limit)
@@ -27,8 +34,13 @@ final class LeaseObservations: GesLeasePolicy, GesStoreListener {
             leases = try GesLeases(type: type, clock: clock, policy: observed)
         }
         leases.attach(observed)
-        for step in input.values("steps") { try observed.step(leases, clock, try step.text("action"), try step.required("target")) }
-        return observed.trace
+        return (observed, leases)
+    }
+
+    // The lines traced since the last call, as a network case shows them.
+    func takeLines() -> [String] {
+        defer { trace.removeAll() }
+        return trace.map { "lease " + $0 }
     }
 
     func decide(_ request: GesLeaseRequest) throws -> GesLeaseDecision {
@@ -54,16 +66,18 @@ final class LeaseObservations: GesLeasePolicy, GesStoreListener {
         if !removed.isEmpty { trace.append("removed " + Self.list(removed)) }
     }
 
-    private func step(_ leases: GesLeases, _ clock: GesVirtualClock, _ action: String, _ target: Input) throws {
-        switch action {
+    // Runs a step; a network case has no clock here, since only its advance steps move time.
+    func step(_ leases: GesLeases, _ clock: GesVirtualClock?, _ step: Input) throws {
+        let target = try step.required("target")
+        switch try step.text("action") {
         case "open": trace.append("session \(leases.openSession())")
         case "suspend": leases.suspend(try Self.number(target))
         case "resume": leases.resume(try Self.number(target))
         case "close": leases.close(try Self.number(target))
         case "releaseSession": trace.append("released \(leases.releaseSession(try Self.number(target)))")
-        case "clock": try clock.advance(by: Self.number(target))
+        case "clock": try clock!.advance(by: Self.number(target))
         case "advance":
-            try clock.advance(by: Self.number(target))
+            try clock?.advance(by: Self.number(target))
             leases.advance()
         case "release": trace.append(leases.release(try Self.handle(target)) ? "released 1" : "released 0")
         case "removed": leases.removed(try (target.arrayValue ?? []).map(Self.handle))

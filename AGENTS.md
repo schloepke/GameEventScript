@@ -534,7 +534,9 @@ only native handlers or any number of additively loaded Programs.
 - `GesLeases` keeps the leases of one lease type (`leases @Root`) for its owner, without host or network: sessions, requests,
   deadlines on an injected clock, the application's `IGesLeasePolicy`, readers through a resolver and store listeners, and the check
   behind `#leased`. Every member applies due deadlines first; the policy and listeners may call back with everything but a request.
-  See `specs/HostRuntime.md#leases`; the native tests of both ports compare it with the same random model.
+  See `specs/HostRuntime.md#leases`; the native tests of both ports compare it with the same random model. Connections enforce them
+  (`GesNetworkConnectionLeases.cs`, Swift `ConnectionLeases.swift`; `specs/Network.md#leases`): a `GesNetworkLeaseFeed` per end or lone
+  connection is the store's source and listener, and holds changes back while a connection resolves.
 - Optional C# synchronization and automatic pumping live in
   `CSharpBridge/src/GesBridgeHostRunner.cs`.
 

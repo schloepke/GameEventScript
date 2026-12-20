@@ -9,7 +9,7 @@ enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
         "list", "change", "answer", "compensate", "compensationAnswer", "storeSubscribe",
-        "storeUnsubscribe", "storeChanged", "unpublish", "setParty", "dropTransport",
+        "storeUnsubscribe", "storeChanged", "unpublish", "setParty", "leases", "lease", "dropTransport",
     ]
     private static let reconnectFields = ["firstDelayMicroseconds", "factorPercent", "maxDelayMicroseconds", "maxAttempts", "jitterPercent", "resume"]
     private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
@@ -116,6 +116,8 @@ enum NetworkApiObservations {
         var owners: [String: Objects] = [:]
         // The owner hosts without a Program that decide a side's change requests (own steps with decide: host).
         var deciders: [String: ChangeOwner] = [:]
+        // The leases of a leases step with their policy, whose lines follow the step's and those of the polls.
+        var serverLeases: (observed: LeaseObservations, leases: GesLeases)?
         // The unchanged answers of owners that answer unchanged, traced after their step.
         let unchanged = Log()
         // With serverEnd the server connection belongs to a server end, which takes its events and serves the server's
@@ -246,6 +248,13 @@ enum NetworkApiObservations {
                     case "setParty":
                         try connection.setParty(step["values"] == nil ? .nothing : try GesDocument(parsing: step.text("values")).value)
                         trace.append("\(name) setParty")
+                    case "leases":
+                        if serverLeases != nil { throw GesApiError.invalidOperation("A case has one leases step.") }
+                        let made = try LeaseObservations.make(handleType(serverSet, step.text("type")), clock, step)
+                        serverLeases = made
+                        if let end { try end.addLeases(made.leases) } else { try serverSession.useLeases(made.leases, session: made.leases.openSession()) }
+                        trace.append("\(name) leases")
+                    case "lease": try serverLeases!.observed.step(serverLeases!.leases, nil, step.required("step"))
                     case "storeSubscribe": trace.append("\(name) storeSubscribe \(try connection.changeRoute.subscribe(target(set, step)))")
                     case "storeUnsubscribe":
                         try connection.changeRoute.unsubscribe(target(set, step))
@@ -333,6 +342,7 @@ enum NetworkApiObservations {
             }
             trace.append(contentsOf: unchanged.lines)
             unchanged.lines.removeAll()
+            if let serverLeases { trace.append(contentsOf: serverLeases.observed.takeLines()) }
             if let clientEnd {
                 try clientEnd.poll { try clientEndLines($0, &trace, &requests, &compensations, deciders, client) }
             } else {
@@ -359,6 +369,7 @@ enum NetworkApiObservations {
                 }
                 if decodes { try end.pollValues(handle) } else { try end.poll { try handle($0, .nothing) } }
                 if let resumed { serverSession = resumed }
+                if let serverLeases { trace.append(contentsOf: serverLeases.observed.takeLines()) }
             } else {
                 try drain(server, "server", &trace, &requests, &compensations, deciders)
             }

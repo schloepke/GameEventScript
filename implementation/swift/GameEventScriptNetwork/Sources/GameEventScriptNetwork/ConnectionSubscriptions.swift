@@ -163,8 +163,9 @@ extension GesNetworkConnection {
         }
 
         try resolveStates(link, binding, identities)
-        if target.kind == .entry && !storeUnchanged[0] && storeStates[0].state.isNothing && !storeStates[0].notVisible {
-            // A missing entry is refused; one the receiver holds is removed first. An entry that is not visible is accepted
+        if target.kind == .entry && link.leases == nil && !storeUnchanged[0] && storeStates[0].state.isNothing && !storeStates[0].notVisible {
+            // A missing entry is refused, except for a lease, whose absence is an ordinary state that a later lease ends; one the
+            // receiver holds is removed first. An entry that is not visible is accepted
             // with its notVisible marker as the initial state, as a subscription holds it when its entry leaves the view.
             if heldOf(link, .init(GesStore.entryId(identities[0]))) != nil, try !serveEntries(index, link, identities, false, Link.entries, resolved: true) { return false }
             return writeSubscriptionAnswer(index, number, Self.subscriptionMissing)

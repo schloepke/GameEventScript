@@ -155,13 +155,13 @@ internal static class NetworkExport
             }
 
             script?.Add(new JsonObject { ["op"] = "server" });
-            var clientEnd = new Direct(client, clientSet, "client");
+            var clientEnd = new Direct(client, clientSet, "client", clock);
             var link = input.GetProperty("link");
             // Creates the server side over a server connection, with its simulator; the first for the case, a later one
             // for each further attempt of the client end, recorded as a server setup of its own.
             ISimulator? Connect(GesNetworkConnection connection)
             {
-                var side = endServer is null ? new Direct(connection, serverSet, "server") : endServer.Attach(connection);
+                var side = endServer is null ? new Direct(connection, serverSet, "server", clock) : endServer.Attach(connection);
                 IEndpoint serverEnd = script is null ? side : new Recorder(side, script);
                 session._server = serverEnd;
                 session._sent = new Dictionary<IEndpoint, List<byte[]>> { [clientEnd] = [], [serverEnd] = [] };
@@ -664,9 +664,9 @@ internal static class NetworkExport
         List<string> TakeLogged();
     }
 
-    private sealed class Direct(GesNetworkConnection connection, GesSchemaSet set, string name) : IEndpoint
+    private sealed class Direct(GesNetworkConnection connection, GesSchemaSet set, string name, IGesClock clock) : IEndpoint
     {
-        private readonly NetworkStoreSteps _stores = new(connection, set);
+        private readonly NetworkStoreSteps _stores = new(connection, set, clock);
 
         // FrameRefill is internal to the Network assembly; only this development exporter reads it.
         private static readonly PropertyInfo Refill = typeof(GesNetworkConnection).GetProperty("FrameRefill", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -896,11 +896,11 @@ internal static class NetworkExport
         internal EndServer(GesBoundNetwork network, GesNetworkConnection server, GesSchemaSet set, IGesClock clock, JsonElement input)
         {
             _transport = _session = server;
-            _stores = new NetworkStoreSteps(server, set);
             _resume = input.TryGetProperty("resume", out var resume) && resume.GetBoolean();
             _values = input.TryGetProperty("values", out var values) && values.GetBoolean();
             _end = new GesNetworkServerEnd(network, new Acceptor(_waiting), clock, input.GetProperty("subscribeAll").GetBoolean(),
                 input.TryGetProperty("maxSuspended", out var maxSuspended) ? checked((int)maxSuspended.GetInt64()) : 256);
+            _stores = new NetworkStoreSteps(server, set, clock, _end);
         }
 
         // Hands the end the server connection of an attempt; the steps act on it until a resumption.
@@ -955,6 +955,7 @@ internal static class NetworkExport
                     _resumed = null;
                 }
 
+                _lines.AddRange(_stores.TakeLeaseLines());
                 _polled = _lines.Count > 0;
                 if (_polled) return new JsonObject { ["kind"] = "lines", ["lines"] = new JsonArray([.. _lines.Select(line => JsonValue.Create(line))]) };
             }

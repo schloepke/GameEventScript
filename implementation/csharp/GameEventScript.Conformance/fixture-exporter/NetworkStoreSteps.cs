@@ -11,7 +11,7 @@ using GameEventScript.Runtime.Values;
 // The store steps and store events of the networkApi kind on one connection, as the C# adapter runs and traces them
 // (NetworkApiObservations). The exporter runs them on both sides of its simulator run and records those of the server,
 // with their trace lines, for a client-only port that replays the server.
-internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSchemaSet set)
+internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSchemaSet set, IGesClock clock, GesNetworkServerEnd? end = null)
 {
     private readonly Dictionary<string, Objects> _owners = [];
     private readonly List<string> _unchanged = [];
@@ -19,11 +19,13 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
     // The owner host without a Program that decides this side's change requests (own steps with decide: host).
     private GameEventScriptConformanceChangeOwner? _decider;
     private GesCompensationRequest? _compensation;
+    private GesLeases? _leases;
+    private GameEventScriptConformanceLeases? _observedLeases;
 
     internal static readonly HashSet<string> Actions = new(StringComparer.Ordinal)
     {
         "own", "storeSubscribe", "storeUnsubscribe", "storeChanged", "fetch", "resolve", "read", "list", "change", "answer", "compensate",
-        "compensationAnswer", "setParty",
+        "compensationAnswer", "setParty", "leases", "lease",
     };
 
     // Moves the steps to another connection of the side: a server end's next client, or the session a client resumed. The
@@ -35,8 +37,12 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
     {
         var lines = new List<string>(_unchanged);
         _unchanged.Clear();
+        lines.AddRange(TakeLeaseLines());
         return lines;
     }
+
+    // The lines of the leases' policy and listener since the last call.
+    internal List<string> TakeLeaseLines() => _observedLeases?.TakeLines() ?? [];
 
     // Runs a store step and returns its trace lines; InvalidOperationException and ArgumentException propagate.
     internal List<string> Run(string name, JsonElement step)
@@ -57,6 +63,16 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
             case "setParty":
                 connection.SetParty(step.TryGetProperty("values", out var partyValues) ? GesDocument.Parse(partyValues.GetString()!).Value : default);
                 trace.Add($"{name} setParty");
+                break;
+            case "leases":
+                if (_leases is not null) throw new InvalidOperationException("A case has one leases step.");
+                _observedLeases = GameEventScriptConformanceLeases.Create(HandleType(set, step.GetProperty("type").GetString()!), clock, step, out _leases);
+                if (end is not null) end.AddLeases(_leases);
+                else connection.UseLeases(_leases, _leases.OpenSession());
+                trace.Add($"{name} leases");
+                break;
+            case "lease":
+                _observedLeases!.Step(_leases!, step.GetProperty("step"));
                 break;
             case "storeSubscribe":
                 trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(set, step)) ? "true" : "false")}");

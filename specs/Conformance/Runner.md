@@ -101,6 +101,7 @@ V1 defines these optional IDs:
 - `network-resume`: a server that keeps and resumes the sessions of reconnecting clients
   ([resuming](../Network.md#resuming))
 - `network-store-views`: stores of the [views of an `owns` block](../Network.md#owns-blocks)
+- `network-leases`: [leases](../Network.md#leases) enforced at the server (`leases` and `lease` steps)
 - `schema-values`: the value codec of schemas bound from a [generation layout](../Schemas.md#generation-layout)
   instead of schema sources (`schemaApi` codec cases)
 - `schema-computed`: with `schema-values`, decoding derives [computed fields](../Schemas.md#computed-fields) from the

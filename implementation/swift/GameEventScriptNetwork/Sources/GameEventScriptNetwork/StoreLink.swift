@@ -62,6 +62,9 @@ final class GesNetworkStoreLink {
     var binding: GesHandleBinding?
     var party = 0
 
+    // Owner: the leases that are the source of a lease type's store; nil for every other store.
+    var leases: GesNetworkLeaseSession?
+
     // Owner: what the receiver holds of each entry, by the number of the entry's slot in the owner entry table
     // (GesNetworkOwnerEntries): the encoding, shared with every connection that holds the same state, and the version the
     // resolver answered for it, which the next resolve of the entry passes as the held version.

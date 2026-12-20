@@ -255,6 +255,20 @@ class NetworkInputTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             prepare(self.case('handshake-loopback', steps=[{'setParty': {'side': 'client'}}]))
 
+    def test_lease_steps_reach_the_adapter(self):
+        steps = prepare(self.case('handshake-loopback', optional=['network-leases'], steps=[
+            {'leases': {'type': 'WorkflowLease', 'maxPerSession': 2, 'policy': [{'leased': True}]}}, {'lease': {'open': True}},
+            {'lease': {'release': '@Workflow:1'}}, {'lease': {'advance': 0}}]))['steps']
+        self.assertEqual({'action': 'leases', 'type': 'WorkflowLease', 'maxPerSession': 2, 'policy': [{'leased': True}]}, steps[0])
+        self.assertEqual({'action': 'lease', 'step': {'action': 'release', 'target': '@Workflow:1'}}, steps[2])
+        self.assertEqual({'action': 'lease', 'step': {'action': 'advance', 'target': 0}}, steps[3])
+        for step in ({'leases': {'policy': []}}, {'leases': {'type': 'A', 'policy': [{'grant': 1}]}}, {'leases': {'type': 'A', 'steps': []}},
+                     {'lease': {'clock': 1}}, {'lease': {'advance': 1}}, {'lease': {'own': 1}}):
+            with self.subTest(step=step), self.assertRaises(InvalidDocument):
+                prepare(self.case('handshake-loopback', optional=['network-leases'], steps=[step]))
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('handshake-loopback', steps=[{'lease': {'open': True}}]))
+
     def test_an_owner_host_decides_only_when_asked(self):
         steps = prepare(self.case('handshake-loopback', steps=[
             {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'decide': 'host'}},

@@ -158,10 +158,22 @@ public sealed class GesLeases
         var named = false;
         foreach (var item in request.Operations) named |= IsLeaseType(item.TypeName);
         if (!named) throw new ArgumentException($"The request has no operation on '@{Type.Name}'.", nameof(request));
-        if (!_sessions.TryGetValue(session, out var sender)) throw new ArgumentException($"The session {session} is not open.", nameof(session));
+        if (!IsOpen(session)) throw new ArgumentException($"The session {session} is not open.", nameof(session));
+        return Answer(request, session, partyValues, null);
+    }
+
+    // Whether a session is open, suspended or not.
+    internal bool IsOpen(long session) => _sessions.ContainsKey(session);
+
+    // Answers a request for a network connection (specs/Network.md#leases), which never throws: from within a callback and for a
+    // session that is not open it is #refused. `mayHold` tests the record of a lease that would begin against the sender's rights
+    // before it takes the place of another one; without the right the request is #noRight.
+    internal GesChangeDecision Answer(GesChangeRequest request, long session, GesValue partyValues, Func<GesValue, bool>? mayHold)
+    {
+        if (_deciding || _reporting) return Refused;
         Advance();
         // A listener that heard of an ended lease may have closed the session.
-        if (sender.Closed) return Refused;
+        if (!_sessions.TryGetValue(session, out var sender)) return Refused;
         var operation = request.Operations[0];
         if (request.Operations.Count > 1 || operation.Field is not null || operation.Base is not null || operation.Entry is not { } entry) return Refused;
         var current = Find(entry);
@@ -189,7 +201,7 @@ public sealed class GesLeases
         _beginning = lease;
         try
         {
-            var decision = Decide(new GesLeaseRequest(Root(entry), session, request.Author, partyValues, idle, request.Overwrite, current is null ? null : Holder(current)), lease);
+            var decision = Decide(new GesLeaseRequest(Root(entry), session, request.Author, partyValues, idle, request.Overwrite, current is null ? null : Holder(current)), lease, mayHold);
             return decision is null ? Refused : decision.Answered ?? Begin(lease, Math.Min(idle, decision.Idle), decision.Grace);
         }
         finally
@@ -395,15 +407,17 @@ public sealed class GesLeases
         return true;
     }
 
-    // Asks the policy about the lease that would begin and checks the record it grants; null when it failed.
-    private GesLeaseDecision? Decide(GesLeaseRequest request, Lease lease)
+    // Asks the policy about the lease that would begin and checks the record it grants and the sender's right to it; null when
+    // it failed.
+    private GesLeaseDecision? Decide(GesLeaseRequest request, Lease lease, Func<GesValue, bool>? mayHold)
     {
         _deciding = true;
         try
         {
             var decision = _policy.Decide(request) ?? throw new InvalidOperationException("The policy gave no decision.");
-            if (decision.Answered is null) lease.State = GesHandleStates.Checked(Type, decision.State);
-            return decision;
+            if (decision.Answered is not null) return decision;
+            lease.State = GesHandleStates.Checked(Type, decision.State);
+            return mayHold is null || mayHold(lease.State) ? decision : GesLeaseDecision.NoRight;
         }
         catch (Exception exception)
         {
@@ -683,6 +697,9 @@ public sealed class GesLeaseDecision
     /// <returns>The decision.</returns>
     /// <exception cref="ArgumentException">The detail is no tag name.</exception>
     public static GesLeaseDecision Refuse(string? detail = null) => new(GesChangeDecision.Reject(GesTransactionReason.Refused, detail), default, 0, 0);
+
+    // The decision on a grant whose record the sender has no right to hold (specs/Network.md#lease-requests-on-a-connection).
+    internal static GesLeaseDecision NoRight { get; } = new(GesChangeDecision.Answer(GesTransactionReason.NoRight, null, true), default, 0, 0);
 
     // The answer of a decision that begins no lease; null for a grant.
     internal GesChangeDecision? Answered { get; }

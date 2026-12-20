@@ -657,6 +657,8 @@ function run(input: JsonObject, recorded: Fixture): Json {
                 case "answer":
                 case "compensationAnswer":
                 case "setParty":
+                case "leases":
+                case "lease":
                 case "storeSubscribe":
                 case "storeUnsubscribe":
                 case "fetch":

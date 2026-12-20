@@ -11,6 +11,26 @@ final class GesNetworkOwnerShare {
     // The scratch of the push rounds, reused from round to round.
     let round = GesNetworkPushRound()
 
+    // The leases whose changes the share's connections push, and how deep those connections are in an operation that resolves or
+    // writes entries: a lease that begins or ends meanwhile is pushed when the outermost one is done. The connections keep the
+    // feeds, each of which keeps its share unowned.
+    private struct Feed {
+        weak var feed: GesNetworkLeaseFeed?
+    }
+
+    private var feeds: [Feed] = []
+    var depth = 0
+
+    func add(_ feed: GesNetworkLeaseFeed) { feeds.append(Feed(feed: feed)) }
+
+    func remove(_ feed: GesNetworkLeaseFeed) { feeds.removeAll { $0.feed == nil || $0.feed === feed } }
+
+    func leave() {
+        depth -= 1
+        if depth > 0 || feeds.isEmpty { return }
+        for feed in feeds { feed.feed?.flush() }
+    }
+
     // The entry table of an owned store.
     func entries(_ store: GesNetworkStore, frameLimit: Int) -> GesNetworkOwnerEntries {
         while store.index >= stores.count { stores.append(nil) }

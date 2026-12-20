@@ -266,6 +266,7 @@ extension GesNetworkConnection {
         ownState = .connected
         security = !encrypted ? .none : pinned ? .verified : .encrypted
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
+        if lastResumed || renewed { resumeLeases(renewed: renewed && !lastResumed) }
         if lastResumed {
             // The first data packet commits the resumption on the server; it leaves at once.
             ackDue = true
@@ -362,6 +363,7 @@ extension GesNetworkConnection {
         forgetParty()
         closePending = false
         _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, text, String(decoding: detail, as: UTF8.self), true)
+        closeLeases()
     }
 
     func receiveData(_ packet: UnsafeRawBufferPointer) {

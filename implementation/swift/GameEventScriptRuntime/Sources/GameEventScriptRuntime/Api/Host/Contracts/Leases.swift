@@ -131,10 +131,26 @@ public final class GesLeases {
     public func request(_ request: GesChangeRequest, session: Int64, partyValues: GesValue = .nothing) throws(GesApiError) -> GesChangeDecision {
         if deciding || reporting { throw .invalidOperation("The policy and the listeners of leases make no request.") }
         if !request.operations.contains(where: { isLeaseType($0.typeName) }) { throw .invalidArgument("The request has no operation on '@\(type.name)'.") }
-        guard let sender = sessions[session] else { throw .invalidArgument("The session \(session) is not open.") }
+        if !isOpen(session) { throw .invalidArgument("The session \(session) is not open.") }
+        return answer(request, session: session, partyValues: partyValues)
+    }
+
+    /// Whether a session is open, suspended or not.
+    @_spi(Network) public func isOpen(_ session: Int64) -> Bool { sessions[session] != nil }
+
+    /// Answers a request for a network connection (specs/Network.md#leases), which never throws: from within a callback and for a
+    /// session that is not open it is `#refused`. `mayHold` tests the record of a lease that would begin against the sender's
+    /// rights before it takes the place of another one; without the right the request is `#noRight`.
+    @_spi(Network) public func answer(
+        _ request: GesChangeRequest,
+        session: Int64,
+        partyValues: GesValue,
+        mayHold: ((GesValue) -> Bool)? = nil
+    ) -> GesChangeDecision {
+        if deciding || reporting { return Self.refused }
         advance()
         // A listener that heard of an ended lease may have closed the session.
-        if sender.closed { return Self.refused }
+        guard let sender = sessions[session] else { return Self.refused }
         let operation = request.operations[0]
         guard request.operations.count == 1, operation.field == nil, operation.base == nil, let entry = operation.entry else { return Self.refused }
         let current = find(entry)
@@ -168,7 +184,7 @@ public final class GesLeases {
             takeOver: request.overwrite,
             holder: current.map(holder)
         )
-        guard let decision = decide(asked, lease) else { return Self.refused }
+        guard let decision = decide(asked, lease, mayHold) else { return Self.refused }
         return decision.answered ?? begin(lease, idle: min(idle, decision.idle), grace: decision.grace)
     }
 
@@ -333,14 +349,16 @@ public final class GesLeases {
         return true
     }
 
-    // Asks the policy about the lease that would begin and checks the record it grants; nil when it failed.
-    private func decide(_ request: GesLeaseRequest, _ lease: Lease) -> GesLeaseDecision? {
+    // Asks the policy about the lease that would begin and checks the record it grants and the sender's right to it; nil when it
+    // failed.
+    private func decide(_ request: GesLeaseRequest, _ lease: Lease, _ mayHold: ((GesValue) -> Bool)?) -> GesLeaseDecision? {
         deciding = true
         defer { deciding = false }
         do {
             let decision = try policy.decide(request)
-            if decision.answered == nil { lease.state = try GesHandleStates.checked(type, decision.state) }
-            return decision
+            if decision.answered != nil { return decision }
+            lease.state = try GesHandleStates.checked(type, decision.state)
+            return mayHold?(lease.state) ?? true ? decision : .noRight
         } catch {
             policy.failed(error)
             return nil
@@ -555,6 +573,9 @@ public struct GesLeaseDecision {
 
     /// The decision that somebody else keeps the entry: the request is rejected with `GesTransactionReason.leased`.
     public static var leased: GesLeaseDecision { GesLeaseDecision(.answer(.leased, nil, named: true), .nothing, 0, 0) }
+
+    // The decision on a grant whose record the sender has no right to hold (specs/Network.md#lease-requests-on-a-connection).
+    static var noRight: GesLeaseDecision { GesLeaseDecision(.answer(.noRight, nil, named: true), .nothing, 0, 0) }
 
     /// Creates the decision that the lease begins, after that of another holder ended.
     ///

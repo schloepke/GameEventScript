@@ -201,6 +201,7 @@ public sealed partial class GesNetworkConnection
         _resumePending = false;
         _resumeKey = _pendingKey;
         _pendingKey = null;
+        ResumeLeases(false);
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
     }
 

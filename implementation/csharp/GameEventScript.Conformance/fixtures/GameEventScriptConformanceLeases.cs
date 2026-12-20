@@ -8,27 +8,39 @@ using GameEventScript.Runtime.Values;
 
 // Drives the leases of one lease type with a scripted policy and traces every answer and callback as one line
 // (specs/Conformance/MarkdownFormat.md#schemaapi).
-internal sealed class LeaseObservations(JsonElement policy) : IGesLeasePolicy, IGesStoreListener
+internal sealed class GameEventScriptConformanceLeases(JsonElement policy) : IGesLeasePolicy, IGesStoreListener
 {
     private readonly Queue<JsonElement> _answers = new(policy.EnumerateArray());
     private readonly List<string> _trace = [];
 
-    internal static void Validate(JsonElement input)
-    {
-        RuntimeValues.Fields(input, "maxPerSession", "policy", "steps");
-        foreach (var step in input.GetProperty("steps").EnumerateArray()) RuntimeValues.Fields(step, "action", "target");
-    }
-
     internal static List<string> Run(GesHandleType type, JsonElement input)
     {
-        var observed = new LeaseObservations(input.GetProperty("policy"));
         var clock = new GesVirtualClock();
-        var limit = input.GetProperty("maxPerSession");
-        var leases = limit.ValueKind == JsonValueKind.Null ? new GesLeases(type, clock, observed) : new GesLeases(type, clock, observed, limit.GetInt32());
-        leases.Attach(observed);
-        foreach (var step in input.GetProperty("steps").EnumerateArray()) observed.Step(leases, clock, step.GetProperty("action").GetString()!, step.GetProperty("target"));
+        var observed = Create(type, clock, input, out var leases);
+        foreach (var step in input.GetProperty("steps").EnumerateArray()) observed.Step(leases, clock, step);
         return observed._trace;
     }
+
+    // Creates the leases of a case with its policy, which traces from then on.
+    internal static GameEventScriptConformanceLeases Create(GesHandleType type, IGesClock clock, JsonElement input, out GesLeases leases)
+    {
+        var observed = new GameEventScriptConformanceLeases(input.GetProperty("policy"));
+        var limit = input.GetProperty("maxPerSession");
+        leases = limit.ValueKind == JsonValueKind.Null ? new GesLeases(type, clock, observed) : new GesLeases(type, clock, observed, limit.GetInt32());
+        leases.Attach(observed);
+        return observed;
+    }
+
+    // The lines traced since the last call, as a network case shows them.
+    internal List<string> TakeLines()
+    {
+        var lines = _trace.ConvertAll(line => "lease " + line);
+        _trace.Clear();
+        return lines;
+    }
+
+    // Runs a step of a network case, whose clock only its advance steps move.
+    internal void Step(GesLeases leases, JsonElement step) => Step(leases, null, step);
 
     public GesLeaseDecision Decide(GesLeaseRequest request)
     {
@@ -54,18 +66,19 @@ internal sealed class LeaseObservations(JsonElement policy) : IGesLeasePolicy, I
         if (removed.Count > 0) _trace.Add("removed " + string.Join(' ', removed));
     }
 
-    private void Step(GesLeases leases, GesVirtualClock clock, string action, JsonElement target)
+    private void Step(GesLeases leases, GesVirtualClock? clock, JsonElement step)
     {
-        switch (action)
+        var target = step.GetProperty("target");
+        switch (step.GetProperty("action").GetString())
         {
             case "open": _trace.Add("session " + leases.OpenSession().ToString(CultureInfo.InvariantCulture)); break;
             case "suspend": leases.Suspend(target.GetInt64()); break;
             case "resume": leases.Resume(target.GetInt64()); break;
             case "close": leases.Close(target.GetInt64()); break;
             case "releaseSession": _trace.Add("released " + leases.ReleaseSession(target.GetInt64()).ToString(CultureInfo.InvariantCulture)); break;
-            case "clock": clock.Advance(target.GetInt64()); break;
+            case "clock": clock!.Advance(target.GetInt64()); break;
             case "advance":
-                clock.Advance(target.GetInt64());
+                clock?.Advance(target.GetInt64());
                 leases.Advance();
                 break;
             case "release": _trace.Add(leases.Release(Handle(target)) ? "released 1" : "released 0"); break;
@@ -77,11 +90,11 @@ internal sealed class LeaseObservations(JsonElement policy) : IGesLeasePolicy, I
             case "entries": _trace.Add("entries " + (leases.Resolver.Handles(null) is { Count: > 0 } handles ? string.Join(' ', handles) : "none")); break;
             case "next": _trace.Add("next " + (leases.NextDeadline == long.MaxValue ? "none" : leases.NextDeadline.ToString(CultureInfo.InvariantCulture))); break;
             case "check":
-                var issues = leases.Check(AdapterChanges.Request(target.GetProperty("request")), target.GetProperty("session").GetInt64());
+                var issues = leases.Check(GameEventScriptConformanceChangeRequests.Request(target.GetProperty("request")), target.GetProperty("session").GetInt64());
                 _trace.Add(issues.Count == 0 ? "passes" : "fails" + Issues(issues));
                 break;
             case "request":
-                var decision = leases.Request(AdapterChanges.Request(target.GetProperty("request")), target.GetProperty("session").GetInt64());
+                var decision = leases.Request(GameEventScriptConformanceChangeRequests.Request(target.GetProperty("request")), target.GetProperty("session").GetInt64());
                 _trace.Add(decision.Accepted ? "accepted" : $"rejected {JsonNamingPolicy.CamelCase.ConvertName(decision.Reason.ToString())}{(decision.Detail is { } detail ? " " + detail : "")}{Issues(decision.Issues)}");
                 break;
             default: throw new ArgumentException("Invalid lease step.");

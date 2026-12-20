@@ -77,7 +77,8 @@ public sealed partial class GesNetworkConnection
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The network has no store of the type that this side owns, or the resolver is a cache
+    /// The network has no store of the type that this side owns, the store is served from leases (<see cref="UseLeases"/>,
+    /// <see cref="GesNetworkServerEnd.AddLeases"/>), or the resolver is a cache
     /// (<see cref="GesHandleAuthority.Cache"/>), which never makes a side the owner (specs/Language.md#ownership), or the
     /// store accepts changes and the party is less than 1, since it authors the other side's change requests.
     /// </exception>
@@ -89,6 +90,7 @@ public sealed partial class GesNetworkConnection
         if (type is null) throw new ArgumentNullException(nameof(type));
         var views = Network.Views(type.Name);
         if (views.Length == 0 || !_storeLinks[views[0].Index].Owner) throw NoStore(type.Name, true);
+        if (_storeLinks[views[0].Index].Leases is not null) throw new ArgumentException($"The store of '@{type.Name}' is served from its leases.", nameof(type));
         var subscribed = false;
         foreach (var view in views)
         {
@@ -346,6 +348,8 @@ public sealed partial class GesNetworkConnection
     // receives names the type; the error's message stays on this side as the closed event's cause.
     private bool Serving(GesNetworkStoreLink link, Func<bool> serve)
     {
+        var share = OwnerShare;
+        if (share is not null) share.Depth++;
         try
         {
             return serve();
@@ -353,6 +357,10 @@ public sealed partial class GesNetworkConnection
         catch (Exception exception) when (exception is GesVmException or GesWireException or ArgumentException or InvalidOperationException)
         {
             return FailStore(link, exception);
+        }
+        finally
+        {
+            share?.Leave();
         }
     }
 
@@ -1169,6 +1177,8 @@ public sealed partial class GesNetworkConnection
         var count = _sendReliable.Count;
         var barrier = _storeBarrier;
         _sendingState = true;
+        var share = OwnerShare;
+        if (share is not null) share.Depth++;
         try
         {
             if (!SendMisses()) return GesNetworkSendStatus.NotConnected;
@@ -1200,6 +1210,7 @@ public sealed partial class GesNetworkConnection
         {
             _sendingState = false;
             _stateUndo.Clear();
+            share?.Leave();
         }
     }
 

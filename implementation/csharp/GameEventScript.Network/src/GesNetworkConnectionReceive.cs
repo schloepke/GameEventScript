@@ -290,6 +290,7 @@ public sealed partial class GesNetworkConnection
         State = GesNetworkState.Connected;
         _security = !_encrypted ? GesNetworkSecurity.None : _pinned ? GesNetworkSecurity.Verified : GesNetworkSecurity.Encrypted;
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
+        if (LastResumed || renewed) ResumeLeases(renewed && !LastResumed);
         if (LastResumed)
         {
             // The first data packet commits the resumption on the server; it leaves at once.
@@ -397,6 +398,7 @@ public sealed partial class GesNetworkConnection
         ForgetParty();
         _closePending = false;
         AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, text, Encoding.UTF8.GetString(detail), true);
+        CloseLeases();
     }
 
     private void ReceiveData(ReadOnlySpan<byte> packet)

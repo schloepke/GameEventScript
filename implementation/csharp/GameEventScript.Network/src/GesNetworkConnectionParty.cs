@@ -73,6 +73,8 @@ public sealed partial class GesNetworkConnection
         _partyValues = party;
         _partyMap = map;
         _partyHash = PartyHash(map);
+        // A lease never passes from one user to the next (specs/Network.md#leases).
+        if (_leases is not null) ReleaseLeases();
         if (!Live) return;
         // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
         // entries by them on its own (specs/Network.md#party-values).

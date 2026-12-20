@@ -158,6 +158,7 @@ extension GesNetworkConnection {
         resumePending = false
         resumeKey = pendingKey
         pendingKey = nil
+        resumeLeases(renewed: false)
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
     }
 

@@ -26,7 +26,7 @@ public enum GesChangeCheck {
     /// - Throws: `GesApiError.invalidOperation` when the reader answers a type of another name; a `GesFatalRuntimeError`
     ///   that a resolver or an external getter raises.
     public static func check(_ request: GesChangeRequest, reader: any GesChangeReader) throws -> GesChangeCheckResult {
-        if let refused = request.refused { return GesChangeCheckResult(reason: .noRight, changes: [], issues: refused) }
+        if let refused = request.refused { return GesChangeCheckResult(reason: request.refusedReason, changes: [], issues: refused) }
         let storage = GesStorage(logCapacity: 1, clock: nil)
         var bindings: [String: GesHandleBinding] = [:]
         var unowned: Set<String> = []

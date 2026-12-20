@@ -1372,6 +1372,12 @@ consecutive ids from its integer `id`; and an `own` step with `traceResolve: tru
 `<side> resolves <id> full|<projection>[ held]`, `held` when the call passes a held version. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 
+*Since: Unreleased:* `leases` creates the server's [leases](../Network.md#leases) of the lease type `type`, with the optional
+`maxPerSession` and `policy` of a [`schemaApi` case with leases](#schemaapi), and hands them to the case's server end or, without
+one, to its connection with a session opened for the client. `lease` is one step of such a case on these leases, mostly for another
+session; its `advance` is only `0`, since the `advance` steps of the case move the clock. Each line such a step, the policy or
+the listener traces follows `lease`.
+
 *Since: Unreleased:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a
 [server end](../Network.md#ends) created with that `subscribeAll`, in a case with `link: none`. The end accepts the client
 after its `connecting` event and serves the server's `send` and `publish` (to every client), `subscribe` and `unsubscribe`
@@ -1427,11 +1433,11 @@ needs beyond a client over a stream or message transport that receives stores, o
 sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-client-stores` when a
 client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setParty`, which need a client that owns stores with objects,
 `network-server-end` when the case has `serverEnd`, `network-resume` when the server's options set
-`resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`, and `network-store-views` when a source
-has an `owns` route with a [block](../Network.md#owns-blocks).
+`resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`, `network-store-views` when a source
+has an `owns` route with a [block](../Network.md#owns-blocks), and `network-leases` when a step is `leases` or `lease`.
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
 features, such as the TypeScript client, skips exactly those cases; one that replays a recorded server, as the
-TypeScript client does, may run the server-side `network-server-end` and `network-resume` cases against it.
+TypeScript client does, may run the server-side `network-server-end`, `network-resume` and `network-leases` cases against it.
 
 ```yaml
 networkApi:

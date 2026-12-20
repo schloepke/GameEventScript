@@ -202,9 +202,10 @@ public sealed partial class GesNetworkConnection
         }
 
         ResolveStates(link, binding, identities);
-        if (target.Kind == GesSubscriptionKind.Entry && !_storeUnchanged[0] && _storeStates[0].State.IsNothing && !_storeStates[0].NotVisible)
+        if (target.Kind == GesSubscriptionKind.Entry && link.Leases is null && !_storeUnchanged[0] && _storeStates[0].State.IsNothing && !_storeStates[0].NotVisible)
         {
-            // A missing entry is refused; one the receiver holds is removed first. An entry that is not visible is accepted
+            // A missing entry is refused, except for a lease, whose absence is an ordinary state that a later lease ends; one the
+            // receiver holds is removed first. An entry that is not visible is accepted
             // with its notVisible marker as the initial state, as a subscription holds it when its entry leaves the view.
             if (HeldOf(link, GesStore.EntryId(identities[0])) is not null && !ServeEntries(index, link, identities, false, Link.Entries, resolved: true)) return false;
             return WriteSubscriptionAnswer(index, number, SubscriptionMissing);

@@ -83,6 +83,7 @@ public sealed partial class GesNetworkConnection
         RoundTripMicroseconds = -1;
         _bulkWritten = 0;
         ResetDatagramTransport();
+        SuspendLeases();
     }
 
     // Attaches the next transport at the time: the connection greets the server again, and the timeout counts from now.
@@ -104,6 +105,7 @@ public sealed partial class GesNetworkConnection
         NotifyStoreWaiters();
         EndStoreSubscriptions();
         AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, DropCode, DropDetail, DropByPeer);
+        CloseLeases();
     }
 
     // A welcome after a reconnect starts a new session: what the previous one queued is dropped, the numbering of every

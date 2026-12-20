@@ -3,7 +3,7 @@
 """GES network sessions: scripted steps over two connections and exact traces of events and packets."""
 import re
 from core.corpus import InvalidDocument, closed
-from checks import change_checks
+from checks import change_checks, lease_checks
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
 # An owns line with a block of views (specs/Network.md#owns-blocks).
@@ -21,14 +21,14 @@ SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
          'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer',
-         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish', 'setParty', 'dropTransport'}
+         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish', 'setParty', 'leases', 'lease', 'dropTransport'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
 TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
 NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'network-resume',
-                        'network-store-views')
+                        'network-store-views', 'network-leases')
 # The store steps of an owner: on the client side they need a client that owns stores with objects.
 OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer', 'setParty'}
 # The steps of a case whose server connection belongs to a server end: the end accepts and serves the topic steps.
@@ -192,6 +192,17 @@ def step(raw):
         if 'code' in value:
             result['code'] = text(value['code'], 'cancel code')
         return result
+    if name == 'leases':
+        # The leases of a lease type with their scripted policy at the server: its end enforces them, or without an end its
+        # connection with a session opened for the client. Policy and listener trace as in a schemaApi case, after "lease".
+        closed(value, {'type', 'maxPerSession', 'policy'}, 'leases step')
+        return {'action': name, 'type': text(value.get('type'), 'lease type'), **lease_checks.setup(value)}
+    if name == 'lease':
+        # One step on these leases as in a schemaApi case, such as those of another session. Only advance steps move time.
+        prepared = lease_checks.step(value)
+        if prepared['action'] == 'clock' or prepared['action'] == 'advance' and prepared['target'] != 0:
+            raise InvalidDocument('The advance steps of a network case move the clock of its leases')
+        return {'action': name, 'step': prepared}
     if name == 'own':
         # Registers an owner's objects of a store: GES literal states, a revision for revision types, invisible objects.
         # An owner that is not enumerable cannot list its entries. One that answers unchanged does so while the held version
@@ -489,6 +500,8 @@ def needed_capabilities(request):
         needed.add('network-server-end')
     if request['options'].get('resumeWindowMicroseconds', 0) > 0 or {'maxSuspended', 'resume'} & set(request.get('serverEnd', {})):
         needed.add('network-resume')
+    if any(item['action'] in ('leases', 'lease') for item in request['steps']):
+        needed.add('network-leases')
     if any(OWNS_BLOCK.search(source) for source in request['sources'] + request['clientSources']):
         needed.add('network-store-views')
     return needed

@@ -272,8 +272,9 @@ extension GesNetworkConnection {
         }
     }
 
-    // Owner: reads a request. One with an operation the other side has no right to is answered #noRight and one on an unowned
-    // store #notOwned at once; otherwise the host decides it.
+    // Owner: reads a request. One with an operation the other side has no right to is answered #noRight, one on an unowned
+    // store #notOwned and one against another session's lease #leased at once, and one for a lease is decided; otherwise the
+    // host decides it.
     private func receiveChangeRequest(_ index: Int, _ message: [UInt8]) throws -> Bool {
         var cursor = GesWireCursor(Array(message[1...]))
         guard let transaction = Int64(exactly: try cursor.readVarint()) else { return fail(GesNetworkCodes.malformed) }
@@ -325,16 +326,29 @@ extension GesNetworkConnection {
         }
         if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
         let first = storeLinks[index]
-        let owned = stores.allSatisfy { storeLinks[$0].binding != nil }
-        guard let refused = try checkRights(operations, stores, owned) else { return false }
+        let owned = stores.allSatisfy(hasSource)
+        guard var refused = try checkRights(operations, stores, owned) else { return false }
         if refused.isEmpty && !owned { return answered(sendChangeAnswer(index, transaction, .notOwned, nil, 0)) }
+        let overwrite = flags & Self.overwriteFlag != 0
+        var received: GesChangeRequest?
+        if !leases.isEmpty && refused.isEmpty {
+            // The order of specs/Network.md#lease-checks: rights, source, lease, application. A request for a lease is decided here.
+            if let store = stores.first(where: { storeLinks[$0].leases != nil }) {
+                return try decideLease(index, store, transaction, operations, overwrite, key)
+            }
+            received = try GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: overwrite, key: key)
+            refused = checkLeases(received!)
+            received!.refusedReason = .leased
+            // The check may have ended leases whose end closed this connection.
+            if !live { return false }
+        }
         // A repeat of a key the owner's host knows only fetches the first answer; the host checks the key once more.
         if !refused.isEmpty && !(owned && first.host?.knowsKey(first.party, key) == true) {
-            return answered(sendChangeAnswer(index, transaction, .noRight, nil, 0, refused))
+            return answered(sendChangeAnswer(index, transaction, received?.refusedReason ?? .noRight, nil, 0, refused))
         }
-        var received = try GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: flags & Self.overwriteFlag != 0, key: key)
-        if !refused.isEmpty { received.refused = refused }
-        return reserveEvent(.changeRequested, index, 0, .none, "", "", false, -1, 0, 0, received) != nil || fail(GesNetworkCodes.queueFull)
+        var request = try received ?? GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: overwrite, key: key)
+        if !refused.isEmpty { request.refused = refused }
+        return reserveEvent(.changeRequested, index, 0, .none, "", "", false, -1, 0, 0, request) != nil || fail(GesNetworkCodes.queueFull)
     }
 
     // Owner: the rights of the other side to the operations of a received request (specs/Network.md#rights-to-change), each
@@ -346,6 +360,7 @@ extension GesNetworkConnection {
             for first in stores.indices where rights[first] && stores.firstIndex(of: stores[first]) == first {
                 let link = storeLinks[stores[first]]
                 let served = serving(link) {
+                    if let lease = link.leases { return try checkLeaseRights(link, lease, operations, stores, stores[first], &rights) }
                     try checkRights(link, link.binding!, operations, stores, stores[first], &rights)
                     return true
                 }
@@ -436,7 +451,7 @@ extension GesNetworkConnection {
             && GesSchemaValues.changes(link.store, state: created, handle: entry, party: partyMap, scope: ruleScope)
     }
 
-    private func answered(_ status: GesNetworkSendStatus) -> Bool { status == .queued || fail(GesNetworkCodes.queueFull) }
+    func answered(_ status: GesNetworkSendStatus) -> Bool { status == .queued || fail(GesNetworkCodes.queueFull) }
 
     // Receiver: reads an answer and reports it. It keeps no request, so it checks the issues' order, not their operations.
     private func receiveChangeAnswer(_ index: Int, _ message: [UInt8]) throws(GesWireError) -> Bool {
@@ -472,14 +487,14 @@ extension GesNetworkConnection {
             || fail(GesNetworkCodes.queueFull)
     }
 
-    // Owner: reads a compensation. A store that does not accept changes, or one this side does not bind, never applied a
+    // Owner: reads a compensation. A store that does not accept changes, one this side does not bind, or one of leases keeps no
     // request, so it answers #notFound at once; otherwise the host compensates it.
     private func receiveCompensation(_ index: Int, _ message: [UInt8]) throws -> Bool {
         var cursor = GesWireCursor(Array(message[1...]))
         guard let transaction = Int64(exactly: try cursor.readVarint()) else { return fail(GesNetworkCodes.malformed) }
         if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
         let link = storeLinks[index]
-        if !link.store.acceptsChanges || link.binding == nil { return answered(sendCompensationAnswer(index, transaction, .notFound)) }
+        if !link.store.acceptsChanges || link.binding == nil || link.leases != nil { return answered(sendCompensationAnswer(index, transaction, .notFound)) }
         let received = try GesCompensationRequest(author: link.party, transaction: transaction, typeName: link.type.name, projection: link.projection?.name ?? "")
         return reserveEvent(.compensationRequested, index, 0, .none, "", "", false, -1, 0, 0, nil, received) != nil || fail(GesNetworkCodes.queueFull)
     }

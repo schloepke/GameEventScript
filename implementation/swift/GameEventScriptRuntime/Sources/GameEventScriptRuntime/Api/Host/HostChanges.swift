@@ -337,9 +337,9 @@ extension GameEventScriptHost {
         } else {
             storage.begin()
         }
-        // A request without the right to its changes reached the host only as a repeat of a key that is free by now.
+        // A request without the right to its changes or against another session's lease reached the host only as a repeat of a key that is free by now.
         if let refused = request.refused, !storage.rejected {
-            storage.reject(.noRight)
+            storage.reject(request.refusedReason)
             for issue in refused { storage.addIssue(request.operations, issue) }
         }
         let checker = changeChecker

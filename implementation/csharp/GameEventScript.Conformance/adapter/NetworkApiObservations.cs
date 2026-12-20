@@ -45,6 +45,8 @@ internal static class NetworkApiObservations
         "storeChanged",
         "unpublish",
         "setParty",
+        "leases",
+        "lease",
         "dropTransport"
     ];
 
@@ -189,6 +191,9 @@ internal static class NetworkApiObservations
         };
         // The unchanged answers of owners that answer unchanged, traced after their step.
         var unchanged = new List<string>();
+        // The leases of a leases step with their policy, whose lines follow the step's and those of the polls.
+        GesLeases? leases = null;
+        GameEventScriptConformanceLeases? observedLeases = null;
         foreach (var step in input.GetProperty("steps").EnumerateArray())
         {
             var action = step.GetProperty("action").GetString()!;
@@ -307,6 +312,16 @@ internal static class NetworkApiObservations
                             connection.SetParty(step.TryGetProperty("values", out var partyValues) ? GesDocument.Parse(partyValues.GetString()!).Value : default);
                             trace.Add($"{name} setParty");
                             break;
+                        case "leases":
+                            if (leases is not null) throw new InvalidOperationException("A case has one leases step.");
+                            observedLeases = GameEventScriptConformanceLeases.Create(HandleType(serverSet, step.GetProperty("type").GetString()!), clock, step, out leases);
+                            if (end is not null) end.AddLeases(leases);
+                            else serverSession.UseLeases(leases, leases.OpenSession());
+                            trace.Add($"{name} leases");
+                            break;
+                        case "lease":
+                            observedLeases!.Step(leases!, step.GetProperty("step"));
+                            break;
                         case "storeSubscribe":
                             trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(connection == client ? clientSet : serverSet, step)) ? "true" : "false")}");
                             break;
@@ -397,6 +412,7 @@ internal static class NetworkApiObservations
 
             trace.AddRange(unchanged);
             unchanged.Clear();
+            if (observedLeases is not null) trace.AddRange(observedLeases.TakeLines());
             if (clientEnd is not null) clientEnd.Poll(ref clientTrace);
             else Drain(client, "client", trace, requests, compensations, deciders);
             if (end is null) Drain(server, "server", trace, requests, compensations, deciders);
@@ -406,6 +422,7 @@ internal static class NetworkApiObservations
                 else end.Poll(ref endTrace);
                 if (endTrace.Resumed is { } resumed) serverSession = resumed;
                 endTrace.Resumed = null;
+                if (observedLeases is not null) trace.AddRange(observedLeases.TakeLines());
             }
         }
 
@@ -523,7 +540,7 @@ internal static class NetworkApiObservations
                 foreach (var operation in request.Operations)
                 {
                     var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
-                    var baseText = operation.Base is { } @base ? " " + AdapterChanges.BaseText(@base) : "";
+                    var baseText = operation.Base is { } @base ? " " + GameEventScriptConformanceChangeRequests.BaseText(@base) : "";
                     trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                 }
 
@@ -947,7 +964,7 @@ internal static class NetworkApiObservations
             raw.TryGetProperty("field", out var field) ? field.GetString() : null,
             raw.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
             raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing(),
-            raw.TryGetProperty("base", out var @base) ? AdapterChanges.ParseBase(@base.GetString()!) : null,
+            raw.TryGetProperty("base", out var @base) ? GameEventScriptConformanceChangeRequests.ParseBase(@base.GetString()!) : null,
             View(raw));
     }
 
@@ -1019,7 +1036,7 @@ internal static class NetworkApiObservations
                     foreach (var operation in request.Operations)
                     {
                         var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
-                        var baseText = operation.Base is { } @base ? " " + AdapterChanges.BaseText(@base) : "";
+                        var baseText = operation.Base is { } @base ? " " + GameEventScriptConformanceChangeRequests.BaseText(@base) : "";
                         trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                     }
 

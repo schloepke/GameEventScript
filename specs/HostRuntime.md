@@ -1269,8 +1269,9 @@ writable source with `WithHandleSource`, or its resolver with `WithHandleResolve
 A *lease* says which session works on an entry of a type that has a [lease type](Schemas.md#leases). The leases of one
 lease type are one object, `GesLeases` ([PublicApi](PublicApi.md#leases)), which their owner creates with the type, a
 [monotonic clock](#delayed-dispatch) and a [policy](#lease-policy). It lives in memory and needs neither a script host nor a
-network. Nothing in GES uses it by itself yet: a lease is enforced only where the application asks the object, and neither a
-host nor a network connection does.
+network. A network connection or server end that gets the object [enforces the leases](Network.md#leases) on its clients and opens, suspends,
+resumes and closes their sessions. Everywhere else a lease is enforced only where the application asks the object; a host does not ask it yet.
+Entries of the lease type in a document or a store file are ordinary entries, which grant nothing.
 
 Like a host the object is serial and not synchronized. An *entry* is named by a handle of the leased type, of a type
 attached to it, whose entries the lease of their root covers, or of the lease type itself, whatever its version; a handle of

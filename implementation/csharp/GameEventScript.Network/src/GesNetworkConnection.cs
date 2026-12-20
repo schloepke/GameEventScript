@@ -515,6 +515,7 @@ public sealed partial class GesNetworkConnection
         _security = _encrypted ? GesNetworkSecurity.Encrypted : GesNetworkSecurity.None;
         _welcomePending = true;
         IssueResumeKey();
+        OpenLeases();
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
         StartStaticSubscriptions();
     }
@@ -661,6 +662,7 @@ public sealed partial class GesNetworkConnection
         }
 
         AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, code, reported, false);
+        CloseLeases();
     }
 
     private void DropSending()

@@ -26,7 +26,10 @@ public sealed partial class GesNetworkConnection
 
     // Owner: pushes the changed entries of a type that the receiver's subscriptions cover as one pushed frame per view.
     private void PushChanges(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
-        => PushRound(_self ??= [this], typeName, created, changed, removed);
+    {
+        PushRound(_self ??= [this], typeName, created, changed, removed);
+        if (_leases is not null && removed is { Count: > 0 }) RemoveLeased(typeName, removed);
+    }
 
     // Pushes one change of a type to every connection that owns it and has subscriptions: each receives per view, in store order,
     // one pushed frame with the changed entries its subscriptions cover, as if it had pushed alone. A failing resolver closes the connections of its
@@ -34,9 +37,18 @@ public sealed partial class GesNetworkConnection
     internal static void PushRound(
         IReadOnlyList<GesNetworkConnection> connections, string typeName, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed)
     {
-        if (typeName is null) return;
-        PushEntries(connections, typeName, created, changed, removed);
-        if (removed is { Count: > 0 }) PushRootRemovals(connections, typeName, removed);
+        if (typeName is null || connections.Count == 0) return;
+        var share = connections[0].OwnerShare;
+        if (share is not null) share.Depth++;
+        try
+        {
+            PushEntries(connections, typeName, created, changed, removed);
+            if (removed is { Count: > 0 }) PushRootRemovals(connections, typeName, removed);
+        }
+        finally
+        {
+            share?.Leave();
+        }
     }
 
     // Removes the attached entries of the roots an owner reports as removed from each connection that holds them, as one pushed

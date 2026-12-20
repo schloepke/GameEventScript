@@ -750,6 +750,7 @@ internal sealed partial class GesFileScope
             owners.Sort((left, right) => left.Handle.Name != right.Handle.Name ? GesText.CompareScalarOrdinal(left.Handle.Name, right.Handle.Name)
                 : GesText.CompareScalarOrdinal(left.Projection?.Name ?? "", right.Projection?.Name ?? ""));
             attached.Sort((left, right) => GesText.CompareScalarOrdinal(left.Handle.Name, right.Handle.Name));
+            CheckLeases(syntax, owners);
             foreach (var (route, root) in carried) CheckHandles(root, route, owners, attached, new HashSet<GesResolvedDeclaration>());
             var subscriptions = Subscriptions(syntax, all, owners, attached);
             var network = new GesNetwork(syntax.Name, routes.ToArray(), owners.ToArray(), attached.ToArray(), subscriptions, parties);
@@ -760,6 +761,20 @@ internal sealed partial class GesFileScope
                         throw Error(Code.InvalidRoute, line.Visibility is null ? line.ChangeRuleOffset : line.VisibilityOffset,
                             $"'@{handle.Name}' is attached to '@{route.Root}' and has a store in the network, which a rule of its root cannot cover; write a block with a line for each, as in 'owns @{route.Root} {{ as @{route.Root} ... attached @{handle.Name} ... }}'.");
             networks.Add(network);
+        }
+    }
+
+    // A lease type's store stands beside the store of the leased type at the same owner, whose rights a request for a lease needs
+    // (specs/Network.md#lease-stores).
+    private void CheckLeases(GesSchemaDeclarationSyntax syntax, List<GesNetworkOwner> owners)
+    {
+        foreach (var route in syntax.Routes)
+        {
+            if (!route.Owns || Handle(route.Root, route.RootOffset) is not { IsLease: true } lease) continue;
+            var side = route.Server ? GesNetworkSide.Server : GesNetworkSide.Client;
+            if (!owners.Exists(owner => owner.Handle.Resolved == lease.Root && owner.Side == side))
+                throw Error(Code.InvalidRoute, route.RootOffset,
+                    $"'@{route.Root}' leases '@{lease.Root!.Name}', which the {(route.Server ? "server" : "client")} does not own; both have the same owner.");
         }
     }
 

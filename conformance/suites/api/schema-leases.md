@@ -968,6 +968,52 @@ schema: {"error": {"code": "schema.invalidRoute", "line": 14, "column": 14}}
 
 ---
 
+## Test: a network with a lease store alone
+
+The owner of the leases needs the store of the leased type, whose rights a request for a lease needs. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: lease-without-owned-root
+schemaApi:
+  sources: ["schema :Step as { title: :Text max 16 }\nschema :Workflow as { name: :Text max 16, archived: :Boolean, steps: :List(:Step) max 4 }\nprojection :WorkflowCard of :Workflow as { name }\nschema :WorkflowLease as { holder: :Text max 8, since: :Number integer between 0 and 9999 }\nprojection :WorkflowBusy of :WorkflowLease as { since }\ntype :WorkflowId as :Text max 16\nhandle @Workflow of :Workflow with id :WorkflowId versioned by revision without overwrite\nhandle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s grace 60s\nwire schema :World as { tick: :Number integer between 0 and 99 }\nnetwork :App as {\n  server publishes :World latest\n  server owns @WorkflowLease accepting changes from client\n}\n"]
+  network: "App"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 12, "column": 15}}
+```
+
+---
+
+## Test: a lease store of another owner
+
+One side owns the workflows and their leases. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: lease-of-another-owner
+schemaApi:
+  sources: ["schema :Step as { title: :Text max 16 }\nschema :Workflow as { name: :Text max 16, archived: :Boolean, steps: :List(:Step) max 4 }\nprojection :WorkflowCard of :Workflow as { name }\nschema :WorkflowLease as { holder: :Text max 8, since: :Number integer between 0 and 9999 }\nprojection :WorkflowBusy of :WorkflowLease as { since }\ntype :WorkflowId as :Text max 16\nhandle @Workflow of :Workflow with id :WorkflowId versioned by revision without overwrite\nhandle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s grace 60s\nwire schema :World as { tick: :Number integer between 0 and 99 }\nnetwork :App as {\n  server publishes :World latest\n  server owns @WorkflowLease accepting changes from client\n  client owns @Workflow accepting changes from server\n}\n"]
+  network: "App"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 12, "column": 15}}
+```
+
+---
+
 ## Test: a lease entry in a store file
 
 A store file holds the entries of a lease type under the ids of their roots, as those of a keyed type. *Since: Unreleased.*
